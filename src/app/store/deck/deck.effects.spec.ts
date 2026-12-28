@@ -1,13 +1,181 @@
 import { TestBed } from '@angular/core/testing';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore } from '@ngrx/store/testing';
-import { HttpErrorResponse } from '@angular/common/http';
-import { Subject, of, throwError } from 'rxjs';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideStore, Store } from '@ngrx/store';
+import { deckReducer, DeckState, withBuildSteps } from './deck.reducer';
+import { makeCard } from '../../testing/test-factories';
+import { Subject, Subscription, merge, of, throwError } from 'rxjs';
 import { DeckEffects } from './deck.effects';
 import { DeckActions } from './deck.actions';
 import { DeckApiService, DeckDetailDto, DeckLegalityDto } from '../../services/deck-api.service';
 import { CollectionCardDto } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
+
+describe('DeckEffects Build queue', () => {
+  const row: CollectionCardDto = {
+    id: 'r',
+    oracleId: 'o',
+    scryfallId: 'p',
+    language: 'fr',
+    quantity: 1,
+    quantityFoil: 0,
+    quantityEtched: 0,
+    addedAt: '',
+    notes: null,
+    cardDetails: makeCard({ name: 'Island' }),
+  };
+  const deck = { id: 'd', cards: [row] } as DeckDetailDto;
+  const url = '/api/decks/d';
+  const cards = url + '/cards';
+  let http: HttpTestingController;
+  let store: Store<{ deck: DeckState }>;
+  let state: DeckState;
+  let messages: string[];
+  let effects: Subscription;
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [
+        provideStore({ deck: deckReducer }),
+        DeckEffects,
+        provideHttpClient(),
+        provideHttpClientTesting(),
+      ],
+    });
+    http = TestBed.inject(HttpTestingController);
+    store = TestBed.inject(Store);
+    const queue = TestBed.inject(DeckEffects);
+    effects = merge(queue.build$, queue.loadDeck$, queue.refreshDeck$).subscribe((action) =>
+      store.dispatch(action),
+    );
+    effects.add(queue.buildFailure$.subscribe());
+    store.select('deck').subscribe((s) => (state = s));
+    TestBed.inject(ToastService).toasts$.subscribe(
+      (items) => (messages = items.map((t) => t.message)),
+    );
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+  });
+  afterEach(() => {
+    effects.unsubscribe();
+    http.verify();
+  });
+  function step(delta: 1 | -1, target = row) {
+    store.dispatch(DeckActions.buildStep({ deckId: 'd', row: target, delta }));
+  }
+
+  it('orders quick presses, drops a failed middle add and bases minus on the confirmed count', () => {
+    step(1);
+    step(1);
+    step(-1);
+    expect(withBuildSteps(state)?.cards[0].quantity).toBe(2);
+    const first = http.expectOne({ method: 'POST', url: cards });
+    expect(first.request.body).toEqual({
+      oracleId: 'o',
+      scryfallId: 'p',
+      board: 'main',
+      language: 'fr',
+      quantity: 1,
+    });
+    http.expectNone(cards + '/r');
+    first.flush({ ...row, quantity: 2 });
+    expect(messages).toEqual([]);
+    http.expectOne(cards).flush(null, { status: 409, statusText: 'Conflict' });
+    expect(messages).toEqual(['Could not change Island. That cannot be done right now']);
+    expect(withBuildSteps(state)?.cards[0].quantity).toBe(1);
+    const minus = http.expectOne({ method: 'PUT', url: cards + '/r' });
+    expect(minus.request.body).toEqual({ quantity: 1, quantityFoil: 0, quantityEtched: 0 });
+    minus.flush(row);
+    expect(state.buildSteps).toEqual([]);
+    expect(state.activeDeck?.cards).toEqual([row]);
+  });
+
+  it('uses foil then etched counts, deleting only the final copy', () => {
+    store.dispatch(
+      DeckActions.loadDeckSuccess({
+        deck: { ...deck, cards: [{ ...row, quantity: 0, quantityFoil: 1, quantityEtched: 2 }] },
+      }),
+    );
+    step(-1);
+    step(-1);
+    step(-1);
+    for (const quantityEtched of [2, 1]) {
+      const put = http.expectOne({ method: 'PUT', url: cards + '/r' });
+      expect(put.request.body).toEqual({ quantity: 0, quantityFoil: 0, quantityEtched });
+      put.flush({ ...row, quantity: 0, quantityEtched });
+    }
+    http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);
+    expect(state.activeDeck?.cards).toEqual([]);
+    expect(messages).toEqual([]);
+  });
+
+  it('finishes a queued minus on its own deck after another deck opens', () => {
+    const pending = { ...row, id: 'pending-side-p', board: 'side' };
+    step(1, pending);
+    step(-1, pending);
+    const post = http.expectOne(cards);
+    expect(post.request.body.board).toBe('side');
+    store.dispatch(DeckActions.loadDeck({ id: 'other' }));
+    const other = { id: 'other', cards: [pending] };
+    http.expectOne('/api/decks/other').flush(other);
+    const saved = { ...pending, id: 'saved' };
+    post.flush(saved);
+    expect(messages).toEqual([]);
+    http.expectOne({ method: 'GET', url }).flush({ ...deck, cards: [row, saved] });
+    http.expectOne({ method: 'DELETE', url: cards + '/saved' }).flush(null);
+    expect(state.activeDeck?.id).toBe('other');
+    expect(state.activeDeck?.cards).toEqual([pending]);
+    expect(state.buildSteps).toEqual([]);
+  });
+
+  it('settles a failed lookup and continues with the next write without another read', () => {
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, id: 'other' } }));
+    step(-1);
+    step(1);
+    http.expectOne(url).flush(null, { status: 404, statusText: 'Not Found' });
+    expect(messages).toEqual(['Could not change Island. Not found']);
+    http.expectOne(cards).flush(row);
+    expect(state.buildSteps).toEqual([]);
+  });
+
+  it('reports an absent printing without deleting another row', () => {
+    step(-1, { ...row, id: 'gone', scryfallId: 'gone' });
+    expect(messages).toEqual(['Card no longer available.']);
+    expect(state.activeDeck?.cards).toEqual([row]);
+    expect(state.buildSteps).toEqual([]);
+  });
+
+  it('cancels a refresh on a press and retries only once after all queued writes settle', () => {
+    store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+    const stale = http.expectOne(url);
+    step(1);
+    expect(stale.cancelled).toBeTrue();
+    step(1);
+    http.expectOne(cards).flush({ ...row, quantity: 2 });
+    http.expectNone(url);
+    http.expectOne(cards).flush({ ...row, quantity: 3 });
+    http.expectOne(url).flush({ ...deck, name: 'Fresh', cards: [{ ...row, quantity: 3 }] });
+    expect(state.activeDeck?.name).toBe('Fresh');
+    step(-1);
+    const put = http.expectOne(cards + '/r');
+    expect(put.request.body.quantity).toBe(2);
+    put.flush({ ...row, quantity: 2 });
+    http.expectNone(url);
+  });
+
+  for (const read of [DeckActions.loadDeck, DeckActions.refreshDeck]) {
+    it(read.type + ' waits for an outstanding write even when it fails', () => {
+      step(1);
+      store.dispatch(read({ id: 'd' }));
+      http.expectNone(url);
+      http.expectOne(cards).flush(null, { status: 403, statusText: 'Forbidden' });
+      http.expectOne(url).flush({ ...deck, name: 'Reopened' });
+      expect(state.activeDeck?.name).toBe('Reopened');
+      expect(state.loading).toBeFalse();
+    });
+  }
+});
 
 describe('DeckEffects refreshLegality$', () => {
   let actions$: Subject<unknown>;

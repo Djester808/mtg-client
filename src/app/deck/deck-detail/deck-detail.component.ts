@@ -72,6 +72,7 @@ import { CollectionApiService } from '../../services/collection-api.service';
 import {
   buildTypeLine,
   colorIdentityViolations as identityViolations,
+  isUnowned,
 } from '../../utils/card.utils';
 import { randomUuid } from '../../utils/uuid';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -1931,7 +1932,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   /** True for a card in this deck that no collection of yours holds a copy of. */
   isUnowned(card: CollectionCardDto): boolean {
-    return !!this.ownedOracleIds?.size && !this.ownedOracleIds.has(card.oracleId);
+    return isUnowned(this.ownedOracleIds, card.oracleId);
   }
 
   // The deck grid renders labelled sections (CMC bands, types, colours…); which cards

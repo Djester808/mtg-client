@@ -1,0 +1,87 @@
+import { TestBed } from '@angular/core/testing';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideMockStore } from '@ngrx/store/testing';
+import { CardPricesDto } from '../../models/collection.models';
+import { makeCard } from '../../testing/test-factories';
+import { DeckBuildRowComponent } from './deck-build-row.component';
+
+describe('DeckBuildRowComponent', () => {
+  const card = makeCard({
+    name: 'Island',
+    imageUriSmall: 'small',
+    prices: { usd: 1.25, usdFoil: 3 } as CardPricesDto,
+  });
+
+  function render(inputs: Record<string, unknown>) {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideMockStore()],
+    });
+    const fixture = TestBed.createComponent(DeckBuildRowComponent);
+    for (const [key, value] of Object.entries({ card, warnings: [], ...inputs }))
+      fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    const button = (selector: string) => host.querySelector<HTMLButtonElement>(selector)!;
+    return { fixture, host, button };
+  }
+
+  it('names the card, ownership and warning, and sends relative steps or preview', () => {
+    const { host, fixture, button } = render({
+      unowned: true,
+      warnings: ['Banned'],
+      row: { quantity: 0, quantityFoil: 1, quantityEtched: 2, cardDetails: card },
+    });
+    expect(host.querySelector('.unowned')?.textContent).toBe('Not owned');
+    expect(button('.details').getAttribute('aria-label')).toBe('View Island');
+    expect(button('.details').getAttribute('aria-description')).toBe('Banned Not owned');
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('small');
+    expect(host.querySelector('.meta .price')?.textContent).toBe('$3.00');
+    expect(host.querySelector('.steps b')?.textContent).toBe('3');
+    const events: (string | number)[] = [];
+    fixture.componentInstance.step.subscribe((delta) => events.push(delta));
+    fixture.componentInstance.preview.subscribe(() => events.push('preview'));
+    button('[aria-label="Remove one Island"]').click();
+    button('[aria-label="Add one Island"]').click();
+    button('.details').click();
+    expect(events).toEqual([-1, 1, 'preview']);
+  });
+
+  it('keeps the price and both steps below a tile warning in words', () => {
+    const { host } = render({
+      tile: true,
+      search: true,
+      copies: 5,
+      card: { ...card, imageUriNormal: 'normal' },
+      warnings: ['Off color', 'Too many'],
+    });
+    expect(host.classList.contains('tile')).toBeTrue();
+    expect(host.querySelector('img')?.getAttribute('src')).toBe('normal');
+    expect(host.querySelector(':scope > .warning')?.textContent?.trim()).toBe(
+      'Off color · Too many',
+    );
+    expect(host.querySelector('.warning + .steps .price')?.textContent).toBe('$1.25');
+    expect(host.querySelectorAll('.steps button').length).toBe(2);
+    expect(host.querySelector('.steps b')?.textContent).toBe('5');
+  });
+
+  it('puts compact counts first and names the warning icon without repeating its words', () => {
+    const { host } = render({ compact: true, copies: 2, warnings: ['Too many'] });
+    expect(host.classList.contains('compact')).toBeTrue();
+    expect(host.firstElementChild?.textContent).toBe('2');
+    expect(host.querySelector('.warning')?.getAttribute('aria-label')).toBe('Too many');
+    expect(host.querySelector('.warning')?.textContent?.trim()).toBe('');
+    expect(host.querySelector('img,.steps b,.price')).toBeNull();
+  });
+
+  it('disables an unknown preview and offers only plus at zero', () => {
+    const { host, button } = render({ card: null });
+    expect(button('.details').disabled).toBeTrue();
+    expect(host.querySelector('.row-name')?.textContent).toBe('Unknown card');
+    expect(host.querySelector('.price')?.textContent).toBe('—');
+    expect(host.querySelector('.badges,img,.steps b')).toBeNull();
+    expect(
+      Array.from(host.querySelectorAll('.steps button'), (b) => b.getAttribute('aria-label')),
+    ).toEqual(['Add one Unknown card']);
+  });
+});

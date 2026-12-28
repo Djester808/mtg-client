@@ -7,12 +7,13 @@ import { finishTotal } from '../../models/card-finishes';
 import { CardGridFilterService, unitPrice } from '../../services/card-grid-filter.service';
 import { DeckDetailDto, CardLegalityIssue } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { colorIdentityViolations } from '../../utils/card.utils';
+import { colorIdentityViolations, isUnowned } from '../../utils/card.utils';
 import { DeckLegalityService } from '../deck-legality.service';
 
 const reason: Record<CardLegalityIssue, string> = {
   ColorIdentity: 'Off color',
   TooManyCopies: 'Too many',
+  Restricted: 'Too many',
   Banned: 'Banned',
   NotLegal: 'Not legal',
 };
@@ -35,10 +36,12 @@ export class DeckBuildService {
     for (const c of this.rows()) groups.set(c.oracleId, [...(groups.get(c.oracleId) ?? []), c]);
     return groups;
   });
+  isUnowned(oracleId: string) {
+    return isUnowned(this.owned(), oracleId);
+  }
   readonly missing = computed(() => {
-    const owned = this.owned();
     const cards = this.deck().cards.filter(
-      (c) => owned && !owned.has(c.oracleId) && (c.board ?? 'main') === 'main',
+      (c) => (c.board ?? 'main') === 'main' && this.isUnowned(c.oracleId),
     );
     return {
       count: cards.reduce((n, c) => n + finishTotal(c), 0),
@@ -59,12 +62,16 @@ export class DeckBuildService {
   readonly rules = computed(() => {
     const deck = this.deck();
     const lines: string[] = [];
-    if (deck.legality?.issues.includes('DeckSize')) lines.push('Main must have 100 cards.');
+    if (deck.legality?.issues.includes('DeckSize')) {
+      if (deck.format === 'commander') lines.push('Main must have 100 cards.');
+      else if (deck.format === 'brawl') lines.push('Main must have exactly 60 cards.');
+      else lines.push('Main must have at least 60 cards.');
+    }
     const problem = this.legality.commanderProblem(deck);
     if (problem) lines.push(problem);
     for (const card of deck.legality?.cards ?? [])
       for (const issue of card.issues) lines.push(card.name + ' · ' + reason[issue]);
-    if (deck.format !== 'commander')
+    if (!deck.legality)
       for (const card of this.legality.formatViolations(deck))
         lines.push(card.cardDetails?.name + ' · Not legal');
     return lines;

@@ -145,7 +145,7 @@ button:focus-visible {
     display: grid;
     place-items: center;
   }
-  img:not([hidden]) + .row-name {
+  img:not([hidden]) + .text .row-name {
     display: none;
   }
   > .warning {

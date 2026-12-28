@@ -63,6 +63,11 @@ export class DeckEffects {
           .select((s) => s.deck.activeDeck)
           .pipe(
             take(1),
+            // A queued minus needs the confirmed counts even after navigation. The
+            // ordinary readDeck waits on this very queue, so read the target directly.
+            switchMap((deck) =>
+              delta === -1 && deck?.id !== deckId ? this.api.getDeck(deckId) : of(deck),
+            ),
             switchMap((deck) => {
               const current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
               let write: Observable<CollectionCardDto | null>;
@@ -93,23 +98,21 @@ export class DeckEffects {
                     error: 'Card no longer available.',
                   }),
                 );
-              return write.pipe(
-                map((card) => DeckActions.buildSettled({ deckId, card })),
-                catchError((err) =>
-                  of(
-                    DeckActions.buildSettled({
-                      deckId,
-                      card: null,
-                      error:
-                        'Could not change ' +
-                        (row.cardDetails?.name ?? 'card') +
-                        '. ' +
-                        describeHttpError(err),
-                    }),
-                  ),
-                ),
-              );
+              return write.pipe(map((card) => DeckActions.buildSettled({ deckId, card })));
             }),
+            catchError((err) =>
+              of(
+                DeckActions.buildSettled({
+                  deckId,
+                  card: null,
+                  error:
+                    'Could not change ' +
+                    (row.cardDetails?.name ?? 'card') +
+                    '. ' +
+                    describeHttpError(err),
+                }),
+              ),
+            ),
           ),
       ),
       restartOnSessionChange(this.actions$),

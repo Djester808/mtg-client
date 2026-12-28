@@ -41,8 +41,13 @@ export type DeckLegalityIssue =
   | 'IneligibleCommander'
   | 'IncompatiblePair';
 
-/** Why one card cannot be in this Commander deck. */
-export type CardLegalityIssue = 'NotLegal' | 'Banned' | 'TooManyCopies' | 'ColorIdentity';
+/** Why a card or its copy count is illegal in this format. */
+export type CardLegalityIssue =
+  | 'NotLegal'
+  | 'Banned'
+  | 'TooManyCopies'
+  | 'Restricted'
+  | 'ColorIdentity';
 
 export interface DeckLegalityCardDto {
   oracleId: string;
@@ -53,7 +58,7 @@ export interface DeckLegalityCardDto {
   outsideColors: ManaColor[];
 }
 
-/** The server's Commander verdict; the client renders it and never re-derives the rules. */
+/** The server's format verdict; the client renders it and never re-derives the rules. */
 export interface DeckLegalityDto {
   isLegal: boolean;
   cardCount: number;
@@ -74,7 +79,7 @@ export interface DeckDetailDto {
   createdAt: string;
   updatedAt: string;
   cards: CollectionCardDto[];
-  /** Present only on a Commander deck. */
+  /** Absent when the server has no verdict for this format. */
   legality?: DeckLegalityDto | null;
 }
 

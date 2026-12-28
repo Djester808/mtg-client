@@ -186,7 +186,7 @@
               [card]="row.cardDetails"
               [row]="row"
               [warnings]="state.warnings(row.cardDetails, row.oracleId)"
-              [unowned]="state.owned()?.has(row.oracleId) === false"
+              [unowned]="state.isUnowned(row.oracleId)"
               (step)="edit(row, $event, item.element)"
               (preview)="search.openPreview(row.cardDetails!, row.scryfallId)"
             />

@@ -4,6 +4,8 @@ import deck from './fixtures/deck-detail.json';
 import {
   sweep,
   sweepFixtures,
+  resize,
+  ctlHeight,
   noHorizontalScroll,
   capture,
   test,
@@ -744,75 +746,49 @@ test('grid menu gap follows text size', async ({ page, context }) => {
     }
 });
 
-test('landscape flags share Filters and leave room to type', async ({ page, context }) => {
-  await page.setViewportSize({ width: 667, height: 375 });
+test('landscape flags share Filters and leave room to type', async ({ page, context }, info) => {
+  await resize(page, { width: 667, height: 375 });
   await deckPage(page, context);
   await page.locator('.cgf-clusters .build-toggle').click();
-  const panel = page.locator('app-card-search-panel.is-board');
-  const input = panel.locator('.search-input');
+  const build = page.locator('app-deck-build');
+  const input = build.getByRole('textbox', { name: 'Search cards' });
+  const toggle = build.getByRole('button', { name: 'Filters', exact: true });
+  const sheet = build.getByRole('dialog', { name: 'Filters' });
+  const flags = sheet.locator('app-search-toggles button');
   await input.fill('lightning bo');
-  const toggle = panel.locator('.fx-toggle');
-  for (const [width, height] of [
-    [667, 375],
-    [740, 360],
-    [844, 390],
-  ])
-    for (const scale of [1, 2] as const) {
-      await page.setViewportSize({ width, height });
-      await textScale(page, scale);
-      await settle(page);
-      const matchMouse = await page.evaluate(() => matchMedia('(hover: hover)').matches);
-      const bounds = (await panel.boundingBox())!;
-      const line = (await toggle.boundingBox())!;
-      const label = toggle.locator('.fx-label');
-      // At 200% text every one of these panels has room for the word beside the flags.
-      if (width === 844 || scale === 2) await expect.soft(label).toBeVisible({ timeout: 500 });
-      if (width === 667 && scale === 1) await expect.soft(label).toBeHidden({ timeout: 500 });
-      const flags = panel.locator('app-search-toggles button:visible');
-      await expect(flags).toHaveCount(3);
-      const room = await input.evaluate((el) => {
-        const s = getComputedStyle(el);
-        const probe = document.createElement('span');
-        probe.style.cssText = 'position:fixed;visibility:hidden;white-space:pre';
-        probe.style.fontFamily = s.fontFamily;
-        probe.style.fontSize = s.fontSize;
-        probe.style.fontWeight = s.fontWeight;
-        probe.style.width = 'max-content';
-        probe.textContent = 'lightning bo';
-        document.body.append(probe);
-        const needed = probe.getBoundingClientRect().width;
-        probe.remove();
-        return (
-          el.getBoundingClientRect().width -
-          parseFloat(s.borderLeftWidth) -
-          parseFloat(s.borderRightWidth) -
-          parseFloat(s.paddingLeft) -
-          parseFloat(s.paddingRight) -
-          needed
-        );
-      });
-      const body = (await panel.locator('.panel-body').boundingBox())!.height;
-
-      expect.soft(room).toBeGreaterThanOrEqual(0);
+  await sweep(page, {
+    widths: [
+      { width: 667, height: 375 },
+      { width: 740, height: 360 },
+      { width: 844, height: 390 },
+    ],
+    scales: [1, 2],
+    each: async ({ width, where }) => {
+      await expect(input).toHaveValue('lightning bo');
+      expect.soft(await input.evaluate((el) => el.scrollWidth - el.clientWidth), where).toBe(0);
+      await expect(input).toBeInViewport({ ratio: 1 });
+      await expect(toggle).toBeInViewport({ ratio: 1 });
       expect
-        .soft(body)
-        .toBeGreaterThanOrEqual(
-          scale === 1 ? (matchMouse ? (width === 667 ? 108 : height - 247) : 132) : height - 58,
-        );
-      for (const control of [input, toggle, ...(await flags.all())]) {
-        const box = (await control.boundingBox())!;
-        expect.soft(box.x).toBeGreaterThanOrEqual(bounds.x);
-        expect.soft(box.x + box.width).toBeLessThanOrEqual(bounds.x + bounds.width);
-        if (control === input) continue;
-        expect.soft(box.width).toBeGreaterThanOrEqual(44);
-        expect.soft(box.height).toBe(44);
-        expect.soft(box.y).toBeCloseTo(line.y, 0);
+        .soft((await build.locator('.results').boundingBox())!.height, where)
+        .toBeGreaterThanOrEqual(132);
+      await noHorizontalScroll(page, where);
+      await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await expect(flags).toHaveCount(3);
+      await settle(page);
+      const size = ctlHeight(!!info.project.use.hasTouch, width);
+      const line = (await flags.first().boundingBox())!.y;
+      for (const flag of await flags.all()) {
+        const box = (await flag.boundingBox())!;
+        expect.soft(box.width, where).toBeGreaterThanOrEqual(size);
+        expect.soft(box.height, where).toBe(size);
+        expect.soft(box.y, where).toBeCloseTo(line, 0);
+        await expect(flag).toBeInViewport({ ratio: 1 });
+        await flag.click({ trial: true });
       }
-      // Trial clicks scroll the panel at large text. Measure the whole line first.
-      for (const flag of await flags.all()) await flag.click({ trial: true });
-    }
-  // With its word hidden the pill keeps its name, and the icon glyphs stay out of it.
-  await expect(toggle).toHaveAccessibleName(/^\s*Filters\s*$/);
-  await toggle.click();
-  await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await expect(toggle).toBeFocused();
+    },
+  });
 });

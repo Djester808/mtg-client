@@ -103,7 +103,7 @@ export class DeckBuildComponent implements OnInit {
     }
   }
   private pushEntry() {
-    history.pushState({ ...history.state, deckBuild: true }, '');
+    if (!history.state?.deckBuild) history.pushState({ ...history.state, deckBuild: true }, '');
     this.pushed = true;
   }
   @HostListener('window:resize') resize() {

@@ -99,10 +99,13 @@ async function open(page: Page, context: BrowserContext, count = 3, edgeCases = 
     await original.fill('a');
     await original.blur();
     await settle(page);
-    await area.evaluate((el) => (el.scrollTop = 128));
   }
   const entry = page.locator('app-card-grid-filters app-build-toggle button');
   if (!(await entry.isVisible())) await page.locator('.cgf-menu-btn').click();
+  if (remember) {
+    await settle(page);
+    await area.evaluate((el) => (el.scrollTop = 128));
+  }
   // Playwright scrolls the trigger into view before pointerdown. Record where the
   // board actually stands at the press, once the controls menu has settled.
   const [place] = await Promise.all([
@@ -127,6 +130,28 @@ async function open(page: Page, context: BrowserContext, count = 3, edgeCases = 
 }
 const tab = (p: Page) => p.getByRole('tab', { name: /Deck \(/ });
 const row = (p: Page) => p.locator('app-deck-build-row:visible').first();
+
+async function checkToolHeights(page: Page, phone: boolean, scale: number, where: string) {
+  if (scale !== 2) return;
+  const tools = await page
+    .locator('.tools :is(.si-wrap, .asm-btn, .filters)')
+    .evaluateAll((controls) =>
+      controls.map((control) => {
+        const { top, bottom, height } = control.getBoundingClientRect();
+        return { top, bottom, height };
+      }),
+    );
+  expect(tools).toHaveLength(phone ? 3 : 2);
+  const pairs = tools.flatMap((a, i) =>
+    tools
+      .slice(i + 1)
+      .filter((b) => a.top < b.bottom && b.top < a.bottom)
+      .map((b) => Math.abs(a.height - b.height)),
+  );
+  // At 200% the desktop Filters button can wrap onto its own line.
+  if (phone) expect.soft(pairs.length, where).toBeGreaterThan(0);
+  for (const gap of pairs) expect.soft(gap, where).toBeLessThanOrEqual(0.5);
+}
 
 test('Build measures both panes with long names and all warnings', async ({
   page,
@@ -153,6 +178,7 @@ test('Build measures both panes with long names and all warnings', async ({
         await settle(page);
         const where = 'build-' + width + '-' + scale + '-' + pane;
         await capture(page, where);
+        await checkToolHeights(page, phone, scale, where);
         await noHorizontalScroll(page, where);
         await noCutText(page, '.workspace', { where });
         await noOverlappingText(page, '.workspace', { where });
@@ -180,7 +206,12 @@ test('Build measures both panes with long names and all warnings', async ({
               const buttons = Array.from(el.querySelectorAll('.steps button'), (b) =>
                 b.getBoundingClientRect(),
               );
+              const picture = el.querySelector('.details img')?.getBoundingClientRect();
+              const words = el.querySelector('.text')!.getBoundingClientRect();
               return {
+                offset:
+                  picture &&
+                  Math.abs(words.top + words.height / 2 - picture.top - picture.height / 2),
                 small: Math.min(...buttons.flatMap((b) => [b.width, b.height])),
                 overlap: buttons.length > 1 && buttons[0].right > buttons[1].left,
               };
@@ -189,7 +220,9 @@ test('Build measures both panes with long names and all warnings', async ({
         expect(measurements.length).toBeGreaterThan(0);
         expect
           .soft(
-            measurements.filter((m) => m.small < size || m.overlap),
+            measurements.filter(
+              (m) => m.small < size || m.overlap || (phone && (m.offset == null || m.offset > 0.5)),
+            ),
             where,
           )
           .toEqual([]);
@@ -257,8 +290,14 @@ test('Build mobile tabs, Side destination, rotation and Back preserve the deck',
   }
   await search.click();
   await expect(field).toHaveValue('Acidic');
+  const entries = await page.evaluate(() => history.length);
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.getByRole('dialog', { name: 'Build deck' })).toBeVisible();
+  expect.soft(await page.evaluate(() => history.length)).toBe(entries);
   await page.goBack();
   await expect(page.locator('app-deck-build')).toHaveCount(0);
+  expect(await page.evaluate(() => history.state?.deckBuild)).toBeFalsy();
   await expect(page).toHaveURL(url);
 });
 test('Build rapid adds roll back just one failed press, remove to zero and Undo', async ({
@@ -430,6 +469,8 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
   await expect(tiles).toHaveCount(12);
   await settle(page);
   await checkFonts(page);
+  // The name stands in for art that is missing, never over art that loaded.
+  await expect.soft(tiles.nth(4).locator('.row-name')).toBeHidden({ timeout: 500 });
   await expect(page.locator('.validation-bar')).toBeVisible();
   expect
     .soft(await page.getByRole('button', { name: /Done adding|Close Build/i }).allTextContents())
@@ -461,7 +502,7 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
   await capture(page, 'tile-preview');
 });
 
-test('Build compact deck shows eighteen cards and swaps mana for controls without moving rows', async ({
+test('Build compact deck keeps its density and swaps mana for controls without moving rows', async ({
   page,
   context,
 }, info) => {
@@ -482,10 +523,12 @@ test('Build compact deck shows eighteen cards and swaps mana for controls withou
   await expect.soft(first.locator('img')).toHaveCount(0, { timeout: 500 });
   await expect.soft(first.locator('.row-name')).toHaveText('Acidic Slime', { timeout: 500 });
   if (!touch) {
-    const visible = await rows.evaluateAll(
-      (els) => els.filter((el) => el.getBoundingClientRect().bottom <= innerHeight).length,
-    );
-    expect.soft(visible).toBeGreaterThanOrEqual(18);
+    // At 800px the eighteenth row starts on screen but its bottom edge is below it.
+    await expect(rows.nth(16)).toBeInViewport({ ratio: 1 });
+    await expect(rows.nth(17)).toBeInViewport();
+    await resize(page, { width: 1280, height: 820 });
+    await expect(rows.nth(17)).toBeInViewport({ ratio: 1 });
+    await resize(page, { width: 1280, height: 800 });
     expect.soft((await first.boundingBox())!.height).toBeLessThanOrEqual(31);
     await expect(mana).toBeVisible();
     await expect.soft(steps.first()).toBeHidden({ timeout: 500 });
@@ -517,7 +560,7 @@ for (const count of [0, 1, 4]) {
       await checkFonts(page);
       if (!touch && !count) {
         const warning = page.locator('.results app-deck-build-row').first().locator('.warning');
-        await expect(warning).toHaveText('Off color');
+        await expect(warning).toHaveText(reason);
         await expect(warning).toHaveAccessibleName(reason);
       }
       for (const [width, height] of touch
