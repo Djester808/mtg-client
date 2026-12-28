@@ -768,6 +768,30 @@ async function checkPhoneRows(page: Page) {
   }
 }
 
+test('a row is as high with a cover as without one', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await list(page, 8, 0);
+  await openRoute(page, context, route);
+  const row = page.locator('.deck-card', { hasText: 'Krenko Goblins' });
+  await sweep(page, {
+    widths: [320, 375, 412],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      const image = row.locator('.deck-cover img');
+      await expect(image, where).toBeVisible();
+      const heights = await image.evaluate((img) => {
+        const card = img.closest('.deck-card')!;
+        const covered = card.getBoundingClientRect().height;
+        (img as HTMLElement).style.display = 'none';
+        const bare = card.getBoundingClientRect().height;
+        (img as HTMLElement).style.display = '';
+        return { covered, bare };
+      });
+      expect(heights.covered, where).toBeCloseTo(heights.bare, 0);
+    },
+  });
+});
+
 test('rows, grid and last right-hand menu fit at both text sizes', async ({
   page,
   context,

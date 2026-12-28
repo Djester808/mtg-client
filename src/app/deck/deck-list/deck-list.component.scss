@@ -346,6 +346,8 @@
   flex: none;
   width: clamp(min(20%, 56px), calc(28% - (var(--text-scale, 1) - 1) * 36px), 112px);
   position: relative;
+  // The text sets a row's height, so rows with and without a picture match (MtgEngine#1017).
+  contain: size;
   &.no-cover {
     background: var(--bg-raised);
     display: grid;
