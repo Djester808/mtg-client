@@ -289,11 +289,8 @@ test('desktop window gives Owned details at least 60% of its height', async ({
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
   await openFirstCard(page, context, 'collection');
-  for (const scale of [1, 1.6]) {
-    await page.evaluate(
-      (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-      scale,
-    );
+  for (const scale of [1, 1.6] as const) {
+    await textScale(page, scale);
     await page.getByRole('tab', { name: 'Owned details' }).click();
     const share = await page.evaluate(() => {
       const strip = document.querySelector('.modal-info-tabs')!;

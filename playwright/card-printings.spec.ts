@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { openFirstCard } from './support/open-card-modal';
 import { resize } from './support/sweep';
 
@@ -131,16 +132,13 @@ for (const width of [320, 375, 414]) {
     await resize(page, { width, height: 800 });
     await openFirstCard(page, context, 'collection', twelve);
     for (const font of [null, '"DejaVu Sans"']) {
-      for (const scale of ['1', '2']) {
-        await page.evaluate(
-          ([f, s]) => {
-            const root = document.documentElement.style;
-            if (f) root.setProperty('--font-body', f);
-            root.setProperty('--text-scale', s!);
-          },
-          [font, scale],
-        );
-        await page.evaluate(() => document.fonts.ready);
+      for (const scale of [1, 2] as const) {
+        if (font)
+          await page.evaluate(
+            (f) => document.documentElement.style.setProperty('--font-body', f),
+            font,
+          );
+        await textScale(page, scale);
         // The page size follows a measurement, a frame after the text changed.
         await expect
           .poll(

@@ -412,11 +412,11 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       const build = page.locator('app-card-grid-filters app-build-toggle button');
       if (!(await build.isVisible())) await page.locator('.cgf-menu-btn').click();
       await build.click();
-      const panel = page.locator('app-card-search-panel.is-board');
-      await panel.locator('.search-input').fill('signet');
+      const results = page.locator('app-deck-build .results');
+      await page.getByRole('textbox', { name: 'Search cards' }).fill('signet');
       await advance(page);
-      await panel.locator('.load-more-btn').click();
-      const error = panel.locator('app-load-error');
+      await results.getByRole('button', { name: 'Load more' }).click();
+      const error = results.locator('app-load-error');
       await expect(error.locator('.empty-title')).toHaveText("More cards didn't load");
       await error.scrollIntoViewIfNeeded();
       await capture(page, 'build-next-' + page.viewportSize()!.width + '-' + variant);
@@ -425,7 +425,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
         const list = el.parentElement!;
         const box = el.getBoundingClientRect();
         const style = getComputedStyle(list);
-        const items = list.querySelectorAll('.result-cell, .result-row');
+        const items = list.querySelectorAll('app-deck-build-row');
         return {
           short:
             list.clientWidth -

@@ -9,3 +9,7 @@
   @include ctl-in-field;
   font-family: var(--font-mono, monospace);
 }
+
+.word {
+  text-decoration: underline;
+}

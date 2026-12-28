@@ -48,6 +48,12 @@ export const DeckActions = createActionGroup({
     // The server's Commander verdict, rechecked after each card edit lands.
     'Refresh Legality Success': props<{ deckId: string; legality: DeckLegalityDto | null }>(),
 
+    // Build sends relative edits, ordered across adds, decrements and removals.
+    'Build Step': props<{ deckId: string; row: CollectionCardDto; delta: 1 | -1 }>(),
+    'Build Settled': props<{ deckId: string; card: CollectionCardDto | null; error?: string }>(),
+
+    'Build Recovery Failed': props<{ deckId: string; error: string }>(),
+
     // Add card
     'Add Card': props<{ deckId: string; request: AddCardToCollectionRequest }>(),
     'Add Card Success': props<{ deckId: string; card: CollectionCardDto }>(),
@@ -63,7 +69,7 @@ export const DeckActions = createActionGroup({
     'Update Card Failure': props<{ deckId: string; error: string }>(),
 
     // Remove card
-    'Remove Card': props<{ deckId: string; cardId: string }>(),
+    'Remove Card': props<{ deckId: string; cardId: string; name?: string }>(),
     'Remove Card Success': props<{ deckId: string; cardId: string }>(),
     'Remove Card Failure': props<{ deckId: string; error: string }>(),
   },

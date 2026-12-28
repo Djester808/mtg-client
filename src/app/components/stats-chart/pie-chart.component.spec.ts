@@ -67,4 +67,47 @@ describe('PieChartComponent', () => {
     expect(row.tabIndex).toBe(0);
     expect(el.getAnimations({ subtree: true })).toEqual([]);
   });
+
+  // One copy of 12,344 is neither nothing nor everything (MtgEngine#837).
+  it('shows a tiny share as under 1% and the rest as over 99%', () => {
+    const fixture = TestBed.createComponent(PieChartComponent);
+    fixture.componentRef.setInput('slices', [
+      { label: 'Blue', value: 12343, color: 'var(--chart-bar)' },
+      { label: 'Green', value: 1, color: 'var(--chart-bar)' },
+    ]);
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    expect(Array.from(el.querySelectorAll('.pc-pct'), (e) => e.textContent)).toEqual([
+      '>99%',
+      '<1%',
+    ]);
+  });
+
+  it('lines up the numbers and shares of a breakdown legend at their right, evenly apart', () => {
+    host.style.width = '400px';
+    const fixture = TestBed.createComponent(PieChartComponent);
+    const el = fixture.nativeElement as HTMLElement;
+    el.setAttribute('breakdown', '');
+    host.appendChild(el);
+    fixture.componentRef.setInput('breakdown', '');
+    fixture.componentRef.setInput('slices', [
+      { label: 'Regular', value: 12343, color: 'var(--chart-bar)' },
+      { label: 'Foil', value: 1, color: 'var(--chart-bar)' },
+      { label: 'Etched', value: 1, color: 'var(--chart-bar)' },
+    ]);
+    fixture.detectChanges();
+    const ink = (selector: string) =>
+      Array.from(el.querySelectorAll(selector), (node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getBoundingClientRect();
+      });
+    const counts = ink('.pc-count');
+    const shares = ink('.pc-pct');
+    for (const column of [counts, shares])
+      expect(new Set(column.map((r) => Math.round(r.right))).size).toBe(1);
+    // The widest share keeps a clear gap from the numbers.
+    const gap = Math.min(...shares.map((r) => r.left)) - counts[0].right;
+    expect(Math.round(gap)).toBe(8);
+  });
 });

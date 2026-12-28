@@ -1,13 +1,24 @@
+import { buildTarget, changeCopy } from './deck.reducer';
+import { finishTotal } from '../../models/card-finishes';
+import { CollectionCardDto } from '../../models/card.models';
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
   EMPTY,
+  take,
+  Observable,
+  distinctUntilChanged,
   catchError,
+  concat,
   concatMap,
+  groupBy,
+  shareReplay,
   filter,
+  finalize,
   map,
+  merge,
   mergeMap,
   of,
   switchMap,
@@ -17,10 +28,13 @@ import {
 import { AppState } from '..';
 import { DeckActions } from './deck.actions';
 import { selectActiveDeck } from './deck.selectors';
-import { DeckApiService } from '../../services/deck-api.service';
+import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
+
+type BuildUndo = { deckId: string; restore: Observable<void> };
+type BuildStep = ReturnType<typeof DeckActions.buildStep>;
 
 @Injectable()
 export class DeckEffects {
@@ -41,11 +55,171 @@ export class DeckEffects {
     ),
   );
 
+  // A reopen or refresh already waiting on the failed write can share its recovery.
+  private readonly recoveries = new Map<string, Observable<DeckDetailDto>>();
+
+  // A press during a refresh cancels the stale read. Reopen and Undo also wait for
+  // the queue to drain, including writes started before leaving the page.
+  private readDeck(id: string) {
+    return this.store
+      .select((s) => !!s?.deck?.buildSteps?.some((step) => step.deckId === id))
+      .pipe(
+        distinctUntilChanged(),
+        switchMap((busy) => (busy ? EMPTY : (this.recoveries.get(id) ?? this.api.getDeck(id)))),
+        take(1),
+      );
+  }
+
+  build$ = createEffect(() =>
+    merge(this.actions$.pipe(ofType(DeckActions.buildStep)), this.api.cardUndos).pipe(
+      groupBy((step) => step.deckId),
+      mergeMap((steps) => this.buildQueue(steps.key, steps)),
+      restartOnSessionChange(this.actions$),
+    ),
+  );
+
+  private buildQueue(deckId: string, steps: Observable<BuildStep | BuildUndo>) {
+    let retry = false;
+    let recovered: DeckDetailDto | undefined;
+
+    // Recovery belongs to the ordered queue. A later press cannot cancel this GET.
+    const recover = (restore?: Observable<void>) => {
+      const read = (restore ?? of(undefined)).pipe(
+        switchMap(() => this.api.getDeck(deckId)),
+        finalize(() => this.recoveries.delete(deckId)),
+        shareReplay({ bufferSize: 1, refCount: true }),
+      );
+      this.recoveries.set(deckId, read);
+      return read.pipe(
+        withLatestFrom(this.store.select((s) => s.deck)),
+        tap(([deck, state]) => {
+          retry = false;
+          if (state.buildSteps?.some((step) => step.deckId === deckId)) recovered = deck;
+        }),
+        filter(([, state]) => state.activeDeck?.id === deckId),
+        map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
+        catchError(() => {
+          retry = true;
+          // After an Undo nothing was lost unless a press is still waiting behind it.
+          return this.store
+            .select((s) => s.deck)
+            .pipe(
+              take(1),
+              map((state) =>
+                DeckActions.buildRecoveryFailed({
+                  deckId,
+                  error:
+                    restore && !state.buildSteps?.some((step) => step.deckId === deckId)
+                      ? 'Could not reload the deck.'
+                      : 'Change not saved. Could not reload the deck.',
+                }),
+              ),
+            );
+        }),
+      );
+    };
+
+    return steps.pipe(
+      concatMap((step) => {
+        if ('restore' in step) return recover(step.restore);
+        const pending = this.store
+          .select((s) => s.deck)
+          .pipe(
+            take(1),
+            // A failed recovery removed these presses from the optimistic queue too.
+            filter((state) => !!state.buildSteps?.includes(step)),
+          );
+        const failure = (err: unknown) =>
+          DeckActions.buildSettled({
+            deckId,
+            card: null,
+            error:
+              'Could not change ' +
+              (step.row.cardDetails?.name ?? 'card') +
+              '. ' +
+              // A stale minus is reread below, so the server's "reload" would ask for nothing.
+              (step.delta === -1 && (err as { status?: number })?.status === 409
+                ? 'It changed somewhere else. Check the count and press again.'
+                : describeHttpError(err)),
+          });
+        const run = pending.pipe(
+          switchMap(({ activeDeck }) => {
+            const deck = recovered ?? activeDeck;
+            recovered = undefined;
+            return step.delta === -1 && deck?.id !== deckId ? this.api.getDeck(deckId) : of(deck);
+          }),
+          switchMap((deck) =>
+            this.writeStep(step, deck).pipe(
+              catchError((err) => of(failure(err))),
+              concatMap((result) => (result.error ? concat(of(result), recover()) : of(result))),
+            ),
+          ),
+          // An inactive deck lookup failed before any write was attempted.
+          catchError((err) => of(failure(err))),
+        );
+        return retry ? pending.pipe(switchMap(() => concat(recover(), run))) : run;
+      }),
+    );
+  }
+
+  private writeStep(
+    { deckId, row, delta }: BuildStep,
+    deck: DeckDetailDto | null,
+  ): Observable<ReturnType<typeof DeckActions.buildSettled>> {
+    const current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
+    let write: Observable<CollectionCardDto | null>;
+    if (delta === 1) {
+      const { oracleId, scryfallId, board, language } = row;
+      write = this.api.addCard(deckId, {
+        oracleId,
+        scryfallId,
+        board: board ?? 'main',
+        language,
+        quantity: 1,
+      });
+    } else if (current) {
+      const { quantity, quantityFoil, quantityEtched } = changeCopy(current, -1);
+      write =
+        finishTotal(current) === 1
+          ? this.api.removeCard(deckId, current.id, current.cardDetails?.name).pipe(map(() => null))
+          : this.api.updateCard(deckId, current.id, {
+              quantity,
+              quantityFoil,
+              quantityEtched,
+              seen: {
+                board: current.board ?? 'main',
+                quantity: current.quantity,
+                quantityFoil: current.quantityFoil,
+                quantityEtched: current.quantityEtched ?? 0,
+              },
+            });
+    } else
+      return of(
+        DeckActions.buildSettled({
+          deckId,
+          card: null,
+          error: 'Card no longer available.',
+        }),
+      );
+    return write.pipe(map((card) => DeckActions.buildSettled({ deckId, card })));
+  }
+
+  buildFailure$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(DeckActions.buildSettled, DeckActions.buildRecoveryFailed),
+        tap(({ error }) => {
+          if (error) this.toast.error(error);
+        }),
+      ),
+    { dispatch: false },
+  );
+
   loadDeck$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.loadDeck),
       switchMap(({ id }) =>
-        this.api.getDeck(id).pipe(
+        this.readDeck(id).pipe(
           map((deck) => DeckActions.loadDeckSuccess({ deck })),
           catchError((err) =>
             of(
@@ -69,7 +243,7 @@ export class DeckEffects {
     this.actions$.pipe(
       ofType(DeckActions.refreshDeck),
       switchMap(({ id }) =>
-        this.api.getDeck(id).pipe(
+        this.readDeck(id).pipe(
           withLatestFrom(this.store.select(selectActiveDeck)),
           filter(([deck, active]) => active?.id === deck.id),
           map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
@@ -167,8 +341,8 @@ export class DeckEffects {
   removeCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.removeCard),
-      concatMap(({ deckId, cardId }) =>
-        this.api.removeCard(deckId, cardId).pipe(
+      concatMap(({ deckId, cardId, name }) =>
+        this.api.removeCard(deckId, cardId, name).pipe(
           map(() => DeckActions.removeCardSuccess({ deckId, cardId })),
           catchError((err) =>
             of(DeckActions.removeCardFailure({ deckId, error: describeHttpError(err) })),
@@ -184,6 +358,7 @@ export class DeckEffects {
   refreshLegality$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
+        DeckActions.buildSettled,
         DeckActions.addCardSuccess,
         DeckActions.updateCardSuccess,
         DeckActions.removeCardSuccess,

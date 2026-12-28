@@ -49,4 +49,17 @@ describe('SearchTogglesComponent', () => {
 
     expect(seen).toEqual(['regex', 'case', 'word']);
   });
+
+  it("draws and names Build's toggles as the collection search does", () => {
+    fixture.componentRef.setInput('collection', true);
+    fixture.detectChanges();
+
+    expect(buttons().map((b) => [b.textContent!.trim(), b.getAttribute('aria-label')])).toEqual([
+      ['Aa', 'Match case'],
+      ['ab', 'Whole word'],
+      ['.*', 'Regular expression'],
+    ]);
+    const word = buttons()[1].querySelector('span')!;
+    expect(getComputedStyle(word).textDecorationLine).toBe('underline');
+  });
 });

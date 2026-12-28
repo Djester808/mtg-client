@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { settle } from './support/settle';
 import { noUnansweredApi, openRoute } from './support/open-route';
@@ -43,7 +44,7 @@ async function selectBoth(page: Page) {
 }
 
 for (const size of SIZES) {
-  for (const scale of [1, 2]) {
+  for (const scale of [1, 2] as const) {
     test(`files ${size.width} px${scale > 1 ? ' at 200% text' : ''}: two cards in one location, then Undo`, async ({
       page,
       context,
@@ -86,11 +87,7 @@ for (const size of SIZES) {
         return r.fulfill({ status: 204 });
       });
       const api = await openRoute(page, context, route);
-      if (scale > 1)
-        await page.evaluate(
-          (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-          scale,
-        );
+      if (scale > 1) await textScale(page, scale);
       await selectBoth(page);
       await page.locator('.select-edit-btn').press('Enter');
       const dialog = page.getByRole('dialog', { name: 'Edit 2 selected cards' });
@@ -177,13 +174,9 @@ test('the four Edit tabs keep their rows and one-line labels in DejaVu Sans', as
   await selectBoth(page);
   await page.locator('.select-edit-btn').press('Enter');
   for (const size of SIZES)
-    for (const scale of [1, 2]) {
+    for (const scale of [1, 2] as const) {
       await resize(page, size);
-      await page.evaluate(
-        (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-        scale,
-      );
-      await settle(page);
+      await textScale(page, scale);
       await expectTabRows(page);
     }
   noUnansweredApi(api);

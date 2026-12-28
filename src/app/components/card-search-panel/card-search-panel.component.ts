@@ -19,6 +19,7 @@ import {
   ElementRef,
   Injector,
   ViewChild,
+  TemplateRef,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { isTouchTap } from '../../shared/touch-tap';
@@ -304,6 +305,19 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
    */
   @Input() boardMode = false;
 
+  /** Optional deck workspace around this same search, filter block and preview. */
+  @Input() workspace: TemplateRef<unknown> | null = null;
+  @HostBinding('class.workspace-panel') get customLayout() {
+    return !!this.workspace;
+  }
+
+  /** The workspace's search while nothing is typed or filtered; every card when unset. */
+  @Input() set startQuery(query: string | null) {
+    this.unaskedQuery = query;
+    this.filterChange$.next();
+  }
+  private unaskedQuery: string | null = null;
+
   @HostBinding('class.is-board') get boardClass() {
     return this.boardMode;
   }
@@ -345,7 +359,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     }
   }
 
-  private saveSearchTerm(name: string): void {
+  saveSearchTerm(name: string): void {
     if (!name) return;
     this.searchHistory = [...new Set([name, ...this.searchHistory])].slice(0, 200);
     localStorage.setItem('mtg-search-history', JSON.stringify(this.searchHistory));
@@ -411,13 +425,29 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     const trigger = host.querySelector('.set-trigger');
     if (trigger) {
       const { up, max } = setMenuPlacement(
-        host.getBoundingClientRect(),
+        (trigger.closest('.shade') ?? host).getBoundingClientRect(),
         trigger.getBoundingClientRect(),
       );
       this.setDropUp = up;
-      this.setDropMax = max;
+      // Build's fixed list needs room at the viewport edge as well as at the trigger.
+      this.setDropMax = this.workspace ? Math.max(0, max - SET_MENU_MARGIN) : max;
     }
     this.cdr.markForCheck();
+  }
+
+  // Keep the picker in the dialog's focus trap, above its clipping and sticky header.
+  // The shade spans the viewport. Include the outer margin in the offset so the
+  // trigger gap stays the same even when the list is shorter than its cap.
+  @ViewChild('setMenu') set setMenu(ref: ElementRef<HTMLElement> | undefined) {
+    const menu = ref?.nativeElement;
+    if (!menu || !this.workspace) return;
+    const room = this.setDropMax! + SET_MENU_MARGIN;
+    menu.style[this.setDropUp ? 'bottom' : 'top'] = `calc(100% - ${room}px)`;
+    if (menu.showPopover) {
+      menu.popover = 'manual';
+      menu.showPopover();
+    }
+    menu.querySelector('input')?.focus({ preventScroll: true });
   }
 
   @HostListener('document:click', ['$event'])
@@ -429,6 +459,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       this.setDropOpen = false;
     if (this.previewCard && !this.elRef.nativeElement.contains(e.target as Node))
       this.closePreview();
+  }
+
+  closeSetDrop() {
+    this.setDropOpen = false;
+    this.elRef.nativeElement.querySelector('.set-trigger')?.focus({ preventScroll: true });
+    this.cdr.markForCheck();
   }
 
   private get searchColorMode(): ColorMode | undefined {
@@ -470,8 +506,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         debounceTime(350),
         filter(() => !this.closedByReader),
         map(([text]) => ({
-          query: this.buildQuery(text ?? ''),
-          colorMode: this.searchColorMode,
+          ...this.askedQuery(text ?? ''),
           sortBy: this.sortBy,
           sortDir: this.sortDir,
           matchCase: this.matchCase,
@@ -493,7 +528,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         combineLatestWith(this.retrySearch$),
         switchMap(([{ query, sortBy, sortDir, matchCase, matchWord, useRegex, colorMode }]) => {
           this.resetPageRequests();
-          if (!query.trim()) {
+          if (!query.trim() && !this.workspace) {
             this.searchError = null;
             this.loading = false;
             this.searched = false;
@@ -502,6 +537,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
             this.cdr.markForCheck();
             return of(null);
           }
+          if (!query.trim()) query = 'cmc>=0';
           this.loading = true;
           this.searched = true;
           this.cdr.markForCheck();
@@ -557,8 +593,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.destroy$.complete();
   }
 
-  // Filter toggles, clearFilters and loadMore are inherited from CardSearchBase.
-
   // ---- Result helpers -----------------------------------------------
 
   toggleFlip(oracleId: string, event: MouseEvent): void {
@@ -573,8 +607,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
    * default printing's art, so without this the picture stayed on that printing no
    * matter which set you picked — the art has to follow the choice you just made.
    */
-  private selectedPrinting(oracleId: string): PrintingDto | null {
-    const id = this.searchSelectedScryfallId.get(oracleId);
+  selectedPrinting(oracleId: string, pinned?: string | null): PrintingDto | null {
+    const id = pinned ?? this.searchSelectedScryfallId.get(oracleId);
     if (!id) return null;
     return this.printings.cached(oracleId)?.find((p) => p.scryfallId === id) ?? null;
   }
@@ -1003,12 +1037,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @ViewChild(CardModalComponent) private previewModal?: CardModalComponent;
 
-  openPreview(card: CardDto): void {
+  openPreview(card: CardDto, printing?: string | null): void {
     this.previewCard = card;
     this.previewFlipped = false;
     const cached = this.printings.cached(card.oracleId);
     this.previewPrintings = cached ?? [];
-    this.previewScryfallId = cached?.[0]?.scryfallId ?? null;
+    this.previewScryfallId = printing ?? cached?.[0]?.scryfallId ?? null;
     if (!cached) this.loadPrintings(card.oracleId);
     this.cdr.markForCheck();
   }
@@ -1023,7 +1057,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     const scryfallId =
       this.previewScryfallId ??
       this.searchSelectedScryfallId.get(this.previewCard.oracleId) ??
-      this.printings.cached(this.previewCard.oracleId)?.[0]?.scryfallId;
+      this.printings.cached(this.previewCard.oracleId)?.[0]?.scryfallId ??
+      null;
     if (!scryfallId) return;
     const isLegendary = this.previewCard.supertypes?.includes('Legendary') ?? false;
     const isCreatureOrPw =
@@ -1041,6 +1076,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       flight: from ? { from, imageUrl: this.previewModal?.artImageUrl ?? null } : undefined,
     });
     this.trackAdd(this.previewCard.oracleId, scryfallId, finish);
+  }
+
+  hasPreviewPrinting(): boolean {
+    return this.deckCards.some(
+      (row) =>
+        row.oracleId === this.previewCard?.oracleId &&
+        (!row.scryfallId || row.scryfallId === this.previewScryfallId),
+    );
   }
 
   removePreviewCard(): void {
@@ -1068,6 +1111,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.previewCard = null;
     this.tileInfoId = null;
     this.qtySheetCard = null;
+  }
+
+  private askedQuery(text: string) {
+    const query = this.buildQuery(text);
+    // The start query is its own color rule, so a mode left on the pips must not change it.
+    if (!query && !text.trim() && this.unaskedQuery)
+      return { query: this.unaskedQuery, colorMode: undefined };
+    return { query, colorMode: this.searchColorMode };
   }
 
   private buildQuery(text: string): string {

@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { capture, fonts, noClippedControls, noHorizontalScroll, sweep } from './support/kit';
+import {
+  capture,
+  fonts,
+  noClippedControls,
+  noHorizontalScroll,
+  sweep,
+  textScale,
+  type TextScale,
+} from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -161,7 +169,7 @@ test.describe('collection header on a desktop', () => {
     await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
     await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
     await openRoute(page, context, route);
-    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+    await textScale(page, 1.6);
     const line = await page.locator('.detail-header h1').evaluate((el) => {
       const style = getComputedStyle(el);
       return parseFloat(style.lineHeight) / parseFloat(style.fontSize);
@@ -294,9 +302,7 @@ test.describe('collection header on a phone', () => {
         await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
         await page.route('**/value-history*', (r) => r.fulfill({ json: [] }));
         await openRoute(page, context, route);
-        await page.evaluate(() =>
-          document.documentElement.style.setProperty('--text-scale', '1.6'),
-        );
+        await textScale(page, 1.6);
         const shell = page.locator('app-collection-detail .detail-shell');
         const grid = page.locator('app-collection-detail .detail-body');
         const title = page.locator('.detail-header h1');
@@ -482,7 +488,7 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
   }) => {
     test.skip(test.info().project.name !== 'se-375', 'the phone floor');
     await openRoute(page, context, route);
-    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+    await textScale(page, 1.6);
     for (const width of WIDTHS(320, 880)) {
       await resize(page, { width, height: 800 });
       const g = await headerGeometry(page);
@@ -512,15 +518,11 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
     return answerDetail(page);
   });
 
-  const dejaVu = (page: Page, scale: number) =>
-    page.evaluate((s) => {
-      const root = document.documentElement;
-      root.style.setProperty('--font-body', '"DejaVu Sans"');
-      root.style.setProperty('--font-display', '"DejaVu Sans"');
-      root.style.setProperty('--text-scale', String(s));
-      root.toggleAttribute('data-large-text', s >= 1.25);
-      return parseFloat(getComputedStyle(root).fontSize);
-    }, scale);
+  const dejaVu = async (page: Page, scale: TextScale) => {
+    await fonts(page, 'dejavu');
+    await textScale(page, scale);
+    return page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).fontSize));
+  };
 
   /** The title row's parts, unrounded: the controls' boxes and the name's first line box. */
   const titleRow = (page: Page) =>
@@ -553,7 +555,7 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
   }) => {
     await openRoute(page, context, route);
     await resize(page, { width: 1000, height: 800 });
-    for (const scale of [1, 1.6, 2]) {
+    for (const scale of [1, 1.6, 2] as const) {
       const remPx = await dejaVu(page, scale);
       const at = `${scale * 100}% text`;
       const row = await titleRow(page);
@@ -597,7 +599,7 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
       };
       await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
       await openRoute(page, context, route);
-      for (const scale of [1, 1.6, 2]) {
+      for (const scale of [1, 1.6, 2] as const) {
         const remPx = await dejaVu(page, scale);
         let previous = 0;
         for (const width of WIDTHS(900, 1280)) {
@@ -732,7 +734,7 @@ test.describe('binder title (MtgEngine#431)', () => {
     ['se-375', 414, 896],
     ['desktop-1280', 1280, 800],
   ] as const) {
-    for (const scale of ['1', '1.6']) {
+    for (const scale of [1, 1.6] as const) {
       test(`cuts a long name at three lines with an ellipsis and offers it in full, ${width}px at ${scale}x text`, async ({
         page,
         context,
@@ -742,10 +744,7 @@ test.describe('binder title (MtgEngine#431)', () => {
         const binder = { ...JSON.parse(detail), name: LONG };
         await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: binder }));
         await openRoute(page, context, route);
-        await page.evaluate(
-          (s) => document.documentElement.style.setProperty('--text-scale', s),
-          scale,
-        );
+        await textScale(page, scale);
         const title = page.locator('.detail-header h1');
         const lines = () =>
           title.evaluate((el) => {
