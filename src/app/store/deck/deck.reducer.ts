@@ -174,7 +174,16 @@ export const deckReducer = createReducer(
       ...state,
       decks: state.decks.map((d) => (d.id === id ? { ...d, ...summary } : d)),
       activeDeck:
-        state.activeDeck?.id === id ? { ...state.activeDeck, ...changes } : state.activeDeck,
+        state.activeDeck?.id === id
+          ? {
+              ...state.activeDeck,
+              ...changes,
+              // The verdict belongs to the old format: none until the server's reply (#844).
+              ...(changes.format !== undefined && changes.format !== state.activeDeck.format
+                ? { legality: null }
+                : {}),
+            }
+          : state.activeDeck,
     };
   }),
 

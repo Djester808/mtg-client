@@ -1321,23 +1321,7 @@
 
         .tool-row {
           display: grid;
-          // Five buttons, six where the strip holds Add Cards too (MtgEngine#844).
-          grid-auto-flow: column;
-          grid-auto-columns: minmax(max-content, 1fr);
-
-          &:has(.tool-btn--add) .tool-btn {
-            padding-inline: 2px;
-          }
-
-          // "Add" on screen, so six fit at 320 px; "Add Cards" stays the button's name.
-          .tool-add-rest {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
-            white-space: nowrap;
-          }
+          grid-template-columns: repeat(5, minmax(max-content, 1fr));
           width: 100%;
           min-width: min-content;
           flex-shrink: 0;

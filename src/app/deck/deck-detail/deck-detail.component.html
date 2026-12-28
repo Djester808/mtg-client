@@ -133,7 +133,7 @@
               class="format-menu-item"
               [class.is-active]="!deck.format"
               [attr.aria-checked]="!deck.format"
-              (click)="setFormat(null)"
+              (click)="setFormat(null); formatBtn.focus()"
             >
               No Format
             </button>
@@ -146,7 +146,7 @@
                 class="format-menu-item"
                 [class.is-active]="deck.format === f.value"
                 [attr.aria-checked]="deck.format === f.value"
-                (click)="setFormat(f.value)"
+                (click)="setFormat(f.value); formatBtn.focus()"
               >
                 {{ f.label }}
               </button>
@@ -184,6 +184,30 @@
         >
           <i class="bi bi-check2-circle"></i> Published
         </a>
+        <!-- Commander decks have theirs in the validation bar; every other deck had none once
+             it held a card (MtgEngine#844). -->
+        <button
+          type="button"
+          class="add-btn header-add-btn"
+          *ngIf="deck.format !== 'commander' && !swapMode"
+          appNeedsConnection
+          [keepOnOffline]="showSearchPanel"
+          [class.is-active]="showSearchPanel"
+          [attr.aria-expanded]="showSearchPanel"
+          (click)="toggleSearchPanel()"
+        >
+          <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
+            <span>
+              <i
+                class="bi"
+                [class.bi-x]="showSearchPanel"
+                [class.bi-plus]="!showSearchPanel"
+                aria-hidden="true"
+              ></i>
+              <span>{{ showSearchPanel ? 'Close' : 'Add Cards' }}</span>
+            </span>
+          </span>
+        </button>
       </div>
       <ng-container
         *ngIf="toolsInRail && !swapMode"
@@ -386,6 +410,7 @@
             class="add-btn vbar-add-btn"
             *ngIf="!swapMode"
             appNeedsConnection
+            [keepOnOffline]="showSearchPanel"
             [class.is-active]="showSearchPanel"
             [attr.aria-expanded]="showSearchPanel"
             (click)="toggleSearchPanel()"
@@ -1927,29 +1952,6 @@
   ></app-board-switch>
   <div class="vbar-panel-btns" appScrollEdges scrollEdgesFollowFocus>
     <div class="tool-row">
-      <!-- Commander decks have theirs in the validation bar; every other deck had none once
-           it held a card (MtgEngine#844). First, so it shows when the strip pans. -->
-      <button
-        type="button"
-        class="tool-btn tool-btn--add"
-        appNeedsConnection
-        *ngIf="deck.format !== 'commander' && !swapMode"
-        [class.is-active]="showSearchPanel"
-        [attr.aria-expanded]="showSearchPanel"
-        (click)="toggleSearchPanel()"
-        title="Add Cards"
-      >
-        <i
-          class="bi"
-          [class.bi-x-lg]="showSearchPanel"
-          [class.bi-plus-lg]="!showSearchPanel"
-          aria-hidden="true"
-        ></i
-        ><span
-          >{{ showSearchPanel ? 'Close' : 'Add'
-          }}<span class="tool-add-rest" *ngIf="!showSearchPanel"> Cards</span></span
-        >
-      </button>
       <button
         class="tool-btn"
         [class.is-active]="showSidePanel && sideTab === 'stats'"

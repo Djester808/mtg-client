@@ -18,6 +18,7 @@ import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
+import { gridMenuPlacement } from '../../components/card-grid-filters/card-grid-filters.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
@@ -4749,8 +4750,7 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     'View main deck cards',
     'View sideboard cards',
     'View maybeboard cards',
-    // No format: Add Cards leads the strip and the drawer holds notes (MtgEngine#844).
-    'Add Cards',
+    // No format: the drawer holds notes (MtgEngine#844).
     'Stats',
     'Notes',
     'Mana analysis',
@@ -5289,7 +5289,7 @@ describe('Free arrange — board and filter changes', () => {
     expect(root.querySelector('.empty-state')).toBeNull();
   });
 
-  it('fits all six tools at 375px and lets only longer labels widen their tracks', async () => {
+  it('fits all five tools at 375px and lets only longer labels widen their tracks', async () => {
     const { root, store, fixture } = await open('', [breakpoints(signal(false))]);
     store.setState(
       state(makeDeck([row('a', 'main', 85), row('s', 'side', 10), row('m', 'maybe', 5)])),
@@ -5306,7 +5306,7 @@ describe('Free arrange — board and filter changes', () => {
         const tabs = host.querySelectorAll('.board-row .board-tab');
         const tools = host.querySelectorAll('.board-row .tool-btn');
         expect(tabs.length).toBe(3);
-        expect(tools.length).toBe(6);
+        expect(tools.length).toBe(5);
         const row = (buttons: NodeListOf<Element>) => {
           const first = buttons[0].getBoundingClientRect();
           for (const button of Array.from(buttons)) {
@@ -5315,8 +5315,7 @@ describe('Free arrange — board and filter changes', () => {
             const label = buttons === tools && button.querySelector('span');
             // Stats is the shortest label. Wider tracks need only their own
             // label, the tight padding and the two borders.
-            // Six buttons take a 2 px inset.
-            const minimum = label ? label.getBoundingClientRect().width + 2 * (2 + 1) : 0;
+            const minimum = label ? label.getBoundingClientRect().width + 2 * (6 + 1) : 0;
             expect(box.width).toBeCloseTo(Math.max(first.width, minimum), 1);
             expect(box.height).toBe(first.height);
             expect(box.height).toBeGreaterThanOrEqual(44);
@@ -5336,7 +5335,7 @@ describe('Free arrange — board and filter changes', () => {
           row(tools);
           if (width === 375 && scale === 1) {
             const strip = host.querySelector('.board-row .vbar-panel-btns')!;
-            expect(strip.scrollWidth).withContext('all six tools').toBe(strip.clientWidth);
+            expect(strip.scrollWidth).withContext('all five tools').toBe(strip.clientWidth);
           }
           expect(
             host.querySelector('.filter-input')!.getBoundingClientRect().height,
@@ -6218,10 +6217,13 @@ describe('Free arrange — board and filter changes', () => {
           ).toBeGreaterThanOrEqual(12 * scale);
           area.scrollTop = 0;
           const trigger = host.querySelector('.cgf-menu-btn')!;
-          panel.style.setProperty(
-            '--cgf-menu-top',
-            trigger.getBoundingClientRect().bottom + 8 + 'px',
-          );
+          // Placed as the component places it: a tall header leaves more room above (#844).
+          const box = trigger.getBoundingClientRect();
+          const place = gridMenuPlacement(box, height, area.getBoundingClientRect().top, 0);
+          panel.classList.toggle('opens-up', place.up);
+          panel.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
+          panel.style.setProperty('--cgf-menu-bottom', height - box.top + 8 + 'px');
+          panel.style.setProperty('--cgf-menu-room', place.height + 'px');
           panel.classList.add('is-open');
           for (const animation of doc.getAnimations()) animation.cancel();
           if (width === 1280 && scale === 2) {

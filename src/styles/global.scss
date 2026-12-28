@@ -3225,28 +3225,30 @@ app-deck-detail {
     }
   }
 
-  // Add Cards in the strip of a deck without a commander (MtgEngine#844): the one primary
-  // action there, filled as the validation bar's is.
-  .tool-btn.tool-btn--add {
-    background: #b800e0;
-    color: #fff;
-
-    &:hover {
-      background: #9800ba;
-      color: #fff;
-    }
-
-    &:active {
-      background: #7d009a;
-    }
-  }
-
   .header-count {
     @include header-count;
   }
 
   .add-btn {
     @include page-add-btn(#b800e0, #9800ba, #fff, rgba(124, 58, 237, 0.4));
+
+    &:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+  }
+
+  // Add Cards beside Publish on a deck without a commander (MtgEngine#844), where the approved
+  // header has it (#848). Sized as its neighbours are.
+  .header-add-btn {
+    min-height: var(--ctl-h);
+    padding: 6px 12px;
+    @include ctl-filled-forced(6px, 12px);
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    column-gap: var(--ctl-icon-gap);
+    display: flex;
+    align-items: center;
+    justify-content: center;
   }
 
   .publish-btn,

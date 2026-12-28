@@ -2575,9 +2575,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   toggleSearchPanel(): void {
     if (this.showSearchPanel) {
+      const host: HTMLElement = this.host.nativeElement;
+      const hadFocus = focusIsInDrawer(host, 'search');
       this.showSearchPanel = false;
       this.commanderSearchMode = false;
       this.cdr.markForCheck();
+      // Closed from inside, focus would fall to <body> with the panel.
+      if (hadFocus) returnFocusFromDrawer(host, 'search');
       return;
     }
     this.switchRightPanel(() => {
@@ -3182,7 +3186,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   setFormat(format: string | null): void {
     this.showFormatMenu = false;
-    if (format !== 'commander' && this.sideTab === 'commander' && this.showSidePanel) {
+    // Only the Commander drawer goes with its format; between two others it is Notes, and stays.
+    if (
+      this.hasCommander &&
+      format !== 'commander' &&
+      this.sideTab === 'commander' &&
+      this.showSidePanel
+    ) {
       this.showSidePanel = false;
     }
     // Only the format travels: whether the commanders stay is one server rule, the same for

@@ -6,7 +6,7 @@
  * to Tab in from the top of the page. It goes back to the toolbar button that opened it.
  */
 
-export type DeckDrawer = 'stats' | 'commander' | 'mana' | 'suggest' | 'refine';
+export type DeckDrawer = 'stats' | 'commander' | 'mana' | 'suggest' | 'refine' | 'search';
 
 /** Each drawer's element on the page and the toolbar button that opens it. */
 const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; opener: string }>> = {
@@ -15,10 +15,15 @@ const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; opener: string
   mana: { region: '.mana-panel-wrap', opener: '.tool-btn--mana' },
   suggest: { region: '.suggestions-panel-wrap', opener: '.tool-btn--suggest' },
   refine: { region: '.refine-panel-wrap', opener: '.tool-btn--refine' },
+  // The Add Cards panel: the header's button, a Commander deck's, or the empty board's.
+  search: {
+    region: 'app-card-search-panel',
+    opener: '.header-add-btn, .vbar-add-btn, .add-btn-primary',
+  },
 };
 
 /** Any drawer button: where focus goes when the one that opened the drawer cannot take it. */
-const ANY_OPENER = '.tool-btn:not(.tool-btn--add)';
+const ANY_OPENER = '.tool-btn';
 
 /** The page's own heading, the last place focus can go: it names where the user is. */
 const HEADING = 'h1';

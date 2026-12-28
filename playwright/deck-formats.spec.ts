@@ -61,10 +61,23 @@ async function openDeck(page: Page, context: BrowserContext, { format, count, na
     notes: 'Keep a two-drop hand.',
     cards,
     legality: format
-      ? { isLegal: true, cardCount: count, issues: [], cards: [], minCards, maxCards }
+      ? {
+          isLegal: true,
+          cardCount: count,
+          issues: [] as string[],
+          cards: [],
+          minCards,
+          maxCards,
+        }
       : null,
   };
   const saved: string[] = [];
+  // As the server judges it: outside the bounds is not legal, and says why.
+  if (
+    deck.legality &&
+    ((minCards !== null && count < minCards) || (maxCards !== null && count > maxCards))
+  )
+    deck.legality = { ...deck.legality, isLegal: false, issues: ['DeckSize'] };
   await routeFixtures(page);
   await page.route('**/api/decks/' + deck.id, (r) => {
     if (r.request().method() !== 'PUT') return r.fulfill({ json: deck });
@@ -209,6 +222,140 @@ test('the deck page and the list dialogs offer the same formats', async ({ page,
   await capture(page, 'dialog-set-format');
 });
 
+/** Chooses `label` in the deck page's format menu. */
+async function chooseFormat(page: Page, label: string) {
+  await page.locator('.format-btn').click();
+  await page.getByRole('menuitemradio', { name: label, exact: true }).click();
+}
+
+// Commander's strip has the same five drawer buttons with a longer name among them, and no Add
+// Cards: a deck without a commander must not need more height for its tools than that one.
+test('the board row is no taller than a Commander deck, with each drawer', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  test.setTimeout(180_000);
+  const drawers = [null, 'Stats', 'Notes', 'Mana analysis', 'Card suggestions', 'Refine deck'];
+  const heights: Record<string, number[]> = {};
+  // The faces outermost: a face set on the page stays for the decks opened after it.
+  for (const face of ['system', 'dejavu'] as const) {
+    for (const format of ['commander', 'modern']) {
+      await openDeck(page, context, { format, count: 61 });
+      if (face === 'dejavu') await fonts(page, 'dejavu');
+      for (const width of [1000, 1280, 1366, 1440]) {
+        await page.setViewportSize({ width, height: 800 });
+        for (const drawer of drawers) {
+          const title = drawer === 'Notes' && format === 'commander' ? 'Commander' : drawer;
+          const open = title ? page.locator(`.tool-btn[title="${title}"]`) : null;
+          await open?.click();
+          await settle(page);
+          (heights[format] ??= []).push((await page.locator('.board-row').boundingBox())!.height);
+          await open?.click();
+          await settle(page);
+        }
+      }
+    }
+  }
+  const taller = heights['modern']
+    .map((h, i) => ({ at: i, modern: h, commander: heights['commander'][i] }))
+    .filter((r) => r.modern > r.commander + 1);
+  expect(taller).toEqual([]);
+});
+
+for (const fails of [false, true]) {
+  test(`a new format is not judged by the old limits while the save ${fails ? 'fails' : 'is out'}`, async ({
+    page,
+    context,
+  }) => {
+    await openDeck(page, context, { format: 'commander', count: 61 });
+    await page.route('**/api/decks/' + deckFixture.id, async (r) => {
+      if (r.request().method() !== 'PUT') return r.fallback();
+      if (fails) await r.abort();
+      // Held: never answered.
+    });
+    await chooseFormat(page, 'Modern');
+    await page.getByRole('button', { name: 'Stats' }).click();
+    const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
+    await expect(total).toHaveText('61');
+    await expect(total).toHaveClass('stat-val');
+  });
+}
+
+test('the Notes drawer stays open between two formats without a commander', async ({
+  page,
+  context,
+}, info) => {
+  // A finger's drawer covers the header, so the format cannot be changed under it.
+  test.skip(!!info.project.use.hasTouch);
+  await openDeck(page, context, { format: 'modern', count: 3 });
+  await page.locator('.tool-btn--cmdr').click();
+  await chooseFormat(page, 'Pauper');
+  await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible();
+  await expect
+    .poll(() => page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)))
+    .toContain('format-btn');
+});
+
+for (const format of ['modern', 'commander']) {
+  test(`offline, the ${format} search panel can still be closed`, async ({
+    page,
+    context,
+  }, info) => {
+    await openDeck(page, context, { format, count: 61 });
+    await addCards(page).click();
+    await context.setOffline(true);
+    const close = page.getByRole('button', { name: 'Close', exact: true });
+    await expect(close).toBeEnabled();
+    // A finger's panel covers the button; its own X closes it there.
+    if (info.project.use.hasTouch) await page.getByRole('button', { name: 'Close search' }).click();
+    else await close.click();
+    // Closed, it needs the connection again, and does not react to a pointer over it.
+    await expect(addCards(page)).toBeDisabled();
+    const paint = () => addCards(page).evaluate((el) => getComputedStyle(el).backgroundColor);
+    await page.mouse.move(0, 0);
+    await settle(page);
+    const resting = await paint();
+    await addCards(page).hover({ force: true });
+    await settle(page);
+    expect(await paint()).toBe(resting);
+  });
+}
+
+test('Add Cards keeps its width, and takes focus back from the search panel', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, { format: 'modern', count: 61 });
+  const button = page.locator('.header-add-btn');
+  const width = (await button.boundingBox())!.width;
+  await button.click();
+  await expect(button).toHaveAccessibleName('Close');
+  expect((await button.boundingBox())!.width).toBeCloseTo(width, 0);
+  await page.getByRole('button', { name: 'Close search' }).press('Enter');
+  await expect(button).toBeFocused();
+});
+
+// The header is a row taller with Add Cards in it: what opens from under it must still fit.
+test('the Filters menu still opens whole at 320 px and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await fonts(page, 'dejavu');
+  await openDeck(page, context, { format: 'modern', count: 61 });
+  await page.setViewportSize({ width: 320, height: 667 });
+  await textScale(page, 2);
+  await page.locator('.cgf-menu-btn').click();
+  await settle(page);
+  await capture(page, 'filters-320-200');
+  for (const part of ['.sort-select-menu .asm-btn', '.layout-line .sort-btn']) {
+    const el = page.locator(`.cgf-clusters ${part}`).last();
+    await el.scrollIntoViewIfNeeded();
+    await reachable(page, el);
+  }
+});
+
 test('the deck page fits at every size and text size', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280' && info.project.name !== 'se-375');
   test.setTimeout(180_000);
@@ -234,19 +381,18 @@ test('the deck page fits at every size and text size', async ({ page, context },
       each: async ({ where, width, scale }) => {
         const label = `${count} cards, ${where}`;
         await noHorizontalScroll(page, label);
-        const add = page.locator('.tool-row .tool-btn--add');
-        // Held sideways the strip is in the header rail, which scrolls with the page.
+        const add = page.locator('.header-add-btn');
+        // Held sideways the header is a rail that scrolls with the page.
         await add.evaluate((el) => el.scrollIntoView({ block: 'center', inline: 'nearest' }));
         await settle(page);
-        await capture(page, `strip-${count}-${where.replace(/[^\w]+/g, '-')}`);
+        await capture(page, `add-${count}-${where.replace(/[^\w]+/g, '-')}`);
+        const box = await reachable(page, add);
+        expect(box.height, label).toBeGreaterThanOrEqual(ctlHeight(touch, width) - 0.5);
+        await noCutText(page, '.header-actions', { where: label });
+        await noOverlappingText(page, '.header-actions', { where: label });
         // At 320 px and 200% text the longest name's header fills the screen and nothing under
         // it can be scrolled to, the whole strip included: the header's own fault (#848).
         if (name && width === 320 && scale === 2) return;
-        const box = await reachable(page, add);
-        expect(box.height, label).toBeGreaterThanOrEqual(ctlHeight(touch, width) - 0.5);
-        // At 200% text a phone's strip pans, with faded edges, as it did with five buttons.
-        if (scale === 1 || !touch) await noCutText(page, '.vbar-panel-btns', { where: label });
-        await noOverlappingText(page, '.vbar-panel-btns', { where: label });
         await capture(page, `fit-${count}-${where.replace(/[^\w]+/g, '-')}`);
         await page.locator('.tool-btn--cmdr').click();
         await settle(page);
