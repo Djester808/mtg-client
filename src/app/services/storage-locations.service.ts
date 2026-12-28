@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Subject, takeUntil, tap } from 'rxjs';
 import { selectUsername } from '../store/auth/auth.selectors';
-import { describeHttpError } from '../utils/http-error.utils';
+import { loadFailure } from '../utils/http-error.utils';
 
 export interface StorageLocation {
   id: string;
@@ -66,7 +66,7 @@ export class StorageLocationsService {
         },
         error: (error) => {
           this.list.set(null);
-          this.error.set(describeHttpError(error, 'Locations could not load.'));
+          this.error.set(loadFailure(error).message || 'Locations could not load.');
           this.loading.set(false);
         },
       });

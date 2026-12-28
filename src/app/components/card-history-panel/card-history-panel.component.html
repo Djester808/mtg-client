@@ -1,9 +1,12 @@
 <div class="history-loading" *ngIf="loading">Loading history…</div>
 
-<div class="history-empty" *ngIf="!loading && failed">
-  <p>Couldn't load this card's history.</p>
-  <button class="history-retry" (click)="retry()">Try again</button>
-</div>
+<app-load-error
+  inline
+  *ngIf="!loading && failed"
+  heading="This card's history didn't load"
+  [message]="failureReason"
+  (action)="retry()"
+/>
 
 <!-- Empty is the expected state for a card untouched since recording shipped, so it says
      what would fill it rather than reading as an error. -->

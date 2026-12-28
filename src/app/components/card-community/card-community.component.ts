@@ -12,10 +12,11 @@ import { RouterLink } from '@angular/router';
 import { Subject, switchMap } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { CardCommunityService, CardCommunity } from '../../services/card-community.service';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 @Component({
   selector: 'app-card-community',
   standalone: true,
-  imports: [CommonModule, RouterLink],
+  imports: [CommonModule, RouterLink, LoadErrorComponent],
   templateUrl: './card-community.component.html',
   styleUrls: ['./card-community.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

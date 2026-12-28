@@ -34,10 +34,13 @@
       />
     </ng-container>
     <p role="status" *ngIf="locations.loading()">Loading locations…</p>
-    <p role="alert" *ngIf="locations.error() as problem">
-      {{ problem }}
-      <button type="button" appNeedsConnection (click)="locations.load()">Try again</button>
-    </p>
+    <app-load-error
+      inline
+      *ngIf="locations.error() as problem"
+      heading="Locations didn't load"
+      [message]="problem"
+      (action)="locations.load()"
+    />
     <p *ngIf="locations.list()?.length === 0">
       No locations yet. Create one from a card’s Location field.
     </p>

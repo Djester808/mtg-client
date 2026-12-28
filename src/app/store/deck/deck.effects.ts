@@ -30,7 +30,7 @@ import { DeckActions } from './deck.actions';
 import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 type BuildUndo = { deckId: string; restore: Observable<void> };
@@ -46,7 +46,10 @@ export class DeckEffects {
           map((decks) => DeckActions.loadDecksSuccess({ decks })),
           catchError((err) =>
             of(
-              DeckActions.loadDecksFailure({ error: describeHttpError(err), status: err?.status }),
+              DeckActions.loadDecksFailure({
+                error: loadFailure(err).message || describeHttpError(err),
+                status: err?.status,
+              }),
             ),
           ),
         ),
@@ -226,7 +229,7 @@ export class DeckEffects {
               DeckActions.loadDeckFailure({
                 id,
                 status: err?.status ?? 0,
-                error: describeHttpError(err),
+                error: loadFailure(err).message || describeHttpError(err),
               }),
             ),
           ),
@@ -252,7 +255,7 @@ export class DeckEffects {
               DeckActions.loadDeckFailure({
                 id,
                 status: err?.status ?? 0,
-                error: describeHttpError(err),
+                error: loadFailure(err).message || describeHttpError(err),
               }),
             ),
           ),

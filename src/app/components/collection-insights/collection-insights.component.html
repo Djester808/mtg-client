@@ -11,7 +11,17 @@
       <strong>{{ labels() }}</strong> &middot;
       @if (failed()) {
         Could not update count
-        <button type="button" (click)="clearButton.focus(); retry.emit()">Try again</button>
+        @if (failureReason()) {
+          <span role="status">{{ failureReason() }}</span>
+        }
+        <button
+          type="button"
+          [appRetryHold]="failureReason()"
+          #hold="retryHold"
+          (click)="hold.held() || retryCount(clearButton)"
+        >
+          Try again
+        </button>
       } @else if (count() != null) {
         {{ count() | number }} <span class="unit">{{ count() === 1 ? 'card' : 'cards' }}</span>
         @if (rows() !== count()) {
@@ -98,7 +108,14 @@
             <div class="lookup" role="status">
               {{ lookup()?.message }}
               @if (lookup()?.retry; as retry) {
-                <button type="button" (click)="retry()">Retry</button>
+                <button
+                  type="button"
+                  [appRetryHold]="lookup()?.message ?? ''"
+                  #held="retryHold"
+                  (click)="held.held() || retry()"
+                >
+                  Retry
+                </button>
               }
             </div>
           }

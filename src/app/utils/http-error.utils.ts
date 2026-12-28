@@ -119,15 +119,45 @@ export function describeAiError(err: unknown, fallback: string): string {
   return describeHttpError(err, fallback, true);
 }
 
-/** A wait or an outage says more than a screen's own recovery advice. */
+/** No answer, a timeout, a wait or a server fault says more than a screen's own advice. */
 export const saysMore = (status: number | undefined): boolean =>
-  status === 429 || status === 502 || status === 504;
+  status !== undefined && (status === 0 || status === 408 || status === 429 || status >= 500);
 
-/** Keep the screen's own recovery advice unless the server gives a specific wait or outage. */
+const TOO_SLOW = 'The server took too long. Try again in a moment.';
+const UNREACHABLE = 'Cannot reach the server. Check your connection.';
+
+/** Why a read failed, when `saysMore`: offline, unreachable, too slow, a wait or a fault. */
+function reason(err: HttpErrorResponse, ai: boolean): string {
+  if (err.status === 0 && !navigator.onLine) return 'You are offline. Reconnect, then try again.';
+  if (err.status === 0) return UNREACHABLE;
+  if (err.status === 429 || err.status === 502) return describeHttpError(err, undefined, ai);
+  // The API's 504 names the AI provider for every timeout, so only an AI call may say so.
+  if (err.status === 504) return ai ? describeHttpError(err, undefined, ai) : TOO_SLOW;
+  if (err.status === 408) return TOO_SLOW;
+  if (neverReachedApi(err)) return UNREACHABLE;
+  if (err.status === 503) {
+    return (
+      describeHttpError(err, undefined, ai).replace(/^Service unavailable — please retry$/, '') ||
+      'The server is unavailable. Try again in a moment.'
+    );
+  }
+  return 'The server had a fault. Try again in a moment.';
+}
+
+/**
+ * Keep the screen's own sentence as its heading; this is the reason under it. Empty for a
+ * failure the server gave no general reason for (a 403, a 404), so a screen's advice stands.
+ */
 export function loadFailure(err: unknown, ai = false): { message: string } {
-  const message =
-    err instanceof HttpErrorResponse && saysMore(err.status)
-      ? describeHttpError(err, undefined, ai)
-      : '';
+  const message = err instanceof HttpErrorResponse && saysMore(err.status) ? reason(err, ai) : '';
   return { message };
+}
+
+const WAIT_UNITS: Record<string, number> = { second: 1000, minute: 60_000, hour: 3_600_000 };
+
+/** How long a message asks the reader to wait ("Try again in 37 seconds."), else 0. */
+export function waitMs(message: string): number {
+  const found = /\btry again in (\d+|an?|one) (second|minute|hour)s?\b/i.exec(message);
+  if (!found) return 0;
+  return (Number(found[1]) || 1) * WAIT_UNITS[found[2].toLowerCase()];
 }

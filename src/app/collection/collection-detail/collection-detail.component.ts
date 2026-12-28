@@ -64,6 +64,7 @@ import { CountTabComponent } from '../../components/count-tab/count-tab.componen
 import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
+import { loadFailure } from '../../utils/http-error.utils';
 import { PrintingsService } from '../../services/printings.service';
 import {
   AvailableFacets,
@@ -497,10 +498,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         ofType(CollectionActions.refreshCollection, CollectionActions.refreshCollectionFailure),
         takeUntil(this.destroy$),
       )
-      .subscribe(({ id, type }) => {
-        if (id !== this.collectionId) return;
-        if (type === CollectionActions.refreshCollection.type) this.paging.begin();
-        else this.paging.fail();
+      .subscribe((action) => {
+        if (action.id !== this.collectionId) return;
+        if (action.type === CollectionActions.refreshCollection.type) this.paging.begin();
+        else this.paging.fail('message' in action ? action.message : undefined);
         this.cdr.markForCheck();
       });
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
@@ -825,10 +826,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
           }
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
           this.lookup = {
             title,
-            message: 'Could not load card',
+            message: loadFailure(err).message || 'Could not load card',
             retry: () => this.lookupCard(point, button, title),
           };
           this.cdr.markForCheck();

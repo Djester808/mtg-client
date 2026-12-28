@@ -5,10 +5,12 @@ import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { catchError, map, of, Subject, startWith, switchMap, combineLatest } from 'rxjs';
 import { ExploreApiService, ExploreEntry } from '../../services/explore-api.service';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 @Component({
   selector: 'app-commander-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, LoadErrorComponent],
   templateUrl: './commander-directory.component.html',
   styleUrls: ['./commander-directory.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -25,7 +27,8 @@ export class CommanderDirectoryComponent {
   readonly page = signal(1);
   readonly size = signal(40);
   readonly loading = signal(false);
-  readonly failed = signal(false);
+  /** Why the directory did not load, else null. */
+  readonly failed = signal<string | null>(null);
   constructor() {
     combineLatest([this.route.queryParamMap, this.reload.pipe(startWith(undefined))])
       .pipe(
@@ -49,10 +52,10 @@ export class CommanderDirectoryComponent {
         switchMap((p) => {
           this.state.set(p);
           this.loading.set(true);
-          this.failed.set(false);
+          this.failed.set(null);
           return this.api.directoryPage(p).pipe(
-            catchError(() => {
-              this.failed.set(true);
+            catchError((err) => {
+              this.failed.set(loadFailure(err).message || 'Check the filters or try again.');
               return of(null);
             }),
           );

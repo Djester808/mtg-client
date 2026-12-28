@@ -20,7 +20,13 @@
 
     <div class="kws-body">
       <p class="kws-note" *ngIf="loadingName">Loading…</p>
-      <p class="kws-note" *ngIf="failed">That keyword could not be loaded.</p>
+      <app-load-error
+        inline
+        *ngIf="failed"
+        heading="That keyword didn't load"
+        [message]="failureReason"
+        (action)="retry()"
+      />
 
       <ng-container *ngIf="keyword as kw">
         <p class="kws-definition">{{ kw.definition }}</p>

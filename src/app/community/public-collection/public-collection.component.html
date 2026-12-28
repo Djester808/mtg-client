@@ -6,14 +6,21 @@
   @if (loading()) {
     <p role="status">Loading…</p>
   }
+  @if (failed(); as failure) {
+    <app-load-error
+      inline
+      [heading]="failure.heading"
+      [message]="failure.message"
+      (action)="load()"
+    />
+  }
   @if (error()) {
     <p role="alert">{{ error() }}</p>
-    <button (click)="load()">Try again</button>
   }
   @if (notice()) {
     <p role="status">{{ notice() }}</p>
   }
-  @if (owner && !loading() && !error()) {
+  @if (owner && !loading() && !failed()) {
     <section class="sharing-setting">
       <h2>Public collection summary</h2>
       <p>

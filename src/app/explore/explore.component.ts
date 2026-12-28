@@ -26,6 +26,8 @@ import { CardDto } from '../models/card.models';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';
+import { loadFailure } from '../utils/http-error.utils';
+import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 @Component({
   selector: 'app-explore',
@@ -40,6 +42,7 @@ import { DialogFocusDirective } from '../shared/dialog-focus.directive';
     RouterModule,
     CardModalComponent,
     DialogFocusDirective,
+    LoadErrorComponent,
   ],
   templateUrl: './explore.component.html',
   styleUrls: ['./explore.component.scss'],
@@ -57,7 +60,9 @@ export class ExploreComponent {
   readonly directoryTitle = signal('Top commanders · past 2 years');
   private readonly reload = new Subject<number>();
   readonly loading = signal(true);
+  /** The failed read's heading; its reason is under it. */
   readonly error = signal('');
+  readonly errorReason = signal('');
   readonly notice = signal('');
   readonly query = signal('');
   readonly section = signal('');
@@ -157,6 +162,7 @@ export class ExploreComponent {
         tap(() => {
           this.loading.set(true);
           this.error.set('');
+          this.errorReason.set('');
           this.page.set(null);
         }),
         switchMap(([params, query]) => {
@@ -166,8 +172,9 @@ export class ExploreComponent {
               ? this.api.page(id, route.snapshot.data['kind'], query.get('variant') ?? '')
               : this.api.directory()
           ).pipe(
-            catchError(() => {
-              this.error.set('Community data is unavailable right now. Please try again.');
+            catchError((err) => {
+              this.error.set("Community data didn't load");
+              this.errorReason.set(loadFailure(err).message);
               return of(null);
             }),
           );
@@ -202,6 +209,7 @@ export class ExploreComponent {
     this.searchRequest?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
+    this.errorReason.set('');
     this.searchRequest = this.api
       .search(query, kind)
       .pipe(takeUntilDestroyed(this.destroy))
@@ -213,8 +221,9 @@ export class ExploreComponent {
           this.directory.set(cards);
           this.loading.set(false);
         },
-        error: () => {
-          this.error.set('Card search could not be completed. Please retry.');
+        error: (err) => {
+          this.error.set("Search didn't work");
+          this.errorReason.set(loadFailure(err).message);
           this.loading.set(false);
         },
       });
@@ -264,7 +273,10 @@ export class ExploreComponent {
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (d) => this.decks.set(d),
-        error: () => this.notice.set('Your decks could not be loaded. Please retry.'),
+        error: (err) =>
+          this.notice.set(
+            loadFailure(err).message || 'Your decks could not be loaded. Please retry.',
+          ),
       });
   }
   add(): void {

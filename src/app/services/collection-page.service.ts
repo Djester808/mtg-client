@@ -12,16 +12,17 @@ export class CollectionPageService {
   private refresh: (() => void) | null = null;
   /** Includes the debounce, when the old page still belongs to the previous selection. */
   pending = false;
-  failed = false;
+  /** False, or why it failed: the reason when one is known, else true. */
+  failed: boolean | string = false;
   begin(): void {
     this.failed = false;
     this.pending = true;
   }
-  fail(): void {
+  fail(message?: string): void {
     // A failure from the old request cannot settle a newer debounced selection.
     if (this.timer) return;
     this.pending = false;
-    this.failed = true;
+    this.failed = message || true;
   }
   retry(): void {
     this.schedule();

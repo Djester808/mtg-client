@@ -178,9 +178,10 @@ describe('AccountSafetyComponent (MtgEngine#139)', () => {
     http.expectOne('/api/safety/blocks').flush(null, { status: 500, statusText: 'Server Error' });
     expect(hidden.cancelled).toBeTrue();
     fixture.detectChanges();
-    const alert = el.querySelector('[role=alert]')!;
-    expect(alert.textContent).toContain('could not be loaded');
-    alert.querySelector('button')!.click();
+    const panel = el.querySelector('app-load-error')!;
+    expect(panel.textContent).toContain("Hidden and blocked didn't load");
+    expect(panel.textContent).toContain('The server had a fault. Try again in a moment.');
+    panel.querySelector('button')!.click();
     load();
     expect(rows().length).toBe(4);
   });

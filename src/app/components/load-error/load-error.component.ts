@@ -12,11 +12,13 @@ import {
   Output,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { RetryHold } from './retry-hold';
 
 /**
  * A page's "this did not load" state — distinct from its empty state, which says there is
- * nothing here. It takes the empty state's place and footprint, so nothing jumps when one
- * replaces the other, and offers one action: usually a retry.
+ * nothing here. It has the empty state's type but a shorter footprint, so the button stays on
+ * a small screen, and offers one action: usually a retry. A message that asks the reader to
+ * wait ("Try again in 37 seconds.") holds that retry until the wait is over (MtgEngine#982).
  *
  * Headings name what failed, with no full stop: "Search didn't work" for any search,
  * "<Things> didn't load" for a read ("Cards didn't load", "This post didn't load"), and
@@ -44,7 +46,12 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
   private frame = 0;
   private clearAlert?: ReturnType<typeof setTimeout>;
 
+  private readonly hold = new RetryHold();
+  readonly held = this.hold.held;
+
   ngOnChanges(): void {
+    // A new wait starts with a new failure, not while its retry is in flight.
+    if (!this.busy) this.hold.start(this.actionLabel === 'Try again' ? this.message : '');
     cancelAnimationFrame(this.frame);
     clearTimeout(this.clearAlert);
     this.announcement.set('');
@@ -61,6 +68,7 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.hold.stop();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.clearAlert);
     const root = this.retryRoot;
@@ -100,7 +108,7 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
   @Output() action = new EventEmitter<void>();
 
   press(): void {
-    if (this.busy) return;
+    if (this.busy || this.held()) return;
     const host = this.host.nativeElement;
     if (this.actionLabel === 'Try again' && host.contains(host.ownerDocument.activeElement)) {
       if (this.focusNew && this.focusTarget) {

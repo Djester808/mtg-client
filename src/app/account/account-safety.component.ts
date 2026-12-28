@@ -12,7 +12,8 @@ import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { SafetyApiService } from '../services/safety-api.service';
 import { BlockedUser, HiddenContent } from '../models/safety.models';
-import { describeHttpError } from '../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../utils/http-error.utils';
+import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 /**
  * "Hidden and blocked" on Account & security: the players the member blocked and the decks
@@ -22,7 +23,7 @@ import { describeHttpError } from '../utils/http-error.utils';
 @Component({
   selector: 'app-account-safety',
   standalone: true,
-  imports: [DatePipe, NgFor, NgIf, RouterLink],
+  imports: [DatePipe, NgFor, NgIf, RouterLink, LoadErrorComponent],
   templateUrl: './account-safety.component.html',
   styleUrls: ['./account-safety.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -35,7 +36,9 @@ export class AccountSafetyComponent implements OnInit {
   readonly blocks = signal<BlockedUser[]>([]);
   readonly hidden = signal<HiddenContent[]>([]);
   readonly loading = signal(true);
+  /** Why a button press failed. A failed read is `loadReason`, with its own panel. */
   readonly error = signal<string | null>(null);
+  readonly loadReason = signal<string | null>(null);
   /** The row whose request is in flight, so only its button waits. */
   readonly pending = signal<string | null>(null);
 
@@ -46,6 +49,7 @@ export class AccountSafetyComponent implements OnInit {
   load(): void {
     this.loading.set(true);
     this.error.set(null);
+    this.loadReason.set(null);
     forkJoin({ blocks: this.api.blocks(), hidden: this.api.hidden() }).subscribe({
       next: ({ blocks, hidden }) => {
         this.blocks.set(blocks);
@@ -53,9 +57,7 @@ export class AccountSafetyComponent implements OnInit {
         this.loading.set(false);
       },
       error: (err) => {
-        this.error.set(
-          describeHttpError(err, 'Your hidden and blocked lists could not be loaded.'),
-        );
+        this.loadReason.set(loadFailure(err).message);
         this.loading.set(false);
       },
     });

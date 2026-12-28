@@ -330,10 +330,14 @@ describe('CardModalComponent', () => {
       ),
       of([]),
     );
+    jasmine.clock().install();
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'bolt' }));
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     host.querySelectorAll<HTMLButtonElement>('.modal-info-tabs [role=tab]')[1].click();
+    fixture.detectChanges();
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
     fixture.detectChanges();
     expect(host.textContent).toContain("Rulings didn't load");
     expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(

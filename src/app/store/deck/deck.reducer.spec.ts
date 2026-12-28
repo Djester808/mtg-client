@@ -138,7 +138,8 @@ describe('deckReducer', () => {
       it(
         'keeps the server’s advice for a ' + status + ' only when it says more than the page',
         () => {
-          const advice = status === 500 ? undefined : 'advice';
+          // Every one of these says more than the page does: a 500 is a server fault (#1010).
+          const advice = 'advice';
           const list = deckReducer(
             initialState(),
             DeckActions.loadDecksFailure({ error: 'advice', status }),

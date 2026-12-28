@@ -23,9 +23,13 @@
     <p *ngIf="usage.contextRequested && !usage.context && !usage.failed">
       This card is not listed on this commander’s community page.
     </p>
-    <p *ngIf="usage.failed">
-      Community usage could not be loaded. <button type="button" (click)="retry()">Retry</button>
-    </p>
+    <app-load-error
+      inline
+      *ngIf="usage.failed"
+      heading="Community usage didn't load"
+      [message]="usage.reason"
+      (action)="retry()"
+    />
     <ng-container *ngIf="usage.commanders.length"
       ><h4>Commanders using this card</h4>
       <ul>
