@@ -7446,6 +7446,20 @@ app-deck-build app-card-search-panel.workspace-panel {
     .si-input::placeholder {
       color: var(--text-dim);
     }
+    // The controls inside those hosts fill the height the row gives them.
+    .asm-btn,
+    .si-wrap {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    // A trigger is not a text field: it does not need the 16 px that stops iOS zooming.
+    .asm-btn {
+      font-size: calc(14px * var(--text-scale, 1));
+    }
+    .asm-prefix {
+      color: var(--text-secondary);
+      font-weight: 400;
+    }
     .asm-label {
       white-space: normal;
       overflow-wrap: anywhere;

@@ -37,6 +37,26 @@ img {
   border-radius: 4px;
   object-fit: cover;
 }
+.text {
+  display: contents;
+}
+// A phone row centres its words against the picture and the buttons.
+:host(:not(.tile):not(.compact)) {
+  .details {
+    display: flex;
+    gap: 8px;
+  }
+  img {
+    flex: none;
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+  }
+}
 .row-name,
 .meta,
 .badges {

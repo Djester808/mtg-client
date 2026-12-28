@@ -84,7 +84,9 @@ export class DeckBuildComponent implements OnInit {
   readonly options = computed(() =>
     Object.entries(this.boards).map(([value, name]) => {
       const label = name + ' (' + this.counts()[value as BoardKey] + ')';
-      return { value, label, buttonLabel: this.deckTab() ? label : 'To ' + name };
+      return this.deckTab()
+        ? { value, label }
+        : { value, label, buttonPrefix: 'To', buttonLabel: name };
     }),
   );
   readonly keyboard = signal(0);

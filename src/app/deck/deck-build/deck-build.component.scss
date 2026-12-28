@@ -88,6 +88,12 @@ h3 span {
 }
 .tools {
   flex: none;
+  // Controls that share a row share its height, also when large text grows one of them.
+  align-items: stretch;
+}
+.tools app-select-menu,
+.tools app-search-input {
+  display: flex;
 }
 .tools app-search-input {
   flex: 1;
@@ -100,6 +106,10 @@ h3 span {
 .filters,
 .sheet header button {
   @include ctl-square;
+}
+.tools .filters {
+  height: auto;
+  min-height: var(--ctl-h);
 }
 .results,
 aside {

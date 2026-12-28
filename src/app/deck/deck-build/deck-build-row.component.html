@@ -11,28 +11,30 @@
   @if (!compact() && art(); as src) {
     <img [src]="src" alt="" loading="lazy" (error)="picture.hidden = true" #picture />
   }
-  <span class="row-name">{{ name() }}</span>
-  @if (!tile() && !compact()) {
-    <span class="meta">
-      @if (card()?.manaCost; as cost) {
-        <app-mana-cost [cost]="cost" />
-      }
-      @if (search()) {
-        <span>{{ card()?.cardTypes?.[0] }}</span>
-      }
-      <ng-container *ngTemplateOutlet="costLabel" />
-    </span>
-  }
-  @if (!tile() && (warnings().length || unowned())) {
-    <span class="badges">
-      @if (warnings().length) {
-        <ng-container *ngTemplateOutlet="warning" />
-      }
-      @if (unowned()) {
-        <span class="unowned">Not owned</span>
-      }
-    </span>
-  }
+  <span class="text">
+    <span class="row-name">{{ name() }}</span>
+    @if (!tile() && !compact()) {
+      <span class="meta">
+        @if (card()?.manaCost; as cost) {
+          <app-mana-cost [cost]="cost" />
+        }
+        @if (search()) {
+          <span>{{ card()?.cardTypes?.[0] }}</span>
+        }
+        <ng-container *ngTemplateOutlet="costLabel" />
+      </span>
+    }
+    @if (!tile() && (warnings().length || unowned())) {
+      <span class="badges">
+        @if (warnings().length) {
+          <ng-container *ngTemplateOutlet="warning" />
+        }
+        @if (unowned()) {
+          <span class="unowned">Not owned</span>
+        }
+      </span>
+    }
+  </span>
 </button>
 @if (compact() && card()?.manaCost; as cost) {
   <app-mana-cost [cost]="cost" />

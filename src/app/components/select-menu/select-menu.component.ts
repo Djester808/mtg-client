@@ -27,6 +27,8 @@ export interface SelectMenuOption {
   iconCode?: string | null;
   /** A shorter label for the closed button, when the menu's label carries more than fits. */
   buttonLabel?: string;
+  /** A quieter word before the closed button's label, e.g. "To" in "To Main". */
+  buttonPrefix?: string;
 }
 
 /**
@@ -65,9 +67,13 @@ export interface SelectMenuOption {
         [setCode]="code"
         [setName]="selected?.title"
       ></app-set-icon>
-      <span class="asm-label" [class.is-placeholder]="!selected">{{
-        selected?.buttonLabel ?? selected?.label ?? placeholder
-      }}</span>
+      <span class="asm-label" [class.is-placeholder]="!selected">
+        @if (selected?.buttonPrefix; as prefix) {
+          <span class="asm-prefix">{{ prefix }}</span
+          >&ngsp;
+        }
+        {{ selected?.buttonLabel ?? selected?.label ?? placeholder }}</span
+      >
       <i class="bi bi-chevron-down asm-chev" [class.is-open]="open"></i>
     </button>
 
