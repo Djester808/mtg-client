@@ -359,9 +359,12 @@ test.describe('main screen sweep', () => {
 
         await checkPanelRows(labels, size, route?.id === 'deck-detail');
         await expect(labels.first()).toHaveText('Group by');
-        for (const target of ['.zoom-label', '.sort-select-menu .asm-label']) {
-          await expect(page.locator(scope + ' ' + target)).toHaveCSS('font-size', '12px');
-        }
+        await expect(page.locator(scope + ' .zoom-label')).toHaveCSS('font-size', '12px');
+        // A dropdown's text is 16 px on touch (CLAUDE.md, "Text fields, dropdowns and lists").
+        await expect(page.locator(scope + ' .sort-select-menu .asm-label')).toHaveCSS(
+          'font-size',
+          '16px',
+        );
         const styles = await labels.evaluateAll((nodes) =>
           nodes.map((n) => {
             const s = getComputedStyle(n);
