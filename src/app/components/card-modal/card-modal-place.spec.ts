@@ -248,6 +248,55 @@ describe('PlaceKeeper', () => {
     expect(() => new PlaceKeeper(nowhere).turn()).not.toThrow();
   });
 
+  /** 300 rows of ten cells after the first ten, as a card with many printings has. */
+  function addPrintings(): void {
+    const cells = '<span style="display: block; height: 4px"></span>'.repeat(10);
+    column().lastElementChild!.insertAdjacentHTML(
+      'beforeend',
+      `<div style="height: 40px">${cells}</div>`.repeat(300),
+    );
+  }
+
+  it('measures a long list row by row, and the cells of the rows in view only', () => {
+    addPrintings();
+    column().scrollTop = 6000;
+    const measured = spyOn(Element.prototype, 'getBoundingClientRect').and.callThrough();
+    new PlaceKeeper(window_).look();
+    // 310 rows and some 60 cells, of 3,300 elements.
+    expect(measured.calls.count()).toBeLessThan(420);
+  });
+
+  it('finds a row inside a box that is not drawn itself', () => {
+    const section = column().lastElementChild as HTMLElement;
+    section.style.display = 'contents';
+    expect(turned(new PlaceKeeper(window_), 180, 0, false)).toBe(180);
+  });
+
+  it('notes the place a few times a second during a scroll, and once more at its end', () => {
+    jasmine.clock().install();
+    try {
+      const keeper = new PlaceKeeper(host);
+      keeper.watch();
+      const look = spyOn(keeper, 'look').and.callThrough();
+      for (let i = 0; i < 60; i++) {
+        column().scrollTop = 100 + i;
+        column().dispatchEvent(new Event('scroll'));
+        jasmine.clock().tick(10);
+      }
+      expect(look.calls.count()).toBeGreaterThan(1);
+      expect(look.calls.count()).toBeLessThanOrEqual(6);
+      column().scrollTop = 180;
+      column().dispatchEvent(new Event('scroll'));
+      jasmine.clock().tick(200);
+      const restore = keeper.turn();
+      column().scrollTop = 0;
+      restore(false);
+      expect(column().scrollTop).toBe(180);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
   for (const type of ['scroll', 'click', 'keyup']) {
     it(`notes the place on a ${type} inside the window`, async () => {
       const keeper = new PlaceKeeper(host);
@@ -258,6 +307,8 @@ describe('PlaceKeeper', () => {
       column().scrollTop = 180;
       if (type !== 'scroll') column().dispatchEvent(new Event(type, { bubbles: true }));
       await frames();
+      // A scroll is noted a moment later, a click and a key by the next frame.
+      if (type === 'scroll') await new Promise((done) => setTimeout(done, 200));
       const restore = keeper.turn();
       column().scrollTop = 0;
       restore(false);

@@ -8,6 +8,9 @@ export function keepPlace(): PlaceKeeper {
   return keeper;
 }
 
+/** Milliseconds between two notes of the place while the reader scrolls. */
+const NOTE_EVERY = 150;
+
 /** Where the reader was, as last seen before a turn. */
 interface Place {
   tabInView: boolean;
@@ -29,7 +32,21 @@ export class PlaceKeeper {
 
   /** Notes the place as the reader scrolls, clicks and types. */
   watch(): void {
-    this.host.addEventListener('scroll', () => this.scrolled(), true);
+    // Looking on every scroll event would hold up the scroll of a long list. This way the note
+    // is never much older than NOTE_EVERY, and the last one comes after the scroll ended.
+    let waiting = false;
+    const note = () => {
+      waiting = false;
+      this.scrolled();
+    };
+    this.host.addEventListener(
+      'scroll',
+      () => {
+        if (!waiting) setTimeout(note, NOTE_EVERY);
+        waiting = true;
+      },
+      true,
+    );
     // A click or a key can change what is shown, which is drawn by the next frame.
     const later = () => requestAnimationFrame(() => this.look());
     this.host.addEventListener('click', later, true);
@@ -48,13 +65,8 @@ export class PlaceKeeper {
     this.set = null;
     const { top, bottom } = viewOf(box);
     const at = tab.getBoundingClientRect();
-    const rows: Place['rows'] = [];
     // Unscrolled, the reader is at the start, and stays there.
-    for (const el of box.scrollTop ? Array.from(box.querySelectorAll<HTMLElement>('*')) : []) {
-      const rect = el.getBoundingClientRect();
-      if (rect.height && rect.top >= top - 1 && rect.top < bottom)
-        rows.push({ el, offset: rect.top - top });
-    }
+    const rows = box.scrollTop ? rowsIn(box, top, bottom) : [];
     this.place = { tabInView: at.top >= top - 1 && at.bottom <= bottom + 1, rows };
   }
 
@@ -106,6 +118,18 @@ export class PlaceKeeper {
     }
     return null;
   }
+}
+
+/** What starts in the view, in page order. Only looks inside what the view touches. */
+function rowsIn(parent: HTMLElement, top: number, bottom: number): Place['rows'] {
+  return (Array.from(parent.children) as HTMLElement[]).flatMap((el) => {
+    const rect = el.getBoundingClientRect();
+    // `display: contents` draws no box of its own, but its children do.
+    if (!rect.height) return getComputedStyle(el).display === 'none' ? [] : rowsIn(el, top, bottom);
+    if (rect.bottom < top - 1 || rect.top >= bottom) return [];
+    const inside = rowsIn(el, top, bottom);
+    return rect.top >= top - 1 ? [{ el, offset: rect.top - top }, ...inside] : inside;
+  });
 }
 
 /** The part of a scroller that shows, below what it keeps clear at its top. */
