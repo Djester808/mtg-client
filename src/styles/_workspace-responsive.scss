@@ -4,6 +4,15 @@
 @use 'detail-page' as *;
 @use 'layers';
 
+// Older Safari treats an inline-size container as the fixed panel's viewport.
+// Keep the queries for the controls on the panel itself while it is fixed.
+@mixin fixed-deck-menu {
+  container-type: normal;
+  .cgf-clusters {
+    container: cgf / inline-size;
+  }
+}
+
 @mixin compact-arrange-actions {
   .free-toolbar :is(.free-save-btn, .free-reset-btn) {
     width: $tap-min;
@@ -55,12 +64,12 @@
 }
 
 /// The deck's drawer buttons as full rows: whole buttons wrap, each row's buttons share its
-/// width, and a label never breaks. On a portrait phone and in the short-landscape rail.
+/// width, and a label never breaks. On tablets and in the short-landscape rail.
 @mixin drawer-buttons-rows {
   flex: 1 1 100%;
   justify-content: stretch;
   margin-left: 0;
-  > .tool-btn {
+  .tool-btn {
     flex: 1 1 auto;
     justify-content: center;
     min-height: $tap-min;
@@ -718,10 +727,7 @@
         gap: 6px;
         padding-top: 8px;
       }
-      // The switch has the whole first line and the drawer buttons the lines under it.
-      // Whole buttons wrap, each line's buttons share its width, and a label never breaks.
-      // At the 12px type floor five labels do not fit one phone line (Commander alone is
-      // 135px), so they take two; at 200% text, more.
+      // The switch has the whole first line and the drawer buttons the space under it.
       app-board-switch {
         flex-basis: 100%;
       }
@@ -989,7 +995,7 @@
     // The board switch and the drawer buttons join the rail under them (deck-detail
     // `toolsInRail`, MtgEngine#555). Over the cards at 200% text the switch stacked three rows
     // high and the five buttons took one row each, and the deck opened on no card. In the rail
-    // they take full rows, the buttons sharing theirs as on a portrait phone; a rail taller
+    // they take full rows, the buttons sharing theirs as on a tablet; a rail taller
     // than the screen scrolls the page while the cards stay pinned beside it.
     app-deck-detail > .detail-shell > .detail-header {
       > app-board-switch,
@@ -1165,8 +1171,54 @@
     }
   }
 
+  // The open menu can cross the board row in any layout. Keep picker popups above it.
+  app-deck-detail .groups-area .filter-bar:has(.cgf-clusters.is-open) {
+    z-index: layers.$z-filter-panel + 1;
+    @include upto($bp-phone) {
+      @include fixed-deck-menu;
+    }
+    &:has(.cgf-clusters.opens-up) {
+      @include fixed-deck-menu;
+    }
+  }
+
+  // Escape the scrolling board when the menu crosses the validation bar.
+  // Fixed offsets and available room use the same scrolled button rectangle.
+  app-deck-detail .filter-bar:not(.cgf-overlay) .cgf-clusters.opens-up {
+    position: fixed;
+    inset: auto;
+    bottom: var(--cgf-menu-bottom);
+
+    @include upto($bp-phone) {
+      left: 50%;
+      translate: -50% 0;
+    }
+  }
+
+  // On phones the trigger scrolls away with the board. The panel below it
+  // must also escape the scrollport when a chip takes focus.
+  @include upto($bp-phone) {
+    app-deck-detail .filter-bar .cgf-clusters:not(.opens-up) {
+      position: fixed;
+      top: var(--cgf-menu-top);
+    }
+  }
+
   app-deck-detail .groups-area.is-free {
-    container-type: inline-size;
+    // Only the columns need the board width. Containing the toolbar too can
+    // make the board the fixed menu's viewport in older browsers.
+    > .groups-list.is-free {
+      container-type: inline-size;
+    }
+    > .empty-state {
+      grid-column: 1 / -1;
+      padding-block: 12px;
+
+      .add-btn-primary {
+        min-height: var(--ctl-h);
+        font-size: calc(var(--type-min) * var(--text-scale, 1));
+      }
+    }
     .board-row {
       padding-top: 8px;
       margin-bottom: 0;
@@ -1196,12 +1248,6 @@
   app-deck-detail .groups-area.is-free {
     // A landscape header rail can leave less space than a portrait phone.
     @container (max-width: #{$bp-phone}) {
-      .filter-bar.without-query .cgf-row {
-        flex-wrap: wrap;
-      }
-      .filter-bar.without-query .cgf-clusters .cgf-left {
-        flex-basis: 100%;
-      }
       .cgf-clusters .cgf-group,
       .layout-line {
         max-width: 100%;
@@ -1294,6 +1340,12 @@
         grid-row: 2;
         min-height: 0;
       }
+      &:has(> .empty-state) {
+        grid-template-rows: auto auto max-content;
+        > .groups-list.is-free {
+          grid-row: 3;
+        }
+      }
     }
     @include desktop-mouse {
       @media (min-height: $bp-short + 1px) {
@@ -1315,6 +1367,59 @@
           display: grid;
           grid-template-rows: auto minmax(var(--free-board-min), 1fr);
         }
+      }
+    }
+  }
+
+  app-deck-detail .tool-row {
+    display: contents;
+  }
+
+  @include upto($bp-phone) {
+    app-deck-detail .detail-body .groups-area {
+      > .board-row {
+        gap: 0;
+        padding-block: 2px 0;
+      }
+
+      // Share the row equally until a label needs more room. Only the strip pans.
+      .vbar-panel-btns {
+        overflow-x: auto;
+        scrollbar-width: none;
+        @include scroll-edge-fade;
+
+        .tool-row {
+          display: grid;
+          grid-template-columns: repeat(5, minmax(max-content, 1fr));
+          width: 100%;
+          min-width: min-content;
+          flex-shrink: 0;
+        }
+
+        .tool-btn {
+          flex-direction: column;
+          gap: 4px;
+          padding-block: 1px;
+          padding-inline: var(--ctl-pad-x-tight);
+          text-transform: none;
+          letter-spacing: normal;
+
+          i {
+            display: flex;
+          }
+
+          &:focus-visible {
+            outline-offset: -2px;
+          }
+        }
+      }
+
+      > app-card-grid-filters.filter-bar {
+        padding-block: 0 2px;
+      }
+
+      > .filter-bar .filter-input {
+        min-height: $tap-min;
       }
     }
   }

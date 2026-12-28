@@ -93,8 +93,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Input() searchLabel = '';
 
   /**
-   * Colour / type / CMC chips, the Set picker and the sort chips. A grid that only
-   * filters by name (the deck) leaves this off and gets the bare bar.
+   * Colour / type / CMC chips, the Set picker and the sort chips. All three deck
+   * layouts offer facets and use Group By instead of sort chips.
    */
   @Input() @HostBinding('class.is-faceted') facets = false;
 
@@ -107,12 +107,6 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    * cards is worse than one.
    */
   @Input() sortControls = true;
-
-  /** The deck's free-arrange mode has no filterable grid, so it hides the box. */
-  @Input() showQuery = true;
-  @HostBinding('class.without-query') get withoutQuery(): boolean {
-    return !this.showQuery;
-  }
 
   /**
    * Which facet values the page's cards actually contain, from
@@ -228,31 +222,53 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
     this.menuTrigger.nativeElement.focus({ preventScroll: true });
   }
 
-  /** A layout change can move the bar while its controls are still open. */
-  placeMenu(): void {
+  private board: Element | null = null;
+  private readonly onBoardScroll = (event: Event) => {
+    if (event.target !== this.board) return;
+    // An absolute panel scrolls with the board, even when its button scrolls out of view.
+    const panel = this.host.nativeElement.querySelector('.cgf-clusters');
+    if (panel && getComputedStyle(panel).position === 'fixed') this.placeMenu(true);
+  };
+
+  private watchBoard(board: Element | null): void {
+    if (board === this.board) return;
+    this.board?.removeEventListener('scroll', this.onBoardScroll);
+    this.board = board;
+    board?.addEventListener('scroll', this.onBoardScroll, { passive: true });
+  }
+
+  /** A layout change or a board scroll can move the bar while its controls are still open. */
+  placeMenu(scrolled = false): void {
+    const bar = this.host.nativeElement;
     if (this.menuOpen) {
-      const box = this.host.nativeElement.getBoundingClientRect();
-      const doc = this.host.nativeElement.ownerDocument;
-      const viewport = doc.defaultView?.innerHeight ?? 667;
-      const parent = this.host.nativeElement.closest('.groups-area, .grid-area');
-      const barBottom = navBarBottom(doc);
-      const boundary = Math.max(barBottom, parent?.getBoundingClientRect().top ?? barBottom);
-      const place = gridMenuPlacement(
-        box,
-        viewport,
-        boundary,
-        parent?.matches('.groups-area') ? barBottom : boundary,
-      );
-      this.menuOpensUp = place.up;
-      this.host.nativeElement.classList.toggle('cgf-overlay', !!place.overlay);
-      this.host.nativeElement.style.setProperty(
-        '--cgf-overlay-bottom',
-        place.overlay ? viewport - box.top + 8 + 'px' : null,
-      );
-      this.host.nativeElement.style.setProperty('--cgf-menu-room', place.height + 'px');
-    } else {
-      this.host.nativeElement.classList.remove('cgf-overlay');
-      this.host.nativeElement.style.removeProperty('--cgf-overlay-bottom');
+      const parent = bar.closest('.groups-area, .grid-area');
+      const board = parent?.matches('.groups-area') ? parent : null;
+      const trigger = board && this.menuTrigger ? this.menuTrigger.nativeElement : bar;
+      const box = trigger.getBoundingClientRect();
+      const viewport = bar.ownerDocument.defaultView?.innerHeight ?? 667;
+      const bounds = parent?.getBoundingClientRect();
+      const barBottom = navBarBottom(bar.ownerDocument);
+      const boundary = Math.max(barBottom, bounds?.top ?? barBottom);
+      // Filtering can shorten the board and scroll it back under a still-visible button.
+      const visibleBottom = Math.min(viewport, bounds?.bottom ?? viewport);
+      if (scrolled && (box.bottom <= boundary || box.top >= visibleBottom)) {
+        this.menuOpen = false;
+      } else {
+        this.watchBoard(board);
+        const place = gridMenuPlacement(box, viewport, boundary, board ? barBottom : boundary);
+        const bottom = viewport - box.top + 8 + 'px';
+        this.menuOpensUp = place.up;
+        bar.classList.toggle('cgf-overlay', !!place.overlay);
+        bar.style.setProperty('--cgf-overlay-bottom', place.overlay ? bottom : null);
+        bar.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
+        bar.style.setProperty('--cgf-menu-bottom', bottom);
+        bar.style.setProperty('--cgf-menu-room', place.height + 'px');
+      }
+    }
+    if (!this.menuOpen) {
+      this.watchBoard(null);
+      bar.classList.remove('cgf-overlay');
+      bar.style.removeProperty('--cgf-overlay-bottom');
     }
     this.cdr.markForCheck();
   }
@@ -308,6 +324,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.watchBoard(null);
     this.resize?.disconnect();
   }
 

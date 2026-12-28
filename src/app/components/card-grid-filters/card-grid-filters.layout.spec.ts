@@ -30,7 +30,6 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
     <div [style.width.px]="width" [style.--text-scale]="textScale">
       <app-card-grid-filters
         [filters]="filters"
-        [showQuery]="showQuery"
         [serverSearch]="!!queryError"
         [serverQueryError]="queryError"
         [facets]="true"
@@ -74,7 +73,6 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
 })
 class HostComponent {
   filters = new CardFilters();
-  showQuery = true;
   queryError = '';
   setOptions = [{ value: '__all', label: 'All Sets' }];
   sortControls = false;
@@ -232,29 +230,6 @@ describe('CardGridFiltersComponent layout', () => {
     // caption heights were half of why the deck's columns sat at the wrong height.
     expect(layoutAt(1500).distinctLabelHeights).toBe(1);
   });
-});
-
-describe('Canvas toolbar without a query', () => {
-  beforeEach(() => TestBed.configureTestingModule({ imports: [HostComponent] }));
-  for (const width of [744, 1280, 1920]) {
-    it('aligns the controls on one band at ' + width + 'px without a phantom search column', () => {
-      const fixture = TestBed.createComponent(HostComponent);
-      fixture.componentInstance.width = width;
-      fixture.componentInstance.showQuery = false;
-      document.body.appendChild(fixture.nativeElement);
-      fixture.detectChanges();
-      const bar = fixture.nativeElement.querySelector('app-card-grid-filters') as HTMLElement;
-      const left = bar.querySelector('.cgf-left')!.getBoundingClientRect();
-      const right = bar.querySelector('.cgf-right')!.getBoundingClientRect();
-      expect(bar.classList.contains('without-query')).toBeTrue();
-      expect(bar.querySelector('.cgf-center')).toBeNull();
-      expect(getComputedStyle(bar.querySelector('.cgf-menu-btn')!).display).toBe('none');
-      expect(Math.abs(left.bottom - right.bottom)).toBeLessThanOrEqual(1);
-      expect(right.left).toBeGreaterThanOrEqual(left.right);
-      expect(right.right).toBeLessThanOrEqual(bar.getBoundingClientRect().right + 1);
-      fixture.destroy();
-    });
-  }
 });
 
 describe('Refused-query notice', () => {
