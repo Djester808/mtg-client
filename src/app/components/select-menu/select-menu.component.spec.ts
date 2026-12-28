@@ -49,6 +49,21 @@ describe('SelectMenuComponent', () => {
     return Array.from(document.querySelectorAll('[role=listbox] .app-menu-item'));
   }
 
+  it('prefixes only the closed label and keeps the full board choice for speech and the list', () => {
+    fixture.componentRef.setInput('options', [
+      { value: 'main', label: 'Main (10)', buttonPrefix: 'To', buttonLabel: 'Main' },
+      { value: 'side', label: 'Side (2)' },
+    ]);
+    fixture.componentRef.setInput('value', 'main');
+    fixture.componentRef.setInput('ariaLabel', 'Board');
+    fixture.detectChanges();
+    expect(button().textContent?.trim().replace(/\s+/g, ' ')).toBe('To Main');
+    expect(button().getAttribute('aria-label')).toBe('Board: Main (10)');
+    button().click();
+    fixture.detectChanges();
+    expect(menuItems().map((item) => item.textContent?.trim())).toEqual(['Main (10)', 'Side (2)']);
+  });
+
   it('opens its menu above a modal it sits in, and never below the page menu layer', () => {
     const host = fixture.nativeElement as HTMLElement,
       modal = document.createElement('div'),
