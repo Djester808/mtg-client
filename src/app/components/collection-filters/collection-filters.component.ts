@@ -76,6 +76,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   readonly screen = inject(BreakpointsService);
   private readonly current = signal<CardFilters | null>(null, { equal: () => false });
   readonly rows = computed(() => {
+    if (this.choices.waiting()) return null;
     const filters = this.current()!;
     return filterRows(this.choices.data(), filters, this.variant, {
       sets: this.sets,
@@ -92,6 +93,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   activeTypes: ReadonlySet<string> = new Set();
   activeRarities: ReadonlySet<string> = new Set();
   expanded = false;
+  firstOpen = false;
   left = 0;
   @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
@@ -142,6 +144,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   }
 
   apply(): void {
+    if (!this.choices.waiting()) this.firstOpen = false;
     this.refresh();
     this.changed.emit();
     const focused = document.activeElement;
@@ -173,6 +176,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
       this.choices.open(this.binderId);
       this.locations?.load();
     }
+    this.firstOpen = this.choices.waiting();
     this.cdr.detectChanges();
     this.scrim?.nativeElement.showPopover();
     this.panel.nativeElement.showPopover();
@@ -193,6 +197,13 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     const top = fitTop(this.start, panel.offsetHeight, window.innerHeight);
     panel.style.setProperty('--panel-width', panel.offsetWidth + 'px');
     panel.style.setProperty('--top', top + 'px');
+  }
+
+  backFromHeader(event: Event): void {
+    if (this.screen.isPhone() || (event.target === this.done.nativeElement && this.tokens.length))
+      return;
+    event.preventDefault();
+    this.close(true);
   }
 
   retry(): void {

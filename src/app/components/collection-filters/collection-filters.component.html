@@ -47,6 +47,10 @@
   #panel
   popover="manual"
   class="binder-panel"
+  [class.waiting]="choices.waiting()"
+  [class.first-open]="firstOpen && (!choices.data() || choices.data()?.colors)"
+  [class.single]="copies === 1"
+  [class.paged]="cards && copies > cards.length"
   [hidden]="!expanded"
   role="dialog"
   aria-label="Filters"
@@ -57,7 +61,7 @@
   (pointerdown)="choices.hold()"
   (keydown)="choices.hold()"
 >
-  <header>
+  <header (keydown.shift.tab)="backFromHeader($event)">
     <div class="heading">
       <strong>Filters</strong>
       <span role="status">
@@ -76,6 +80,15 @@
     }
     <button #done type="button" class="done" (click)="close(true)">Done</button>
   </header>
+  @if (choices.waiting()) {
+    <small class="choices-status" role="status">Loading choices…</small>
+  } @else if (choices.unavailable() && !choices.data()) {
+    <small class="choices-status" role="alert">
+      Could not load the choices. <button type="button" (click)="retry()">Try again</button>
+    </small>
+  } @else if (offline) {
+    <small class="choices-status">Other types and tag suggestions need a connection.</small>
+  }
   @if (rows(); as r) {
     <div class="facets">
       @if (r.types.length) {
@@ -94,7 +107,7 @@
       }
       @if (r.colors.length) {
         <div class="facet">
-          <div class="colors">
+          <div class="colors" [class.all-colors]="r.colors.length === 7">
             <div class="color-line">
               <span>Color</span>
               <app-filter-chips
@@ -282,33 +295,21 @@
         </div>
       }
     </div>
-    <div class="phone-options" [class.build]="variant === 'build'">
-      <button
-        *ngFor="let option of options"
-        type="button"
-        class="ctl-switch"
-        role="switch"
-        [attr.aria-checked]="filters[option.key]"
-        (click)="filters[option.key] = !filters[option.key]; apply()"
-      >
-        <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span
-        >{{ option.label }}
-      </button>
-    </div>
-    @if (r.same) {
-      <div class="same">Same on every card: {{ r.same }}</div>
-    }
-    @if (offline || (variant === 'binder' && binderId && !choices.data())) {
-      <small class="choices-status" aria-live="polite">
-        @if (offline) {
-          <span>Other types and tag suggestions need a connection.</span>
-        } @else if (choices.unavailable()) {
-          Could not load the choices. <button type="button" (click)="retry()">Try again</button>
-        } @else {
-          Showing all choices
-        }
-      </small>
-    }
+  }
+  <div class="phone-options" [class.build]="variant === 'build'">
+    <button
+      *ngFor="let option of options"
+      type="button"
+      class="ctl-switch"
+      role="switch"
+      [attr.aria-checked]="filters[option.key]"
+      (click)="filters[option.key] = !filters[option.key]; apply()"
+    >
+      <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>{{ option.label }}
+    </button>
+  </div>
+  @if (rows()?.same; as same) {
+    <div class="same">Same on every card: {{ same }}</div>
   }
 </section>
 <!-- The page's own bar controls (View, Select) go between Filters and the tokens, so the Tab

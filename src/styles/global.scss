@@ -1713,10 +1713,8 @@ app-collection-filters .binder-panel {
       .color-chip {
         --disc: 32px;
         @include from($bp-phone) {
-          --ctl-h: 32px;
           --disc: 24px;
           @include touch {
-            --ctl-h: inherit;
             --disc: 32px;
           }
         }

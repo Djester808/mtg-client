@@ -328,8 +328,8 @@ describe('Collection filters in the binder', () => {
     expect(chips.map((chip) => chip.textContent?.trim())).toEqual(['Creature', 'Plane']);
     expect(chips.map((chip) => chip.getAttribute('aria-pressed'))).toEqual(['false', 'true']);
     // The OnPush chip row is handed the same list until the choices or active types change.
-    const list = fixture.componentInstance.rows().types;
-    expect(fixture.componentInstance.rows().types).toBe(list);
+    const list = fixture.componentInstance.rows()!.types;
+    expect(fixture.componentInstance.rows()!.types).toBe(list);
   });
 
   it('cancels requests on close, destruction, binder change and disconnection', () => {
@@ -372,7 +372,7 @@ describe('Collection filters in the binder', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       fixture.detectChanges();
     };
-    check();
+    expect(query('.set-filter-menu')).toBeNull();
     http.expectOne(endpoint).flush(null, failure);
     fixture.detectChanges();
     check();
@@ -388,7 +388,9 @@ describe('Collection filters in the binder', () => {
     check();
   });
 
-  it('shows the first eight suggestions after a press during loading and distinguishes later lookup states', fakeAsync(() => {
+  it('shows the first eight suggestions after a press during refresh and distinguishes later lookup states', fakeAsync(() => {
+    answer({ ...single, tags: ['Trade'] });
+    click('.done');
     click('.filters-trigger');
     query('.tag-field button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
     click('.tag-field button');
@@ -566,6 +568,8 @@ describe('Collection filters in the binder', () => {
   });
 
   it('keeps keyboard focus on the same chip across a late answer until reopening', () => {
+    answer({ ...single, colors: ['R', 'G'] });
+    click('.done');
     click('.filters-trigger');
     const green = query('[title=Green]');
     green.focus();
@@ -580,6 +584,8 @@ describe('Collection filters in the binder', () => {
   });
 
   it('does not move a pressed control when a delayed answer arrives', () => {
+    answer({ ...single, colors: ['R', 'G'] });
+    click('.done');
     click('.filters-trigger');
     const green = query('[title=Green]');
     green.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
@@ -632,15 +638,15 @@ describe('Collection filters in the binder', () => {
     expect(filters.matchCase).toBeTrue();
   });
 
-  it('keeps the full fallback while loading and on failure, and scopes cached choices to one binder', () => {
+  it('waits for the first response, offers the full fallback on failure, and scopes cached choices to one binder', () => {
     click('.filters-trigger');
     const buttons = () => all('[data-chips=types] button').map((b) => b.title);
-    expect(buttons()).toContain('Creature');
-    const height = query('.binder-panel').offsetHeight;
+    expect(all('.facet')).toEqual([]);
+    expect(query('.choices-status').textContent?.trim()).toBe('Loading choices…');
     http.expectOne(endpoint).flush(null, { status: 503, statusText: 'Unavailable' });
     fixture.detectChanges();
     expect(buttons()).toContain('Creature');
-    expect(query('.binder-panel').offsetHeight).toBe(height);
+    expect(query('.choices-status button').textContent?.trim()).toBe('Try again');
     click('.done');
     answer({ ...single, types: ['Plane', 'Battle'] });
     click('.done');
@@ -651,8 +657,11 @@ describe('Collection filters in the binder', () => {
     expect(buttons()).toEqual(['Instant']);
     input('binderId', 'b');
     click('.filters-trigger');
-    expect(buttons()).not.toContain('Plane');
+    expect(buttons()).toEqual([]);
+    query('.done').dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
     http.expectOne('/api/collections/b/filter-choices').flush(single);
+    fixture.detectChanges();
+    expect(buttons()).toEqual(['Instant']);
   });
 
   for (const phone of [true, false]) {
@@ -833,6 +842,33 @@ describe('Collection filters in the binder', () => {
     click('[aria-label="Remove Includes green"]');
     expect(document.activeElement).toBe(first);
   });
+
+  for (const first of ['.done', '.clear']) {
+    it('returns to Filters on desktop Shift+Tab from the first stop ' + first, () => {
+      expand();
+      const back = (selector: string) => {
+        const button = query('header ' + selector);
+        button.focus();
+        return button.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Tab',
+            shiftKey: true,
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      };
+      if (first === '.clear') {
+        click('[title=Creature]');
+        expect(back('.done')).toBeTrue();
+        expect(query('.binder-panel').matches(':popover-open')).toBeTrue();
+      }
+      expect(back(first)).toBeFalse();
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(query('.filters-trigger'));
+      expect(query('.binder-panel').matches(':popover-open')).toBeFalse();
+    });
+  }
 
   it('closes when Tab reaches a chip outside the panel without stealing focus', () => {
     expand();

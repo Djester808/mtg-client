@@ -116,7 +116,8 @@ button:not(.ctl-switch, .search-mode) {
   margin: 0;
   z-index: layers.$z-binder-panel;
   width: 100%;
-  max-height: 88dvh;
+  --limit: 88dvh;
+  max-height: var(--limit);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 10px;
@@ -131,13 +132,41 @@ button:not(.ctl-switch, .search-mode) {
   scroll-padding-block: calc(2 * var(--ctl-h) + 2em) 12px;
   transform-origin: bottom;
 
+  // Reserve five labelled rows, the heading, switches and summary until the first
+  // answer. Allow one row either way, with the same viewport cap as the open panel.
+  &.first-open {
+    --row: calc(var(--ctl-h) + 1.35em + 14px);
+    --reserve: calc(5 * var(--row) + 5 * var(--ctl-h));
+    @include from($bp-phone) {
+      --row: calc(var(--ctl-h) + 10px);
+      --reserve: calc(8 * var(--row));
+    }
+    &.single {
+      --reserve: calc(7 * var(--row));
+    }
+    &.paged {
+      --reserve: calc(10 * var(--row));
+    }
+    align-content: start;
+    --step: calc(var(--ctl-h) + 10px);
+    min-height: min(var(--limit), var(--reserve) - var(--step));
+    max-height: min(var(--limit), var(--reserve) + var(--step));
+    &.waiting {
+      height: var(--reserve);
+      grid-template-rows: auto 1fr auto;
+      .choices-status {
+        justify-content: center;
+      }
+    }
+  }
+
   @include from($bp-phone) {
     inset: var(--top, 8px) auto auto;
     left: clamp(8px, var(--anchor), max(8px, 100vw - var(--panel-width, 616px) - 8px));
     min-width: 360px;
     width: max-content;
     max-width: min(616px, 100vw - 16px);
-    max-height: calc(100dvh - 16px);
+    --limit: calc(100dvh - 16px);
     border-radius: var(--ctl-popover-radius);
     transform-origin: top left;
   }
@@ -316,6 +345,19 @@ app-color-mode {
     }
     app-color-mode {
       display: contents;
+    }
+    // Seven full mouse targets and the matching modes share one line. Use part of
+    // the panel's right inset, leaving room for the focus ring.
+    @include can-hover {
+      &.all-colors:has(app-color-mode) {
+        margin-right: -10px;
+        :host-context([data-large-text]) & {
+          margin-right: 0;
+        }
+        .color-line {
+          margin-right: 4px;
+        }
+      }
     }
     // Keep the shared stacking query available when enlarged labels need it.
     :host-context([data-large-text]) & app-color-mode {

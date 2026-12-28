@@ -3627,7 +3627,7 @@ describe('CollectionDetailComponent — one control system', () => {
         expect(colors.length).toBe(7);
         for (const color of Array.from(colors)) {
           const style = f.win.getComputedStyle(color);
-          const size = pointer === 'mouse' ? '32px' : '44px';
+          const size = pointer === 'mouse' ? '36px' : '44px';
           expect([style.width, style.height]).toEqual([size, size]);
         }
         const type = (el: Element): string[] => {

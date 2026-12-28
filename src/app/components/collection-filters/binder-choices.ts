@@ -13,7 +13,7 @@ export class BinderChoices {
   /** Keep the current form under an in-progress press. A late refresh populates
    * the cache for the next opening without replacing the pressed button. */
   hold(): void {
-    this.held = true;
+    if (!this.waiting()) this.held = true;
   }
 
   private last?: { id: string; data: CollectionChoices };
@@ -21,6 +21,8 @@ export class BinderChoices {
   readonly tags = signal<string[]>([]);
   readonly unavailable = signal(false);
 
+  /** Only the uncached opening hides facets. A tag search never hides its own field. */
+  readonly waiting = signal(false);
   readonly loading = signal(false);
   readonly tagStatus = computed(() => {
     if (this.loading()) return 'Loading tags…';
@@ -33,6 +35,7 @@ export class BinderChoices {
     this.close();
     this.id = id;
     this.data.set(this.last?.id === id ? this.last.data : undefined);
+    this.waiting.set(!this.data());
     this.lookup('', of(0));
   }
 
@@ -44,6 +47,7 @@ export class BinderChoices {
     this.work?.unsubscribe();
     this.id = '';
     this.held = false;
+    this.waiting.set(false);
     this.data.set(undefined);
     this.initialTags.set(undefined);
     this.loading.set(false);
@@ -58,6 +62,7 @@ export class BinderChoices {
     this.loading.set(true);
     this.work = start.pipe(switchMap(() => this.api.filterChoices(this.id, prefix))).subscribe({
       next: (data) => {
+        this.waiting.set(false);
         const { tags } = data;
         this.loading.set(false);
         // Even the blank prefix returns at most eight tags. Refresh those suggestions
@@ -71,6 +76,7 @@ export class BinderChoices {
         this.tags.set(tags);
       },
       error: () => {
+        this.waiting.set(false);
         this.loading.set(false);
         if (!prefix && !this.held) this.data.set(undefined);
         this.unavailable.set(true);

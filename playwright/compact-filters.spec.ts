@@ -54,6 +54,111 @@ const large = {
   tags: Array.from({ length: 8 }, (_, i) => 'Trade ' + i),
 };
 
+const binderChoices = {
+  ...one,
+  types: ['Creature', 'Other'],
+  colors: ['B', 'G', 'C', 'M'],
+  cmc: ['0', '4'],
+  rarities: ['common', 'rare'],
+  set: [
+    { code: 'und', name: 'Unsanctioned' },
+    { code: 'tund', name: 'Unsanctioned Tokens' },
+  ],
+};
+const endpoint = '**/api/collections/' + binder.id + '/filter-choices';
+
+for (const failed of [false, true]) {
+  test(
+    'first opening with ' + (failed ? 'failed' : 'slow') + ' choices',
+    async ({ page, context }) => {
+      await fonts(page, 'dejavu');
+      await openScreen(page, context, 'binder');
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(endpoint, async (route) => {
+        expect(route.request().method()).toBe('POST');
+        expect(route.request().postDataJSON()).toEqual({ tagPrefix: '' });
+        await gate;
+        await route.fulfill(failed ? { status: 503, json: {} } : { json: binderChoices });
+      });
+      const panel = page.locator('.binder-panel');
+      await page.locator('.filters-trigger:visible').first().click();
+      await settleLayout(page);
+      const read = () =>
+        panel.evaluate((el: HTMLElement) => ({
+          height: el.offsetHeight,
+          rows: Array.from(
+            el.querySelectorAll('.facet'),
+            (row) => row.querySelector('span')!.textContent,
+          ),
+          status: el.querySelector('.choices-status')?.textContent?.trim(),
+          row: el.querySelector<HTMLButtonElement>('.done')!.offsetHeight,
+        }));
+      const start = await read();
+      await capture(page, 'pending-' + (failed ? 'failure' : 'success'));
+      const samples = [start];
+      for (let i = 0; i < 3; i++) {
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+        samples.push(await read());
+      }
+      release();
+      await expect(panel.locator(failed ? '.choices-status button' : '.same')).toBeVisible();
+      await settleLayout(page);
+      const end = await read();
+      await capture(page, failed ? 'failed' : 'ready');
+      expect.soft(samples.every((sample) => sample.height === start.height)).toBe(true);
+      expect.soft(samples.map((sample) => sample.rows)).toEqual([[], [], [], []]);
+      expect.soft(start.status).toBe('Loading choices…');
+      expect
+        .soft(Math.abs(end.height - start.height), JSON.stringify({ start, end }))
+        .toBeLessThanOrEqual(start.row + 10);
+      expect(end.rows).toEqual(
+        failed
+          ? ['Type', 'Color', 'Mana value', 'Rarity', 'Finish', 'Condition', 'More']
+          : ['Type', 'Color', 'Mana value', 'Rarity', 'More'],
+      );
+      if (failed) await expect(panel.getByRole('button', { name: 'Try again' })).toBeInViewport();
+      await expect(panel.locator('.done')).toBeFocused();
+    },
+  );
+}
+
+for (const backwards of [true, false]) {
+  test('panel boundary ' + (backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
+    await openScreen(page, context, 'binder');
+    await page.route(endpoint, (route) => route.fulfill({ json: binderChoices }));
+    const phone = page.viewportSize()!.width < 640;
+    const trigger = page.locator('.filters-trigger:visible').first();
+    await trigger.press('Enter');
+    const panel = page.locator('.binder-panel');
+    await expect(panel.locator('.same')).toBeVisible();
+    const first = panel.locator('.done');
+    const last = panel.locator('button:visible').last();
+    await expect(first).toBeFocused();
+    if (!backwards) await last.focus();
+    await page.keyboard.press(backwards ? 'Shift+Tab' : 'Tab');
+    const target = phone
+      ? backwards
+        ? last
+        : first
+      : backwards
+        ? trigger
+        : page.locator('.view-trigger:visible').first();
+    await expect(target).toBeFocused();
+    await expect(trigger).toHaveAttribute('aria-expanded', String(phone));
+    await expect(panel).toBeVisible({ visible: phone });
+    await settleLayout(page);
+    expect(
+      await target.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        return el.contains(
+          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+        );
+      }),
+    ).toBe(true);
+  });
+}
+
 for (const layer of ['Filters', 'Set', 'Tag']) {
   test('touch dismisses only ' + layer, async ({ page, context }, info) => {
     test.skip(info.project.name !== 'se-375');
@@ -215,10 +320,10 @@ async function checkRows(
     check(label.y + label.height / 2).toBeCloseTo(pip.y + pip.height / 2, 0);
     if (finish.y > rarityRow.y) check(finish.x).toBeCloseTo(rarityRow.x, 0);
   }
-  const size = phone || touch ? 44 : 32;
+  const size = phone || touch ? 44 : 36;
   check(pip.width).toBe(Math.max(size, 20 * scale));
   check(pip.height).toBe(pip.width);
-  check(disc.width).toBeCloseTo(Math.min(pip.width - 4, (size === 32 ? 24 : 32) * scale), 0);
+  check(disc.width).toBeCloseTo(Math.min(pip.width - 4, (size === 36 ? 24 : 32) * scale), 0);
   check(note.left).toBeCloseTo(colors.left, 0);
   if (phone) {
     check(pip.left).toBeGreaterThanOrEqual(0);
