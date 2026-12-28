@@ -770,6 +770,11 @@ body.is-dragging-card * {
 @include ctl-keyframes;
 @include ctl-open-states;
 
+// The chosen filter chip of a one-of-several row is solid, like the app's other pickers.
+app-filter-chips .text-chip[role='radio'].is-active {
+  @include ctl-on-kept;
+}
+
 // A toggle can change its wording without moving the controls beside it.
 // Both labels share a row. Only the current one is read.
 .ctl-toggle-label {
