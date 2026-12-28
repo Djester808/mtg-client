@@ -336,17 +336,17 @@ describe('SelectMenuComponent', () => {
       key('ArrowDown');
       key('ArrowDown');
       expect(list.scrollTop).withContext('an option already in view').toBe(0);
-      // An option the bottom fade would cover comes up clear of its 40px, not further
+      // An option the bottom fade would cover comes up clear of its 24px, not further
       // (MtgEngine#1018).
-      const next = items.findIndex((o) => o.offsetTop + o.offsetHeight > list.clientHeight - 40);
+      const next = items.findIndex((o) => o.offsetTop + o.offsetHeight > list.clientHeight - 24);
       while (component.activeIdx < next) key('ArrowDown');
       expect(list.scrollTop).toBe(
-        items[next].offsetTop + items[next].offsetHeight + 40 - list.clientHeight,
+        items[next].offsetTop + items[next].offsetHeight + 24 - list.clientHeight,
       );
       // And back up, clear of the top one.
       key('End');
       while (component.activeIdx > 3) key('ArrowUp');
-      expect(list.scrollTop).toBe(items[3].offsetTop - 40);
+      expect(list.scrollTop).toBe(items[3].offsetTop - 24);
       key('Home');
 
       // A list too short for two whole fades shares what room it has: the row is centred.

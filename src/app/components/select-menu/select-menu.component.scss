@@ -143,11 +143,12 @@ small {
     grid-auto-rows: max-content;
     overflow: auto;
     overscroll-behavior: contain;
-    // Eight rows, and the two lines below, which take no room of their own.
-    max-height: calc(8 * var(--ctl-h) + 2px);
+    // Eight rows and half of a ninth, which says the list goes on without greying a whole row,
+    // and the two lines below, which take no room of their own.
+    max-height: calc(8.5 * var(--ctl-h) + 2px);
     margin-block: -1px;
     // A list cut in height says which way it goes on (MtgEngine#1018).
-    @include scroll-edge-fade-y(40px);
+    @include scroll-edge-fade-y(24px);
     // The active choice wears the ring; a second one around the list says nothing more.
     &:focus-visible:has(.is-key-active) {
       outline: none;

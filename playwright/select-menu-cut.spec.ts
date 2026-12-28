@@ -19,7 +19,7 @@ import { servePrintings, signetCard, PRINTINGS } from './support/arcane-signet';
 
 const PROJECTS = ['se-375', 'phone-landscape', 'desktop-1280', 'forced-colors'];
 /** The fade's height; a row in view keeps clear of it (styles/_controls.scss). */
-const FADE = 40;
+const FADE = 24;
 const SHOTS = process.env['SHOTS'];
 
 test.beforeEach(({}, info) => {
@@ -162,19 +162,20 @@ async function sets(page: Page, context: BrowserContext, choices = SETS) {
   return filters.locator('.set-filter-menu .asm-btn');
 }
 
-async function printings(page: Page, context: BrowserContext) {
+async function printings(page: Page, context: BrowserContext, held?: Promise<void>) {
   await openScreen(page, context, 'binder');
   await servePrintings(page);
   await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [signetCard()] }));
-  await page.route('**/api/cards/*/printings', (r) =>
-    r.fulfill({
+  await page.route('**/api/cards/*/printings', async (r) => {
+    await held;
+    await r.fulfill({
       json: Array.from({ length: 14 }, (_, i) => ({
         ...PRINTINGS[i % PRINTINGS.length],
         scryfallId: i ? 'printing-' + i : PRINTINGS[0].scryfallId,
         collectorNumber: String(100 + i),
       })),
-    }),
-  );
+    });
+  });
   await page.locator('.header-actions .add-btn').click();
   const pane = page.locator('app-card-search-panel.is-open');
   await pane.locator('.search-input').fill('signet');
@@ -183,7 +184,11 @@ async function printings(page: Page, context: BrowserContext) {
   return pane.locator('.result-set-menu .asm-btn').first();
 }
 
-const LISTS = { 'decks-sort': decks, 'filter-set': sets, 'add-printing': printings };
+const LISTS = {
+  'decks-sort': decks,
+  'filter-set': (page: Page, context: BrowserContext) => sets(page, context),
+  'add-printing': (page: Page, context: BrowserContext) => printings(page, context),
+};
 
 for (const [name, reach] of Object.entries(LISTS)) {
   for (const face of ['system', 'dejavu'] as const) {
@@ -219,8 +224,87 @@ test('a sort list on its side hides "My order" behind a fading edge', async ({
   const list = open(page).locator('.choices');
   await settle(page);
   await expect(list.getByRole('option', { name: 'My order' })).not.toBeInViewport({ ratio: 1 });
+  // The line's colour, too: a transparent line has the same style and width.
+  expect(await edges(list)).toMatchObject({ below: true, bottomLine: true, fade: true });
+});
+
+test('eight rows stay clear of the fade, and half a ninth says there is more', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name === 'phone-landscape', 'the window cuts first there');
+  const button = await sets(
+    page,
+    context,
+    SETS.map((s) => ({ ...s, name: s.code })),
+  );
+  await button.click();
+  const list = open(page).locator('.choices');
+  await settle(page);
+  const at = await list.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const row = el.children[7].getBoundingClientRect();
+    const fade = parseFloat(getComputedStyle(el).scrollPaddingBottom);
+    return {
+      // How far the eighth row's middle stands above the fade.
+      clear: box.bottom - fade - (row.top + row.height / 2),
+      rows: el.clientHeight / row.height,
+    };
+  });
+  expect(at.clear).toBeGreaterThan(0);
+  expect(at.rows).toBeCloseTo(8.5, 1);
+});
+
+test('Find narrows a cut list until it fits, and the signs go', async ({ page, context }, info) => {
+  const forced = info.project.name === 'forced-colors';
+  const button = await sets(page, context);
+  await button.click();
+  const list = open(page).locator('.choices');
+  await settle(page);
+  expect((await expectSigns(list, forced, 'all sets')).below).toBe(true);
+  const find = open(page).getByRole('combobox', { name: 'Find an option' });
+  await find.fill('Core 1');
+  await expect(list.getByRole('option')).toHaveCount(4);
+  await settle(page);
+  // A short window can still cut four rows; where they fit, nothing is drawn.
+  const found = await expectSigns(list, forced, 'found');
+  if (info.project.name !== 'phone-landscape') expect(found.above || found.below).toBe(false);
+  await find.fill('');
+  await settle(page);
+  expect((await expectSigns(list, forced, 'all again')).below).toBe(true);
+});
+
+test('options that arrive after the list opens are marked as cut', async ({
+  page,
+  context,
+}, info) => {
+  const forced = info.project.name === 'forced-colors';
+  let answer = () => {};
+  const held = new Promise<void>((done) => (answer = done));
+  const button = await printings(page, context, held);
+  await button.click();
+  await expect(open(page).getByRole('status')).toHaveText('Loading…');
+  answer();
+  const list = open(page).locator('.choices');
+  await expect(list.getByRole('option')).toHaveCount(14);
+  await settle(page);
+  expect((await expectSigns(list, forced, 'arrived')).below).toBe(true);
+});
+
+test('a cut list reached by Tab shows its whole focus ring', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375', 'only a sheet of up to ten options takes focus');
+  const button = await sets(page, context, SETS.slice(0, 9));
+  await button.click();
+  const list = open(page).locator('.choices');
+  await settle(page);
   expect((await edges(list)).fade).toBe(true);
-  await expect(list).toHaveCSS('border-bottom-style', 'solid');
+  await page.keyboard.press('Tab');
+  await expect(list).toBeFocused();
+  // The fade would cut the ring at the bottom edge; the line stays.
+  await expect(list).toHaveCSS('mask-image', 'none');
+  await expect(list).not.toHaveCSS('outline-style', 'none');
+  await expect(list).toHaveCSS('outline-offset', '-2px');
+  expect((await edges(list)).bottomLine).toBe(true);
 });
 
 test('a list above its button says when it is cut', async ({ page, context }, info) => {
@@ -247,7 +331,7 @@ test('a list that fits looks as it did, and one more row than eight is marked', 
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
-  // "Any set" and seven sets: eight rows, which is the cap itself.
+  // "Any set" and seven sets: eight whole rows, under the cap of eight and a half.
   let button = await sets(
     page,
     context,
@@ -307,5 +391,9 @@ test('Decks sort and folder labels are one size', async ({ page, context }) => {
     await textScale(page, scale);
     const size = await folder.evaluate((el) => getComputedStyle(el).fontSize);
     await expect(button.locator('.asm-label')).toHaveCSS('font-size', size);
+    const arrow = await page
+      .locator('.folder-trigger .bi-chevron-down')
+      .evaluate((el) => getComputedStyle(el).fontSize);
+    await expect(button.locator('.asm-chev')).toHaveCSS('font-size', arrow);
   }
 });
