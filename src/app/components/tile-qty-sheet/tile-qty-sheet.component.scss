@@ -84,10 +84,8 @@
     font-size: calc(15px * var(--text-scale, 1));
   }
 
-  // Everything else a host projects is a full touch target too: the printing picker, and
-  // the search panel's add/remove/fit buttons.
-  button,
-  .asm-btn {
+  // Give projected controls such as add/remove/fit a full touch target.
+  button {
     min-width: $tap-min;
     min-height: $tap-min;
   }

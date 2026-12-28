@@ -69,12 +69,6 @@
       "reason": "todo #826"
     }
   },
-  "src/app/components/location-select/location-select.component.scss": {
-    "font-size: calc(9px * var(--text-scale, 1))": {
-      "count": 1,
-      "reason": "todo #826"
-    }
-  },
   "src/app/components/mana-suggest-panel/mana-suggest-panel.component.scss": {
     "font-size: calc(10px * var(--text-scale, 1))": {
       "count": 4,
@@ -103,12 +97,6 @@
   },
   "src/app/components/search-input/search-input.component.scss": {
     "font-size: calc(10px * var(--text-scale, 1))": {
-      "count": 1,
-      "reason": "todo #826"
-    }
-  },
-  "src/app/components/select-menu/select-menu.component.ts": {
-    "font-size: calc(9px * var(--text-scale, 1))": {
       "count": 1,
       "reason": "todo #826"
     }
