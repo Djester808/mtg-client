@@ -35,6 +35,11 @@ export function finishInfo(finish: CardFinish): FinishInfo {
   return CARD_FINISHES.find((f) => f.value === finish)!;
 }
 
+/** A server sentence in the reader's words: the API says "nonfoil" where the screen says "regular". */
+export function readerFinishWords(text: string): string {
+  return text.replace(/\bnonfoil\b/g, finishInfo('nonfoil').short);
+}
+
 /** Copies of one finish; a row from an API that predates etched reads 0 for it. */
 export function finishQuantity(row: FinishCounts, finish: CardFinish): number {
   return row[FIELD[finish]] ?? 0;
