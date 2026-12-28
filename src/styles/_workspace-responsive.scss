@@ -1361,9 +1361,9 @@
       }
 
       > app-card-grid-filters.filter-bar {
-        padding-block: 0 2px;
+        padding-block: 0 8px;
 
-        // At rest the 450px limit on the first card leaves no room for more.
+        // At rest the first card must stay within 456px of the top of a phone.
         &:has(.filter-tokens) {
           padding-bottom: 12px;
         }

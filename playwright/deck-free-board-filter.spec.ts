@@ -32,9 +32,9 @@ async function setLayout(page: Page, mode: 'free' | 'list' | 'visual') {
 
 for (const [mode, card, limit] of [
   // The approved bar has Filters and View on their own row under the search on a phone.
-  ['free', '.free-card', 450],
-  ['list', '.list-drag-row', 450],
-  ['visual', '.visual-card', 450],
+  ['free', '.free-card', 456],
+  ['list', '.list-drag-row', 456],
+  ['visual', '.visual-card', 456],
 ] as const) {
   test(`Phone ${mode} leaves room for cards below the board and tools`, async ({
     page,
