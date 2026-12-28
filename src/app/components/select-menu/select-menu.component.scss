@@ -179,12 +179,15 @@ small {
   height: 100%;
   box-sizing: border-box;
   align-items: flex-end;
-  padding-bottom: 0;
+  padding-bottom: var(--keyboard-inset);
   font-size: calc(16px * var(--text-scale, 1));
   section {
     position: relative;
     border-radius: var(--ctl-popover-radius) var(--ctl-popover-radius) 0 0;
     padding-bottom: calc(12px + var(--safe-bottom, 0px));
     max-height: min(90dvh, 100%);
+    &:has(.find) {
+      min-height: min(100%, 90dvh, max(var(--opening-height, 0px), min(460px, 88dvh)));
+    }
   }
 }

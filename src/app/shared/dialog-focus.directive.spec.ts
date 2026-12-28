@@ -21,6 +21,22 @@ class AutofocusDialogHostComponent {}
 })
 class EmptyDialogHostComponent {}
 describe('DialogFocusDirective', () => {
+  it('keeps focus on a field the user moved to before the dialog closed', () => {
+    const opener = document.createElement('button');
+    const next = document.createElement('input');
+    document.body.append(opener, next);
+    try {
+      opener.focus();
+      const f = TestBed.createComponent(DialogHostComponent);
+      f.detectChanges();
+      next.focus();
+      f.destroy();
+      expect(document.activeElement).toBe(next);
+    } finally {
+      opener.remove();
+      next.remove();
+    }
+  });
   it('contains Tab focus and restores the opener when closed', () => {
     TestBed.configureTestingModule({ imports: [DialogHostComponent] });
     const opener = document.createElement('button');

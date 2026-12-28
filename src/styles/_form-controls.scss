@@ -18,7 +18,6 @@
 /// Keep a form slot at control height. The shared dropdown owns its field, including
 /// the 16 px type on touch, even when the form is shown inside a tile.
 @mixin form-select {
-  @include form-edge;
   display: flex;
   @include ctl-height;
 }

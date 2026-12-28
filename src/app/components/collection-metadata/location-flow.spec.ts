@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { signal } from '@angular/core';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { By } from '@angular/platform-browser';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { StorageLocationsService } from '../../services/storage-locations.service';
@@ -54,6 +56,10 @@ describe('Filing a printing from Owned details', () => {
     TestBed.configureTestingModule({
       imports: [CollectionMetadataComponent],
       providers: [
+        {
+          provide: BreakpointsService,
+          useValue: { isPhone: signal(false), isTouch: signal(false) },
+        },
         provideHttpClient(),
         provideHttpClientTesting(),
         provideMockStore({ initialState: { auth: { token: 'session', username: 'Nissa' } } }),

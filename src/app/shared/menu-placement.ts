@@ -69,7 +69,7 @@ export function placeMenu(
     // gets a menu that ends above it.
     const foot = Math.min(anchor.top - gap, safe.bottom - edge);
     const top = Math.max(safe.top + edge, foot - height);
-    return { left, top, maxHeight: Math.max(0, foot - top), maxWidth, bottom: foot };
+    return { left, top, maxHeight: Math.max(0, foot - safe.top - edge), maxWidth, bottom: foot };
   }
   // max(): an anchor up under the top inset (a point at y 0) still opens below the inset.
   const top = Math.max(safe.top + edge, anchor.bottom + gap);

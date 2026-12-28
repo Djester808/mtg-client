@@ -49,7 +49,10 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     this.previous = this.document.activeElement as HTMLElement | null;
     // A control marked [autofocus] is where the dialog's task starts (the Name field of a
     // create form); otherwise the first control.
-    const preferred = this.host.nativeElement.querySelector<HTMLElement>('[autofocus]');
+    const host = this.host.nativeElement;
+    const preferred = host.hasAttribute('autofocus')
+      ? host
+      : host.querySelector<HTMLElement>('[autofocus]');
     (preferred ?? this.controls()[0])?.focus({ preventScroll: true });
   }
   @HostListener('keydown', ['$event']) keydown(event: KeyboardEvent) {
@@ -80,7 +83,12 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
       ? this.document.querySelector<HTMLElement>(this.returnFocusTo)
       : null;
     const target = named ?? this.previous;
-    if (target?.isConnected && target !== this.document.activeElement)
+    const active = this.document.activeElement;
+    if (
+      target?.isConnected &&
+      target !== active &&
+      (active === this.document.body || this.host.nativeElement.contains(active))
+    )
       target.focus({ preventScroll: true });
     this.leave?.();
   }

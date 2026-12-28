@@ -31,6 +31,7 @@
   class="asm-menu"
   [class.place-overlay]="customFind"
   [class.sheet]="sheet"
+  [style.--keyboard-inset]="keyboardInset + 'px'"
   (click)="dismiss()"
   (keydown)="onKeydown($event)"
 >
@@ -40,7 +41,9 @@
     [dialogActive]="sheet || !!customFind"
     [attr.role]="sheet || customFind ? 'dialog' : null"
     [attr.aria-modal]="sheet || null"
-    [attr.aria-label]="title"
+    [attr.aria-label]="sheet || customFind ? title : null"
+    [attr.tabindex]="customFind && !sheet && touch() ? -1 : null"
+    [attr.autofocus]="customFind && !sheet && touch() ? '' : null"
     (click)="$event.stopPropagation()"
   >
     <header *ngIf="sheet">
@@ -65,7 +68,7 @@
         [attr.aria-controls]="id"
         aria-autocomplete="list"
         [attr.aria-activedescendant]="activeIdx >= 0 ? id + '-' + activeIdx : null"
-        [attr.autofocus]="customFind && !sheet ? '' : null"
+        [attr.autofocus]="customFind && !sheet && !touch() ? '' : null"
         [placeholder]="customFind || 'Find'"
         [attr.aria-label]="customFind || 'Find an option'"
         [attr.maxlength]="customFind ? 64 : null"

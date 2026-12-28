@@ -33,7 +33,7 @@ describe('placeMenu', () => {
     expect(placeMenu(at(100, 529), size, safe)).toEqual({
       left: 100,
       top: 325,
-      maxHeight: 200,
+      maxHeight: 467,
       maxWidth: 272,
       bottom: 525,
     });
@@ -69,7 +69,7 @@ describe('placeMenu', () => {
     expect(placeMenu(point, size, safe)).toEqual({
       left: 100,
       top: 562,
-      maxHeight: 200,
+      maxHeight: 704,
       maxWidth: 272,
       bottom: 762,
     });

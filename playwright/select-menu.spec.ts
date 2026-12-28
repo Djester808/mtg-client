@@ -109,7 +109,8 @@ test('dropdown choices, search and form states in View', async ({ page, context 
       if (width < 640) {
         await expect(menu.getByRole('button', { name: 'Close', exact: true })).toBeFocused();
         await expect(menu.getByRole('dialog')).toHaveAccessibleName('Set');
-      } else await expect(input).toBeFocused();
+      } else if (info.project.use.hasTouch) await expect(input).not.toBeFocused();
+      else await expect(input).toBeFocused();
       const box = (await menu.locator('section').boundingBox())!;
       expect(box.x, where).toBeGreaterThanOrEqual(width < 640 ? 0 : 7.5);
       expect(box.x + box.width, where).toBeLessThanOrEqual(width < 640 ? width : width - 7.5);
@@ -143,6 +144,8 @@ test('dropdown choices, search and form states in View', async ({ page, context 
       await input.fill('edition 57');
       await expect(rows).toHaveCount(1);
       await shot('match');
+      if (width < 640)
+        expect((await menu.locator('section').boundingBox())!.height).toBeCloseTo(box.height, 0);
       await menu.getByRole('button', { name: 'Clear', exact: true }).click();
       await expect(input).toBeFocused();
       await expect(rows).toHaveCount(60);
@@ -183,4 +186,78 @@ test('dropdown choices, search and form states in View', async ({ page, context 
       }
     },
   });
+});
+
+test('Find keeps its opening room above the trigger or the phone keyboard', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binder');
+  const view = await openDialog(page, 'View');
+  const btn = view.locator('.asm-btn').first();
+  const menu = page.locator('.asm-menu:not([data-leaving]) section');
+  const input = menu.locator('input');
+  const rows = menu.getByRole('option');
+  const phone = page.viewportSize()!.width < 640;
+  const options = Array.from({ length: 15 }, (_, i) => ({
+    label: i ? 'A long printing name for a set ' + i : 'SLD #589',
+    value: String(i),
+    title: i ? undefined : 'Secret Lair',
+  }));
+  await seed(btn, { options, value: '0', ariaLabel: 'Printing' });
+  if (!phone) {
+    // Leave room for a filtered row below, but not for the full list.
+    await btn.evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      (el as HTMLElement).style.transform =
+        'translateY(' + (innerHeight - 125 - box.bottom) + 'px)';
+    });
+  }
+  await btn.evaluate((el) => (el as HTMLElement).click());
+  await settle(page);
+  const opening = (await menu.boundingBox())!;
+  const anchor = (await btn.boundingBox())!;
+  if (!phone) expect(opening.y + opening.height).toBeCloseTo(anchor.y - 6, 0);
+  else
+    expect(opening.height).toBeGreaterThanOrEqual(
+      Math.min(460, page.viewportSize()!.height * 0.88) - 1,
+    );
+  await input.fill('589');
+  await expect(rows).toHaveCount(1);
+  await settle(page);
+  await capture(page, 'one-printing');
+  const one = (await menu.boundingBox())!;
+  expect.soft(one.width).toBeCloseTo(opening.width, 0);
+  expect.soft(one.y + one.height).toBeCloseTo(opening.y + opening.height, 0);
+  if (phone) {
+    expect.soft(one.height).toBeCloseTo(opening.height, 0);
+    await page.evaluate(() => {
+      const viewport = window.visualViewport!;
+      Object.defineProperty(viewport, 'height', { configurable: true, value: innerHeight - 260 });
+      viewport.dispatchEvent(new Event('resize'));
+    });
+    await settle(page);
+    await capture(page, 'keyboard-260');
+    const edge = page.viewportSize()!.height - 260;
+    const lifted = (await menu.boundingBox())!;
+    expect.soft(lifted.y + lifted.height).toBeCloseTo(edge, 0);
+    for (const el of [input, rows.first()]) {
+      const box = (await el.boundingBox())!;
+      expect.soft(box.y).toBeGreaterThanOrEqual(0);
+      expect.soft(box.y + box.height).toBeLessThanOrEqual(edge);
+    }
+    await page.evaluate(() => {
+      Reflect.deleteProperty(window.visualViewport!, 'height');
+      window.visualViewport!.dispatchEvent(new Event('resize'));
+    });
+  }
+  await menu.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(rows).toHaveCount(15);
+  await settle(page);
+  await capture(page, 'cleared-printings');
+  expect.soft((await menu.boundingBox())!.height).toBeCloseTo(opening.height, 0);
+  await input.fill('Secret Lair');
+  await expect(rows).toHaveText(['SLD #589']);
+  await input.press('Enter');
+  await expect(menu).toHaveCount(0);
 });
