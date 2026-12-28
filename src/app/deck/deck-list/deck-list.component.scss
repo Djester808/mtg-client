@@ -94,6 +94,10 @@
   flex-shrink: 0;
 }
 
+:host-context([data-large-text]) .list-header {
+  @include large-list-heading;
+}
+
 .header-title {
   display: flex;
   align-items: center;

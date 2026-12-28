@@ -838,6 +838,277 @@ describe('CollectionInsightsComponent', () => {
     expect(retry).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(el().querySelector('[aria-label="Clear chart selection"]'));
   });
+  describe('line views', () => {
+    const points = () =>
+      Array.from(el().querySelectorAll<HTMLElement>('app-insight-line [tabindex]'));
+    function choose(name: string) {
+      trigger().click();
+      const item = Array.from(options()).find((o) => o.textContent!.trim() === name);
+      expect(item).withContext(name).toBeDefined();
+      item?.click();
+      fixture.detectChanges();
+    }
+    const month = (back: number) => {
+      const now = new Date();
+      return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back));
+    };
+    const date = (back: number) => month(back).toISOString().slice(0, 7);
+    const label = (back: number) =>
+      month(back).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+    it('keeps counts against their own dots and hides crowded valleys', async () => {
+      render([chart('Mana curve', ['0', '4', '7'])], 6);
+      choose('Line');
+      const plot = el().querySelector<HTMLElement>('app-insight-line .plot')!;
+      const counts = points().map((e) => e.querySelector<HTMLElement>('.count')!);
+      for (const count of counts) count.style.width = '32px';
+      const resize = async (width: number) => {
+        plot.style.cssText = 'flex:none;height:100px;width:' + width + 'px';
+        await new Promise<void>((resolve) => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            // Let the observer finish before the next resize.
+            requestAnimationFrame(() => resolve());
+          });
+          observer.observe(plot);
+        });
+        fixture.detectChanges();
+      };
+      const shown = () =>
+        counts.flatMap((e, i) => (getComputedStyle(e).visibility === 'visible' ? [i] : []));
+      for (const width of [320, 240]) {
+        await resize(width);
+        expect(shown()).toEqual([0, 2, 4, 7]);
+        const dots = points().map((e) => e.querySelector('.dot')!.getBoundingClientRect());
+        const boxes = Array.from(plot.querySelectorAll('.axis,.count')).filter(
+          (e) => getComputedStyle(e).visibility === 'visible',
+        );
+        const card = plot.parentElement!.getBoundingClientRect();
+        for (const i of shown()) {
+          const r = counts[i].getBoundingClientRect();
+          const distance = (d: DOMRect) =>
+            Math.hypot(
+              Math.max(0, r.left - d.left - 4, d.left + 4 - r.right),
+              Math.max(0, r.top - d.top - 4, d.top + 4 - r.bottom),
+            );
+          expect(distance(dots[i])).toBe(10);
+          expect(distance(dots[i])).toBeLessThan(
+            Math.min(...dots.filter((_, j) => j !== i).map(distance)),
+          );
+          expect(
+            r.left >= card.left &&
+              r.right <= card.right &&
+              r.top >= card.top &&
+              r.bottom <= card.bottom,
+          ).toBeTrue();
+          for (const e of boxes) {
+            if (e === counts[i]) continue;
+            const b = e.getBoundingClientRect();
+            expect(
+              r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom,
+            ).toBeTrue();
+          }
+          for (let j = 1; j < dots.length; j++) {
+            const a = dots[j - 1],
+              b = dots[j];
+            const y = (x: number) =>
+              a.top + 4 + ((b.top - a.top) * (x - a.left - 4)) / (b.left - a.left);
+            const l = Math.max(r.left - 1, a.left + 4),
+              h = Math.min(r.right + 1, b.left + 4);
+            if (l <= h)
+              expect(
+                Math.min(y(l), y(h)) > r.bottom + 1 || Math.max(y(l), y(h)) < r.top - 1,
+              ).toBeTrue();
+          }
+        }
+      }
+      // The first point is on the baseline with a steep rise and no room below.
+      render([chart('Mana curve', ['1', '4', '7'])], 6);
+      counts[0].style.width = '40px';
+      await resize(240);
+      const first = points()[0].querySelector('.dot')!.getBoundingClientRect();
+      expect(shown()).toContain(0);
+      expect(counts[0].getBoundingClientRect().left - first.right).toBe(4);
+    });
+    // A turned phone or a new text size brings no click or request with it, so these two
+    // never call detectChanges after the change: the screen has to update on its own.
+    describe('with no other event', () => {
+      // Two frames: ResizeObserver reports between the first one's layout and its paint.
+      const painted = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      const plot = () => el().querySelector<HTMLElement>('app-insight-line .plot')!;
+      const counts = () => points().map((e) => e.querySelector<HTMLElement>('.count')!);
+      const root = document.documentElement;
+      let scale: string;
+      beforeEach(() => (scale = root.style.getPropertyValue('--text-scale')));
+      afterEach(() => root.style.setProperty('--text-scale', scale));
+
+      async function line(curve = chart('Mana curve', ['0', '4', '7'])) {
+        render([curve], 6);
+        choose('Line');
+        fixture.autoDetectChanges();
+        await painted();
+      }
+      // Renders the first placement, as any later click would. Then lets the menu's own
+      // timers finish: one still pending would render the change under test for it.
+      async function placed(curve?: CollectionInsight) {
+        await line(curve);
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await painted();
+      }
+
+      it('shows the counts as soon as Line opens', async () => {
+        await line();
+        expect(
+          counts().filter((e) => getComputedStyle(e).visibility === 'visible').length,
+        ).toBeGreaterThan(1);
+      });
+
+      it('hides the crowded counts when the plot narrows', async () => {
+        await placed();
+        for (const count of counts()) count.style.width = '32px';
+        const size = async (width: number, height: number) => {
+          plot().style.cssText = `flex:none;width:${width}px;height:${height}px`;
+          await painted();
+        };
+        const shown = () =>
+          counts().flatMap((e, i) => (getComputedStyle(e).visibility === 'visible' ? [i] : []));
+        // Wide and flat enough for the sloping segments to pass under every count.
+        await size(800, 40);
+        expect(shown()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        await size(240, 100);
+        expect(shown()).toEqual([0, 2, 4, 7]);
+      });
+
+      it('keeps each count against its dot when the text size changes', async () => {
+        root.style.setProperty('--text-scale', '2');
+        // A steep first segment puts a count below its dot, by an offset that holds its height.
+        await placed({
+          title: 'Mana curve',
+          points: [1234, 3456, 2900, 2110, 1230, 789, 500, 126].map((value, i) => ({
+            label: String(i),
+            value,
+          })),
+        });
+        // From the dot's centre to the nearest edge of each visible count.
+        const gaps = () =>
+          counts().flatMap((count, i) => {
+            if (getComputedStyle(count).visibility === 'hidden') return [];
+            const r = count.getBoundingClientRect();
+            const d = points()[i].querySelector('.dot')!.getBoundingClientRect();
+            const x = d.left + d.width / 2,
+              y = d.top + d.height / 2;
+            return [
+              Math.round(
+                Math.hypot(
+                  Math.max(0, r.left - x, x - r.right),
+                  Math.max(0, r.top - y, y - r.bottom),
+                ),
+              ),
+            ];
+          });
+        const against = () => gaps().filter((gap) => gap < 8 || gap > 12);
+        expect(against()).withContext('200% text').toEqual([]);
+        expect(counts().some((e) => parseFloat(e.style.translate.split(' ')[1]) > 0))
+          .withContext('a count below its dot')
+          .toBeTrue();
+        root.style.setProperty('--text-scale', '1');
+        await painted();
+        expect(gaps().length).toBeGreaterThan(1);
+        expect(against()).withContext('100% text').toEqual([]);
+      });
+    });
+    it('keeps the column names, lands and selected mana filter across Line and Table', () => {
+      const filters = new CardFilters();
+      const refresh = () => fixture.componentRef.setInput('actions', { filters, changed: refresh });
+      refresh();
+      render([{ ...chart('Mana curve', ['0', '3', '7', '9']), lands: 2 }], 8);
+      const names = Array.from(el().querySelectorAll('.sc-vbar-col'), (e) => e.ariaLabel);
+      expect(names.length).toBe(8);
+      choose('Line');
+      expect(points().map((e) => e.ariaLabel)).toEqual(names);
+      expect(el().querySelector('polyline')?.getAttribute('points')).toBe(
+        '6.25,50 18.75,100 31.25,100 43.75,50 56.25,100 68.75,100 81.25,100 93.75,0',
+      );
+      expect(points().map((e) => e.querySelector('.count')?.textContent?.trim())).toEqual([
+        '2',
+        '0',
+        '0',
+        '2',
+        '0',
+        '0',
+        '0',
+        '4',
+      ]);
+      expect(el().textContent).toContain('0 includes 2 lands');
+      points()[7]?.click();
+      fixture.detectChanges();
+      expect(filters.cmc).toBe('7+');
+      expect(points()[7]?.getAttribute('aria-pressed')).toBe('true');
+      choose('Table');
+      expect(el().querySelector('tbody .chart-selected')?.ariaLabel).toBe(
+        'Mana value 7+, 4 cards, 50%',
+      );
+      choose('Line');
+      expect(points()[7]?.classList.contains('chart-selected')).toBeTrue();
+    });
+    it('carries the running sum through a missing month without changing the monthly table', () => {
+      fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+      render(
+        [
+          {
+            title: 'Acquisitions',
+            points: [
+              { label: date(0), value: 3 },
+              { label: date(2), value: 1200 },
+            ],
+          },
+        ],
+        1500,
+      );
+      choose('Running total');
+      expect(
+        el().querySelector('app-insight-line')!.parentElement!.querySelector('app-stats-chart'),
+      ).toBeNull();
+      expect(el().textContent).toContain('Added in the last 12 months');
+      expect(points().map((p) => p.ariaLabel)).toEqual([
+        label(2) + ', running total 1,200',
+        label(1) + ', running total 1,200',
+        label(0) + ', running total 1,203',
+      ]);
+      expect(points().map((p) => p.tabIndex)).toEqual([0, -1, -1]);
+      points()[0]?.focus();
+      points()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(points()[2]);
+      expect(el().querySelector('[role=tooltip]')?.textContent).toContain('1,203');
+      choose('Table');
+      expect(
+        Array.from(el().querySelectorAll('tbody td:nth-child(2)'), (e) => e.textContent!.trim()),
+      ).toEqual(['1,200', '0', '3']);
+    });
+    for (const [title, key, view] of [
+      ['Mana curve', 'manaCurve', 'line'],
+      ['Acquisitions', 'cardsAdded', 'runningTotal'],
+    ]) {
+      it('draws one labelled point from a saved ' + view + ' choice for a single card', () => {
+        localStorage.setItem(
+          'pref.guest.display',
+          JSON.stringify({ insightViews: { [key]: view } }),
+        );
+        render(
+          [{ title, points: [{ label: title === 'Mana curve' ? '4' : date(0), value: 1 }] }],
+          1,
+        );
+        expect(points().length).toBe(1);
+        expect(points()[0]?.querySelector('.count')?.textContent?.trim()).toBe('1');
+        expect(el().querySelector('polyline')).toBeNull();
+      });
+    }
+  });
+
   it('names the mana group and its buttons', () => {
     fixture.componentRef.setInput('actions', { filters: new CardFilters() });
     render([chart('Mana curve', ['2', '3'])]);

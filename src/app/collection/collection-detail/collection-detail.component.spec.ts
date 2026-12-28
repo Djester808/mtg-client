@@ -32,6 +32,7 @@ import { BinderLocations } from '../../services/binder-locations';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
+import { collectionReducer } from '../../store/collection/collection.reducer';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -318,6 +319,19 @@ describe('CollectionDetailComponent — header', () => {
       'url("https://cards.example/art.jpg")',
     );
     expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
+  });
+
+  it('reports both Insights button states for the active collection', () => {
+    const dispatch = spyOn(TestBed.inject(MockStore), 'dispatch');
+    const button = Array.from(el.querySelectorAll('button')).find((b) => label(b) === 'Insights')!;
+    for (const open of [true, false]) {
+      button.click();
+      fixture.detectChanges();
+      expect(!!el.querySelector('app-collection-insights')).toBe(open);
+      expect(dispatch).toHaveBeenCalledWith(
+        CollectionActions.insightsVisibilityChanged({ id: 'col-1', open }),
+      );
+    }
   });
 
   function charts() {
@@ -2963,8 +2977,12 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
       } as unknown as CollectionCardDto['cardDetails'],
     });
 
-  async function render(cards: CollectionCardDto[], opts: { touchDevice?: boolean } = {}) {
-    await setupTestBed();
+  async function render(
+    cards: CollectionCardDto[],
+    opts: { touchDevice?: boolean } = {},
+    events?: Actions,
+  ) {
+    await setupTestBed(events);
     TestBed.overrideProvider(BreakpointsService, {
       useValue: {
         isPhone: () => true,
@@ -2992,6 +3010,75 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     new PointerEvent('click', { pointerType, bubbles: true });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  for (const touchDevice of [true, false]) {
+    it(
+      'follows a fold with selection and ' +
+        (touchDevice ? 'the quantity sheet' : 'keyboard focus'),
+      async () => {
+        const old = bolt();
+        const other = { ...old, id: 'other', scryfallId: 'second' };
+        const card = { ...other, quantity: 4, quantityFoil: 2 };
+        const { fixture, tap, sheet, store, el } = await render([old, other], { touchDevice });
+        const page = fixture.componentInstance;
+        const opener = (id: string) =>
+          el.querySelector<HTMLElement>('[data-card-id="' + id + '"] .card-open')!;
+        if (touchDevice) tap(pointerClick('touch'));
+        else opener(old.id).focus();
+        page.moves.selectedIds.add(old.id);
+        const state = collectionReducer(
+          undefined,
+          CollectionActions.loadCollectionSuccess({
+            collection: pagedCollection([old, other]),
+          }),
+        );
+        const success = CollectionActions.updateCardSuccess({
+          collectionId: 'col-1',
+          card,
+          summary: null,
+          removedIds: [old.id],
+        });
+        store.setState({ collection: collectionReducer(state, success) });
+        fixture.detectChanges();
+        expect([...page.moves.selectedIds]).toEqual(['other']);
+        if (touchDevice) {
+          expect(sheet()?.querySelector('.fc-num')?.textContent).toBe('4');
+          sheet()?.querySelector<HTMLButtonElement>('.qty-sheet-close')?.click();
+          fixture.detectChanges();
+        }
+        expect(document.activeElement).toBe(opener('other'));
+      },
+    );
+  }
+
+  it('returns from an open card window to the surviving text row', async () => {
+    const old = { ...bolt(), cardDetails: null };
+    const card = { ...old, id: 'other', scryfallId: 'second' };
+    const events = new Subject<Action>();
+    const { fixture, store, el } = await render([old, card], {}, new Actions(events));
+    const page = fixture.componentInstance;
+    page.setTextStyle(true);
+    fixture.detectChanges();
+    const opener = el.querySelector<HTMLElement>('.col-text-row')!;
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+    expect(page.cardModal.selectedCard?.id).toBe(old.id);
+    const success = CollectionActions.updateCardSuccess({
+      collectionId: 'col-1',
+      card,
+      summary: null,
+      removedIds: [old.id],
+    });
+    show(store, makeCollection([card]));
+    events.next(success);
+    fixture.detectChanges();
+    expect(page.cardModal.selectedCard?.id).toBe(card.id);
+    page.cardModal.close();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.col-text-row').length).toBe(1);
+    expect(document.activeElement).toBe(el.querySelector('.col-text-row'));
+  });
 
   it('one touch tap on a tile raises a sheet with that card’s quantity controls', async () => {
     const { el, tap, sheet } = await render([bolt()]);

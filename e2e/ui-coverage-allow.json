@@ -1,6 +1,7 @@
 {
   "src/app/deck/deck-build/deck-build.component.ts": "Deck workspace, driven through the deck toolbar in playwright/deck-build.spec.ts at both text sizes.",
   "src/app/deck/deck-build/deck-build-row.component.ts": "Search and board rows are measured with warnings, prices and quantities in playwright/deck-build.spec.ts.",
+  "src/app/components/collection-insights/insight-line.component.ts": "Alternative views in the binder Insights cards. playwright/insights-lines.spec.ts switches both menus and measures the points at five widths, including double text and forced colours.",
   "src/app/components/filter-facets/color-mode.component.ts": "The audit captures app-color-mode inside the Filters sheet, Add Cards and the deck bar. playwright/color-mode.spec.ts measures its layout and exercises the controls in all three.",
   "src/app/components/count-tab/count-tab.component.ts": "A 22 px tab with no layout of its own, placed on every collection tile (shoot.js captures the binder route) and inline in the card modal title (shoot-states 'card-modal'). playwright/count-tab.spec.ts measures its placement, overlap and clipping at five widths and three text sizes on every project, plus its hover tip and forced colours.",
   "src/app/components/set-icon/set-icon.component.ts": "A decorative, fixed-size image inside collection rows, card printing lists and picker options. It has no layout or controls of its own. Its spec exercises a missing symbol and the next selection in the same view.",

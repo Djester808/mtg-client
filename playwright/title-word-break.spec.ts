@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
+import { ROUTES } from './routes';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import {
   expect,
@@ -171,3 +172,42 @@ for (const host of HOSTS) {
     });
   }
 }
+
+test('list headings keep every word on screen at large text', async ({ page, context }) => {
+  for (const id of ['collection', 'deck']) {
+    await openRoute(page, context, ROUTES.find((route) => route.id === id)!);
+    await fonts(page, 'dejavu');
+    const title = '.list-header h1';
+    await expect(page.locator(title)).toHaveText(
+      id === 'collection' ? 'My Collections' : 'My Decks',
+    );
+    await sweep(page, {
+      widths: [320, 375, { width: 1280, height: 800 }],
+      height: 667,
+      scales: [1, 1.6, 2],
+      each: async ({ width, scale = 1, where }) => {
+        const at = id + ' ' + where;
+        await capture(page, id + '-' + width + '-' + scale * 100);
+        const m = await brokenWords(page, title);
+        expect.soft([...m.broken, ...m.tooWide], at).toEqual([]);
+        if (scale === 1) expect.soft(m.fontSize, at).toBe(22);
+        else expect.soft(m.fontSize, at).toBeGreaterThan(BODY_PX * scale);
+        const bounds = await page.locator(title).evaluate((heading) => {
+          const range = document.createRange();
+          range.selectNodeContents(heading);
+          const { left, right } = range.getBoundingClientRect();
+          // One rect per drawn line: how far apart the lines are, in the heading's own letters.
+          const tops = Array.from(range.getClientRects())
+            .map((line) => line.top)
+            .sort((a, b) => a - b);
+          const size = parseFloat(getComputedStyle(heading).fontSize);
+          const steps = tops.slice(1).map((top, i) => (top - tops[i]) / size);
+          return { left, right, steps };
+        });
+        for (const step of bounds.steps) expect.soft(step, at + ' line step').toBeLessThan(1.3);
+        expect.soft(bounds.left, at).toBeGreaterThanOrEqual(0);
+        expect.soft(bounds.right, at).toBeLessThanOrEqual(width);
+      },
+    });
+  }
+});

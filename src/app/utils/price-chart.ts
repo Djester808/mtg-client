@@ -40,7 +40,7 @@ export interface ChartSeries {
 
 /**
  * The latest value's label: right of the end dot when it fits in the chart, else inside it,
- * ending at the dot on the side the line does not come from.
+ * using the right gutter and clearing the line above or below the dot.
  */
 export interface EndLabel {
   x: number;
@@ -86,7 +86,7 @@ export const DEFAULT_CHART_WIDTH = 620;
 const MIN_CHART_WIDTH = 240;
 const HEIGHT = 190;
 const PAD = { top: 14, right: 58, bottom: 26, left: 52 };
-/** Room one x label needs ("Dec 15" at 11px) plus a gap, so neighbours never touch. */
+/** Room one date needs at normal text plus a gap, so neighbours never touch. */
 const MIN_X_LABEL_GAP = 72;
 /** The chart's text size at 100% text: the type floor (`--type-min`). */
 const LABEL_PX = 12;
@@ -96,6 +96,8 @@ const LABEL_PX = 12;
  * inside sooner; an underestimate lets it run past the chart's edge.
  */
 const LABEL_EM_PER_CHAR = 0.64;
+/** The same for the end label, which is bold. */
+const BOLD_EM_PER_CHAR = 0.7;
 /** Space between the end dot and its label. */
 const END_LABEL_GAP = 8;
 
@@ -109,7 +111,9 @@ export function formatEur(value: number): string {
 }
 
 function formatMoney(sign: string, value: number): string {
-  return value >= 100 ? `${sign}${Math.round(value)}` : `${sign}${value.toFixed(2)}`;
+  return value >= 100
+    ? `${sign}${Math.round(value).toLocaleString('en-US')}`
+    : `${sign}${value.toFixed(2)}`;
 }
 
 /**
@@ -165,6 +169,42 @@ function buildPriceTicks(
   return { ticks, labels };
 }
 
+function dateTicks(
+  usable: PricePointDto[],
+  xAt: (date: string) => number,
+  plot: ChartModel['plot'],
+  textScale: number,
+  collection: boolean,
+): AxisTick[] {
+  // First / middle / last — enough to orient. The middle label goes when the plot is too
+  // narrow to hold three without them touching.
+  const xTicks: AxisTick[] = [];
+  const gap = MIN_X_LABEL_GAP * textScale;
+  const middle = Math.floor((usable.length - 1) / 2);
+  // Four em covers a short month and two digits, with a gap between dates.
+  const dateWidth = 4 * LABEL_PX * textScale;
+  const middleX = xAt(usable[middle].date);
+  const roomForMiddle =
+    middle > 0 &&
+    !collection &&
+    plot.w >= 2 * gap &&
+    Math.min(middleX - plot.x, plot.x + plot.w - middleX) >= dateWidth;
+  const tickIdx = roomForMiddle ? [0, middle, usable.length - 1] : [0, usable.length - 1];
+  for (const i of tickIdx) {
+    const tick: AxisTick = { pos: xAt(usable[i].date), label: formatDay(usable[i].date) };
+    if (collection) {
+      tick.anchor = i === 0 ? 'start' : 'end';
+      // At large text the dates can use the gutter under the price labels too.
+      if (i === 0 && plot.w < 2 * gap) tick.pos = 2;
+    } else if (i === 0 && plot.w < dateWidth) {
+      // Keep both endpoints, borrowing space under the price column.
+      tick.pos = plot.x + plot.w - dateWidth;
+    }
+    xTicks.push(tick);
+  }
+  return xTicks;
+}
+
 /**
  * `usdLabel` names the primary series: "Non-foil" for a printing, "Value" when the
  * collection value chart plots its daily totals through the same `usd` slot.
@@ -178,9 +218,8 @@ export function buildPriceChart(
 ): ChartModel {
   // Floor, not round: a viewBox wider than the box scales text below its css size.
   const collection = collectionHeight != null;
-  // Keep the plot and end dot in place. Scale the 16px date offset below it
-  // so enlarged dates clear the lowest price.
-  const height = collectionHeight ?? HEIGHT + 16 * (textScale - 1);
+  // Scale the date offset below the plot so enlarged dates clear the lowest price.
+  let height = collectionHeight ?? HEIGHT + 16 * (textScale - 1);
   const WIDTH = Math.max(MIN_CHART_WIDTH, Math.floor(width));
   const plot = {
     x: PAD.left,
@@ -238,6 +277,11 @@ export function buildPriceChart(
   if (collection) {
     plot.y = fontPx;
     plot.h = height - plot.y - 2 * fontPx;
+  } else if (textScale > 1) {
+    // Keep the full plot height. Leave room above even the highest dot for a
+    // baseline, descenders and the gap to the marker.
+    plot.y = fontPx * 1.25 + END_LABEL_GAP;
+    height += plot.y - PAD.top;
   }
 
   // Time-based x so a gap in the daily snapshots reads as a gap, not as even spacing.
@@ -274,7 +318,6 @@ export function buildPriceChart(
       : null;
 
     const end = seriesPoints[seriesPoints.length - 1];
-    const before = seriesPoints[seriesPoints.length - 2] ?? end;
     return {
       key,
       label,
@@ -283,24 +326,76 @@ export function buildPriceChart(
       areaPath,
       points: seriesPoints,
       end,
-      endLabel: collection ? null : endLabel(end, before),
+      endLabel: collection ? null : endLabel(seriesPoints),
     };
   };
 
-  const endLabel = (end: ChartPoint, before: ChartPoint): EndLabel => {
+  const endLabel = (points: ChartPoint[]): EndLabel => {
+    const end = points[points.length - 1];
     const text = formatUsd(end.value);
     const right = end.x + END_LABEL_GAP;
     if (right + text.length * LABEL_EM_PER_CHAR * fontPx <= WIDTH)
       return { x: right, y: end.y + fontPx / 4, anchor: 'start', text };
-    // Inside, ending at the dot: above it when the line rises into the dot (or is flat),
-    // below it when it falls, so the text sits where the line is not.
-    const above = before.y >= end.y && end.y - END_LABEL_GAP - fontPx >= 0;
-    return {
-      x: end.x,
-      y: above ? end.y - END_LABEL_GAP : end.y + END_LABEL_GAP + fontPx,
-      anchor: 'end',
-      text,
-    };
+
+    // Use the remaining gutter, then check the line under the whole bold label.
+    // A turn just before the last segment can put it on either side of the dot.
+    const x = WIDTH - 2;
+    const left = x - text.length * BOLD_EM_PER_CHAR * fontPx;
+    let top = end.y;
+    let bottom = end.y;
+    for (let i = points.length - 1; i > 0 && points[i].x > left; i--) {
+      const a = points[i - 1];
+      const b = points[i];
+      const y = a.y + ((b.y - a.y) * Math.max(0, left - a.x)) / (b.x - a.x);
+      top = Math.min(top, y);
+      bottom = Math.max(bottom, y);
+    }
+    if (left < plot.x) {
+      // Even the price column is under the label. Clear the whole axis.
+      top = plot.y - fontPx;
+      bottom = plot.y + plot.h + fontPx / 2;
+    }
+    const above = top - END_LABEL_GAP - fontPx / 4;
+    const below = bottom + END_LABEL_GAP + fontPx;
+    const over = above >= fontPx && end.y - top <= bottom - end.y;
+    const label: EndLabel = { x, y: over ? above : below, anchor: 'end', text };
+    underLine.set(label, below);
+    if (!over) fitBelow(below);
+    return label;
+  };
+
+  /** The baseline at which a gutter label clears its own line from below. */
+  const underLine = new Map<EndLabel, number>();
+  /** Keeps the dates under a label at this baseline. */
+  const fitBelow = (y: number) => {
+    height = Math.max(height, y + 1.5 * fontPx + 10);
+  };
+
+  const extent = (l: EndLabel): [number, number] => {
+    const length = l.text.length * BOLD_EM_PER_CHAR * fontPx;
+    return l.anchor === 'start' ? [l.x, l.x + length] : [l.x - length, l.x];
+  };
+  const covers = (a: EndLabel, b: EndLabel): boolean => {
+    const [aLeft, aRight] = extent(a);
+    const [bLeft, bRight] = extent(b);
+    return aLeft < bRight && bLeft < aRight && Math.abs(a.y - b.y) < 1.2 * fontPx;
+  };
+
+  /**
+   * Finishes can end close together. Taking the highest dot first, a label that would be
+   * written over an earlier one moves a line under it, so the values keep the dots' order.
+   */
+  const separate = (series: ChartSeries[]): void => {
+    const placed: EndLabel[] = [];
+    for (const { endLabel: label } of [...series].sort((a, b) => a.end!.y - b.end!.y)) {
+      if (!label) continue;
+      let other: EndLabel | undefined;
+      while ((other = placed.find((p) => covers(p, label)))) {
+        label.y = Math.max(other.y + 1.25 * fontPx, underLine.get(label) ?? 0);
+        fitBelow(label.y);
+      }
+      placed.push(label);
+    }
   };
 
   // A finish with no price on any day returns null and draws nothing: no empty line.
@@ -309,26 +404,11 @@ export function buildPriceChart(
     buildSeries('usdFoil', 'Foil', SERIES_FOIL_COLOR, false),
     buildSeries('usdEtched', 'Etched', SERIES_ETCHED_COLOR, false),
   ].filter((s): s is ChartSeries => s !== null);
+  separate(series);
 
   const yTicks: AxisTick[] = ticks.map((v, i) => ({ pos: yAt(v), label: labels[i] }));
 
-  // First / middle / last — enough to orient. The middle label goes when the plot is too
-  // narrow to hold three without them touching.
-  const xTicks: AxisTick[] = [];
-  const roomForMiddle = !collection && plot.w >= 2 * MIN_X_LABEL_GAP;
-  // With two days the middle index repeats the first, so draw each index only once.
-  const tickIdx = roomForMiddle
-    ? [0, Math.floor((usable.length - 1) / 2), usable.length - 1]
-    : [0, usable.length - 1];
-  for (const i of [...new Set(tickIdx)]) {
-    const tick: AxisTick = { pos: xAt(usable[i].date), label: formatDay(usable[i].date) };
-    if (collection) {
-      tick.anchor = i === 0 ? 'start' : 'end';
-      // At large text the dates can use the gutter under the price labels too.
-      if (i === 0 && plot.w < 2 * MIN_X_LABEL_GAP * textScale) tick.pos = 2;
-    }
-    xTicks.push(tick);
-  }
+  const xTicks = dateTicks(usable, xAt, plot, textScale, collection);
 
   const hoverSlots: HoverSlot[] = usable.map((p) => ({
     x: xAt(p.date),
