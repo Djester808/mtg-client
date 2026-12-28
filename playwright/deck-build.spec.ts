@@ -154,10 +154,13 @@ async function open(
     const q = new URL(r.request().url()).searchParams.get('q') ?? '';
     queries.push(q);
     if (!q.trim()) return r.fulfill({ status: 400 });
+    // An empty search asks for the format's cards: every one, or the commander's colors (`c:…`).
+    const asked = q.replace(/ f:[a-z]+$/, '');
     const hits = deck.cards
       .slice(0, 12)
-      // An empty search asks for every card, or for the commander's colors (`c:…`).
-      .filter((c) => q === 'cmc>=0' || /^c:\w+$/.test(q) || (q.includes('Acidic') && c === first));
+      .filter(
+        (c) => asked === 'cmc>=0' || /^c:\w+$/.test(asked) || (q.includes('Acidic') && c === first),
+      );
     return r.fulfill({ json: hits.map((c) => c.cardDetails) });
   });
   await openRoute(page, context, {
@@ -490,7 +493,7 @@ test('Build opens on all cards and keeps Filters, Sets and Rules above the page'
 }) => {
   const { queries } = await open(page, context, 3, false, 'modern');
   await expect.poll(() => queries.length).toBeGreaterThan(0);
-  expect.soft(queries).toEqual(['cmc>=0']);
+  expect.soft(queries).toEqual(['cmc>=0 f:modern']);
   const base = page.viewportSize()!;
   const sizes = [base];
   if (base.width === 375) sizes.push({ width: 320, height: 568 });
@@ -1140,6 +1143,25 @@ test('Build keeps touch steps separate and lines up wrapped ownership', async ({
       await expect.soft(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 300 });
       await expect.soft(button).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)', { timeout: 300 });
     }
+    // An off-color mark stays with its name; only "Not owned" may drop to the next line.
+    const marks = await page
+      .locator('.deck-list app-deck-build-row')
+      .filter({ has: page.locator('.badges .warning') })
+      .filter({ has: page.locator('.badges .unowned') })
+      .evaluateAll((els) =>
+        els.map((el) => {
+          const name = el.querySelector('.row-name')!.getBoundingClientRect();
+          const mark = el.querySelector('.badges .warning')!.getBoundingClientRect();
+          return {
+            gap: mark.left - name.right,
+            beside: mark.top < name.bottom && mark.bottom > name.top,
+          };
+        }),
+      );
+    expect(marks.length).toBeGreaterThan(0);
+    expect.soft(marks.filter((m) => !m.beside)).toEqual([]);
+    expect.soft(Math.min(...marks.map((m) => m.gap))).toBeGreaterThanOrEqual(0);
+    expect.soft(Math.max(...marks.map((m) => m.gap))).toBeLessThanOrEqual(8);
     await noHorizontalScroll(page, 'compact ' + scale);
     await capture(page, 'compact-932-' + scale);
   }
@@ -1172,7 +1194,15 @@ for (const [width, height] of [
   test('Build preview keeps Remove clear of Undo at ' + width, async ({ page, context }, info) => {
     test.skip(info.project.name !== 'se-375');
     await resize(page, { width, height });
-    const { first, data } = await open(page, context, 1, false, 'modern');
+    const printings = Array.from({ length: 6 }, (_, i) => ({
+      scryfallId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
+      setCode: 'm21',
+      setName: 'Core Set ' + i,
+      collectorNumber: String(100 + i),
+    }));
+    const { first, data } = await open(page, context, 1, false, 'modern', (r) =>
+      r.fulfill({ json: printings }),
+    );
     const preview = page.locator('.card-modal');
     await row(page).locator('.details').click();
     await settle(preview);
@@ -1243,7 +1273,10 @@ for (const [width, height] of [
       await settle(page);
       const end = (await banner.boundingBox())!;
       expect.soft(end.y + end.height).toBeCloseTo(height, 0);
-      const last = (await remove.boundingBox())!;
+      // The printings end the panel: the last one is what the bar would hide.
+      const chips = preview.locator('.modal-printing-chip');
+      await expect(chips.last()).toBeVisible();
+      const last = (await chips.last().boundingBox())!;
       expect.soft(last.y + last.height).toBeLessThanOrEqual(end.y);
       await noCutText(page, '.card-modal .collection-undo-banner', { where: 'preview Undo' });
       await capture(page, 'preview-' + width + '-' + scale);
