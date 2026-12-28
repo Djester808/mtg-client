@@ -245,6 +245,48 @@ test('with the strip down, the tab still shows the split', async ({ page, contex
   await capture(page, 'select-hover', cell);
 });
 
+test('a pointer on its way to the card never flashes the tip', async ({ page, context }, info) => {
+  test.skip(isTouch(info), 'a pointer passing over is a mouse state');
+  const cell = await openBinder(page, context);
+  const tip = cell.locator('.count-tab-tip');
+  await cell.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await settle(page);
+  // The cell's own edge, above the card and right of the tab: neither the card nor the tab is
+  // under the pointer, so no bar is up and nothing asked for the split.
+  const box = (await cell.boundingBox())!;
+  const card = (await cell.locator('.card-tile').boundingBox())!;
+  await page.mouse.move(card.x + card.width - 10, (box.y + card.y) / 2);
+  expect(await cell.evaluate((e) => e.matches(':hover') && !e.querySelector(':hover'))).toBe(true);
+  await page.waitForTimeout(500);
+  await expect(tip).toBeHidden();
+  // Over the tab the split waits for the pointer to rest: the time from the pointer's arrival
+  // to the first frame that draws the tip, read in the page.
+  await page.mouse.move(0, 0);
+  const waited = tip.evaluate(
+    (drawn) =>
+      new Promise<number>((done) => {
+        drawn.parentElement!.addEventListener(
+          'pointerenter',
+          () => {
+            let from = 0;
+            const look = (now: number) => {
+              from ||= now;
+              if (getComputedStyle(drawn).visibility === 'visible') done(now - from);
+              else requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+          },
+          { once: true },
+        );
+      }),
+  );
+  await cell.locator('app-count-tab').hover();
+  expect(await waited).toBeGreaterThan(200);
+  // Gone at once when the pointer leaves.
+  await page.mouse.move(0, 0);
+  await expect(tip).toBeHidden();
+});
+
 /** Shows the tip with the strip down: the pointer on the tab, or a held finger. */
 async function showTip(page: Page, cell: Locator, touch: boolean) {
   const tab = cell.locator('app-count-tab');

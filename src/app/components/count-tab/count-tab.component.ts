@@ -31,8 +31,8 @@ const rowId = (row: FinishCounts): unknown => (row as { id?: unknown }).id;
 
 /**
  * How many copies of a card are owned, in one tab: the total, then a glyph per owned finish
- * that has one (two at most, then `+N`). Its accessible name, and the tip that shows on the
- * tile's hover or keyboard focus and on a long press, is the exact split, "2 regular · 1 foil
+ * that has one (two at most, then `+N`). Its accessible name, and the tip that shows when a
+ * pointer rests on it, on the tile's keyboard focus and on a long press, is the exact split, "2 regular · 1 foil
  * · 2 etched". On a tile it sits on the card's top-left corner, half off the card; `compact`
  * draws it inline, beside a title or in a row. No copies, no tab. (MtgEngine#635)
  */

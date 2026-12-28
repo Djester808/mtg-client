@@ -390,6 +390,9 @@ details[open] > summary.disclosure-row {
   --dur-knob: 200ms;
   // A card tile answering the pointer: its lift, its quick-control strip rising, Flip riding.
   --dur-strip: 180ms;
+  // How long a pointer rests on a count tab before its split shows. One on its way across to
+  // the card never flashes it.
+  --count-tab-tip-wait: 300ms;
   // Select mode (MtgEngine#367): the tile checkbox fades and scales in, its tick draws, and
   // the selection bar rises from the bottom.
   --dur-check: 150ms;
@@ -891,9 +894,9 @@ body.is-dragging-card * {
  * tiles and Add Cards' board tiles. The tab sits on the card's top-left corner, half off it,
  * so the cell keeps that overhang as padding above and left of the card: the tab is never
  * clipped by the cell and never reaches the card beside or above. It rides over the card's
- * flip and strip layers, and the split it holds shows while the cell is hovered or holds
- * keyboard focus, except while the card's bar is up: the bar and its menu say the split
- * (count-tab-yields-to-strip, MtgEngine#715).
+ * flip and strip layers, and the split it holds shows while a pointer rests on the tab or the
+ * cell holds keyboard focus, except while the card's bar is up: the bar and its menu say the
+ * split (count-tab-yields-to-strip, MtgEngine#715).
  */
 .count-tab-cell {
   // The tab's scale, which the tab inherits: it grows at half the pace of the grid zoom, so it
@@ -929,8 +932,11 @@ body.is-dragging-card * {
   }
 }
 
+// In select mode no bar rises over the card, so the whole cell's hover shows the split. On any
+// other cell only the tab's own hover does: the cell's edge around the card raises no bar, so a
+// pointer crossing it on the way in flashed the tip.
 @include can-hover {
-  .count-tab-cell:hover > .tile-count {
+  .count-tab-cell:has(> .is-selectable):hover > .tile-count {
     --count-tab-tip: visible;
   }
 }
