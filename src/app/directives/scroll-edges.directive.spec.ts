@@ -309,9 +309,32 @@ describe('ScrollEdgesDirective', () => {
       return c.left + c.width / 2 - (s.left + s.width / 2);
     };
 
-    it('centres a half-shown chip that focus lands on', async () => {
+    for (const type of ['pointerdown', 'mousedown']) {
+      it(`keeps a half-shown chip under a ${type} and still centres keyboard focus`, async () => {
+        const { el, buttons, done } = await chips({ follow: true });
+        const label = buttons[1].appendChild(document.createElement('span'));
+        scrollTo(el, 10);
+        // A tap can send a compatibility mousedown after pointerup. Focus lands on
+        // the button even when the press was on its label.
+        label.dispatchEvent(new MouseEvent(type, { bubbles: true }));
+        focusIn(buttons[1]);
+        expect(el.scrollLeft).withContext('before release').toBe(10);
+
+        buttons[1].dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }));
+        focusIn(buttons[2]);
+        expect(offCentre(el, buttons[2])).withContext('Tab').toBeCloseTo(0, 0);
+
+        await new Promise((resolve) => setTimeout(resolve));
+        focusIn(buttons[1]);
+        expect(offCentre(el, buttons[1])).withContext('later focus').toBeCloseTo(0, 0);
+        done();
+      });
+    }
+
+    it('centres a half-shown chip even when focus follows a wheel event', async () => {
       const { el, buttons, done } = await chips({ follow: true });
 
+      buttons[1].dispatchEvent(new WheelEvent('wheel', { bubbles: true }));
       focusIn(buttons[1]);
 
       expect(el.scrollLeft).withContext('panned').toBeGreaterThan(0);
@@ -395,5 +418,47 @@ describe('ScrollEdgesDirective', () => {
       expect(el.scrollLeft).toBe(40);
       done();
     });
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [ScrollEdgesDirective],
+  template: `
+    <div
+      class="strip"
+      appScrollEdges
+      scrollEdgesFollowAdd
+      style="display: flex; width: 120px; overflow-x: auto; scrollbar-width: none"
+    >
+      @for (chip of chips; track chip) {
+        <button type="button" style="flex: 0 0 80px; height: 20px">{{ chip }}</button>
+      }
+    </div>
+  `,
+})
+class GrowingComponent {
+  chips = [1, 2, 3, 4];
+}
+
+describe('ScrollEdgesDirective following added controls', () => {
+  it('opens at the start with the controls already there, then reveals one added later', async () => {
+    const fixture = TestBed.createComponent(GrowingComponent);
+    document.body.appendChild(fixture.nativeElement);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    fixture.detectChanges();
+    await settle();
+    const el = fixture.nativeElement.querySelector('.strip') as HTMLElement;
+    expect(el.scrollLeft).withContext('first render').toBe(0);
+
+    fixture.componentInstance.chips.push(5);
+    fixture.detectChanges();
+    await settle();
+
+    const added = el.querySelectorAll('button')[4].getBoundingClientRect();
+    const strip = el.getBoundingClientRect();
+    expect(added.left).toBeGreaterThanOrEqual(strip.left);
+    expect(added.right).toBeLessThanOrEqual(strip.right);
+    fixture.nativeElement.remove();
   });
 });

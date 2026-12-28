@@ -5,6 +5,7 @@ import {
   CollectionDetailDto,
   CollectionSummary,
 } from '../../models/card.models';
+import { collectionValuation } from '../../models/collection-valuation';
 import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { CollectionActions, LoadFailure } from './collection.actions';
 
@@ -16,7 +17,12 @@ const countsOf = ({ quantity, quantityFoil, quantityEtched }: CollectionCardDto)
 
 export interface CollectionState {
   collections: CollectionDto[];
-  activeCollection: CollectionDetailDto | null;
+  activeCollection:
+    | (CollectionDetailDto & {
+        /** Lets the view transfer selection before it prunes rows that left the page. */
+        fold?: { removedIds: string[]; survivorId: string; local: boolean; stale: boolean };
+      })
+    | null;
   /**
    * One flag and one error per load. The detail page fires both loads at once, and a single
    * shared pair let whichever finished first settle the other: the list's success cleared
@@ -52,11 +58,11 @@ export interface CollectionState {
  * the page data is left alone and the effects refetch it.
  */
 function changed(
-  active: CollectionDetailDto,
+  active: NonNullable<CollectionState['activeCollection']>,
   cards: CollectionCardDto[],
   summary: CollectionSummary | null | undefined,
   rowsAdded = 0,
-): CollectionDetailDto {
+): NonNullable<CollectionState['activeCollection']> {
   if (!active.pageData || !summary) return { ...active, cards };
   const pageData = {
     ...active.pageData,
@@ -66,7 +72,9 @@ function changed(
     insights: summary.insights,
     setOptions: summary.setOptions,
   };
-  return { ...active, cards, pageData };
+  const next = { ...active, cards, pageData };
+  if (active.fold?.stale) next.fold = { ...active.fold, stale: false };
+  return next;
 }
 
 /** Every copy a row holds, as the list's `cardCount` sums them. */
@@ -116,6 +124,59 @@ function countWrites(state: CollectionState, delta: 1 | -1, ...ids: string[]): C
     else delete pending[id];
   }
   return { ...state, pendingWrites: pending, writeNumbers: numbers ?? state.writeNumbers };
+}
+
+/** Use the last confirmed quantities: the edit, and later queued edits, are already on screen. */
+function applyFold(
+  state: CollectionState,
+  active: CollectionDetailDto,
+  updated: CollectionCardDto[],
+  { card, removedIds = [], reload }: ReturnType<typeof CollectionActions.updateCardSuccess>,
+): Pick<CollectionState, 'activeCollection' | 'collections'> {
+  const removed = new Set(removedIds);
+  const cards = updated.filter((c) => !removed.has(c.id));
+  const before = active.cards.filter((c) => c.id === card.id || removed.has(c.id));
+  // An unseen row has unknown copies and prices. Leave the totals for the page read.
+  // A later page must supply the next row to fill the gap. Check before subtracting removals.
+  const data = active.pageData;
+  const local =
+    !reload &&
+    before.length === removed.size + 1 &&
+    !!data &&
+    data.page * data.pageSize >= data.total;
+  const fold = { survivorId: card.id, removedIds, local, stale: local };
+  const activeCollection = { ...active, cards, fold };
+  if (!local || !active.pageData) return { activeCollection, collections: state.collections };
+
+  const previous = collectionValuation(
+    before.map((c) => ({ ...c, ...state.confirmedCounts?.[c.id] })),
+  );
+  const next = collectionValuation([card]);
+  const delta = next.copies - previous.copies;
+  const { valuation, totalRows, total, matchingCopies } = active.pageData;
+  const copies = valuation.copies + delta;
+  activeCollection.pageData = {
+    ...active.pageData,
+    total: total - removed.size,
+    totalRows: totalRows - removed.size,
+    matchingCopies: matchingCopies === undefined ? copies : matchingCopies + delta,
+    valuation: {
+      copies,
+      priced: valuation.priced + next.priced - previous.priced,
+      value: Math.round((valuation.value + next.value - previous.value) * 100) / 100,
+    },
+  };
+  // Only the complete collection can prove the last printing from a set disappeared.
+  if (totalRows === active.cards.length && active.pageData.setOptions) {
+    const sets = new Set(cards.map((c) => c.cardDetails?.setCode?.toLowerCase()));
+    activeCollection.pageData.setOptions = active.pageData.setOptions.filter(
+      (option) => option.value === '__all' || sets.has(option.value.toLowerCase()),
+    );
+  }
+  const collections = state.collections.map((c) =>
+    c.id === active.id ? { ...c, cardCount: copies } : c,
+  );
+  return { activeCollection, collections };
 }
 
 export const collectionReducer = createReducer(
@@ -191,6 +252,11 @@ export const collectionReducer = createReducer(
   on(CollectionActions.leaveCollection, (state, { id }) =>
     state.activeCollection?.id === id ? { ...state, activeCollection: null } : state,
   ),
+  on(CollectionActions.refreshInsightsSuccess, (state, { id, summary }) => {
+    const active = state.activeCollection;
+    if (active?.id !== id || !active.fold?.stale) return state;
+    return { ...state, activeCollection: changed(active, active.cards, summary) };
+  }),
   on(CollectionActions.loadCollectionSuccess, (state, { collection }) => ({
     ...state,
     detailLoading: false,
@@ -400,12 +466,20 @@ export const collectionReducer = createReducer(
   // Update card — the last in-flight update applies the server's authoritative
   // quantity; earlier ones keep the optimistic value (see deck.reducer).
   // The totals follow the same rule: an earlier answer's totals are already out of date.
-  on(CollectionActions.updateCardSuccess, (state, { collectionId, card, summary }) => {
+  on(CollectionActions.updateCardSuccess, (state, action) => {
+    const { collectionId, card, summary } = action;
     const active = state.activeCollection;
     if (active?.id !== collectionId) return state;
     const pending = { ...(state.pendingCardUpdates ?? {}) };
     const confirmed = { ...(state.confirmedCounts ?? {}) };
-    const remaining = (pending[card.id] ?? 0) - 1;
+    const removed = action.removedIds ?? [];
+    for (const id of removed) {
+      delete pending[id];
+      delete confirmed[id];
+    }
+    // A write to a disappearing row does not settle another edit to the survivor.
+    const editedId = action.cardId ?? card.id;
+    const remaining = (pending[card.id] ?? 0) - (editedId === card.id ? 1 : 0);
     const authoritative = remaining <= 0;
     if (authoritative) {
       delete pending[card.id];
@@ -416,23 +490,11 @@ export const collectionReducer = createReducer(
       confirmed[card.id] = countsOf(card);
     }
     const cards = active.cards.map((c) =>
-      c.id === card.id
-        ? authoritative
-          ? card
-          : {
-              ...card,
-              quantity: c.quantity,
-              quantityFoil: c.quantityFoil,
-              quantityEtched: c.quantityEtched,
-            }
-        : c,
+      c.id !== card.id ? c : authoritative ? card : { ...card, ...countsOf(c) },
     );
-    return {
-      ...state,
-      pendingCardUpdates: pending,
-      confirmedCounts: confirmed,
-      activeCollection: changed(active, cards, authoritative ? summary : null),
-    };
+    const result = { ...state, pendingCardUpdates: pending, confirmedCounts: confirmed };
+    if (removed.length) return { ...result, ...applyFold(state, active, cards, action) };
+    return { ...result, activeCollection: changed(active, cards, authoritative ? summary : null) };
   }),
 
   // An update the server never took. Once none is left in flight the card goes back to the

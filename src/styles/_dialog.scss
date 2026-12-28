@@ -168,7 +168,7 @@
   }
 }
 
-/// Shared geometry of both action buttons; colour comes from dialog-cancel / dialog-confirm.
+/// Geometry for deck format options and import tabs. Dialog actions use ctl-button.
 /// The label is the controls' (`ctl-label`: sentence case, 13 px, 14 px on a phone), so a
 /// dialog's actions read like every other button (MtgEngine#469). That is above the app's
 /// 12 px type floor (MtgEngine#410). The ring and the motion are the controls system's too.
@@ -194,37 +194,5 @@
 
   @media (prefers-reduced-motion: reduce) {
     transition: none;
-  }
-}
-
-@mixin dialog-cancel {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  color: var(--text-dim);
-
-  &:hover {
-    color: var(--text-secondary);
-    border-color: var(--border-lit);
-  }
-}
-
-/// The primary action: the accent fill and its text, the same pair as `ctl-button(primary)`,
-/// so the header and every dialog draw one primary. Both fills keep the label at 4.5:1 or more.
-/// The border stays --accent under the mouse, as in `ctl-button(primary)`: the darker fill is
-/// under 3:1 on the dark surfaces, and the edge must keep 3:1.
-@mixin dialog-confirm {
-  background: var(--accent);
-  border: 1px solid var(--accent);
-  color: var(--on-accent);
-
-  @include can-hover {
-    &:hover:not(:disabled):not([aria-disabled='true']) {
-      background: var(--accent-hover);
-    }
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
   }
 }

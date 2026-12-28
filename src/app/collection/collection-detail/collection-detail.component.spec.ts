@@ -32,6 +32,7 @@ import { BinderLocations } from '../../services/binder-locations';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
+import { collectionReducer } from '../../store/collection/collection.reducer';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDetailDto, CollectionCardDto, SetSummaryDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -39,6 +40,7 @@ import { ScannedCard } from '../../components/card-scanner/card-scanner.componen
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { radioGroup, radios } from '../../testing/radio-group';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -166,7 +168,6 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
 
   return { printings, preferencesApi, collectionApi, gameApi };
 }
-
 describe('CollectionDetailComponent — binder set picker', () => {
   const all = { value: '__all', label: 'All Sets' };
   const neo = { value: 'neo', label: 'NEO' };
@@ -318,6 +319,19 @@ describe('CollectionDetailComponent — header', () => {
       'url("https://cards.example/art.jpg")',
     );
     expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
+  });
+
+  it('reports both Insights button states for the active collection', () => {
+    const dispatch = spyOn(TestBed.inject(MockStore), 'dispatch');
+    const button = Array.from(el.querySelectorAll('button')).find((b) => label(b) === 'Insights')!;
+    for (const open of [true, false]) {
+      button.click();
+      fixture.detectChanges();
+      expect(!!el.querySelector('app-collection-insights')).toBe(open);
+      expect(dispatch).toHaveBeenCalledWith(
+        CollectionActions.insightsVisibilityChanged({ id: 'col-1', open }),
+      );
+    }
   });
 
   function charts() {
@@ -2963,8 +2977,12 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
       } as unknown as CollectionCardDto['cardDetails'],
     });
 
-  async function render(cards: CollectionCardDto[], opts: { touchDevice?: boolean } = {}) {
-    await setupTestBed();
+  async function render(
+    cards: CollectionCardDto[],
+    opts: { touchDevice?: boolean } = {},
+    events?: Actions,
+  ) {
+    await setupTestBed(events);
     TestBed.overrideProvider(BreakpointsService, {
       useValue: {
         isPhone: () => true,
@@ -2992,6 +3010,75 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
     new PointerEvent('click', { pointerType, bubbles: true });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  for (const touchDevice of [true, false]) {
+    it(
+      'follows a fold with selection and ' +
+        (touchDevice ? 'the quantity sheet' : 'keyboard focus'),
+      async () => {
+        const old = bolt();
+        const other = { ...old, id: 'other', scryfallId: 'second' };
+        const card = { ...other, quantity: 4, quantityFoil: 2 };
+        const { fixture, tap, sheet, store, el } = await render([old, other], { touchDevice });
+        const page = fixture.componentInstance;
+        const opener = (id: string) =>
+          el.querySelector<HTMLElement>('[data-card-id="' + id + '"] .card-open')!;
+        if (touchDevice) tap(pointerClick('touch'));
+        else opener(old.id).focus();
+        page.moves.selectedIds.add(old.id);
+        const state = collectionReducer(
+          undefined,
+          CollectionActions.loadCollectionSuccess({
+            collection: pagedCollection([old, other]),
+          }),
+        );
+        const success = CollectionActions.updateCardSuccess({
+          collectionId: 'col-1',
+          card,
+          summary: null,
+          removedIds: [old.id],
+        });
+        store.setState({ collection: collectionReducer(state, success) });
+        fixture.detectChanges();
+        expect([...page.moves.selectedIds]).toEqual(['other']);
+        if (touchDevice) {
+          expect(sheet()?.querySelector('.fc-num')?.textContent).toBe('4');
+          sheet()?.querySelector<HTMLButtonElement>('.qty-sheet-close')?.click();
+          fixture.detectChanges();
+        }
+        expect(document.activeElement).toBe(opener('other'));
+      },
+    );
+  }
+
+  it('returns from an open card window to the surviving text row', async () => {
+    const old = { ...bolt(), cardDetails: null };
+    const card = { ...old, id: 'other', scryfallId: 'second' };
+    const events = new Subject<Action>();
+    const { fixture, store, el } = await render([old, card], {}, new Actions(events));
+    const page = fixture.componentInstance;
+    page.setTextStyle(true);
+    fixture.detectChanges();
+    const opener = el.querySelector<HTMLElement>('.col-text-row')!;
+    opener.focus();
+    opener.click();
+    fixture.detectChanges();
+    expect(page.cardModal.selectedCard?.id).toBe(old.id);
+    const success = CollectionActions.updateCardSuccess({
+      collectionId: 'col-1',
+      card,
+      summary: null,
+      removedIds: [old.id],
+    });
+    show(store, makeCollection([card]));
+    events.next(success);
+    fixture.detectChanges();
+    expect(page.cardModal.selectedCard?.id).toBe(card.id);
+    page.cardModal.close();
+    fixture.detectChanges();
+    expect(el.querySelectorAll('.col-text-row').length).toBe(1);
+    expect(document.activeElement).toBe(el.querySelector('.col-text-row'));
+  });
 
   it('one touch tap on a tile raises a sheet with that card’s quantity controls', async () => {
     const { el, tap, sheet } = await render([bolt()]);
@@ -3514,27 +3601,41 @@ describe('CollectionDetailComponent — one control system', () => {
     }
   });
 
-  it('sets the panel chips, the Set select and the owned-copy fields in the control type', () => {
-    const type = (el: HTMLElement): string[] => {
-      const s = getComputedStyle(el);
-      return [s.fontSize, s.fontWeight, s.textTransform];
-    };
-    const select = type(
-      fixture.nativeElement.querySelector('app-select-menu.ctl-select-menu .asm-btn'),
-    );
-    const els = Array.from(
-      fixture.nativeElement.querySelectorAll(
-        '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
-      ) as NodeListOf<HTMLElement>,
-    );
-    // Eight mana values, the Filters trigger, Set and five owned fields including Location.
-    expect(els.length).toBe(15);
-    for (const el of els) {
-      expect(type(el))
-        .withContext(el.textContent?.trim() || el.className)
-        .toEqual(select);
-    }
-  });
+  // Karma's pointer differs from machine to machine (CI's headless Chrome reports no hover), so
+  // each kind is set on a copy of the page (setPointer). A text field takes 16 px on touch.
+  for (const pointer of ['mouse', 'touch'] as const) {
+    it(`sets the panel chips, the Set select and the owned-copy fields in the control type, ${pointer}`, async () => {
+      const f = await styledFrame(1280, 900);
+      try {
+        setPointer(f, pointer);
+        f.doc.body.innerHTML = fixture.nativeElement.outerHTML;
+        const type = (el: Element): string[] => {
+          const s = f.win.getComputedStyle(el);
+          return [s.fontSize, s.fontWeight, s.textTransform];
+        };
+        const select = type(f.doc.querySelector('app-select-menu.ctl-select-menu .asm-btn')!);
+        const els = Array.from(
+          f.doc.querySelectorAll(
+            '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
+          ),
+        );
+        // Eight mana values, the Filters trigger, Set and five owned fields including Location.
+        expect(els.length).toBe(15);
+        expect(els.filter((el) => el.tagName === 'INPUT').length).toBe(1);
+        for (const el of els) {
+          const [size, weight, transform] = select;
+          expect(type(el))
+            .withContext(el.textContent?.trim() || el.className)
+            .toEqual(
+              pointer === 'touch' && el.tagName === 'INPUT' ? ['16px', weight, transform] : select,
+            );
+          expect(size).toBe('13px');
+        }
+      } finally {
+        f.frame.remove();
+      }
+    });
+  }
 
   it('draws the zoom stepper glyphs at the glyph size, larger than the control label', () => {
     const glyph = getComputedStyle(root).getPropertyValue('--ctl-glyph-size').trim();

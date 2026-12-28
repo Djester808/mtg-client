@@ -24,8 +24,10 @@ button:not(.ctl-switch, .search-mode) {
   .word {
     text-decoration: underline;
   }
-  &:hover {
-    background: var(--bg-hover);
+  @include can-hover {
+    &:hover {
+      background: var(--bg-hover);
+    }
   }
 }
 // Icon, word and badge on one line: Filters' own look.
@@ -214,22 +216,29 @@ small {
 .ctl-switch {
   @include ctl-switch;
 }
-// The row is the token rail and Clear all's own slot at its end: Clear all never pans with the
-// tokens, so a long token cannot push it off the screen (MtgEngine#716). The rail keeps room for
-// a readable token beside it, 20ch (it follows the font and the text size). Narrower than
-// that, Clear all takes the line under the tokens, still at the row's end, rather than squeeze
-// a wrapped search down to a few letters a line.
+// Only the chips pan. Keep Clear all beside the last chip when they fit (MtgEngine#716).
 .filter-tokens {
   grid-column: 1/-1;
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
   align-items: flex-start;
 }
+// In a narrow bar the shared chip insets leave room for two lines inside a touch target.
+// At large text Clear all can break between words so a pasted search stays readable.
+@container cgf (max-width: 37ch) {
+  .filter-tokens {
+    --ctl-pad-x: var(--ctl-pad-x-tight);
+  }
+  :host-context([data-large-text]) .filter-tokens .clear {
+    flex-shrink: 1;
+    white-space: normal;
+  }
+}
 .token-rail {
   display: flex;
   flex: 1 1 20ch;
+  max-width: max-content;
   gap: 8px;
   overflow-x: auto;
   min-width: 0;
@@ -261,8 +270,6 @@ small {
   }
 }
 .filter-tokens .clear {
-  // The end of the row, on the tokens' line or the one under it.
-  margin-inline-start: auto;
   background: none;
   border-color: transparent;
 }
@@ -271,6 +278,12 @@ small {
 // cannot be opened on touch (MtgEngine#701). The rail still pans across the tokens.
 .filter-token {
   max-width: 95%;
+  // Keep the focus ring clear of the viewport edge when a wrapped token scrolls into view.
+  scroll-margin-block: 4px;
+  // A lone chip sets the rail's max-content width and needs no room for an edge fade.
+  &:only-child {
+    max-width: 100%;
+  }
 }
 // Room above and below a wrapped line; past the shared button rule's `padding` shorthand.
 .filter-tokens .filter-token {
@@ -281,16 +294,18 @@ small {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: start;
-  line-height: 1.3;
+  line-height: 1.2;
 }
 .phone-options {
   display: none;
 }
-@include upto($bp-phone) {
+@include binder-modes-in-filters {
   .phone-options {
     display: grid;
     gap: 8px;
   }
+}
+@include upto($bp-phone) {
   .binder-panel:not([hidden]) {
     inset: 0;
     width: 100%;

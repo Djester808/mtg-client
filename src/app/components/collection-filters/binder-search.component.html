@@ -6,7 +6,7 @@
     class="filter-input"
     role="combobox"
     aria-label="Search this collection by name"
-    placeholder="Search…"
+    placeholder="Search"
     aria-autocomplete="list"
     [attr.aria-expanded]="!!matches().length"
     [attr.aria-controls]="matches().length ? id : null"
@@ -16,52 +16,66 @@
     autocomplete="off"
     [value]="query()"
     (input)="edit(box.value)"
-    (focus)="open.set(true)"
-    (click)="open.set(true)"
     (keydown)="key($event)"
     (blur)="close()"
   />
-  <div class="query-options"><ng-content></ng-content></div>
+  <span class="measure" aria-hidden="true"
+    ><span #sizer>{{ fullPlaceholder }}</span></span
+  >
+  <div class="query-options">
+    <div class="modes"><ng-content></ng-content></div>
+    @if (query()) {
+      <app-search-clear [field]="box" (cleared)="edit('')" />
+    }
+  </div>
   <div
-    class="app-menu filter-sugg-menu"
+    class="suggestions"
     #menu
     popover="manual"
     (window:resize)="fit(box, menu)"
-    (window:scroll)="fit(box, menu)"
     *ngIf="matches().length"
     role="listbox"
     tabindex="-1"
     [id]="id"
     aria-label="Matching cards"
   >
-    @for (card of matches(); track card.name; let i = $index) {
+    @for (item of suggestions(); track item.card.name; let i = $index) {
       <button
         #option
         type="button"
         role="option"
-        class="app-menu-item"
+        [class.is-key-active]="active() === i"
         [id]="id + '-' + i"
         [attr.aria-selected]="active() === i"
         tabindex="-1"
         (mousedown)="$event.preventDefault()"
-        (click)="pick(card)"
+        (click)="pick(item.card)"
       >
-        <img
-          *ngIf="card.imageUriSmall as src"
-          #art
-          [src]="src"
-          alt=""
-          width="22"
-          height="30"
-          (error)="art.hidden = true"
-          (load)="art.hidden = false"
-        />
-        <span class="name">{{ card.name }}</span>
-        <!-- A scrollable mana cost must not take Tab focus when blur removes the list. -->
-        <app-mana-cost tabindex="-1" [cost]="card.manaCost"></app-mana-cost>
-        <!-- The code is read as text, drawn or not: a set with no symbol has no icon to name. -->
-        <app-set-icon [setCode]="card.setCode" aria-hidden="true"></app-set-icon>
-        <span class="sr-only">{{ card.setCode }}</span>
+        <span class="art">
+          <img
+            *ngIf="item.card.imageUriSmall as src"
+            #art
+            [src]="src"
+            alt=""
+            width="22"
+            height="30"
+            (error)="art.hidden = true"
+            (load)="art.hidden = false"
+          />
+        </span>
+        <span class="name"
+          >{{ item.before }}<strong *ngIf="item.match">{{ item.match }}</strong
+          >{{ item.after }}</span
+        >
+        <!-- One box, so a name with no room left sends cost and set to the next line together. -->
+        <span class="details">
+          <app-mana-cost [cost]="item.card.manaCost"></app-mana-cost>
+          <span class="set">
+            <app-set-icon #symbol [setCode]="item.card.setCode" aria-hidden="true"></app-set-icon>
+            <!-- Always read the code, and show it when the set has no symbol. -->
+            <span class="set-code" [class.sr-only]="!symbol.failed">{{ item.card.setCode }}</span>
+          </span>
+        </span>
       </button>
     }
   </div>

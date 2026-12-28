@@ -24,6 +24,9 @@
 // ---- Background ------------------------------------------
 
 .list-bg {
+  // The orbs extend outside the list. Keep them out of the shell's scroll range
+  // when the browser brings a tile into view.
+  overflow: clip;
   position: absolute;
   inset: 0;
   pointer-events: none;
@@ -89,6 +92,10 @@
   backdrop-filter: blur(8px);
   background: rgba(8, 8, 8, 0.6);
   flex-shrink: 0;
+}
+
+:host-context([data-large-text]) .list-header {
+  @include large-list-heading;
 }
 
 .header-title {

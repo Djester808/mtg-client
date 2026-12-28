@@ -252,6 +252,19 @@ describe('DeckLegalityService', () => {
     expect(svc.formatViolations(deck).map((c) => c.id)).toEqual(['x']);
   });
 
+  it('checks Brawl against the Standard pool and skips cards missing that legality', () => {
+    const bolt = makeDeckCard({
+      id: 'bolt',
+      cardDetails: makeCard({ legalities: { standardbrawl: 'not_legal', brawl: 'legal' } }),
+    });
+    const missing = makeDeckCard({
+      id: 'missing',
+      cardDetails: makeCard({ legalities: { brawl: 'not_legal' } }),
+    });
+    const deck = makeDeck([bolt, missing], { format: 'brawl' });
+    expect(svc.formatViolations(deck).map((c) => c.id)).toEqual(['bolt']);
+  });
+
   // ---- brackets -----------------------------------------------------
 
   it('rates a game-changer-heavy deck as bracket 4', () => {

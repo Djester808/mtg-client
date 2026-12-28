@@ -327,6 +327,7 @@ details[open] > summary.disclosure-row {
   --ctl-radius: 8px;
   --ctl-border: #34343c;
   --ctl-border-hover: #4a4a54;
+  --ctl-field-border-hover: #9a9aa6;
   --ctl-hover: #26262c;
   // The primary fill under a mouse. --on-accent must read on it at 4.5:1: #c71ff0 gave
   // 4.30:1; #9800ba gives 6.90:1 and still steps 1.35:1 from --accent (MtgEngine#410).
@@ -431,8 +432,6 @@ details[open] > summary.disclosure-row {
   --text-dim-15: rgb(154 143 124 / 15%);
   // --text-dim at 12% laid over --bg-deep, opaque: the bright band of a loading shimmer.
   --shimmer-peak: rgb(33 32 32);
-  // --red-accent (#c0392b) darkened 20% toward black: the confirm button's hover fill.
-  --red-accent-pressed: rgb(154 46 34);
   // The suggestion score chips: amber for a middling score, green for a high one, at 15%.
   --score-mid-tint: rgb(250 204 21 / 15%);
   --score-high-tint: rgb(74 222 128 / 15%);
@@ -2135,6 +2134,15 @@ app-card-search-panel,
   }
 }
 
+// The Add Cards drawer's results give up their own scroll and join the panel's (#778).
+@mixin drawer-one-scroll {
+  .results-list,
+  .search-empty {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 app-card-search-panel {
   // ---- Panel header -------------------------------------------
 
@@ -2221,6 +2229,51 @@ app-card-search-panel {
   }
 
   // ---- Filter section -----------------------------------------
+
+  // The drawer can run out of room even in a tall window when the filters wrap (#778). Then
+  // the filters and the results scroll as one under the pinned search field. The query is on
+  // the room left for results, with containment there so fixed layers like Undo stay outside.
+  &.is-open:not(.is-board) {
+    overflow-y: auto;
+    scroll-padding-top: calc(var(--ctl-h) + 20px); // search field and its vertical padding
+
+    .search-wrap {
+      position: sticky;
+      top: 0;
+      z-index: layers.local(3);
+      background: var(--bg-deep);
+    }
+
+    .panel-body {
+      container: drawer-results / size;
+      overflow: visible;
+    }
+
+    // Less than the count line, the list padding and two 101px rows (art and ownership line).
+    @container drawer-results (max-height: 250px) {
+      @include drawer-one-scroll;
+    }
+
+    // At large text the same content is about this tall. The ownership line wraps, so the
+    // space around it is reclaimed; the art and the controls stay full size.
+    @container drawer-results (max-height: 340px) {
+      :root[data-large-text] & {
+        @include drawer-one-scroll;
+
+        .result-row {
+          padding-block: 4px;
+        }
+
+        .result-row-main {
+          row-gap: 2px;
+        }
+
+        app-owned-card-badge {
+          line-height: 1.2;
+        }
+      }
+    }
+  }
 
   // Let tall filters scroll away. At large text leave room for the count,
   // a full 220px-wide card and the list padding, or the whole pane on a phone.
@@ -2596,6 +2649,10 @@ app-card-search-panel {
     min-height: 0;
     overflow-y: auto;
     padding: 6px 0;
+  }
+
+  &.is-open:not(.is-board),
+  .results-list {
     scrollbar-width: thin;
     scrollbar-color: var(--border-subtle) transparent;
     &::-webkit-scrollbar {
@@ -2608,6 +2665,7 @@ app-card-search-panel {
   }
 
   .result-row {
+    position: relative;
     display: flex;
     flex-direction: column;
     padding: 7px 14px;
@@ -3020,6 +3078,13 @@ app-deck-detail {
     flex: 1;
   }
 
+  // The shell does not scroll: at double text size on a short phone the error panel is taller
+  // than the space under the header, so it scrolls itself to keep its button in reach.
+  .detail-shell app-load-error {
+    min-height: 0;
+    overflow-y: auto;
+  }
+
   // Export and Publish: the deck's two outward actions, side by side.
   .header-actions {
     display: flex;
@@ -3388,7 +3453,7 @@ app-deck-detail {
     z-index: layers.local(3);
 
     // The fixed controls menu must clear the header and validation bar.
-    &:has(.cgf-overlay .cgf-clusters.is-open) {
+    &:has(.filter-bar .cgf-clusters.is-open) {
       z-index: layers.$z-page-header-open;
     }
   }
@@ -3428,12 +3493,13 @@ app-deck-detail {
         height: 0;
       }
 
-      // With the panel open the cards give up the right gutter entirely, so the bands
-      // above them drop their inset on that side too — otherwise their controls stop
-      // 24px short of the panel while the cards run to it.
-      .board-row,
-      .filter-bar {
-        padding-right: 0;
+      // Drop the inset only beside the panel. A phone sheet covers the board,
+      // so opening it must not widen the controls underneath.
+      @include from($bp-phone) {
+        .board-row,
+        .filter-bar {
+          padding-right: 0;
+        }
       }
     }
 
@@ -4528,15 +4594,11 @@ app-deck-detail {
   }
 
   .free-empty {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    @include ctl-caption;
+    overflow-wrap: anywhere;
     color: var(--text-dim);
     text-align: center;
     padding: 20px 8px;
-    opacity: 0.4;
     border: 1px dashed var(--border-subtle);
     border-radius: 6px;
     margin-top: 4px;
@@ -7316,6 +7378,9 @@ html.high-contrast {
   --border-dim: #777;
   --border-subtle: #fff;
   --border-lit: #fff;
+  --ctl-field-border-hover: #fff;
+  // The existing blue edge gives 5.1:1 against --bg-raised and 3.36:1 against white.
+  --ctl-field-focus: var(--owned-other);
   --accent-text: #f2bfff;
 }
 html.reduce-motion *,
