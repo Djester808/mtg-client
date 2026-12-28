@@ -42,9 +42,8 @@ export async function styledFrame(width: number, height: number): Promise<Styled
 
 /**
  * Stands the frame in for a mouse or a finger, whatever the browser Karma runs in reports:
- * drops every `(hover: none)` block from its sheets, and for `touch` applies those blocks
- * unconditionally. Call it once every sheet is in the frame (after `mountStyled`, which adds
- * the component's own).
+ * makes `(hover: none)` match only for `touch`, preserving any size conditions.
+ * Call it once every sheet is in the frame (after `mountStyled`, which adds the component's own).
  */
 export function setPointer(target: StyledFrame, kind: 'mouse' | 'touch'): void {
   const lifted: string[] = [];
@@ -53,7 +52,13 @@ export function setPointer(target: StyledFrame, kind: 'mouse' | 'touch'): void {
     const rules = sheet.cssRules;
     for (let i = rules.length - 1; i >= 0; i--) {
       const rule = rules[i];
-      if (rule instanceof MediaRule && rule.conditionText.replace(/\s/g, '') === '(hover:none)') {
+      if (!(rule instanceof MediaRule)) continue;
+      // Sass combines nested touch and short-landscape queries into a single media rule.
+      if (rule.conditionText.includes(' and (hover: none)')) {
+        if (kind === 'touch')
+          rule.media.mediaText = rule.conditionText.replace(' and (hover: none)', '');
+        else sheet.deleteRule(i);
+      } else if (rule.conditionText.replace(/\s/g, '') === '(hover:none)') {
         lifted.unshift(...Array.from(rule.cssRules, (inner) => inner.cssText));
         sheet.deleteRule(i);
       }

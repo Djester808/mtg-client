@@ -8,6 +8,8 @@ import {
   noCutText,
   noHorizontalScroll,
   openDialog,
+  openRoute,
+  routeFixtures,
   openScreen,
   resize,
   settle,
@@ -17,6 +19,7 @@ import {
   textScale,
   WORST_CASE,
 } from './support/kit';
+import { FORUM_POST, forumPost } from './support/forum-post';
 import { answerWithLongList } from './support/long-list';
 
 // Every centred dialog with a title bar, on the smallest screens and at 200% text (MtgEngine#709).
@@ -362,6 +365,209 @@ test('New Collection keeps Create in reach with a long name and a long descripti
       expect(await pressable(create), `Create takes a press ${where}`).toBe(true);
       await noHorizontalScroll(page, where);
       await capture(page, `new-collection-long-${width}x${height}-2`);
+    },
+  });
+});
+
+// #775. Export has no Cancel. Its Copy and Download actions share the secondary treatment.
+const reportDialog: Open = async (page, context) => {
+  await page.route(`**/api/forum/${FORUM_POST}*`, (r) =>
+    r.fulfill({ json: JSON.parse(forumPost()) }),
+  );
+  await openRoute(page, context, {
+    id: 'forum-post',
+    path: '/forum/' + FORUM_POST,
+    ready: '.board-tab',
+    signedIn: true,
+  });
+  await page.locator('app-content-menu button').first().click();
+  await page.getByRole('menuitem', { name: /^Report/ }).click();
+  return page.getByRole('dialog');
+};
+
+async function appearance(button: Locator) {
+  await settle(button);
+  return button.evaluate((el) => {
+    const s = getComputedStyle(el);
+    return {
+      fill: s.backgroundColor,
+      border: s.border,
+      radius: s.borderRadius,
+      color: s.color,
+      size: s.fontSize,
+      height: s.height,
+      outline: s.outline,
+    };
+  });
+}
+
+async function secondaryStates(page: Page, button: Locator) {
+  await page.mouse.move(0, 0);
+  await button.blur();
+  const rest = await appearance(button);
+  await button.hover();
+  const hover = await appearance(button);
+  await page.mouse.move(0, 0);
+  await page.keyboard.press('Tab');
+  await button.focus();
+  await expect(button).toBeFocused();
+  const focus = await appearance(button);
+  expect.soft(focus.outline).toContain('2px solid');
+  return { rest, hover, focus };
+}
+
+test('secondary actions match New Collection across ten dialogs', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(150_000);
+  const hosts = [
+    ...HOSTS.filter((h) => h.actions.includes('Cancel') || h.name === 'Export collection'),
+    {
+      name: 'Confirm',
+      open: async (p: Page, c: BrowserContext) => {
+        await openScreen(p, c, 'binders');
+        return openDialog(p, 'Delete binder');
+      },
+    },
+    { name: 'Report', open: reportDialog },
+  ].filter((h) => !h.name.includes(','));
+  expect(hosts).toHaveLength(10);
+  const reference = new Map<string, Awaited<ReturnType<typeof secondaryStates>>>();
+  const touch = !!info.project.use.hasTouch;
+  const sizes = touch ? SIZES.slice(0, 2) : [SIZES[3]];
+  for (const { name, open } of hosts) {
+    await resize(page, sizes[0]);
+    const dialog = await open(page, context);
+    await expect(dialog).toBeVisible();
+    const buttons =
+      name === 'Export collection'
+        ? dialog.getByRole('button', { name: /^Download/ })
+        : dialog.getByRole('button', { name: 'Cancel', exact: true });
+    await expect(buttons.first()).toBeVisible();
+    await sweep(page, {
+      widths: sizes,
+      scales: [1, 2],
+      each: async ({ where, width }) => {
+        const button = buttons.first();
+        await button.scrollIntoViewIfNeeded();
+        await capture(page, name + '-' + where);
+        await noHorizontalScroll(page, where, true);
+        const states = await secondaryStates(page, button);
+        if (name === 'New Collection') reference.set(where, states);
+        expect.soft(states, name + ' ' + where).toEqual(reference.get(where));
+        expect.soft(states.rest.height).toBe(ctlHeight(touch, width) + 'px');
+      },
+    });
+  }
+});
+
+async function checkError(page: Page, scope: string, name: string, action?: Locator) {
+  await sweep(page, {
+    widths: test.info().project.use.hasTouch ? SIZES.slice(0, 2) : [SIZES[3]],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      await page.locator(scope).first().scrollIntoViewIfNeeded();
+      await capture(page, name + '-' + where);
+      await noHorizontalScroll(page, where);
+      await noCutText(page, scope, { where });
+      await noClippedControls(page, scope);
+      if (action) {
+        // Scroll as a reader does. scrollIntoView would also move a box that only clips.
+        await page.locator(scope).first().hover();
+        await page.mouse.wheel(0, 2000);
+        await expect.poll(() => pressable(action), { message: where }).toBe(true);
+      }
+    },
+  });
+}
+
+test('a cover search failure retries the same query before showing no results', async ({
+  page,
+  context,
+}) => {
+  const requests: string[] = [];
+  await page.route('**/api/cards/search*', (r) => {
+    requests.push(r.request().url());
+    return r.fulfill(requests.length === 1 ? { status: 503, json: {} } : { json: [] });
+  });
+  const dialog = await openCovers(page, context);
+  const input = dialog.getByRole('textbox');
+  await input.fill('elf');
+  const advance = async () =>
+    page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 1000);
+  await advance();
+  const status = dialog.getByRole('status');
+  await expect(status).toContainText('Search failed.');
+  const retry = status.getByRole('button', { name: 'Try again' });
+  await checkError(page, '.cp-body', 'cover-failed', retry);
+  await retry.press('Enter');
+  await advance();
+  await expect(input).toBeFocused();
+  await expect(status).toHaveText('No results found.');
+  expect(requests).toHaveLength(2);
+  expect(requests[1]).toBe(requests[0]);
+  await checkError(page, '.cp-body', 'cover-empty');
+});
+
+test('a deleted deck leads back to the deck list', async ({ page, context }) => {
+  await routeFixtures(page);
+  const id = 'd0000000-0000-4000-8000-000000000101';
+  await page.route('**/api/decks/' + id, (r) =>
+    r.fulfill({ status: 404, json: { detail: 'Unexpected' } }),
+  );
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + id,
+    ready: 'app-load-error',
+    signedIn: true,
+  });
+  const panel = page.locator('app-load-error');
+  await expect(panel).toContainText('Deck not found');
+  const back = panel.getByRole('button', { name: 'Back to decks' });
+  await checkError(page, 'app-load-error', 'deck-missing', back);
+  await back.press('Enter');
+  await expect(page.locator('.deck-card').first()).toBeVisible();
+  // The panel is gone with the page; focus lands on the list's heading, not on <body>.
+  await expect(page.locator('main h1')).toBeFocused();
+});
+
+test('secondary actions match on deck exports with both Copy and Download', async ({
+  page,
+  context,
+}) => {
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/d0000000-0000-4000-8000-000000000101',
+    ready: '.header-actions .export-btn',
+    signedIn: true,
+  });
+  await page.locator('.header-actions .export-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Export deck' });
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  const row = dialog.locator('.export-actions').first();
+  await expect(row.getByRole('button')).toHaveCount(2);
+  await sweep(page, {
+    widths: test.info().project.use.hasTouch ? SIZES.slice(0, 2) : [SIZES[3]],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      await row.scrollIntoViewIfNeeded();
+      await capture(page, 'Deck-export-' + where);
+      const copy = row.getByRole('button').first();
+      expect.soft((await appearance(copy)).fill, where).not.toBe('rgba(0, 0, 0, 0)');
+      await noCutText(page, '.export-actions', { where });
+      await noClippedControls(page, '.export-actions');
+      expect
+        .soft(
+          await dialog.evaluate(
+            (el) =>
+              el.querySelector('.export-body')!.scrollWidth -
+              el.querySelector('.export-body')!.clientWidth,
+          ),
+        )
+        .toBe(0);
     },
   });
 });

@@ -1,8 +1,43 @@
 import { inject } from '@angular/core';
 import { ScannedActionsSubject, Store } from '@ngrx/store';
-import { defer, finalize, MonoTypeOperatorFunction, NEVER } from 'rxjs';
+import { defer, finalize, MonoTypeOperatorFunction, NEVER, scan, shareReplay } from 'rxjs';
+import type { AppState } from '..';
 import { sessionChanges } from '../session-boundary';
-import { CollectionActions } from './collection.actions';
+import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
+import type { CollectionState } from './collection.reducer';
+
+export function writesFor(state: CollectionState, id: string) {
+  const total = (counts?: Record<string, number>) =>
+    (counts?.[id] ?? 0) + (counts?.[ALL_COLLECTIONS] ?? 0);
+  return { pending: total(state.pendingWrites), started: total(state.writeNumbers) };
+}
+
+interface WriteClock {
+  collection: CollectionState;
+  startedAt: Record<string, number>;
+}
+
+// Observe starts even before the first refresh. Only busy collections need a clock.
+function trackWrites(previous: WriteClock | undefined, collection: CollectionState): WriteClock {
+  const startedAt: Record<string, number> = {};
+  for (const id of Object.keys(collection.pendingWrites ?? {})) {
+    startedAt[id] =
+      // The reducer numbers every pending write at its start.
+      previous && previous.collection.writeNumbers?.[id] === collection.writeNumbers![id]
+        ? previous.startedAt[id]
+        : Date.now();
+  }
+  return { collection, startedAt };
+}
+
+export function collectionWriteClock(store: Store<AppState>) {
+  return store
+    .select((state) => state.collection)
+    .pipe(
+      scan<CollectionState, WriteClock, undefined>(trackWrites, undefined),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
+}
 
 /** Count a direct HTTP write only while subscribed. The success handler can request
  * a refresh before finalize releases the hold, including on error or cancellation. */

@@ -201,6 +201,33 @@ describe('CollectionCardModalComponent', () => {
 
   // ---- opening and closing ---------------------------------------
 
+  it('keeps the card window on the surviving printing and language while its lookup is pending', () => {
+    const old = makeCollectionCard();
+    const card = makeCollectionCard({ id: 'b', scryfallId: 'p', language: 'fr', quantity: 4 });
+    const col = pagedCollection([old, { ...card, quantity: 3 }]);
+    collectionApi.lookupRows.and.returnValue(of(col.cards));
+    show(col);
+    const { fixture, shown } = render();
+    modal.open(old);
+    fixture.detectChanges();
+    collectionApi.lookupRows.and.returnValue(new Subject());
+    show(pagedCollection([card]));
+    actions$.next(
+      CollectionActions.updateCardSuccess({
+        collectionId: col.id,
+        card,
+        summary: null,
+        removedIds: [old.id],
+      }),
+    );
+    fixture.detectChanges();
+    expect(modal.selectedCard).toEqual(card);
+    expect(modal.modalLanguage).toBe('fr');
+    expect(shown()?.viewedScryfallId).toBe('p');
+    expect(shown()?.ownedEntry).toEqual(card);
+    expect(shown()?.alsoOwnedIds).toEqual([]);
+  });
+
   describe('opening a card', () => {
     beforeEach(() => create());
 

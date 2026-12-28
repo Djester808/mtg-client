@@ -203,7 +203,7 @@
     </ng-container>
 
     <ng-template #loadingHeader>
-      <div class="header-center" *ngIf="!deckLoadFailed()">
+      <div class="header-center" *ngIf="!deckLoadFailure()">
         <h1 class="header-name is-loading">Loading…</h1>
       </div>
     </ng-template>
@@ -211,13 +211,23 @@
 
   <!-- No deck and no saved copy: say it did not load, never "Loading…" for ever (#447). A
        retry keeps the panel up, busy, until it settles. -->
-  <app-load-error
-    *ngIf="deckLoadFailed()"
-    heading="This deck didn't load"
-    message="Check your connection and try again. Your deck is safe."
-    [busy]="(loading$ | async) === true"
-    (action)="retryLoad()"
-  />
+  <ng-container *ngIf="deckLoadFailure() as failure">
+    <app-load-error
+      *ngIf="failure.status === 404; else retryable"
+      heading="Deck not found"
+      message="It may have been deleted or belong to someone else."
+      actionLabel="Back to decks"
+      (action)="goBack()"
+    />
+    <ng-template #retryable>
+      <app-load-error
+        heading="This deck didn't load"
+        message="Check your connection and try again. Your deck is safe."
+        [busy]="(loading$ | async) === true"
+        (action)="retryLoad()"
+      />
+    </ng-template>
+  </ng-container>
 
   <app-export-dialog
     *ngIf="exportDeck as exporting"

@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { BinderSearchComponent } from './binder-search.component';
 
 describe('Binder name suggestions', () => {
@@ -42,8 +43,15 @@ describe('Binder name suggestions', () => {
 
   it('starts closed before focus and keeps the active option in view on reopen', fakeAsync(() => {
     expect(box.getAttribute('aria-expanded')).toBe('false');
-    box.dispatchEvent(new Event('focus'));
+    box.focus();
+    box.click();
     fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+    expect(box.hasAttribute('aria-controls')).toBeFalse();
+    expect(key('ArrowDown')).toBeTrue();
+    expect(selected()).toBe('Arc');
+    key('Escape');
+    type('c');
     expect(selected()).toBeNull();
     expect(box.getAttribute('aria-controls')).toMatch(/^binder-matches-\d+$/);
     key('Escape');
@@ -53,6 +61,117 @@ describe('Binder name suggestions', () => {
     expect(selected()).toBe('Rock');
     expect(scroll).toHaveBeenCalledWith({ block: 'nearest' });
   }));
+
+  it('opens on the first non-blank edit and closes on deletion or whitespace', () => {
+    for (const value of [' ', 'c', '', 'c', '   ']) {
+      type(value);
+      expect(box.getAttribute('aria-expanded'))
+        .withContext(value)
+        .toBe(value === 'c' ? 'true' : 'false');
+    }
+  });
+
+  it('clears the query and returns the caret without reopening', () => {
+    const clear = () => fixture.nativeElement.querySelector('app-search-clear button');
+    expect(clear()).toBeNull();
+    type('c');
+    key('ArrowDown');
+    clear().focus();
+    clear().click();
+    fixture.detectChanges();
+    expect(edited.calls.allArgs()).toEqual([['c'], ['']]);
+    expect(box.value).toBe('');
+    expect(document.activeElement).toBe(box);
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+    expect(clear()).toBeNull();
+    key('ArrowDown');
+    expect(selected()).toBe('Arc');
+  });
+
+  it('emphasizes only the trimmed match, in the original case, without splitting the spoken name', () => {
+    type(' iC ');
+    const name = () => fixture.nativeElement.querySelector('.name');
+    expect(name().textContent).toBe('Ice');
+    expect(name().querySelector('strong')?.textContent).toBe('Ic');
+    type('OC');
+    expect(name().textContent).toBe('Rock');
+    expect(name().querySelector('strong')?.textContent).toBe('oc');
+    type('');
+    key('ArrowDown');
+    expect(name().textContent).toBe('Arc');
+    expect(name().querySelector('strong')).toBeNull();
+  });
+
+  it('keeps names aligned after an art failure and shows the set code if its symbol fails', () => {
+    fixture.componentRef.setInput(
+      'cards',
+      ['Arc', 'Ice'].map((name) => ({
+        cardDetails: {
+          name,
+          imageUriSmall: '/assets/favicon.ico',
+          setCode: 'm10',
+          manaCost: '{R}',
+        },
+      })),
+    );
+    type('c');
+    const [first, last] = fixture.nativeElement.querySelectorAll('[role=option]');
+    const left = (row: HTMLElement, part: string) =>
+      row.querySelector(part)!.getBoundingClientRect().left;
+    const art = last.querySelector('img[width="22"]');
+    art.dispatchEvent(new Event('error'));
+    last.querySelector('app-set-icon img').dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(art.hidden).toBeTrue();
+    expect(left(last, '.name')).toBe(left(first, '.name'));
+    expect(left(last, 'app-mana-cost')).toBe(left(first, 'app-mana-cost'));
+    expect(first.querySelector('.sr-only').textContent).toBe('m10');
+    expect(last.querySelector('.set-code:not(.sr-only)')?.textContent).toBe('m10');
+    art.dispatchEvent(new Event('load'));
+    expect(art.hidden).toBeFalse();
+  });
+
+  for (const pointer of ['mouse', 'touch'] as const) {
+    it(`measures text room after resizing the host and changing only the text size, ${pointer}`, async () => {
+      const f = await styledFrame(1280, 800);
+      try {
+        setPointer(f, pointer);
+        const host = fixture.nativeElement;
+        f.doc.body.appendChild(host);
+        host.style.cssText =
+          'display: block; --font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"';
+        // Reserve the three inline toggles and their gap even in a short Karma window.
+        box.style.paddingInlineEnd = '90px';
+        const resize = async (width: number, scale: number) => {
+          host.style.width = width + 'px';
+          host.style.setProperty('--text-scale', String(scale));
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+          fixture.detectChanges();
+          return box.placeholder;
+        };
+        expect(await resize(480, 1)).toBe('Search this collection');
+        expect(await resize(220, 1)).toBe('Search');
+        expect(await resize(350, 1)).toBe('Search this collection');
+        expect(await resize(350, 2)).toBe('Search');
+        // Exactly enough room for the sample, then a fraction too little.
+        const sample = host.querySelector('[aria-hidden=true].measure span') as HTMLElement;
+        sample.style.width = f.win.getComputedStyle(box).width;
+        box.style.padding = '0';
+        box.style.border = '0';
+        await resize(350, 2);
+        expect(box.placeholder).toBe('Search this collection');
+        sample.style.width = '350.5px';
+        expect(await resize(350, 2)).toBe('Search');
+        const disconnect = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
+        fixture.destroy();
+        expect(disconnect).toHaveBeenCalled();
+      } finally {
+        f.frame.remove();
+      }
+    });
+  }
 
   it('scrolls once for rapid navigation and drops stale requests when editing or closing', fakeAsync(() => {
     type('c');
@@ -99,11 +218,17 @@ describe('Binder name suggestions', () => {
     expect(list.style.getPropertyValue('--anchor')).toBe('156px');
     expect(list.style.getPropertyValue('--width')).toBe('320px');
     expect(list.style.getPropertyValue('--left')).toBe('0px');
+    expect(list.style.getPropertyValue('--available')).toBe(
+      document.documentElement.clientWidth - 8 + 'px',
+    );
     expect(list.style.getPropertyValue('--space')).toBe(height - 164 + 'px');
-    rect.and.returnValue(new DOMRect(0, 22, 320, 44));
+    rect.and.returnValue(new DOMRect(42, 22, 320, 44));
     window.dispatchEvent(new Event('resize'));
     expect(list.classList.contains('above')).toBeFalse();
     expect(list.style.getPropertyValue('--anchor')).toBe('72px');
+    expect(list.style.getPropertyValue('--available')).toBe(
+      document.documentElement.clientWidth - 50 + 'px',
+    );
     expect(list.style.getPropertyValue('--space')).toBe(height - 80 + 'px');
     rect.and.returnValue(new DOMRect(0, height - 188, 320, 44));
     window.dispatchEvent(new Event('resize'));
@@ -111,6 +236,51 @@ describe('Binder name suggestions', () => {
     rect.and.returnValue(new DOMRect(0, 40, 320, height - 80));
     window.dispatchEvent(new Event('resize'));
     expect(list.classList.contains('above')).toBeFalse();
+  });
+
+  it('follows a scrolling binder pane only while open and ignores scrolling inside the list', () => {
+    const host = fixture.nativeElement;
+    const rect = spyOn(box, 'getBoundingClientRect');
+    rect.and.returnValue(new DOMRect(16, 100, 288, 44));
+    type('c');
+    const list = host.querySelector('[role=listbox]');
+    const fit = spyOn(fixture.componentInstance, 'fit').and.callThrough();
+    rect.and.returnValue(new DOMRect(16, 60, 288, 44));
+    list.dispatchEvent(new Event('scroll'));
+    expect(fit).not.toHaveBeenCalled();
+    host.dispatchEvent(new Event('scroll'));
+    expect(list.style.getPropertyValue('--anchor')).toBe('110px');
+    expect(fit).toHaveBeenCalledTimes(1);
+    key('Escape');
+    fit.calls.reset();
+    host.dispatchEvent(new Event('scroll'));
+    expect(fit).not.toHaveBeenCalled();
+    key('ArrowDown');
+    fit.calls.reset();
+    fixture.destroy();
+    document.dispatchEvent(new Event('scroll'));
+    expect(fit).not.toHaveBeenCalled();
+  });
+
+  it('keeps the open list anchored when the text grows without a window resize', async () => {
+    const host = fixture.nativeElement;
+    host.style.cssText = 'position:fixed;top:1em;left:10px;width:310px;font-size:20px';
+    type('c');
+    const list: HTMLElement = host.querySelector('[role=listbox]');
+    const gap = () => list.getBoundingClientRect().top - box.getBoundingClientRect().bottom;
+    const frames = () =>
+      new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+    await frames();
+    expect(gap()).toBeCloseTo(6, 0);
+    host.style.setProperty('--text-scale', '2');
+    host.style.fontSize = '40px';
+    await frames();
+    expect(gap()).toBeCloseTo(6, 0);
+    key('Escape');
+    const fit = spyOn(fixture.componentInstance, 'fit');
+    host.style.width = '360px';
+    await frames();
+    expect(fit).not.toHaveBeenCalled();
   });
 
   it('spends Escape on an open list only, so Select mode under it stays on', () => {
@@ -170,8 +340,11 @@ describe('Binder name suggestions', () => {
     fixture.detectChanges();
     expect(selected()).toBeNull();
     expect(box.getAttribute('aria-expanded')).toBe('false');
-    box.dispatchEvent(new Event('focus'));
+    box.focus();
+    box.click();
     fixture.detectChanges();
+    expect(box.getAttribute('aria-expanded')).toBe('false');
+    key('ArrowDown');
     expect(box.getAttribute('aria-expanded')).toBe('true');
     fixture.componentRef.setInput('error', 'Bad pattern');
     fixture.detectChanges();
@@ -181,5 +354,15 @@ describe('Binder name suggestions', () => {
     );
     expect(box.getAttribute('aria-expanded')).toBe('false');
     expect(key('Enter')).toBeFalse();
+  });
+
+  it('drops its scroll listener when the list closes', () => {
+    const add = spyOn(document, 'addEventListener').and.callThrough();
+    const remove = spyOn(document, 'removeEventListener').and.callThrough();
+    type('c');
+    const listener = add.calls.all().find((call) => call.args[0] === 'scroll')!.args[1];
+    expect(remove).not.toHaveBeenCalledWith('scroll', listener, true);
+    key('Escape');
+    expect(remove).toHaveBeenCalledWith('scroll', listener, true);
   });
 });

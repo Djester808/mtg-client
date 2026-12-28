@@ -103,6 +103,37 @@ describe('CollectionApiService card changes and owned counts', () => {
     clearAuth();
   });
 
+  it('reloads owned when only an earlier lookup knew a folded row', () => {
+    api.lookupRows('col', ['o']).subscribe();
+    http.expectOne('/api/collections/col/rows').flush([row('r2', 1)]);
+    api.updateCard('col', 'r1', { quantity: 3, quantityFoil: 1 }).subscribe();
+    http
+      .expectOne('/api/collections/col/cards/r1')
+      .flush({ ...row('r1', 4, 1), removedIds: ['r2'] });
+    expect(owned.count('o')).toBeNull();
+    http.expectOne('/api/collections/owned').flush([row('r1', 7)]);
+    expect(owned.count('o')?.normal).toBe(7);
+  });
+
+  it('moves all finishes from the folded printing and remembers the survivor without reloading owned', () => {
+    const loose = { ...row('r2', 1), scryfallId: null };
+    api.getCollection('col').subscribe();
+    http.expectOne('/api/collections/col/query').flush({ cards: [row('r1', 3, 1), loose] });
+    api.updateCard('col', 'r2', { quantity: 1, quantityFoil: 0, scryfallId: 'p' }).subscribe();
+    http.expectOne('/api/collections/col/cards/r2').flush({
+      ...row('r1', 4, 1),
+      quantityEtched: 2,
+      removedIds: ['r2'],
+    });
+    http.expectNone('/api/collections/owned');
+    expect(owned.count('o', null)).toEqual({ normal: 0, foil: 0, etched: 0 });
+    expect(owned.count('o', 'p')).toEqual({ normal: 6, foil: 1, etched: 2 });
+    expect(owned.count('o')).toEqual({ normal: 6, foil: 1, etched: 2 });
+    api.updateCard('col', 'r1', { quantity: 3, quantityFoil: 0 }).subscribe();
+    http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 3), summary });
+    expect(owned.count('o')).toEqual({ normal: 5, foil: 0, etched: 0 });
+  });
+
   it('moves the owned count by an edit without asking for /owned again', () => {
     api.updateCard('col', 'r1', { quantity: 1, quantityFoil: 2 }).subscribe();
     http.expectOne('/api/collections/col/cards/r1').flush({ ...row('r1', 1, 2), summary });
