@@ -8,6 +8,7 @@ import {
   OnDestroy,
   ViewChild,
 } from '@angular/core';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { trigger, transition, query, stagger, style, animate } from '@angular/animations';
@@ -55,6 +56,7 @@ export interface SuggestionCategory {
   selector: 'app-deck-suggestions-panel',
   standalone: true,
   imports: [
+    LoadErrorComponent,
     CommonModule,
     FormsModule,
     ManaCostComponent,
@@ -356,7 +358,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.displayCards = [];
     this.moreTotal = 0;
     this.moreLoadedOnce = false;
-    this.moreFailures = 0;
+    this.moreFailed = false;
     this.loadMore();
   }
 
@@ -441,7 +443,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.displayCards = [];
     this.moreTotal = 0;
     this.moreLoadedOnce = false;
-    this.moreFailures = 0;
+    this.moreFailed = false;
     // A from-scratch load (sort switch, filter, first open) drives the panel loading bar.
     this.showLoadbar();
     this.loadMore();
@@ -461,7 +463,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   loadMore(): void {
     const oracleId = this.commanderCard?.oracleId;
     const cat = this.moreCategory;
-    if (!oracleId || !cat || this.moreLoading || !this.canPage) return;
+    if (!oracleId || !cat || this.moreLoading || !this.moreHasMore) return;
 
     this.moreLoading = true;
     this.cdr.markForCheck();
@@ -495,13 +497,13 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
         // would blank the header count and, since "loaded >= total" then reads as
         // complete, quietly end paging for the rest of the session.
         if (!page) {
-          this.moreFailures++;
+          this.moreFailed = true;
           this.settleLoadbar();
           this.cdr.markForCheck();
           return;
         }
 
-        this.moreFailures = 0;
+        this.moreFailed = false;
         this.moreCards = [...this.moreCards, ...page.cards];
         this.moreTotal = page.total;
         this.moreLoadedOnce = true;
@@ -577,17 +579,9 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
   private moreLoadedOnce = false;
 
-  /**
-   * Auto-paging gives up after this many consecutive failures. A request that keeps
-   * failing would otherwise re-enter the same scroll loop by another route, since a
-   * failed page still toggles the "Loading…" row and so still moves scrollHeight.
-   */
-  private static readonly maxPagingFailures = 3;
-  private moreFailures = 0;
-
-  private get canPage(): boolean {
-    return this.moreHasMore && this.moreFailures < DeckSuggestionsPanelComponent.maxPagingFailures;
-  }
+  /** Pause auto-paging on failure. Only a deliberate retry should ask again,
+   * since toggling the loading row can itself trigger another scroll. */
+  moreFailed = false;
 
   /**
    * Pages in when the modal list is scrolled near its own bottom.
@@ -598,7 +592,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
    * requests forever and flickered the row on and off with every one of them.
    */
   onMoreScroll(event: Event): void {
-    if (this.moreLoading || !this.canPage) return;
+    if (this.moreLoading || this.moreFailed || !this.moreHasMore) return;
 
     const el = event.target as HTMLElement;
     if (el.scrollHeight - el.scrollTop - el.clientHeight < 200) this.loadMore();

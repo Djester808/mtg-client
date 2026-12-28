@@ -129,6 +129,44 @@ describe('Add Cards color mode', () => {
     }).compileComponents();
   });
 
+  for (const sets of [true, false]) {
+    it(
+      'retries Add Cards ' + (sets ? 'sets' : 'the next page') + ' with the same filters',
+      fakeAsync(() => {
+        const http = TestBed.inject(HttpTestingController);
+        const fixture = TestBed.createComponent(CardSearchPanelComponent);
+        const panel = fixture.componentInstance;
+        panel.toggleColor('G');
+        initComponent(fixture);
+        const host: HTMLElement = fixture.nativeElement;
+        const list = http.expectOne((r) => r.url.endsWith('/sets'));
+        const page = () => http.expectOne((r) => r.url.endsWith('/search'));
+        page().flush(sets ? [] : makeCards(panel.PAGE_SIZE));
+        if (sets) host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+        else {
+          list.flush([]);
+          panel.loadMore();
+        }
+        const failed = sets ? list : page();
+        failed.flush('', { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(host.textContent).toContain(sets ? "Sets didn't load" : "More cards didn't load");
+        expect(host.textContent).not.toContain('No sets to show');
+        host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+        tick(400);
+        http.expectOne(failed.request.urlWithParams).flush([]);
+        fixture.detectChanges();
+        expect(host.querySelector('app-load-error')).toBeNull();
+        if (sets) expect(host.textContent).toContain('No sets to show');
+        else {
+          expect(panel.results.length).toBe(panel.PAGE_SIZE);
+          expect(panel.hasMore).toBeFalse();
+        }
+        http.verify();
+      }),
+    );
+  }
+
   it('refreshes sets and search on mode changes, carries it to more pages and keeps commander picks legacy', fakeAsync(() => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(CardSearchPanelComponent);
@@ -304,7 +342,7 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
     ]);
   }));
 
-  it('empties the set picker on failure and repopulates it on the next search', fakeAsync(() => {
+  it('replaces stale sets with a retry on failure and repopulates on a new query', fakeAsync(() => {
     const alpha = { code: 'lea', name: 'Alpha', cardCount: 1, releasedAt: null };
     const beta = { ...alpha, code: 'leb', name: 'Beta' };
     gameApi.getSets.and.returnValues(
@@ -323,7 +361,10 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
     component.searchText.setValue('rat');
     tick(400);
     expect(options()).toEqual([]);
-    expect(fixture.nativeElement.querySelector('.set-no-results')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.set-no-results')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.set-list').textContent).toContain(
+      "Sets didn't load",
+    );
     component.searchText.setValue('elf');
     tick(400);
     expect(options()).toEqual(['Beta']);
@@ -387,12 +428,133 @@ describe('CardSearchPanelComponent — pagination', () => {
   beforeEach(async () => {
     const spies = makeSpies();
     gameApi = spies.gameApi;
+    // A collection's panel listens to the store for the answers to its adds.
+    TestBed.configureTestingModule({ providers: [provideMockStore()] });
     await buildModule(gameApi, spies.printings);
     fixture = TestBed.createComponent(CardSearchPanelComponent);
     component = fixture.componentInstance;
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('cancels a pending first page on close and pages the reopened search', fakeAsync(() => {
+    component.isOpen = true;
+    initComponent(fixture);
+    const pending = new Subject<ReturnType<typeof makeCards>>();
+    const page = makeCards(component.PAGE_SIZE);
+    const last = makeCard({ oracleId: 'last' });
+    gameApi.searchCards.and.returnValues(pending, of(page), of([last]));
+    component.searchText.setValue('old');
+    tick(350);
+    expect(pending.observed).toBeTrue();
+    component.isOpen = false;
+    expect(pending.observed).toBeFalse();
+    pending.next(page);
+    expect(component.results).toEqual([]);
+    expect(component.hasMore).toBeFalse();
+    expect(component.loading).toBeFalse();
+
+    component.isOpen = true;
+    component.searchText.setValue('new');
+    tick(350);
+    expect(component.results).toEqual(page);
+    expect(component.hasMore).toBeTrue();
+    component.loadMore();
+    expect(gameApi.searchCards.calls.mostRecent().args.slice(0, 3)).toEqual([
+      '(name:"new" or o:"new")',
+      20,
+      20,
+    ]);
+    expect(component.results).toEqual([...page, last]);
+    expect(component.hasMore).toBeFalse();
+  }));
+
+  it('runs the same search again when reopened within the debounce', fakeAsync(() => {
+    component.isOpen = true;
+    initComponent(fixture);
+    const fresh = makeCard({ oracleId: 'fresh' });
+    gameApi.searchCards.and.returnValues(of(makeCards(20)), of([fresh]));
+    component.searchText.setValue('bolt');
+    tick(350);
+    component.isOpen = false;
+    expect(component.hasMore).toBeFalse();
+    component.isOpen = true;
+    component.searchText.setValue('bolt');
+    tick(349);
+    expect(component.results).toEqual([]);
+    tick(1);
+    expect(gameApi.searchCards.calls.count()).toBe(2);
+    expect(gameApi.searchCards.calls.mostRecent().args).toEqual(
+      gameApi.searchCards.calls.first().args,
+    );
+    expect(component.results).toEqual([fresh]);
+  }));
+
+  it('asks for nothing after a close with a filter on and words typed, and searches once when reopened (MtgEngine#915)', fakeAsync(() => {
+    const printings = TestBed.inject(PrintingsService) as unknown as PrintingsStub;
+    component.collectionId = 'col-1';
+    component.isOpen = true;
+    component.toggleColor('R');
+    initComponent(fixture);
+    gameApi.searchCards.and.returnValue(of(makeCards(2)));
+    component.searchText.setValue('bolt');
+    tick(350);
+    TestBed.inject(HttpTestingController)
+      .match(() => true)
+      .forEach((r) => r.flush([]));
+    gameApi.searchCards.calls.reset();
+    gameApi.getSets.calls.reset();
+    printings.fetch.calls.reset();
+
+    component.isOpen = false;
+    tick(350);
+    expect(gameApi.searchCards).not.toHaveBeenCalled();
+    expect(gameApi.getSets).not.toHaveBeenCalled();
+    expect(printings.fetch).not.toHaveBeenCalled();
+    TestBed.inject(HttpTestingController).expectNone(() => true);
+
+    component.isOpen = true;
+    component.searchText.setValue('bolt');
+    tick(350);
+    expect(gameApi.searchCards.calls.count()).toBe(1);
+    expect(component.results.length).toBe(2);
+    flush();
+  }));
+
+  it('still searches for a commander filter set just before a closed panel opens (MtgEngine#915)', fakeAsync(() => {
+    component.isOpen = false;
+    initComponent(fixture);
+    component.commanderFilter = true;
+    tick(350);
+    expect(gameApi.searchCards.calls.count()).withContext('never opened').toBe(1);
+    component.isOpen = true;
+    component.isOpen = false;
+    component.commanderFilter = false;
+    tick(350);
+    gameApi.searchCards.calls.reset();
+
+    component.commanderFilter = true;
+    tick(300);
+    component.isOpen = true;
+    tick(50);
+    expect(gameApi.searchCards.calls.count()).withContext('reopened').toBe(1);
+    expect(gameApi.searchCards.calls.mostRecent().args[0]).toContain('t:legendary');
+  }));
+
+  it('Clear does not search the words it just emptied (MtgEngine#915)', fakeAsync(() => {
+    component.isOpen = true;
+    initComponent(fixture);
+    component.toggleColor('R');
+    component.searchText.setValue('bolt');
+    tick(350);
+    gameApi.searchCards.calls.reset();
+
+    component.clearFilters();
+    tick(350);
+
+    expect(gameApi.searchCards).not.toHaveBeenCalled();
+    expect(component.searched).toBeFalse();
+  }));
 
   it('cancels an old page when the query changes', fakeAsync(() => {
     initComponent(fixture);
@@ -1681,16 +1843,26 @@ describe('CardSearchPanelComponent — a search that failed', () => {
 
     search('Lightning');
 
-    expect(text()).toContain('Search didn’t work');
+    expect(text()).toContain("Search didn't work");
     expect(text()).toContain('Card data is updating.');
     expect(text()).not.toContain('No cards found');
   }));
 
   it('asks the user to try again when the failure carries no reason of its own', () => {
     expect(searchFailure(new Error('boom'))).toEqual({
-      heading: 'Search didn’t work',
+      heading: "Search didn't work",
       message: 'Try again in a moment.',
     });
+  });
+
+  it('keeps a problem title, written for developers, off the screen', () => {
+    const crash = new HttpErrorResponse({
+      status: 500,
+      error: { title: 'An error occurred while processing your request.' },
+      headers: new HttpHeaders({ 'content-type': 'application/problem+json' }),
+    });
+
+    expect(searchFailure(crash).message).toBe('Try again in a moment.');
   });
 
   it('says search needs a connection when a proxy answers for a stopped API', () => {

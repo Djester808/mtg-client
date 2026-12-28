@@ -1049,6 +1049,67 @@ describe('collection card changes apply the returned totals', () => {
   });
   const updated = (total: number) => ({ ...pageData({ total }), ...summary });
 
+  const survivor = makeCollectionCard({ id: 'b', quantity: 3 });
+  const fold = CollectionActions.updateCardSuccess({
+    collectionId: 'col-1',
+    cardId: 'a',
+    card: survivor,
+    removedIds: ['a'],
+    summary: null,
+  });
+
+  it('applies a fold to unpaged rows without guessing the list count', () => {
+    const collections = [makeCollectionDto({ cardCount: 4 })];
+    const state = collectionReducer(
+      {
+        ...initialState(),
+        collections,
+        activeCollection: makeCollectionDetail({
+          cards: [makeCollectionCard({ id: 'a' }), makeCollectionCard({ id: 'b' })],
+        }),
+      },
+      fold,
+    );
+    expect(state.collections).toEqual(collections);
+    expect(state.activeCollection!.cards).toEqual([survivor]);
+    expect(state.activeCollection!.fold).toEqual({
+      survivorId: 'b',
+      removedIds: ['a'],
+      local: false,
+      stale: false,
+    });
+  });
+
+  it('keeps off-page sets and advances the matching count from its own previous total', () => {
+    const previous = viewing('a', 'b');
+    const data = pageData({ matchingCopies: 2 });
+    previous.activeCollection!.pageData = data;
+    const next = collectionReducer(previous, fold);
+    expect(next.activeCollection!.pageData).toEqual({
+      ...data,
+      total: 29,
+      totalRows: 39,
+      matchingCopies: 3,
+      valuation: { value: 10, priced: 3, copies: 5 },
+    });
+  });
+
+  it('applies an Insights reply only to the same collection with a stale fold', () => {
+    const stale = collectionReducer(viewing('a', 'b'), fold);
+    const late = { ...summary, totalRows: 99 };
+    const refresh = (id: string, value: CollectionSummary) =>
+      CollectionActions.refreshInsightsSuccess({ id, summary: value });
+    const reply = refresh('col-1', late);
+    const closed = initialState();
+    const original = viewing('a', 'b');
+    expect(collectionReducer(closed, reply)).toBe(closed);
+    expect(collectionReducer(original, reply)).toBe(original);
+    expect(collectionReducer(stale, refresh('other', late))).toBe(stale);
+    const fresh = collectionReducer(stale, refresh('col-1', summary));
+    expect(fresh.activeCollection!.pageData!.totalRows).toBe(41);
+    expect(collectionReducer(fresh, reply)).toBe(fresh);
+  });
+
   it('appends a new row, counts it on the page and takes the new totals', () => {
     const state = collectionReducer(
       viewing('a'),

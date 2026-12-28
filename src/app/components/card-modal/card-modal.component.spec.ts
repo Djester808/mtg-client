@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { CardModalComponent } from './card-modal.component';
 import { CardType, CollectionCardDto, PrintingDto, RulingDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
@@ -136,7 +136,7 @@ describe('CardModalComponent', () => {
     it('is outside the window, which clips, and draws the picture on show', () => {
       pointer('pointermove', 'mouse');
       expect(lens()!.closest('.card-modal')).toBeNull();
-      expect(lens()!.style.backgroundImage).toBe(`url("${PIXEL}")`);
+      expect(lens()!.querySelector('img')?.src).toBe(PIXEL);
     });
 
     it('does not come up for a finger', () => {
@@ -250,8 +250,20 @@ describe('CardModalComponent', () => {
       expect(box()).toEqual(['36px', '60px', '828px', '680px']);
       resizeTo(1000, 500);
       expect(box())
-        .withContext('never above the top edge')
-        .toEqual(['50px', '0px', '900px', '560px']);
+        .withContext('centred within 94% even below the usual opening height')
+        .toEqual(['50px', '15px', '900px', '470px']);
+    });
+
+    it('caps even the smallest corner drag on a short screen and restores its saved height', () => {
+      component.onResizeStart(mouse('mousedown', 1000, 700));
+      document.dispatchEvent(mouse('mousemove', 800, 500));
+      document.dispatchEvent(mouse('mouseup', 800, 500));
+      fixture.detectChanges();
+      expect(box()).toEqual(['190px', '60px', '700px', '520px']);
+      resizeTo(915, 412);
+      expect(box()).toEqual(['107.5px', '12.5px', '700px', '387px']);
+      resizeTo(1280, 800);
+      expect(box()).toEqual(['290px', '140px', '700px', '520px']);
     });
 
     it('keeps a dragged window where the user put it while it still fits', () => {
@@ -304,6 +316,25 @@ describe('CardModalComponent', () => {
         .withContext('the size the user chose, not the squeezed one')
         .toEqual(['140px', '24px', '1000px', '752px']);
     });
+  });
+
+  it('retries rulings for the current card without leaving the tab', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    api.getCardRulings.and.returnValues(
+      throwError(() => new Error()),
+      of([]),
+    );
+    fixture.componentRef.setInput('card', makeCard({ oracleId: 'bolt' }));
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelectorAll<HTMLButtonElement>('.modal-info-tabs [role=tab]')[1].click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain("Rulings didn't load");
+    expect(host.textContent).not.toContain('No rulings');
+    host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    fixture.detectChanges();
+    expect(api.getCardRulings.calls.allArgs()).toEqual([['bolt'], ['bolt']]);
+    expect(host.textContent).toContain('No rulings for this card.');
   });
 
   it('cancels stale rulings when switching cards and resets loading for a cleared card', () => {

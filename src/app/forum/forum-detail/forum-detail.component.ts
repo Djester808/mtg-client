@@ -7,6 +7,7 @@ import {
   ElementRef,
   ViewChild,
 } from '@angular/core';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
@@ -18,6 +19,7 @@ import {
   selectActiveForumPost,
   selectForumPostLoading,
   selectForumError,
+  selectPostFailure,
   selectForumCommentPagination,
 } from '../../store/forum/forum.selectors';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
@@ -61,6 +63,7 @@ import {
   selector: 'app-forum-detail',
   standalone: true,
   imports: [
+    LoadErrorComponent,
     CommonModule,
     FormsModule,
     RouterModule,
@@ -85,6 +88,13 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   error$: Observable<string | null>;
   isLoggedIn$: Observable<boolean>;
   username$: Observable<string | null>;
+
+  readonly failure$ = this.store.select(selectPostFailure);
+  private postId = '';
+  recover(missing: boolean): void {
+    if (missing) void this.router.navigate(['/community/forum']);
+    else this.store.dispatch(ForumActions.loadPost({ id: this.postId }));
+  }
 
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
@@ -175,7 +185,10 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
       this.cancelEdit();
       this.closeCard();
       this.copyState = 'idle';
-      if (id) this.store.dispatch(ForumActions.loadPost({ id }));
+      if (id) {
+        this.postId = id;
+        this.store.dispatch(ForumActions.loadPost({ id }));
+      }
     });
     this.username$.pipe(takeUntil(this.destroy$)).subscribe((u) => {
       this.currentUsername = u;

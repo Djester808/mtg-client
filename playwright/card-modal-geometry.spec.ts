@@ -1,12 +1,23 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { OLD_FRAME, openSignetModal } from './support/arcane-signet';
+import {
+  capture,
+  expect,
+  resize,
+  routeFixtures,
+  settle,
+  settleLayout,
+  test,
+  textScale,
+} from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { openFirstCard } from './support/open-card-modal';
-import { settle } from './support/settle';
-import { resize } from './support/sweep';
 
 // The card modal's window geometry: it re-fits when the browser window changes size
 // (MtgEngine#423), its title-bar buttons meet the control height (#424), and a desktop
 // window gives the selected tab the height rather than a fixed Printings footer (#462).
+
+test.beforeEach(({ page }) => routeFixtures(page));
 
 type Box = { left: number; right: number; top: number; bottom: number; width: number };
 
@@ -60,6 +71,114 @@ function expectInside(b: Box, vw: number, what: string) {
 function expectCentred(b: Box, vw: number) {
   expect(Math.abs(b.left - (vw - b.right)), 'space left vs right of the window').toBeLessThan(2);
 }
+
+test('the sheet reserves the art and keeps the counter still while the scan loads', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
+  let release!: () => void;
+  const held = new Promise<void>((done) => (release = done));
+  const requested = page.waitForRequest(OLD_FRAME.imageUriLarge);
+  await resize(page, { width: 375, height: 667 });
+  await openSignetModal(page, context, held);
+  const art = page.locator('.modal-card-img');
+  await requested;
+  const measure = async (state: string) => {
+    const boxes = [];
+    for (const width of [375, 320, 414, 880]) {
+      await resize(page, { width, height: 667 });
+      await settleLayout(page);
+      if (width <= 375) await capture(page, `sheet-${width}-${state}`);
+      boxes.push({
+        width,
+        art: await art.boundingBox(),
+        counter: await page.locator('.modal-counter').boundingBox(),
+      });
+    }
+    return boxes;
+  };
+  const loading = await measure('loading');
+  expect(await art.evaluate((img: HTMLImageElement) => img.complete)).toBe(false);
+  release();
+  await art.evaluate((img: HTMLImageElement) => img.decode());
+  const loaded = await measure('loaded');
+  for (const box of loaded) {
+    expect(box.art!.width).toBeCloseTo(box.width * 0.56, 1);
+    expect(box.art!.height).toBeCloseTo((box.width * 0.56 * 680) / 488, 1);
+    expect(box.counter!.height).toBeGreaterThan(0);
+  }
+  expect(loading).toEqual(loaded);
+});
+
+async function dragCorner(page: Page, delta: number) {
+  const handle = (await page.locator('.modal-resize-handle').boundingBox())!;
+  await page.mouse.move(handle.x + 10, handle.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 10 + delta, handle.y + 10 + delta);
+  await page.mouse.up();
+  await settle(page);
+}
+
+test('short screens fit the opening, saved and corner-dragged window and both column ends', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await openSignetModal(page, context);
+  const modal = page.locator('.card-modal');
+  const sizes = [
+    [932, 430],
+    [915, 412],
+    [667, 375],
+    [1280, 480],
+    [1280, 800],
+  ];
+  for (const phase of ['opening', 'saved', 'dragged'] as const) {
+    if (phase === 'saved') await dragCorner(page, 40);
+    for (const [width, height] of sizes) {
+      await resizeTo(page, width, height);
+      if (phase === 'dragged') await dragCorner(page, -250);
+      const sheet = width === 667;
+      const tall = { opening: 680, saved: 720, dragged: 520 }[phase];
+      const expected = sheet ? height : height === 800 ? tall : Math.floor(height * 0.94);
+      const expectedWidth = sheet
+        ? width
+        : {
+            opening: Math.min(900, Math.floor(width * 0.92)),
+            saved: Math.min(940, Math.floor(width * 0.96)),
+            dragged: 680,
+          }[phase];
+      const box = (await modal.boundingBox())!;
+      const where = `${phase} at ${width}x${height}`;
+      expect.soft(box.width, where).toBe(expectedWidth);
+      expect.soft(box.height, where).toBe(expected);
+      expect.soft(box.y, where).toBeGreaterThanOrEqual(0);
+      expect.soft(box.y + box.height, where).toBeLessThanOrEqual(height);
+      expect.soft(box.x, where).toBeGreaterThanOrEqual(0);
+      expect.soft(box.x + box.width, where).toBeLessThanOrEqual(width);
+      if (phase !== 'opening') continue;
+      for (const scale of [1, 2] as const) {
+        await textScale(page, scale);
+        const controls = modal.locator(
+          '.modal-body :is(button, a[href], input, select, textarea):visible',
+        );
+        expect(await controls.count()).toBeGreaterThan(6);
+        for (const control of await controls.all()) {
+          await control.evaluate((b) => b.scrollIntoView({ block: 'center', inline: 'nearest' }));
+          await expect(control).toBeInViewport({ ratio: 1, timeout: 1500 });
+        }
+        await modal
+          .locator('.modal-body, .modal-art-col, .modal-info-col')
+          .evaluateAll((cols) => cols.forEach((c) => (c.scrollTop = c.scrollHeight)));
+        await expect(modal.locator('.chip-select').last()).toBeInViewport({ ratio: 1 });
+        if (!sheet) await expect(modal.locator('.fc-row').last()).toBeInViewport({ ratio: 1 });
+        if (width === 932) await capture(page, `columns-end-932-${scale * 100}`);
+      }
+      await textScale(page, 1);
+    }
+  }
+});
 
 test.describe('card modal window geometry (mouse)', () => {
   // desktop-1280 only: the one mouse project at the width the window opens at.
@@ -192,4 +311,35 @@ test('desktop window gives Owned details at least 60% of its height', async ({
       .evaluate((s) => !!s.closest('.modal-info-col'));
     expect(inInfo, 'printings scroll with the information column').toBe(true);
   }
+});
+
+// The title is the first focus stop of a keyboard open on the sheet. Its ring is drawn inside
+// its own box, so with no room of its own the ring sat on the first letter.
+test('the sheet title keeps its focus ring clear of the letters', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
+  await resize(page, { width: 375, height: 667 });
+  await openSignetModal(page, context);
+  const name = page.locator('.modal-drag-name');
+  await expect(name).toBeFocused();
+  const drawn = await name.evaluate((el) => {
+    const text = document.createRange();
+    text.selectNodeContents(el);
+    const box = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const ring = -parseFloat(style.outlineOffset);
+    return {
+      ring: style.outlineStyle,
+      // Clear px between the ring's inner edge and the first letter.
+      clear: text.getBoundingClientRect().left - (box.left + ring),
+      // Where the name starts: the title bar's own 16 px padding, as before.
+      start: text.getBoundingClientRect().left,
+    };
+  });
+  await capture(page, 'title-ring-375');
+  expect(drawn.ring).toBe('solid');
+  expect(drawn.clear).toBeGreaterThanOrEqual(4);
+  expect(drawn.start).toBeCloseTo(16, 0);
 });
