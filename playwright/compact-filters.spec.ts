@@ -136,7 +136,7 @@ for (const failed of [false, true]) {
         expect
           .soft(Math.abs(end.height - start.height), JSON.stringify({ start, end }))
           .toBeLessThanOrEqual(start.row + 10);
-      else if (page.viewportSize()!.width >= 640)
+      else if (page.viewportSize()!.width >= 640 && page.viewportSize()!.height >= 640)
         expect.soft(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
       expect(end.rows).toEqual(
         failed

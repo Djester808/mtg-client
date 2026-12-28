@@ -529,6 +529,12 @@ app-color-mode {
     padding-block: 8px;
   }
 }
+// The message wraps inside the list and never widens it: a list against the screen's edge
+// would move sideways under the reader's typing.
+.tag-state {
+  width: 0;
+  min-width: 100%;
+}
 // With no suggestions the message takes the room the rows left, so a list that keeps its
 // height over a failed lookup is not a blank box under one line.
 .tag-state.alone {

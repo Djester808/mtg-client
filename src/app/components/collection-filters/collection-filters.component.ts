@@ -126,6 +126,7 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   /** A binder over one page has enough rows to hold room for before the choices arrive. */
   readonly pageSize = COLLECTION_PAGE_SIZE;
   private aligned: unknown;
+  private watchedPair: Element | null = null;
   @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
   private start = 0;
@@ -277,6 +278,8 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   private alignPair(): void {
     const pair = this.panel.nativeElement.querySelector('.pair');
     if (!pair) return;
+    // A panel already at its largest keeps its size when the text grows; this row does not.
+    if (pair !== this.watchedPair) this.resize.observe((this.watchedPair = pair));
     pair.classList.remove('stacked');
     const [rarity, finish] = Array.from(pair.children) as HTMLElement[];
     pair.classList.toggle('stacked', !!finish && finish.offsetTop > rarity.offsetTop);
@@ -304,6 +307,7 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
 
   close(focus: boolean): void {
     this.resize.disconnect();
+    this.watchedPair = null;
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
     this.choices.close();
