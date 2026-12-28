@@ -1,0 +1,350 @@
+// MtgEngine#888. Opens every text field, dropdown and list on the main screens at 375 and 1280
+// and measures the rules in CLAUDE.md § "Text fields, dropdowns and lists". A control that is
+// still old is named in tools/baselines/fields.json, which only shrinks: each screen's findings
+// must equal its entries. FIELD_OUT=<dir> writes what was found.
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Locator, Page, TestInfo } from '@playwright/test';
+import baseline from '../tools/baselines/fields.json';
+import deck from './fixtures/deck-detail.json';
+import { ROUTES, type SnapshotRoute } from './routes';
+import {
+  COMMANDER_ROUTE,
+  ctlHeight,
+  expect,
+  fonts,
+  openDialog,
+  openRoute,
+  openScreen,
+  routeFixtures,
+  settle,
+  sweepFixtures,
+  test,
+  type DialogName,
+} from './support/kit';
+
+const PROJECTS = ['se-375', 'desktop-1280'];
+const FIELDS = [
+  'input:not([type=checkbox],[type=radio],[type=file],[type=range],[type=color]' +
+    ',[type=hidden],[type=button],[type=submit],[type=reset],[type=image])',
+  'select',
+  'app-select-menu button.asm-btn',
+].join();
+
+test.beforeEach(async ({ page }, info) => {
+  test.skip(!PROJECTS.includes(info.project.name), 'measured at 375 and 1280 only');
+  // Nothing measured here moves, and waiting for each list to slide in doubles the run.
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+});
+
+interface Measured {
+  name: string;
+  kind: 'input' | 'select' | 'dropdown';
+  rules: string[];
+}
+
+/** The control's name in the baseline, and how it looks at rest. */
+function look(control: Locator, expected: number): Promise<Measured> {
+  return control.evaluate((el, expected) => {
+    const dropdown = el.matches('.asm-btn');
+    const kind = dropdown ? 'dropdown' : el.tagName === 'SELECT' ? 'select' : 'input';
+    const label = dropdown
+      ? (el.getAttribute('aria-label') ?? el.getAttribute('title'))?.split(':')[0]
+      : el.getAttribute('name') ||
+        el.id ||
+        el.getAttribute('aria-label') ||
+        el.closest('label')?.childNodes[0]?.textContent?.trim() ||
+        el.getAttribute('placeholder') ||
+        el.classList[0];
+    const rgba = (color: string) => {
+      const [r, g, b, a = 1] = color.match(/[\d.]+/g)!.map(Number);
+      return [r, g, b, a];
+    };
+    const over = (top: number[], under: number[]) =>
+      [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3]));
+    const luminance = (c: number[]) =>
+      [0, 1, 2].reduce((sum, i) => {
+        const v = c[i] / 255;
+        const linear = v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+        return sum + [0.2126, 0.7152, 0.0722][i] * linear;
+      }, 0);
+    const fill = (node: Element | null): number[] => {
+      if (!node) return [0, 0, 0];
+      const color = rgba(getComputedStyle(node).backgroundColor);
+      return color[3] === 1 ? color : over(color, fill(node.parentElement));
+    };
+    const rules: string[] = [];
+    const style = getComputedStyle(el);
+    if (Math.abs(el.getBoundingClientRect().height - expected) > 0.5) rules.push('height');
+    const inside = fill(el);
+    const edge = over(rgba(style.borderTopColor), inside);
+    const [dark, light] = [luminance(edge), luminance(inside)].sort((a, b) => a - b);
+    if (!parseFloat(style.borderTopWidth) || (light + 0.05) / (dark + 0.05) < 3)
+      rules.push('border-contrast');
+    return { name: kind + ' ' + label, kind, rules };
+  }, expected);
+}
+
+/** A field in use has one 2 px accent border on the fill it had at rest. */
+function inUse(control: Locator): Promise<string[]> {
+  return control.evaluate(async (el: HTMLElement) => {
+    const rules: string[] = [];
+    const rest = getComputedStyle(el).backgroundColor;
+    el.focus({ preventScroll: true });
+    await Promise.all(el.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    const used = getComputedStyle(el);
+    const ring = used.outlineStyle === 'none' ? 0 : parseFloat(used.outlineWidth);
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--accent)';
+    const accent = getComputedStyle(probe).color;
+    probe.remove();
+    // A ring must lie on the border, not beside it.
+    const one =
+      (ring || parseFloat(used.borderTopWidth)) === 2 &&
+      (!ring || parseFloat(used.outlineOffset) === -ring) &&
+      (ring ? used.outlineColor : used.borderTopColor) === accent &&
+      used.boxShadow === 'none';
+    if (!one) rules.push('one-border-in-use');
+    if (used.backgroundColor !== rest) rules.push('fill-changes-in-use');
+    el.blur();
+    return rules;
+  });
+}
+
+/** A click alone must not open a list of suggestions. */
+async function opensOnClick(page: Page, input: Locator): Promise<boolean> {
+  const lists = page.locator('[role=listbox]:visible');
+  const before = await lists.count();
+  await input.click({ timeout: 3000 });
+  await settle(page);
+  const after = await lists.count();
+  await input.blur();
+  return after > before;
+}
+
+type Option = { value: string; label: string; detail?: string };
+const SHORT: Option[] = [{ value: 'a', label: 'Ab' }];
+const LONG: Option[] = Array.from({ length: 30 }, (_, i) => ({
+  value: 'o' + i,
+  label: i ? 'Binder ' + i : 'Commander staples and trade wants',
+  detail: '1234',
+}));
+
+/** Give one app-select-menu these options, open it, measure the list and close it. */
+async function list(page: Page, button: Locator, options: Option[], info: TestInfo) {
+  const host = button.locator('xpath=ancestor::app-select-menu[1]');
+  await host.evaluate((el, options) => {
+    const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+    const menu = ng['getComponent'](el) as object;
+    // A host that rebinds its own options must not take these back.
+    Object.defineProperty(menu, 'options', { configurable: true, get: () => options, set() {} });
+    ng['applyChanges'](menu);
+  }, options);
+  const trigger = (await button.boundingBox())!;
+  await button.click({ timeout: 3000 });
+  const menu = page.locator('.asm-menu');
+  await expect(menu.getByRole('option')).toHaveCount(options.length);
+  await settle(page);
+  const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  const phone = page.viewportSize()!.width < 640;
+  const rules = await menu.evaluate(
+    (el, { height, min, phone }) => {
+      const rules: string[] = [];
+      // The first option is the longest name.
+      const row = el.querySelector('[role=option]')!;
+      const tall = row.getBoundingClientRect().height;
+      if (tall < height - 0.5 || (phone ? false : tall > height + 0.5)) rules.push('row-height');
+      // The sheet is as wide as the phone by design.
+      if (phone) return rules;
+      const width = el.getBoundingClientRect().width;
+      if (width < min - 0.5) rules.push('list-narrower-than-button');
+      if (width > min + 1) {
+        const name = row.querySelector('.name')!;
+        const text = document.createRange();
+        text.selectNodeContents(name);
+        const detail = row.querySelector('.asm-detail');
+        const end = detail
+          ? detail.getBoundingClientRect().left
+          : row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+        if (end - text.getBoundingClientRect().right > 24.5) rules.push('list-too-wide');
+      }
+      return rules;
+    },
+    { height, min: trigger.width, phone },
+  );
+  await host.evaluate((el) => {
+    const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+    const menu = ng['getComponent'](el) as { dismiss(): void };
+    menu.dismiss();
+    ng['applyChanges'](menu);
+  });
+  await expect(menu).toHaveCount(0);
+  return rules;
+}
+
+/** Measures every field and dropdown in `scope`; `seen` counts them. */
+async function measure(page: Page, scope: Locator, info: TestInfo) {
+  const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  const controls = scope.locator(FIELDS).filter({ visible: true });
+  const count = await controls.count();
+  const found: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const control = controls.nth(i);
+    const { name, kind, rules } = await look(control, height);
+    // A dropdown shows that it is open, not that it is in use (check-open-state covers that).
+    if (kind !== 'dropdown' && (await control.isEnabled())) rules.push(...(await inUse(control)));
+    if (kind === 'input' && (await control.isEditable())) {
+      if (await opensOnClick(page, control)) rules.push('opens-on-click');
+    }
+    if (kind === 'dropdown' && (await control.isEnabled())) {
+      for (const [size, options] of [
+        ['one short option', SHORT],
+        ['many long options', LONG],
+      ] as const) {
+        const faults = await list(page, control, options, info);
+        rules.push(...faults.map((rule) => rule + ' with ' + size));
+      }
+    }
+    found.push(...rules.map((rule) => name + ': ' + rule));
+  }
+  return { found, seen: count };
+}
+
+function check(info: TestInfo, screen: string, found: string[]) {
+  const project = info.project.name as 'se-375';
+  const sorted = [...new Set(found)].sort();
+  const out = process.env['FIELD_OUT'];
+  if (out) {
+    mkdirSync(join(out, project), { recursive: true });
+    writeFileSync(join(out, project, screen + '.json'), JSON.stringify(sorted));
+  }
+  const known = (baseline.browser as Record<string, Record<string, string[]>>)[project]?.[screen];
+  expect(
+    sorted,
+    screen +
+      ': a new finding is a broken rule; a missing one must leave tools/baselines/fields.json',
+  ).toEqual([...(known ?? [])].sort());
+}
+
+const route = (id: string) => ROUTES.find((r) => r.id === id)!;
+const SCREENS: SnapshotRoute[] = [
+  route('home'),
+  route('login'),
+  route('register'),
+  route('settings'),
+  { id: 'account', path: '/account', ready: '.pe-input', signedIn: true },
+  { id: 'security', path: '/account/security', ready: '#deck-privacy', signedIn: true },
+  { id: 'explore', path: '/community/explore', ready: 'app-explore .explore-search' },
+  route('commanders'),
+  COMMANDER_ROUTE,
+  { id: 'builder', path: '/deck/build', ready: '.ab-color', signedIn: true },
+  {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: '.detail-header .back-btn',
+    signedIn: true,
+  },
+];
+
+for (const screen of SCREENS) {
+  test('fields and lists follow the rules on ' + screen.id, async ({ page, context }, info) => {
+    await fonts(page, 'dejavu');
+    await routeFixtures(page);
+    await sweepFixtures(page, screen.id);
+    await openRoute(page, context, screen);
+    const { found, seen } = await measure(page, page.locator('body'), info);
+    expect(seen, 'controls on ' + screen.id).toBeGreaterThan(0);
+    check(info, screen.id, found);
+  });
+}
+
+const DIALOGS = {
+  binder: ['Filters', 'Card modal', 'Import cards'],
+  binders: ['New Collection'],
+  decks: ['New Deck', 'Import Deck'],
+} satisfies Record<string, DialogName[]>;
+
+for (const [screen, names] of Object.entries(DIALOGS)) {
+  test('fields and lists follow the rules on ' + screen, async ({ page, context }, info) => {
+    await fonts(page, 'dejavu');
+    await openScreen(page, context, screen as keyof typeof DIALOGS);
+    const all = await measure(page, page.locator('body'), info);
+    for (const name of names) {
+      const dialog = await openDialog(page, name);
+      if (name === 'Card modal') await dialog.getByRole('tab', { name: 'Owned details' }).click();
+      await settle(page);
+      const { found, seen } = await measure(page, dialog, info);
+      expect(seen, 'controls in ' + name).toBeGreaterThan(0);
+      all.found.push(...found.map((f) => name + ' / ' + f));
+      // Measuring blurred the focused control, and the dialog hears Escape only inside it.
+      await dialog.locator('button:visible').first().focus();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+      await settle(page);
+    }
+    check(info, screen, all.found);
+  });
+}
+
+for (const [kind, count, title] of [
+  ['one short', 1, 'Atog'],
+  // The list shows 8 at most.
+  ['many long', 8, 'Atog, Keeper of Forgotten Lands'],
+] as const) {
+  test(
+    'the collection search suggestions follow the rules with ' + kind + ' names',
+    async ({ page, context }, info) => {
+      await fonts(page, 'dejavu');
+      const data = JSON.parse(
+        readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8'),
+      );
+      const card = data.cards[1];
+      data.cards = Array.from({ length: count }, (_, i) => ({
+        ...card,
+        id: card.id.slice(0, -2) + String(10 + i),
+        cardDetails: { ...card.cardDetails, name: i ? title + ' ' + i : title, manaCost: '{W}' },
+      }));
+      await page.route('**/api/collections/*/query', (r) => r.fulfill({ json: data }));
+      await openScreen(page, context, 'binder');
+      const input = page.locator('app-binder-search:visible input');
+      await input.fill('A');
+      const menu = page.locator('app-binder-search [role=listbox]');
+      await expect(menu.getByRole('option')).toHaveCount(count);
+      await settle(page);
+      const width = page.viewportSize()!.width;
+      const field = (await input.boundingBox())!.width;
+      const height = ctlHeight(!!info.project.use.hasTouch, width);
+      const found = await menu.evaluate(
+        (el, { width, field, height }) => {
+          const rules: string[] = [];
+          const box = el.getBoundingClientRect().width;
+          const rows = Array.from(el.querySelectorAll('[role=option]'));
+          if (rows.some((r) => Math.abs(r.getBoundingClientRect().height - height) > 0.5))
+            rules.push('row-height');
+          if (width < 640) {
+            if (Math.abs(box - field) > 1) rules.push('list-not-field-width');
+            return rules;
+          }
+          if (box < 279.5 || box > 420.5) rules.push('list-width');
+          if (box > 281) {
+            // The row with the longest printed name decides the width.
+            const gaps = rows.map((row) => {
+              const text = document.createRange();
+              text.selectNodeContents(row.querySelector('.name')!);
+              const end = row.querySelector('app-mana-cost')!.getBoundingClientRect().left;
+              return end - text.getBoundingClientRect().right;
+            });
+            if (Math.min(...gaps) > 24.5) rules.push('list-too-wide');
+          }
+          return rules;
+        },
+        { width, field, height },
+      );
+      check(
+        info,
+        'suggestions-' + count,
+        found.map((rule) => 'suggestions collection search: ' + rule),
+      );
+    },
+  );
+}
