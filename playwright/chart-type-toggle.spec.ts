@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { ctlHeight } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
@@ -94,11 +95,10 @@ test('the switch stays on the screen at 200% text in DejaVu Sans', async ({
 }, info) => {
   await openRoute(page, context, route);
   await openStats(page);
-  await page.evaluate(async () => {
+  await page.evaluate(() => {
     document.documentElement.style.setProperty('--font-body', "'DejaVu Sans'");
-    document.documentElement.style.setProperty('--text-scale', '2');
-    await document.fonts.ready;
   });
+  await textScale(page, 2);
   const overflow = await page.evaluate(() => ({
     page: document.documentElement.scrollWidth - innerWidth,
     panel: (() => {

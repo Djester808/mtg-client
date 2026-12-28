@@ -1,6 +1,6 @@
 import { markText } from '../components/stats-chart/chart-mark';
 import { CARD_FINISHES } from '../models/card-finishes';
-import { COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chip-sets';
+import { CARD_TYPES, COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chip-sets';
 import type { PieSlice } from '../components/stats-chart/pie-chart.component';
 import { ManaLabelPipe } from '../components/collection-insights/mana-label.pipe';
 
@@ -34,6 +34,8 @@ interface PresentedPoint extends InsightPoint {
 }
 
 export interface InsightChart extends CollectionInsight {
+  /** Already covered by the sentence unless the reader saved a view. */
+  answered?: boolean;
   title: string;
   points: PresentedPoint[];
   slices?: PieSlice[];
@@ -343,10 +345,24 @@ function moneyMark(point: InsightPoint, mover: boolean, copies?: number) {
   if (point.copies != null) {
     copiesText = point.copies.toLocaleString('en-US') + (point.copies === 1 ? ' copy' : ' copies');
     name += ', ' + copiesText;
-    if (!mover && copies) name += ', ' + markText(point.label, point.copies, copies).share + '%';
+    if (!mover && copies) name += ', ' + markText(point.label, point.copies, copies).shareText;
   }
   return { ...point, name, amount, copiesText };
 }
+
+// Only Mana's card-type glyphs. A label such as Other must not pick an unrelated symbol.
+const typeGlyphs = new Set<string>([
+  ...CARD_TYPES,
+  'Token',
+  'Battle',
+  'Conspiracy',
+  'Dungeon',
+  'Phenomenon',
+  'Plane',
+  'Scheme',
+  'Tribal',
+  'Vanguard',
+]);
 
 function chartPoints(title: string, points: InsightPoint[], copies?: number): PresentedPoint[] {
   switch (title) {
@@ -425,8 +441,9 @@ export function presentInsights(
     const recent = title === 'Cards added' ? months(points, now) : undefined;
     if (!money && positive.length === 1 && positive[0].value === copies && recent?.length !== 0) {
       answers.set(title, positive[0].label);
-      // Keep the sentence, but leave these view menus reachable even for one card.
       if (title === 'Mana curve') charts.push(displayChart(title, section, positive, copies));
+      else if (['Colors', 'Types', 'Sets', 'Rarity', 'Finish'].includes(title))
+        charts.push({ ...displayChart(title, section, positive, copies), answered: true });
       if (!recent) continue;
     }
     charts.push(displayChart(title, { ...section, money }, recent ?? points, copies));
@@ -475,6 +492,7 @@ export function insightRows(
     const text = markText(p.label, p.value, total, title === 'Mana curve');
     return {
       ...p,
+      typeSymbol: typeGlyphs.has(p.label) ? p.label.toLowerCase() : 'multiple',
       key: p.oracleId ?? p.scryfallId ?? p.setCode ?? p.label,
       slice: section.slices?.[i],
       name: p.name ?? text.name,

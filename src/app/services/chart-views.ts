@@ -4,6 +4,7 @@ export const views = {
   line: { name: 'Line', icon: 'bi-graph-up' },
   runningTotal: { name: 'Running total', icon: 'bi-graph-up' },
   donut: { name: 'Donut', icon: 'bi-pie-chart-fill', deck: 'Pie chart' },
+  icons: { name: 'Icons', icon: 'bi-grid-3x3-gap-fill' },
   tiles: { name: 'Tiles', icon: 'bi-grid-fill' },
   splitBar: { name: 'Split bar', icon: 'bi-distribute-horizontal' },
   art: { name: 'Art', icon: 'bi-image' },
@@ -15,11 +16,11 @@ export const sections = {
   colors: ['Colors', 'donut', 'bars', 'table'],
   manaCurve: ['Mana curve', 'columns', 'table', 'line'],
   cardsAdded: ['Cards added', 'columns', 'table', 'runningTotal'],
-  types: ['Types', 'bars', 'table'],
+  types: ['Types', 'bars', 'table', 'icons'],
   sets: ['Sets', 'tiles', 'bars', 'table'],
-  rarityAndFinish: ['Rarity and finish', 'splitBar', 'bars', 'table'],
+  rarityAndFinish: ['Rarity and finish', 'splitBar', 'bars', 'table', 'donut'],
   mostValuable: ['Most valuable', 'art', 'bars', 'table'],
-  movers: ['Movers since added', 'gainsAndLosses', 'table'],
+  movers: ['Movers since added', 'gainsAndLosses', 'table', 'art'],
 } as const;
 export type Section = keyof typeof sections;
 const keys = Object.keys(sections) as Section[];

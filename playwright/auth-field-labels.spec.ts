@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { ROUTES } from './routes';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
@@ -134,7 +135,7 @@ test('register: at 200% text a label rule moves to the next line whole, never sp
   context,
 }) => {
   const api = await openRoute(page, context, route('register'));
-  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '2'));
+  await textScale(page, 2);
   const hints = page.locator('app-register .field-label-hint');
   await expect(hints).toHaveCount(2);
   const pieces = await hints

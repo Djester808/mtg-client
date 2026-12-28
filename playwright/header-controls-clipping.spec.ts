@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { fonts, textScale, type TextScale } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { noClippedControls } from './support/layout-checks';
 import { openRoute } from './support/open-route';
@@ -19,10 +20,9 @@ import { resize } from './support/sweep';
 const BINDER = 'c0000000-0000-4000-8000-000000000001';
 const detail = readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8');
 const json = (body: string) => ({ contentType: 'application/json', body });
-const DEJAVU = "'DejaVu Sans'";
 
 const WIDTHS = [320, 375, 414];
-const SCALES = [1, 2];
+const SCALES = [1, 2] as const;
 
 interface Surface {
   name: string;
@@ -91,17 +91,9 @@ const SKIP = [
 ];
 
 /** The text setting and the font CI draws: both faces in DejaVu Sans (CLAUDE.md, CI font note). */
-function setType(page: Page, scale: number): Promise<void> {
-  return page.evaluate(
-    async ([s, font]) => {
-      const root = document.documentElement.style;
-      root.setProperty('--font-body', font as string);
-      root.setProperty('--font-display', font as string);
-      root.setProperty('--text-scale', String(s));
-      await document.fonts.ready;
-    },
-    [scale, DEJAVU],
-  );
+async function setType(page: Page, scale: TextScale) {
+  await fonts(page, 'dejavu');
+  await textScale(page, scale);
 }
 
 /** Both measures the issue names, plus the page itself: nothing scrolls sideways. */
@@ -127,7 +119,6 @@ for (const surface of SURFACES) {
         await surface.open(page, context);
         await resize(page, { width, height: HEIGHT });
         await setType(page, scale);
-        await settle(page);
         await page.screenshot({
           path: join(
             process.env['CAPTURE_DIR'] ?? 'test-results',

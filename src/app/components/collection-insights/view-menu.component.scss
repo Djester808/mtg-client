@@ -21,14 +21,6 @@
   i {
     width: 1em;
   }
-  > span {
-    display: grid;
-    min-width: 0;
-    align-items: center;
-    span {
-      grid-area: 1/1;
-    }
-  }
 }
 @mixin compact-trigger {
   padding-inline: var(--ctl-pad-x-tight);
@@ -38,8 +30,14 @@
   }
 }
 @container available (width < 15em) {
-  .trigger[aria-label^='Movers since added view,'] {
+  .trigger[aria-label='Movers since added view, Gains and losses'] {
     @include compact-trigger;
+  }
+  .trigger[aria-label^='Movers since added view,']:not([aria-label$='Gains and losses']) {
+    padding-inline: var(--ctl-pad-x-tight);
+    > span {
+      display: block;
+    }
   }
 }
 @container available (width < 13em) {

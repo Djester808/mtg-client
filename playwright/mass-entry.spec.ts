@@ -1,4 +1,5 @@
 import { test, expect } from '@playwright/test';
+import { textScale } from './support/kit';
 import { openRoute, noUnansweredApi } from './support/open-route';
 
 test('a wrapped Mass Entry filename leaves the focused download in view', async ({
@@ -31,7 +32,7 @@ test('a wrapped Mass Entry filename leaves the focused download in view', async 
     signedIn: true,
     ready: '.ct-art',
   });
-  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  await textScale(page, 1.6);
   await page.getByRole('button', { name: 'Export', exact: true }).tap();
   await page.getByRole('menuitem', { name: 'More formats…' }).tap();
   const download = page.getByRole('button', { name: 'Download TCGplayer Mass Entry file' });

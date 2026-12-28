@@ -134,7 +134,7 @@ interface TextMeasure {
 /**
  * Every line of visible text in `scope`, measured as drawn (MtgEngine#604). Text is cut when a
  * line runs past the scope's box or the screen (a sheet clips it at its edge), when a box between
- * it and the scope clips it (an ellipsis, or `overflow: hidden` on a box narrower than its
+ * it and the scope clips it (an ellipsis, a line clamp, or a box too small for its
  * content), or, for a one-line text field, when its value or placeholder is wider than the field.
  *
  * Not cut: an ellipsis the design allows, marked `data-may-truncate` on the clipping box or on a
@@ -184,9 +184,12 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       // The innermost clipping box whose ellipsis the design allows (MtgEngine#687): it draws an
       // ellipsis and is marked. A `title` tooltip is no such mark.
       const allowedEllipsis = (el: HTMLElement, clips: HTMLElement[]) =>
-        clips.find(
-          (clip) => getComputedStyle(clip).textOverflow === 'ellipsis' && marked(el, clip),
-        );
+        clips.find((clip) => {
+          const s = getComputedStyle(clip);
+          return (
+            (s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none') && marked(el, clip)
+          );
+        });
       /** A box's content area across, where a line it clips has to stay. */
       const innerOf = (a: HTMLElement) => {
         const from = a.getBoundingClientRect().left + a.clientLeft;
@@ -211,17 +214,95 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       const clipsOf = (el: HTMLElement) => {
         const clips: HTMLElement[] = [];
         let escaping: '' | 'absolute' | 'fixed' = '';
-        for (let a: HTMLElement | null = el; a && a !== host; a = a.parentElement) {
+        for (let a: HTMLElement | null = el; a && a !== host.parentElement; a = a.parentElement) {
           const s = getComputedStyle(a);
+          // The scope itself counts when it clips its own text: a clamp, or text it holds directly.
+          if (a === host && a !== el && s.webkitLineClamp === 'none') break;
           if (
             (escaping === 'absolute' && (s.position !== 'static' || holdsFixed(s))) ||
             (escaping === 'fixed' && holdsFixed(s))
           )
             escaping = '';
-          if (!escaping && s.overflowX !== 'visible') clips.push(a);
+          if (!escaping && (s.overflowX !== 'visible' || s.overflowY !== 'visible')) clips.push(a);
           if (s.position === 'absolute' || s.position === 'fixed') escaping = s.position;
         }
         return clips;
+      };
+
+      // A reader can scroll to lines outside a scrollport, so only `hidden` and `clip` cut.
+      const clipsVertically = (style: CSSStyleDeclaration) =>
+        style.overflowY === 'hidden' || style.overflowY === 'clip';
+      // Whether two glyph boxes sit on one line: they share more than half of the shorter one's
+      // height, so a small word beside a large one is one line and stacked lines are two.
+      const sameLine = (a: DOMRect, b: DOMRect) =>
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) / 2;
+      // Whether a line is one a clamp takes away: past the lines it keeps, counted in document
+      // order, so a box turned upside down still keeps its first ones. No clamp takes none.
+      const clampedAway = (clamp: HTMLElement | undefined) => {
+        const lines: DOMRect[] = [];
+        const walk = clamp && document.createTreeWalker(clamp, NodeFilter.SHOW_TEXT);
+        for (let n = walk?.nextNode(); n; n = walk!.nextNode()) {
+          if (!n.textContent!.trim() || !shown(n.parentElement!)) continue;
+          const range = document.createRange();
+          range.selectNodeContents(n);
+          for (const r of Array.from(range.getClientRects()))
+            if (r.width > 0.5 && !lines.some((line) => sameLine(line, r))) lines.push(r);
+        }
+        const keeps = clamp ? Number(getComputedStyle(clamp).webkitLineClamp) : NaN;
+        return (r: DOMRect) => lines.findIndex((line) => sameLine(line, r)) >= keeps;
+      };
+
+      // The app locks the page scroller while a filter panel covers it (global.scss). What lies
+      // past the fold outside that panel is scroll content, back when the panel closes. Text
+      // inside the panel is measured as ever.
+      const locked = (box: HTMLElement, el: HTMLElement) =>
+        box.matches('main.app-content:has(app-card-grid-filters.cgf-covering)') &&
+        !el.closest('app-card-grid-filters.cgf-covering');
+
+      // What of a line its clipping boxes leave on screen, and which of them cut it downwards.
+      // Only what is drawn can overlap: the part of a line a clipping box hides (past an
+      // ellipsis) is not on screen, so it is cut to the box before the lines are paired. The
+      // horizontal trim keeps the border, erring towards an overlap. Vertically, measure
+      // against the inside edges so a thick border cannot hide a clipped line.
+      const clipLine = (
+        r: DOMRect,
+        el: HTMLElement,
+        clips: HTMLElement[],
+        em: number,
+        allowed: HTMLElement | undefined,
+        clamped: (line: DOMRect) => boolean,
+      ) => {
+        const drawn = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+        const cutBy: string[] = [];
+        for (const a of clips) {
+          const c = a.getBoundingClientRect();
+          const style = getComputedStyle(a);
+          if (style.overflowX !== 'visible') {
+            drawn.left = Math.max(drawn.left, c.left);
+            drawn.right = Math.min(drawn.right, c.right);
+          }
+          if (style.overflowY === 'visible') continue;
+          // Screen pixels per layout pixel: a CSS scale draws the box's insides and the text
+          // at another size. `offsetHeight` is whole pixels, so less than 1 px is no scale.
+          const sy = Math.abs(c.height - a.offsetHeight) < 1 ? 1 : c.height / a.offsetHeight || 1;
+          const top = c.top + a.clientTop * sy;
+          const bottom = top + a.clientHeight * sy;
+          // A glyph's box is a little taller than its font size, so it overhangs a tight line
+          // box that hides nothing: only more than that past an edge is a cut.
+          const overhang = Math.max(0, r.height - em * sy) / 2 + 0.5;
+          // Only the part inside a scroller or clamp can reach an outer clip.
+          if (
+            clipsVertically(style) &&
+            !locked(a, el) &&
+            !(a === allowed && clamped(r)) &&
+            drawn.bottom > drawn.top &&
+            (drawn.top < top - overhang || drawn.bottom > bottom + overhang)
+          )
+            cutBy.push(name(a));
+          drawn.top = Math.max(drawn.top, top);
+          drawn.bottom = Math.min(drawn.bottom, bottom);
+        }
+        return { drawn, cutBy };
       };
 
       const measureNode = (node: Text, index: number) => {
@@ -232,28 +313,21 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         const label = name(node.parentElement!);
         const clips = clipsOf(node.parentElement!);
         const allowed = allowedEllipsis(node.parentElement!, clips);
+        const em = parseFloat(getComputedStyle(node.parentElement!).fontSize);
+        const clamped = clampedAway(allowed);
         for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
-          // Only what is drawn can overlap: the part of a line a clipping box hides (past an
-          // ellipsis) is not on screen, so it is cut to the box before the lines are paired. The
-          // box is taken as drawn (its border box on screen), so a scaled or turned box clips
-          // where it is painted, and a border is kept in: the check errs towards an overlap.
-          const drawn = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-          for (const a of clips) {
-            const c = a.getBoundingClientRect();
-            drawn.left = Math.max(drawn.left, c.left);
-            drawn.right = Math.min(drawn.right, c.right);
-            // `overflow-x: clip` may leave the other axis visible.
-            if (getComputedStyle(a).overflowY === 'visible') continue;
-            drawn.top = Math.max(drawn.top, c.top);
-            drawn.bottom = Math.min(drawn.bottom, c.bottom);
-          }
+          const { drawn, cutBy } = clipLine(r, node.parentElement!, clips, em, allowed, clamped);
+          for (const by of cutBy)
+            cut.add(`${label} "${text}" cut by ${by}\t"${text}" cut by ${by} vertically`);
           if (drawn.right - drawn.left > 0.5 && drawn.bottom - drawn.top > 0.5)
             lines.push({ node: index, name: label, text, ...drawn, height: r.height });
           // What an allowed ellipsis hides is not cut: the line is measured up to that box, so
           // the box itself must still fit inside every box around it and the scope. An ellipsis
           // hides the end of a line, never its start, so the left edge only guards a line
           // scrolled left of its box.
-          const box = allowed && innerOf(allowed);
+          // A clamp draws its ellipsis at the end of a line it wraps, never past its side.
+          const box =
+            allowed && getComputedStyle(allowed).textOverflow === 'ellipsis' && innerOf(allowed);
           const seen = box
             ? { left: Math.max(r.left, box.from), right: Math.min(r.right, box.to) }
             : r;
@@ -262,6 +336,7 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
               `${label} "${text}" past edge\t"${text}" ${Math.round(seen.left)}..${Math.round(seen.right)} runs past the edge`,
             );
           for (const a of clips) {
+            if (getComputedStyle(a).overflowX === 'visible') continue;
             const inner = innerOf(a);
             if (outside(seen, inner.from, inner.to))
               cut.add(
