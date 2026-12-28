@@ -100,8 +100,11 @@ async function labelsWhole(page: Page, where: string) {
   ] as const)
     for (const t of control.lines.filter((l) => l.lines > 0))
       expect.soft(t.lines, `${name}'s "${t.text}" drawn on one line ${where}`).toBe(1);
-  await noCutText(page, BAR, { where });
-  await noClippedControls(page, BAR, { where });
+  // The active-filter row under the bar is not one of its controls, and it pans on a phone
+  // (its edge cue and "Clear all" are MtgEngine#459 and #461).
+  const skip = ['.filter-tokens'];
+  await noCutText(page, BAR, { where, skip });
+  await noClippedControls(page, BAR, { where, skip });
   return c;
 }
 

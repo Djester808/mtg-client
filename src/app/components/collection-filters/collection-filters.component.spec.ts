@@ -3,7 +3,7 @@ import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testin
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CardFilters } from '../../models/card-filters';
-import { styledFrame } from '../../testing/styled-frame';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { CollectionFiltersComponent } from './collection-filters.component';
 
 describe('Collection filters in the binder', () => {
@@ -214,28 +214,34 @@ describe('Collection filters in the binder', () => {
     }
   });
 
-  it('reserves room only for visible search controls in the short landscape rail', async () => {
-    filters.query = 'Bolt';
-    input('cards', []);
-    expand();
-    const { frame, doc, win } = await styledFrame(667, 375);
-    try {
-      doc.body.innerHTML = fixture.nativeElement.outerHTML;
-      doc.querySelector<HTMLElement>('.binder-panel')!.showPopover();
-      const touch = win.matchMedia('(hover: none)').matches;
-      const visible = (selector: string) =>
-        Array.from(doc.querySelectorAll(selector)).filter((el) => el.getBoundingClientRect().width);
-      expect(visible('.search-mode').length).toBe(touch ? 0 : 3);
-      expect(visible('.phone-options button').length).toBe(touch ? 3 : 0);
-      const field = doc.querySelector<HTMLElement>('.filter-input')!;
-      const clear = doc.querySelector('app-search-clear')!;
-      expect(parseFloat(win.getComputedStyle(field).paddingRight)).toBe(
-        clear.getBoundingClientRect().width + 6 + (touch ? 0 : 84),
-      );
-    } finally {
-      frame.remove();
-    }
-  });
+  for (const pointer of ['mouse', 'touch'] as const) {
+    it(`reserves room only for visible search controls in the short landscape rail, ${pointer}`, async () => {
+      filters.query = 'Bolt';
+      input('cards', []);
+      expand();
+      const f = await styledFrame(667, 375);
+      const { frame, doc, win } = f;
+      try {
+        setPointer(f, pointer);
+        doc.body.innerHTML = fixture.nativeElement.outerHTML;
+        doc.querySelector<HTMLElement>('.binder-panel')!.showPopover();
+        const touch = pointer === 'touch';
+        const visible = (selector: string) =>
+          Array.from(doc.querySelectorAll(selector)).filter(
+            (el) => el.getBoundingClientRect().width,
+          );
+        expect(visible('.search-mode').length).toBe(touch ? 0 : 3);
+        expect(visible('.phone-options button').length).toBe(touch ? 3 : 0);
+        const field = doc.querySelector<HTMLElement>('.filter-input')!;
+        const clear = doc.querySelector('app-search-clear')!;
+        expect(parseFloat(win.getComputedStyle(field).paddingRight)).toBe(
+          clear.getBoundingClientRect().width + 6 + (touch ? 0 : 84),
+        );
+      } finally {
+        frame.remove();
+      }
+    });
+  }
 
   it('places Clear all one gap after the last filter and returns focus to Filters', () => {
     filters.query = 'Bolt';
@@ -252,31 +258,30 @@ describe('Collection filters in the binder', () => {
     expect(document.activeElement).toBe(query('.filters-trigger'));
   });
 
-  it('wraps a pasted search, the remaining chips and Clear all without sideways scrolling', () => {
-    filters.query = 'x'.repeat(100);
+  it('reveals a newly added filter without taking focus, including one before the other chips', async () => {
+    filters.toggleType('Land');
     filters.toggleType('Creature');
-    filters.toggleRarity('rare');
+    filters.toggleType('Enchantment');
     input('copies', 201);
-    const group = query('.filter-tokens');
-    group.style.cssText =
-      'position: relative; --font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"';
-    const buttons = all('.filter-tokens button');
-    expect(buttons.length).toBe(4);
-    for (const scale of [1, 2]) {
-      group.style.setProperty('--text-scale', String(scale));
-      // Space inside the bar at 320, 375, 667 landscape, 768 and 1280.
-      for (const width of [288, 343, 234, 736, 1216]) {
-        group.style.width = width + 'px';
-        expect(group.scrollWidth).toBe(width);
-        for (const button of buttons) {
-          expect(button.offsetLeft + button.offsetWidth).toBeLessThanOrEqual(width);
-          expect(button.scrollWidth).toBe(button.clientWidth);
-        }
-        if (width === 234) {
-          expect(buttons[1].offsetTop).toBe(buttons[0].offsetHeight + 8);
-        }
-      }
-    }
+    const rail = query('.token-rail');
+    expect(rail).not.toBeNull();
+    rail.style.flex = '0 0 200px';
+    const trigger = query('.filters-trigger');
+    trigger.focus();
+    const update = async (copies: number) => {
+      input('copies', copies);
+      await new Promise((done) => requestAnimationFrame(done));
+      expect(document.activeElement).toBe(trigger);
+    };
+    await update(202);
+    rail.scrollLeft = 0;
+    filters.toggleRarity('rare');
+    await update(203);
+    expect(rail.scrollLeft).toBe(rail.scrollWidth - rail.clientWidth);
+    expect(rail.scrollLeft).toBeGreaterThan(0);
+    filters.query = 'Bolt';
+    await update(204);
+    expect(rail.scrollLeft).toBe(0);
   });
 
   it('keeps an active type as a selected chip offline so it can be turned off', () => {

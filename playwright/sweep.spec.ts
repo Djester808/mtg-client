@@ -199,7 +199,7 @@ function errors(screen: string, size: Size, found: Finding[], list: Known[]) {
   return errors;
 }
 
-const rails = ['.modal-compact-name', '.modal-drag-name', '.up-rail'];
+const rails = ['.token-rail', '.modal-compact-name', '.modal-drag-name', '.up-rail'];
 const pictures = [
   { host: '.cd-hero', layer: '.cd-hero-bg', grey: 255 },
   { host: '.post-cover', layer: ':scope', grey: 255 },

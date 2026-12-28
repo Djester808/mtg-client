@@ -216,14 +216,39 @@ small {
 .ctl-switch {
   @include ctl-switch;
 }
-// Clear all follows the last chip, or starts the next line when there is no room beside it.
+// Only the chips pan. Keep Clear all beside the last chip when they fit (MtgEngine#716).
 .filter-tokens {
   grid-column: 1/-1;
   display: flex;
-  flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
   align-items: flex-start;
+}
+// In a narrow bar the shared chip insets leave room for two lines inside a touch target.
+// At large text Clear all can break between words so a pasted search stays readable.
+@container cgf (max-width: 37ch) {
+  .filter-tokens {
+    --ctl-pad-x: var(--ctl-pad-x-tight);
+  }
+  :host-context([data-large-text]) .filter-tokens .clear {
+    flex-shrink: 1;
+    white-space: normal;
+  }
+}
+.token-rail {
+  display: flex;
+  flex: 1 1 20ch;
+  max-width: max-content;
+  gap: 8px;
+  overflow-x: auto;
+  min-width: 0;
+  align-items: center;
+  // Room for the focus ring inside the panning box, given back to the row.
+  padding: 4px;
+  margin: -4px;
+  // The edge with more tokens past it fades (the shared treatment, `appScrollEdges` sets the
+  // classes), so the rail reads as more row and not as a clipped control (MtgEngine#461).
+  @include scroll-edge-fade;
 }
 .filter-tokens button {
   // The shared control height: 36 px with a mouse, 44 px on touch and on a phone-width screen
@@ -250,14 +275,18 @@ small {
 }
 // A long token (a pasted search, a tag, a storage location) wraps inside its chip rather than
 // ending in an ellipsis: the chip is the one place the whole value is drawn, and a `title`
-// cannot be opened on touch (MtgEngine#701).
+// cannot be opened on touch (MtgEngine#701). The rail still pans across the tokens.
+.filter-token {
+  max-width: 95%;
+  // Keep the focus ring clear of the viewport edge when a wrapped token scrolls into view.
+  scroll-margin-block: 4px;
+  // A lone chip sets the rail's max-content width and needs no room for an edge fade.
+  &:only-child {
+    max-width: 100%;
+  }
+}
 // Room above and below a wrapped line; past the shared button rule's `padding` shorthand.
-// A long chip asks for 20ch and grows into what is left, so Clear all stays beside it and the
-// bar keeps its height (MtgEngine#705); a short chip stops at its own width.
 .filter-tokens .filter-token {
-  flex: 1 1 20ch;
-  min-width: 0;
-  max-width: max-content;
   padding-block: 4px;
 }
 .filter-token span {
@@ -265,7 +294,7 @@ small {
   white-space: normal;
   overflow-wrap: anywhere;
   text-align: start;
-  line-height: 1.3;
+  line-height: 1.2;
 }
 .phone-options {
   display: none;

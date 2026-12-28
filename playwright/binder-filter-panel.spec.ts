@@ -16,7 +16,8 @@ import binder from './fixtures/collection-detail.json';
 // MtgEngine#705: at 320 px and 200% text the binder's sticky filter panel took 513 of 667 px, and
 // a long search token, which wraps since #701, made it taller still. MtgEngine#716: "Clear all"
 // sat at the end of the panning token row, so a long token pushed it off the screen (at 375 px,
-// at 1280 px with 200% text, where it drew "Cle", and in forced colours). The chips and Clear all now wrap together.
+// at 1280 px with 200% text, where it drew "Cle", and in forced colours). The two are one fix:
+// moving Clear all out of the row narrows the token and grows the panel.
 //
 // The panel pins only while it takes at most 40% of the screen's height. Two numbers set it: the
 // issue asks that at least half the screen under the 56 px navbar shows the page, which holds for

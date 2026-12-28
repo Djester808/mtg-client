@@ -1,4 +1,5 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { BinderSearchComponent } from './binder-search.component';
 
 describe('Binder name suggestions', () => {
@@ -130,35 +131,47 @@ describe('Binder name suggestions', () => {
     expect(art.hidden).toBeFalse();
   });
 
-  it('measures text room after resizing the host and changing only the text size', async () => {
-    const host = fixture.nativeElement;
-    host.style.display = 'block';
-    const resize = async (width: number, scale: number) => {
-      host.style.width = width + 'px';
-      host.style.setProperty('--text-scale', String(scale));
-      await new Promise<void>((resolve) =>
-        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-      );
-      fixture.detectChanges();
-      return box.placeholder;
-    };
-    expect(await resize(480, 1)).toBe('Search this collection');
-    expect(await resize(220, 1)).toBe('Search');
-    expect(await resize(350, 1)).toBe('Search this collection');
-    expect(await resize(350, 2)).toBe('Search');
-    // Exactly enough room for the sample, then a fraction too little.
-    const sample = host.querySelector('[aria-hidden=true].measure span') as HTMLElement;
-    sample.style.width = getComputedStyle(box).width;
-    box.style.padding = '0';
-    box.style.border = '0';
-    await resize(350, 2);
-    expect(box.placeholder).toBe('Search this collection');
-    sample.style.width = '350.5px';
-    expect(await resize(350, 2)).toBe('Search');
-    const disconnect = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
-    fixture.destroy();
-    expect(disconnect).toHaveBeenCalled();
-  });
+  for (const pointer of ['mouse', 'touch'] as const) {
+    it(`measures text room after resizing the host and changing only the text size, ${pointer}`, async () => {
+      const f = await styledFrame(1280, 800);
+      try {
+        setPointer(f, pointer);
+        const host = fixture.nativeElement;
+        f.doc.body.appendChild(host);
+        host.style.cssText =
+          'display: block; --font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"';
+        // Reserve the three inline toggles and their gap even in a short Karma window.
+        box.style.paddingInlineEnd = '90px';
+        const resize = async (width: number, scale: number) => {
+          host.style.width = width + 'px';
+          host.style.setProperty('--text-scale', String(scale));
+          await new Promise<void>((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+          );
+          fixture.detectChanges();
+          return box.placeholder;
+        };
+        expect(await resize(480, 1)).toBe('Search this collection');
+        expect(await resize(220, 1)).toBe('Search');
+        expect(await resize(350, 1)).toBe('Search this collection');
+        expect(await resize(350, 2)).toBe('Search');
+        // Exactly enough room for the sample, then a fraction too little.
+        const sample = host.querySelector('[aria-hidden=true].measure span') as HTMLElement;
+        sample.style.width = f.win.getComputedStyle(box).width;
+        box.style.padding = '0';
+        box.style.border = '0';
+        await resize(350, 2);
+        expect(box.placeholder).toBe('Search this collection');
+        sample.style.width = '350.5px';
+        expect(await resize(350, 2)).toBe('Search');
+        const disconnect = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
+        fixture.destroy();
+        expect(disconnect).toHaveBeenCalled();
+      } finally {
+        f.frame.remove();
+      }
+    });
+  }
 
   it('scrolls once for rapid navigation and drops stale requests when editing or closing', fakeAsync(() => {
     type('c');

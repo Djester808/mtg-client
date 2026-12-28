@@ -51,6 +51,9 @@ export class ScrollEdgesDirective implements OnDestroy {
    */
   @Input({ transform: booleanAttribute }) scrollEdgesFollowFocus = false;
 
+  /** Reveal newly added controls without moving focus away from the filter being edited. */
+  @Input({ transform: booleanAttribute }) scrollEdgesFollowAdd = false;
+
   private readonly host = inject(ElementRef<HTMLElement>).nativeElement as HTMLElement;
   private readonly zone = inject(NgZone);
   private readonly renderer = inject(Renderer2);
@@ -106,7 +109,16 @@ export class ScrollEdgesDirective implements OnDestroy {
         // No measure here: a child that joins reports its size when first observed, and one
         // that leaves reports a size of zero (and is let go), so the resize observer already
         // calls update().
-        const mo = new MutationObserver(watchChildren);
+        const mo = new MutationObserver((changes) => {
+          watchChildren();
+          if (!this.scrollEdgesFollowAdd) return;
+          // Angular inserts comment anchors too. Centre only the last control added this turn.
+          let added: HTMLElement | undefined;
+          for (const change of changes)
+            for (const node of Array.from(change.addedNodes))
+              if (node instanceof HTMLElement && node.parentElement === this.host) added = node;
+          if (added) this.centre(added);
+        });
         mo.observe(this.host, { childList: true });
         this.observers.push(ro, mo);
       }
