@@ -127,6 +127,44 @@ describe('Add Cards color mode', () => {
     }).compileComponents();
   });
 
+  for (const sets of [true, false]) {
+    it(
+      'retries Add Cards ' + (sets ? 'sets' : 'the next page') + ' with the same filters',
+      fakeAsync(() => {
+        const http = TestBed.inject(HttpTestingController);
+        const fixture = TestBed.createComponent(CardSearchPanelComponent);
+        const panel = fixture.componentInstance;
+        panel.toggleColor('G');
+        initComponent(fixture);
+        const host: HTMLElement = fixture.nativeElement;
+        const list = http.expectOne((r) => r.url.endsWith('/sets'));
+        const page = () => http.expectOne((r) => r.url.endsWith('/search'));
+        page().flush(sets ? [] : makeCards(panel.PAGE_SIZE));
+        if (sets) host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+        else {
+          list.flush([]);
+          panel.loadMore();
+        }
+        const failed = sets ? list : page();
+        failed.flush('', { status: 503, statusText: 'Unavailable' });
+        fixture.detectChanges();
+        expect(host.textContent).toContain(sets ? "Sets didn't load" : "More cards didn't load");
+        expect(host.textContent).not.toContain('No sets to show');
+        host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+        tick(400);
+        http.expectOne(failed.request.urlWithParams).flush([]);
+        fixture.detectChanges();
+        expect(host.querySelector('app-load-error')).toBeNull();
+        if (sets) expect(host.textContent).toContain('No sets to show');
+        else {
+          expect(panel.results.length).toBe(panel.PAGE_SIZE);
+          expect(panel.hasMore).toBeFalse();
+        }
+        http.verify();
+      }),
+    );
+  }
+
   it('refreshes sets and search on mode changes, carries it to more pages and keeps commander picks legacy', fakeAsync(() => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(CardSearchPanelComponent);
@@ -302,7 +340,7 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
     ]);
   }));
 
-  it('empties the set picker on failure and repopulates it on the next search', fakeAsync(() => {
+  it('replaces stale sets with a retry on failure and repopulates on a new query', fakeAsync(() => {
     const alpha = { code: 'lea', name: 'Alpha', cardCount: 1, releasedAt: null };
     const beta = { ...alpha, code: 'leb', name: 'Beta' };
     gameApi.getSets.and.returnValues(
@@ -321,7 +359,10 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
     component.searchText.setValue('rat');
     tick(400);
     expect(options()).toEqual([]);
-    expect(fixture.nativeElement.querySelector('.set-no-results')).not.toBeNull();
+    expect(fixture.nativeElement.querySelector('.set-no-results')).toBeNull();
+    expect(fixture.nativeElement.querySelector('.set-list').textContent).toContain(
+      "Sets didn't load",
+    );
     component.searchText.setValue('elf');
     tick(400);
     expect(options()).toEqual(['Beta']);
@@ -1588,6 +1629,16 @@ describe('CardSearchPanelComponent — a search that failed', () => {
       heading: 'Search didn’t work',
       message: 'Try again in a moment.',
     });
+  });
+
+  it('keeps a problem title, written for developers, off the screen', () => {
+    const crash = new HttpErrorResponse({
+      status: 500,
+      error: { title: 'An error occurred while processing your request.' },
+      headers: new HttpHeaders({ 'content-type': 'application/problem+json' }),
+    });
+
+    expect(searchFailure(crash).message).toBe('Try again in a moment.');
   });
 
   it('says search needs a connection when a proxy answers for a stopped API', () => {

@@ -3,7 +3,7 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { CommonModule } from '@angular/common';
 import { ElementRef, ChangeDetectorRef } from '@angular/core';
 import { provideMockStore } from '@ngrx/store/testing';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { HomeComponent } from './home.component';
 import { CardApiService } from '../services/card-api.service';
 import { PrintingsService } from '../services/printings.service';
@@ -76,6 +76,61 @@ describe('HomeComponent — search flags', () => {
 
     expect(host.querySelector('.set-dropdown')).toBeNull();
   });
+
+  for (const sets of [false, true]) {
+    it(
+      'retries the identical Home ' +
+        (sets ? 'sets' : 'card') +
+        ' query before reporting no matches',
+      fakeAsync(() => {
+        const host: HTMLElement = fixture.nativeElement;
+        const request: jasmine.Spy = sets ? gameApi.getSets : gameApi.searchCards;
+        request.calls.reset();
+        request.and.returnValues(
+          throwError(() => new Error('offline')),
+          of([]),
+        );
+        component.toggleColor('G');
+        component.searchText.setValue('bolt');
+        tick(400);
+        if (sets) host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+        fixture.detectChanges();
+        const empty = sets ? 'No sets to show' : 'No cards found';
+        expect(host.textContent).not.toContain(empty);
+        expect(host.textContent).toContain(sets ? "Sets didn't load" : 'Search didn’t work');
+        host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+        tick(400);
+        fixture.detectChanges();
+        expect(request.calls.allArgs()).toEqual([
+          request.calls.first().args,
+          request.calls.first().args,
+        ]);
+        expect(host.textContent).toContain(empty);
+        expect(host.querySelector('app-load-error')).toBeNull();
+      }),
+    );
+  }
+
+  it('keeps Home rows and retries the same offset', fakeAsync(() => {
+    const rows = makeCards(60).map((card) => ({ ...card, manaCost: '' }));
+    searchSpy.and.returnValues(
+      of(rows),
+      throwError(() => new Error()),
+      of([]),
+    );
+    component.searchText.setValue('elf');
+    tick(400);
+    component.loadMore();
+    fixture.detectChanges();
+    expect(component.results).toEqual(rows);
+    expect(fixture.nativeElement.textContent).toContain("More cards didn't load");
+    fixture.nativeElement.querySelector('app-load-error button').click();
+    fixture.detectChanges();
+    expect(searchSpy.calls.argsFor(2)).toEqual(searchSpy.calls.argsFor(1));
+    expect(searchSpy.calls.argsFor(2)[2]).toBe(60);
+    expect(component.hasMore).toBeFalse();
+    expect(component.results).toEqual(rows);
+  }));
 
   it('distinguishes no sets from no matches', fakeAsync(() => {
     const host: HTMLElement = fixture.nativeElement;

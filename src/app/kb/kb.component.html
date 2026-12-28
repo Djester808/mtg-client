@@ -50,7 +50,7 @@
       #sidebar
       class="kb-sidebar border-r border-solid border-dim flex flex-col overflow-y-auto overflow-x-hidden bg-[rgba(14,14,15,0.6)] py-4 pb-6"
     >
-      <div class="px-3 mb-3">
+      <div #searchBox class="px-3 mb-3">
         <app-search-input
           [value]="searchQuery"
           placeholder="Search the rules…"
@@ -76,8 +76,16 @@
 
       <!-- ---- Search results ---- -->
       <ng-container *ngIf="searchQuery">
-        <div class="kb-note" *ngIf="searching">Searching…</div>
-        <div class="kb-note" *ngIf="!searching && !searchHits.length">
+        <app-load-error
+          inline
+          *ngIf="searchFailed"
+          heading="Search didn’t work"
+          [focusTarget]="searchBox.querySelector('input')"
+          [busy]="searching"
+          (action)="onSearch(searchQuery)"
+        />
+        <div class="kb-note" *ngIf="searching && !searchFailed">Searching…</div>
+        <div class="kb-note" *ngIf="!searchFailed && !searching && !searchHits.length">
           No matches for “{{ searchQuery }}”
         </div>
 

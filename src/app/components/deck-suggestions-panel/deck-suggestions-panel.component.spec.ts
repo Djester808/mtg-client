@@ -1,4 +1,4 @@
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { DeckSuggestionsPanelComponent } from './deck-suggestions-panel.component';
@@ -78,6 +78,29 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('retries the same suggestion page even after repeated failures', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const fail = throwError(() => new Error('offline'));
+    api.getCandidates.and.returnValues(fail, fail, fail, of({ cards: [], total: 0 }));
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    const modal = document.querySelector('.sugg-more-modal')!;
+    for (let i = 0; i < 3; i++) {
+      expect(modal.textContent).toContain("Cards didn't load");
+      expect(modal.textContent).not.toContain('No cards match those filters.');
+      modal.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+      fixture.detectChanges();
+    }
+    expect(api.getCandidates.calls.allArgs()).toEqual(
+      Array(4).fill(api.getCandidates.calls.first().args),
+    );
+    expect(modal.textContent).toContain('No cards match those filters.');
+    component.closeMore();
+  });
 
   it('replaces an in-flight pool request when its filter changes', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;

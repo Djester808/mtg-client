@@ -1,3 +1,5 @@
+import { forumReducer } from '../../store/forum/forum.reducer';
+import { ForumActions } from '../../store/forum/forum.actions';
 import { of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
@@ -46,7 +48,38 @@ async function setup() {
   const fixture = TestBed.createComponent(ForumListComponent);
   const component = fixture.componentInstance;
   fixture.detectChanges();
-  return { component };
+  return { component, fixture };
+}
+
+for (const offset of [0, 50]) {
+  it('retries Community Decks at offset ' + offset + ' and keeps existing decks', async () => {
+    const { fixture } = await setup();
+    const store = TestBed.inject(MockStore);
+    const dispatch = spyOn(store, 'dispatch');
+    const first = forumReducer(
+      undefined,
+      ForumActions.loadPostsSuccess({ posts: offset ? [makePost()] : [] }),
+    );
+    const failure = { error: 'offline', offset };
+    const forum = forumReducer(first, ForumActions.loadPostsFailure(failure));
+    store.setState({ ...INITIAL_STATE, forum });
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain("Decks didn't load");
+    expect(host.textContent).not.toContain('No decks match');
+    if (offset) expect(host.textContent).toContain('My Deck');
+    host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    expect(dispatch).toHaveBeenCalledWith(
+      offset ? ForumActions.loadMorePosts({ offset }) : ForumActions.loadPosts(),
+    );
+    store.setState({
+      ...INITIAL_STATE,
+      forum: forumReducer(forum, ForumActions.loadPostsSuccess({ posts: [], offset })),
+    });
+    fixture.detectChanges();
+    expect(host.querySelector('app-load-error')).toBeNull();
+    expect(host.textContent).toContain(offset ? 'My Deck' : 'No decks match your filters.');
+  });
 }
 
 // ── manaClass ────────────────────────────────────────────────────────────────

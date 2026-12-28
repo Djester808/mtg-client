@@ -8,6 +8,7 @@ import {
   NgZone,
   ViewChild,
 } from '@angular/core';
+import { LoadErrorComponent } from '../components/load-error/load-error.component';
 import { CommonModule, Location } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import { Subject, Subscription, switchMap, catchError, of, takeUntil, finalize } from 'rxjs';
@@ -61,7 +62,7 @@ export interface KeywordCategoryGroup {
 @Component({
   selector: 'app-kb',
   standalone: true,
-  imports: [CommonModule, SearchInputComponent, RuleBlockComponent],
+  imports: [LoadErrorComponent, CommonModule, SearchInputComponent, RuleBlockComponent],
   templateUrl: './kb.component.html',
   styleUrls: ['./kb.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -94,6 +95,7 @@ export class KbComponent implements OnInit, OnDestroy {
   searchHits: RulesSearchHit[] = [];
   searchTotal = 0;
   searching = false;
+  searchFailed = false;
 
   loading = true;
   failed = false;
@@ -113,23 +115,16 @@ export class KbComponent implements OnInit, OnDestroy {
         switchMap((q) =>
           q.length < 2
             ? of({ hits: [], total: 0 })
-            : this.api.search(q).pipe(catchError(() => of({ hits: [], total: 0 }))),
+            : this.api.search(q).pipe(catchError(() => of(null))),
         ),
         takeUntil(this.destroyed),
       )
-      .subscribe({
-        next: (result) => {
-          this.searchHits = result.hits;
-          this.searchTotal = result.total;
-          this.searching = false;
-          this.cdr.markForCheck();
-        },
-        error: () => {
-          this.searchHits = [];
-          this.searchTotal = 0;
-          this.searching = false;
-          this.cdr.markForCheck();
-        },
+      .subscribe((result) => {
+        this.searchFailed = result === null;
+        this.searchHits = result?.hits ?? [];
+        this.searchTotal = result?.total ?? 0;
+        this.searching = false;
+        this.cdr.markForCheck();
       });
 
     this.route.queryParamMap?.pipe(takeUntil(this.destroyed)).subscribe(() => {
@@ -306,6 +301,7 @@ export class KbComponent implements OnInit, OnDestroy {
   // ---- Search ----------------------------------------------------
 
   onSearch(query: string): void {
+    if (this.searchQuery !== query) this.searchFailed = false;
     this.searchQuery = query;
     const trimmed = query.trim();
 

@@ -246,7 +246,7 @@
       aria-label="Loading"
     ></div>
 
-    <div class="sugg-more-search">
+    <div #poolSearch class="sugg-more-search">
       <app-search-input
         [value]="moreQuery"
         (debouncedChange)="onMoreQuerySearch($event)"
@@ -414,7 +414,7 @@
 
       <!-- Skeleton rows on a first load: a bare spinner in an empty panel reads as
            "nothing here" rather than "still fetching". -->
-      <div class="sugg-skeleton" *ngIf="moreLoading && moreCards.length === 0">
+      <div class="sugg-skeleton" *ngIf="!moreFailed && moreLoading && moreCards.length === 0">
         <div class="sugg-card sugg-card--skeleton" *ngFor="let _ of [1, 2, 3, 4, 5, 6]">
           <div class="sugg-card-art-wrap is-loading"></div>
           <div class="sugg-card-body">
@@ -425,11 +425,19 @@
         </div>
       </div>
 
-      <div class="sugg-more-status" *ngIf="moreLoading && moreCards.length > 0">
+      <div class="sugg-more-status" *ngIf="!moreFailed && moreLoading && moreCards.length > 0">
         <div class="spinner"></div>
         <span>Loading…</span>
       </div>
-      <div class="sugg-more-status" *ngIf="!moreLoading && moreCards.length === 0">
+      <app-load-error
+        inline
+        *ngIf="moreFailed"
+        heading="Cards didn't load"
+        [busy]="moreLoading"
+        [focusTarget]="poolSearch.querySelector('input')"
+        (action)="loadMore()"
+      />
+      <div class="sugg-more-status" *ngIf="!moreFailed && !moreLoading && moreCards.length === 0">
         No cards match those filters.
       </div>
     </div>

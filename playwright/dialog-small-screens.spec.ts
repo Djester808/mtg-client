@@ -498,7 +498,7 @@ test('a cover search failure retries the same query before showing no results', 
     page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 1000);
   await advance();
   const status = dialog.getByRole('status');
-  await expect(status).toContainText('Search failed.');
+  await expect(status).toContainText('Search didn’t work');
   const retry = status.getByRole('button', { name: 'Try again' });
   await checkError(page, '.cp-body', 'cover-failed', retry);
   await retry.press('Enter');

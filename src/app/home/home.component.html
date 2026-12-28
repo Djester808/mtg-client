@@ -122,6 +122,7 @@
         <div class="set-dropdown" [id]="setDropId" *ngIf="setDropOpen">
           <div class="set-search-wrap">
             <input
+              #setField
               class="set-search-input"
               type="text"
               [(ngModel)]="setQuery"
@@ -141,7 +142,18 @@
               <span class="set-opt-name">{{ s.name }}</span>
               <span class="set-opt-count">{{ s.cardCount }}</span>
             </div>
-            <div class="set-no-results" *ngIf="filteredSets.length === 0">
+            <app-load-error
+              inline
+              *ngIf="setsFailed"
+              heading="Sets didn't load"
+              [busy]="setsLoading"
+              [focusTarget]="setField"
+              (action)="retrySets$.next()"
+            />
+            <div
+              class="set-no-results"
+              *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
+            >
               {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
             </div>
           </div>
@@ -155,13 +167,21 @@
   </div>
 
   <!-- Loading -->
-  <div class="search-status" *ngIf="loading">
+  <app-load-error
+    inline
+    *ngIf="searchFailed"
+    heading="Search didn’t work"
+    [busy]="loading"
+    [focusTarget]="searchInput"
+    (action)="retrySearch$.next()"
+  />
+  <div class="search-status" *ngIf="loading && !searchFailed">
     <span class="spinner"></span>
     <span>Searching…</span>
   </div>
 
   <!-- No results -->
-  <div class="search-status" *ngIf="!loading && searched && results.length === 0">
+  <div class="search-status" *ngIf="!loading && searched && !searchFailed && results.length === 0">
     No cards found
   </div>
 
@@ -212,7 +232,15 @@
     </div>
 
     <!-- Load More -->
-    <div class="load-more-row" *ngIf="hasMore || loadingMore">
+    <app-load-error
+      inline
+      *ngIf="pageFailed"
+      heading="More cards didn't load"
+      [busy]="loadingMore"
+      [focusTarget]="searchInput"
+      (action)="loadMore()"
+    />
+    <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
       <button class="load-more-btn" (click)="loadMore()" [disabled]="loadingMore">
         <span *ngIf="!loadingMore">Load More</span>
         <span *ngIf="loadingMore">Loading…</span>

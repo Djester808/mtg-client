@@ -137,7 +137,13 @@
       <!-- Info tabs: Details, Rulings, Prices and History always; a host may add one more
            (Owned details). The WAI-ARIA tabs pattern: the shared appTabKeys keyboard model,
            and only the selected tab in the Tab order. -->
-      <div class="modal-info-tabs" role="tablist" aria-label="Card information" appTabKeys>
+      <div
+        #infoTabsBar
+        class="modal-info-tabs"
+        role="tablist"
+        aria-label="Card information"
+        appTabKeys
+      >
         <button
           type="button"
           role="tab"
@@ -167,12 +173,23 @@
 
         <!-- Rulings tab -->
         <div class="modal-rulings" *ngIf="infoTab === 'rulings'">
-          <div class="modal-rulings-loading" *ngIf="rulingsLoading">Loading…</div>
+          <app-load-error
+            inline
+            *ngIf="rulingsFailed"
+            heading="Rulings didn't load"
+            [busy]="rulingsLoading"
+            [focusTarget]="infoTabsBar.querySelector('button.is-active')"
+            (action)="loadRulings(card!.oracleId)"
+          />
+          <div class="modal-rulings-loading" *ngIf="!rulingsFailed && rulingsLoading">Loading…</div>
           <div class="modal-ruling" *ngFor="let r of rulings">
             <span class="modal-ruling-date">{{ r.publishedAt }}</span>
             <span class="modal-ruling-text" [innerHTML]="r.comment | oracleSymbols"></span>
           </div>
-          <div class="modal-rulings-empty" *ngIf="!rulingsLoading && rulings.length === 0">
+          <div
+            class="modal-rulings-empty"
+            *ngIf="!rulingsFailed && !rulingsLoading && rulings.length === 0"
+          >
             No rulings for this card.
           </div>
         </div>

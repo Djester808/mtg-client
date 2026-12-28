@@ -196,7 +196,7 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     input.dispatchEvent(new Event('input'));
     tick(350);
     ctx.fixture.detectChanges();
-    expect(status.textContent!.trim()).toContain('Search failed.');
+    expect(status.textContent!.trim()).toContain('Search didn’t work');
     expect(status.textContent).not.toContain('No results');
     expect(el.querySelector('[role="radio"]')).toBeNull();
     const button = status.querySelector('button')!;

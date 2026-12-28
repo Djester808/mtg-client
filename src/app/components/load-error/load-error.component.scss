@@ -13,17 +13,35 @@
   }
 }
 
+:host([inline]) {
+  flex-flow: row wrap;
+  gap: 8px;
+  padding: 8px;
+  justify-content: center;
+  .empty-icon {
+    display: none;
+  }
+  .empty-title {
+    font-family: var(--font-body);
+    font-size: calc(14px * var(--text-scale, 1));
+    letter-spacing: normal;
+  }
+}
+
 .le-text {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  max-width: 40ch;
+  max-width: min(100%, 40ch);
+  overflow-wrap: anywhere;
   // A two-line message otherwise leaves one orphaned word on the second line.
   text-wrap: balance;
 }
 
 .le-action {
-  @include back-btn;
+  @include back-btn($hover: var(--accent-text), $size: var(--type-min));
+  max-width: 100%;
+  white-space: normal;
   min-height: $tap-min;
   transition:
     transform 100ms ease-out,

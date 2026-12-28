@@ -1,5 +1,6 @@
 <span class="empty-icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></span>
-<div class="le-text" role="alert">
+<span class="sr-only" role="alert">{{ announcement() }}</span>
+<div class="le-text" aria-hidden="true">
   <p class="empty-title">{{ heading }}</p>
   <p class="empty-sub" *ngIf="message">{{ message }}</p>
 </div>

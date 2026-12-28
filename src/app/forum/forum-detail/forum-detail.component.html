@@ -376,10 +376,19 @@
   </div>
 
   <ng-template #loadingTpl>
-    <div class="loading-state" *ngIf="loading$ | async">
-      <div class="spinner"></div>
-      <span>Loading deck...</span>
-    </div>
+    @if (failure$ | async; as failure) {
+      <app-load-error
+        [heading]="failure.missing ? 'Post not found' : 'This post didn\'t load'"
+        [actionLabel]="failure.missing ? 'Back to Community Decks' : 'Try again'"
+        [busy]="(loading$ | async) === true"
+        (action)="recover(failure.missing)"
+      />
+    } @else {
+      <div class="loading-state" *ngIf="loading$ | async">
+        <div class="spinner"></div>
+        <span>Loading deck...</span>
+      </div>
+    }
   </ng-template>
 
   <!-- Card detail modal -->
