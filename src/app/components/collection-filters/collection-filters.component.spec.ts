@@ -1059,7 +1059,7 @@ describe('Collection filters for a deck', () => {
   afterEach(() => TestBed.inject(HttpTestingController).verify());
 
   it('offers the values the page hands it, with no sort', () => {
-    expect(all('[data-chips="type"] button').map((b) => b.textContent?.trim())).toEqual([
+    expect(all('[data-chips="types"] button').map((b) => b.textContent?.trim())).toEqual([
       'Creature',
       'Instant',
     ]);

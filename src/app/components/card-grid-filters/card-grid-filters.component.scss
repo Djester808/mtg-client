@@ -707,6 +707,13 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   // View's row from the bar's start edge. Where that is narrower than the menu (large text),
   // the menu starts at the bar's edge and runs on. A phone keeps the deck's full-width menu.
   @include from($bp-phone) {
+    // Two rows of bar under a pinned board row left View and Filters below a short wide
+    // screen (1024 x 550 at 200% text), where no scroll could reach them. The bar scrolls there.
+    @media (max-height: 600px) {
+      position: relative;
+      top: auto;
+    }
+
     --view-menu-w: min(calc(360px * var(--text-scale, 1)), calc(100vw - 64px));
     .cgf-clusters {
       grid-area: view;
