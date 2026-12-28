@@ -181,7 +181,8 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   }
 
   /** Measure the widest tile as one max-content track. Stack the counts together
-   * if two full pairs would not fit, then let the grid pack the measured tiles. */
+   * if two full pairs would not fit, then let the grid pack the measured tiles. If two
+   * stacked tiles do not fit either, one column has room for the pair again. */
   private fitTiles(grid: HTMLElement): void {
     grid.style.removeProperty('--tile-width');
     grid.classList.remove('stacked');
@@ -191,12 +192,17 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
     this.resized.observe(tile.querySelector('span')!);
     const width = tile.getBoundingClientRect().width;
     const gap = parseFloat(getComputedStyle(grid).columnGap);
-    const stacked = width * 2 + gap > grid.clientWidth;
-    if (stacked) grid.classList.add('stacked');
-    grid.style.setProperty(
-      '--tile-width',
-      (stacked ? tile.getBoundingClientRect().width : width) + 'px',
-    );
+    const fitsTwo = (w: number) => w * 2 + gap <= grid.clientWidth;
+    let packed = width;
+    if (!fitsTwo(width)) {
+      grid.classList.add('stacked');
+      packed = tile.getBoundingClientRect().width;
+      if (!fitsTwo(packed) && width <= grid.clientWidth) {
+        grid.classList.remove('stacked');
+        packed = width;
+      }
+    }
+    grid.style.setProperty('--tile-width', packed + 'px');
   }
 
   // ── Common ────────────────────────────────────────────

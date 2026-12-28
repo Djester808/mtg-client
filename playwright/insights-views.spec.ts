@@ -669,6 +669,29 @@ test('eleven Sets bars stretch both cards and explain unavailable Tiles', async 
   expect(await item.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
 });
 
+test('without Colors, Rarity and finish shares its row with Sets on a wide screen', async ({
+  page,
+}) => {
+  await resize(page, { width: 1920, height: 1080 });
+  const summary = sections(12, 500).map((s) =>
+    s.title === 'Color identity' ? { ...s, points: [point('U', 500)] } : s,
+  );
+  await open(page, 12, 500, 9, undefined, { summary });
+  const panel = page.locator(scope);
+  await panel.locator('[data-section=rarityAndFinish] app-view-menu button').click();
+  await page.getByRole('menuitemradio', { name: 'Donut' }).click();
+  await expect(panel.locator('[data-section=colors]')).toHaveCount(0);
+  await settleLayout(page);
+  const sets = (await panel.locator('[data-section=sets]').boundingBox())!;
+  const pair = (await panel.locator('[data-section=rarityAndFinish]').boundingBox())!;
+  expect(pair.y).toBe(sets.y);
+  const host = (await panel.locator('.collection-insights').boundingBox())!;
+  const right = await panel
+    .locator('.collection-insights')
+    .evaluate((e) => parseFloat(getComputedStyle(e).paddingRight));
+  expect(pair.x + pair.width).toBeCloseTo(host.x + host.width - right, 0);
+});
+
 test("Rarity labels stay on one line in the app's own font", async ({ page }) => {
   await open(page);
   const panel = page.locator(scope);

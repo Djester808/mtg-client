@@ -217,11 +217,13 @@ app-stats-chart.added ::ng-deep .columns {
         flex-basis: 42em;
       }
     }
+    // The two bases fill one row (with its 16px gap), so without Colors the pair does not
+    // drop to a row of its own.
     [data-section='sets'] + .pair:has(app-pie-chart) {
-      flex: 0 0 54em;
+      flex: 1 0 54em;
     }
     [data-section='sets']:has(+ .pair app-pie-chart) {
-      flex-basis: 38%;
+      flex-basis: calc(100% - 54em - 17px);
     }
   }
 }

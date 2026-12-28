@@ -171,6 +171,15 @@ describe('StatsChartComponent columns that do not fit (MtgEngine#731)', () => {
     await resized();
     expect(first.scrollWidth).toBe(first.clientWidth);
     expect(second.offsetTop).toBeGreaterThan(first.offsetTop);
+    // One column has room for the count beside the name again.
+    expect(count.getBoundingClientRect().top).toBe(name.getBoundingClientRect().top);
+    // Not when that pair is wider than the grid: then the count stays under the name.
+    el.style.width = '200px';
+    await resized();
+    expect(count.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      name.getBoundingClientRect().bottom,
+    );
+    expect(first.scrollWidth).toBe(first.clientWidth);
   });
 
   it('draws columns that fit and horizontal bars for those that do not', async () => {
