@@ -47,6 +47,53 @@ describe('Global collection ownership', () => {
       http = TestBed.inject(HttpTestingController);
     });
 
+    const loose = {
+      id: 'loose',
+      oracleId: 'o',
+      scryfallId: null,
+      quantity: 1,
+      quantityFoil: 0,
+      notes: null,
+      addedAt: '',
+      cardDetails: null,
+    };
+    const pinned = { ...loose, id: 'pinned', scryfallId: 'p' };
+    const other = { ...loose, id: 'other', scryfallId: 'q' };
+    const fold = { rows: [{ ...pinned, quantity: 2 }], removedIds: ['loose'] };
+
+    // A lookup may know every row even when the current page does not.
+    for (const [reason, page, change] of [
+      ['no removals', [pinned], { rows: [pinned], removedIds: [] }],
+      ['two survivors', [loose, pinned], { rows: [pinned, other], removedIds: ['loose'] }],
+      ['a survivor known only from lookup', [loose], fold],
+      [
+        'one of several removals off the page',
+        [loose, pinned],
+        { ...fold, removedIds: ['loose', 'other'] },
+      ],
+    ] as const) {
+      it('reloads owned when a change without totals has ' + reason, () => {
+        s.remember(page, true);
+        s.remember([pinned, loose, other]);
+        s.applyChanges({ rows: [...change.rows], removedIds: [...change.removedIds] });
+        expect(http.expectOne('/api/collections/owned').request.method).toBe('GET');
+      });
+    }
+
+    for (const reset of ['account change', 'invalidation']) {
+      it('does not trust the previous page after ' + reset + ' and a lookup', () => {
+        s.remember([loose, pinned], true);
+        if (reset === 'account change') saveAuth('token2', 'Other');
+        else {
+          s.invalidate();
+          http.expectOne('/api/collections/owned').flush(owned(1));
+        }
+        s.remember([loose, pinned]);
+        s.applyChanges(fold);
+        expect(http.expectOne('/api/collections/owned').request.method).toBe('GET');
+      });
+    }
+
     it('a card change asks for nothing', () => {
       s.remember([row('r1', 1)]);
       s.applyChanges({ rows: [row('r1', 2)], removedIds: [], summary });
