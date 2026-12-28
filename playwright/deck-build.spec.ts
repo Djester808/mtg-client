@@ -67,6 +67,11 @@ function verdict(cards: CardRow[], commander?: CardRow) {
   });
 }
 
+/** A test's own search answers replace the ones `open` sets up: the later route wins. */
+async function replaceSearch(page: Page, search?: (r: Route) => Promise<void>) {
+  if (search) await page.route('**/api/cards/search*', search);
+}
+
 test.setTimeout(150000);
 async function open(
   page: Page,
@@ -75,6 +80,7 @@ async function open(
   edgeCases = false,
   format = 'commander',
   printings?: (r: Route) => Promise<void>,
+  search?: (r: Route) => Promise<void>,
 ) {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
@@ -163,6 +169,7 @@ async function open(
       );
     return r.fulfill({ json: hits.map((c) => c.cardDetails) });
   });
+  await replaceSearch(page, search);
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
@@ -878,6 +885,67 @@ test('Build phone prices follow the metadata and warnings have a separate line',
       expect((await missing.boundingBox())!.height).toBe((await owned.boundingBox())!.height);
     }
   }
+});
+
+test('Build opens on widely played cards, and a tile mark stays off its card', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  const base = deck100().cards[0].cardDetails;
+  const cards = (
+    [
+      ['A Good Day to Die', 24628, ['B']],
+      ['Arcane Signet', 3, []],
+      ['Command Tower', 2, []],
+      ['Counterspell', 16, ['U']],
+      ['Sol Ring', 1, []],
+    ] as const
+  ).map(([name, edhrecRank, colorIdentity], i) => {
+    const oracleId = `0000cccc-0000-4000-8000-00000000000${i}`;
+    return { ...base, name, edhrecRank, colorIdentity, oracleId, cardId: oracleId };
+  });
+  // As the API does: the start list is inside the commander's colors, a typed name finds any card.
+  await open(page, context, 3, false, 'commander', undefined, (r) => {
+    const params = new URL(r.request().url()).searchParams;
+    const sort = params.get('sortBy') ?? 'name';
+    if (!['name', 'cmc', 'popular'].includes(sort)) return r.fulfill({ status: 400 });
+    const typed = /name:"([^"]+)"/.exec(params.get('q')!)?.[1];
+    const hits = cards.filter((c) =>
+      typed ? c.name.includes(typed) : c.colorIdentity.every((color) => color === 'B'),
+    );
+    hits.sort((a, b) =>
+      sort === 'popular' ? a.edhrecRank - b.edhrecRank : a.name.localeCompare(b.name),
+    );
+    return r.fulfill({ json: hits });
+  });
+  const names = page.locator('.results app-deck-build-row .row-name');
+  await expect(names).toHaveText([
+    'Sol Ring',
+    'Command Tower',
+    'Arcane Signet',
+    'A Good Day to Die',
+  ]);
+  await page.locator('.workspace .filters').click();
+  const sort = page.locator('[data-chips="sort"]:visible button.is-active');
+  await expect(sort).toHaveText('Popular');
+  await capture(page, 'popular-sort');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('textbox', { name: /Search (cards|every card)/ }).fill('Counterspell');
+  await searchTick(page);
+  await expect(names).toHaveText(['Counterspell']);
+  const mark = page.locator('.results app-deck-build-row .warning');
+  await expect(mark).toHaveText('Off color');
+  if (info.project.name !== 'desktop-1280') return;
+  // A phone held sideways, wide enough for tiles.
+  await resize(page, { width: 932, height: 430 });
+  await textScale(page, 2);
+  await settle(page);
+  const art = (await page.locator('.results app-deck-build-row img').boundingBox())!;
+  const label = (await mark.boundingBox())!;
+  expect(label.y).toBeGreaterThanOrEqual(art.y + art.height - 0.5);
+  await capture(page, 'mark-under-card');
 });
 
 test('Build desktop has one exit, aligned gutters and uniform warning tiles', async ({
