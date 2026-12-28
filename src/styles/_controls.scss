@@ -186,6 +186,52 @@
   }
 }
 
+/// The sign that a list goes on above or below (MtgEngine#870): the edge with more past it
+/// fades out over `$f` and is closed by a line; in forced colours the line alone. The line's
+/// room is always taken, so nothing moves when it appears. Scrolling into view keeps a row
+/// clear of the fade, and of its focus ring. Classes from `appScrollEdges`.
+@mixin scroll-edge-fade-y($f: 24px) {
+  border-block: 1px solid transparent;
+  scroll-padding-block: $f;
+
+  &.can-scroll-up {
+    border-top-color: var(--border-subtle);
+  }
+  &.can-scroll-down {
+    border-bottom-color: var(--border-subtle);
+  }
+  // The first and last pixel stay opaque: they are the line.
+  @media (forced-colors: none) {
+    &.can-scroll-up {
+      mask-image: linear-gradient(to bottom, #000 1px, transparent 1px, #000 $f);
+    }
+    &.can-scroll-down {
+      mask-image: linear-gradient(to top, #000 1px, transparent 1px, #000 $f);
+    }
+    &.can-scroll-up.can-scroll-down {
+      mask-image: linear-gradient(
+        to bottom,
+        #000 1px,
+        transparent 1px,
+        #000 $f,
+        #000 calc(100% - #{$f}),
+        transparent calc(100% - 1px),
+        #000 calc(100% - 1px)
+      );
+    }
+  }
+  @media (forced-colors: active) {
+    border-block-color: Canvas;
+
+    &.can-scroll-up {
+      border-top-color: CanvasText;
+    }
+    &.can-scroll-down {
+      border-bottom-color: CanvasText;
+    }
+  }
+}
+
 /// Open disclosures and independent toggles (#776). Emit once globally, including
 /// buttons outside ctl-button. The state must beat component-scoped hover and
 /// primary variants regardless of Angular's style injection order. Only paint
@@ -242,7 +288,7 @@
     }
 
     // Separate the accent from the rarity fill with a dark hairline.
-    &.rarity-badge {
+    &.rarity-badge:not(:where(.binder-panel *)) {
       --open-surface: var(--rarity-fill);
       --open-ink: var(--rarity-ink);
       --open-shadow: inset 0 0 0 2px var(--open-edge), inset 0 0 0 3px var(--bg-void);
@@ -279,18 +325,7 @@
       --open-surface: linear-gradient(var(--open-tint), var(--open-tint)) var(--bg-void);
     }
 
-    // The binder's round chips paint their selected ::after discs (#407). Keep the targets clear.
-    &:not(
-      .tile-select,
-      .chip-dfc-badge,
-      .fx-toggle,
-      :where(
-        app-card-grid-filters.ctl-panel
-          app-collection-filters
-          :is([data-chips='colors'], [data-chips='cmc'])
-          button
-      )
-    ),
+    &:not(.tile-select, .chip-dfc-badge, .fx-toggle),
     &.tile-select > i,
     &.chip-dfc-badge > .chip-dfc-glyph,
     &.fx-toggle > .fx-toggle-pill {

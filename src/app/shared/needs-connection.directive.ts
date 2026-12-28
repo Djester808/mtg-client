@@ -12,7 +12,9 @@ export const NEEDS_CONNECTION_ID = 'needs-connection-reason';
  * and so does its accessible description. Back online, its own tooltip returns.
  *
  * `[appNeedsConnection]="busy"` also disables it for a reason of its own; use it in place of
- * `[disabled]`, which would race this binding. Plain `appNeedsConnection` has none.
+ * `[disabled]`, which would race this binding. Plain `appNeedsConnection` has none. A reason
+ * that must not move focus (a write under way) goes in `offButFocusable`: a template binding
+ * of `aria-disabled` would be overwritten by this directive's.
  */
 @Directive({ selector: '[appNeedsConnection]', standalone: true })
 export class NeedsConnectionDirective {
@@ -21,6 +23,8 @@ export class NeedsConnectionDirective {
   /** True when the control is off for a reason of its own as well. */
   // mutation-gate equivalent `"Stryker was here!"`: only `true` disables; any other value is the bare attribute
   @Input() appNeedsConnection: boolean | '' = '';
+  /** Off for now, but kept focusable: only `aria-disabled` says so. The caller ignores the press. */
+  @Input() offButFocusable = false;
   /**
    * True while the control only closes or leaves what it opened (the search panel, select
    * mode), which works offline: it stays on so the user is never shut in (MtgEngine#475).
@@ -40,7 +44,7 @@ export class NeedsConnectionDirective {
 
   /** Also for a link, which has no disabled state of its own. */
   @HostBinding('attr.aria-disabled') get ariaDisabled(): 'true' | null {
-    return this.disabled === null ? null : 'true';
+    return this.disabled === null && !this.offButFocusable ? null : 'true';
   }
 
   @HostBinding('attr.title') get tooltip(): string | null {

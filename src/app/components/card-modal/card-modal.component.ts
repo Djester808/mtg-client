@@ -1,6 +1,6 @@
 import { loadFailure } from '../../utils/http-error.utils';
 import { CardCommunityComponent } from '../card-community/card-community.component';
-import { inject } from '@angular/core';
+import { computed, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { OwnedCardBadgeComponent } from '../owned-card-badge/owned-card-badge.component';
 import {
@@ -34,7 +34,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { CARD_FINISHES, FinishCounts } from '../../models/card-finishes';
+import { FinishCounts } from '../../models/card-finishes';
 import { CountTabComponent } from '../count-tab/count-tab.component';
 import { CardFinish } from '../../models/collection.models';
 import { CardApiService } from '../../services/card-api.service';
@@ -46,7 +46,18 @@ import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import {
+  FINISH_PRICE,
+  FinishChoices,
+  heldRow,
+  ModalPricePipe,
+  movedSince,
+  PriceDelta,
+  priceWhenAdded,
+  startingFinish,
+} from './card-modal-price.pipe';
 import { CardLens, lensOver } from './card-lens';
+import { keepPlace } from './card-modal-place';
 import {
   clampSize,
   currentViewport,
@@ -58,21 +69,8 @@ import {
 
 let nextTitleId = 0;
 
-/** Today's price field for each finish the Prices tab's Finish choice offers. */
-const FINISH_PRICE = { nonfoil: 'usd', foil: 'usdFoil', etched: 'usdEtched' } as const;
-
 type InfoTab = 'details' | 'rulings' | 'prices' | 'history' | 'extra';
 type InfoTabItem = { key: InfoTab; label: string };
-
-/** Today's price measured against what a copy cost when it was added. */
-export interface PriceDelta {
-  then: number;
-  now: number;
-  diff: number;
-  /** Null when the add-time price was zero — a percentage change would be meaningless. */
-  percent: number | null;
-  direction: 'up' | 'down' | 'flat';
-}
 
 @Component({
   selector: 'app-card-modal',
@@ -85,6 +83,7 @@ export interface PriceDelta {
     CommonModule,
     ManaCostComponent,
     OracleSymbolsPipe,
+    ModalPricePipe,
     CardHistoryPanelComponent,
     CardPricesPanelComponent,
     CardPrintingsComponent,
@@ -105,8 +104,12 @@ export interface PriceDelta {
 export class CardModalComponent implements OnChanges, OnDestroy {
   /** The title bar's card name labels the dialog. */
   readonly titleId = `card-modal-title-${nextTitleId++}`;
-  /** `$bp-nav`: below it the title pans, so it takes focus (see the template). */
+  /** `$bp-nav`: below it the portrait title pans, so it takes focus (see the template). */
   readonly breakpoints = inject(BreakpointsService);
+  /** Only a sideways phone projects the copy controls into the scrolling info column. */
+  readonly sideways = computed(
+    () => this.breakpoints.isShortLandscape() && this.breakpoints.isTouch(),
+  );
   @Input() commanderOracleId: string | null = null;
   @Input() card: CardDto | null = null;
   @Input() printings: PrintingDto[] = [];
@@ -139,6 +142,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    * added and what it cost then, which the Details tab compares against today's price.
    */
   @Input() ownedEntry: CollectionCardDto | null = null;
+  /** A deck row that pins no printing means the default one, not whichever is viewed. */
+  @Input() unpinnedIsDefault = false;
 
   /**
    * Optional: label for a host-provided extra info tab (projected via [info-tab]),
@@ -233,6 +238,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     private cdr: ChangeDetectorRef,
   ) {}
 
+  private readonly place = keepPlace();
+
   /**
    * Screen rect of the card's art window (not the whole frame), for callers that fly a
    * ghost of the artwork (e.g. add-to-deck).
@@ -258,6 +265,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;
       this.infoTab = 'details';
+      this.chosenFinish = null;
       const oracleId = this.card?.oracleId;
       if (!oracleId) {
         this.rulings = [];
@@ -300,7 +308,17 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   onWindowResize(): void {
     this.hideLens();
     this.box = refitBox(currentViewport(), this.userGeometry);
+
+    const restore = this.place.turn();
+    requestAnimationFrame(() => {
+      const sideways = this.sideways();
+      const turned = sideways !== this.wasSideways;
+      this.wasSideways = sideways;
+      restore(turned ? this.infoTab !== 'details' : null);
+    });
   }
+
+  private wasSideways = this.sideways();
 
   // ---- Derived card data ----------------------------------------------
 
@@ -348,25 +366,36 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     return value;
   }
 
-  /** Prices for the printing being viewed; falls back to the base card's printing. */
+  /** Use the base card only when no printing is selected. A null price belongs to that printing. */
   get currentPrices(): CardPricesDto | null {
-    return this.currentPrinting?.prices ?? this.card?.prices ?? null;
+    return (this.currentPrinting ?? this.card)?.prices ?? null;
+  }
+
+  /** The open entry's copies, when they are of the printing on view (`heldRow`). */
+  get heldCopies(): CollectionCardDto | null {
+    const unpinned = this.unpinnedIsDefault ? this.card : null;
+    return heldRow(this.ownedEntry, this.viewedScryfallId, this.currentPrinting, unpinned);
   }
 
   // ---- Price movement since the card was added -------------------------
 
-  priceFinish: CardFinish = 'nonfoil';
-  readonly priceFinishes = CARD_FINISHES.map(({ value, label }) => ({ value, label }));
+  private chosenFinish: CardFinish | null = null;
+
+  get priceFinish(): CardFinish {
+    const offered = this.priceFinishes.map((f) => f.value);
+    return startingFinish(this.chosenFinish, offered, this.heldCopies, this.currentPrices);
+  }
+  set priceFinish(finish: CardFinish) {
+    this.chosenFinish = finish;
+  }
+
+  private readonly finishChoices = new FinishChoices();
+
+  get priceFinishes() {
+    return this.finishChoices.of(this.currentPrinting?.finishes, this.heldCopies);
+  }
   get priceAtAdd(): number | null {
-    const entry = this.ownedEntry;
-    const details = entry?.finishData?.[this.priceFinish];
-    return details
-      ? details.priceAtAdd
-      : this.priceFinish === 'foil'
-        ? (entry?.priceUsdFoilAtAdd ?? null)
-        : this.priceFinish === 'etched'
-          ? (entry?.priceUsdEtchedAtAdd ?? null)
-          : (entry?.priceUsdAtAdd ?? null);
+    return priceWhenAdded(this.heldCopies, this.priceFinish);
   }
   private deltaMemo: {
     entry: CollectionCardDto | null;
@@ -381,26 +410,14 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    * has no current price — all cases where a comparison would be invented.
    */
   get priceDelta(): PriceDelta | null {
-    const entry = this.ownedEntry;
+    const entry = this.heldCopies;
     const prices = this.currentPrices;
     const m = this.deltaMemo;
     if (m && m.entry === entry && m.prices === prices && m.finish === this.priceFinish)
       return m.value;
 
-    let value: PriceDelta | null = null;
-    const then = this.priceAtAdd;
     const now = prices?.[FINISH_PRICE[this.priceFinish]] ?? null;
-    if (then != null && now != null) {
-      const diff = now - then;
-      value = {
-        then,
-        now,
-        diff,
-        // A card added at zero (unpriced then, priced now) has no meaningful percentage.
-        percent: then > 0 ? (diff / then) * 100 : null,
-        direction: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat',
-      };
-    }
+    const value = movedSince(this.priceAtAdd, now);
     this.deltaMemo = { entry, prices, finish: this.priceFinish, value };
     return value;
   }

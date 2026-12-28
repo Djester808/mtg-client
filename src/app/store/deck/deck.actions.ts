@@ -25,7 +25,12 @@ export const DeckActions = createActionGroup({
     'Load Deck Failure': props<{ id: string; status: number; error: string }>(),
 
     // Create
-    'Create Deck': props<{ name: string; coverUri: string | null; format: string | null }>(),
+    'Create Deck': props<{
+      folderId?: string;
+      name: string;
+      coverUri: string | null;
+      format: string | null;
+    }>(),
     'Create Deck Success': props<{ deck: DeckDetailDto }>(),
     'Create Deck Failure': props<{ error: string }>(),
 
@@ -40,6 +45,9 @@ export const DeckActions = createActionGroup({
     'Delete Deck': props<{ id: string; name: string }>(),
     'Delete Deck Success': props<{ id: string }>(),
     'Delete Deck Failure': props<{ id: string; error: string }>(),
+
+    // A folder write ended after its page was left: an open list reads the folders again.
+    'Folders Saved': emptyProps(),
 
     // Re-fetch the active deck without blanking it (used to resync after a
     // failed optimistic card mutation).

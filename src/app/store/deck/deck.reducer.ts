@@ -6,7 +6,17 @@ import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
 import { saysMore } from '../../utils/http-error.utils';
 
+type MetaEdit = Omit<ReturnType<typeof DeckActions.updateDeckMeta>, 'type'>;
+
+interface PendingMeta {
+  edit: MetaEdit;
+  summary?: Partial<DeckDto>;
+  detail?: Partial<DeckDetailDto>;
+}
+
 export interface DeckState {
+  /** Matches the serial metadata writes in DeckEffects. */
+  pendingMeta?: PendingMeta[];
   decks: DeckDto[];
   buildSteps?: BuildStep[];
   activeDeck: DeckDetailDto | null;
@@ -28,6 +38,90 @@ function definedOnly<T extends object>(patch: T): Partial<T> {
   return Object.fromEntries(
     Object.entries(patch).filter(([, value]) => value !== undefined),
   ) as Partial<T>;
+}
+
+function verdict({ legality }: DeckDetailDto) {
+  return {
+    brokenRuleCount: legality
+      ? legality.cards.reduce((n, c) => n + c.issues.length, legality.issues.length)
+      : null,
+    legalityComplete: legality?.isComplete,
+  };
+}
+
+// Remember only edited fields: never roll back cards, folder moves or other list data.
+function previous<T extends object>(row: T | undefined, changes: Partial<T>) {
+  if (!row) return undefined;
+  const before: Partial<T> = {};
+  for (const key of Object.keys(changes) as (keyof T)[]) before[key] = row[key];
+  return before;
+}
+
+function optimisticMeta(state: DeckState, edit: MetaEdit): DeckState {
+  const { id, ...patch } = edit;
+  const changes = definedOnly(patch);
+  // The list rows carry no tags or notes.
+  const { name, coverUri, format, commanderOracleId, secondaryCommanderOracleId } = changes;
+  const summary = definedOnly({
+    name,
+    coverUri,
+    format,
+    commanderOracleId,
+    secondaryCommanderOracleId,
+  });
+  const row = state.decks.find((d) => d.id === id);
+  const update =
+    format !== undefined && format !== row?.format
+      ? { ...summary, brokenRuleCount: null }
+      : summary;
+  const undo = {
+    edit,
+    summary: previous(row, update),
+    detail: previous(state.activeDeck?.id === id ? state.activeDeck : undefined, changes),
+  };
+  return {
+    ...patchMeta(state, id, update, changes),
+    pendingMeta: [...(state.pendingMeta ?? []), undo],
+  };
+}
+
+function patchMeta(
+  state: DeckState,
+  id: string,
+  summary?: Partial<DeckDto>,
+  detail?: Partial<DeckDetailDto>,
+): DeckState {
+  return {
+    ...state,
+    decks: state.decks.map((d) => (d.id === id ? { ...d, ...summary } : d)),
+    activeDeck: state.activeDeck?.id === id ? { ...state.activeDeck, ...detail } : state.activeDeck,
+  };
+}
+
+// Rebase later optimistic edits on the server answer or the pre-edit values on failure.
+function settleMeta(state: DeckState, deck?: DeckDetailDto): DeckState {
+  const queue = state.pendingMeta ?? [];
+  let settled: DeckState = { ...state, pendingMeta: [] };
+  for (const item of queue.slice().reverse()) {
+    settled = patchMeta(settled, item.edit.id, item.summary, item.detail);
+  }
+  if (deck) {
+    const fields = {
+      name: deck.name,
+      coverUri: deck.coverUri,
+      format: deck.format,
+      updatedAt: deck.updatedAt,
+      commanderOracleId: deck.commanderOracleId,
+      secondaryCommanderOracleId: deck.secondaryCommanderOracleId ?? null,
+    };
+    settled = patchMeta(
+      settled,
+      deck.id,
+      { ...fields, ...verdict(deck) },
+      { ...fields, tags: deck.tags, notes: deck.notes, legality: deck.legality ?? null },
+    );
+  }
+  return queue.slice(1).reduce((next, item) => optimisticMeta(next, item.edit), settled);
 }
 
 type BuildStep = ReturnType<typeof DeckActions.buildStep>;
@@ -142,9 +236,11 @@ export const deckReducer = createReducer(
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({
     ...state,
     decks: [
-      ...state.decks,
+      // New decks are unranked and lead their group. All groups by folder position.
       {
         id: deck.id,
+        folderId: deck.folderId,
+        ...verdict(deck),
         name: deck.name,
         coverUri: deck.coverUri,
         cardCount: 0,
@@ -154,59 +250,15 @@ export const deckReducer = createReducer(
         format: deck.format ?? null,
         commanderOracleId: deck.commanderOracleId ?? null,
       },
+      ...state.decks,
     ],
   })),
 
   // Optimistic: apply only the fields the patch carries; the server's reply settles the rest
   // (it also drops the partner commander off the commander format).
-  on(DeckActions.updateDeckMeta, (state, { id, type: _type, ...patch }) => {
-    const changes = definedOnly(patch);
-    // The list rows carry no tags or notes.
-    const { name, coverUri, format, commanderOracleId, secondaryCommanderOracleId } = changes;
-    const summary = definedOnly({
-      name,
-      coverUri,
-      format,
-      commanderOracleId,
-      secondaryCommanderOracleId,
-    });
-    return {
-      ...state,
-      decks: state.decks.map((d) => (d.id === id ? { ...d, ...summary } : d)),
-      activeDeck:
-        state.activeDeck?.id === id ? { ...state.activeDeck, ...changes } : state.activeDeck,
-    };
-  }),
-
-  on(DeckActions.updateDeckMetaSuccess, (state, { deck }) => ({
-    ...state,
-    decks: state.decks.map((d) =>
-      d.id === deck.id
-        ? {
-            ...d,
-            name: deck.name,
-            coverUri: deck.coverUri,
-            format: deck.format,
-            commanderOracleId: deck.commanderOracleId,
-            secondaryCommanderOracleId: deck.secondaryCommanderOracleId ?? null,
-          }
-        : d,
-    ),
-    activeDeck:
-      state.activeDeck?.id === deck.id
-        ? {
-            ...state.activeDeck,
-            name: deck.name,
-            coverUri: deck.coverUri,
-            format: deck.format,
-            commanderOracleId: deck.commanderOracleId,
-            secondaryCommanderOracleId: deck.secondaryCommanderOracleId ?? null,
-            tags: deck.tags,
-            notes: deck.notes,
-            legality: deck.legality ?? null,
-          }
-        : state.activeDeck,
-  })),
+  on(DeckActions.updateDeckMeta, (state, { type: _type, ...edit }) => optimisticMeta(state, edit)),
+  on(DeckActions.updateDeckMetaSuccess, (state, { deck }) => settleMeta(state, deck)),
+  on(DeckActions.updateDeckMetaFailure, (state) => settleMeta(state)),
 
   on(DeckActions.refreshLegalitySuccess, (state, { deckId, legality }) =>
     state.activeDeck?.id === deckId
