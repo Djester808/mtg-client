@@ -57,9 +57,9 @@
   // (the strip holding .modal-close-btn), and over the desktop window's dimmer (MtgEngine#706).
   z-index: layers.$z-modal;
   min-width: 680px;
-  min-height: 520px;
   max-width: 96vw;
-  max-height: 94vh;
+  // The height floor lives in card-modal-geometry so it can never beat the viewport cap.
+  max-height: 94dvh;
 
   // min-width beats max-width in CSS, so `max-width: 96vw` above never applied on a
   // phone: the window rendered its full 680px on a 375px screen — measured at 680x566
@@ -286,6 +286,10 @@
     scrollbar-width: none;
     // The bar is a drag handle; claim the horizontal swipe for the name itself.
     touch-action: pan-x;
+    // Room inside the box for the ring below, taken back by the margin so the name starts
+    // where it did. Without it the inset ring is drawn over the first letter.
+    margin-left: -6px;
+    padding-inline: 6px;
 
     // Here the name is a focus stop, and the first one a keyboard open lands on: it wears the
     // app's ring, not the browser's 1 px one. Inset, so the bar's edge never cuts it. A mouse
@@ -632,6 +636,8 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   @include upto($bp-nav) {
     container-type: normal;
     flex: 0 0 auto;
+    // A definite width before the scan arrives, with the flip button still on the card.
+    width: 56vw;
     padding: 4px 0 12px;
   }
 
@@ -689,7 +695,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   // size` gives 100cqh = 0 and this collapsed to 0x0 — the card art simply vanished.
   // Width-based sizing instead; aspect-ratio above supplies the height.
   @include upto($bp-nav) {
-    width: min(100%, 56vw);
+    width: 100%;
   }
   aspect-ratio: 488 / 680;
   display: block;
@@ -709,17 +715,23 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   width: 220px;
   height: 220px;
   border-radius: 50%;
-  border: 2px solid rgba(255, 255, 255, 0.65);
+  $rim: 2px;
+  border: $rim solid rgba(255, 255, 255, 0.65);
+  overflow: hidden;
   // Past the card's edge the lens shows the art column's own ground, not the window under it.
   background-color: var(--bg-void);
-  background-repeat: no-repeat;
-  // The offsets are worked out from the lens's outer edge.
-  background-origin: border-box;
   pointer-events: none;
   box-shadow:
     0 4px 24px rgba(0, 0, 0, 0.75),
     inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   z-index: layers.$z-modal + 1;
+
+  img {
+    position: absolute;
+    // The offsets are worked out from the lens's outer edge.
+    margin: -$rim;
+    @include card-corners;
+  }
 }
 
 .modal-art-placeholder {

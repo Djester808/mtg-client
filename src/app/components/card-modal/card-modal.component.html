@@ -7,10 +7,17 @@
   *ngIf="lens && !closing"
   [style.left.px]="lens.x"
   [style.top.px]="lens.y"
-  [style.backgroundImage]="'url(' + modalImage + ')'"
-  [style.backgroundPosition]="lens.bgX + 'px ' + lens.bgY + 'px'"
-  [style.backgroundSize]="lens.bgWidth + 'px ' + lens.bgHeight + 'px'"
-></div>
+  aria-hidden="true"
+>
+  <img
+    [src]="modalImage"
+    alt=""
+    [style.left.px]="lens.bgX"
+    [style.top.px]="lens.bgY"
+    [style.width.px]="lens.bgWidth"
+    [style.height.px]="lens.bgHeight"
+  />
+</div>
 
 <!-- A dialog named by the card. Focus goes in and comes back to the tile or row that opened
      it (MtgEngine#258). Modal only over its scrim; the search panel's floating preview is not,
