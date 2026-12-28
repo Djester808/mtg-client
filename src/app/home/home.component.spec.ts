@@ -97,7 +97,7 @@ describe('HomeComponent — search flags', () => {
         fixture.detectChanges();
         const empty = sets ? 'No sets to show' : 'No cards found';
         expect(host.textContent).not.toContain(empty);
-        expect(host.textContent).toContain(sets ? "Sets didn't load" : 'Search didn’t work');
+        expect(host.textContent).toContain(sets ? "Sets didn't load" : "Search didn't work");
         host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
         tick(400);
         fixture.detectChanges();

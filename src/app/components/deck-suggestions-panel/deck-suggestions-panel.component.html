@@ -246,7 +246,7 @@
       aria-label="Loading"
     ></div>
 
-    <div #poolSearch class="sugg-more-search">
+    <div class="sugg-more-search">
       <app-search-input
         [value]="moreQuery"
         (debouncedChange)="onMoreQuerySearch($event)"
@@ -330,6 +330,7 @@
     </div>
 
     <div
+      #poolList
       class="sugg-more-list"
       [@listStagger]="displayCards.length"
       (scroll)="onMoreScroll($event)"
@@ -432,9 +433,10 @@
       <app-load-error
         inline
         *ngIf="moreFailed"
-        heading="Cards didn't load"
+        heading="{{ moreCards.length ? 'More cards' : 'Cards' }} didn't load"
         [busy]="moreLoading"
-        [focusTarget]="poolSearch.querySelector('input')"
+        [focusTarget]="poolList"
+        [focusNew]="moreCards.length ? '.sugg-card' : ''"
         (action)="loadMore()"
       />
       <div class="sugg-more-status" *ngIf="!moreFailed && !moreLoading && moreCards.length === 0">

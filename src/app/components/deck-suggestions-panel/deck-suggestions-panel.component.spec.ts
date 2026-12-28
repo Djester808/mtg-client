@@ -102,6 +102,40 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     component.closeMore();
   });
 
+  it('names a failed second page and focuses its first new suggestion on retry', async () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const cards = Array.from({ length: 31 }, (_, i) => ({
+      card: makeCard({ oracleId: 'oracle-' + i, name: 'Pick ' + i }),
+      scryfallId: null,
+      setCode: null,
+      setName: null,
+      score: 50,
+    }));
+    api.getCandidates.and.returnValues(
+      of({ cards: cards.slice(0, 30), total: 31 }),
+      throwError(() => new Error('offline')),
+      of({ cards: cards.slice(30), total: 31 }),
+    );
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    component.loadMore();
+    fixture.detectChanges();
+    const list = document.querySelector('.sugg-more-list')!;
+    expect(list.querySelector('.empty-title')?.textContent).toBe("More cards didn't load");
+    const button = list.querySelector<HTMLButtonElement>('.le-action')!;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(api.getCandidates.calls.mostRecent().args.slice(-2)).toEqual([30, 30]);
+    expect(list.querySelectorAll('.sugg-card').length).toBe(31);
+    expect(document.activeElement).toBe(list.querySelectorAll('.sugg-card')[30]);
+    component.closeMore();
+  });
+
   it('replaces an in-flight pool request when its filter changes', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     const oldPage = new Subject<any>();

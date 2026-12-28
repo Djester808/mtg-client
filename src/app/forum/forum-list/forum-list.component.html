@@ -4,7 +4,7 @@
     <div class="bg-grid"></div>
   </div>
 
-  <div class="forum-content">
+  <div #decks class="forum-content">
     <header class="forum-header">
       <div class="forum-header-left">
         <h1 class="forum-title">Community Decks</h1>
@@ -139,6 +139,14 @@
       </div>
     </div>
 
+    <app-load-error
+      class="mb-4"
+      *ngIf="(failure$ | async)?.offset === 0"
+      [attr.inline]="(posts$ | async)?.length ? '' : null"
+      heading="Decks didn't load"
+      [busy]="(loading$ | async) === true"
+      (action)="retry(0)"
+    />
     <ng-container *ngIf="posts$ | async as allPosts">
       <div
         class="posts-loading"
@@ -288,14 +296,17 @@
       </div>
     </ng-container>
     <app-load-error
-      *ngIf="failure$ | async as failure"
-      heading="Decks didn't load"
+      inline
+      *ngIf="(failure$ | async)?.offset as offset"
+      heading="More decks didn't load"
+      [focusTarget]="decks"
+      focusNew=".post-card, .post-row, .load-more-decks"
       [busy]="(loading$ | async) === true"
-      (action)="retry(failure.offset)"
+      (action)="retry(offset)"
     />
     <ng-container *ngIf="pagination$ | async as paging">
       <button
-        class="publish-btn"
+        class="publish-btn load-more-decks"
         *ngIf="paging.more && (failure$ | async) == null"
         [disabled]="loading$ | async"
         (click)="loadMore(paging.offset)"

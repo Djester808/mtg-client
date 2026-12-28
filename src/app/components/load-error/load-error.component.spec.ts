@@ -68,6 +68,12 @@ describe('LoadErrorComponent', () => {
       expect(alert.textContent.trim()).toBe(
         "Your collections didn't load Check your connection and try again.",
       );
+      tick(1000);
+      view.detectChanges();
+      expect(alert.textContent).toBe('');
+      const visible = view.nativeElement.querySelector('.le-text');
+      expect(visible.closest('[aria-hidden="true"]')).toBeNull();
+      expect(visible.textContent).toContain(view.componentInstance.message);
       view.componentInstance.busy = true;
       view.detectChanges();
       view.componentInstance.busy = false;

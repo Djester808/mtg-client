@@ -1,4 +1,4 @@
-<div class="search-shell">
+<div #searchBody class="search-shell">
   <!-- The logo stands in for a title on screen; this names the page for screen readers and
        is where focus lands after a navigation (RouteFocusService). -->
   <h1 class="sr-only">Card search</h1>
@@ -122,7 +122,6 @@
         <div class="set-dropdown" [id]="setDropId" *ngIf="setDropOpen">
           <div class="set-search-wrap">
             <input
-              #setField
               class="set-search-input"
               type="text"
               [(ngModel)]="setQuery"
@@ -131,7 +130,7 @@
               (click)="$event.stopPropagation()"
             />
           </div>
-          <div class="set-list">
+          <div #setList class="set-list">
             <div
               class="set-option"
               *ngFor="let s of filteredSets"
@@ -147,7 +146,7 @@
               *ngIf="setsFailed"
               heading="Sets didn't load"
               [busy]="setsLoading"
-              [focusTarget]="setField"
+              [focusTarget]="setList"
               (action)="retrySets$.next()"
             />
             <div
@@ -170,9 +169,10 @@
   <app-load-error
     inline
     *ngIf="searchFailed"
-    heading="Search didn’t work"
+    heading="Search didn't work"
     [busy]="loading"
-    [focusTarget]="searchInput"
+    [focusTarget]="searchBody"
+    focusNew=".results-count, .search-status"
     (action)="retrySearch$.next()"
   />
   <div class="search-status" *ngIf="loading && !searchFailed">
@@ -186,7 +186,7 @@
   </div>
 
   <!-- Scrollable results area -->
-  <div class="results-scroll" *ngIf="results.length > 0">
+  <div #resultList class="results-scroll" *ngIf="results.length > 0">
     <!-- Results count -->
     <div class="results-count">
       {{ results.length }} result{{ results.length !== 1 ? 's' : ''
@@ -237,7 +237,8 @@
       *ngIf="pageFailed"
       heading="More cards didn't load"
       [busy]="loadingMore"
-      [focusTarget]="searchInput"
+      [focusTarget]="resultList"
+      focusNew=".card-tile, .load-more-btn"
       (action)="loadMore()"
     />
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">

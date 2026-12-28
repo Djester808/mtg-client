@@ -56,18 +56,22 @@ for (const offset of [0, 50]) {
     const { fixture } = await setup();
     const store = TestBed.inject(MockStore);
     const dispatch = spyOn(store, 'dispatch');
-    const first = forumReducer(
-      undefined,
-      ForumActions.loadPostsSuccess({ posts: offset ? [makePost()] : [] }),
-    );
+    const first = forumReducer(undefined, ForumActions.loadPostsSuccess({ posts: [makePost()] }));
     const failure = { error: 'offline', offset };
     const forum = forumReducer(first, ForumActions.loadPostsFailure(failure));
     store.setState({ ...INITIAL_STATE, forum });
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
-    expect(host.textContent).toContain("Decks didn't load");
+    expect(host.querySelector('.empty-title')?.textContent).toBe(
+      offset ? "More decks didn't load" : "Decks didn't load",
+    );
+    const error = host.querySelector('app-load-error')!;
+    const post = host.querySelector('.post-card, .post-row')!;
+    expect(error.compareDocumentPosition(post) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      offset ? 0 : Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(host.textContent).not.toContain('No decks match');
-    if (offset) expect(host.textContent).toContain('My Deck');
+    expect(host.textContent).toContain('My Deck');
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     expect(dispatch).toHaveBeenCalledWith(
       offset ? ForumActions.loadMorePosts({ offset }) : ForumActions.loadPosts(),

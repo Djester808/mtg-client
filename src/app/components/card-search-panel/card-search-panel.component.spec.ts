@@ -435,6 +435,59 @@ describe('CardSearchPanelComponent — pagination', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('cancels a pending first page on close and pages the reopened search', fakeAsync(() => {
+    component.isOpen = true;
+    initComponent(fixture);
+    const pending = new Subject<ReturnType<typeof makeCards>>();
+    const page = makeCards(component.PAGE_SIZE);
+    const last = makeCard({ oracleId: 'last' });
+    gameApi.searchCards.and.returnValues(pending, of(page), of([last]));
+    component.searchText.setValue('old');
+    tick(350);
+    expect(pending.observed).toBeTrue();
+    component.isOpen = false;
+    expect(pending.observed).toBeFalse();
+    pending.next(page);
+    expect(component.results).toEqual([]);
+    expect(component.hasMore).toBeFalse();
+    expect(component.loading).toBeFalse();
+
+    component.isOpen = true;
+    component.searchText.setValue('new');
+    tick(350);
+    expect(component.results).toEqual(page);
+    expect(component.hasMore).toBeTrue();
+    component.loadMore();
+    expect(gameApi.searchCards.calls.mostRecent().args.slice(0, 3)).toEqual([
+      '(name:"new" or o:"new")',
+      20,
+      20,
+    ]);
+    expect(component.results).toEqual([...page, last]);
+    expect(component.hasMore).toBeFalse();
+  }));
+
+  it('runs the same search again when reopened within the debounce', fakeAsync(() => {
+    component.isOpen = true;
+    initComponent(fixture);
+    const fresh = makeCard({ oracleId: 'fresh' });
+    gameApi.searchCards.and.returnValues(of(makeCards(20)), of([fresh]));
+    component.searchText.setValue('bolt');
+    tick(350);
+    component.isOpen = false;
+    expect(component.hasMore).toBeFalse();
+    component.isOpen = true;
+    component.searchText.setValue('bolt');
+    tick(349);
+    expect(component.results).toEqual([]);
+    tick(1);
+    expect(gameApi.searchCards.calls.count()).toBe(2);
+    expect(gameApi.searchCards.calls.mostRecent().args).toEqual(
+      gameApi.searchCards.calls.first().args,
+    );
+    expect(component.results).toEqual([fresh]);
+  }));
+
   it('cancels an old page when the query changes', fakeAsync(() => {
     initComponent(fixture);
     gameApi.searchCards.and.returnValue(of(makeCards(component.PAGE_SIZE)));
@@ -1722,14 +1775,14 @@ describe('CardSearchPanelComponent — a search that failed', () => {
 
     search('Lightning');
 
-    expect(text()).toContain('Search didn’t work');
+    expect(text()).toContain("Search didn't work");
     expect(text()).toContain('Card data is updating.');
     expect(text()).not.toContain('No cards found');
   }));
 
   it('asks the user to try again when the failure carries no reason of its own', () => {
     expect(searchFailure(new Error('boom'))).toEqual({
-      heading: 'Search didn’t work',
+      heading: "Search didn't work",
       message: 'Try again in a moment.',
     });
   });

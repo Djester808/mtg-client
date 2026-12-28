@@ -19,6 +19,7 @@ import {
   faintInks,
 } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
+import posts from './fixtures/forum-posts.json';
 import deck from './fixtures/deck-detail.json';
 import { signetCard } from './support/arcane-signet';
 
@@ -37,6 +38,17 @@ async function failures(page: Page, path: string | RegExp, answer: unknown) {
   return requests;
 }
 
+// A short Add cards drawer scrolls as one panel. A taller one scrolls just the list.
+function scrollPosition(el: Element) {
+  for (let box = el.parentElement; box; box = box.parentElement) {
+    const max = box.scrollHeight - box.clientHeight;
+    if (max > 0 && /auto|scroll/.test(getComputedStyle(box).overflowY)) {
+      return { top: box.scrollTop, max };
+    }
+  }
+  throw new Error('Expected a scrollable page of results');
+}
+
 async function recover(
   page: Page,
   name: string,
@@ -46,9 +58,19 @@ async function recover(
 ) {
   const panel = page.locator('app-load-error:visible').filter({ hasText: heading });
   await expect(panel).toBeVisible();
-  await expect(panel.getByRole('alert')).toContainText(heading);
+  await expect(panel.locator('.empty-title')).toHaveText(heading);
   const button = panel.getByRole('button', { name: 'Try again' });
   await button.focus();
+  await expect(button).toHaveAccessibleName('Try again');
+  if (name === 'add') {
+    const alert = panel.getByRole('alert');
+    await expect(alert).toBeEmpty();
+    const tree = await panel.ariaSnapshot();
+    for (const phrase of [heading, 'Try again in a moment.']) {
+      expect(tree.split(phrase).length - 1, tree).toBe(1);
+    }
+    await expect(panel.locator('.le-text')).not.toHaveAttribute('aria-hidden', 'true');
+  }
   expect(
     await button.evaluate((el) => parseFloat(getComputedStyle(el).fontSize)),
   ).toBeGreaterThanOrEqual(12);
@@ -74,10 +96,21 @@ async function recover(
   await expect.poll(() => requests.length).toBe(2);
   await expect(button).toBeEnabled();
   await expect(button).toBeFocused();
+  const paging = ['add-more', 'home-more', 'next-decks'].includes(name);
+  const before = paging ? await button.evaluate(scrollPosition) : null;
   await button.press('Enter');
   await advance(page);
   await expect(panel).toHaveCount(0);
   await expect(page.locator(target)).toBeFocused();
+  if (before) {
+    const after = await page.locator(target).evaluate(scrollPosition);
+    expect(before.top).toBeGreaterThan(0);
+    expect(Math.abs(after.top - Math.min(before.top, after.max))).toBeLessThanOrEqual(1);
+  }
+  if (name === 'add' || name === 'home') {
+    await expect(page.locator('.search-hist-menu')).toHaveCount(0);
+    await capture(page, name + '-recovered-' + info.title.split(' ').pop());
+  }
   expect(requests).toEqual([requests[0], requests[0], requests[0]]);
 }
 
@@ -128,6 +161,65 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       });
     }
 
+    for (const more of [false, true]) {
+      test((more ? 'next decks ' : 'cached decks ') + variant, async ({ page, context }) => {
+        const url = '**/api/forum?*';
+        const decks = Array.from({ length: 51 }, (_, i) => ({
+          ...posts[i % posts.length],
+          id: FORUM_POST.slice(0, -3) + String(i + 1).padStart(3, '0'),
+          publishedAt: new Date(Date.UTC(2026, 5, 12, 0, 0, -i)).toISOString(),
+        }));
+        await page.route(url, (r) => r.fulfill({ json: decks.slice(0, 50) }));
+        await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
+          r.fulfill({ json: JSON.parse(forumPost()) }),
+        );
+        await openRoute(page, context, {
+          id: 'cached',
+          path: '/community/forum',
+          ready: '.post-card',
+        });
+        await scale(page);
+        const cards = page.locator('.post-card');
+        await expect(cards).toHaveCount(50);
+        const calls = await failures(page, url, more ? decks.slice(50) : decks.slice(0, 50));
+        if (more) await page.getByRole('button', { name: 'Load more decks' }).click();
+        else {
+          await cards.first().locator('.post-deck-name').click();
+          await expect(page.locator('app-forum-detail')).toBeVisible();
+          await page.goBack();
+        }
+        const error = page.locator('app-load-error');
+        await expect(error).toBeVisible();
+        await expect(cards).toHaveCount(50);
+        await error.scrollIntoViewIfNeeded();
+        await capture(page, (more ? 'next-decks-' : 'cached-decks-') + variant);
+        // One reading of the drawn page, repeated until the page has settled.
+        await expect(async () => {
+          const seen = await error.evaluate((el, next) => {
+            const all = document.querySelectorAll('.post-card');
+            const box = el.getBoundingClientRect();
+            const card = all[next ? all.length - 1 : 0].getBoundingClientRect();
+            const button = el.querySelector('button')!.getBoundingClientRect();
+            return {
+              gap: next ? box.top - card.bottom : card.top - box.bottom,
+              rows: box.height / button.height,
+            };
+          }, more);
+          expect(seen.gap).toBeGreaterThanOrEqual(more ? 0 : 8);
+          // A row beside the decks that did load, not the full-page panel that pushes them away.
+          expect(seen.rows).toBeLessThan(4);
+        }).toPass({ timeout: 5_000 });
+        await recover(
+          page,
+          more ? 'next-decks' : 'cached-decks',
+          calls,
+          more ? "More decks didn't load" : "Decks didn't load",
+          more ? '.post-card:nth-child(51)' : 'main h1',
+        );
+        expect(new URL(calls[0]).search).toBe('?offset=' + (more ? 50 : 0) + '&limit=50');
+      });
+    }
+
     test('missing post ' + variant, async ({ page, context }) => {
       await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
         r.fulfill({ status: 404, json: {} }),
@@ -152,7 +244,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       await advance(page);
       if (variant === 'normal') {
         const error = page.locator('app-load-error');
-        await expect(error.getByRole('alert')).toHaveText('Search didn’t work');
+        await expect(error.locator('.empty-title')).toBeVisible();
         await context.setOffline(true);
         await page.evaluate(() => window.dispatchEvent(new Event('offline')));
         await expect(page.getByText(/You’re offline/)).toBeVisible();
@@ -160,7 +252,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
         await capture(page, 'offline-rules');
         await context.setOffline(false);
       }
-      await recover(page, 'rules', calls, 'Search didn’t work', '.kb-sidebar input');
+      await recover(page, 'rules', calls, "Search didn't work", '.kb-search-results');
       await expect(page.locator('.kb-sidebar')).toContainText('No matches for “flying”');
     });
 
@@ -197,26 +289,45 @@ for (const variant of ['normal', 'large', '320', '320large']) {
         const host = page.locator(scope);
         const field = scope + ' .search-input';
         if (add) {
+          await context.addInitScript(() =>
+            localStorage.setItem('mtg-search-history', JSON.stringify(['Arcane Signet'])),
+          );
           await openScreen(page, context, 'binder');
           await page.locator('.header-actions .add-btn').click();
         } else await openRoute(page, context, { id: 'home', path: '/', ready: field });
         await scale(page);
         const sets = await failures(page, '**/api/cards/sets?*', []);
         const count = add ? 20 : 60;
-        const rows = Array.from({ length: count }, (_, i) => ({
+        const rows = Array.from({ length: count + 6 }, (_, i) => ({
           ...signetCard(),
           cardId: 'card-' + i,
+          oracleId: 'card-' + i,
         }));
-        const calls = await failures(page, '**/api/cards/search*', rows);
+        const calls = await failures(page, '**/api/cards/search*', rows.slice(0, count));
         await page.locator(field).fill('signet');
         await advance(page);
-        await recover(page, add ? 'add' : 'home', calls, 'Search didn’t work', field);
-        const pages = await failures(page, '**/api/cards/search*', []);
+        if (add) await expect(host.locator('.search-hist-menu')).toBeVisible();
+        await recover(
+          page,
+          add ? 'add' : 'home',
+          calls,
+          "Search didn't work",
+          scope + ' .results-count',
+        );
+        expect(new URL(calls[0]).searchParams.get('q')).toBe('(name:"signet" or o:"signet")');
+        const pages = await failures(page, '**/api/cards/search*', rows.slice(count));
         await host.locator('.load-more-btn').click();
-        await recover(page, add ? 'add-more' : 'home-more', pages, "More cards didn't load", field);
+        const newCard = add ? '.result-row, .result-cell' : '.card-tile';
+        await recover(
+          page,
+          add ? 'add-more' : 'home-more',
+          pages,
+          "More cards didn't load",
+          scope + ' :is(' + newCard + '):nth-child(' + (count + 1) + ')',
+        );
         expect(new URL(pages[0]).searchParams.get('offset')).toBe(String(count));
         await expect(host.locator(add ? '.result-cell, .result-row' : '.card-tile')).toHaveCount(
-          count,
+          rows.length,
         );
         const toggle = host.locator('.fx-toggle[aria-expanded=false]');
         if (!(await host.locator('.set-trigger').isVisible()) && (await toggle.isVisible()))
@@ -227,7 +338,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
           add ? 'add-sets' : 'home-sets',
           sets,
           "Sets didn't load",
-          scope + ' .set-search-input',
+          scope + ' .set-list',
         );
         await expect(host.locator('.set-no-results')).toHaveText('No sets to show');
       });
@@ -276,7 +387,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       // Enter, not click: at 200% text on 1280x800 the drawer's sticky category header
       // covers this button (MtgEngine#940), which is about the drawer, not the retry.
       await page.locator('.sugg-more-btn').first().press('Enter');
-      await recover(page, 'suggestions', calls, "Cards didn't load", '.sugg-more-search input');
+      await recover(page, 'suggestions', calls, "Cards didn't load", '.sugg-more-list');
       await expect(page.locator('.sugg-more-status')).toHaveText('No cards match those filters.');
     });
   });

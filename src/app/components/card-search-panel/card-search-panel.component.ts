@@ -97,7 +97,7 @@ export function searchFailure(err: unknown): SearchFailure {
   return response && neverReachedApi(response)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
     : {
-        heading: 'Search didn’t work',
+        heading: "Search didn't work",
         message: response?.error?.detail || 'Try again in a moment.',
       };
 }
@@ -472,6 +472,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         })),
         distinctUntilChanged(
           (a, b) =>
+            // Closing clears the results even if the debounce never sees the intervening blank.
+            this.searched &&
             a.query === b.query &&
             a.colorMode === b.colorMode &&
             a.sortBy === b.sortBy &&
@@ -508,6 +510,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
               colorMode,
             );
           return this.fetchPage(0).pipe(
+            takeUntil(this.pageReset$),
             tap(() => (this.searchError = null)),
             catchError((err: unknown) => {
               this.searchError = searchFailure(err);
@@ -1045,7 +1048,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   private resetPanel(): void {
     this.resetPageRequests();
-    this.searchText.setValue('', { emitEvent: false });
+    if (this.searchText.value) this.searchText.setValue('');
+    this.hasMore = false;
     this.results = [];
     this.searched = false;
     this.searchError = null;

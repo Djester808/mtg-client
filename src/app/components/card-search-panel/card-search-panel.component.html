@@ -156,7 +156,6 @@
         >
           <div class="set-search-wrap">
             <input
-              #setField
               class="set-search-input"
               type="text"
               [(ngModel)]="setQuery"
@@ -165,7 +164,7 @@
               (click)="$event.stopPropagation()"
             />
           </div>
-          <div class="set-list">
+          <div #setList class="set-list">
             <div
               class="set-option"
               *ngFor="let s of filteredSets"
@@ -182,7 +181,7 @@
               *ngIf="setsFailed"
               heading="Sets didn't load"
               [busy]="setsLoading"
-              [focusTarget]="setField"
+              [focusTarget]="setList"
               (action)="retrySets$.next()"
             />
             <div
@@ -221,7 +220,7 @@
 </div>
 
 <!-- Body: states + results -->
-<div class="panel-body">
+<div #searchBody class="panel-body">
   <div class="search-hint" *ngIf="!searched && !loading">
     {{
       (searchText.value?.length ?? 0) === 0 ? 'Search cards or use filters above' : 'Keep typing…'
@@ -235,7 +234,8 @@
     inline
     *ngIf="searchError as failure"
     [busy]="loading"
-    [focusTarget]="searchField"
+    [focusTarget]="searchBody"
+    focusNew=".results-count, .search-empty"
     [heading]="failure.heading"
     [message]="failure.message"
     (action)="retrySearch$.next()"
@@ -261,7 +261,7 @@
     }}<span *ngIf="hasMore"> so far</span>
   </div>
 
-  <div class="results-list">
+  <div #resultList class="results-list">
     <ng-container *ngFor="let card of results; let i = index; trackBy: trackResult">
       <!-- Board mode: full card tile, controls slide up on hover (same language as the deck grid).
            The cell holds the count tab, which hangs off the card's top-left corner (MtgEngine#635). -->
@@ -491,7 +491,8 @@
       *ngIf="pageFailed"
       heading="More cards didn't load"
       [busy]="loadingMore"
-      [focusTarget]="searchField"
+      [focusTarget]="resultList"
+      focusNew=".result-cell, .result-row, .load-more-btn"
       (action)="loadMore()"
     />
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">

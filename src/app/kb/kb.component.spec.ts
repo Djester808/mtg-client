@@ -123,7 +123,7 @@ describe('KbComponent', () => {
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     expect(host.textContent).not.toContain('No matches');
-    expect(host.textContent).toContain('Search didn’t work');
+    expect(host.textContent).toContain("Search didn't work");
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     http.expectOne(first.request.urlWithParams).flush({ hits: [], total: 0 });
     fixture.detectChanges();

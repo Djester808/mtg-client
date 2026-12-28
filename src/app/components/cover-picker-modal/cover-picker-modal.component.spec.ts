@@ -196,16 +196,19 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     input.dispatchEvent(new Event('input'));
     tick(350);
     ctx.fixture.detectChanges();
-    expect(status.textContent!.trim()).toContain('Search didn’t work');
+    const error = el.querySelector('app-load-error');
+    expect(error?.querySelector('.empty-title')?.textContent).toBe("Search didn't work");
+    expect(status.contains(error)).toBeFalse();
     expect(status.textContent).not.toContain('No results');
     expect(el.querySelector('[role="radio"]')).toBeNull();
-    const button = status.querySelector('button')!;
+    const button = el.querySelector<HTMLButtonElement>('app-load-error button')!;
     expect(button?.textContent?.trim()).toBe('Try again');
     button.focus();
     button.click();
     tick(350);
     ctx.fixture.detectChanges();
-    expect(document.activeElement).toBe(input);
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-busy')).toBe('true');
     expect(status.textContent!.trim()).toBe('Searching…');
     expect(ctx.gameApi.searchCards.calls.allArgs().slice(1)).toEqual([
       ['name:"forest"', 40],
@@ -214,7 +217,9 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     retry.next([]);
     ctx.fixture.detectChanges();
     expect(status.textContent!.trim()).toBe('No results found.');
-    expect(status.querySelector('button')).toBeNull();
+    tick();
+    expect(el.querySelector('app-load-error')).toBeNull();
+    expect(document.activeElement).toBe(el.querySelector('.cp-body'));
   }));
 
   it('checks the current cover among the results; the arrows choose without closing', fakeAsync(() => {
