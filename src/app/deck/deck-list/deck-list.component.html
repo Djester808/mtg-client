@@ -516,9 +516,8 @@
           />
         </div>
         <div class="form-field">
-          <span class="form-label" id="create-deck-format">Format</span>
+          <span class="form-label">Format</span>
           <app-deck-format-picker
-            labelledBy="create-deck-format"
             [value]="createForm.value.format ?? null"
             (valueChange)="createForm.patchValue({ format: $event })"
           ></app-deck-format-picker>
@@ -650,11 +649,10 @@
 
         <!-- Format -->
         <div class="form-field">
-          <span class="form-label" id="import-deck-format"
-            >Format <span class="form-hint">(optional — auto-detected)</span></span
-          >
+          <span class="form-label">
+            Format <span class="form-hint">(optional — auto-detected)</span>
+          </span>
           <app-deck-format-picker
-            labelledBy="import-deck-format"
             [value]="importFormat"
             [disabled]="importState === 'loading'"
             (valueChange)="importFormat = $event"
@@ -772,9 +770,8 @@
       </div>
       <div class="modal-body">
         <div class="form-field">
-          <span class="form-label" id="format-deck-label">Format</span>
+          <span class="form-label">Format</span>
           <app-deck-format-picker
-            labelledBy="format-deck-label"
             [value]="formatDraft"
             (valueChange)="formatDraft = $event"
           ></app-deck-format-picker>
