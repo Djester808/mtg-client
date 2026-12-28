@@ -1238,11 +1238,20 @@ html:not([data-large-text]) :host .card-modal.is-sideways {
     flex: 0 1 auto;
   }
 
+  // What stands before the chip takes nearly all the spare width, so the chip sits beside the
+  // actions. When a long name sends the actions to a row of their own they fill it, which keeps
+  // the close button in the bar's right-hand corner.
+  .modal-price,
+  .modal-drag-name:has(+ .modal-added-chip) {
+    flex-grow: 9999;
+  }
+
   .modal-added-chip {
-    margin-inline: auto 0;
+    margin-inline: 0;
   }
 
   .modal-added-chip + .modal-title-actions {
+    flex: 1 0 auto;
     margin-left: 0;
   }
 }
