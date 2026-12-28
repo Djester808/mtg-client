@@ -215,12 +215,20 @@
 .deck-status {
   @include ctl-label;
   padding-inline: 16px;
+  // The same left edge as the list under it.
+  @include from($bp-phone) {
+    padding-inline: clamp(16px, 2.5%, 32px);
+  }
   overflow-wrap: anywhere;
   overflow-y: auto;
   max-height: 25%;
   &:not(:empty) {
     padding-top: 8px;
   }
+}
+// The folders' failure line stands clear of the grid under it, as it does of the tools over it.
+.list-content > app-load-error[inline] {
+  padding-block: 0 16px;
 }
 .build-link {
   @include ctl-label;

@@ -107,6 +107,8 @@ export class DeckListService {
 
   readonly busy = signal(false);
   readonly failed = signal(false);
+  /** A folder read is in flight: the failure panel stays up, busy, until it settles. */
+  readonly reading = signal(false);
   readonly message = signal('');
   readonly error = signal('');
   readonly find = signal('');
@@ -142,17 +144,22 @@ export class DeckListService {
 
   loadFolders() {
     this.folderRead?.unsubscribe();
-    this.failed.set(false);
+    this.reading.set(true);
     this.folderRead = this.api
       .deckFolders()
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (folders) => {
+          this.reading.set(false);
+          this.failed.set(false);
           this.folders.set(folders);
           const saved = localStorage.getItem('deck-folder');
           this.choose(folders.find((f) => f.id === saved)?.id ?? '');
         },
-        error: () => this.failed.set(true),
+        error: () => {
+          this.reading.set(false);
+          this.failed.set(true);
+        },
       });
   }
 

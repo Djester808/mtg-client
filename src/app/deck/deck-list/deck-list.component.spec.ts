@@ -1274,6 +1274,28 @@ describe('Deck list organisation', () => {
     expect(t.component.list.folders()).toEqual([...folders, folder]);
     t.http.verify();
   });
+  it('says the folders did not load and stays up, busy, while Try again reads them', async () => {
+    const t = await loaded();
+    const down = { status: 503, statusText: 'Unavailable' };
+    t.http.expectOne(readFolders).flush(null, down);
+    t.draw();
+    const panel = () => t.el.querySelector<HTMLElement>('app-load-error[inline]');
+    const button = () => panel()!.querySelector<HTMLButtonElement>('button')!;
+    expect(panel()!.textContent).toContain("Folders didn't load");
+    expect(button().textContent?.trim()).toBe('Try again');
+    for (const succeeds of [false, true]) {
+      button().click();
+      t.draw();
+      expect(button().getAttribute('aria-busy')).toBe('true');
+      const read = t.http.expectOne(readFolders);
+      if (succeeds) read.flush(folders);
+      else read.flush(null, down);
+      t.draw();
+      if (!succeeds) expect(button().getAttribute('aria-busy')).toBeNull();
+    }
+    expect(panel()).toBeNull();
+    t.http.verify();
+  });
   it('only accepts the latest folder retry, even if the older one fails last', async () => {
     const t = await live(mixed, 'f');
     const retry = () => {

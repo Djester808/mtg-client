@@ -31,7 +31,7 @@ export interface DeckDto {
   priceUsd?: number | null;
   unpricedCount?: number;
   brokenRuleCount?: number | null;
-  /** Known on a detail response. List reads currently omit completeness. */
+  /** Carried by both list rows and detail responses. */
   legalityComplete?: boolean;
   id: string;
   name: string;

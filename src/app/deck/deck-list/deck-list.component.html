@@ -107,9 +107,13 @@
         (valueChange)="list.sortBy($event)"
       />
     </div>
-    <button *ngIf="list.failed()" class="import-btn" (click)="list.loadFolders()">
-      Retry loading folders
-    </button>
+    <app-load-error
+      inline
+      *ngIf="list.failed()"
+      heading="Folders didn't load"
+      [busy]="list.reading()"
+      (action)="list.loadFolders()"
+    />
     <!-- Did not load: not the same as having none, so it must not say "No decks yet" (#447).
          A retry keeps the panel up, busy, until the load settles. -->
     <app-load-error
@@ -338,7 +342,13 @@
       <div class="modal-body">
         @if (folderPage === 'list') {
           @if (list.failed()) {
-            <button class="import-btn" (click)="list.loadFolders()">Retry loading folders</button>
+            <app-load-error
+              inline
+              heading="Folders didn't load"
+              [busy]="list.reading()"
+              [focusTarget]="folderOptions"
+              (action)="list.loadFolders()"
+            />
           }
           @if (list.folders().length > 10) {
             <app-search-input
@@ -349,7 +359,7 @@
               (valueChange)="list.find.set($event)"
             />
           }
-          <div class="folder-options">
+          <div class="folder-options" #folderOptions>
             <button
               (click)="pickFolder('')"
               appNeedsConnection
