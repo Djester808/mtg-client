@@ -1,3 +1,4 @@
+@use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
@@ -316,25 +317,16 @@ app-select-menu {
   }
 }
 
-// One treatment per role, from the dialog vocabulary: every secondary button (Cancel, Back,
-// Undo, and a row's Fix name, Find card and Skip) wears dialog-cancel, the step's action
-// dialog-confirm.
-.import-secondary,
-.import-primary {
-  @include dialog-action-btn;
-}
-
+// Cancel, Back, Undo and the row actions share the secondary button. Only the current
+// step's main action gets the primary fill.
 .import-secondary {
-  @include dialog-cancel;
-
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
-  }
+  @include ctl-button;
+  white-space: normal;
 }
 
 .import-primary {
-  @include dialog-confirm;
+  @include ctl-button(primary);
+  white-space: normal;
 
   // Preview while a file is read: it keeps focus, so it is aria-disabled rather than disabled.
   &[aria-disabled='true'] {

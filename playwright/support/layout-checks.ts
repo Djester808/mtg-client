@@ -276,7 +276,9 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         const value = field.value || field.placeholder;
         if (!value || !shown(field)) return;
         const s = getComputedStyle(field);
-        ctx.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
+        // A placeholder can be drawn lighter than a typed value, and so narrower.
+        const face = field.value ? s : getComputedStyle(field, '::placeholder');
+        ctx.font = `${face.fontStyle} ${face.fontWeight} ${face.fontSize} ${face.fontFamily}`;
         // The content box, from the border box: an input's clientWidth already leaves the
         // padding out in Chromium.
         const room = ['borderLeftWidth', 'borderRightWidth', 'paddingLeft', 'paddingRight'].reduce(

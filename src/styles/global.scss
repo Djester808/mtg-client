@@ -327,6 +327,7 @@ details[open] > summary.disclosure-row {
   --ctl-radius: 8px;
   --ctl-border: #34343c;
   --ctl-border-hover: #4a4a54;
+  --ctl-field-border-hover: #9a9aa6;
   --ctl-hover: #26262c;
   // The primary fill under a mouse. --on-accent must read on it at 4.5:1: #c71ff0 gave
   // 4.30:1; #9800ba gives 6.90:1 and still steps 1.35:1 from --accent (MtgEngine#410).
@@ -431,8 +432,6 @@ details[open] > summary.disclosure-row {
   --text-dim-15: rgb(154 143 124 / 15%);
   // --text-dim at 12% laid over --bg-deep, opaque: the bright band of a loading shimmer.
   --shimmer-peak: rgb(33 32 32);
-  // --red-accent (#c0392b) darkened 20% toward black: the confirm button's hover fill.
-  --red-accent-pressed: rgb(154 46 34);
   // The suggestion score chips: amber for a middling score, green for a high one, at 15%.
   --score-mid-tint: rgb(250 204 21 / 15%);
   --score-high-tint: rgb(74 222 128 / 15%);
@@ -3018,6 +3017,13 @@ app-deck-detail {
 
   .header-spacer {
     flex: 1;
+  }
+
+  // The shell does not scroll: at double text size on a short phone the error panel is taller
+  // than the space under the header, so it scrolls itself to keep its button in reach.
+  .detail-shell app-load-error {
+    min-height: 0;
+    overflow-y: auto;
   }
 
   // Export and Publish: the deck's two outward actions, side by side.
@@ -7313,6 +7319,9 @@ html.high-contrast {
   --border-dim: #777;
   --border-subtle: #fff;
   --border-lit: #fff;
+  --ctl-field-border-hover: #fff;
+  // The existing blue edge gives 5.1:1 against --bg-raised and 3.36:1 against white.
+  --ctl-field-focus: var(--owned-other);
   --accent-text: #f2bfff;
 }
 html.reduce-motion *,

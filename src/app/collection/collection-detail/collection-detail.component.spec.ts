@@ -39,6 +39,7 @@ import { ScannedCard } from '../../components/card-scanner/card-scanner.componen
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { radioGroup, radios } from '../../testing/radio-group';
+import { setPointer, styledFrame } from '../../testing/styled-frame';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -166,7 +167,6 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
 
   return { printings, preferencesApi, collectionApi, gameApi };
 }
-
 describe('CollectionDetailComponent — binder set picker', () => {
   const all = { value: '__all', label: 'All Sets' };
   const neo = { value: 'neo', label: 'NEO' };
@@ -3514,27 +3514,41 @@ describe('CollectionDetailComponent — one control system', () => {
     }
   });
 
-  it('sets the panel chips, the Set select and the owned-copy fields in the control type', () => {
-    const type = (el: HTMLElement): string[] => {
-      const s = getComputedStyle(el);
-      return [s.fontSize, s.fontWeight, s.textTransform];
-    };
-    const select = type(
-      fixture.nativeElement.querySelector('app-select-menu.ctl-select-menu .asm-btn'),
-    );
-    const els = Array.from(
-      fixture.nativeElement.querySelectorAll(
-        '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
-      ) as NodeListOf<HTMLElement>,
-    );
-    // Eight mana values, the Filters trigger, Set and five owned fields including Location.
-    expect(els.length).toBe(15);
-    for (const el of els) {
-      expect(type(el))
-        .withContext(el.textContent?.trim() || el.className)
-        .toEqual(select);
-    }
-  });
+  // Karma's pointer differs from machine to machine (CI's headless Chrome reports no hover), so
+  // each kind is set on a copy of the page (setPointer). A text field takes 16 px on touch.
+  for (const pointer of ['mouse', 'touch'] as const) {
+    it(`sets the panel chips, the Set select and the owned-copy fields in the control type, ${pointer}`, async () => {
+      const f = await styledFrame(1280, 900);
+      try {
+        setPointer(f, pointer);
+        f.doc.body.innerHTML = fixture.nativeElement.outerHTML;
+        const type = (el: Element): string[] => {
+          const s = f.win.getComputedStyle(el);
+          return [s.fontSize, s.fontWeight, s.textTransform];
+        };
+        const select = type(f.doc.querySelector('app-select-menu.ctl-select-menu .asm-btn')!);
+        const els = Array.from(
+          f.doc.querySelectorAll(
+            '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
+          ),
+        );
+        // Eight mana values, the Filters trigger, Set and five owned fields including Location.
+        expect(els.length).toBe(15);
+        expect(els.filter((el) => el.tagName === 'INPUT').length).toBe(1);
+        for (const el of els) {
+          const [size, weight, transform] = select;
+          expect(type(el))
+            .withContext(el.textContent?.trim() || el.className)
+            .toEqual(
+              pointer === 'touch' && el.tagName === 'INPUT' ? ['16px', weight, transform] : select,
+            );
+          expect(size).toBe('13px');
+        }
+      } finally {
+        f.frame.remove();
+      }
+    });
+  }
 
   it('draws the zoom stepper glyphs at the glyph size, larger than the control label', () => {
     const glyph = getComputedStyle(root).getPropertyValue('--ctl-glyph-size').trim();
