@@ -2,6 +2,7 @@ import { inject, Injectable } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, map, of } from 'rxjs';
 import { SelectMenuOption } from '../../components/select-menu/select-menu.component';
+import { setOption } from '../../components/collection-filters/filter-rows';
 import { CardApiService } from '../../services/card-api.service';
 
 /** One catalog request per binder page. The binder supplies the sets, even off page. */
@@ -33,13 +34,7 @@ export class CollectionSetMenuService {
 
     const options = source.map(({ value, label: code }) => {
       if (value === '__all') return { value, label: code };
-      const name = names?.get(value);
-      return {
-        value,
-        iconCode: value,
-        buttonLabel: code,
-        label: name && name !== code ? `${code} · ${name}` : code,
-      };
+      return setOption(value, names?.get(value), code);
     });
     this.memo = { source, names, options };
     return options;
