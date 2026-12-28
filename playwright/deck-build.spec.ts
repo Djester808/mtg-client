@@ -1230,7 +1230,8 @@ for (const [width, height] of [
         .toBe(true);
       await expect(banner.getByRole('button')).toBeInViewport({ ratio: 1 });
       await preview.evaluate((el) => {
-        for (const node of [el, ...el.querySelectorAll('*')]) node.scrollTop = node.scrollHeight;
+        for (const node of [el, ...Array.from(el.querySelectorAll('*'))])
+          node.scrollTop = node.scrollHeight;
       });
       await settle(page);
       const end = (await banner.boundingBox())!;
