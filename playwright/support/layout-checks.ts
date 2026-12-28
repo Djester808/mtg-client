@@ -232,23 +232,32 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       // A reader can scroll to lines outside a scrollport, so only `hidden` and `clip` cut.
       const clipsVertically = (style: CSSStyleDeclaration) =>
         style.overflowY === 'hidden' || style.overflowY === 'clip';
-      // Where the first line a clamp takes away begins: the line after the last one it keeps.
-      // A box with no clamp takes no line away.
-      const clampStarts = (clamp: HTMLElement | undefined) => {
-        if (!clamp) return Infinity;
-        const tops: number[] = [];
-        const walk = document.createTreeWalker(clamp, NodeFilter.SHOW_TEXT);
-        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+      // Whether two glyph boxes sit on one line: they share more than half of the shorter one's
+      // height, so a small word beside a large one is one line and stacked lines are two.
+      const sameLine = (a: DOMRect, b: DOMRect) =>
+        Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > Math.min(a.height, b.height) / 2;
+      // Whether a line is one a clamp takes away: past the lines it keeps, counted in document
+      // order, so a box turned upside down still keeps its first ones. No clamp takes none.
+      const clampedAway = (clamp: HTMLElement | undefined) => {
+        const lines: DOMRect[] = [];
+        const walk = clamp && document.createTreeWalker(clamp, NodeFilter.SHOW_TEXT);
+        for (let n = walk?.nextNode(); n; n = walk!.nextNode()) {
           if (!n.textContent!.trim() || !shown(n.parentElement!)) continue;
           const range = document.createRange();
           range.selectNodeContents(n);
           for (const r of Array.from(range.getClientRects()))
-            if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2))
-              tops.push(r.top);
+            if (r.width > 0.5 && !lines.some((line) => sameLine(line, r))) lines.push(r);
         }
-        tops.sort((a, b) => a - b);
-        return tops[Number(getComputedStyle(clamp).webkitLineClamp)] ?? Infinity;
+        const keeps = clamp ? Number(getComputedStyle(clamp).webkitLineClamp) : NaN;
+        return (r: DOMRect) => lines.findIndex((line) => sameLine(line, r)) >= keeps;
       };
+
+      // The app locks the page scroller while a filter panel covers it (global.scss). What lies
+      // past the fold outside that panel is scroll content, back when the panel closes. Text
+      // inside the panel is measured as ever.
+      const locked = (box: HTMLElement, el: HTMLElement) =>
+        box.matches('main.app-content:has(app-card-grid-filters.cgf-covering)') &&
+        !el.closest('app-card-grid-filters.cgf-covering');
 
       // What of a line its clipping boxes leave on screen, and which of them cut it downwards.
       // Only what is drawn can overlap: the part of a line a clipping box hides (past an
@@ -257,10 +266,11 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       // against the inside edges so a thick border cannot hide a clipped line.
       const clipLine = (
         r: DOMRect,
+        el: HTMLElement,
         clips: HTMLElement[],
         em: number,
         allowed: HTMLElement | undefined,
-        clamped: number,
+        clamped: (line: DOMRect) => boolean,
       ) => {
         const drawn = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
         const cutBy: string[] = [];
@@ -283,7 +293,8 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
           // Only the part inside a scroller or clamp can reach an outer clip.
           if (
             clipsVertically(style) &&
-            !(a === allowed && r.top + r.height / 2 > clamped) &&
+            !locked(a, el) &&
+            !(a === allowed && clamped(r)) &&
             drawn.bottom > drawn.top &&
             (drawn.top < top - overhang || drawn.bottom > bottom + overhang)
           )
@@ -303,9 +314,9 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         const clips = clipsOf(node.parentElement!);
         const allowed = allowedEllipsis(node.parentElement!, clips);
         const em = parseFloat(getComputedStyle(node.parentElement!).fontSize);
-        const clamped = clampStarts(allowed);
+        const clamped = clampedAway(allowed);
         for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
-          const { drawn, cutBy } = clipLine(r, clips, em, allowed, clamped);
+          const { drawn, cutBy } = clipLine(r, node.parentElement!, clips, em, allowed, clamped);
           for (const by of cutBy)
             cut.add(`${label} "${text}" cut by ${by}\t"${text}" cut by ${by} vertically`);
           if (drawn.right - drawn.left > 0.5 && drawn.bottom - drawn.top > 0.5)

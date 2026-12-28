@@ -666,6 +666,45 @@ test.describe('helpers', () => {
     expect(await findCutText(page, 'main')).toEqual([expect.stringMatching(/Halved\W+ cut by p/)]);
   });
 
+  for (const [name, height, cut] of [
+    ['passes the lines a clamp turned upside down takes away', '', []],
+    ['names a line halved in a clamp turned upside down', 'max-height: 30px', ['Halved']],
+  ] as const)
+    test(`noCutText ${name}`, async ({ page }) => {
+      await page.setContent(`<main style="font: 16px/24px sans-serif">
+        <p data-may-truncate style="display: -webkit-box; -webkit-box-orient: vertical;
+          -webkit-line-clamp: 2; overflow: hidden; transform: rotate(180deg); ${height}">
+          First<br>Halved<br>Gone</p></main>`);
+      expect(await findCutText(page, 'main')).toEqual(
+        cut.map((word) => expect.stringMatching(new RegExp(`${word}\\W+ cut by p`))),
+      );
+    });
+
+  test('noCutText counts mixed text sizes on one line as one line', async ({ page }) => {
+    await page.setContent(`<main style="font: 16px/24px sans-serif">
+      <p data-may-truncate style="display: -webkit-box; -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2; overflow: hidden; max-height: 44px">
+        small <span style="font-size: 40px">Big</span><br>Halved<br>Gone</p></main>`);
+    expect((await findCutText(page, 'main')).join()).toContain('"Halved" cut by p');
+  });
+
+  test('noCutText passes the page behind a covering panel and still measures the panel', async ({
+    page,
+  }) => {
+    await page.setContent(`<style>main { display: block; height: 30px; overflow-y: hidden;
+        font: 16px/24px sans-serif }</style>
+      <main class="app-content">
+        <app-card-grid-filters class="cgf-covering" style="display: block">In panel<br>Panel cut
+        </app-card-grid-filters>
+        <p>Page below</p>
+      </main>`);
+    const cut = (await findCutText(page, 'body')).join();
+    expect(cut).toContain('"Panel cut" cut by main.app-content');
+    expect(cut).not.toContain('Page below');
+    await page.locator('app-card-grid-filters').evaluate((el) => el.removeAttribute('class'));
+    expect((await findCutText(page, 'body')).join()).toContain('"Page below" cut by main');
+  });
+
   test('noCutText measures a bordered box from inside its border', async ({ page }) => {
     await page.setContent(`<main style="font: 16px/24px sans-serif">
       <div style="border-top: 20px solid; height: 24px; overflow: hidden">Whole</div></main>`);
