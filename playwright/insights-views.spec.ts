@@ -690,6 +690,13 @@ test('without Colors, Rarity and finish shares its row with Sets on a wide scree
     .locator('.collection-insights')
     .evaluate((e) => parseFloat(getComputedStyle(e).paddingRight));
   expect(pair.x + pair.width).toBeCloseTo(host.x + host.width - right, 0);
+  // The wider mana curve spreads its columns over the card.
+  const free = await panel.locator('[data-section=manaCurve] .columns').evaluate((e) => {
+    const box = e.getBoundingClientRect();
+    const last = [...e.querySelectorAll('.sc-vbar-col')].at(-1)!.getBoundingClientRect();
+    return box.right - last.right;
+  });
+  expect(free).toBeLessThan(40);
 });
 
 test("Rarity labels stay on one line in the app's own font", async ({ page }) => {

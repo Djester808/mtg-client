@@ -160,6 +160,12 @@ button {
 app-stats-chart.added ::ng-deep .columns {
   max-height: 320px;
 }
+// Without Colors the mana curve is wide enough to leave a third of its card empty.
+@container sc-chart (min-width: 720px) {
+  [data-section='manaCurve'] app-stats-chart ::ng-deep .columns {
+    justify-content: space-around;
+  }
+}
 // With prices hidden, Cards added gets the whole row. Measure the chart itself.
 @container sc-chart (min-width: 960px) {
   .hidden-value ~ article app-stats-chart.added ::ng-deep .columns {
