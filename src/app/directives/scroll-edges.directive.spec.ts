@@ -59,6 +59,39 @@ function focusIn(el: HTMLElement) {
 describe('ScrollEdgesDirective', () => {
   beforeEach(() => TestBed.configureTestingModule({ imports: [HostComponent] }));
 
+  it('marks the top and bottom edges while rows are hidden past them', async () => {
+    const el = document.createElement('div');
+    el.style.cssText = 'height: 50px; overflow-y: auto';
+    el.innerHTML = '<div style="height: 200px"></div>';
+    document.body.appendChild(el);
+    const injector = Injector.create({
+      parent: TestBed.inject(Injector),
+      providers: [
+        { provide: ElementRef, useValue: new ElementRef(el) },
+        {
+          provide: Renderer2,
+          useFactory: () => TestBed.inject(RendererFactory2).createRenderer(null, null),
+        },
+        { provide: NgZone, useValue: TestBed.inject(NgZone) },
+        { provide: ScrollEdgesDirective, useClass: ScrollEdgesDirective, deps: [] },
+      ],
+    });
+    const directive = injector.get(ScrollEdgesDirective);
+    const edges = (top: number) => {
+      el.scrollTop = top;
+      el.dispatchEvent(new Event('scroll'));
+      return [el.classList.contains('can-scroll-up'), el.classList.contains('can-scroll-down')];
+    };
+    expect(edges(0)).toEqual([false, true]);
+    expect(edges(75)).toEqual([true, true]);
+    expect(edges(150)).toEqual([true, false]);
+    // A fraction of a pixel at either end is not a hidden row.
+    expect(edges(2)).toEqual([false, true]);
+    expect(edges(148)).toEqual([true, false]);
+    directive.ngOnDestroy();
+    el.remove();
+  });
+
   it('marks the right edge while there is content past it', async () => {
     const { el, done } = await mount(400);
     expect(el.classList.contains('can-scroll-right')).toBeTrue();

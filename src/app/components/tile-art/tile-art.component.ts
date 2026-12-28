@@ -8,7 +8,13 @@ import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (image) {
-      <img [src]="image" alt="" draggable="false" (error)="image = null" />
+      <img
+        [attr.loading]="lazy ? 'lazy' : null"
+        [src]="image"
+        alt=""
+        draggable="false"
+        (error)="image = null"
+      />
     } @else {
       <ng-content />
     }
@@ -39,6 +45,7 @@ import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular
   `,
 })
 export class TileArtComponent {
+  @Input() lazy = false;
   protected image: string | null = null;
   @HostBinding('attr.aria-hidden') readonly decorative = true;
 
