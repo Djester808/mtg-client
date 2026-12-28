@@ -982,6 +982,28 @@ async function checkSpacing(
   expect.soft(new Set(gaps), where + ' chevrons').toEqual(new Set([0]));
 }
 
+// Beside each other, Movers and Value over time make one level row.
+async function checkHistoryRow(panel: Locator, where: string): Promise<void> {
+  expect
+    .soft((await panel.locator('[data-section=movers]').boundingBox())!.height, where + ' movers')
+    .toBeLessThanOrEqual(440);
+  // The chart grows to the row beside Movers, up to its cap of 34em.
+  const history = (await panel.locator('.value-over-time').boundingBox())!;
+  const movers = (await panel.locator('[data-section=movers]').boundingBox())!;
+  expect.soft(history.height, where + ' history').toBeLessThanOrEqual(443);
+  expect
+    .soft(history.y + history.height, where + ' row bottom')
+    .toBeCloseTo(movers.y + movers.height, 0);
+}
+
+// A short legend row keeps one line.
+async function checkCommonFits(legends: Locator, where: string): Promise<void> {
+  const row = legends.filter({ hasText: 'Common' });
+  expect
+    .soft((await row.locator('.pc-label').boundingBox())!.y, where + ' Common fits')
+    .toBeCloseTo((await row.locator('.pc-count').boundingBox())!.y, 0);
+}
+
 // The widest space between a name and its count in a set of rows.
 const apart = (rows: Locator, name: string, count: string) =>
   rows.evaluateAll(
@@ -1234,18 +1256,7 @@ for (const copies of [1, 3, 5, 12345]) {
         await checkDrift(panel, width, scale ?? 1, where);
         if (scale === 1) {
           await checkArt(art, copies, width, where);
-          if (large && width >= 1280) {
-            expect
-              .soft((await card('movers').boundingBox())!.height, where + ' movers')
-              .toBeLessThanOrEqual(440);
-            // The chart grows to the row beside Movers, up to its cap of 34em.
-            const history = (await panel.locator('.value-over-time').boundingBox())!;
-            const movers = (await card('movers').boundingBox())!;
-            expect.soft(history.height, where + ' history').toBeLessThanOrEqual(443);
-            expect
-              .soft(history.y + history.height, where + ' row bottom')
-              .toBeCloseTo(movers.y + movers.height, 0);
-          }
+          if (large && width >= 1280) await checkHistoryRow(panel, where);
           if (width >= 1280) {
             const gap = rings[1].left - keys[0].right;
             expect
@@ -1254,12 +1265,7 @@ for (const copies of [1, 3, 5, 12345]) {
             expect.soft(gap, where + ' donut gap').toBeGreaterThanOrEqual(32);
             expect.soft(gap, where + ' donut gap').toBeLessThanOrEqual(48);
           }
-          if (copies === 3 && width === 320) {
-            const row = legends.filter({ hasText: 'Common' });
-            expect
-              .soft((await row.locator('.pc-label').boundingBox())!.y, 'Common fits')
-              .toBeCloseTo((await row.locator('.pc-count').boundingBox())!.y, 0);
-          }
+          if (copies === 3 && width === 320) await checkCommonFits(legends, where);
           await checkPairs(panel, tiles, large, copies, width, where);
           await checkSpacing(panel, card('types'), tiles, where);
         }
