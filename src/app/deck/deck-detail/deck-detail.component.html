@@ -398,7 +398,7 @@
             appNeedsConnection
             [class.is-active]="showSearchPanel"
             [attr.aria-expanded]="showSearchPanel"
-            (click)="onAddCardsClick()"
+            (click)="toggleSearchPanel()"
           >
             <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
               <span>
@@ -1699,7 +1699,7 @@
       (cardAdd)="onPanelCardAdd($event)"
       (cardRemove)="removeSuggestedCard($event)"
       (fitRequested)="onFitRequested($event)"
-      (panelClose)="onSearchPanelClose()"
+      (panelClose)="toggleSearchPanel()"
     ></app-card-search-panel>
 
     <app-deck-build
@@ -1709,7 +1709,6 @@
       [initialBoard]="activeBoard"
       [owned]="ownedOracleIds"
       [commander]="commanderCardDetails$ | async"
-      [bumped]="bumpedBoard"
       (fit)="onFitRequested($event)"
       (closed)="toggleSwapMode()"
     />

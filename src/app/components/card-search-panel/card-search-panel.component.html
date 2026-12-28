@@ -151,6 +151,7 @@
           </button>
 
           <div
+            #setMenu
             class="set-dropdown"
             [id]="setDropId"
             *ngIf="setDropOpen"
@@ -160,6 +161,7 @@
             <div class="set-search-wrap">
               <input
                 class="set-search-input"
+                aria-label="Search sets"
                 type="text"
                 [(ngModel)]="setQuery"
                 placeholder="Search sets…"

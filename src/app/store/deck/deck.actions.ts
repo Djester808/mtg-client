@@ -52,6 +52,8 @@ export const DeckActions = createActionGroup({
     'Build Step': props<{ deckId: string; row: CollectionCardDto; delta: 1 | -1 }>(),
     'Build Settled': props<{ deckId: string; card: CollectionCardDto | null; error?: string }>(),
 
+    'Build Recovery Failed': props<{ deckId: string; error: string }>(),
+
     // Add card
     'Add Card': props<{ deckId: string; request: AddCardToCollectionRequest }>(),
     'Add Card Success': props<{ deckId: string; card: CollectionCardDto }>(),

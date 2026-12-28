@@ -38,6 +38,7 @@ export interface DeckDto {
 /** Why a whole deck is not a legal Commander deck (server rules, CR 903 / 702.124). */
 export type DeckLegalityIssue =
   | 'DeckSize'
+  | 'SideboardSize'
   | 'NoCommander'
   | 'CommanderNotInDeck'
   | 'IneligibleCommander'

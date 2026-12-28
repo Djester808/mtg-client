@@ -11,7 +11,7 @@ import {
 import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import { CardDto, CollectionCardDto } from '../../models/card.models';
+import { CardDto, CollectionCardDto, PrintingDto } from '../../models/card.models';
 import { unitPrice } from '../../services/card-grid-filter.service';
 import { finishTotal } from '../../models/card-finishes';
 
@@ -43,6 +43,13 @@ export class DeckBuildRowComponent {
   readonly copies = input<number>();
   readonly count = computed(() => this.copies() ?? (this.row() ? finishTotal(this.row()!) : 0));
   readonly name = computed(() => this.card()?.name ?? 'Unknown card');
-  readonly price = computed(() => (this.row() ? unitPrice(this.row()!) : this.card()?.prices?.usd));
-  readonly art = computed(() => this.card()?.imageUriNormal || this.card()?.imageUriSmall);
+  readonly printing = input<PrintingDto | null>();
+  readonly price = computed(() => {
+    if (this.printing()) return this.printing()?.prices?.usd;
+    return this.row() ? unitPrice(this.row()!) : this.card()?.prices?.usd;
+  });
+  readonly art = computed(() => {
+    const picture = this.printing() ?? this.row()?.cardDetails ?? this.card();
+    return picture?.imageUriNormal || picture?.imageUriSmall;
+  });
 }

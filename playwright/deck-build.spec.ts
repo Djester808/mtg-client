@@ -13,7 +13,7 @@ import {
   textScale,
   ctlHeight,
 } from './support/kit';
-import type { Page, BrowserContext } from '@playwright/test';
+import type { Page, BrowserContext, Route } from '@playwright/test';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
 
@@ -22,12 +22,69 @@ async function searchTick(page: Page) {
   await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
 }
 
+type CardRow = ReturnType<typeof deck100>['cards'][number];
+const colors = ['W', 'U', 'B', 'R', 'G'];
+// The compact fixture has costs and land types but no rules text. Supply the
+// coloured symbols in abilities that would otherwise be missing from identity.
+const abilities: Record<string, string> = {
+  'Talisman of Dominance': 'UB',
+  'Talisman of Creativity': 'UR',
+  'Bojuka Bog': 'B',
+  'Boseiju, Who Endures': 'G',
+  'Sulfur Falls': 'UR',
+  'Clifftop Retreat': 'WR',
+};
+const basics = ['Plains', 'Island', 'Swamp', 'Mountain', 'Forest'];
+function identity(row: CardRow) {
+  const card = row.cardDetails;
+  const symbols = String(card['manaCost']) + (abilities[String(card['name'])] ?? '');
+  const types = card['subtypes'] as string[];
+  return colors.filter((color, i) => symbols.includes(color) || types.includes(basics[i]));
+}
+
+function verdict(cards: CardRow[], commander?: CardRow) {
+  if (!commander) return [];
+  const allowed = commander.cardDetails['colorIdentity'] as string[];
+  return cards.flatMap((c) => {
+    const outsideColors = (c.cardDetails['colorIdentity'] as string[]).filter(
+      (color) => !allowed.includes(color),
+    );
+    const issues = [
+      ...(c.quantity > 1 ? ['TooManyCopies'] : []),
+      ...(outsideColors.length ? ['ColorIdentity'] : []),
+    ];
+    return issues.length
+      ? [
+          {
+            name: c.cardDetails['name'],
+            oracleId: c.oracleId,
+            copies: c.quantity,
+            issues,
+            outsideColors,
+          },
+        ]
+      : [];
+  });
+}
+
 test.setTimeout(150000);
-async function open(page: Page, context: BrowserContext, count = 3, edgeCases = false) {
+async function open(
+  page: Page,
+  context: BrowserContext,
+  count = 3,
+  edgeCases = false,
+  format = 'commander',
+  printings?: (r: Route) => Promise<void>,
+) {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
-  await page.route('**/api/cards/sets*', (r) => r.fulfill({ json: [] }));
-  await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [] }));
+  const sets = Array.from({ length: 12 }, (_, i) => ({
+    code: 'T' + i,
+    name: 'A long expansion name for the Set list ' + i,
+    cardCount: 1234,
+  }));
+  await page.route('**/api/cards/sets*', (r) => r.fulfill({ json: sets }));
+  await page.route('**/api/cards/*/printings', printings ?? ((r) => r.fulfill({ json: [] })));
   const deck = deck100();
   const [first, second] = deck.cards;
   first.cardDetails['cardTypes'] = ['Creature'];
@@ -36,19 +93,23 @@ async function open(page: Page, context: BrowserContext, count = 3, edgeCases = 
   second.cardDetails['name'] = 'The Very Long Name of a Legendary Creature with Five Colors';
   second.cardDetails['manaCost'] = '{W}{U}{B}{R}{G}';
   second.cardDetails['cardTypes'] = ['Creature'];
-  for (const row of deck.cards) row.cardDetails['prices'] = { usd: 9.44 };
-  for (const row of deck.cards) row.cardDetails['colorIdentity'] = [];
   const ownedElf = deck.cards.find((c) => c.cardDetails['name'] === 'Elvish Mystic')!;
   if (count === 24) {
     for (const row of deck.cards.slice(0, count)) row.cardDetails['cardTypes'] = ['Creature'];
     second.cardDetails['name'] = 'Arcane Signet';
     second.cardDetails['manaCost'] = '{2}';
   }
-  deck.cards[3].cardDetails['colorIdentity'] = ['U'];
-  first.cardDetails['colorIdentity'] = ['G'];
+  if (format === 'commander') {
+    Object.assign(deck.cards[2].cardDetails, {
+      name: 'Meren of Clan Nel Toth',
+      manaCost: '{2}{B}{G}',
+      supertypes: ['Legendary'],
+      cardTypes: ['Creature'],
+      subtypes: ['Human', 'Shaman'],
+    });
+  }
   if (edgeCases) {
     second.cardDetails['name'] = 'W'.repeat(40);
-    deck.cards[2].cardDetails['prices'] = null;
     deck.cards[2].cardDetails['cardTypes'] = ['Creature'];
     Object.assign(deck.cards[3].cardDetails, {
       name: 'Kuja, Genome Sorcerer // Trance Kuja, Fate Defied',
@@ -59,23 +120,28 @@ async function open(page: Page, context: BrowserContext, count = 3, edgeCases = 
     });
     if (count === 4) first.quantity = 4;
   }
+  const cards = deck.cards.slice(0, count);
+  for (const row of deck.cards) {
+    row.cardDetails['cardId'] = row.oracleId;
+    row.cardDetails['colorIdentity'] = identity(row);
+    row.cardDetails['prices'] = edgeCases && row === deck.cards[2] ? null : { usd: 9.44 };
+  }
+  const commander = format === 'commander' ? cards[2] : undefined;
+  const violations = verdict(cards, commander);
   const data = {
     ...deck,
     name: 'Meren Sacrifice',
-    format: 'commander',
-    commanderOracleId: first.oracleId,
-    cards: deck.cards.slice(0, count),
+    format,
+    commanderOracleId: commander?.oracleId ?? null,
+    cards,
     legality: {
-      isLegal: false,
-      issues: ['DeckSize'],
-      cards: [
-        {
-          name: first.cardDetails['name'],
-          oracleId: first.oracleId,
-          issues: ['ColorIdentity', 'TooManyCopies'],
-          outsideColors: ['U'],
-        },
+      isLegal: count === 100 && !violations.length,
+      cardCount: cards.reduce((n, c) => n + c.quantity, 0),
+      issues: [
+        ...(count === 100 ? [] : ['DeckSize']),
+        ...(format === 'commander' && !commander ? ['NoCommander'] : []),
       ],
+      cards: violations,
     },
   };
   await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: data }));
@@ -83,9 +149,16 @@ async function open(page: Page, context: BrowserContext, count = 3, edgeCases = 
     r.fulfill({ json: [second.oracleId, ownedElf.oracleId] }),
   );
   await page.route('**/api/decks/*/legality', (r) => r.fulfill({ json: data.legality }));
-  await page.route('**/api/cards/search*', (r) =>
-    r.fulfill({ json: deck.cards.slice(0, 12).map((c) => c.cardDetails) }),
-  );
+  const queries: string[] = [];
+  await page.route('**/api/cards/search*', (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+    queries.push(q);
+    if (!q.trim()) return r.fulfill({ status: 400 });
+    const hits = deck.cards
+      .slice(0, 12)
+      .filter((c) => q === 'cmc>=0' || (q.includes('Acidic') && c === first));
+    return r.fulfill({ json: hits.map((c) => c.cardDetails) });
+  });
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
@@ -126,7 +199,7 @@ async function open(page: Page, context: BrowserContext, count = 3, edgeCases = 
   ]);
   await searchTick(page);
   await expect(page.locator('app-deck-build')).toBeVisible({ timeout: 2500 });
-  return { data, first, entry, place, area, original };
+  return { data, first, entry, place, area, original, queries };
 }
 const tab = (p: Page) => p.getByRole('tab', { name: /Deck \(/ });
 const row = (p: Page) => p.locator('app-deck-build-row:visible').first();
@@ -188,16 +261,18 @@ test('Build measures both panes with long names and all warnings', async ({
           expect((await tab(page).boundingBox())!.height).toBeGreaterThanOrEqual(
             base.height <= 480 ? 44 : 56,
           );
-        const warned = page
-          .locator((pane === 'Deck' ? '.deck-list' : '.results') + ' app-deck-build-row')
-          .first();
+        const paneRows = page.locator(
+          (pane === 'Deck' ? '.deck-list' : '.results') + ' app-deck-build-row',
+        );
+        const warned = paneRows.filter({ hasText: 'Very Long' });
         await expect(warned.locator('.warning')).toHaveAccessibleName(reason);
         if (phone) await expect(warned.locator('.price')).toHaveText('$9.44');
         if (width === 667 && scale === 2)
           await expect
-            .soft(warned.locator('.steps button').last())
+            .soft(paneRows.first().locator('.steps button').last())
             .toBeInViewport({ ratio: 1, timeout: 500 });
-        if (pane === 'Deck') await expect(warned.locator('.unowned')).toHaveText('Not owned');
+        if (pane === 'Deck')
+          await expect(paneRows.first().locator('.unowned')).toHaveText('Not owned');
         const size = ctlHeight(!!info.project.use.hasTouch, width);
         const measurements = await page
           .locator('app-deck-build-row:visible:not(.compact)')
@@ -241,18 +316,227 @@ test('Build measures both panes with long names and all warnings', async ({
     );
   }
 });
+async function checkVerdict(page: Page) {
+  // A multi-type card appears under each type but counts once in the verdict.
+  expect(new Set(await page.locator('.deck-list .row-name').allTextContents()).size).toBe(100);
+  await expect(page.locator('.results app-deck-build-row')).toHaveCount(12);
+  // The fixture includes coloured abilities and lands without printed mana costs.
+  const marked = await page
+    .locator('.deck-list app-deck-build-row')
+    .evaluateAll((els) =>
+      els
+        .filter((el) => el.querySelector('.warning')?.getAttribute('aria-label') === 'Off color')
+        .map((el) => el.querySelector('.row-name')!.textContent!.trim()),
+    );
+  const rows = [...new Set(marked)];
+  expect.soft(rows).toHaveLength(39);
+  expect
+    .soft(rows)
+    .toEqual(
+      expect.arrayContaining([
+        'Esper Sentinel',
+        'Arcane Denial',
+        'Watery Grave',
+        'Talisman of Dominance',
+      ]),
+    );
+  expect.soft(rows).not.toContain('Acidic Slime');
+  expect.soft(rows).not.toContain('Meren of Clan Nel Toth');
+  await expect
+    .soft(page.locator('.validation-bar'))
+    .toContainText('Color ID (' + rows.length + ')');
+  const tiles = await page.locator('.results app-deck-build-row').evaluateAll((els) =>
+    els.map((el) => ({
+      name: el.querySelector('.row-name')!.textContent!.trim(),
+      warning: el.querySelector('.warning')?.getAttribute('aria-label') ?? null,
+    })),
+  );
+  expect
+    .soft(tiles.filter((tile) => tile.warning).map((tile) => tile.name))
+    .toEqual([
+      'The Very Long Name of a Legendary Creature with Five Colors',
+      'Path to Exile',
+      'Counterspell',
+      'Blasphemous Act',
+    ]);
+  for (const tile of tiles)
+    expect.soft(tile.warning, tile.name).toBe(rows.includes(tile.name) ? reason : null);
+}
+
+test('Build color identity agrees across the validation header, deck and search', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await open(page, context, 100);
+  await checkVerdict(page);
+});
+
+async function checkSetMenu(page: Page, where: string) {
+  const menu = page.locator('.sheet .set-dropdown');
+  await expect(menu.locator('.set-option')).toHaveCount(12);
+  const search = menu.getByRole('textbox', { name: 'Search sets' });
+  await expect.soft(search, where).toBeFocused({ timeout: 500 });
+  for (const part of [menu, search]) {
+    const edges = await part.evaluate((el) => {
+      const { top, left, right, bottom, width, height } = el.getBoundingClientRect();
+      const x = left + width / 2,
+        y = top + height / 2;
+      const hit = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
+      return {
+        inside: top >= 0 && left >= 0 && right <= innerWidth && bottom <= innerHeight,
+        top: hit(x, top + 2),
+        bottom: hit(x, bottom - 2),
+        left: hit(left + 2, y),
+        right: hit(right - 2, y),
+      };
+    });
+    expect.soft(edges, where + ' ' + part).toEqual({
+      inside: true,
+      top: true,
+      bottom: true,
+      left: true,
+      right: true,
+    });
+  }
+  await expect(menu.locator('.set-opt-name')).toHaveCount(12);
+  const names = await menu.locator('.set-opt-name').evaluateAll((els) =>
+    els
+      .filter((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return (
+          range.getClientRects().length > 2 ||
+          el.scrollWidth > el.clientWidth ||
+          el.scrollHeight > el.clientHeight
+        );
+      })
+      .map((el) => el.textContent),
+  );
+  expect.soft(names, where).toEqual([]);
+  const last = menu.locator('.set-option').last();
+  await last.scrollIntoViewIfNeeded();
+  await expect.soft(last, where).toBeInViewport({ ratio: 1, timeout: 500 });
+}
+
+test('Build opens on all cards and keeps Filters, Sets and Rules above the page', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
+  const phone = !!info.project.use.hasTouch;
+  const { queries } = await open(page, context, 3, false, 'modern');
+  await expect.poll(() => queries.length).toBeGreaterThan(0);
+  expect.soft(queries).toEqual(['cmc>=0']);
+  for (const [width, height] of phone
+    ? [
+        [375, 667],
+        [320, 568],
+      ]
+    : [
+        [1280, 600],
+        [1280, 800],
+      ]) {
+    for (const scale of [1, 2] as const) {
+      await resize(page, { width, height });
+      await textScale(page, scale);
+      for (const name of ['Filters', 'Rules']) {
+        await page.locator('.workspace .' + name.toLowerCase()).click();
+        const sheet = page.locator('.sheet');
+        await settle(page);
+        const suffix = width + '-' + scale + (height === 800 ? '-800' : '');
+        await capture(page, name + '-' + suffix);
+        await expect.soft(sheet.locator('header')).toBeInViewport({ ratio: 1, timeout: 500 });
+        expect
+          .soft(
+            await page.evaluate(() => !!document.elementFromPoint(5, 5)?.closest('.shade, .sheet')),
+          )
+          .toBe(true);
+        if (name === 'Filters') {
+          const trigger = sheet.locator('.set-trigger');
+          await trigger.click();
+          await settle(page);
+          const menu = sheet.locator('.set-dropdown');
+          await capture(page, 'sets-' + suffix);
+          await checkSetMenu(page, suffix);
+          await page.keyboard.press('Escape');
+          await expect.soft(menu).toBeHidden({ timeout: 500 });
+          await expect(trigger).toBeFocused();
+          await expect(sheet).toBeVisible();
+        }
+        await page.keyboard.press('Escape');
+        await expect(sheet).toHaveCount(0);
+      }
+    }
+  }
+});
+
+test('Build posts null before and after a failed lookup and the selected id once loaded', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  const deck = deck100();
+  const [waiting, failed, loaded] = deck.cards;
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => (release = resolve));
+  const requests: unknown[] = [];
+  const { data } = await open(page, context, 0, false, 'commander', async (r) => {
+    const url = r.request().url();
+    if (url.includes(waiting.oracleId)) await wait;
+    if (url.includes(failed.oracleId)) return r.fulfill({ status: 503 });
+    return r.fulfill({
+      json: url.includes(loaded.oracleId)
+        ? [
+            {
+              scryfallId: loaded.scryfallId,
+              prices: { usd: 4.56 },
+              imageUriNormal: loaded.cardDetails['imageUriNormal'],
+            },
+          ]
+        : [],
+    });
+  });
+  await page.route('**/api/decks/*/cards', (r) => {
+    const body = r.request().postDataJSON();
+    requests.push(body);
+    const card = deck.cards.find((c) => c.oracleId === body.oracleId);
+    if (!card || (body.scryfallId !== null && body.scryfallId !== card.scryfallId))
+      return r.fulfill({ status: 400 });
+    const saved = { ...card, ...body, cardDetails: { ...card.cardDetails, cardId: card.oracleId } };
+    data.cards.push(saved);
+    return r.fulfill({ json: saved });
+  });
+  const tiles = page.locator('.results .steps');
+  await expect(tiles.nth(2)).toContainText('$4.56');
+  for (const [i, c] of [waiting, failed, loaded].entries()) {
+    await tiles
+      .nth(i)
+      .getByRole('button', { name: /Add one/ })
+      .click();
+    await expect
+      .poll(() => requests[i])
+      .toEqual({
+        oracleId: c.oracleId,
+        scryfallId: i === 2 ? c.scryfallId : null,
+        board: 'main',
+        quantity: 1,
+      });
+  }
+  release();
+});
 test('Build mobile tabs, Side destination, rotation and Back preserve the deck', async ({
   page,
   context,
 }, info) => {
   test.skip(info.project.name !== 'se-375');
-  const { first } = await open(page, context);
+  const { first, data } = await open(page, context);
   const url = page.url();
   const search = page.getByRole('tab', { name: 'Search' });
   await search.press('ArrowRight');
   await expect(tab(page)).toBeFocused();
   await expect(page.getByRole('tabpanel', { name: 'Deck (3)' })).toBeVisible();
-  await page.getByRole('button', { name: '3 broken rules' }).click();
+  await page.getByRole('button', { name: '2 broken rules' }).click();
   await expect(page.getByRole('dialog', { name: 'Rules' })).toContainText(
     'Main must have 100 cards.',
   );
@@ -271,8 +555,18 @@ test('Build mobile tabs, Side destination, rotation and Back preserve the deck',
   await searchTick(page);
   let posted = '';
   await page.route('**/api/decks/*/cards', (r) => {
-    posted = r.request().postDataJSON().board;
-    return r.fulfill({ json: { ...first, id: 's', board: posted } });
+    const body = r.request().postDataJSON();
+    if (
+      body.oracleId !== first.oracleId ||
+      body.scryfallId !== null ||
+      body.board !== 'side' ||
+      body.quantity !== 1
+    )
+      return r.fulfill({ status: 400 });
+    posted = body.board;
+    const saved = { ...first, ...body, id: 's' };
+    data.cards.push(saved);
+    return r.fulfill({ json: saved });
   });
   await row(page).getByRole('button', { name: /Add/ }).click();
   await expect.poll(() => posted).toBe('side');
@@ -310,10 +604,21 @@ test('Build rapid adds roll back just one failed press, remove to zero and Undo'
     release!: () => void;
   const wait = new Promise<void>((resolve) => (release = resolve));
   await page.route('**/api/decks/*/cards', async (r) => {
+    const body = r.request().postDataJSON();
+    if (
+      body.oracleId !== first.oracleId ||
+      body.scryfallId !== first.scryfallId ||
+      body.board !== 'main' ||
+      body.quantity !== 1
+    )
+      return r.fulfill({ status: 400 });
     calls++;
     if (calls === 1) await wait;
     if (calls === 3) return r.fulfill({ status: 409, json: { message: 'Try again.' } });
-    return r.fulfill({ json: { ...first, quantity: calls + 1 } });
+    first.quantity = calls + 1;
+    data.legality.cardCount++;
+    data.legality.cards = verdict(data.cards, data.cards[2]);
+    return r.fulfill({ json: first });
   });
   const add = row(page).getByRole('button', { name: /Add/ });
   for (let n = 2; n <= 4; n++) {
@@ -340,7 +645,7 @@ test('Build rapid adds roll back just one failed press, remove to zero and Undo'
     }),
   );
   await page.route('**/api/collections/undo/restore', (r) => r.fulfill({ status: 204 }));
-  data.cards[0].quantity = 3;
+  expect(data.cards[0].quantity).toBe(3);
   await victim.getByRole('button', { name: /Remove/ }).click();
   await expect(victim).toHaveCount(0);
   await expect(page.locator('.deck-list button:focus')).toHaveCount(1);
@@ -363,7 +668,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await expect(row(page)).toBeVisible();
   let tries = 0;
   await page.route('**/api/cards/search*', async (r) => {
-    if (!new URL(r.request().url()).searchParams.get('q')) return r.fallback();
+    if (!new URL(r.request().url()).searchParams.get('q')?.includes('xyz')) return r.fallback();
     if (!tries++) {
       await new Promise((resolve) => setTimeout(resolve, 900));
       return r.abort('internetdisconnected');
@@ -392,7 +697,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await expect((await entry.isVisible()) ? entry : page.locator('.cgf-menu-btn')).toBeFocused();
 });
 
-const reason = 'Off color · Too many';
+const reason = 'Off color';
 
 async function checkFonts(page: Page) {
   const controls = page.locator(
@@ -426,7 +731,7 @@ test('Build phone prices follow the metadata and warnings have a separate line',
     const rows = page.locator((deck ? '.deck-list' : '.results') + ' app-deck-build-row');
     await expect(rows.first()).toBeVisible();
     await checkFonts(page);
-    const first = rows.first();
+    const first = rows.filter({ hasText: 'Very Long' });
     await expect.soft(first.locator('.warning')).toHaveText(reason, { timeout: 500 });
     await expect.soft(first.locator('.bi-exclamation-triangle')).toBeVisible({ timeout: 500 });
     const lines = await rows.evaluateAll((els) =>
@@ -491,11 +796,22 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
     }),
   );
   expect.soft(new Set(sizes.map((s) => s.join())).size).toBe(1);
-  const bad = tiles.first();
+  const bad = tiles.nth(1);
+  const mark = page.locator('.deck-list .warning').first();
+  await expect.soft(mark).toHaveAttribute('title', reason, { timeout: 500 });
+  await expect.soft(mark).toHaveAccessibleName(reason);
+  await expect
+    .soft(page.locator('.side-list-header .board-tab').first())
+    .toHaveAccessibleName(/^Main \(/, { timeout: 500 });
+  const plain = tiles.first();
+  const box = (await plain.locator('.details').boundingBox())!;
+  expect
+    .soft((await plain.locator('.steps').boundingBox())!.y - box.y - box.height)
+    .toBeLessThanOrEqual(5);
   // A warned tile with a stepper says why in words and keeps its price.
   await expect.soft(bad.locator('.price')).toHaveText('$9.44', { timeout: 500 });
   await expect.soft(bad.getByRole('img', { name: reason })).toHaveText(reason, { timeout: 500 });
-  await expect.soft(tiles.nth(3).locator('.warning')).toHaveText('Off color', { timeout: 500 });
+  await expect.soft(tiles.nth(5).locator('.warning')).toHaveText('Off color', { timeout: 500 });
   await expect(tiles.nth(4).locator('.steps')).toContainText('$9.44');
   await bad.locator('.details').click();
   await expect.soft(page.locator('app-card-modal')).toContainText(reason, { timeout: 1500 });
@@ -558,11 +874,7 @@ for (const count of [0, 1, 4]) {
       const touch = !!info.project.use.hasTouch;
       await open(page, context, count, true);
       await checkFonts(page);
-      if (!touch && !count) {
-        const warning = page.locator('.results app-deck-build-row').first().locator('.warning');
-        await expect(warning).toHaveText(reason);
-        await expect(warning).toHaveAccessibleName(reason);
-      }
+      if (!touch && !count) await expect(page.locator('.results .warning')).toHaveCount(0);
       for (const [width, height] of touch
         ? [
             [320, 667],

@@ -1,5 +1,6 @@
 import { CollectionUndoComponent } from '../../components/collection-undo/collection-undo.component';
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
@@ -72,7 +73,6 @@ export class DeckBuildComponent implements OnInit {
     this.state.board.set(value);
   }
   @Input() commander: CardDto | null = null;
-  @Input() bumped: BoardKey | null = null;
   readonly counts = signal<Readonly<Record<BoardKey, number>>>({ main: 0, side: 0, maybe: 0 });
   @Input() set boardCounts(value: Readonly<Record<BoardKey, number>>) {
     this.counts.set(value);
@@ -92,6 +92,14 @@ export class DeckBuildComponent implements OnInit {
   readonly keyboard = signal(0);
   private readonly destroy = inject(DestroyRef);
   private pushed = false;
+  constructor() {
+    afterNextRender(() => {
+      if (!this.phone()) this.focusField();
+    });
+  }
+  @ViewChild('shade') set shade(ref: ElementRef<HTMLDialogElement> | undefined) {
+    ref?.nativeElement.showModal();
+  }
   ngOnInit() {
     if (this.phone()) this.pushEntry();
     const view = window.visualViewport;
@@ -110,8 +118,16 @@ export class DeckBuildComponent implements OnInit {
     this.narrow.set(innerWidth < 360);
     if (this.phone() && !this.pushed) this.pushEntry();
   }
+  private dismissLayer() {
+    if (this.panel.setDropOpen) this.panel.closeSetDrop();
+    else if (this.sheet()) this.sheet.set(null);
+    else if (this.panel.previewCard) this.panel.closePreview();
+    else return false;
+    return true;
+  }
   @HostListener('window:popstate') back() {
     if (this.pushed) {
+      if (this.dismissLayer()) return this.pushEntry();
       this.pushed = false;
       this.closed.emit();
     }
@@ -124,15 +140,9 @@ export class DeckBuildComponent implements OnInit {
     this.closed.emit();
   }
   escape(event: Event) {
-    if (
-      event.defaultPrevented ||
-      SelectMenuComponent.isAnyOpen() ||
-      this.panel.previewCard ||
-      this.panel.setDropOpen
-    )
-      return;
-    if (this.sheet()) this.sheet.set(null);
-    else this.done();
+    if (event.defaultPrevented || SelectMenuComponent.isAnyOpen() || this.panel.previewCard) return;
+    event.preventDefault();
+    if (!this.dismissLayer()) this.done();
   }
   focusField() {
     this.host.nativeElement
@@ -144,7 +154,7 @@ export class DeckBuildComponent implements OnInit {
     this.focusField();
   }
   clear() {
-    if (this.deckTab()) this.state.query.set('');
+    this.state.query.set('');
     this.panel.clearFilters();
     this.focusField();
   }
@@ -164,7 +174,7 @@ export class DeckBuildComponent implements OnInit {
   }
   searchEdit(card: CardDto, delta: 1 | -1, printing?: string) {
     const current = this.state.byOracle().get(card.oracleId)?.[0];
-    if (delta < 0 && current && finishTotal(current) === 1) {
+    if (delta < 0 && this.panel.deckCount(card.oracleId) === 1) {
       const button = document.activeElement
         ?.closest('.steps')
         ?.querySelector<HTMLElement>('button:last-child');
@@ -177,7 +187,7 @@ export class DeckBuildComponent implements OnInit {
       printing ??
         current?.scryfallId ??
         this.panel.searchSelectedScryfallId.get(card.oracleId) ??
-        card.cardId,
+        null,
     );
   }
 }

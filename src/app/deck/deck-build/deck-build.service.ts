@@ -3,12 +3,17 @@ import { Store } from '@ngrx/store';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { CardDto, CollectionCardDto } from '../../models/card.models';
+import { EMPTY_FILTER } from '../../models/card-filters';
 import { finishTotal } from '../../models/card-finishes';
-import { CardGridFilterService, unitPrice } from '../../services/card-grid-filter.service';
+import {
+  CardGridFilterService,
+  CardSection,
+  unitPrice,
+} from '../../services/card-grid-filter.service';
 import { DeckDetailDto, CardLegalityIssue } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { colorIdentityViolations, isUnowned } from '../../utils/card.utils';
-import { DeckLegalityService } from '../deck-legality.service';
+import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
 
 const reason: Record<CardLegalityIssue, string> = {
   ColorIdentity: 'Off color',
@@ -50,9 +55,10 @@ export class DeckBuildService {
   });
   readonly identity = computed(() => {
     const deck = this.deck();
-    const commander = this.legality.commanderCard(deck)?.cardDetails;
+    const main = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
+    const commander = main.find((c) => c.oracleId === deck.commanderOracleId)?.cardDetails;
     if (!commander || deck.format !== 'commander') return null;
-    const partner = deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId);
+    const partner = main.find((c) => c.oracleId === deck.secondaryCommanderOracleId);
     return [...(commander.colorIdentity ?? []), ...(partner?.cardDetails?.colorIdentity ?? [])];
   });
   readonly errors = computed(
@@ -67,7 +73,11 @@ export class DeckBuildService {
       else if (deck.format === 'brawl') lines.push('Main must have exactly 60 cards.');
       else lines.push('Main must have at least 60 cards.');
     }
-    const problem = this.legality.commanderProblem(deck);
+    if (deck.legality?.issues.includes('SideboardSize')) lines.push('Check the sideboard size.');
+    const problem =
+      deck.format === 'brawl' && deck.legality?.issues.includes('NoCommander')
+        ? COMMANDER_PROBLEMS.NoCommander
+        : this.legality.commanderProblem(deck);
     if (problem) lines.push(problem);
     for (const card of deck.legality?.cards ?? [])
       for (const issue of card.issues) lines.push(card.name + ' · ' + reason[issue]);
@@ -87,27 +97,35 @@ export class DeckBuildService {
       : this.clean;
   }
 
-  groups(panel: CardSearchPanelComponent) {
-    const state = {
-      ...panel.filters.toState(),
-      query: this.query(),
-      matchCase: panel.matchCase,
-      matchWord: panel.matchWord,
-      regex: panel.useRegex,
-    };
-    return this.grid.sections(this.grid.apply(this.rows(), state), 'type');
+  private grouped?: { rows: CollectionCardDto[]; key: string; result: CardSection[] };
+  groups(panel: CardSearchPanelComponent, deckTab = false) {
+    const rows = this.rows();
+    const state = deckTab
+      ? {
+          ...panel.filters.toState(),
+          query: this.query(),
+          matchCase: panel.matchCase,
+          matchWord: panel.matchWord,
+          regex: panel.useRegex,
+        }
+      : EMPTY_FILTER;
+    const key = this.grid.stateKey(state);
+    if (this.grouped?.rows === rows && this.grouped.key === key) return this.grouped.result;
+    const result = this.grid.sections(this.grid.apply(rows, state), 'type');
+    this.grouped = { rows, key, result };
+    return result;
   }
 
   change(row: CollectionCardDto, delta: 1 | -1) {
     this.store.dispatch(DeckActions.buildStep({ deckId: this.deck().id, row, delta }));
   }
-  fromSearch(card: CardDto, delta: 1 | -1, printing: string) {
+  fromSearch(card: CardDto, delta: 1 | -1, printing: string | null) {
     const rows = this.byOracle().get(card.oracleId);
     const current =
       rows?.find((r) => r.scryfallId === printing) ?? (delta === -1 ? rows?.[0] : undefined);
     this.change(
       current ?? {
-        id: 'pending-' + this.board() + '-' + printing,
+        id: 'pending-' + this.board() + '-' + (printing ?? card.oracleId),
         oracleId: card.oracleId,
         scryfallId: printing,
         quantity: 1,

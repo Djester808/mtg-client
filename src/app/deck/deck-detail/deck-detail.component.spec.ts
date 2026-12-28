@@ -2964,18 +2964,6 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.destroy();
   });
 
-  it('bumps the swap view tab when the card has no row in the list yet', async () => {
-    const { component, fixture } = await setup([breakpoints(signal(false))]);
-    component.swapMode = true;
-    component.activeBoard = 'maybe';
-    fixture.detectChanges();
-
-    component.onPanelCardAdd(drop);
-
-    expect(bumped(fixture, '.swap-board-switch .board-tab')).toEqual(['Maybeboard']);
-    fixture.destroy();
-  });
-
   it('bumps the header Commander button when the commander portrait is not on screen', async () => {
     const { component, fixture } = await setup();
     component.commanderSearchMode = true;
@@ -4520,7 +4508,12 @@ describe('DeckDetailComponent — Build toggle', () => {
 
   it('returns focus to the toolbar toggle that opened Build', () => {
     withBar(WIDE, () => {
+      entry().focus();
       enter();
+      TestBed.inject(ApplicationRef).tick();
+      expect(document.activeElement).toBe(
+        fixture.nativeElement.querySelector('app-deck-build .tools input'),
+      );
       exit().focus();
       leave();
 
@@ -5385,6 +5378,7 @@ describe('Free arrange — board and filter changes', () => {
   });
 
   for (const [name, openDialog] of [
+    ['Build', (c: DeckDetailComponent) => c.toggleSwapMode()],
     ['Reset Layout', (c: DeckDetailComponent) => c.resetFreeLayout(deck)],
     ['Group by', (c: DeckDetailComponent) => c.setSortMode('type', deck)],
     ['Unsaved Layout', (c: DeckDetailComponent) => c.setViewMode('list')],
@@ -5393,12 +5387,14 @@ describe('Free arrange — board and filter changes', () => {
     ['Add Cards preview', (c: DeckDetailComponent) => c.searchPanel!.openPreview(makeCard())],
   ] as const) {
     it(name + ' keeps Delete and Backspace away from selected cards', async () => {
-      const { c, fixture, store, ids } = await open();
+      const { c, fixture, store, ids } = await open('forest', [breakpoints(signal(false))]);
       c.freeLayoutDirty = true;
       c.selectedCardSlots.set('L/1', 'a');
       openDialog(c);
       fixture.detectChanges();
-      const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]')!;
+      const dialog = document.querySelector<HTMLElement>(
+        'app-deck-build .workspace, [role="dialog"], [role="alertdialog"]',
+      )!;
       expect(dialog).not.toBeNull();
       for (const key of ['Delete', 'Backspace']) {
         const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });

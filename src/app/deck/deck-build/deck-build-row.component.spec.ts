@@ -8,6 +8,7 @@ import { DeckBuildRowComponent } from './deck-build-row.component';
 
 describe('DeckBuildRowComponent', () => {
   const card = makeCard({
+    cardId: 'oracle-1',
     name: 'Island',
     imageUriSmall: 'small',
     prices: { usd: 1.25, usdFoil: 3 } as CardPricesDto,
@@ -70,6 +71,7 @@ describe('DeckBuildRowComponent', () => {
     expect(host.classList.contains('compact')).toBeTrue();
     expect(host.firstElementChild?.textContent).toBe('2');
     expect(host.querySelector('.warning')?.getAttribute('aria-label')).toBe('Too many');
+    expect(host.querySelector('.warning')?.getAttribute('title')).toBe('Too many');
     expect(host.querySelector('.warning')?.textContent?.trim()).toBe('');
     expect(host.querySelector('img,.steps b,.price')).toBeNull();
   });

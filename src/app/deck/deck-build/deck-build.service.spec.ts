@@ -3,6 +3,7 @@ import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { CollectionCardDto, ManaColor } from '../../models/card.models';
 import { CardPricesDto } from '../../models/collection.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityDto } from '../../services/deck-api.service';
+import { CardGridFilterService } from '../../services/card-grid-filter.service';
 import { EMPTY_FILTER } from '../../models/card-filters';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { makeCard } from '../../testing/test-factories';
@@ -10,7 +11,11 @@ import { CardSearchPanelComponent } from '../../components/card-search-panel/car
 import { DeckBuildService } from './deck-build.service';
 
 describe('DeckBuildService', () => {
-  const card = makeCard({ name: 'Sol Ring', legalities: { modern: 'not_legal' } });
+  const card = makeCard({
+    cardId: 'oracle-1',
+    name: 'Sol Ring',
+    legalities: { modern: 'not_legal' },
+  });
   const row: CollectionCardDto = {
     id: 'ring',
     oracleId: card.oracleId,
@@ -119,6 +124,34 @@ describe('DeckBuildService', () => {
     expect(build.warnings(red, 'red')).toEqual([]);
   });
 
+  it('lists a sideboard violation and the missing Brawl commander', () => {
+    build.deck.set({
+      ...deck,
+      format: 'brawl',
+      legality: { ...verdict, issues: ['SideboardSize', 'NoCommander'] },
+    });
+    expect(build.rules()).toEqual(['Check the sideboard size.', 'Choose a commander.']);
+  });
+
+  it('ignores commanders and partners outside Main when marking colors', () => {
+    const blue = makeCard({ colorIdentity: [ManaColor.Blue] });
+    for (const board of ['side', 'maybe']) {
+      build.deck.set({
+        ...deck,
+        format: 'commander',
+        commanderOracleId: row.oracleId,
+        cards: [{ ...row, board }],
+      });
+      expect(build.identity()).toBeNull();
+      build.deck.set({
+        ...build.deck(),
+        secondaryCommanderOracleId: 'partner',
+        cards: [row, { ...row, board, oracleId: 'partner', cardDetails: blue }],
+      });
+      expect(build.warnings(blue, 'blue')).toEqual(['Off color']);
+    }
+  });
+
   it('counts and prices only unowned Main copies once ownership data exists', () => {
     const foil = makeCard({ prices: { usd: 1, usdFoil: 2.75 } as CardPricesDto });
     build.deck.set({
@@ -202,6 +235,9 @@ describe('DeckBuildService', () => {
       ],
     });
     const panel = { filters: { toState: () => EMPTY_FILTER } } as CardSearchPanelComponent;
+    const group = spyOn(TestBed.inject(CardGridFilterService), 'sections').and.callThrough();
+    expect(build.groups(panel)).toBe(build.groups(panel));
+    expect(group).toHaveBeenCalledTimes(1);
     const labels = build.groups(panel).map((group) => group.label);
     expect(labels.length).toBe(2);
     expect(labels.join()).toMatch(/Artifact/);

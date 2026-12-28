@@ -7463,6 +7463,56 @@ app-deck-build app-card-search-panel.workspace-panel {
       margin: 0;
     }
   }
+  .sheet .set-dropdown {
+    position: fixed;
+    inset: auto 0;
+    margin: 0 auto;
+    padding: 0;
+    color: inherit;
+    width: min(46ch, 100% - 16px);
+    min-width: 0;
+    max-width: none;
+    height: fit-content;
+    font-size: calc(12px * var(--text-scale, 1));
+    .set-search-input {
+      @include ctl-field;
+    }
+    .set-list {
+      max-height: calc(8 * var(--ctl-h));
+      // Leave the last row clear of the rounded edge even with fractional line heights.
+      padding-bottom: 4px;
+      overscroll-behavior: contain;
+    }
+    .set-option {
+      min-height: var(--ctl-h);
+      padding: 6px 8px;
+    }
+    .set-opt-name {
+      white-space: normal;
+      overflow: visible;
+      text-overflow: clip;
+    }
+    .set-opt-code,
+    .set-opt-count {
+      font-size: inherit;
+      color: var(--text-secondary);
+    }
+    .set-opt-code {
+      width: 4ch;
+    }
+    @include upto($bp-phone) {
+      html[data-large-text] & .set-option {
+        flex-wrap: wrap;
+        .set-opt-count {
+          margin-left: auto;
+        }
+        .set-opt-name {
+          order: 1;
+          flex-basis: 100%;
+        }
+      }
+    }
+  }
   .sheet .fx-toggle {
     display: none;
   }

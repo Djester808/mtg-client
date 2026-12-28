@@ -1024,7 +1024,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   onDocumentKeyDown(event: KeyboardEvent): void {
     const tag = (event.target as HTMLElement | null)?.tagName?.toLowerCase() ?? '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (this.viewMode !== 'free') return;
+    if (this.swapMode || this.viewMode !== 'free') return;
     if (event.key !== 'Escape' && event.key !== 'Delete' && event.key !== 'Backspace') return;
     // Confirmations render under body, and the Add Cards preview is a non-modal dialog.
     const doc = this.host.nativeElement.ownerDocument;
@@ -2592,20 +2592,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.cdr.markForCheck();
   }
 
-  onSearchPanelClose(): void {
-    if (this.swapMode) this.toggleSwapMode();
-    else this.toggleSearchPanel();
-  }
-
-  /**
-   * The header Add Cards button. In swap mode the search panel IS the board, so
-   * "Close" there means leaving build mode, not stranding an empty board area.
-   */
-  onAddCardsClick(): void {
-    if (this.swapMode) this.toggleSwapMode();
-    else this.toggleSearchPanel();
-  }
-
   toggleRefinePanel(): void {
     if (this.showRefinePanel) {
       this.showRefinePanel = false;
@@ -2746,9 +2732,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
    */
   private flyIntoBoard(flight: FlightSource | undefined, board: 'main' | 'side' | 'maybe'): void {
     const idx = board === 'main' ? 0 : board === 'side' ? 1 : 2;
-    // Build keeps the original grid mounted. Land on the visible board switch.
-    const selector = this.swapMode ? '.swap-board-switch .board-tab' : '.board-tab';
-    const to = visibleRect(this.host.nativeElement.querySelectorAll(selector)[idx]);
+    const to = visibleRect(this.host.nativeElement.querySelectorAll('.board-tab')[idx]);
     if (!to) return;
     if (!flight) {
       this.bumpBoardTab(board);

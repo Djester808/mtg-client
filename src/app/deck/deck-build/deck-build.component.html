@@ -87,6 +87,9 @@
           (click)="sheet.set('Filters')"
         >
           <i class="bi bi-funnel" aria-hidden="true"></i>
+          @if (search.hasFilters) {
+            <span class="active-dot" aria-hidden="true"></span>
+          }
           @if (!phone()) {
             Filters
           }
@@ -132,6 +135,12 @@
             [copies]="search.deckCount(card.oracleId)"
             [tile]="!phone()"
             [row]="state.byOracle().get(card.oracleId)?.[0]"
+            [printing]="
+              search.selectedPrinting(
+                card.oracleId,
+                state.byOracle().get(card.oracleId)?.[0]?.scryfallId
+              )
+            "
             [warnings]="state.warnings(card, card.oracleId)"
             (preview)="search.openPreview(card)"
             (step)="searchEdit(card, $event)"
@@ -140,8 +149,11 @@
           <ng-container *ngTemplateOutlet="noMatch" />
         }
         @if (search.hasMore) {
+          @if (search.moreFailed) {
+            <p role="status">Could not load more cards.</p>
+          }
           <button (click)="search.loadMore()" [disabled]="search.loadingMore">
-            {{ search.loadingMore ? 'Loading…' : 'Load more' }}
+            {{ search.loadingMore ? 'Loading…' : search.moreFailed ? 'Try again' : 'Load more' }}
           </button>
         }
       }
@@ -167,14 +179,14 @@
           <app-board-switch
             class="swap-board-switch deck-board"
             [counts]="counts()"
-            [bumped]="bumped"
+            [shortNames]="true"
             [active]="state.board()"
             (activeChange)="state.board.set($event)"
           />
         </div>
       }
       <div class="deck-list">
-        @for (group of state.groups(search); track group.key) {
+        @for (group of state.groups(search, deckTab()); track group.key) {
           <h3>
             {{ group.label }} <span>{{ group.totalCount }}</span>
           </h3>
@@ -229,10 +241,9 @@
       <app-collection-undo [localBanner]="true" />
     }
     @if (sheet(); as title) {
-      <div class="shade" (click)="sheet.set(null)">
+      <dialog #shade class="shade" [attr.aria-label]="title" (click)="sheet.set(null)">
         <section
           class="sheet"
-          role="dialog"
           aria-modal="true"
           [attr.aria-label]="title"
           appDialogFocus="responsive"
@@ -255,7 +266,7 @@
             <ng-container *ngTemplateOutlet="facets" />
           }
         </section>
-      </div>
+      </dialog>
     }
   </section>
 
@@ -263,7 +274,7 @@
     @if (state.rules().length; as n) {
       <button
         class="rules"
-        [attr.aria-label]="n + ' broken rules'"
+        [attr.aria-label]="n + (n === 1 ? ' broken rule' : ' broken rules')"
         [attr.aria-expanded]="sheet() === 'Rules'"
         (click)="sheet.set('Rules')"
       >
@@ -283,7 +294,11 @@
   /></ng-template>
   <ng-template #noMatch
     ><div class="empty">
-      <p>No card matches "{{ deckTab() ? state.query() : search.searchText.value }}".</p>
+      @if (deckTab() ? state.query() : search.searchText.value) {
+        <p>No card matches "{{ deckTab() ? state.query() : search.searchText.value }}".</p>
+      } @else {
+        <p>No card matches these filters.</p>
+      }
       <button (click)="clear()">Clear search</button>
     </div></ng-template
   >

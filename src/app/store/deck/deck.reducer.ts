@@ -235,12 +235,20 @@ export const deckReducer = createReducer(
     ...state,
     buildSteps: [...(state.buildSteps ?? []), step],
   })),
+  on(DeckActions.buildRecoveryFailed, (state, { deckId }) => ({
+    ...state,
+    buildSteps: state.buildSteps?.filter((step) => step.deckId !== deckId),
+  })),
   on(DeckActions.buildSettled, (state, { deckId, card, error }) => {
-    const [head, ...buildSteps] = state.buildSteps ?? [];
+    const steps = state.buildSteps ?? [];
+    const index = steps.findIndex((step) => step.deckId === deckId);
+    if (index < 0) return state;
+    const head = steps[index];
+    const buildSteps = steps.filter((_, i) => i !== index);
     const deck = state.activeDeck;
-    if (!head || head.deckId !== deckId) return state;
     if (error || deck?.id !== deckId) return { ...state, buildSteps };
-    const current = buildTarget(deck.cards, head.row);
+    const current =
+      (card && deck.cards.find((c) => c.id === card.id)) ?? buildTarget(deck.cards, head.row);
     return {
       ...state,
       buildSteps,

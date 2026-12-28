@@ -62,7 +62,12 @@
   <span class="price">{{ price() == null ? '—' : (price() | currency: 'USD') }}</span>
 </ng-template>
 <ng-template #warning>
-  <strong class="warning" role="img" [attr.aria-label]="warnings().join(' · ')">
+  <strong
+    class="warning"
+    role="img"
+    [attr.title]="compact() ? warnings().join(' · ') : null"
+    [attr.aria-label]="warnings().join(' · ')"
+  >
     <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
     @if (!compact()) {
       {{ warnings().join(' · ') }}

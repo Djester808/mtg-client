@@ -1,5 +1,6 @@
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -13,7 +14,7 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckBuildComponent } from './deck-build.component';
 
 describe('DeckBuildComponent', () => {
-  const card = makeCard({ name: 'Island' });
+  const card = makeCard({ name: 'Island', cardId: 'oracle-1' });
   const row = {
     id: 'r',
     oracleId: card.oracleId,
@@ -50,6 +51,7 @@ describe('DeckBuildComponent', () => {
     saved = history.state;
     TestBed.configureTestingModule({
       providers: [
+        provideRouter([]),
         provideHttpClient(),
         provideHttpClientTesting(),
         provideNoopAnimations(),
@@ -81,6 +83,165 @@ describe('DeckBuildComponent', () => {
     host.querySelector<HTMLButtonElement>(selector)!.click();
     fixture.detectChanges();
   }
+
+  function searchPage() {
+    tick(351);
+    return TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/cards/search'));
+  }
+
+  it('requests every card on entry, one letter, clear and paging, retrying the same failed page', fakeAsync(() => {
+    fixture.detectChanges();
+    function page(query: string, offset = 0) {
+      const req = searchPage();
+      expect(req.request.params.get('q')).toBe(query);
+      expect(req.request.params.get('offset')).toBe(String(offset));
+      return req;
+    }
+    page('cmc>=0').flush([card]);
+    build.panel.searchText.setValue('Is');
+    page('(name:"Is" or o:"Is")').flush([card]);
+    build.panel.searchText.setValue('I');
+    page('cmc>=0').flush([card]);
+    build.clear();
+    page('cmc>=0').flush(
+      Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i), cardId: String(i) })),
+    );
+    fixture.detectChanges();
+    click('.results > button');
+    page('cmc>=0', 20).flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(20);
+    expect(host.querySelector('.results > button')?.textContent?.trim()).toBe('Try again');
+    expect(host.querySelector('.results [role=status]')?.textContent).toContain(
+      'Could not load more',
+    );
+    click('.results > button');
+    page('cmc>=0', 20).flush([card]);
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(21);
+    expect(host.querySelector('.results > button')).toBeNull();
+  }));
+
+  it('uses no oracle id as a printing before and after failed printing lookup', fakeAsync(() => {
+    const ids: unknown[] = [];
+    TestBed.inject(MockStore).scannedActions$.subscribe((a) => {
+      if (a.type === DeckActions.buildStep.type)
+        ids.push((a as ReturnType<typeof DeckActions.buildStep>).row.scryfallId);
+    });
+    fixture.componentRef.setInput('deck', { ...deck, cards: [] });
+    fixture.detectChanges();
+    searchPage().flush([card]);
+    fixture.detectChanges();
+    click('.results .steps button');
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/cards/' + card.oracleId + '/printings')
+      .flush(null, { status: 503, statusText: 'Unavailable' });
+    click('.results .steps button');
+    build.panel.openPreview(card);
+    build.panel.addPreviewCard();
+    build.searchEdit(card, 1, 'chosen');
+    expect(ids).toEqual([null, null, 'chosen']);
+  }));
+
+  it('displays the selected printing price and image and keeps minus focused across printings', fakeAsync(() => {
+    phone.set(false);
+    fixture.componentRef.setInput('deck', {
+      ...deck,
+      cards: [row, { ...row, id: 'r2', scryfallId: 'b' }],
+    });
+    fixture.detectChanges();
+    searchPage().flush([card]);
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/cards/' + card.oracleId + '/printings')
+      .flush([
+        { scryfallId: 'b', imageUriNormal: 'b.jpg', prices: { usd: 1 } },
+        { scryfallId: 'a', imageUriNormal: 'a.jpg', prices: { usd: 2.25 } },
+      ]);
+    fixture.detectChanges();
+    const minus = host.querySelector<HTMLButtonElement>('.results .steps button')!;
+    minus.focus();
+    minus.click();
+    expect(document.activeElement).toBe(minus);
+    expect(host.querySelector('.results .price')?.textContent).toBe('$2.25');
+    expect(host.querySelector('.results img')?.getAttribute('src')).toBe('a.jpg');
+  }));
+
+  it('uses deck search only in the phone Deck tab and clears hidden text', () => {
+    fixture.detectChanges();
+    click('[aria-controls="build-deck"]');
+    build.state.query.set('Swamp');
+    fixture.detectChanges();
+    expect(host.querySelector('.deck-list .row-name')).toBeNull();
+    phone.set(false);
+    fixture.detectChanges();
+    expect(host.querySelector('.deck-list .row-name')?.textContent).toBe('Island');
+    build.clear();
+    expect(build.state.query()).toBe('');
+  });
+
+  it('marks active filters and explains empty results without filtering the desktop deck', fakeAsync(() => {
+    phone.set(false);
+    fixture.detectChanges();
+    build.panel.toggleType('Land');
+    searchPage().flush([]);
+    fixture.detectChanges();
+    expect(host.querySelector('.filters .active-dot')).not.toBeNull();
+    expect(host.querySelector('.results p')?.textContent?.trim()).toBe(
+      'No card matches these filters.',
+    );
+    expect(host.querySelector('.deck-list .row-name')?.textContent).toBe('Island');
+    expect(host.querySelector('.rules')?.getAttribute('aria-label')).toBe('1 broken rule');
+  }));
+
+  it('positions the Set list above Filters in the top layer and dismisses it before the sheet', () => {
+    fixture.detectChanges();
+    click('.filters');
+    const trigger = host.querySelector<HTMLElement>('.set-trigger')!;
+    spyOn(trigger, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 200, 150, 44));
+    spyOn(host.querySelector('.sheet')!, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, 100, 375, 500),
+    );
+    spyOn(host.querySelector('.shade')!, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, 0, 375, 667),
+    );
+    click('.set-trigger');
+    const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
+    expect(menu.matches(':popover-open')).toBeTrue();
+    expect(build.panel.setDropMax).toBe(415);
+    expect(build.panel.setDropUp).toBeFalse();
+    for (const open of [true, false]) {
+      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      fixture.detectChanges();
+      expect(build.panel.setDropOpen).toBeFalse();
+      expect(!!build.sheet()).toBe(open);
+      expect(closes).toBe(0);
+    }
+  });
+
+  it('uses Back for the Set list, Filters, Rules, preview and finally Build', () => {
+    fixture.detectChanges();
+    function back() {
+      history.replaceState({}, '');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      fixture.detectChanges();
+    }
+    click('.filters');
+    click('.set-trigger');
+    back();
+    expect(build.panel.setDropOpen).toBeFalse();
+    expect(build.sheet()).toBe('Filters');
+    back();
+    expect(build.sheet()).toBeNull();
+    click('.rules');
+    back();
+    expect(build.sheet()).toBeNull();
+    build.panel.openPreview(card);
+    back();
+    expect(build.panel.previewCard).toBeNull();
+    expect(closes).toBe(0);
+    back();
+    expect(closes).toBe(1);
+  });
 
   it('reuses the phone history entry on reload and closes once on Back', () => {
     history.replaceState({ deckBuild: true, navigationId: 7 }, '');

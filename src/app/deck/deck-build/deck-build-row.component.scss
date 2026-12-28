@@ -121,8 +121,9 @@ button:focus-visible {
   }
 }
 :host(.tile) {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
   align-items: stretch;
   gap: 4px;
   padding: 0;
@@ -148,14 +149,20 @@ button:focus-visible {
   img:not([hidden]) + .text .row-name {
     display: none;
   }
+  .details,
   > .warning {
-    margin-top: auto;
+    grid-area: 1/1;
   }
-  > .warning + .steps {
-    margin-top: 0;
+  > .warning {
+    align-self: end;
+    justify-self: start;
+    pointer-events: none;
+    background: var(--bg-deep);
+    padding: 2px 4px;
+    border-radius: var(--ctl-radius);
+    overflow-wrap: anywhere;
   }
   .steps {
-    margin-top: auto;
     flex-wrap: wrap;
     justify-content: flex-end;
     font-weight: 700;
