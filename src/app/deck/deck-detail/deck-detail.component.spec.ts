@@ -5380,12 +5380,12 @@ describe('Free arrange — board and filter changes', () => {
         expect(host.querySelector('.board-tabs')!.getBoundingClientRect().height).toBe(44);
         const top = host.querySelector('.detail-header')!.getBoundingClientRect().bottom;
         const y = host.querySelector('.free-card')!.getBoundingClientRect().top;
-        // Two rows of bar on a phone: the search field, then Filters and View. Then Free
-        // arrange's own tools above the columns, and each column's count and price
-        // (MtgEngine#847), which take 92px more than the columns alone did.
+        // Two rows of bar on a phone: the search field, then Filters and View, and 8px below
+        // them. Then Free arrange's own tools above the columns, and each column's count and
+        // price (MtgEngine#847), which take about 92px more than the columns alone did.
         expect(y - top)
           .withContext('height below header at ' + width)
-          .toBeLessThanOrEqual(340);
+          .toBeLessThanOrEqual(346);
         for (const scale of [1, 2]) {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
