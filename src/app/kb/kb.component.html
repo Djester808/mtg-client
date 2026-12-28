@@ -78,7 +78,8 @@
       <div #rulesResults class="kb-search-results" *ngIf="searchQuery">
         <app-load-error
           inline
-          *ngIf="searchFailed"
+          *ngIf="searchFailed as failure"
+          [message]="failure.message"
           heading="Search didn't work"
           [focusTarget]="rulesResults"
           [busy]="searching"
@@ -229,7 +230,7 @@
       </ng-container>
       <ng-container *ngIf="failed">
         <div class="text-[length:calc(28px*var(--text-scale,1))] text-gold-dim opacity-50">✦</div>
-        <span class="kb-state-label">The rules could not be loaded.</span>
+        <span class="kb-state-label">{{ loadMessage || 'The rules could not be loaded.' }}</span>
         <button type="button" class="kb-retry" (click)="retry()">Try again</button>
       </ng-container>
     </div>

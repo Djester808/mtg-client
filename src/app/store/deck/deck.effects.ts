@@ -30,7 +30,11 @@ export class DeckEffects {
       switchMap(() =>
         this.api.getDecks().pipe(
           map((decks) => DeckActions.loadDecksSuccess({ decks })),
-          catchError((err) => of(DeckActions.loadDecksFailure({ error: describeHttpError(err) }))),
+          catchError((err) =>
+            of(
+              DeckActions.loadDecksFailure({ error: describeHttpError(err), status: err?.status }),
+            ),
+          ),
         ),
       ),
       restartOnSessionChange(this.actions$),

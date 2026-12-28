@@ -66,7 +66,7 @@ import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
-import { neverReachedApi } from '../../utils/http-error.utils';
+import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
@@ -95,11 +95,12 @@ export interface SearchFailure {
  */
 export function searchFailure(err: unknown): SearchFailure {
   const response = err instanceof HttpErrorResponse ? err : null;
-  return response && neverReachedApi(response)
+  const advice = loadFailure(err).message;
+  return response && !advice && neverReachedApi(response)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
     : {
         heading: "Search didn't work",
-        message: response?.error?.detail || 'Try again in a moment.',
+        message: advice || response?.error?.detail || 'Try again in a moment.',
       };
 }
 

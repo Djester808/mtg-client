@@ -1,3 +1,4 @@
+import { loadFailure } from '../../utils/http-error.utils';
 import {
   Component,
   Input,
@@ -34,7 +35,7 @@ export class CoverPickerModalComponent implements OnDestroy {
   results: CardDto[] = [];
   loading = false;
   searched = false;
-  searchFailed = false;
+  searchFailed: { message: string } | null = null;
   /**
    * The result checked in the radio group (MtgEngine#648): the current cover when a search
    * finds it, then whatever the reader picks; -1 while none is. A radio checks as focus moves,
@@ -56,7 +57,7 @@ export class CoverPickerModalComponent implements OnDestroy {
         debounceTime(350),
         switchMap((q) => {
           if (!q.trim()) {
-            this.searchFailed = false;
+            this.searchFailed = null;
             this.loading = false;
             this.searched = false;
             this.results = [];
@@ -66,12 +67,17 @@ export class CoverPickerModalComponent implements OnDestroy {
           this.loading = true;
           this.searched = true;
           this.cdr.markForCheck();
-          return this.api.searchCards(`name:"${q.trim()}"`, 40).pipe(catchError(() => of(null)));
+          return this.api.searchCards(`name:"${q.trim()}"`, 40).pipe(
+            catchError((err) => {
+              this.searchFailed = loadFailure(err);
+              return of(null);
+            }),
+          );
         }),
         takeUntil(this.destroy$),
       )
       .subscribe((res) => {
-        this.searchFailed = res === null;
+        if (res) this.searchFailed = null;
         this.results = res ?? [];
         // A new search starts the choice again, from the current cover if it is here.
         this.checked = this.results.findIndex((card) => this.isSelected(card));

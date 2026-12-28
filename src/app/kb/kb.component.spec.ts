@@ -119,11 +119,17 @@ describe('KbComponent', () => {
     flushIndex();
     component.onSearch('flying');
     const first = http.expectOne((r) => r.url === '/api/rules/search');
-    first.flush('', { status: 503, statusText: 'Unavailable' });
+    first.flush(
+      { detail: 'Too many requests. Try again in 37 seconds.' },
+      { status: 429, statusText: 'Too Many Requests' },
+    );
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     expect(host.textContent).not.toContain('No matches');
     expect(host.textContent).toContain("Search didn't work");
+    expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     http.expectOne(first.request.urlWithParams).flush({ hits: [], total: 0 });
     fixture.detectChanges();

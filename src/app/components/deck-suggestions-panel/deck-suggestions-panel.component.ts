@@ -1,3 +1,4 @@
+import { loadFailure, describeAiError } from '../../utils/http-error.utils';
 import {
   Component,
   Input,
@@ -188,6 +189,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.moreReset$.next();
     this.moreLoading = false;
     this.scoringInFlight = 0;
+    this.scoreError = '';
   }
   private suggestionsCache = new Map<string, DeckSuggestionsDto>();
 
@@ -358,7 +360,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.displayCards = [];
     this.moreTotal = 0;
     this.moreLoadedOnce = false;
-    this.moreFailed = false;
+    this.moreFailed = null;
     this.loadMore();
   }
 
@@ -443,7 +445,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.displayCards = [];
     this.moreTotal = 0;
     this.moreLoadedOnce = false;
-    this.moreFailed = false;
+    this.moreFailed = null;
     // A from-scratch load (sort switch, filter, first open) drives the panel loading bar.
     this.showLoadbar();
     this.loadMore();
@@ -488,7 +490,10 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       .pipe(
         takeUntil(this.destroy$),
         takeUntil(this.moreReset$),
-        catchError(() => of(null)),
+        catchError((err) => {
+          this.moreFailed = loadFailure(err);
+          return of(null);
+        }),
       )
       .subscribe((page) => {
         this.moreLoading = false;
@@ -497,13 +502,12 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
         // would blank the header count and, since "loaded >= total" then reads as
         // complete, quietly end paging for the rest of the session.
         if (!page) {
-          this.moreFailed = true;
           this.settleLoadbar();
           this.cdr.markForCheck();
           return;
         }
 
-        this.moreFailed = false;
+        this.moreFailed = null;
         this.moreCards = [...this.moreCards, ...page.cards];
         this.moreTotal = page.total;
         this.moreLoadedOnce = true;
@@ -519,6 +523,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   /** oracleId -> synergy score, filled in per page after the rows are already on screen. */
   readonly moreScores = new Map<string, number>();
   scoringInFlight = 0;
+  scoreError = '';
 
   /**
    * Scores a freshly loaded page. Runs after the rows render rather than blocking them:
@@ -541,6 +546,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       return;
     }
 
+    this.scoreError = '';
     this.scoringInFlight++;
     this.cdr.markForCheck();
 
@@ -549,7 +555,10 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       .pipe(
         takeUntil(this.destroy$),
         takeUntil(this.moreReset$),
-        catchError(() => of([])),
+        catchError((err) => {
+          this.scoreError = describeAiError(err, 'Scores could not load. Try again.');
+          return of([]);
+        }),
       )
       .subscribe((scored) => {
         for (const s of scored) this.moreScores.set(s.oracleId, s.score);
@@ -581,7 +590,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
   /** Pause auto-paging on failure. Only a deliberate retry should ask again,
    * since toggling the loading row can itself trigger another scroll. */
-  moreFailed = false;
+  moreFailed: { message: string } | null = null;
 
   /**
    * Pages in when the modal list is scrolled near its own bottom.

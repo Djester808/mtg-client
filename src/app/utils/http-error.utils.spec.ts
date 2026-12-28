@@ -35,10 +35,75 @@ describe('neverReachedApi (MtgEngine#444)', () => {
 });
 
 describe('describeHttpError', () => {
+  const title = 'An error occurred while processing your request.';
+  for (const [status, message] of [
+    [0, 'Cannot reach the server'],
+    [400, 'Check what you entered and try again.'],
+    [401, 'Please sign in again'],
+    [403, 'You do not have access to this'],
+    [404, 'Not found'],
+    [409, 'That cannot be done right now'],
+    [429, 'Too many requests. Try again in a minute.'],
+    [500, 'Something went wrong'],
+    [502, 'The server is unavailable. Try again in a moment.'],
+    [503, 'Service unavailable — please retry'],
+    [504, 'The server took too long. Try again in a moment.'],
+  ] as const) {
+    it(`uses the plain ${status} message without a detail, even with a title`, () => {
+      expect(describeHttpError(failure(status))).toBe(message);
+      expect(describeHttpError(failure(status, { title, detail: '  ' }))).toBe(message);
+      expect(describeHttpError(failure(status, { title }))).toBe(message);
+      const detail = 'Try again in 17 seconds.';
+      expect(describeHttpError(failure(status, { title, detail }))).toBe(status ? detail : message);
+    });
+  }
+
+  it('uses only readable validation messages, and only on 400', () => {
+    const errors = { Text: ['Text is limited to 400 lines.', 'Another error.'], Name: ['Last.'] };
+    const body = { title: 'One or more validation errors occurred.', errors };
+    expect(describeHttpError(failure(400, body))).toBe('Text is limited to 400 lines.');
+    expect(describeHttpError(failure(400, { ...body, detail: 'Use fewer cards.' }))).toBe(
+      'Use fewer cards.',
+    );
+    expect(describeHttpError(failure(500, body), 'Save failed.')).toBe('Save failed.');
+    for (const first of [
+      'The field Query must be a string with a maximum length of 200.',
+      'The JSON value could not be converted to System.Int32. Path: $.age',
+      "The value 'abc' is not valid for Age.",
+      '  ',
+      42,
+    ]) {
+      expect(describeHttpError(failure(400, { errors: { Age: [first] } }))).toBe(
+        'Check what you entered and try again.',
+      );
+    }
+  });
+
+  it('uses the wait from the detail, then Retry-After, then a minute', () => {
+    const rate = (value: string, detail?: string) =>
+      describeHttpError(
+        new HttpErrorResponse({
+          status: 429,
+          headers: new HttpHeaders({ 'Retry-After': value }),
+          error: { title, detail },
+        }),
+      );
+    expect(rate('3', 'Wait 60 seconds.')).toBe('Wait 60 seconds.');
+    spyOn(Date, 'now').and.returnValue(Date.UTC(2026, 0, 1));
+    expect(rate('Thu, 01 Jan 2026 00:00:09 GMT')).toBe(
+      'Too many requests. Try again in 9 seconds.',
+    );
+    expect(rate('1')).toBe('Too many requests. Try again in 1 second.');
+    expect(rate('17', 'Too many requests.')).toBe('Too many requests. Try again in 17 seconds.');
+    for (const value of ['-2', '1.5', '60x', '0']) {
+      expect(rate(value)).toBe('Too many requests. Try again in a minute.');
+    }
+  });
+
   it('says the server cannot be reached for no answer, and never shows a gateway’s page', () => {
     expect(describeHttpError(failure(0))).toBe('Cannot reach the server');
     expect(describeHttpError(failure(502, '<html>Bad Gateway</html>', 'text/html'))).toBe(
-      'Cannot reach the server',
+      'The server is unavailable. Try again in a moment.',
     );
   });
 

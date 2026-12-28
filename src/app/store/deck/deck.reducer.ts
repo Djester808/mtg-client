@@ -2,6 +2,7 @@ import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
+import { saysMore } from '../../utils/http-error.utils';
 
 export interface DeckState {
   decks: DeckDto[];
@@ -14,8 +15,9 @@ export interface DeckState {
   deletingIds?: string[];
   /** The list did not load and none is on screen: not the same as having no decks. */
   listLoadFailed?: boolean;
+  listAdvice?: string;
   /** The deck that did not load, so its page says so instead of "Loading…" for ever. */
-  failedDeck?: { id: string; status: number } | null;
+  failedDeck?: { id: string; status: number; message?: string } | null;
 }
 
 /** The fields a patch actually sets: undefined means "not sent", never "clear". */
@@ -44,15 +46,17 @@ export const deckReducer = createReducer(
     ...state,
     loading: false,
     listLoadFailed: false,
+    listAdvice: undefined,
     decks,
   })),
   // Recorded only with nothing on screen, as for collections: a failed refresh over a loaded
   // list keeps the list, and an empty list that never loaded is not "No decks yet" (#447).
-  on(DeckActions.loadDecksFailure, (state, { error }) => ({
+  on(DeckActions.loadDecksFailure, (state, { error, status }) => ({
     ...state,
     loading: false,
     error,
     listLoadFailed: !state.decks.length,
+    listAdvice: saysMore(status) ? error : undefined,
   })),
 
   // A retry of the deck that failed keeps its failure until it settles, so the error panel
@@ -79,7 +83,9 @@ export const deckReducer = createReducer(
     ...state,
     loading: false,
     error,
-    failedDeck: state.activeDeck ? state.failedDeck : { id, status },
+    failedDeck: state.activeDeck
+      ? state.failedDeck
+      : { id, status, ...(saysMore(status) && { message: error }) },
   })),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({

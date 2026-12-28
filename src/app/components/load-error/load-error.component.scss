@@ -1,4 +1,4 @@
-@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 
 // The empty state's footprint and type, so the two swap without a jump. What tells them
@@ -38,53 +38,36 @@
   text-wrap: balance;
 }
 
+// The app's button (sentence case, 36 px with a mouse, 44 px on touch), wrapping when long.
 .le-action {
-  @include back-btn($hover: var(--accent-text), $size: var(--type-min));
+  @include ctl-button;
+  @include ctl-wrap;
   max-width: 100%;
-  white-space: normal;
-  min-height: $tap-min;
-  // As wide as the busy label at rest, so a press cannot wrap the button to a new line and
-  // move it from under the finger. The hidden copy is not part of the button's name.
+  // Both labels share one cell, so the button is as wide and as tall as the longer one needs:
+  // a press cannot grow it and move it from under the finger. The hidden copy is not part of
+  // the button's name.
   display: inline-grid;
   place-content: center;
-  text-align: center;
+
+  > span,
+  &::after {
+    grid-area: 1 / 1;
+  }
 
   &::after {
     content: 'Trying again…';
-    height: 0;
-    overflow: hidden;
     visibility: hidden;
   }
 
-  transition:
-    transform 100ms ease-out,
-    border-color 0.2s,
-    color 0.2s;
-
-  &:active {
-    transform: scale(0.97);
-  }
-
-  // Busy pins the resting colours: a pressed-then-busy button otherwise kept the hover
-  // accent and read as still pressable.
+  // Busy is not off: the label stays at full strength while the retry runs.
   &[aria-disabled='true'] {
     cursor: progress;
-
-    &:hover,
-    &:active {
-      border-color: var(--border-subtle);
-      color: var(--text-secondary);
-      transform: none;
-    }
+    opacity: 1;
   }
+}
 
-  @media (prefers-reduced-motion: reduce) {
-    transition:
-      border-color 0.2s,
-      color 0.2s;
-
-    &:active {
-      transform: none;
-    }
-  }
+// At large text the panel gives its side room to the words: on a 320px phone the busy label then
+// keeps one line, and the button stays one line tall at rest.
+:host-context([data-large-text]) {
+  padding-inline: 8px;
 }

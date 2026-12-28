@@ -35,13 +35,19 @@ import {
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
 
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
+
+function failureOf(err: unknown) {
+  const status = statusOf(err);
+  const { message } = loadFailure(err);
+  return message ? { status, message } : { status };
+}
 
 /** What each query field is called on screen, for a 400 that names the field. */
 const FIELD_NAMES: Record<string, string> = {
@@ -62,15 +68,11 @@ const FIELD_NAMES: Record<string, string> = {
  * limit is reworded from the field and the number, and anything else gets a fixed sentence.
  */
 const queryNoticeOf = (err: unknown): string | null => {
-  if (!(err instanceof HttpErrorResponse) || (err.status !== 400 && err.status !== 429)) {
-    return null;
-  }
-  const body =
-    err.error && typeof err.error === 'object'
-      ? (err.error as { detail?: unknown; errors?: Record<string, unknown> })
-      : {};
+  if (!(err instanceof HttpErrorResponse)) return null;
+  if (err.status === 429) return describeHttpError(err);
+  if (err.status !== 400) return null;
+  const body = (err.error ?? {}) as { detail?: unknown; errors?: Record<string, unknown> };
   if (typeof body.detail === 'string' && body.detail) return body.detail;
-  if (err.status === 429) return 'Too many searches. Wait a moment and try again.';
   for (const [field, messages] of Object.entries(body.errors ?? {})) {
     const limit = /maximum length of (\d+)/.exec(
       String(Array.isArray(messages) ? messages[0] : ''),
@@ -96,9 +98,7 @@ export class CollectionEffects {
       switchMap(() =>
         this.api.getCollections().pipe(
           map((collections) => CollectionActions.loadCollectionsSuccess({ collections })),
-          catchError((err) =>
-            of(CollectionActions.loadCollectionsFailure({ status: statusOf(err) })),
-          ),
+          catchError((err) => of(CollectionActions.loadCollectionsFailure(failureOf(err)))),
         ),
       ),
       restartOnSessionChange(this.actions$),
@@ -123,7 +123,7 @@ export class CollectionEffects {
               : of(success);
           }),
           catchError((err) =>
-            of(CollectionActions.loadCollectionFailure({ id, status: statusOf(err) })),
+            of(CollectionActions.loadCollectionFailure({ id, ...failureOf(err) })),
           ),
         );
       }),
@@ -550,7 +550,8 @@ export class CollectionEffects {
             // The detail page loads the list too, for its pickers. A failure there is not the
             // page's own, and the toast would sit over the page's error panel.
           } else if (collections.length > 0 && this.onListPage()) {
-            this.toast.error("Collections couldn't refresh. Showing what was last loaded.");
+            const fallback = "Collections couldn't refresh. Showing what was last loaded.";
+            this.toast.error(action.message || fallback);
           }
         }),
       ),

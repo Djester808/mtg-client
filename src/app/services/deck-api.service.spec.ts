@@ -111,7 +111,7 @@ describe('DeckApiService deleteDeck', () => {
 
 describe('DeckApiService getSuggestionsStream', () => {
   // MtgEngine#75: a failure after the stream started arrives as `{ status, title, detail }`.
-  async function stream(text: string): Promise<SuggestionStreamEvent[]> {
+  async function stream(text: string, response?: Response): Promise<SuggestionStreamEvent[]> {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -126,7 +126,7 @@ describe('DeckApiService getSuggestionsStream', () => {
         controller.close();
       },
     });
-    spyOn(window, 'fetch').and.resolveTo({ ok: true, status: 200, body } as unknown as Response);
+    spyOn(window, 'fetch').and.resolveTo(response ?? new Response(body));
 
     const seen: SuggestionStreamEvent[] = [];
     await new Promise<void>((done) =>
@@ -141,6 +141,16 @@ describe('DeckApiService getSuggestionsStream', () => {
     );
     return seen;
   }
+
+  it('explains failed suggestions before the stream opens', async () => {
+    const seen = await stream(
+      '',
+      new Response(null, { status: 429, headers: { 'Retry-After': '23' } }),
+    );
+    expect(seen).toEqual([
+      { type: 'error', message: 'Too many requests. Try again in 23 seconds.' },
+    ]);
+  });
 
   it('shows the detail of a typed error event that arrives mid-stream', async () => {
     // A keep-alive comment and an event this client does not know are both passed over.

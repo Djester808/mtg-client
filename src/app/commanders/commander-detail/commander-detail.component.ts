@@ -1,3 +1,4 @@
+import { loadFailure, describeAiError } from '../../utils/http-error.utils';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import {
   ChangeDetectionStrategy,
@@ -69,10 +70,10 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
   cardsLoading = true;
   decksLoading = true;
   suggestionsLoading = false;
-  profileFailure: 'missing' | 'failed' | null = null;
-  cardsFailed = false;
-  decksFailed = false;
-  suggestionsFailed = false;
+  profileFailure: 'missing' | { message: string } | null = null;
+  cardsFailed: { message: string } | null = null;
+  decksFailed: { message: string } | null = null;
+  suggestionsFailed: { message: string } | null = null;
 
   activeTab: TypeTab = 'all';
   sortMode: SortMode = 'inclusion';
@@ -156,7 +157,7 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
     this.suggestionsLoading = false;
     this.showSuggestions = false;
     this.profileFailure = null;
-    this.cardsFailed = this.decksFailed = this.suggestionsFailed = false;
+    this.cardsFailed = this.decksFailed = this.suggestionsFailed = null;
     this.activeTab = 'all';
     this.sortMode = 'inclusion';
     this.deckSort = 'newest';
@@ -183,7 +184,7 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
         error: (err) => {
-          this.profileFailure = err.status === 404 ? 'missing' : 'failed';
+          this.profileFailure = err.status === 404 ? 'missing' : loadFailure(err);
           this.loading = false;
           this.cdr.markForCheck();
         },
@@ -200,12 +201,12 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
         next: (c) => {
           this.cards = c.cards;
           this.totalDecks = c.totalDecks;
-          this.cardsFailed = false;
+          this.cardsFailed = null;
           this.cardsLoading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
-          this.cardsFailed = true;
+        error: (err) => {
+          this.cardsFailed = loadFailure(err);
           this.cardsLoading = false;
           this.cdr.markForCheck();
         },
@@ -221,12 +222,12 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
       .subscribe({
         next: (d) => {
           this.decks = d;
-          this.decksFailed = false;
+          this.decksFailed = null;
           this.decksLoading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
-          this.decksFailed = true;
+        error: (err) => {
+          this.decksFailed = loadFailure(err);
           this.decksLoading = false;
           this.cdr.markForCheck();
         },
@@ -244,13 +245,13 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.cancelRequests$))
       .subscribe({
         next: (s) => {
-          this.suggestionsFailed = false;
+          this.suggestionsFailed = null;
           this.suggestions = s;
           this.suggestionsLoading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
-          this.suggestionsFailed = true;
+        error: (err) => {
+          this.suggestionsFailed = { message: describeAiError(err, '') };
           this.suggestionsLoading = false;
           this.cdr.markForCheck();
         },

@@ -178,7 +178,7 @@ describe('CollectionEffects — load failures', () => {
       'The server could not run this search. Check the filters and try again.',
     );
     expect(refused(429, 'Rate limit exceeded by upstream proxy')).toBe(
-      'Too many searches. Wait a moment and try again.',
+      'Too many requests. Try again in a minute.',
     );
   });
 
@@ -189,7 +189,7 @@ describe('CollectionEffects — load failures', () => {
   });
 
   it('says too many searches for a bare 429', () => {
-    expect(refused(429, null)).toBe('Too many searches. Wait a moment and try again.');
+    expect(refused(429, null)).toBe('Too many requests. Try again in a minute.');
   });
 
   it('says the search could not run for a bare 400', () => {
