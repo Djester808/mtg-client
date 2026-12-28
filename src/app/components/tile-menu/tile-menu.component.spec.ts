@@ -99,6 +99,26 @@ describe('TileMenuComponent', () => {
     expect(document.querySelectorAll('[role=menu]').length).toBe(1);
   });
 
+  for (const above of [false, true]) {
+    it(
+      'ends midway through a row when opening ' + (above ? 'above' : 'below') + ' in limited space',
+      () => {
+        const style = document.documentElement.style;
+        const saved = style.getPropertyValue('--safe-bottom');
+        style.setProperty('--safe-bottom', 'calc(100vh - 220px)');
+        try {
+          const menu = openAt(100, above ? 125 : 51);
+          const box = menu.getBoundingClientRect();
+          expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
+          const row = rows(menu)[1].getBoundingClientRect();
+          expect(box.bottom - menu.clientTop).toBeCloseTo(row.top + row.height / 2, 0);
+          expect(above ? box.bottom : box.top).toBe(above ? 121 : 99);
+        } finally {
+          style.setProperty('--safe-bottom', saved);
+        }
+      },
+    );
+  }
   it('gives every row a full 44 px touch target', () => {
     const menu = openAt(100, 100);
     expect(rows(menu).map((r) => r.offsetHeight)).toEqual([44, 44, 44]);

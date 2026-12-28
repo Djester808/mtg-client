@@ -17,7 +17,7 @@ for (const id of ['collection', 'deck'] as const) {
     if (!collection) {
       const deck = JSON.parse(readFileSync(join(__dirname, 'fixtures/deck-detail.json'), 'utf8'));
       deck.cards[0].cardDetails.name = longName;
-      await page.route('**/api/decks/*', (route) => route.fulfill({ json: deck }));
+      await page.route(/\/api\/decks\/[a-f0-9-]+$/, (route) => route.fulfill({ json: deck }));
     }
     await page.route('https://cards.scryfall.io/**', (route) => {
       blocked.push(route.request().url());
