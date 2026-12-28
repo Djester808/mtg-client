@@ -16,6 +16,7 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
   template: `
     <div class="label">Second commander</div>
     <app-select-menu
+      ariaLabel="Second commander"
       [options]="options"
       [value]="deck.secondaryCommanderOracleId ?? ''"
       (valueChange)="selected.emit($event || null)"

@@ -158,7 +158,9 @@
           <ng-template #retryable>
             <app-load-error
               heading="This collection didn't load"
-              message="Check your connection and try again. Your cards are safe."
+              [message]="
+                failure.message || 'Check your connection and try again. Your cards are safe.'
+              "
               [busy]="load.loading"
               (action)="retryLoad()"
             />
@@ -585,6 +587,8 @@
       {{ only }}
     </span>
     <app-select-menu
+      ariaLabel="Printing"
+      emptyLabel="Loading…"
       *ngIf="!singlePrintingLabel(card)"
       class="set-select-menu"
       [disabled]="offline()"

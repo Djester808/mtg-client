@@ -134,6 +134,26 @@ describe('deckReducer', () => {
       expect(loaded.listLoadFailed).toBeFalse();
     });
 
+    for (const status of [429, 502, 504, 500]) {
+      it(
+        'keeps the server’s advice for a ' + status + ' only when it says more than the page',
+        () => {
+          const advice = status === 500 ? undefined : 'advice';
+          const list = deckReducer(
+            initialState(),
+            DeckActions.loadDecksFailure({ error: 'advice', status }),
+          );
+          const open = deckReducer(
+            initialState(),
+            DeckActions.loadDeckFailure({ id: 'a', status, error: 'advice' }),
+          );
+
+          expect(list.listAdvice).toBe(advice);
+          expect(open.failedDeck?.message).toBe(advice);
+        },
+      );
+    }
+
     it('records which deck did not load', () => {
       expect(failDeck(initialState(), 'deck-9').failedDeck).toEqual({ id: 'deck-9', status: 404 });
     });

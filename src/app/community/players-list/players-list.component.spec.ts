@@ -42,10 +42,18 @@ describe('PlayersListComponent', () => {
   it('retries the player list before suggesting a different search', () => {
     const fixture = TestBed.createComponent(PlayersListComponent);
     fixture.detectChanges();
-    http.expectOne('/api/users').flush('', { status: 503, statusText: 'Unavailable' });
+    http
+      .expectOne('/api/users')
+      .flush(
+        { detail: 'Too many requests. Try again in 37 seconds.' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     expect(host.textContent).toContain("Players didn't load");
+    expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
     expect(host.textContent).not.toContain('Try a different search');
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     http.expectOne('/api/users').flush([]);

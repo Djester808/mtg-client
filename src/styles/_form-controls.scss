@@ -15,20 +15,9 @@
   --ctl-border-hover: var(--border-lit);
 }
 
-/// `app-select-menu` as a form field. Include it on the `app-select-menu` element. The select
-/// stretches its button to its host, so the host carries the height (the import sheet's
-/// pattern), and the button is the shared select trigger (`ctl-select`: surface, edge, label
-/// type, hover, press, disabled) with a left-aligned value, not the compact centred trigger it
-/// is in a tile. It then matches `app-location-select` and every field around it, wherever it
-/// sits, because the host carries the form edge itself.
+/// Keep a form slot at control height. The shared dropdown owns its field, including
+/// the 16 px type on touch, even when the form is shown inside a tile.
 @mixin form-select {
-  @include form-edge;
   display: flex;
   @include ctl-height;
-  ::ng-deep .asm-btn {
-    @include ctl-select;
-    .asm-label {
-      text-align: left;
-    }
-  }
 }

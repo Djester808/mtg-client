@@ -1,3 +1,4 @@
+import { loadFailure } from '../utils/http-error.utils';
 import { FormControl } from '@angular/forms';
 import {
   BehaviorSubject,
@@ -99,9 +100,9 @@ export abstract class CardSearchBase {
   /** Replay only the failed request, after distinctUntilChanged and independent of the other search. */
   readonly retrySets$ = new BehaviorSubject<void>(undefined);
   readonly retrySearch$ = new BehaviorSubject<void>(undefined);
-  setsFailed = false;
+  setsFailed: { message: string } | null = null;
   setsLoading = false;
-  pageFailed = false;
+  pageFailed: { message: string } | null = null;
 
   // Capture the complete initial request so a retry (including during a filter debounce)
   // always asks for the same page with the same sort and matching rules.
@@ -115,9 +116,12 @@ export abstract class CardSearchBase {
         mark();
         return this.fetchPage(this.pageOffset + size).pipe(
           takeUntil(this.pageReset$),
-          catchError(() => of(null)),
+          catchError((err) => {
+            this.pageFailed = loadFailure(err);
+            return of(null);
+          }),
           tap((page) => {
-            this.pageFailed = page === null;
+            if (page) this.pageFailed = null;
             this.loadingMore = false;
             if (page) {
               this.pageOffset += size;
@@ -140,9 +144,12 @@ export abstract class CardSearchBase {
     this.setsLoading = true;
     mark();
     return request.pipe(
-      catchError(() => of(null)),
+      catchError((err) => {
+        this.setsFailed = loadFailure(err);
+        return of(null);
+      }),
       map((sets) => {
-        this.setsFailed = sets === null;
+        if (sets) this.setsFailed = null;
         this.setsLoading = false;
         return sets ?? [];
       }),
@@ -191,7 +198,7 @@ export abstract class CardSearchBase {
   /** A new query owns all following pages; cancel work from the previous query. */
   protected resetPageRequests(): void {
     this.pageOffset = 0;
-    this.pageFailed = false;
+    this.pageFailed = null;
     this.fetchPage = undefined;
     this.pageReset$.next();
     this.loadingMore = false;

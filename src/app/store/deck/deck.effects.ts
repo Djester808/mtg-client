@@ -49,7 +49,12 @@ export class DeckEffects {
           this.api.getDecks().pipe(
             map((decks) => DeckActions.loadDecksSuccess({ decks })),
             catchError((err) =>
-              of(DeckActions.loadDecksFailure({ error: describeHttpError(err) })),
+              of(
+                DeckActions.loadDecksFailure({
+                  error: describeHttpError(err),
+                  status: err?.status,
+                }),
+              ),
             ),
           ),
           this.actions$.pipe(

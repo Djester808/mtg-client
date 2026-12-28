@@ -888,6 +888,22 @@ describe('DeckListComponent — offline', () => {
     expect(el.textContent).not.toContain('No decks yet');
   });
 
+  it('says how long to wait after a 429', async () => {
+    const { el, store, fixture } = await failed();
+    const deck = deckReducer(
+      undefined,
+      DeckActions.loadDecksFailure({
+        error: 'Too many requests. Try again in 37 seconds.',
+        status: 429,
+      }),
+    );
+    store.setState({ ...INITIAL_STATE, deck });
+    fixture.detectChanges();
+    expect(el.querySelector('app-load-error .empty-sub')!.textContent!.trim()).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
+  });
+
   it('loads the list again from Try again', async () => {
     const { el, store } = await failed();
 

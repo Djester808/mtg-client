@@ -123,6 +123,22 @@ describe('forumReducer', () => {
     expect(s.error).toBe('not found');
   });
 
+  it('keeps a 429 wait with the post that failed', () => {
+    const s = forumReducer(
+      initialState(),
+      ForumActions.loadPostFailure({
+        error: 'Too many requests. Try again in 37 seconds.',
+        status: 429,
+        id: 'p1',
+      }),
+    );
+    expect(s.postFailure).toEqual({
+      id: 'p1',
+      message: 'Too many requests. Try again in 37 seconds.',
+      missing: false,
+    });
+  });
+
   // ── publishDeck ───────────────────────────────────────────────────────────
 
   it('sets publishLoading on publishDeck', () => {

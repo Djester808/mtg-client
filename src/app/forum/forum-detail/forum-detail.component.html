@@ -161,6 +161,7 @@
             <span class="cgf-label">Group by</span>
             <div class="sort-group">
               <app-select-menu
+                ariaLabel="Group by"
                 class="sort-select-menu"
                 [options]="sortOptions"
                 [value]="sortMode"
@@ -378,6 +379,7 @@
   <ng-template #loadingTpl>
     @if (failure$ | async; as failure) {
       <app-load-error
+        [message]="failure.message"
         [heading]="failure.missing ? 'Post not found' : 'This post didn\'t load'"
         [actionLabel]="failure.missing ? 'Back to Community Decks' : 'Try again'"
         [busy]="(loading$ | async) === true"

@@ -110,7 +110,9 @@ for (const size of SIZES) {
       expectAtLeastPx((await trigger.boundingBox())!.height, desktop ? 36 : 44);
       await trigger.press('Enter');
       const search = page.getByRole('combobox', { name: 'Find or create a location' });
-      await expect(search).toBeFocused();
+      const initial =
+        size.width < 640 ? page.getByRole('button', { name: 'Close locations' }) : search;
+      await expect(initial).toBeFocused();
       // ArrowUp does nothing until the locations (200 and No location) have loaded: wait for them, or a slow
       // runner presses it on an empty list and the last option never scrolls into view.
       await expect(page.getByRole('status').filter({ hasText: '201 choices' })).toBeAttached();

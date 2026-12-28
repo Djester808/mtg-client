@@ -1,3 +1,4 @@
+import { loadFailure } from '../../utils/http-error.utils';
 import { CardCommunityComponent } from '../card-community/card-community.component';
 import { inject } from '@angular/core';
 import { Subscription } from 'rxjs';
@@ -195,7 +196,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   rulings: RulingDto[] = [];
   rulingsLoading = false;
-  rulingsFailed = false;
+  rulingsFailed: { message: string } | null = null;
   private rulingsCache = new Map<string, RulingDto[]>();
   private rulingsRequest?: Subscription;
 
@@ -253,7 +254,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     // Another picture under a resting pointer: the lens waits for the next move.
     if (changes['card'] || changes['viewedScryfallId'] || changes['flipped']) this.hideLens();
     if (changes['card']) {
-      this.rulingsFailed = false;
+      this.rulingsFailed = null;
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;
       this.infoTab = 'details';
@@ -276,14 +277,14 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     this.cdr.markForCheck();
     this.rulingsRequest = this.gameApi.getCardRulings(oracleId).subscribe({
       next: (r) => {
-        this.rulingsFailed = false;
+        this.rulingsFailed = null;
         this.rulingsCache.set(oracleId, r);
         this.rulings = r;
         this.rulingsLoading = false;
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.rulingsFailed = true;
+      error: (err) => {
+        this.rulingsFailed = loadFailure(err);
         this.rulingsLoading = false;
         this.cdr.markForCheck();
       },
