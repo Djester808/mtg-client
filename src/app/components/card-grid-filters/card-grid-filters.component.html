@@ -112,8 +112,9 @@
               (click)="zoomOut.emit()"
               [disabled]="!canZoomOut"
               title="Zoom out"
+              aria-label="Zoom out"
             >
-              −
+              <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
             </button>
             <span class="zoom-label">{{ zoomLabel }}</span>
             <button
@@ -121,8 +122,9 @@
               (click)="zoomIn.emit()"
               [disabled]="!canZoomIn"
               title="Zoom in"
+              aria-label="Zoom in"
             >
-              +
+              <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
             </button>
           </div>
         </div>

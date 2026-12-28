@@ -82,6 +82,37 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('leaves the visible name to identify the commander, suggestions and more cards', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const card = makeCard({ name: 'Sol Ring', imageUriArtCrop: 'sol.jpg' });
+    const pick = { card, name: card.name, scryfallId: null, score: 80 };
+    api.getCandidates.and.returnValue(
+      of({ cards: [{ ...pick, setCode: null, setName: null }], total: 1 }),
+    );
+    component.deck = makeDeck();
+    component.commanderCard = makeCard({ name: 'Atraxa', imageUriArtCrop: 'atraxa.jpg' });
+    component.suggestions = {
+      latestSet: [{ ...pick, reason: 'Ramp' }],
+      topSynergy: [],
+      gameChangers: [],
+    };
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    for (const [selector, name] of [
+      ['.sugg-commander', 'Atraxa'],
+      ['.sugg-results', 'Sol Ring'],
+      ['.sugg-more-list', 'Sol Ring'],
+    ]) {
+      const row = document.querySelector(selector)!;
+      expect(row.querySelector('.sugg-cmdr-name, .sugg-card-name')?.textContent).toBe(name);
+      expect(row.querySelector('img.sugg-card-art')?.getAttribute('alt'))
+        .withContext(selector)
+        .toBe('');
+    }
+    component.closeMore();
+  });
+
   it('retries the same suggestion page even after repeated failures', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     const fail = throwError(

@@ -278,7 +278,9 @@
   display: inline-flex;
   align-items: center;
   gap: 7px;
-  padding: 9px 18px;
+  // The shared control height; it grows only when larger text needs more.
+  min-height: var(--ctl-h);
+  padding: 0 18px;
   background: linear-gradient(135deg, rgba(184, 0, 224, 0.15), rgba(184, 0, 224, 0.08));
   border: 1px solid rgba(184, 0, 224, 0.35);
   border-radius: 8px;
@@ -505,7 +507,8 @@
 }
 
 .cd-type-tab {
-  padding: 6px 14px;
+  // 8px at the sides: with 14px the wider DejaVu face took one row more on a phone (MtgEngine#780).
+  padding: 6px 8px;
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 20px;
@@ -603,6 +606,11 @@
   &[disabled] {
     opacity: 0.3;
     cursor: default;
+  }
+
+  // As wide as the typed sign was, so the button keeps its size.
+  .sign-icon {
+    width: 0.707em;
   }
 }
 
@@ -928,22 +936,10 @@
 }
 
 .deck-search {
+  @include ctl-field;
   width: 100%;
-  padding: 7px 30px 7px 30px;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font-size: 0.8rem;
-  outline: none;
-  transition: border-color 0.15s;
-
-  &::placeholder {
-    color: var(--text-dim);
-  }
-  &:focus {
-    border-color: rgba(184, 0, 224, 0.4);
-  }
+  // Room for the magnifier on the left and the clear button on the right.
+  padding: 0 30px;
 }
 
 .deck-search-clear {

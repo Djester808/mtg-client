@@ -503,6 +503,23 @@ body {
   user-select: none;
 }
 
+// Native controls have their own browser face. Leave explicit control styles in charge.
+:where(button, input, select, textarea) {
+  font-family: var(--font-body);
+}
+
+// A stepper's - / + drawn as an icon: a typed sign sits low in the body font (MtgEngine#780). As a
+// flex box the icon drops Bootstrap's baseline nudge, so its button centres it.
+.sign-icon {
+  display: flex;
+  justify-content: center;
+}
+
+// The deck zoom button is as wide as its sign: this keeps the width the typed one had.
+.cgf-zoom .sign-icon {
+  width: 0.684em;
+}
+
 // ---- Scrollbars -------------------------------------------
 ::-webkit-scrollbar {
   width: 4px;
@@ -3204,7 +3221,9 @@ app-deck-detail {
     padding: 0 6px;
     min-width: 0;
     outline: none;
-    width: 8ch;
+    // In em, not ch: a ch is wider in some faces (DejaVu), and the pill then left the tags'
+    // line and made the header a row taller (MtgEngine#780).
+    width: 4.45em;
     max-width: 100%;
     transition: width 0.2s;
     &::placeholder {
@@ -3212,7 +3231,7 @@ app-deck-detail {
     }
     &:focus {
       color: var(--text-primary);
-      width: 12ch;
+      width: 6.7em;
     }
   }
 

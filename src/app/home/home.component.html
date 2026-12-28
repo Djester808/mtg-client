@@ -102,8 +102,13 @@
           class="sort-dir-btn"
           (click)="toggleSortDir()"
           [title]="sortDir === 'asc' ? 'Ascending' : 'Descending'"
+          [attr.aria-label]="sortDir === 'asc' ? 'Ascending' : 'Descending'"
         >
-          {{ sortDir === 'asc' ? '▲' : '▼' }}
+          <i
+            class="bi sign-icon"
+            [ngClass]="sortDir === 'asc' ? 'bi-caret-up-fill' : 'bi-caret-down-fill'"
+            aria-hidden="true"
+          ></i>
         </button>
       </div>
 
