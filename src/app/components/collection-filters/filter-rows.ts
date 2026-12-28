@@ -13,6 +13,20 @@ import {
 import { FilterChip } from '../filter-chips/filter-chips.component';
 import { SelectMenuOption } from '../select-menu/select-menu.component';
 
+/** Same menu item from the binder facets and the page's fallback set catalogue. */
+export function setOption(
+  value: string,
+  name?: string,
+  code = value.toUpperCase(),
+): SelectMenuOption {
+  return {
+    value,
+    iconCode: value,
+    buttonLabel: code,
+    label: name && name !== code ? code + ' · ' + name : code,
+  };
+}
+
 export type FilterVariant = 'binder' | 'build';
 
 const conditions: Record<string, string> = {
@@ -23,6 +37,7 @@ const conditions: Record<string, string> = {
   DMG: 'Damaged',
 };
 interface Catalogs {
+  tags?: string[];
   sets?: SelectMenuOption[] | null;
   languages?: CardLanguage[] | null;
   locations?: SelectMenuOption[];
@@ -42,15 +57,14 @@ export function filterRows(
     known: string[] | undefined,
     all: FilterChip[],
     active: ReadonlySet<string>,
-    canSummarize = true,
-    prefix = '',
+    canSummarize = false,
   ) {
     const codes = new Set([...(known ?? all.map((c) => c.code)), ...active]);
     const offered = all.filter((c) => codes.delete(c.code));
     for (const code of codes) offered.push({ code, label: RARITY_LABEL[code] ?? code });
     if (canSummarize && known && !active.size && offered.length === 1) {
       const item = offered[0];
-      same.push(prefix + (item.title ?? item.label ?? item.code));
+      same.push(item.title ?? item.label ?? item.code);
       return [];
     }
     return offered;
@@ -60,12 +74,13 @@ export function filterRows(
     fallback: SelectMenuOption[],
     active: string,
     missing = active,
+    summarize = true,
   ) {
     const values = (known ?? fallback).filter((o) => o.value);
     if (active && !values.some((o) => o.value === active))
       values.push(fallback.find((o) => o.value === active) ?? { value: active, label: missing });
-    if (known && !active && values.length <= 1) {
-      if (values.length) same.push(values[0].label);
+    if (known && !active && (values.length === 0 || (summarize && values.length === 1))) {
+      if (values.length && values[0].value !== 'none') same.push(values[0].label);
       return [];
     }
     return [{ value: '', label: 'Any' }, ...values];
@@ -74,16 +89,16 @@ export function filterRows(
     choices?.types,
     choices ? SEARCH_TYPE_CHIPS : [...SEARCH_TYPE_CHIPS, { code: 'Battle', label: 'Battle' }],
     filters.types,
-    choices?.colors !== undefined,
   );
-  const colors = chips(choices?.colors, COLOR_CHIPS, filters.colors);
-  const cmc = chips(choices?.cmc, CMC_CHIPS, filters.activeAsSet(filters.cmc), true, 'Mana value ');
+  const colors = chips(choices?.colors, COLOR_CHIPS, filters.colors, true);
+  const cmc = chips(choices?.cmc, CMC_CHIPS, filters.activeAsSet(filters.cmc));
   const rarities = chips(choices?.rarities, RARITY_CHIPS, filters.rarities);
   const finish = binder
     ? chips(
         choices?.finish,
         CARD_FINISHES.map(({ value, label }) => ({ code: value, label })),
         filters.activeAsSet(filters.finish || null),
+        true,
       )
     : [];
   const condition = binder
@@ -91,14 +106,14 @@ export function filterRows(
         choices?.condition,
         Object.entries(conditions).map(([code, title]) => ({ code, label: code, title })),
         filters.activeAsSet(filters.condition || null),
-        false,
       )
     : [];
   const set = menu(
-    choices?.set?.map(({ code, name }) => ({ value: code, label: name })),
+    choices?.set?.map(({ code, name }) => setOption(code, name)),
     catalogs.sets?.filter((o) => o.value !== '__all') ?? [],
     filters.set ?? '',
     filters.set?.toUpperCase(),
+    false,
   );
   function ownedMenus() {
     const boxes = catalogs.locations;
@@ -120,7 +135,7 @@ export function filterRows(
         )
       : [];
     // A legacy response only has prefix suggestions, never a complete tag inventory.
-    const tags = choices?.tags.map((label) => ({ value: label, label })) ?? [];
+    const tags = (catalogs.tags ?? choices?.tags)?.map((label) => ({ value: label, label })) ?? [];
     const tag =
       binder && (choices?.colors === undefined || tags.length || filters.tag)
         ? menu(undefined, tags, filters.tag)

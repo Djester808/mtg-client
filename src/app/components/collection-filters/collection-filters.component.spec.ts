@@ -356,6 +356,88 @@ describe('Collection filters in the binder', () => {
     expect(last.cancelled).toBeTrue();
   });
 
+  const failure = { status: 503, statusText: 'Unavailable' };
+  it('retries a failed initial lookup with focus on Done and preserves the set format', () => {
+    input('sets', [
+      { value: 'mh3', label: 'MH3 · Modern Horizons 3', buttonLabel: 'MH3', iconCode: 'mh3' },
+    ]);
+    click('.filters-trigger');
+    const check = () => {
+      click('.set-filter-menu button');
+      expect(all('[role=option]').map((el) => el.textContent?.trim())).toEqual([
+        'Any',
+        'MH3 · Modern Horizons 3',
+      ]);
+      expect(query('[role=option] img')?.getAttribute('src')).toContain('/mh3.svg');
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+    };
+    check();
+    http.expectOne(endpoint).flush(null, failure);
+    fixture.detectChanges();
+    check();
+    expect(query('.binder-panel').textContent).toContain('Could not load the choices.');
+    expect(query('.binder-panel').textContent).not.toContain('need a connection');
+    click('.binder-panel small button');
+    expect(document.activeElement).toBe(query('.done'));
+    const req = http.expectOne(endpoint);
+    expect(req.request.body).toEqual({ tagPrefix: '' });
+    req.flush({ ...single, set: [{ code: 'mh3', name: 'Modern Horizons 3' }] });
+    fixture.detectChanges();
+    expect(query('.binder-panel small button')).toBeNull();
+    check();
+  });
+
+  it('shows the first eight suggestions after a press during loading and distinguishes later lookup states', fakeAsync(() => {
+    click('.filters-trigger');
+    query('.tag-field button').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    click('.tag-field button');
+    const menu = () => query('.asm-menu').textContent!;
+    expect(menu()).toContain('Loading tags…');
+    const tags = Array.from({ length: 8 }, (_, i) => 'Trade ' + i);
+    http.expectOne(endpoint).flush({ ...single, tags });
+    fixture.detectChanges();
+    expect(all('[role=option]').map((el) => el.textContent?.trim())).toEqual(['Any', ...tags]);
+    expect(menu()).toContain('Type to find more tags');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    const search = (value: string) => {
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      fixture.detectChanges();
+      expect(menu()).toContain('Loading tags…');
+      expect(menu()).not.toContain('No matches');
+      tick(200);
+      const req = http.expectOne(endpoint);
+      expect(req.request.body).toEqual({ tagPrefix: value });
+      return req;
+    };
+    search('Tr').flush({ ...single, tags: tags.slice(0, 7) });
+    fixture.detectChanges();
+    expect(menu()).not.toContain('Type to find more tags');
+    search('Trad').flush(null, failure);
+    fixture.detectChanges();
+    expect(menu()).toContain('Could not load tags.');
+    expect(menu()).not.toContain('No matches');
+    search('Trades').flush({ ...single, tags: [] });
+    fixture.detectChanges();
+    expect(menu()).toContain('No matches. Try another name.');
+    search('').flush({ ...single, tags });
+    fixture.detectChanges();
+    expect(all('[role=option]').length).toBe(9);
+  }));
+
+  it('explains offline tag search without claiming there are no matches', () => {
+    input('offline', true);
+    click('.filters-trigger');
+    click('.tag-field button');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.value = 'x';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(query('.asm-menu').textContent).toContain('Tag suggestions need a connection.');
+    expect(query('.asm-menu').textContent).not.toContain('No matches');
+  });
+
   it('applies exact tags immediately and keeps suggestions separate from the query', fakeAsync(() => {
     expand();
     click('.tag-field button');
@@ -447,11 +529,13 @@ describe('Collection filters in the binder', () => {
   it('offers even a single condition and tag without claiming every card has them', () => {
     input('languages', [{ code: 'en', name: 'English' }]);
     answer({ ...single, tags: ['Trade'] });
-    expect(query('.same')?.textContent?.trim()).toBe(
-      'Same on every card: Instant, Red, Mana value 1, Uncommon, Regular, Magic 2011, English',
-    );
+    expect(query('.same')?.textContent?.trim()).toBe('Same on every card: Red, Regular, English');
     expect(all('.facets button,header .clear').map((b) => b.textContent?.trim())).toEqual([
+      'Instant',
+      '1',
+      'U',
       'NM',
+      'Set Any',
       'Tag Any',
     ]);
     click('[title="Near mint"]');
@@ -564,7 +648,7 @@ describe('Collection filters in the binder', () => {
     expect(buttons()).toEqual(['Plane', 'Battle']);
     http.expectOne(endpoint).flush(single);
     fixture.detectChanges();
-    expect(buttons()).toEqual([]);
+    expect(buttons()).toEqual(['Instant']);
     input('binderId', 'b');
     click('.filters-trigger');
     expect(buttons()).not.toContain('Plane');
@@ -592,7 +676,12 @@ describe('Collection filters in the binder', () => {
         new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
       );
       fixture.detectChanges();
-      expect(query('.is-key-active')?.textContent?.trim()).toBe('Edition 0');
+      expect(query('.is-key-active')?.textContent?.trim()).toBe('S0 · Edition 0');
+      const find = query('.asm-menu input');
+      find.focus();
+      window.dispatchEvent(new Event('resize'));
+      fixture.detectChanges();
+      expect(query('.asm-menu input')).toBe(find);
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
       fixture.detectChanges();
       expect(document.activeElement).toBe(button);
@@ -609,10 +698,15 @@ describe('Collection filters in the binder', () => {
     });
     click('.set-filter-menu button');
     const field = query('.asm-menu input') as HTMLInputElement;
+    field.value = 's11';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(all('[role=option]').map((e) => e.textContent?.trim())).toEqual(['S11 · Edition 11']);
+    expect(query('[role=option] img')?.getAttribute('src')).toContain('/s11.svg');
     field.value = 'ION 11';
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(all('[role=option]').map((e) => e.textContent?.trim())).toEqual(['Edition 11']);
+    expect(all('[role=option]').map((e) => e.textContent?.trim())).toEqual(['S11 · Edition 11']);
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     fixture.detectChanges();
     expect(filters.set).toBe('s11');
@@ -695,14 +789,13 @@ describe('Collection filters in the binder', () => {
                   expect(panel.getBoundingClientRect().bottom)
                     .withContext(where)
                     .toBeCloseTo(height, 0);
-                } else if (scale === 1 && length === 1)
-                  expect(panel.offsetHeight).withContext(where).toBeLessThanOrEqual(200);
+                }
                 if (width === 1280 && scale === 1)
                   expect(panel.scrollHeight).withContext(where).toBe(panel.clientHeight);
                 const buttons = panel.querySelectorAll<HTMLButtonElement>(
                   '[data-chips=types] button',
                 );
-                expect(buttons.length).toBe(length === 1 ? 0 : length);
+                expect(buttons.length).toBe(length);
                 for (const b of Array.from(buttons)) {
                   const min = pointer === 'mouse' && width >= 640 ? 36 : 44;
                   expect(Math.min(b.offsetHeight, b.offsetWidth))
@@ -756,7 +849,7 @@ describe('Collection filters in the binder', () => {
     expand();
     const panel = query('.binder-panel');
     expect(panel.matches(':popover-open')).toBeTrue();
-    expect(panel.style.getPropertyValue('--anchor')).toBe(window.innerWidth - rect.right + 'px');
+    expect(panel.style.getPropertyValue('--anchor')).toBe(rect.left + 'px');
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     escape.preventDefault();
     document.dispatchEvent(escape);

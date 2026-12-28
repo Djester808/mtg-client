@@ -135,7 +135,7 @@ describe('BinderChoices', () => {
     choices.prefix('Trade');
     tick(200);
     http.expectNone(() => true);
-    choices.open('a', '');
+    choices.open('a');
     http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
     choices.close();
     expect(choices.unavailable()).toBeFalse();
@@ -144,7 +144,7 @@ describe('BinderChoices', () => {
     http.expectNone(() => true);
   }));
   it('keeps the shared type order and exposes additional binder types once', () => {
-    choices.open('a', '');
+    choices.open('a');
     http
       .expectOne(url)
       .flush({ types: ['Battle', 'Land', 'Tribal', 'Creature', 'Battle'], tags: [] });
@@ -154,7 +154,7 @@ describe('BinderChoices', () => {
   });
 
   it('opens once, cancels old requests immediately and debounces only typing', fakeAsync(() => {
-    choices.open('a', '');
+    choices.open('a');
     const request = http.expectOne(url);
     expect(request.request.method).toBe('POST');
     expect(request.request.body).toEqual({ tagPrefix: '' });
@@ -175,7 +175,7 @@ describe('BinderChoices', () => {
     expect(choices.data()?.types).toEqual(['Land']);
     tick(200);
     const old = http.expectOne(url);
-    choices.open('b', '');
+    choices.open('b');
     expect(old.cancelled).toBeTrue();
     expect(choices.data()).toBeUndefined();
     const next = http.expectOne('/api/collections/b/filter-choices');
@@ -186,7 +186,7 @@ describe('BinderChoices', () => {
     expect(choices.data()).toBeUndefined();
   }));
   it('closes pending timers and recovers after a failed lookup', fakeAsync(() => {
-    choices.open('a', '');
+    choices.open('a');
     http.expectOne(url).flush(null, { status: 503, statusText: 'Unavailable' });
     expect(choices.unavailable()).toBeTrue();
     choices.prefix('x');
@@ -263,21 +263,7 @@ describe('filterRows', () => {
       single,
       none,
       'binder',
-      [
-        0,
-        0,
-        0,
-        0,
-        0,
-        1,
-        0,
-        0,
-        0,
-        0,
-        false,
-        0,
-        'Creature, Green, Mana value 7+, Common, Foil, Magic 2011, Box, English',
-      ],
+      [1, 0, 1, 1, 0, 1, 2, 0, 0, 0, false, 0, 'Green, Foil, Box, English'],
     ],
     [
       'one shared finish',
@@ -315,6 +301,23 @@ describe('filterRows', () => {
       ]).toEqual([...expected]);
     });
   }
+  it('omits an unassigned location and retains choices whose blanks the API skips', () => {
+    const rows = filterRows(
+      { ...single, location: [], hasNoLocation: true },
+      none,
+      'binder',
+      catalogs,
+    );
+    expect(rows.same).toBe('Green, Foil, English');
+    expect(rows.location).toEqual([]);
+    expect(rows.types.map((c) => c.code)).toEqual(['Creature']);
+    expect(rows.cmc.map((c) => c.code)).toEqual(['7+']);
+    expect(rows.rarities.map((c) => c.code)).toEqual(['common']);
+    expect(rows.set).toEqual([
+      { value: '', label: 'Any' },
+      { value: 'm11', label: 'M11 · Magic 2011', buttonLabel: 'M11', iconCode: 'm11' },
+    ]);
+  });
   it('preserves set order and codes, no location, extra rarities and active tags', () => {
     const r = filterRows(every, active, 'binder', catalogs);
     expect(r.set.map((o) => o.value)).toEqual(['', 'm11', 'und', 'abc']);

@@ -130,25 +130,16 @@ button:not(.ctl-switch, .search-mode) {
   scrollbar-width: thin;
   scroll-padding-block: calc(2 * var(--ctl-h) + 2em) 12px;
   transform-origin: bottom;
-  &::backdrop {
-    background: var(--scrim-60);
-    pointer-events: auto;
-    touch-action: none;
-  }
 
   @include from($bp-phone) {
     inset: var(--top, 8px) auto auto;
-    right: clamp(8px, var(--anchor), max(8px, 100vw - var(--panel-width, 616px) - 8px));
+    left: clamp(8px, var(--anchor), max(8px, 100vw - var(--panel-width, 616px) - 8px));
     min-width: 360px;
     width: max-content;
     max-width: min(616px, 100vw - 16px);
     max-height: calc(100dvh - 16px);
     border-radius: var(--ctl-popover-radius);
-    transform-origin: top right;
-    &::backdrop {
-      pointer-events: none;
-      background: none;
-    }
+    transform-origin: top left;
   }
 }
 header,
@@ -225,6 +216,13 @@ small,
   font-size: 1em;
   font-weight: 400;
 }
+.choices-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: var(--ctl-h);
+}
 .heading b {
   color: var(--text-primary);
 }
@@ -248,7 +246,8 @@ small,
   flex-wrap: nowrap;
   gap: 4px;
   max-width: 100%;
-  > span {
+  > span,
+  .color-line > span {
     color: var(--text-secondary);
   }
 }
@@ -260,6 +259,15 @@ small,
 .owned-filters {
   align-items: flex-start;
   gap: 6px;
+}
+.color-line {
+  @include upto($bp-phone) {
+    width: 100%;
+  }
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
 }
 app-color-mode {
   width: 100%;
@@ -275,7 +283,8 @@ app-color-mode {
 @include from($bp-phone) {
   .facet {
     display: grid;
-    grid-template-columns: max(96px, 7.3em) minmax(0, 1fr);
+    --label: max(96px, 7.3em);
+    grid-template-columns: var(--label) minmax(0, 1fr);
     align-items: start;
     gap: 0;
     > span {
@@ -286,14 +295,25 @@ app-color-mode {
   }
   .pair {
     flex-direction: row;
-    .facet + .facet {
-      grid-template-columns: auto minmax(0, 1fr);
-      gap: 10px;
+  }
+  .color-line {
+    display: flex;
+    align-items: center;
+    position: relative;
+    > span {
+      position: absolute;
+      right: 100%;
+      width: var(--label);
     }
   }
   .colors {
+    grid-column: 2;
     align-items: center;
-    gap: 4px 12px;
+    // A column gap also counts the full-width note in the intrinsic width.
+    gap: 4px 0;
+    &:has(app-color-mode) .color-line {
+      margin-right: 12px;
+    }
     app-color-mode {
       display: contents;
     }

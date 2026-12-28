@@ -33,6 +33,16 @@
     <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
   </span>
 </button>
+@if (expanded && screen.isPhone()) {
+  <div
+    #scrim
+    popover="manual"
+    class="filter-scrim"
+    aria-hidden="true"
+    (pointerdown)="$event.stopPropagation(); $event.preventDefault()"
+    (click)="close(true)"
+  ></div>
+}
 <section
   #panel
   popover="manual"
@@ -40,11 +50,11 @@
   [hidden]="!expanded"
   role="dialog"
   aria-label="Filters"
-  [style.--anchor]="right + 'px'"
+  [style.--anchor]="left + 'px'"
   appDialogFocus="inline"
   [dialogActive]="expanded && screen.isPhone()"
   [attr.aria-modal]="screen.isPhone() || null"
-  (pointerdown)="panelPress($event)"
+  (pointerdown)="choices.hold()"
   (keydown)="choices.hold()"
 >
   <header>
@@ -84,17 +94,19 @@
       }
       @if (r.colors.length) {
         <div class="facet">
-          <span>Color</span>
           <div class="colors">
-            <app-filter-chips
-              [toggleable]="true"
-              data-chips="colors"
-              role="group"
-              aria-label="Color"
-              [chips]="r.colors"
-              [active]="activeColors"
-              (toggled)="filters.toggleColor($event); apply()"
-            />
+            <div class="color-line">
+              <span>Color</span>
+              <app-filter-chips
+                [toggleable]="true"
+                data-chips="colors"
+                role="group"
+                aria-label="Color"
+                [chips]="r.colors"
+                [active]="activeColors"
+                (toggled)="filters.toggleColor($event); apply()"
+              />
+            </div>
             @if (activeColors.size) {
               <app-color-mode
                 [mode]="filters.colorMode"
@@ -226,6 +238,9 @@
                   [options]="r.tag"
                   [value]="filters.tag"
                   [suggestions]="choices.tags()"
+                  [findStatus]="
+                    offline ? 'Tag suggestions need a connection.' : choices.tagStatus()
+                  "
                   (findChange)="tag($event)"
                   (valueChange)="tag($event)"
                 />
@@ -283,14 +298,16 @@
     @if (r.same) {
       <div class="same">Same on every card: {{ r.same }}</div>
     }
-    @if (
-      offline || choices.unavailable() || (variant === 'binder' && binderId && !choices.data())
-    ) {
-      <small aria-live="polite">{{
-        offline || choices.unavailable()
-          ? 'Other types and tag suggestions need a connection.'
-          : 'Showing all choices'
-      }}</small>
+    @if (offline || (variant === 'binder' && binderId && !choices.data())) {
+      <small class="choices-status" aria-live="polite">
+        @if (offline) {
+          <span>Other types and tag suggestions need a connection.</span>
+        } @else if (choices.unavailable()) {
+          Could not load the choices. <button type="button" (click)="retry()">Try again</button>
+        } @else {
+          Showing all choices
+        }
+      </small>
     }
   }
 </section>

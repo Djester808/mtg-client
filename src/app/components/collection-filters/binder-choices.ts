@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, Subscription, of, switchMap, timer } from 'rxjs';
 import { CollectionApiService, CollectionChoices } from '../../services/collection-api.service';
 
@@ -21,11 +21,19 @@ export class BinderChoices {
   readonly tags = signal<string[]>([]);
   readonly unavailable = signal(false);
 
-  open(id: string, prefix: string): void {
+  readonly loading = signal(false);
+  readonly tagStatus = computed(() => {
+    if (this.loading()) return 'Loading tags…';
+    if (this.unavailable()) return 'Could not load tags.';
+    return this.tags().length === 8 ? 'Type to find more tags' : '';
+  });
+  readonly initialTags = signal<string[] | undefined>(undefined);
+
+  open(id: string): void {
     this.close();
     this.id = id;
     this.data.set(this.last?.id === id ? this.last.data : undefined);
-    this.lookup(prefix, of(0));
+    this.lookup('', of(0));
   }
 
   prefix(prefix: string): void {
@@ -37,6 +45,8 @@ export class BinderChoices {
     this.id = '';
     this.held = false;
     this.data.set(undefined);
+    this.initialTags.set(undefined);
+    this.loading.set(false);
     this.tags.set([]);
     this.unavailable.set(false);
   }
@@ -45,18 +55,23 @@ export class BinderChoices {
     this.work?.unsubscribe();
     this.tags.set([]);
     this.unavailable.set(false);
+    this.loading.set(true);
     this.work = start.pipe(switchMap(() => this.api.filterChoices(this.id, prefix))).subscribe({
       next: (data) => {
         const { tags } = data;
-        // Prefix responses are suggestions only. Never replace the complete tag list with a subset.
+        this.loading.set(false);
+        // Even the blank prefix returns at most eight tags. Refresh those suggestions
+        // independently so a held form can still populate its Tag menu.
         if (!this.held && prefix && !this.data()) this.data.set({ ...data, tags: [] });
         if (!prefix) {
+          this.initialTags.set(tags);
           this.last = { id: this.id, data };
           if (!this.held) this.data.set(data);
         }
         this.tags.set(tags);
       },
       error: () => {
+        this.loading.set(false);
         if (!prefix && !this.held) this.data.set(undefined);
         this.unavailable.set(true);
       },

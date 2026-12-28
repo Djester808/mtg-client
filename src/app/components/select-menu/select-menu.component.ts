@@ -131,6 +131,7 @@ export interface SelectMenuOption {
 export class SelectMenuComponent implements OnDestroy, OnChanges {
   /** The Filters panel uses a labelled, content-sized trigger and searchable list. */
   @Input() compact = false;
+  @Input() findStatus = '';
   @Input() suggestions?: string[];
   @Output() findChange = new EventEmitter<string>();
   readonly phone = inject(BreakpointsService).isPhone;
@@ -279,8 +280,11 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     // enough. Left in place there, the menu was laid out against that box and landed
     // 161px below the bottom of the screen: open, populated, and entirely invisible.
     this.cdr.detectChanges();
+    if (this.compact && this.phone())
+      this.host.nativeElement.querySelector<HTMLElement>('.filter-scrim')?.showPopover();
     this.liftMenu();
     this.placeAtRenderedHeight();
+    if (this.compact) this.sizeFindMenu();
     if (this.movedMenu) this.leave = enterLayer(this.movedMenu, 'menu');
     SelectMenuComponent.openInstance = this;
     if (this.compact) {
@@ -402,6 +406,7 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
    * the node from its original parent, and leaving it on <body> orphans it there.
    */
   private restoreMenu(): void {
+    this.stopTracking();
     if (this.movedMenu && this.menuHome) this.menuHome.appendChild(this.movedMenu);
     this.movedMenu = null;
     this.menuHome = null;
@@ -422,7 +427,13 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     this.cdr.markForCheck();
   }
 
+  private get finding(): boolean {
+    return this.compact && this.movedMenu?.querySelector('input') === document.activeElement;
+  }
+
   private closeOnScroll = (e: Event) => {
+    // Typing a tag changes the panel's height and can scroll its trigger.
+    if (this.finding || (this.compact && this.phone())) return;
     // Scrolling the option list itself must not dismiss the menu.
     if (e.target instanceof Node && this.ownsNode(e.target)) return;
     // The browser can deliver the scroll that revealed this button *after* it opens.
@@ -440,6 +451,7 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
   };
 
   ngOnDestroy(): void {
+    this.stopTracking();
     // Otherwise a menu open at teardown is stranded on <body> forever.
     this.leave?.();
     this.movedMenu?.remove();
@@ -478,8 +490,41 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     this.focusTrigger();
   }
 
+  /** Freeze the opening box before Find removes rows. The keyboard can still cap it. */
+  private sizeFindMenu(): void {
+    const menu = this.movedMenu;
+    if (!menu?.querySelector('input')) return;
+    const { width, height } = getComputedStyle(menu);
+    Object.assign(menu.style, { width, height });
+    if (!this.phone()) return;
+    this.fitKeyboard();
+    window.visualViewport?.addEventListener('resize', this.fitKeyboard);
+    window.visualViewport?.addEventListener('scroll', this.fitKeyboard);
+  }
+
+  private readonly fitKeyboard = () => {
+    const view = window.visualViewport;
+    const menu = this.movedMenu;
+    if (!view || !menu) return;
+    menu.style.setProperty('--visible-height', view.height + 'px');
+    menu.style.setProperty(
+      '--keyboard',
+      Math.max(0, innerHeight - view.height - view.offsetTop) + 'px',
+    );
+  };
+
+  private stopTracking(): void {
+    if (!this.compact) return;
+    window.visualViewport?.removeEventListener('resize', this.fitKeyboard);
+    window.visualViewport?.removeEventListener('scroll', this.fitKeyboard);
+  }
+
   @HostListener('window:resize')
   onResize(): void {
+    if (this.finding) {
+      this.fitKeyboard();
+      return;
+    }
     if (this.open) this.closeAndRefresh();
   }
 

@@ -1628,6 +1628,17 @@ app-card-grid-filters.ctl-panel {
 
 // Binder-only geometry reaches the shared chip and menu templates through their hosts.
 // The future Build host can use the same panel without opting its whole bar into ctl-panel.
+app-collection-filters .filter-scrim {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: var(--scrim-60);
+  touch-action: none;
+}
 app-collection-filters .binder-panel {
   app-filter-chips {
     display: block;
@@ -1692,6 +1703,13 @@ app-collection-filters .binder-panel {
     }
     &[data-chips='colors'] .chip-row {
       --chip-gap: 2px;
+      // Borrow only the inset needed for seven full targets (MtgEngine#407).
+      @include upto(354px) {
+        &:has(> :nth-child(7)) {
+          --chip-gap: 0px;
+          margin-inline: min(0px, (100% - 7 * var(--ctl-h)) / 2);
+        }
+      }
       .color-chip {
         --disc: 32px;
         @include from($bp-phone) {
@@ -1758,6 +1776,7 @@ app-collection-filters .binder-panel {
     position: relative;
     flex-wrap: wrap;
     row-gap: 0;
+    padding-block: 4px;
     padding-right: calc(1em + 12px);
     .asm-chev {
       position: absolute;
@@ -1776,6 +1795,11 @@ app-collection-filters .binder-panel {
     }
   }
   .asm-menu.compact-menu {
+    max-width: var(--panel-width) !important;
+    .menu-heading,
+    [role='status'] {
+      flex: none;
+    }
     box-sizing: border-box;
     display: flex;
     flex-direction: column;
@@ -1798,6 +1822,10 @@ app-collection-filters .binder-panel {
     }
     input {
       @include ctl-field;
+      // Pointer opening focuses Find for typing, but only the trigger is open.
+      &.auto-focused {
+        --ctl-field-focus: var(--ctl-field-border-hover);
+      }
       width: 100%;
       min-width: 0;
       flex: none;
@@ -1831,16 +1859,12 @@ app-collection-filters .binder-panel {
       outline-offset: -2px;
     }
     @include upto($bp-phone) {
-      inset: auto 0 0 !important;
+      inset: auto 0 var(--keyboard, 0px) !important;
       min-width: 100% !important;
       max-width: 100% !important;
-      max-height: 88dvh !important;
+      max-height: min(88dvh, var(--visible-height, 100dvh)) !important;
       padding-bottom: max(12px, env(safe-area-inset-bottom));
       border-radius: var(--ctl-popover-radius) var(--ctl-popover-radius) 0 0;
-      &::backdrop {
-        background: var(--scrim-60);
-        pointer-events: auto;
-      }
     }
   }
 }

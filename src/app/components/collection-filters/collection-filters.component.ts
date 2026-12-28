@@ -79,6 +79,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     const filters = this.current()!;
     return filterRows(this.choices.data(), filters, this.variant, {
       sets: this.sets,
+      tags: this.choices.initialTags(),
       languages: this.languages,
       locations: this.locations?.enabled() ? this.locations.options() : undefined,
     });
@@ -91,7 +92,8 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   activeTypes: ReadonlySet<string> = new Set();
   activeRarities: ReadonlySet<string> = new Set();
   expanded = false;
-  right = 0;
+  left = 0;
+  @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
   private start = 0;
   // The panel grows after it opens (type and tag choices arrive), so it is re-placed then.
@@ -164,13 +166,15 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     this.opening.emit();
     const rect = this.trigger.nativeElement.getBoundingClientRect();
     this.start = rect.bottom + 8;
-    this.right = window.innerWidth - rect.right;
+    const field = this.host.nativeElement.querySelector('app-binder-search input');
+    this.left = field?.getBoundingClientRect().left ?? rect.left;
     this.expanded = true;
     if (this.variant === 'binder' && !this.offline && this.binderId) {
-      this.choices.open(this.binderId, '');
+      this.choices.open(this.binderId);
       this.locations?.load();
     }
     this.cdr.detectChanges();
+    this.scrim?.nativeElement.showPopover();
     this.panel.nativeElement.showPopover();
     this.panel.nativeElement.scrollTop = 0;
     // Observing reports the size once before the first paint, which places the panel.
@@ -191,15 +195,10 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     panel.style.setProperty('--top', top + 'px');
   }
 
-  panelPress(event: PointerEvent): void {
-    this.choices.hold();
-    if (
-      event.target === this.panel.nativeElement &&
-      event.clientY < this.panel.nativeElement.getBoundingClientRect().top
-    ) {
-      event.preventDefault();
-      this.close(true);
-    }
+  retry(): void {
+    this.done.nativeElement.focus({ preventScroll: true });
+    this.choices.open(this.binderId);
+    this.cdr.markForCheck();
   }
 
   close(focus: boolean): void {

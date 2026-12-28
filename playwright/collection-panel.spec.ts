@@ -551,7 +551,7 @@ test.describe('collection filter panel on a phone', () => {
     return answerDetail(page);
   });
 
-  // Keep intact hit boxes when the last symbol needs a second line.
+  // Seven colours stay in one row, borrowing the side margins on small phones.
   for (const [width, height] of [
     [320, 568],
     [375, 667],
@@ -570,7 +570,7 @@ test.describe('collection filter panel on a phone', () => {
         );
         await openPanel(page);
         const g = await panelGeometry(page);
-        expect.soft(g.colors, 'colour rows').toEqual(width === 320 ? [6, 1] : [7]);
+        expect.soft(g.colors, 'colour rows').toEqual([7]);
         const manaTarget = scale === '1' ? 36 : 50.4;
         expect
           .soft(g.cmc, 'mana value rows')
