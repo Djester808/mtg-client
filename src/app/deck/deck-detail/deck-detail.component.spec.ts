@@ -5320,10 +5320,10 @@ describe('Free arrange — board and filter changes', () => {
         expect(host.querySelector('.board-tabs')!.getBoundingClientRect().height).toBe(44);
         const top = host.querySelector('.detail-header')!.getBoundingClientRect().bottom;
         const y = host.querySelector('.free-card')!.getBoundingClientRect().top;
-        // Two rows of bar on a phone: the search field, then Filters and View.
+        // Two rows of bar on a phone: the search field, then Filters and View, and 8px below them.
         expect(y - top)
           .withContext('height below header at ' + width)
-          .toBeLessThanOrEqual(240);
+          .toBeLessThanOrEqual(246);
         for (const scale of [1, 2]) {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
