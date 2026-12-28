@@ -120,6 +120,11 @@ describe('DeckBuildService', () => {
     expect(build.warnings(inFormat('banned'), 'x')).toEqual([]);
   });
 
+  it('marks cards of a format stored with a capital, as the search filters them', () => {
+    build.deck.set({ ...deck, format: 'Modern' });
+    expect(build.warnings(makeCard({ legalities: { modern: 'banned' } }), 'x')).toEqual(['Banned']);
+  });
+
   it('gives the pool mark beside the off-color mark, and the same list each time it is asked', () => {
     build.deck.set({
       ...deck,

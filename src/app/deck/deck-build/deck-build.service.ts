@@ -102,9 +102,9 @@ export class DeckBuildService {
     const issues = this.errors().get(oracleId);
     if (issues?.length && this.board() === 'main') return issues;
     const found: string[] = [];
-    const format = this.deck().format;
-    const status =
-      card?.legalities?.[format === 'brawl' ? BRAWL_LEGALITY_KEY : (format ?? '')] ?? '';
+    // Legality keys are lowercase; a stored format may not be, and the search accepts either.
+    const format = this.deck().format?.toLowerCase() ?? '';
+    const status = card?.legalities?.[format === 'brawl' ? BRAWL_LEGALITY_KEY : format] ?? '';
     if (status === 'banned') found.push(reason.Banned);
     if (status === 'not_legal') found.push(reason.NotLegal);
     const identity = this.identity();
