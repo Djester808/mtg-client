@@ -472,7 +472,12 @@ async function checkError(page: Page, scope: string, name: string, action?: Loca
       await noHorizontalScroll(page, where);
       await noCutText(page, scope, { where });
       await noClippedControls(page, scope);
-      if (action) expect(await pressable(action), where).toBe(true);
+      if (action) {
+        // Scroll as a reader does. scrollIntoView would also move a box that only clips.
+        await page.locator(scope).first().hover();
+        await page.mouse.wheel(0, 2000);
+        await expect.poll(() => pressable(action), { message: where }).toBe(true);
+      }
     },
   });
 }

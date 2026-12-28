@@ -3018,21 +3018,11 @@ app-deck-detail {
     flex: 1;
   }
 
-  // At double text size the usual empty-state padding pushes the way back below the shell.
-  .detail-shell .deck-missing {
-    padding-block: 16px;
+  // The shell does not scroll: at double text size on a short phone the error panel is taller
+  // than the space under the header, so it scrolls itself to keep its button in reach.
+  .detail-shell app-load-error {
+    min-height: 0;
     overflow-y: auto;
-
-    .empty-icon {
-      font-size: var(--ctl-h);
-      line-height: 1;
-    }
-
-    .le-action {
-      @include ctl-button;
-      max-width: 100%;
-      white-space: normal;
-    }
   }
 
   // Export and Publish: the deck's two outward actions, side by side.

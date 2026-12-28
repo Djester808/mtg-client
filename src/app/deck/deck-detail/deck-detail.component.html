@@ -214,7 +214,6 @@
   <ng-container *ngIf="deckLoadFailure() as failure">
     <app-load-error
       *ngIf="failure.status === 404; else retryable"
-      class="deck-missing"
       heading="Deck not found"
       message="It may have been deleted or belong to someone else."
       actionLabel="Back to decks"
