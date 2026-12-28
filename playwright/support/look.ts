@@ -87,35 +87,52 @@ export function ctlHeight(touch: boolean | undefined, width: number): number {
   return touch || width < 640 ? 44 : 36;
 }
 
-/** The text sizes worth checking: 100%, the largest the settings offer, and 200% (WCAG 1.4.4). */
-export type TextScale = 1 | 1.25 | 1.6 | 2;
+/** Reader settings and the intermediate and extreme sizes covered by layout sweeps. */
+export type TextScale = 0.85 | 1 | 1.25 | 1.5 | 1.6 | 2;
 
 /**
  * Sets the reader's text size the way `UiPreferencesService.apply` writes it (`--text-scale`,
  * and `data-large-text` from 125%), checks the computed token, and waits for the reflow.
+ * For a mid-transition measurement, pause finite animations halfway in the same task as the write.
  * Call it once the page is open: the service writes its own value when the app boots.
  */
-export async function textScale(page: Page, scale: TextScale): Promise<void> {
-  const token = await page.evaluate(async (s) => {
-    const root = document.documentElement;
-    root.style.setProperty('--text-scale', String(s));
-    root.toggleAttribute('data-large-text', s >= 1.25);
-    await document.fonts.ready;
-    return getComputedStyle(root).getPropertyValue('--text-scale').trim();
-  }, scale);
+export async function textScale(
+  page: Page,
+  scale: TextScale,
+  motion: 'settle' | 'midpoint' = 'settle',
+): Promise<void> {
+  const token = await page.evaluate(
+    async ({ s, motion }) => {
+      const root = document.documentElement;
+      root.style.setProperty('--text-scale', String(s));
+      root.toggleAttribute('data-large-text', s >= 1.25);
+      if (motion === 'midpoint') {
+        // `getAnimations` brings style up to date first, so it lists what the change started.
+        // An endless animation has no half-way, and `settle` does not wait on one either.
+        for (const a of document.getAnimations()) {
+          const end = Number(a.effect?.getComputedTiming().endTime);
+          if (!Number.isFinite(end)) continue;
+          a.pause();
+          a.currentTime = end / 2;
+        }
+      }
+      await document.fonts.ready;
+      return getComputedStyle(root).getPropertyValue('--text-scale').trim();
+    },
+    { s: scale, motion },
+  );
   expect(token, '--text-scale on the root').toBe(String(scale));
-  await settle(page);
+  if (motion === 'settle') await settle(page);
 }
 
 /** Puts the font and text size on the root, as a user's settings would. */
-export function setLook(page: Page, look: Look): Promise<void> {
-  return page.evaluate(async ({ font, scale }) => {
+export async function setLook(page: Page, { font, scale }: Look): Promise<void> {
+  await page.evaluate((face) => {
     const root = document.documentElement.style;
     for (const prop of ['--font-body', '--font-display']) {
-      if (font) root.setProperty(prop, font);
+      if (face) root.setProperty(prop, face);
       else root.removeProperty(prop);
     }
-    root.setProperty('--text-scale', String(scale));
-    await document.fonts.ready;
-  }, look);
+  }, font);
+  await textScale(page, scale as TextScale);
 }

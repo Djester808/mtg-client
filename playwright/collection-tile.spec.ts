@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { textScale, type TextScale } from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle as settleAnimations } from './support/settle';
@@ -62,7 +63,7 @@ test('quick controls never cover the name line, and no count cuts off', async ({
       // controls, so the bar scrolls away with the page here.
       await page.addStyleTag({ content: 'app-card-grid-filters { position: static !important; }' });
       await resize(page, { width, height: 667 });
-      for (const scale of ['1', '2']) {
+      for (const scale of [1, 2] as const) {
         await setTextScale(page, scale);
         const g = await geometry(tile);
         expect(g.controls.map((c) => c.name)).toEqual(['Flip card']);
@@ -78,7 +79,7 @@ test('quick controls never cover the name line, and no count cuts off', async ({
     return;
   }
 
-  for (const scale of ['1', '2']) {
+  for (const scale of [1, 2] as const) {
     await setTextScale(page, scale);
     for (const zoom of ZOOMS) {
       await setZoom(page, tile, zoom);
@@ -96,7 +97,7 @@ test('a mouse at phone width gets a bar of 44 px controls', async ({ page, conte
   await resize(page, { width: 320, height: 1600 });
   const api = await openTiles(page, context, MOST);
   const tile = flipTile(page);
-  for (const scale of ['1', '2']) {
+  for (const scale of [1, 2] as const) {
     await setTextScale(page, scale);
     await expectAllStates(page, tile, 44, `320 px with a mouse, text ${scale}`);
   }
@@ -438,8 +439,8 @@ async function setZoom(page: Page, tile: Locator, zoom: number): Promise<void> {
   await settle(page);
 }
 
-async function setTextScale(page: Page, scale: string): Promise<void> {
-  await page.evaluate((s) => document.documentElement.style.setProperty('--text-scale', s), scale);
+async function setTextScale(page: Page, scale: TextScale): Promise<void> {
+  await textScale(page, scale);
   // Larger text pushes the grid down, and a cell off screen drops its tile.
   await revealFlipTile(page);
 }

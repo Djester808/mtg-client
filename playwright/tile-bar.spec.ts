@@ -705,11 +705,7 @@ test('in Build, a result tile’s bar adds a finish, and its menu changes the pr
   // At 100 % and 200 % text the bar holds its controls whole.
   const scope = 'app-card-search-panel .result-tile .card-bottom';
   for (const scale of [1, 2] as const) {
-    await page.evaluate(
-      (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-      scale,
-    );
-    await settle(page);
+    await textScale(page, scale);
     const at = `${info.project.name} at ${scale * 100}% text`;
     await tile.evaluate((e) => e.scrollIntoView({ block: 'end' }));
     await middle(bar).focus();

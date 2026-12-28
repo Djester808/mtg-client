@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { textScale } from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
-import { settle } from './support/settle';
 import { resize } from './support/sweep';
 
 // MtgEngine#384. A third finish could push the finish controls over the adjacent form. Since
@@ -51,14 +51,8 @@ test('finish actions stay in the art column and leave Save reachable at large te
   await expect(page.locator('.modal-printings-count')).toBeVisible();
   for (const width of desktop ? [1280] : [375, 320]) {
     await resize(page, { width, height: desktop ? 800 : 667 });
-    for (const scale of ['1', '1.6']) {
-      await page.evaluate(
-        (s) => document.documentElement.style.setProperty('--text-scale', s),
-        scale,
-      );
-      await page.evaluate(() => document.fonts.ready);
-      // The shared buttons transition their font size when text scale changes.
-      await settle(page.locator('app-card-modal'));
+    for (const scale of [1, 1.6] as const) {
+      await textScale(page, scale);
       const box = (await column.boundingBox())!;
       const edges = await actions.evaluateAll(
         (buttons, col) =>

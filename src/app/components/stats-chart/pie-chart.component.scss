@@ -32,6 +32,9 @@
     color: var(--text-secondary);
   }
 }
+.pc-numbers {
+  display: contents;
+}
 .pc-total {
   font-size: min(2em, 26px);
 }
@@ -40,41 +43,61 @@
   min-width: 0;
   margin-inline: auto;
 }
+:host([unit]) .pc-legend-row,
+:host([breakdown]) .pc-legend-row {
+  min-height: 28px;
+  @include touch {
+    min-height: $tap-min;
+  }
+}
 :host([unit]) {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  // Ring and key stay together; spare width goes around the pair.
+  justify-content: center;
   gap: 12px;
   .pc-wrap {
     width: min(100%, 168px);
+    margin: 0;
   }
   .pc-wrap:has(.chart-selected) .pc-center span {
     max-width: 12ch;
     font-size: min(1em, 14px);
   }
   .pc-legend {
-    margin-top: 0;
-    max-width: 280px;
+    margin: 0;
+    // Bounded, so a count never drifts far from its name.
+    max-width: 15em;
     flex: 1 1 max(168px, 14em);
     display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     container-type: inline-size;
-    @include upto($bp-phone) {
-      max-width: none;
-    }
   }
   .pc-legend-row {
     display: grid;
     grid-column: 1 / -1;
     grid-template-columns: subgrid;
     column-gap: var(--space-2);
-    font-size: min(1em, 8cqi);
-    min-height: 28px;
-    @include upto($bp-phone) {
-      min-height: $tap-min;
+  }
+  // Two lines: the numbers stay under their name.
+  @container (width < 15em) {
+    .pc-legend-row {
+      // Fixed number columns line up across rows without going to the far edge.
+      grid-template-columns: auto 5ch 5ch minmax(0, 1fr);
+      row-gap: 0;
+      padding-block: 4px;
+      line-height: 1.2;
     }
-    @include touch {
-      min-height: $tap-min;
+    .pc-label {
+      grid-column: 2/-1;
+    }
+    .pc-count {
+      grid-column: 2;
+      text-align: right;
+    }
+    .pc-pct {
+      margin: 0;
     }
   }
   .pc-label {
@@ -120,4 +143,93 @@
   min-width: 3em;
   text-align: right;
   color: var(--text-secondary);
+}
+
+// Rarity and Finish share a row. Keep each key next to its ring, even when one is shorter.
+:host([breakdown]) {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 4px;
+  .pc-wrap {
+    width: min(32%, 104px);
+    flex: none;
+    margin: 0;
+  }
+  .pc-center {
+    display: none;
+  }
+  .pc-legend {
+    margin: 0;
+    display: grid;
+    grid-template-columns: auto auto auto auto;
+    align-content: start;
+  }
+  .pc-legend-row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1/-1;
+    padding-inline: 4px;
+    column-gap: var(--space-2);
+  }
+  .pc-label {
+    max-width: none;
+  }
+  .pc-count {
+    white-space: nowrap;
+    text-align: right;
+  }
+  .pc-pct {
+    white-space: nowrap;
+    min-width: 0;
+  }
+  @container insight-card (min-width: 40em) {
+    .pc-wrap {
+      width: 104px;
+    }
+  }
+  // When the full grid is not guaranteed to fit, let the actual label and
+  // the pair of numbers decide whether the row needs another line.
+  @container insight-card (width < 24em) {
+    .pc-legend {
+      display: block;
+    }
+    .pc-legend-row {
+      display: flex;
+      line-height: 1.2;
+    }
+    .pc-label {
+      flex: 1 0 max-content;
+      max-width: calc(100% - 8px - var(--space-2));
+    }
+    .pc-numbers {
+      display: flex;
+      gap: var(--space-2);
+      margin-left: auto;
+    }
+    .pc-pct {
+      min-width: 3em;
+    }
+  }
+  // Reserve the number line for a five-digit count and its full percentage.
+  @container insight-card (width < 12em) {
+    .pc-legend-row {
+      font-size: max(var(--type-min), 0.9em);
+      column-gap: 4px;
+    }
+    .pc-wrap {
+      width: 25%;
+    }
+  }
+  @media (forced-colors: active) {
+    circle {
+      stroke: CanvasText;
+    }
+    circle.chart-selected {
+      stroke: Highlight;
+    }
+    .pc-dot {
+      background: CanvasText !important;
+    }
+  }
 }

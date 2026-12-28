@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { textScale } from './support/kit';
 import { ROUTES } from './routes';
 import { openRoute } from './support/open-route';
 
@@ -55,7 +56,7 @@ for (const id of ['collection', 'deck'] as const) {
       await page.locator('button[title="Name only"]:visible').first().click();
       await toggle.click();
     }
-    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+    await textScale(page, 1.6);
     await expect
       .poll(() =>
         names.evaluateAll(

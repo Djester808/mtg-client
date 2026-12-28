@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { textScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 const fixture = (name: string) =>
@@ -38,7 +39,7 @@ test('group headings keep the name as typed, at 12 px or more, and fit at 320 px
   });
   if (info.project.name === 'se-375') {
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '2'));
+    await textScale(page, 2);
   }
   await page.locator('.view-trigger').click();
   await page.getByRole('combobox', { name: /^Group by:/ }).click();

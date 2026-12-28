@@ -1,4 +1,28 @@
 <ng-container *ngIf="data.length > 0; else noData">
+  @if (drawn === 'icons') {
+    <div class="type-grid">
+      @for (row of data; track row.label) {
+        <div
+          class="type-tile"
+          [appMark]="row"
+          [index]="$index"
+          [attr.aria-label]="row.name"
+          (focus)="active.set(row.label)"
+          (blur)="active.set(null)"
+          (pointerenter)="active.set(row.label)"
+          (pointerleave)="active.set(null)"
+          (keydown.escape)="active.set(null)"
+        >
+          <i class="ms ms-{{ row.typeSymbol }}" aria-hidden="true"></i>
+          <span>{{ row.label }}</span>
+          <strong>{{ row.value | number }}</strong>
+          @if (active() === row.label) {
+            <div role="tooltip">{{ row.name }}</div>
+          }
+        </div>
+      }
+    </div>
+  }
   <!-- Horizontal bar chart -->
   <div class="sc-bars" [class.ranked]="insights" *ngIf="drawn === 'bar'">
     <div

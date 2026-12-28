@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
@@ -115,18 +116,14 @@ interface Host {
   open(
     page: Page,
     context: BrowserContext,
-    type: { font: string | null; scale: string },
+    type: { font: string | null; scale: '1' | '2' },
   ): Promise<void>;
 }
 
-async function setType(page: Page, { font, scale }: { font: string | null; scale: string }) {
-  await page.evaluate(
-    ([f, s]) => {
-      if (f) document.documentElement.style.setProperty('--font-body', f);
-      document.documentElement.style.setProperty('--text-scale', s ?? '1');
-    },
-    [font, scale],
-  );
+async function setType(page: Page, { font, scale }: { font: string | null; scale: '1' | '2' }) {
+  if (font)
+    await page.evaluate((f) => document.documentElement.style.setProperty('--font-body', f), font);
+  await textScale(page, scale === '2' ? 2 : 1);
 }
 
 const HOSTS: Host[] = [

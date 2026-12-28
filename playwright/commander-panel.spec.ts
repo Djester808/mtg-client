@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { fonts, textScale, type TextScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize, sweep } from './support/sweep';
@@ -219,22 +220,6 @@ test('the outline holds the drawer heading only while the drawer shows that tab'
   noUnansweredApi(api);
 });
 
-/** Puts the font and text size on the root, as a user's settings would. '' keeps the app's font. */
-function setLook(page: Page, font: string, scale: number): Promise<void> {
-  return page.evaluate(
-    async ({ font, scale }) => {
-      const root = document.documentElement.style;
-      for (const prop of ['--font-body', '--font-display']) {
-        if (font) root.setProperty(prop, font);
-        else root.removeProperty(prop);
-      }
-      root.setProperty('--text-scale', String(scale));
-      await document.fonts.ready;
-    },
-    { font, scale },
-  );
-}
-
 const DEJAVU = "'DejaVu Sans'";
 
 // MtgEngine#547: the whole drawer scrolled, header included, so once the body ran past the fold
@@ -251,7 +236,8 @@ for (const tab of ['Commander', 'Stats'] as const)
       await page.locator('.tool-btn[title="Stats"]').click();
       await expect(page.locator('.side-panel.is-open .stats-section').first()).toBeVisible();
     }
-    await setLook(page, DEJAVU, 2);
+    await fonts(page, 'dejavu');
+    await textScale(page, 2);
     // The drawer opens by growing its width over 0.3 s, and the text-size change runs font-size
     // transitions. Until both end, the header is laid out in a drawer only a few px wide, so the
     // close button sits past the screen's right edge and no point of it can be hit. On CI the
@@ -297,64 +283,62 @@ test('Change and Remove keep their labels inside their buttons, 320-1920 px', as
 }, info) => {
   test.setTimeout(180_000);
   const api = await openPanel(page, context);
-  await setLook(page, DEJAVU, 2);
   const failures: string[] = [];
   let stacked = 0;
   // Each width through the kit's bounded resize, settled (MtgEngine#611).
   const widths = Array.from({ length: 81 }, (_, i) => 320 + i * 20);
   await sweep(page, {
     widths,
+    scales: [1, 2],
     height: info.project.use.viewport?.height ?? 800,
-    each: async () => {
+    each: async ({ scale }) => {
       const found = await page.evaluate(
-        (fonts) => {
+        ({ fonts, scale }) => {
           const root = document.documentElement.style;
           const out: { lines: string[]; stacked: number } = { lines: [], stacked: 0 };
-          for (const font of fonts)
-            for (const scale of [1, 2]) {
-              for (const prop of ['--font-body', '--font-display'])
-                if (font) root.setProperty(prop, font);
-                else root.removeProperty(prop);
-              root.setProperty('--text-scale', String(scale));
-              const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
-              const row = document.querySelector('.cp-portrait-actions')!.getBoundingClientRect();
-              const pair = ['.cp-search-btn', '.cp-clear-btn-overlay'].map(
-                (sel) => document.querySelector<HTMLElement>(sel)!,
+          for (const font of fonts) {
+            for (const prop of ['--font-body', '--font-display'])
+              if (font) root.setProperty(prop, font);
+              else root.removeProperty(prop);
+            const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
+            const row = document.querySelector('.cp-portrait-actions')!.getBoundingClientRect();
+            const pair = ['.cp-search-btn', '.cp-clear-btn-overlay'].map(
+              (sel) => document.querySelector<HTMLElement>(sel)!,
+            );
+            const boxes = pair.map((el) => el.getBoundingClientRect());
+            for (const el of pair) {
+              const name = el.textContent!.trim();
+              const b = el.getBoundingClientRect();
+              if (el.scrollWidth > el.clientWidth + 1)
+                out.lines.push(`${at}: ${name} label spills`);
+              // The icon and the words each sit inside the button, and apart.
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              const parts = [el.querySelector('i')!.getBoundingClientRect()].concat(
+                Array.from(range.getClientRects()).filter((r) => r.width > 0),
               );
-              const boxes = pair.map((el) => el.getBoundingClientRect());
-              for (const el of pair) {
-                const name = el.textContent!.trim();
-                const b = el.getBoundingClientRect();
-                if (el.scrollWidth > el.clientWidth + 1)
-                  out.lines.push(`${at}: ${name} label spills`);
-                // The icon and the words each sit inside the button, and apart.
-                const range = document.createRange();
-                range.selectNodeContents(el);
-                const parts = [el.querySelector('i')!.getBoundingClientRect()].concat(
-                  Array.from(range.getClientRects()).filter((r) => r.width > 0),
-                );
-                for (const p of parts)
-                  if (p.left < b.left - 0.5 || p.right > b.right + 0.5)
-                    out.lines.push(`${at}: ${name} content outside its button`);
-              }
-              const [a, b] = boxes;
-              const overlapW = Math.min(a.right, b.right) - Math.max(a.left, b.left);
-              const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
-              if (overlapW > 0.5 && overlapH > 0.5) out.lines.push(`${at}: Change overlaps Remove`);
-              if (Math.abs(a.top - b.top) > 0.5) {
-                // Stacked whole: each takes the row's full width, never one short button alone.
-                out.stacked++;
-                for (const [i, box] of boxes.entries())
-                  if (Math.abs(box.width - row.width) > 0.5)
-                    out.lines.push(`${at}: stacked ${i ? 'Remove' : 'Change'} is not full width`);
-              } else if (Math.abs(a.left - row.left) > 0.5 || Math.abs(b.right - row.right) > 0.5)
-                // Side by side the pair fills the row between them: equal halves while both
-                // labels fit in one, the wider label's own width just before they stack.
-                out.lines.push(`${at}: side by side but not across the row`);
+              for (const p of parts)
+                if (p.left < b.left - 0.5 || p.right > b.right + 0.5)
+                  out.lines.push(`${at}: ${name} content outside its button`);
             }
+            const [a, b] = boxes;
+            const overlapW = Math.min(a.right, b.right) - Math.max(a.left, b.left);
+            const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+            if (overlapW > 0.5 && overlapH > 0.5) out.lines.push(`${at}: Change overlaps Remove`);
+            if (Math.abs(a.top - b.top) > 0.5) {
+              // Stacked whole: each takes the row's full width, never one short button alone.
+              out.stacked++;
+              for (const [i, box] of boxes.entries())
+                if (Math.abs(box.width - row.width) > 0.5)
+                  out.lines.push(`${at}: stacked ${i ? 'Remove' : 'Change'} is not full width`);
+            } else if (Math.abs(a.left - row.left) > 0.5 || Math.abs(b.right - row.right) > 0.5)
+              // Side by side the pair fills the row between them: equal halves while both
+              // labels fit in one, the wider label's own width just before they stack.
+              out.lines.push(`${at}: side by side but not across the row`);
+          }
           return out;
         },
-        ['', DEJAVU],
+        { fonts: ['', DEJAVU], scale: scale! },
       );
       failures.push(...found.lines);
       stacked += found.stacked;
@@ -376,8 +360,9 @@ test('the Stats rows that open a card follow the text setting, like the stat row
   await page.locator('.side-panel.is-open .side-panel-close').click();
   await page.locator('.tool-btn[title="Stats"]').click();
   await expect(page.locator('.side-panel.is-open .stats-extra-row').first()).toBeVisible();
-  const sizes = async (scale: number) => {
-    await setLook(page, DEJAVU, scale);
+  await fonts(page, 'dejavu');
+  const sizes = async (scale: TextScale) => {
+    await textScale(page, scale);
     return page.evaluate(() => {
       const row = getComputedStyle(document.querySelector('.stats-extra-row')!);
       const label = getComputedStyle(document.querySelector('.stat-label')!);
@@ -426,19 +411,19 @@ for (const drawer of DRAWERS)
     await expect(page.locator(drawer.title)).toBeVisible();
     const height = info.project.use.viewport?.height ?? 800;
     const failures: string[] = [];
-    for (let width = 320; width <= 1920; width += 40) {
-      await resize(page, { width, height });
-      const found = await page.evaluate(
-        async ({ sel, fonts }) => {
-          await new Promise((r) => requestAnimationFrame(r));
-          const root = document.documentElement.style;
-          const lines: string[] = [];
-          for (const font of fonts)
-            for (const scale of [0.85, 1, 2]) {
+    for (const scale of [0.85, 1, 2] as const) {
+      await textScale(page, scale);
+      for (let width = 320; width <= 1920; width += 40) {
+        await resize(page, { width, height });
+        const found = await page.evaluate(
+          async ({ sel, fonts, scale }) => {
+            await new Promise((r) => requestAnimationFrame(r));
+            const root = document.documentElement.style;
+            const lines: string[] = [];
+            for (const font of fonts) {
               for (const prop of ['--font-body', '--font-display'])
                 if (font) root.setProperty(prop, font);
                 else root.removeProperty(prop);
-              root.setProperty('--text-scale', String(scale));
               await document.fonts.ready;
               await new Promise((r) => requestAnimationFrame(r));
               const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
@@ -460,11 +445,12 @@ for (const drawer of DRAWERS)
               )
                 lines.push(`${at}: title runs under the close button`);
             }
-          return lines;
-        },
-        { sel: drawer.title, fonts: ['', DEJAVU] },
-      );
-      failures.push(...found);
+            return lines;
+          },
+          { sel: drawer.title, scale, fonts: ['', DEJAVU] },
+        );
+        failures.push(...found);
+      }
     }
     expect(failures).toEqual([]);
   });
