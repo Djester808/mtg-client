@@ -585,6 +585,8 @@
       {{ only }}
     </span>
     <app-select-menu
+      ariaLabel="Printing"
+      emptyLabel="Loading…"
       *ngIf="!singlePrintingLabel(card)"
       class="set-select-menu"
       [disabled]="offline()"

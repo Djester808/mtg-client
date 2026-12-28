@@ -1304,7 +1304,9 @@ html[data-large-text] :host .card-modal.is-sideways {
 
 .owned-label {
   color: var(--text-dim);
-  min-width: 68px;
+  &:not(:has(+ app-select-menu)) {
+    min-width: 68px;
+  }
 }
 
 .owned-value {

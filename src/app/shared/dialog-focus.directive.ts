@@ -32,6 +32,7 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
 
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private ancestor: HTMLElement | null = null;
   private previous: HTMLElement | null = null;
   private leave?: () => void;
   // Only static modal panels opt in by default. The floating card has its own
@@ -49,7 +50,12 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     this.previous = this.document.activeElement as HTMLElement | null;
     // A control marked [autofocus] is where the dialog's task starts (the Name field of a
     // create form); otherwise the first control.
-    const preferred = this.host.nativeElement.querySelector<HTMLElement>('[autofocus]');
+    const host = this.host.nativeElement;
+    // A backdrop press can focus the page. Angular detaches the dialog before destroy.
+    this.ancestor = host.parentElement?.closest<HTMLElement>('[tabindex]') ?? null;
+    const preferred = host.hasAttribute('autofocus')
+      ? host
+      : host.querySelector<HTMLElement>('[autofocus]');
     (preferred ?? this.controls()[0])?.focus({ preventScroll: true });
   }
   @HostListener('keydown', ['$event']) keydown(event: KeyboardEvent) {
@@ -80,7 +86,14 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
       ? this.document.querySelector<HTMLElement>(this.returnFocusTo)
       : null;
     const target = named ?? this.previous;
-    if (target?.isConnected && target !== this.document.activeElement)
+    const active = this.document.activeElement;
+    if (
+      target?.isConnected &&
+      target !== active &&
+      (active === this.document.body ||
+        active === this.ancestor ||
+        this.host.nativeElement.contains(active))
+    )
       target.focus({ preventScroll: true });
     this.leave?.();
   }

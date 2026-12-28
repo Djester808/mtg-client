@@ -630,6 +630,15 @@ for (const host of ['shared', 'deck', 'build', 'home', 'binder']) {
     await expect(toggle).toBeHidden();
     await expect(cmc.locator('button').first()).toBeVisible();
     await capture(page, host + '-facets-1280');
+    if (host === 'deck' || host === 'shared') {
+      const group = page.locator('.sort-group:has(.sort-select-menu)');
+      expect(
+        await group.evaluate((el) => {
+          const { borderWidth, boxShadow } = getComputedStyle(el);
+          return { borderWidth, boxShadow };
+        }),
+      ).toEqual({ borderWidth: '0px', boxShadow: 'none' });
+    }
     await noHorizontalScroll(page, host);
     if (host === 'deck') {
       const panel = page.locator('.cgf-clusters');

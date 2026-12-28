@@ -24,9 +24,8 @@
   }
 }
 // A row of the card modal's finish counter (MtgEngine#636): its label in the counter's label
-// type on the left, the select on the right, the same height and divider as a finish row.
+// type beside the select, the same height and divider as a finish row.
 :host(.is-row) .copy-language {
-  justify-content: space-between;
   gap: 8px;
   min-height: var(--ctl-h);
   padding: 4px 0;
@@ -40,7 +39,7 @@
   // Beside the label while a language name fits (the narrow desktop art column included);
   // under it only when the text is too large for one line.
   app-select-menu {
-    flex: 1 1 9em;
+    flex: 0 1 auto;
     max-width: 14em;
   }
 }
