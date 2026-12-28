@@ -33,7 +33,10 @@
     <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
   </span>
 </button>
-@if (expanded && screen.isPhone()) {
+<!-- Under the sheet, and unseen under a touch screen's popover: a tap outside closes the panel
+     and goes no further. A link it reached would be undone by the Back that gives the panel's
+     entry back (MtgEngine#1014). -->
+@if (expanded && takesBack()) {
   <div
     #scrim
     popover="manual"

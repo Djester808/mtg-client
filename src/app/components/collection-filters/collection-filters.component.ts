@@ -12,12 +12,16 @@ import {
   OnChanges,
   OnDestroy,
   Output,
+  QueryList,
   SimpleChanges,
   ViewChild,
+  ViewChildren,
   inject,
   computed,
+  effect,
   signal,
 } from '@angular/core';
+import { BackEntry } from '../../shared/back-entry';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { filterRows, FilterVariant } from './filter-rows';
@@ -108,6 +112,36 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   private start = 0;
   // The panel grows after it opens (type and tag choices arrive), so it is re-placed then.
   private readonly resize = new ResizeObserver(() => this.place());
+  @ViewChildren(SelectMenuComponent) private menus!: QueryList<SelectMenuComponent>;
+  /** Held on a phone or touch screen while the panel is open, for the system Back button. */
+  private readonly entry = new BackEntry('filtersPanel');
+  /** A mouse window narrowed while the panel is open turns it into a sheet. */
+  private readonly narrowed = effect(() => {
+    if (this.screen.isPhone() && this.expanded) this.takeEntry();
+  });
+
+  /** A phone or touch screen: system Back closes the panel, and so does a tap outside it. */
+  readonly takesBack = computed(() => this.screen.isPhone() || this.screen.isTouch());
+
+  private takeEntry(): void {
+    if (!this.entry.held) this.entry.push();
+  }
+
+  /**
+   * The entry follows the panel, and the panel follows the entry: Back closes it, and
+   * Forward onto its entry opens it again, so no entry is left that does nothing.
+   */
+  @HostListener('window:popstate')
+  popped(): void {
+    if (this.entry.held === this.expanded) return;
+    if (!this.expanded) return this.toggle();
+    // A dropdown that is a sheet has an entry of its own. One that is a popover (a phone on
+    // its side) has none: this Back is for it, and the panel takes its entry again.
+    const menu = this.menus.find((m) => m.open);
+    if (!menu) return this.close(true);
+    menu.dismiss();
+    this.entry.push();
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (this.expanded && (changes['binderId'] || changes['offline'])) this.close(true);
@@ -208,6 +242,7 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
     const field = this.host.nativeElement.querySelector('app-binder-search input');
     this.left = field?.getBoundingClientRect().left ?? rect.left;
     this.expanded = true;
+    if (this.takesBack()) this.takeEntry();
     if (this.variant === 'binder' && !this.offline && this.binderId) {
       this.choices.open(this.binderId);
       this.locations?.load();
@@ -272,12 +307,14 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
     this.watchedPair = null;
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
+    this.entry.release();
     this.choices.close();
     if (focus) this.trigger.nativeElement.focus({ preventScroll: true });
     this.cdr.markForCheck();
   }
 
   ngOnDestroy(): void {
+    if (this.expanded) this.entry.release();
     this.resize.disconnect();
     this.choices.close();
   }

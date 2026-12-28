@@ -917,13 +917,14 @@ describe('Collection filters in the binder', () => {
     });
   }
 
-  it('closes when Tab reaches a chip outside the panel without stealing focus', () => {
+  it('closes when Tab reaches a control outside the panel without stealing focus', () => {
     expand();
-    click('[title=Green]');
-    const token = query('.filter-token');
-    token.focus();
-    expect(document.activeElement).toBe(token);
+    // Not a chosen-filter chip: that row is hidden under the open panel (MtgEngine#1014).
+    const next = document.body.appendChild(document.createElement('button'));
+    next.focus();
+    expect(document.activeElement).toBe(next);
     expect(query('.binder-panel').matches(':popover-open')).toBeFalse();
+    next.remove();
   });
 
   it('reveals the named popover anchored below its trigger and lets focus leave', () => {

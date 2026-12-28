@@ -1,5 +1,6 @@
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
+import { BackEntry } from '../../shared/back-entry';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { enterLayer } from '../../shared/layer-motion';
 import {
@@ -158,6 +159,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
   readonly id = `asm-${++SelectMenuComponent.count}`;
   private static count = 0;
+  private readonly entry = new BackEntry('dropdown', this.id);
   /** Type-ahead: the letters typed in quick succession, and when the last one came. */
   private typed = '';
   private typedAt = 0;
@@ -205,7 +207,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     if (menu) {
       if (this.sheet) {
         // Keep Android Back on this sheet without changing the Angular route.
-        this.pushSheetEntry();
+        this.entry.push();
         const panel = menu.querySelector('section')!;
         if (panel.querySelector('input'))
           panel.style.setProperty('--opening-height', panel.offsetHeight + 'px');
@@ -297,16 +299,12 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.host.nativeElement.querySelector<HTMLElement>('.asm-btn')?.focus({ preventScroll: true });
   }
 
-  private pushSheetEntry() {
-    history.pushState({ ...history.state, dropdown: this.id }, '');
-  }
-
   @HostListener('window:popstate')
   back() {
     if (!this.open || !this.sheet) return;
     if (this.paused) {
       // Back consumed the sheet's entry while its child was on top. Keep the sheet for the next Back.
-      this.pushSheetEntry();
+      this.entry.push();
       this.suspendedBack.emit();
     } else this.dismiss();
   }
@@ -410,7 +408,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   }
 
   private ownsEntry() {
-    return this.sheet && history.state?.dropdown === this.id;
+    return this.sheet && this.entry.held;
   }
 
   private releaseMenu() {
@@ -423,7 +421,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     document.removeEventListener('scroll', this.closeOnScroll, true);
     document.removeEventListener('click', this.onDocClick, true);
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
-    if (this.ownsEntry()) history.back();
+    if (this.sheet) this.entry.release();
   }
 
   private close(): void {
