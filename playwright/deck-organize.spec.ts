@@ -8,6 +8,7 @@ import {
   noSmallText,
   openRoute,
   readInk,
+  resize,
   settle,
   sweep,
   test,
@@ -474,6 +475,75 @@ for (const count of [3, 9, 12]) {
   });
 }
 
+for (const count of [8, 9, 12]) {
+  test(`every folder button is on the first view of a phone with ${count} folders`, async ({
+    page,
+    context,
+  }) => {
+    await list(page, 3, count);
+    await fonts(page, 'dejavu');
+    await page.addInitScript(() => localStorage.setItem('deck-folder', 'f5'));
+    await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+    await resize(page, { width: 375, height: 667 });
+    await page.locator('.folder-trigger').click();
+    await settle(page);
+    const hidden = await page
+      .locator('.folder-dialog .modal-body')
+      .evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(hidden, 'the window has nothing to scroll').toBeLessThanOrEqual(1);
+    for (const button of await page.locator('.folder-manage button').all())
+      await expect(button).toBeInViewport({ ratio: 1 });
+  });
+}
+
+test('a folder deleted under Rename says so where a short window shows it', async ({
+  page,
+  context,
+}) => {
+  await list(page, 3, 12);
+  await fonts(page, 'dejavu');
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  let deleted = false;
+  await page.route('**/api/decks/folders/f8', async (r) => {
+    await held;
+    deleted = true;
+    await r.fulfill({ status: 204 });
+  });
+  await page.route('**/api/decks/folders', (r) =>
+    r.fulfill({
+      json: Array.from({ length: 12 }, (_, i) => ({ id: 'f' + i, name: 'Folder ' + i })).filter(
+        (f) => !deleted || f.id !== 'f8',
+      ),
+    }),
+  );
+  await page.addInitScript(() => localStorage.setItem('deck-folder', 'f8'));
+  await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+  await resize(page, { width: 667, height: 375 });
+  await page.locator('.folder-trigger').click();
+  await page.locator('.folder-delete').click();
+  await page.locator('.folder-dialog .submit-btn').click();
+  await page.keyboard.press('Escape');
+  // Leave and return while the delete is still under way.
+  for (const [path, pages] of [
+    ['/tools', 0],
+    ['/deck', 1],
+  ] as const) {
+    await page.evaluate((to) => {
+      history.pushState({}, '', to);
+      dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+    }, path);
+    await expect(page.locator('app-deck-list')).toHaveCount(pages);
+  }
+  await page.locator('.folder-trigger').click();
+  await page.locator('.folder-rename').click();
+  answer();
+  const message = page.locator('.folder-dialog .folder-error');
+  await expect(message).toHaveText('That folder no longer exists.');
+  await expect(message).toBeInViewport({ ratio: 1 });
+  await capture(page, 'folder-gone-667');
+});
+
 test('Cancel after Rename reveals the last of nine folders again', async ({ page, context }) => {
   await list(page, 3, 9);
   await fonts(page, 'dejavu');
@@ -555,7 +625,10 @@ for (const count of [3, 8]) {
         if (height === 375 && count === 8) {
           expect.soft(view.visible, where).toBeGreaterThanOrEqual(3);
           await expect.soft(dialog.locator('.new-folder'), where).toBeInViewport({ ratio: 0.99 });
-        } else expect.soft(view.visible, where).toBe(count + 1);
+        } else {
+          // A phone caps the list at six rows and a half, to keep the folder buttons in view.
+          expect.soft(view.visible, where).toBe(width < 640 ? Math.min(count + 1, 6) : count + 1);
+        }
         if (view.visible < count + 1) expect.soft(view.more, where).toBe(true);
         await noHorizontalScroll(page, where);
         await page.keyboard.press('Escape');

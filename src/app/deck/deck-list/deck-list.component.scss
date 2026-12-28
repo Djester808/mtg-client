@@ -208,6 +208,15 @@
       max-height: none;
     }
   }
+  // Two rows fewer on a phone, so the folder's four buttons are on its first view too.
+  @include upto($bp-phone) {
+    @media (min-height: #{$bp-short + 0.02px}) {
+      &:has(> :nth-child(9)) {
+        max-height: calc(6.5 * var(--ctl-h));
+        overflow-y: auto;
+      }
+    }
+  }
   button {
     @include ctl-option;
     width: 100%;

@@ -196,6 +196,11 @@ export class DeckListComponent implements OnInit, OnDestroy {
     if (this.list.busy() || this.list.folders().some((f) => f.id === this.stepFolder)) return;
     this.folderStep('list');
     this.list.error.set('That folder no longer exists.');
+    this.cdr.detectChanges();
+    // The message is the window's last line, past the first view of a short one.
+    this.host.nativeElement
+      .querySelector('.folder-dialog .folder-error')
+      ?.scrollIntoView({ block: 'nearest' });
   }
 
   folderStep(step: DeckListComponent['folderPage']) {
