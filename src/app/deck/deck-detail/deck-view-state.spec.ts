@@ -77,15 +77,14 @@ describe('DeckViewState', () => {
     expect(view.filtered(deck)).toBe(view.filtered(deck));
   });
 
-  it('counts copies of the open board, and says nothing until a filter is on', () => {
+  it('counts copies of the open board, all and shown', () => {
     expect(view.copies(deck)).toBe(5);
-    expect(view.countNote(deck)).toBe('');
     view.filters.owned = 'missing';
-    expect(view.countNote(deck)).toBe('Showing 1 of 5 cards');
+    expect(view.shownCopies(deck)).toBe(1);
     view.board = 'side';
     view.filters.owned = '';
     view.filters.query = 'serp';
-    expect(view.countNote(deck)).toBe('Showing 2 of 2 cards');
+    expect([view.shownCopies(deck), view.copies(deck)]).toEqual([2, 2]);
   });
 
   it('offers the values of the open board, and calls uniform only what every card has', () => {

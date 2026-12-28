@@ -519,6 +519,7 @@
     <!-- Left: card groups -->
     <div
       class="groups-area"
+      appPinRoom
       [class.is-panel-open]="showSearchPanel && !swapMode"
       [class.is-list]="viewMode === 'list'"
       [class.is-text]="textStyle"
@@ -564,7 +565,6 @@
         [local]="view.choices(deck)"
         [copies]="view.copies(deck)"
         [matchingCopies]="view.shownCopies(deck)"
-        [countNote]="view.countNote(deck)"
         placeholder="Search this deck"
         searchLabel="Search cards in this deck"
         [zoomLabel]="zoomLabel"

@@ -81,8 +81,6 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   /** The search field's placeholder and accessible name, when they are not the collection's. */
   @Input() searchPlaceholder = 'Search this collection';
   @Input() searchLabel = 'Search this collection by name';
-  /** Shown under the tokens. Null leaves no live region at all. */
-  @Input() countNote: string | null = null;
   readonly ownership = [
     { value: '', label: 'Any' },
     { value: 'owned', label: 'Owned' },

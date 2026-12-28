@@ -42,6 +42,7 @@ import {
   BoardSwitchComponent,
 } from '../../components/board-switch/board-switch.component';
 import { HeightVarDirective } from '../../directives/height-var.directive';
+import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, switchMap, takeUntil, of, catchError, map, take } from 'rxjs';
@@ -177,6 +178,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)'
     ChartTypeToggleComponent,
     BoardSwitchComponent,
     HeightVarDirective,
+    PinRoomDirective,
     SelectMenuComponent,
     CardGridFiltersComponent,
     CardTileComponent,

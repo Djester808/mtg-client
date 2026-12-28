@@ -80,10 +80,11 @@ test('the deck bar suggests from the open board and counts what it shows', async
   await expect(suggestions).toHaveText([/Island/, /Spellstutter Sprite/]);
   await search.fill('spell');
   await search.press('Escape');
-  await expect(page.getByText('Showing 4 of 17 cards')).toBeVisible();
+  await expect(page.locator('.visual-card')).toHaveCount(4);
+  // As on the collection: the count is in the panel's header, not under the bar.
+  await expect(page.getByText(/^Showing/)).toHaveCount(0);
   await capture(page, 'deck-search-token');
   await page.getByRole('button', { name: 'Remove Search: spell' }).click();
-  await expect(page.getByText(/^Showing/)).toHaveCount(0);
   await page.getByRole('radio', { name: /Side/ }).click();
   await search.fill('s');
   await expect(suggestions).toHaveText([/Sideboard Serpent/]);

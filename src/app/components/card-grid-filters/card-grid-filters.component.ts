@@ -151,8 +151,6 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @Input() @HostBinding('class.has-view-menu') viewMenu = false;
   /** `panelBar` choices a page makes from its own cards, in place of a binder's. */
   @Input() local: HostChoices | null = null;
-  /** `panelBar`: what is shown of what, under the tokens. */
-  @Input() countNote: string | null = null;
   @Input() languages: CardLanguage[] | null = null;
   @Input() binderId = '';
   @Input() offline = false;

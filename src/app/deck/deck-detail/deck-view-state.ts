@@ -99,13 +99,6 @@ export class DeckViewState {
     return this.copiesOf(this.filtered(deck));
   }
 
-  /** "Showing N of M cards" under the bar; nothing while no filter is on. */
-  countNote(deck: DeckDetailDto): string {
-    if (!this.filters.hasAny) return '';
-    const all = this.copies(deck);
-    return `Showing ${this.shownCopies(deck)} of ${all} ${all === 1 ? 'card' : 'cards'}`;
-  }
-
   private choicesMemo?: {
     cards: CollectionCardDto[];
     owned: Set<string> | null;

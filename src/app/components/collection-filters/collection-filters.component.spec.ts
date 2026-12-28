@@ -1100,10 +1100,4 @@ describe('Collection filters for a deck', () => {
     input('copies', 0);
     expect(fixture.nativeElement.textContent).toContain('No cards on this board yet.');
   });
-
-  it('shows the count line only when the page gives one', () => {
-    expect(query('.count-note')).toBeNull();
-    input('countNote', 'Showing 4 of 17 cards');
-    expect(text('.count-note')).toBe('Showing 4 of 17 cards');
-  });
 });
