@@ -392,16 +392,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   /** When the screen turns, `toolsInRail` moves the focused board or drawer button; focus
    * goes to its twin in the other place (shared/focus-follows-move). */
-  private readonly movedFocus: FocusFollowsMove;
+  private readonly movedFocus: FocusFollowsMove[];
 
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    this.movedFocus.note(el);
+    for (const group of this.movedFocus) group.note(el);
   }
 
   @HostListener('focusout', ['$event.target'])
   forgetFocus(el: HTMLElement): void {
-    this.movedFocus.forget(el);
+    for (const group of this.movedFocus) group.forget(el);
   }
 
   /**
@@ -518,8 +518,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         deck?.format === 'commander' ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
       ),
     );
-    this.movedFocus = new FocusFollowsMove(host.nativeElement, BOARD_TOOLS, zone);
-    afterRender(() => this.movedFocus.restore());
+    // The phone header moves Format and Add Cards too, each in its own group: they swap places
+    // in the DOM, so one shared index would hand focus to the other (MtgEngine#844).
+    this.movedFocus = [BOARD_TOOLS, '.format-btn', '.header-add-btn'].map(
+      (selector) => new FocusFollowsMove(host.nativeElement, selector, zone),
+    );
+    afterRender(() => this.movedFocus.forEach((group) => group.restore()));
   }
 
   ngOnInit(): void {

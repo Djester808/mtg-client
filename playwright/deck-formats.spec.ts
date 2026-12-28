@@ -1,4 +1,4 @@
-import type { Page, BrowserContext } from '@playwright/test';
+import type { Page, BrowserContext, Locator } from '@playwright/test';
 import {
   WORST_CASE,
   capture,
@@ -45,10 +45,11 @@ interface Setup {
   format: string | null;
   count: number;
   name?: string;
+  tags?: string[];
 }
 
 /** Opens a deck of `count` main-board cards; returns the notes the page saved. */
-async function openDeck(page: Page, context: BrowserContext, { format, count, name }: Setup) {
+async function openDeck(page: Page, context: BrowserContext, { format, count, name, tags }: Setup) {
   const all = deck100().cards;
   const cards = all.slice(0, Math.min(count, 100));
   if (count > 100) cards.push({ ...all[0], id: 'extra', quantity: count - 100 });
@@ -57,6 +58,7 @@ async function openDeck(page: Page, context: BrowserContext, { format, count, na
     ...deckFixture,
     name: name ?? deckFixture.name,
     format,
+    tags: tags ?? [],
     commanderOracleId: null,
     notes: 'Keep a two-drop hand.',
     cards,
@@ -206,21 +208,31 @@ test('the deck page and the list dialogs offer the same formats', async ({ page,
   ] as const) {
     await page.getByRole('button', { name: opener }).first().click();
     const open = page.getByRole('dialog', { name: dialog });
-    await expect(open.getByRole('radio')).toHaveText(['None', ...FORMATS]);
+    await formatButton(open, 'No format').click();
+    await expect(page.getByRole('option')).toHaveText(['No format', ...FORMATS]);
     await settle(page);
     await capture(page, `dialog-${opener.replace(' ', '-')}`);
+    // Escape closes the list first, then the dialog.
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('option')).toHaveCount(0);
+    await expect(open).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(open).toHaveCount(0);
   }
   await page.locator('[aria-label^="Options for "]').nth(1).click();
   await page.getByRole('menuitem', { name: /Set Format/ }).click();
   const set = page.getByRole('dialog', { name: 'Set Format' });
-  await expect(set.getByRole('radio')).toHaveText(['None', ...FORMATS]);
   // The deck's own format shows as the chosen one.
-  await expect(set.getByRole('radio', { checked: true })).toHaveText('Pauper');
+  await formatButton(set, 'Pauper').click();
+  await expect(page.getByRole('option')).toHaveText(['No format', ...FORMATS]);
+  await expect(page.getByRole('option', { selected: true })).toHaveText('Pauper');
   await settle(page);
   await capture(page, 'dialog-set-format');
 });
+
+/** The dialogs' Format dropdown, which names the format it shows. */
+const formatButton = (dialog: Locator, chosen: string) =>
+  dialog.getByRole('combobox', { name: `Format: ${chosen}`, exact: true });
 
 /** Chooses `label` in the deck page's format menu. */
 async function chooseFormat(page: Page, label: string) {
@@ -390,6 +402,7 @@ test('the deck page fits at every size and text size', async ({ page, context },
         expect(box.height, label).toBeGreaterThanOrEqual(ctlHeight(touch, width) - 0.5);
         await noCutText(page, '.header-actions', { where: label });
         await noOverlappingText(page, '.header-actions', { where: label });
+        if (width < 640) await noCutText(page, '.header-top-end', { where: label });
         // At 320 px and 200% text the longest name's header fills the screen and nothing under
         // it can be scrolled to, the whole strip included: the header's own fault (#848).
         if (name && width === 320 && scale === 2) return;
@@ -407,36 +420,214 @@ test('the deck page fits at every size and text size', async ({ page, context },
   await textScale(page, 1);
 });
 
-test('the dialogs hold the format list at 320 px and 200% text', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'se-375' && info.project.name !== 'desktop-1280');
-  await fonts(page, 'dejavu');
-  await openScreen(page, context, 'decks');
-  await page.setViewportSize({ width: info.project.use.hasTouch ? 320 : 1280, height: 568 });
-  await textScale(page, 2);
-  await page.getByRole('button', { name: 'New Deck' }).first().click();
-  const dialog = page.getByRole('dialog', { name: /New Deck/ });
-  await settle(page);
-  await noCutText(page, '.format-picker', { where: 'new deck' });
-  await noOverlappingText(page, '.format-picker', { where: 'new deck' });
-  await noHorizontalScroll(page, 'new deck');
-  const radios = dialog.getByRole('radio');
-  // Arrow keys choose and wrap across the longer list.
-  await radios.first().focus();
-  await page.keyboard.press('ArrowLeft');
-  await expect(radios.last()).toBeFocused();
-  await expect(radios.last()).toHaveAttribute('aria-checked', 'true');
-  await capture(page, 'dialog-large-text');
-  await dialog.getByRole('button', { name: /Create|Save/ }).scrollIntoViewIfNeeded();
-  await capture(page, 'dialog-large-text-foot');
-  await textScale(page, 1);
-  // Held sideways the five rows are taller than the screen: the dialog scrolls to its foot.
-  await page.setViewportSize({ width: 667, height: 375 });
-  const create = dialog.getByRole('button', { name: 'Create', exact: true });
-  await create.scrollIntoViewIfNeeded();
-  await expect(create).toBeInViewport({ ratio: 1 });
-  await settle(page);
-  await capture(page, 'dialog-sideways');
-});
+/** A press at the element's centre lands on it: on screen, uncut and not covered. */
+const pressable = (el: Locator) =>
+  el.evaluate((n) => {
+    const r = n.getBoundingClientRect();
+    return n.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+  });
+
+/** Words of the element's text that are drawn on more than one line. */
+const brokenWords = (el: Locator) =>
+  el.evaluate((n) => {
+    const broken: string[] = [];
+    const walk = document.createTreeWalker(n, NodeFilter.SHOW_TEXT);
+    for (let text = walk.nextNode(); text; text = walk.nextNode())
+      for (const m of Array.from((text.textContent ?? '').matchAll(/\S+/g))) {
+        const range = document.createRange();
+        range.setStart(text, m.index);
+        range.setEnd(text, m.index + m[0].length);
+        const lines = new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)));
+        if (lines.size > 1) broken.push(m[0]);
+      }
+    return broken;
+  });
+
+/** Scrolls the open list to its end as the reader would: a wheel, or a finger on a touch screen. */
+async function scrollListToEnd(page: Page, touch: boolean) {
+  const list = page.locator('.asm-menu .choices');
+  const box = (await list.boundingBox())!;
+  const at = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  if (touch) {
+    // Raw touch events: Chromium's synthesized gesture does not scroll in headless.
+    const cdp = await page.context().newCDPSession(page);
+    const finger = (y: number) => [{ x: at.x, y }];
+    const from = box.y + box.height - 10;
+    for (let swipe = 0; swipe < 3; swipe++) {
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: finger(from) });
+      for (let y = from - 20; y > box.y; y -= 20)
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: finger(y) });
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    }
+    await cdp.detach();
+  } else {
+    await page.mouse.move(at.x, at.y);
+    await page.mouse.wheel(0, 1500);
+  }
+}
+
+for (const [name, opener] of [
+  [
+    'New Deck',
+    async (page: Page) => page.getByRole('button', { name: 'New Deck' }).first().click(),
+  ],
+  [
+    'Import Deck',
+    async (page: Page) => page.getByRole('button', { name: 'Import' }).first().click(),
+  ],
+  [
+    'Set Format',
+    async (page: Page) => {
+      await page.locator('[aria-label^="Options for "]').first().click();
+      await page.getByRole('menuitem', { name: /Set Format/ }).click();
+    },
+  ],
+] as const) {
+  test(`${name}: every format can be reached and chosen in the open list`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'se-375' && info.project.name !== 'desktop-1280');
+    test.setTimeout(180_000);
+    const touch = !!info.project.use.hasTouch;
+    await fonts(page, 'dejavu');
+    await openScreen(page, context, 'decks');
+    for (const [width, height] of [
+      [320, 568],
+      [375, 667],
+      [667, 375],
+    ] as const) {
+      for (const scale of [1, 2] as const) {
+        const where = `${name} at ${width}x${height}, ${scale * 100}%`;
+        const shot = `${name.replace(' ', '-')}-${width}x${height}-${scale}`;
+        await page.setViewportSize({ width, height });
+        await textScale(page, scale);
+        await opener(page);
+        const dialog = page.getByRole('dialog', { name });
+        const button = dialog.getByRole('combobox', { name: /^Format:/ });
+        await button.scrollIntoViewIfNeeded();
+        expect((await button.boundingBox())!.height, where).toBeGreaterThanOrEqual(
+          ctlHeight(touch, width) - 0.5,
+        );
+        await noCutText(page, '[role="dialog"]', { where });
+        await capture(page, `closed-${shot}`);
+        await button.click();
+        const options = page.getByRole('option');
+        await expect(options, where).toHaveText(['No format', ...FORMATS]);
+        await settle(page);
+        await capture(page, `open-${shot}`);
+        const panel = (await page.locator('.asm-menu section').boundingBox())!;
+        expect(panel.x, `${where}: left`).toBeGreaterThanOrEqual(0);
+        expect(panel.y, `${where}: top`).toBeGreaterThanOrEqual(0);
+        expect(panel.x + panel.width, `${where}: right`).toBeLessThanOrEqual(width + 0.5);
+        expect(panel.y + panel.height, `${where}: bottom`).toBeLessThanOrEqual(height + 0.5);
+        await noHorizontalScroll(page, where);
+        await noCutText(page, '.asm-menu', { where, skip: ['.choices'] });
+
+        const last = options.last();
+        const top = () => page.locator('.asm-menu .choices').evaluate((el) => (el.scrollTop = 0));
+        await top();
+        await scrollListToEnd(page, touch);
+        await expect.poll(() => pressable(last), `${where}: last row by scrolling`).toBe(true);
+        await top();
+        await page.keyboard.press('Home');
+        await expect.poll(() => pressable(options.first()), `${where}: Home`).toBe(true);
+        await page.keyboard.press('End');
+        await expect.poll(() => pressable(last), `${where}: End`).toBe(true);
+        await capture(page, `open-end-${shot}`);
+        await page.keyboard.press('Enter');
+        await expect(options).toHaveCount(0);
+        await expect(dialog, `${where}: the dialog stays`).toBeVisible();
+        await expect(button).toHaveAccessibleName('Format: Pauper');
+        await expect(button).toBeFocused();
+        // The longest names are whole on the button: a line may break between words only.
+        for (const label of ['No format', 'Commander', 'Oathbreaker']) {
+          await button.click();
+          await page.getByRole('option', { name: label, exact: true }).click();
+          await expect(button).toHaveAccessibleName(`Format: ${label}`);
+          expect(await brokenWords(button.locator('.asm-label')), `${where}: ${label}`).toEqual([]);
+          await capture(page, `chosen-${label.replace(' ', '-')}-${shot}`);
+        }
+        await page.keyboard.press('Escape');
+        await expect(dialog).toHaveCount(0);
+      }
+    }
+    await textScale(page, 1);
+  });
+}
+
+// ── A phone's header: Add Cards beside the back button and Format ────────────────────────
+
+const LONG_NAME = 'A very long deck name that keeps going for quite a while indeed';
+
+for (const { format, tags, name } of [
+  { format: 'modern', tags: [] as string[], name: undefined },
+  { format: 'oathbreaker', tags: ['aggro'], name: undefined },
+  { format: null, tags: ['aggro', 'budget', 'burn', 'mono-red'], name: LONG_NAME },
+  { format: 'commander', tags: ['aggro'], name: undefined },
+]) {
+  test(`the phone header keeps Add Cards on the back button's row: ${format ?? 'no format'}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'se-375' && info.project.name !== 'desktop-1280');
+    test.setTimeout(180_000);
+    await fonts(page, 'dejavu');
+    await openDeck(page, context, { format, count: 3, name, tags });
+    const adds = format !== 'commander';
+    const back = page.locator('.detail-header .back-btn');
+    const add = page.locator('.header-add-btn');
+    const chooser = page.locator('.format-btn');
+    const heading = page.locator('.header-name-wrap');
+    for (const width of [320, 360, 375, 430]) {
+      for (const scale of [1, 2] as const) {
+        const where = `${width} px, ${scale * 100}%`;
+        await page.setViewportSize({ width, height: 667 });
+        await textScale(page, scale);
+        await capture(page, `header-${format ?? 'none'}-${width}-${scale}`);
+        await noHorizontalScroll(page, where);
+        await noCutText(page, '.detail-header .header-actions', { where });
+        const [b, f, h] = await Promise.all(
+          [back, chooser, heading].map(async (el) => (await el.boundingBox())!),
+        );
+        const row = (r: { y: number; height: number }) => r.y + r.height / 2;
+        const below = (r: { y: number }, o: { y: number; height: number }) =>
+          r.y >= o.y + o.height - 0.5;
+        if (!adds) {
+          await expect(add).toHaveCount(0);
+          expect(Math.abs(row(f) - row(b)), `${where}: format on the back row`).toBeLessThan(2);
+          continue;
+        }
+        await expect(add).toHaveAccessibleName('Add Cards');
+        const a = await reachable(page, add);
+        expect(a.height, where).toBeGreaterThanOrEqual(43.5);
+        await noCutText(page, '.header-top-end', { where });
+        await noOverlappingText(page, '.header-top-end', { where });
+        expect(below(h, a) && below(h, f), `${where}: the name is under both`).toBe(true);
+        if (scale === 1) {
+          expect(Math.abs(row(a) - row(b)), `${where}: Add Cards on the back row`).toBeLessThan(2);
+          expect(Math.abs(row(f) - row(b)), `${where}: Format on the back row`).toBeLessThan(2);
+          expect(a.x, `${where}: after Decks`).toBeGreaterThanOrEqual(b.x + b.width + 4);
+          expect(f.x, `${where}: before Format`).toBeGreaterThanOrEqual(a.x + a.width + 4);
+          expect(h.y - (b.y + b.height), `${where}: no extra row`).toBeLessThanOrEqual(8);
+        } else {
+          // Together under the back button: side by side, or one over the other, both filling.
+          expect(below(a, b) && below(f, b), `${where}: under Decks`).toBe(true);
+          const end = (await page.locator('.header-top-end').boundingBox())!;
+          expect(a.x, `${where}: from the left edge`).toBeCloseTo(end.x, 0);
+          expect(f.x + f.width, `${where}: to the right edge`).toBeCloseTo(end.x + end.width, 0);
+        }
+        // Tab meets them in the order the eye does: Decks, Add Cards, Format, then the name.
+        await back.focus();
+        await page.keyboard.press('Tab');
+        await expect(add).toBeFocused();
+        await page.keyboard.press('Tab');
+        await expect(chooser).toBeFocused();
+        await page.keyboard.press('Tab');
+        const next = await page.evaluate(() => document.activeElement!.getBoundingClientRect().top);
+        expect(next, `${where}: the next stop is lower`).toBeGreaterThanOrEqual(f.y + f.height - 6);
+      }
+    }
+    await textScale(page, 1);
+  });
+}

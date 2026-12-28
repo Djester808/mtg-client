@@ -13,6 +13,15 @@
     <button class="back-btn" (click)="goBack()">← Decks</button>
 
     <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
+      <!-- A phone draws Add Cards and Format on the back button's row, so they sit there in
+           the DOM too and Tab follows what the eye sees (MtgEngine#844). -->
+      <div class="header-top-end" *ngIf="isPhone">
+        <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
+        <ng-container
+          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
+        ></ng-container>
+      </div>
+
       <!-- Editable name -->
       <div
         class="header-name-wrap"
@@ -95,65 +104,11 @@
 
       <div class="header-spacer"></div>
 
-      <!-- Format selector -->
-      <div class="header-labeled-group" (click)="$event.stopPropagation()">
-        <span class="header-label">Format</span>
-        <div class="format-wrap">
-          <button
-            #formatBtn
-            type="button"
-            class="format-btn"
-            appNeedsConnection
-            [class.has-format]="deck.format"
-            [class.has-violations]="hasFormatViolations(deck)"
-            [attr.aria-label]="formatButtonName(deck.format)"
-            aria-haspopup="menu"
-            [attr.aria-expanded]="showFormatMenu"
-            [attr.aria-controls]="showFormatMenu ? 'format-menu' : null"
-            (click)="toggleFormatMenu()"
-          >
-            {{ formatLabel(deck.format) }}
-            <span class="format-caret"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
-          </button>
-          <!-- The shared menu keyboard model (MtgEngine#91). Choosing a format, Escape and Tab
-               all close it, and focus goes back to the trigger. -->
-          <div
-            class="format-menu"
-            id="format-menu"
-            *ngIf="showFormatMenu"
-            role="menu"
-            aria-label="Format"
-            appMenuKeys
-            (menuClose)="toggleFormatMenu(); formatBtn.focus()"
-            (click)="formatBtn.focus()"
-          >
-            <button
-              type="button"
-              role="menuitemradio"
-              class="format-menu-item"
-              [class.is-active]="!deck.format"
-              [attr.aria-checked]="!deck.format"
-              (click)="setFormat(null); formatBtn.focus()"
-            >
-              No Format
-            </button>
-            <ng-container *ngFor="let group of formatGroups">
-              <div class="format-menu-sep" role="separator"></div>
-              <button
-                *ngFor="let f of group"
-                type="button"
-                role="menuitemradio"
-                class="format-menu-item"
-                [class.is-active]="deck.format === f.value"
-                [attr.aria-checked]="deck.format === f.value"
-                (click)="setFormat(f.value); formatBtn.focus()"
-              >
-                {{ f.label }}
-              </button>
-            </ng-container>
-          </div>
-        </div>
-      </div>
+      <ng-container *ngIf="!isPhone">
+        <ng-container
+          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
+        ></ng-container>
+      </ng-container>
 
       <div class="header-actions">
         <button
@@ -184,30 +139,9 @@
         >
           <i class="bi bi-check2-circle"></i> Published
         </a>
-        <!-- Commander decks have theirs in the validation bar; every other deck had none once
-             it held a card (MtgEngine#844). -->
-        <button
-          type="button"
-          class="add-btn header-add-btn"
-          *ngIf="deck.format !== 'commander' && !swapMode"
-          appNeedsConnection
-          [keepOnOffline]="showSearchPanel"
-          [class.is-active]="showSearchPanel"
-          [attr.aria-expanded]="showSearchPanel"
-          (click)="toggleSearchPanel()"
-        >
-          <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
-            <span>
-              <i
-                class="bi"
-                [class.bi-x]="showSearchPanel"
-                [class.bi-plus]="!showSearchPanel"
-                aria-hidden="true"
-              ></i>
-              <span>{{ showSearchPanel ? 'Close' : 'Add Cards' }}</span>
-            </span>
-          </span>
-        </button>
+        <ng-container *ngIf="!isPhone">
+          <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
+        </ng-container>
       </div>
       <ng-container
         *ngIf="toolsInRail && !swapMode"
@@ -1920,6 +1854,97 @@
     >
       +
     </button>
+  </div>
+</ng-template>
+
+<!-- Commander decks have their Add Cards in the validation bar; every other deck had none once
+     it held a card (MtgEngine#844). -->
+<ng-template #headerAdd let-deck>
+  <button
+    type="button"
+    class="add-btn header-add-btn"
+    *ngIf="deck.format !== 'commander' && !swapMode"
+    appNeedsConnection
+    [keepOnOffline]="showSearchPanel"
+    [class.is-active]="showSearchPanel"
+    [attr.aria-expanded]="showSearchPanel"
+    (click)="toggleSearchPanel()"
+  >
+    <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
+      <span>
+        <i
+          class="bi"
+          [class.bi-x]="showSearchPanel"
+          [class.bi-plus]="!showSearchPanel"
+          aria-hidden="true"
+        ></i>
+        <span
+          >{{ showSearchPanel ? 'Close' : 'Add'
+          }}<span class="add-noun" *ngIf="!showSearchPanel"> Cards</span></span
+        >
+      </span>
+    </span>
+  </button>
+</ng-template>
+
+<ng-template #formatSelector let-deck>
+  <div class="header-labeled-group" (click)="$event.stopPropagation()">
+    <span class="header-label">Format</span>
+    <div class="format-wrap">
+      <button
+        #formatBtn
+        type="button"
+        class="format-btn"
+        appNeedsConnection
+        [class.has-format]="deck.format"
+        [class.has-violations]="hasFormatViolations(deck)"
+        [attr.aria-label]="formatButtonName(deck.format)"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="showFormatMenu"
+        [attr.aria-controls]="showFormatMenu ? 'format-menu' : null"
+        (click)="toggleFormatMenu()"
+      >
+        {{ formatLabel(deck.format) }}
+        <span class="format-caret"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+      <!-- The shared menu keyboard model (MtgEngine#91). Choosing a format, Escape and Tab
+           all close it, and focus goes back to the trigger. -->
+      <div
+        class="format-menu"
+        id="format-menu"
+        *ngIf="showFormatMenu"
+        role="menu"
+        aria-label="Format"
+        appMenuKeys
+        (menuClose)="toggleFormatMenu(); formatBtn.focus()"
+        (click)="formatBtn.focus()"
+      >
+        <button
+          type="button"
+          role="menuitemradio"
+          class="format-menu-item"
+          [class.is-active]="!deck.format"
+          [attr.aria-checked]="!deck.format"
+          (click)="setFormat(null); formatBtn.focus()"
+        >
+          No Format
+        </button>
+        <ng-container *ngFor="let group of formatGroups">
+          <div class="format-menu-sep" role="separator"></div>
+          <button
+            *ngFor="let f of group"
+            type="button"
+            role="menuitemradio"
+            class="format-menu-item"
+            [class.is-active]="deck.format === f.value"
+            [attr.aria-checked]="deck.format === f.value"
+            (click)="setFormat(f.value); formatBtn.focus()"
+          >
+            {{ f.label }}
+          </button>
+        </ng-container>
+      </div>
+    </div>
   </div>
 </ng-template>
 

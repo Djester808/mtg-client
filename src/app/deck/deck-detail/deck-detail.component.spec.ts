@@ -79,12 +79,15 @@ const INITIAL_STATE = {
   },
 };
 
-/** The viewport questions, answered: a wide, tall, mouse screen unless `isShortLandscape`. */
-function breakpoints(isShortLandscape: Signal<boolean>): Provider {
+/** The viewport questions, answered: a wide, tall, mouse screen unless the signals say not. */
+function breakpoints(
+  isShortLandscape: Signal<boolean>,
+  isPhone: Signal<boolean> = signal(false),
+): Provider {
   return {
     provide: BreakpointsService,
     useValue: {
-      isPhone: () => false,
+      isPhone,
       isNavCollapsed: () => false,
       isShortViewport: () => false,
       isTouch: () => false,
@@ -4871,6 +4874,69 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
       'is-active',
     );
   });
+});
+
+// ── a phone's header draws Add Cards and Format on the back button's row (MtgEngine#844) ──
+
+describe('DeckDetailComponent — the phone header', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function render(phone: boolean, format: string | null = 'modern') {
+    const isPhone = signal(phone);
+    const { fixture, store } = await setup([breakpoints(signal(false), isPhone)]);
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck([]), format }, loading: false },
+    });
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    /** Back, Add Cards, Format and Export, in the order Tab meets them. */
+    const order = () =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          '.detail-header :is(.back-btn, .header-add-btn, .format-btn, .export-btn)',
+        ),
+      ).map((b) => b.classList.item(b.classList.contains('add-btn') ? 1 : 0));
+    return { fixture, el, isPhone, order };
+  }
+
+  it('on a phone, Add Cards and Format follow the back button', async () => {
+    const { el, order } = await render(true);
+    expect(order()).toEqual(['back-btn', 'header-add-btn', 'format-btn', 'export-btn']);
+    expect(el.querySelectorAll('.header-top-end :is(.header-add-btn, .format-btn)').length).toBe(2);
+    expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add Cards');
+  });
+
+  it('on a wider screen they stay where they were: Format, then the actions', async () => {
+    const { el, order } = await render(false);
+    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn', 'header-add-btn']);
+    expect(el.querySelector('.header-top-end')).toBeNull();
+    expect(el.querySelector('.header-actions .header-add-btn')).not.toBeNull();
+  });
+
+  it('a Commander deck has no Add Cards in either place', async () => {
+    const { order } = await render(true, 'commander');
+    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn']);
+  });
+
+  for (const control of ['.format-btn', '.header-add-btn']) {
+    it(`keeps focus on ${control} when the screen crosses the phone width`, async () => {
+      const { fixture, el, isPhone } = await render(true);
+      document.body.appendChild(el);
+      try {
+        el.querySelector<HTMLElement>(control)!.focus();
+        for (const phone of [false, true]) {
+          isPhone.set(phone);
+          fixture.detectChanges();
+          TestBed.inject(ApplicationRef).tick();
+          expect(document.activeElement).toBe(el.querySelector(control));
+        }
+      } finally {
+        el.remove();
+      }
+    });
+  }
 });
 
 // ── drawers hand focus back to the control that opened them (MtgEngine#660) ──────────────

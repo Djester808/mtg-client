@@ -1,65 +1,63 @@
-import { NgFor } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { DECK_FORMATS } from '../deck-formats';
 
-/** The formats a deck can be given here; `null` is no format. */
-const FORMATS: readonly { value: string | null; label: string }[] = [
-  { value: null, label: 'None' },
-  ...DECK_FORMATS,
-];
+/** The formats a deck can be given here; the empty value is no format. */
+const NO_FORMAT = 'No format';
+const OPTIONS = [{ value: '', label: NO_FORMAT }, ...DECK_FORMATS];
 
 /**
- * A deck's Format, chosen in the New Deck, Import Deck and Set Format dialogs. One of N, so a
- * radio group (MtgEngine#648): it takes its name from the dialog's label (`labelledBy`), the
- * format on now is the checked radio and the group's one Tab stop, and `appTabKeys` lets all
- * four arrows choose and wrap. The dialog owns the value and hears a choice through
- * `valueChange`.
+ * A deck's Format, chosen in the New Deck, Import Deck and Set Format dialogs: the app's own
+ * dropdown, because ten choices are a list and not a row of buttons (MtgEngine#844). The dialog
+ * owns the value and hears a choice through `valueChange`.
  */
 @Component({
   selector: 'app-deck-format-picker',
   standalone: true,
-  imports: [NgFor, TabKeysDirective],
+  imports: [SelectMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  template: `
-    <div class="format-picker" role="radiogroup" [attr.aria-labelledby]="labelledBy" appTabKeys>
-      <button
-        *ngFor="let format of formats; let i = index"
-        type="button"
-        role="radio"
-        class="format-opt"
-        [attr.aria-checked]="value === format.value"
-        [attr.tabindex]="i === tabStop ? 0 : -1"
-        [disabled]="disabled"
-        (click)="valueChange.emit(format.value)"
-      >
-        {{ format.label }}
-      </button>
-    </div>
+  // "Commander" and "Oathbreaker" must not break inside the word: the dropdown's 240 px cap grows
+  // with the text, and in a dialog too narrow for them (320 px at 200%) the letters shrink to
+  // fit. At 100% the size is the field's own 16 px. It never passes the dialog's width.
+  styles: `
+    :host {
+      display: block;
+      container-type: inline-size;
+    }
+    app-select-menu {
+      display: flex;
+      --asm-button-max: calc(240px * var(--text-scale, 1));
+    }
+    @container (max-width: 280px) {
+      /* Doubled class: it must outweigh the dropdown's own field rule. */
+      :host ::ng-deep app-select-menu button.asm-btn.asm-btn[aria-expanded] {
+        font-size: min(calc(16px * var(--text-scale, 1)), 10.5cqi);
+      }
+    }
   `,
-  styleUrls: ['./deck-format-picker.component.scss'],
+  template: `
+    <app-select-menu
+      ariaLabel="Format"
+      [options]="options"
+      [value]="value"
+      [placeholder]="unlisted"
+      [disabled]="disabled"
+      (valueChange)="valueChange.emit($event || null)"
+    ></app-select-menu>
+  `,
 })
 export class DeckFormatPickerComponent {
-  readonly formats = FORMATS;
-  /**
-   * The format on now; `null`, or nothing at all, is None. An empty string is None too: the
-   * three dialogs' pickers checked None on any falsy format before they became this one.
-   */
-  @Input({ transform: (v: string | null | undefined) => v || null }) value: string | null = null;
-  /** The id of the dialog's Format label, which names the group. */
-  @Input({ required: true }) labelledBy!: string;
+  readonly options = OPTIONS;
+  /** The format on now; `null`, nothing at all and an empty string are all no format. */
+  @Input({ transform: (v: string | null | undefined) => v ?? '' }) value = '';
   @Input() disabled = false;
   @Output() readonly valueChange = new EventEmitter<string | null>();
 
   /**
-   * The option Tab reaches: the checked one. A deck can carry a format this picker does not
-   * offer (any string the API stored), and then none is checked; the first is the Tab stop so
-   * the group is still reachable.
+   * A deck can carry a format that is not offered (any string the API stored). No row is checked
+   * then, and the button shows that format's own name.
    */
-  get tabStop(): number {
-    return Math.max(
-      this.formats.findIndex((f) => f.value === this.value),
-      0,
-    );
+  get unlisted(): string {
+    return this.value ? this.value[0].toUpperCase() + this.value.slice(1) : NO_FORMAT;
   }
 }

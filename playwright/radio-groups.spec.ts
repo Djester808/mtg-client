@@ -213,45 +213,51 @@ test('the players sort is a radio group named Sort', async ({ page, context }) =
 // (deck-suggestions-panel and card-scanner specs): reaching them takes generated suggestions
 // and a camera.
 
-/** The dialogs' Format choices, in the order drawn (`deck/deck-formats.ts`, MtgEngine#844). */
-const FORMATS = [
-  'None',
-  'Commander',
-  'Brawl',
-  'Oathbreaker',
-  'Standard',
-  'Pioneer',
-  'Modern',
-  'Legacy',
-  'Vintage',
-  'Pauper',
-];
+// Format left the radio groups for the app's dropdown when the list grew to ten
+// (MtgEngine#844). What the group protected holds there: the name, the checked choice, the
+// keyboard and the one Tab stop.
 
-/** The accessibility tree of the group `label` with `checked` chosen. */
-const formatTree = (label: string, checked: string) =>
-  [
-    `- radiogroup "${label}":`,
-    ...FORMATS.map((name) => `  - radio "${name}"${name === checked ? ' [checked]' : ''}`),
-  ].join('\n');
+/**
+ * From the keyboard: opens the list on `chosen`, leaves it with Escape, then takes the next
+ * row. The dialog stays, focus stays on the dropdown and Tab moves on.
+ */
+async function expectDropdownKeyboard(page: Page, dialog: Locator, chosen: string, next: string) {
+  const button = dialog.getByRole('combobox', { name: `Format: ${chosen}`, exact: true });
+  const options = page.getByRole('option');
+  const checked = page.getByRole('option', { selected: true });
+  await button.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(options).toHaveCount(10);
+  await expect(checked).toHaveText(chosen);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveCount(0);
+  await expect(button, 'Escape keeps the choice').toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(options).toHaveCount(0);
+  const after = dialog.getByRole('combobox', { name: `Format: ${next}`, exact: true });
+  await expect(after).toBeFocused();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(after).not.toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(after).toBeFocused();
+}
 
-test('New Deck and Import Deck name their Format choice and enter it on None', async ({
+test('New Deck and Import Deck name their Format choice and enter it on No format', async ({
   page,
   context,
 }) => {
   await openScreen(page, context, 'decks');
   const create = await openDialog(page, 'New Deck');
-  const format = create.getByRole('radiogroup', { name: 'Format' });
-  await expect(format).toMatchAriaSnapshot(formatTree('Format', 'None'));
-  await expectKeyboard(page, format, FORMATS, 0);
+  await expectDropdownKeyboard(page, create, 'No format', 'Commander');
   await page.keyboard.press('Escape');
   await expect(create).toBeHidden();
 
   const importer = await openDialog(page, 'Import Deck');
-  const importFormat = importer.getByRole('radiogroup', { name: /^Format/ });
-  await expect(importFormat).toMatchAriaSnapshot(
-    formatTree('Format (optional — auto-detected)', 'None'),
-  );
-  await expectKeyboard(page, importFormat, FORMATS, 0);
+  await expectDropdownKeyboard(page, importer, 'No format', 'Commander');
 });
 
 test('Set Format opens on the deck format, Commander', async ({ page, context }) => {
@@ -259,9 +265,7 @@ test('Set Format opens on the deck format, Commander', async ({ page, context })
   await page.locator('.menu-btn').first().click();
   await page.getByRole('menuitem', { name: 'Set Format' }).click();
   const dialog = page.getByRole('dialog', { name: 'Set Format' });
-  const format = dialog.getByRole('radiogroup', { name: 'Format' });
-  await expect(format).toMatchAriaSnapshot(formatTree('Format', 'Commander'));
-  await expectKeyboard(page, format, FORMATS, 1);
+  await expectDropdownKeyboard(page, dialog, 'Commander', 'Brawl');
 });
 
 /** Three search results; the first is the fixture deck's cover (decks.json, Goblin Avalanche). */

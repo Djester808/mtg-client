@@ -266,7 +266,7 @@ const STATES = [
     await skipFeatureIntro(d);
     const create = await d.wait(until.elementLocated(By.css('.create-btn')), 15000);
     await d.executeScript('arguments[0].click()', create);
-    await d.wait(until.elementLocated(By.css('app-deck-format-picker [role="radiogroup"]')), 10000);
+    await d.wait(until.elementLocated(By.css('app-deck-format-picker .asm-btn')), 10000);
   } },
 
  {id:'explore-directory',label:'Commander directory filters',root:'app-commander-directory',async drive(d){await ensureSignedIn(d);await d.get(baseUrl+'/community/explore');await skipFeatureIntro(d);await d.wait(until.elementLocated(By.xpath('//summary[normalize-space(.)="Browse the full commander directory"]')),20000);await d.findElement(By.xpath('//summary[normalize-space(.)="Browse the full commander directory"]')).click();await d.wait(until.elementLocated(By.css('app-commander-directory .directory-rows a')),60000);}},

@@ -102,17 +102,19 @@ for (const [mode, card, limit] of [
           // Click the visible part directly. Locator.click() would first scroll
           // the whole button into view, hiding the lost click on mousedown.
           const mana = page.locator('.board-row .tool-btn--mana');
+          // Cut at the strip's start: a deck with no Commander says Notes, which is narrow
+          // enough that Mana fits whole inside the end (MtgEngine#844).
           const edge = await mana.evaluate((button) => {
             const strip = button.closest('.vbar-panel-btns')!;
-            const right = strip.getBoundingClientRect().right;
+            const left = strip.getBoundingClientRect().left;
             const box = button.getBoundingClientRect();
-            strip.scrollLeft += box.left + box.width / 2 - right;
-            return right;
+            strip.scrollLeft += box.left + box.width / 2 - left;
+            return left;
           });
           const box = (await mana.boundingBox())!;
           expect(box.x).toBeLessThan(edge);
           expect(box.x + box.width).toBeGreaterThan(edge);
-          await page.mouse.click((box.x + edge) / 2, box.y + box.height / 2);
+          await page.mouse.click((edge + box.x + box.width) / 2, box.y + box.height / 2);
           const drawer = page.locator('.mana-panel-wrap.is-open app-mana-suggest-panel');
           await expect(drawer).toBeVisible();
           await drawer.locator('.mana-close').click();
