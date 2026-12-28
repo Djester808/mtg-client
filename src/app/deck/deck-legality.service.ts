@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { CollectionCardDto, CardType } from '../models/card.models';
+import { BRAWL_LEGALITY_KEY, CollectionCardDto, CardType } from '../models/card.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityIssue } from '../services/deck-api.service';
 import { finishTotal } from '../models/card-finishes';
 
@@ -69,7 +69,7 @@ export class DeckLegalityService {
     const banned = withIssue('Banned', 'NotLegal');
     const gameChangers = mainCards.filter((c) => c.cardDetails?.gameChanger === true);
 
-    const fmt = deck.format;
+    const fmt = deck.format === 'brawl' ? BRAWL_LEGALITY_KEY : deck.format;
     const formatViolations =
       !fmt || fmt === 'commander'
         ? []

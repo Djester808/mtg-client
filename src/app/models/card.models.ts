@@ -45,6 +45,9 @@ export interface SynergyScore {
   reason: string;
 }
 
+/** Brawl decks use the Standard pool (CR 903.12b). The catalog's brawl key is Arena's 100-card pool. */
+export const BRAWL_LEGALITY_KEY = 'standardbrawl';
+
 export interface CardDto {
   collectorNumber?: string | null;
   producedMana?: string[] | null;
