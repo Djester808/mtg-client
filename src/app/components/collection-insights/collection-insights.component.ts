@@ -282,11 +282,12 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
   readonly expanded = signal(remembered());
   private readonly charts = signal<InsightChart[]>([]);
   // Only the presence of a preference changes which charts are paired.
-  private readonly hasTypes = computed(() => this.saved()['types'] !== undefined);
-  private readonly hasPair = computed(() => this.saved()['rarityAndFinish'] !== undefined);
+  private readonly savedSections = computed(() => Object.keys(this.saved()), {
+    equal: (a, b) => a.length === b.length && a.every((key) => b.includes(key)),
+  });
   private readonly cards = computed(() => {
     const charts = this.charts().filter(
-      (c) => !c.answered || (c.title === 'Types' ? this.hasTypes() : this.hasPair()),
+      (c) => !c.answered || this.savedSections().includes(sectionKey(c.title)),
     );
     return tiles(charts, this.copies, (code) => this.catalog?.name(code) ?? code);
   });

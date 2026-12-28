@@ -13,13 +13,19 @@
         <span class="art bi bi-image" aria-hidden="true"></span>
       }
       <div>
-        <strong>{{ card.label }}</strong>
+        <!-- may-truncate: Movers limits names to two lines. The list item names the full card. -->
+        <strong [attr.data-may-truncate]="section().title === 'Movers since added' ? '' : null">{{
+          card.label
+        }}</strong>
         <div class="price">
           @if (section().title === 'Movers since added') {
             <span class="change" [class.loss]="card.value < 0"
               ><span aria-hidden="true">{{ card.value < 0 ? '↓' : '↑' }}</span>
               {{ card.amount }}</span
             >
+            @if (card.copiesText) {
+              <span class="copies">{{ card.copiesText }}</span>
+            }
           } @else {
             <span>{{ card.amount }}</span
             >{{ card.copiesText ? ' · ' + card.copiesText : '' }}

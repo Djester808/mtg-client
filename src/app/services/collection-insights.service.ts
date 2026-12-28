@@ -442,7 +442,7 @@ export function presentInsights(
     if (!money && positive.length === 1 && positive[0].value === copies && recent?.length !== 0) {
       answers.set(title, positive[0].label);
       if (title === 'Mana curve') charts.push(displayChart(title, section, positive, copies));
-      else if (['Types', 'Rarity', 'Finish'].includes(title))
+      else if (['Colors', 'Types', 'Sets', 'Rarity', 'Finish'].includes(title))
         charts.push({ ...displayChart(title, section, positive, copies), answered: true });
       if (!recent) continue;
     }

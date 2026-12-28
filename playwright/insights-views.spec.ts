@@ -1,5 +1,9 @@
+import type { Locator, Page } from '@playwright/test';
+import type { CollectionInsight } from '../src/app/services/collection-insights.service';
 import {
   test,
+  openRoute,
+  routeFixtures,
   expect,
   readInk,
   ctlHeight,
@@ -188,19 +192,14 @@ test('section headings stay anchored and tables preserve chart names', async ({ 
     await settleLayout(page);
     await expect(button).toBeFocused();
     const after = (await button.boundingBox())!;
-    if ((await card.getAttribute('data-section')) === 'movers') {
-      // The compact icon gains a label, anchored to the same right edge.
-      expect(after.x + after.width).toBe(before!.x + before!.width);
-      expect(after.y).toBe(before!.y);
-      expect(after.height).toBe(before!.height);
-      await expect(button.getByText('Table', { exact: true })).toBeVisible();
-    } else expect(after).toEqual(before);
+    // The width follows the chosen word, anchored to the same right edge.
+    expect(after.x + after.width).toBe(before!.x + before!.width);
+    expect(after.y).toBe(before!.y);
+    expect(after.height).toBe(before!.height);
     expect
       .soft(
         await button.evaluate((el) => {
-          const label = Array.from(el.querySelectorAll('span span')).find(
-            (span) => getComputedStyle(span).visibility === 'visible',
-          )!;
+          const label = el.querySelector('.current')!;
           if (!label.getClientRects().length) return 0;
           const range = document.createRange();
           range.selectNodeContents(label);
@@ -331,9 +330,7 @@ test('compact section controls and aligned interactive tables', async ({ page },
     await expect(buttons).toHaveCount(8);
     const labels = await buttons.evaluateAll((bs) =>
       bs.map((b) => {
-        const text = Array.from(b.querySelectorAll('span span')).find(
-          (s) => getComputedStyle(s).visibility === 'visible',
-        )!;
+        const text = b.querySelector('.current')!;
         const r = document.createRange();
         r.selectNodeContents(text);
         return [
@@ -697,7 +694,7 @@ test("Rarity labels stay on one line in the app's own font", async ({ page }) =>
   }
 });
 
-async function capturePanel(page: import('@playwright/test').Page, name: string) {
+async function capturePanel(page: Page, name: string) {
   if (!process.env['CAPTURE_DIR']) return;
   // The panel scrolls inside the app. Extend only the screenshot canvas after measuring.
   const panel = page.locator(scope);
@@ -732,62 +729,325 @@ test('Multicolor stays on one line at double text size', async ({ page }) => {
         range.selectNodeContents(el);
         return range.getClientRects().length;
       });
+      expect
+        .soft(await label.evaluate((e) => getComputedStyle(e).fontSize), font + width)
+        .toBe('24px');
+      const row = label.locator('..');
+      expect
+        .soft((await row.locator('.pc-count').boundingBox())!.y)
+        .toBeGreaterThan((await label.boundingBox())!.y);
       expect.soft(lines, font + ' Multicolor lines at ' + width).toBe(1);
       await noHorizontalScroll(page, font + width);
     }
   }
 });
 
-for (const copies of [1, 3, 12345]) {
+const extraMovers = (
+  [
+    ['Atraxa, Praetors’ Voice', 'd0d33d52-3d28-4635-b985-51e126289259'],
+    ['Krenko, Mob Boss', '824b2d73-2151-4e5e-9f05-8f63e2bdcaa9'],
+    ['Meren of Clan Nel Toth', '508b1442-bf2c-4ad6-9bcf-bd894e081ab6'],
+    ['Spellstutter Sprite', '3899605d-2203-4ab6-9ff5-69490382eea4'],
+    ['Sol Ring', '8ee443cc-e17a-493b-9c93-1f9e141a30e4'],
+  ] as const
+).map(([label, scryfallId], i) => ({
+  label,
+  copies: i + 1,
+  scryfallId,
+  artUri:
+    'https://cards.scryfall.io/art_crop/front/' +
+    scryfallId[0] +
+    '/' +
+    scryfallId[1] +
+    '/' +
+    scryfallId +
+    '.jpg',
+}));
+
+function viewsFixture(copies: number) {
+  const large = copies > 5;
+  const labels = [
+    'Planeswalker',
+    'Creature',
+    'Land',
+    'Artifact',
+    'Enchantment',
+    'Instant',
+    'Sorcery',
+    'Token',
+    'Battle',
+    'Unknown',
+    'Other',
+    'Plane',
+  ];
+  const types = labels
+    .slice(0, large ? 12 : copies === 5 ? 8 : copies === 3 ? 4 : 1)
+    .map((label, i) => point(label, large ? 11234 - i * 300 : 1));
+  const changes = [...artCards, ...extraMovers].slice(0, copies).map((card, i) => ({
+    ...card,
+    oracleId: '00000000-0000-4000-8000-00000000000' + i,
+    copies: large ? card.copies : 1,
+    label: !large && i === 2 ? spaced : card.label,
+    artUri: copies === 3 && i === 0 ? undefined : card.artUri,
+    value: [1234.56, -15.25, 10, -2, 1, 0.8, 0.5, -1, -5, -10][i],
+  }));
+  const summary: CollectionInsight[] = [
+    { title: 'Types', points: types },
+    {
+      title: 'Movers since added',
+      money: true,
+      points: [...changes].sort((a, b) => Math.abs(b.value) - Math.abs(a.value)),
+      gains: changes.filter((p) => p.value > 0),
+      losses: changes.filter((p) => p.value < 0).sort((a, b) => a.value - b.value),
+    },
+    {
+      title: 'Rarity',
+      points: large
+        ? [point('rare', 3000), point('uncommon', 2345), point('common', 7000)]
+        : copies === 3
+          ? [point('common', 1), point('rare', 2)]
+          : [point('rare', copies)],
+    },
+    {
+      title: 'Finish',
+      points:
+        copies === 1
+          ? [point('Foil', 1)]
+          : [point('Etched', 1), point('Nonfoil', copies - 2), point('Foil', 1)],
+    },
+  ];
+  if (large)
+    summary.push(...sections(12, copies).filter((s) => !summary.some((a) => a.title === s.title)));
+
+  return { large, summary, types, changes, labels };
+}
+
+async function captureSelected(page: Page, card: Locator) {
+  if (!process.env['CAPTURE_DIR']) return;
+  // Give the selected grid room below the sticky selection strip.
+  const viewport = page.viewportSize()!;
+  await resize(page, { width: viewport.width, height: Math.max(1000, viewport.height) });
+  await settleLayout(page);
+  await card.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await settleLayout(page);
+  await capture(page, 'selected-type', card);
+  await resize(page, viewport);
+  await settleLayout(page);
+}
+
+async function checkIconTooltip(page: Page, tiles: Locator, touch: boolean | undefined) {
+  const rest = await tiles.first().evaluate((e) => {
+    const style = getComputedStyle(e);
+    const probe = document.createElement('span');
+    probe.style.cssText =
+      'background:var(--bg-raised);border:1px solid var(--ctl-border);border-radius:var(--ctl-radius)';
+    e.append(probe);
+    const want = getComputedStyle(probe);
+    const equal = [
+      style.backgroundColor === want.backgroundColor,
+      style.border === want.border,
+      style.borderRadius === want.borderRadius,
+    ];
+    probe.remove();
+    return equal;
+  });
+  expect.soft(rest, 'surface, border, radius').toEqual([true, true, true]);
+  const first = tiles.first();
+  const tip = first.getByRole('tooltip');
+  const dimensions = () =>
+    first.evaluate((e) => {
+      const sizes = [];
+      for (let el: Element | null = e.parentElement; el; el = el.parentElement)
+        sizes.push([el.scrollWidth, el.scrollHeight, el.clientWidth, el.clientHeight]);
+      return sizes;
+    });
+  const before = await dimensions();
+  if (!touch) {
+    await first.hover();
+    await expect(tip).toHaveText('Planeswalker, 11,234, 91%');
+    expect(await dimensions()).toEqual(before);
+    await page.mouse.move(0, 0);
+    await expect(tip).toHaveCount(0);
+  }
+  await first.focus();
+  await expect(tip).toHaveText('Planeswalker, 11,234, 91%');
+  expect(await dimensions()).toEqual(before);
+  await page.keyboard.press('Escape');
+  await expect(tip).toHaveCount(0);
+}
+
+// Ring beside its key, or numbers under their name: neither drifts across the card.
+async function checkDrift(
+  panel: Locator,
+  width: number,
+  scale: number,
+  where: string,
+): Promise<void> {
+  const drift = await panel.locator('app-pie-chart[unit]').evaluateAll((pies) =>
+    pies.map((pie) => {
+      const ring = pie.querySelector('svg')!.getBoundingClientRect();
+      const key = pie.querySelector('.pc-legend')!.getBoundingClientRect();
+      return key.top < ring.bottom ? key.left - ring.right : 0;
+    }),
+  );
+  expect.soft(Math.max(0, ...drift), where + ' ring to key').toBeLessThanOrEqual(16);
+  if (scale !== 2 || width !== 375) return;
+  // Stacked: a tile count starts under its name; a legend count stays in the column there.
+  const under = await panel
+    .locator('.type-tile, app-pie-chart[unit] .pc-legend-row')
+    .evaluateAll((rows) =>
+      rows.map((row) => {
+        const name = row.querySelector('.pc-label, span')!.getBoundingClientRect();
+        const count = row.querySelector('strong')!.getBoundingClientRect();
+        if (count.top < name.bottom - 1) return 0;
+        return row.classList.contains('type-tile')
+          ? Math.abs(count.left - name.left)
+          : Math.max(0, count.right - name.left - 100);
+      }),
+    );
+  expect.soft(Math.max(0, ...under), where + ' count under name').toBeLessThan(2);
+}
+
+// Ten movers stay compact: art beside at most two lines of name, in one column or two.
+async function checkArt(art: Locator, copies: number, width: number, where: string): Promise<void> {
+  const pictures = await art.evaluateAll((rows) =>
+    rows.map((row) => {
+      const img = row.querySelector('.art')!.getBoundingClientRect();
+      const title = row.querySelector('strong')!;
+      const box = title.getBoundingClientRect();
+      return {
+        width: img.width,
+        height: img.height,
+        beside: img.right <= box.left && box.top < img.bottom,
+        lines: Math.round(box.height / parseFloat(getComputedStyle(title).lineHeight)),
+        full: row.ariaLabel?.startsWith(title.textContent! + ', '),
+      };
+    }),
+  );
+  expect
+    .soft(
+      pictures.filter(
+        (p) =>
+          !p.beside ||
+          p.lines > 2 ||
+          !p.full ||
+          p.width < 88 ||
+          p.width > 100 ||
+          p.height < 60 ||
+          p.height > 70,
+      ),
+      where + ' compact art',
+    )
+    .toEqual([]);
+  const columns = await art.evaluateAll(
+    (rows) => new Set(rows.map((r) => r.getBoundingClientRect().x)).size,
+  );
+  expect.soft(columns, where + ' columns').toBe(width >= 768 && copies > 1 ? 2 : 1);
+}
+
+// A short landscape screen changes layout when its canvas grows: picture it as seen.
+async function captureLandscape(page: Page, card: (key: string) => Locator): Promise<void> {
+  if (!process.env['CAPTURE_DIR']) return;
+  for (const key of ['movers', 'colors', 'types']) {
+    await card(key).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+    await settleLayout(page);
+    await capture(page, 'landscape-' + key);
+  }
+}
+
+// The note stands under the last tile, and each view button fits its word.
+async function checkSpacing(
+  panel: Locator,
+  types: Locator,
+  tiles: Locator,
+  where: string,
+): Promise<void> {
+  const note = (await types.locator('p').boundingBox())!;
+  const last = (await tiles.last().boundingBox())!;
+  expect.soft(note.y - last.y - last.height, where + ' note gap').toBeCloseTo(12, 0);
+  const gaps = await panel.locator('app-view-menu .current').evaluateAll((labels) =>
+    labels
+      .filter((l) => l.getClientRects().length)
+      .map((l) => {
+        const b = l.closest('button')!;
+        const text = document.createRange();
+        text.selectNodeContents(l);
+        return Math.round(
+          b.lastElementChild!.getBoundingClientRect().left -
+            text.getBoundingClientRect().right -
+            parseFloat(getComputedStyle(b).columnGap),
+        );
+      }),
+  );
+  expect.soft(new Set(gaps), where + ' chevrons').toEqual(new Set([0]));
+}
+
+// The widest space between a name and its count in a set of rows.
+const apart = (rows: Locator, name: string, count: string) =>
+  rows.evaluateAll(
+    (es, [name, count]) =>
+      Math.max(
+        0,
+        ...es.map((e) => {
+          const range = document.createRange();
+          range.selectNodeContents(e.querySelector(name)!);
+          return (
+            e.querySelector(count)!.getBoundingClientRect().left -
+            range.getBoundingClientRect().right
+          );
+        }),
+      ),
+    [name, count],
+  );
+
+// A name and its count read as one pair, not two far columns.
+async function checkPairs(
+  panel: Locator,
+  tiles: Locator,
+  large: boolean,
+  copies: number,
+  width: number,
+  where: string,
+): Promise<void> {
+  const bad = await tiles.evaluateAll((rows) =>
+    rows
+      .filter((r) => {
+        const label = r.querySelector('span')!,
+          count = r.querySelector('strong')!;
+        const range = document.createRange();
+        range.selectNodeContents(label);
+        const b = count.getBoundingClientRect();
+        return (
+          range.getClientRects().length !== 1 ||
+          Math.abs(b.y - label.getBoundingClientRect().y) > 1 ||
+          Math.abs(r.getBoundingClientRect().right - b.right - 9) > 1
+        );
+      })
+      .map((r) => r.ariaLabel),
+  );
+  expect.soft(bad, where + ' tile alignment').toEqual([]);
+  expect.soft(await apart(tiles, 'span', 'strong'), where + ' tile gap').toBeLessThan(72);
+  // Two columns where the words fit, one where five-digit counts do not.
+  const columns = await tiles.evaluateAll(
+    (es) => new Set(es.map((e) => e.getBoundingClientRect().x)).size,
+  );
+  if (width === 1280 && large) expect.soft(columns, where + ' tile columns').toBe(2);
+  if (width === 375 && (large || copies === 5))
+    expect.soft(columns, where + ' tile columns').toBe(large ? 1 : 2);
+  const colors = panel.locator('app-pie-chart[unit] .pc-legend-row');
+  if (large) await expect(colors).not.toHaveCount(0);
+  expect
+    .soft(await apart(colors, '.pc-label', '.pc-count'), where + ' legend gap')
+    .toBeLessThan(110);
+}
+
+for (const copies of [1, 3, 5, 12345]) {
   test('Icons, Donut and Art for ' + copies + ' cards', async ({ page }, info) => {
     test.setTimeout(120000);
-    const large = copies > 3;
-    const labels = [
-      'Planeswalker',
-      'Creature',
-      'Land',
-      'Artifact',
-      'Enchantment',
-      'Instant',
-      'Sorcery',
-      'Token',
-      'Battle',
-      'Unknown',
-      'Other',
-      'Plane',
-    ];
-    const types = labels
-      .slice(0, large ? 12 : copies === 3 ? 4 : 1)
-      .map((label, i) => point(label, large ? 3456 - i * 300 : 1));
-    const changes = artCards.slice(0, Math.min(copies, 5)).map((card, i) => ({
-      ...card,
-      oracleId: card.scryfallId,
-      copies: 1,
-      label: i === 2 ? spaced : card.label,
-      artUri: i === 0 ? undefined : card.artUri,
-      value: [1234.56, -15.25, 10, -2, 1][i],
-    }));
-    const summary: { title: string; points: ReturnType<typeof point>[]; money?: boolean }[] = [
-      { title: 'Types', points: types },
-      { title: 'Movers since added', money: true, points: changes },
-      {
-        title: 'Rarity',
-        points: large
-          ? [point('rare', 3000), point('uncommon', 2345), point('common', 7000)]
-          : [point('rare', copies)],
-      },
-      {
-        title: 'Finish',
-        points:
-          copies === 1
-            ? [point('Foil', 1)]
-            : [point('Etched', 1), point('Nonfoil', copies - 2), point('Foil', 1)],
-      },
-    ];
-    if (large)
-      summary.push(
-        ...sections(12, copies).filter((s) => !summary.some((a) => a.title === s.title)),
-      );
+    const { large, summary, types, changes, labels } = viewsFixture(copies);
+    // A capture run shows the real art; a normal run keeps the offline placeholder.
+    if (process.env['CAPTURE_DIR'])
+      await page.route('https://cards.scryfall.io/**', (r) => r.continue());
     await open(page, 12, copies, 9, undefined, { summary });
     if (!large) {
       // Single answers have a menu only after a view was saved.
@@ -829,7 +1089,7 @@ for (const copies of [1, 3, 12345]) {
         : info.project.name === 'se-375'
           ? [375, 320, { width: 667, height: 375 }]
           : [page.viewportSize()!.width],
-      height: desktop ? 800 : 667,
+      height: desktop ? 800 : info.project.use.viewport!.height,
       scales: [1, 2] as (1 | 2)[],
     };
     const depth = () =>
@@ -869,13 +1129,6 @@ for (const copies of [1, 3, 12345]) {
         await textScale(page, 1);
         await settleLayout(page);
       }
-      const list = (await card('movers').locator('ol').boundingBox())!;
-      const last = (await art.last().locator('.art').boundingBox())!;
-      expect((await art.last().boundingBox())!.width).toBe(list.width);
-      expect.soft(last.width, 'last picture spans list').toBe(list.width);
-      expect
-        .soft(last.height, 'equal picture heights')
-        .toBe((await art.first().locator('.art').boundingBox())!.height);
     } else await choose('movers', 'Art');
     await choose('types', 'Icons');
     await choose('rarityAndFinish', 'Donut');
@@ -899,10 +1152,25 @@ for (const copies of [1, 3, 12345]) {
     await expect(tiles).toHaveCount(types.length);
     await expect(art).toHaveCount(changes.length);
     await expect(art.first().locator('strong')).toHaveText('Rhystic Study');
-    await expect(art.first().locator('.price')).toHaveText('↑ +$1,234.56');
-    if (copies > 1) await expect(art.last().locator('.price')).toHaveText('↓ −$15.25');
+    expect
+      .soft(await art.first().locator('.price').innerText())
+      .toContain(large ? '2 copies' : '1 copy');
+    await expect(art.first().locator('.price')).toContainText('↑ +$1,234.56');
+    if (copies > 1) await expect(art.last().locator('.price')).toContainText('↓ −$15.25');
     await expect(pair.locator('svg')).toHaveCount(2);
     if (copies === 1) await expect(pair.locator('circle[stroke-dasharray="100 0"]')).toHaveCount(2);
+    const system = await page.evaluate(() => {
+      const probe = document.createElement('span');
+      probe.style.cssText = 'forced-color-adjust:none;color:CanvasText;background:Highlight';
+      document.body.append(probe);
+      const { color, backgroundColor } = getComputedStyle(probe);
+      probe.remove();
+      return { ink: color, selected: backgroundColor };
+    });
+    if (info.project.name === 'forced-colors') {
+      await expect(pair.locator('circle').first()).toHaveCSS('stroke', system.ink);
+      await expect(pair.locator('.pc-dot').first()).toHaveCSS('background-color', system.ink);
+    }
     await sweep(page, {
       ...layout,
       each: async ({ width, where, scale }) => {
@@ -963,17 +1231,73 @@ for (const copies of [1, 3, 12345]) {
             where,
           ).toBeLessThanOrEqual(16);
         }
-        if (large && (width === 375 || width === 1280))
-          await capturePanel(page, 'views-' + width + '-' + scale);
+        await checkDrift(panel, width, scale ?? 1, where);
+        if (scale === 1) {
+          await checkArt(art, copies, width, where);
+          if (large && width >= 1280) {
+            expect
+              .soft((await card('movers').boundingBox())!.height, where + ' movers')
+              .toBeLessThanOrEqual(440);
+            // The chart grows to the row beside Movers, up to its cap of 34em.
+            const history = (await panel.locator('.value-over-time').boundingBox())!;
+            const movers = (await card('movers').boundingBox())!;
+            expect.soft(history.height, where + ' history').toBeLessThanOrEqual(443);
+            expect
+              .soft(history.y + history.height, where + ' row bottom')
+              .toBeCloseTo(movers.y + movers.height, 0);
+          }
+          if (width >= 1280) {
+            const gap = rings[1].left - keys[0].right;
+            expect
+              .soft(rings[0].left, where + ' left edge')
+              .toBe((await pair.locator('header').boundingBox())!.x);
+            expect.soft(gap, where + ' donut gap').toBeGreaterThanOrEqual(32);
+            expect.soft(gap, where + ' donut gap').toBeLessThanOrEqual(48);
+          }
+          if (copies === 3 && width === 320) {
+            const row = legends.filter({ hasText: 'Common' });
+            expect
+              .soft((await row.locator('.pc-label').boundingBox())!.y, 'Common fits')
+              .toBeCloseTo((await row.locator('.pc-count').boundingBox())!.y, 0);
+          }
+          await checkPairs(panel, tiles, large, copies, width, where);
+          await checkSpacing(panel, card('types'), tiles, where);
+        }
+        if (
+          (large && width !== 667 && (scale === 1 || width === 375)) ||
+          (copies === 1 && width === 375 && scale === 1)
+        )
+          await capturePanel(page, 'views-' + copies + '-' + width + '-' + scale);
+        if (large && width === 667 && scale === 1) await captureLandscape(page, card);
       },
     });
     await textScale(page, 1);
+    await resize(page, info.project.use.viewport!);
+    await settleLayout(page);
+    await showAll(page);
     await art.first().press('ArrowLeft');
     await expect(art.last()).toBeFocused();
     await expect(art.last()).toHaveCSS('outline-style', 'solid');
+    if (large && info.project.name !== 'forced-colors')
+      await checkIconTooltip(page, tiles, info.project.use.hasTouch);
     await tiles.first().press('Enter');
     await expect(tiles.first()).toHaveAttribute('aria-pressed', 'true');
     await expect(tiles.first()).toHaveCSS('outline-style', 'solid');
+    if (large) {
+      await page.mouse.move(0, 0);
+      await settleLayout(page);
+      const looks = await tiles.evaluateAll((es) =>
+        es.map((e) => {
+          const css = getComputedStyle(e);
+          return [css.backgroundColor, css.border, getComputedStyle(e.querySelector('i')!).opacity];
+        }),
+      );
+      expect.soft(looks[labels.indexOf('Unknown')], 'Unknown matches unselected').toEqual(looks[1]);
+      if (info.project.name !== 'forced-colors') {
+        expect.soft(looks[0][0]).not.toBe(looks[1][0]);
+        await captureSelected(page, card('types'));
+      }
+    }
     await choose('types', 'Bars');
     await expect(card('types').locator('.sc-bar-row').first()).toHaveAttribute(
       'aria-pressed',
@@ -982,9 +1306,29 @@ for (const copies of [1, 3, 12345]) {
     await legends.first().press('Space');
     await expect(legends.first()).toHaveAttribute('aria-pressed', 'true');
     await expect(pair.locator('circle').first()).toHaveCSS('stroke-width', '30px');
+    if (info.project.name === 'forced-colors')
+      await expect(pair.locator('circle').first()).toHaveCSS('stroke', system.selected);
     await pair.locator('circle').last().dispatchEvent('click');
     await expect(legends.last()).toBeFocused();
     await choose('rarityAndFinish', 'Split bar');
     await expect(pair.locator('.stack .chart-selected')).toHaveCount(2);
   });
 }
+
+test('Deck Stats retains the standalone pie and its legend', async ({ page, context }) => {
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/d0000000-0000-4000-8000-000000000103',
+    ready: '.tool-btn',
+    signedIn: true,
+  });
+  await page.locator('.tool-btn[title="Stats"]').first().click();
+  const drawer = page.locator('.side-panel');
+  await drawer.getByRole('radio', { name: 'Pie chart', exact: true }).first().click();
+  const pie = drawer.locator('app-pie-chart').first();
+  await expect(pie.locator('.pc-total')).toBeVisible();
+  await expect(pie.locator('.pc-label').first()).toBeVisible();
+  await settleLayout(page);
+  await capture(page, 'deck-stats', pie);
+});

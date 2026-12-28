@@ -33,9 +33,8 @@
     }
   }
   :host:has(.chart-selected) {
-    .chart-action:not(.chart-selected) {
-      &.set-tile,
-      &.type-tile {
+    :is(.chart-action, .type-tile):not(.chart-selected) {
+      &.set-tile {
         background: var(--bg-raised);
       }
       :is(.sc-fill, .sc-vbar-fill),

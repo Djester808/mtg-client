@@ -21,14 +21,6 @@
   i {
     width: 1em;
   }
-  > span {
-    display: grid;
-    min-width: 0;
-    align-items: center;
-    span {
-      grid-area: 1/1;
-    }
-  }
 }
 @mixin compact-trigger {
   padding-inline: var(--ctl-pad-x-tight);
@@ -44,10 +36,7 @@
   .trigger[aria-label^='Movers since added view,']:not([aria-label$='Gains and losses']) {
     padding-inline: var(--ctl-pad-x-tight);
     > span {
-      display: grid;
-      span:not(.current) {
-        display: none;
-      }
+      display: block;
     }
   }
 }

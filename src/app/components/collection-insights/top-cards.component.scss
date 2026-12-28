@@ -66,7 +66,7 @@ li:only-child {
   }
 }
 @container (19em <= width < 29em) {
-  li:last-child:nth-child(odd):not(:only-child) {
+  ol:not(:has(.change)) li:last-child:nth-child(odd):not(:only-child) {
     @include beside;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(min-content, 1fr);
@@ -103,34 +103,44 @@ li:only-child {
       outline-color: Highlight;
     }
   }
-  .art {
-    max-width: 200px;
-  }
-  @container (19em <= width < 29em) {
-    li:last-child:nth-child(odd):not(:only-child) {
-      display: block;
-      strong {
-        margin-top: var(--space-2);
-      }
-      .art {
-        max-width: none;
-        // Match a 16:10 picture in one of the two columns, including its width cap.
-        height: min(125px, (100cqi - 12px) / 2 * 10 / 16);
-      }
+  ol {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 6px;
+    @container (min-width: 38em) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
-  // A single column of full-width art would stretch the history chart beside it.
-  @container (width < 19em) {
+  li {
+    display: grid;
+    grid-column: auto;
+    grid-template-columns: min(38%, 96px) minmax(0, 1fr);
+    gap: var(--space-2);
+    align-items: center;
+  }
+  li .art {
+    width: 100%;
+    aspect-ratio: 3 / 2;
+  }
+  strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    margin: 0;
+  }
+  .copies {
+    display: block;
+  }
+  .price {
+    line-height: 1.2;
+  }
+  @container (width < 18em) {
     li {
-      @include beside;
-      display: grid;
       grid-template-columns: min(24%, 5em) minmax(0, 1fr);
-      .art {
-        width: 100%;
-      }
     }
     .price {
-      font-size: min(1em, 8cqi);
+      font-size: min(1em, 7cqi);
     }
   }
 }

@@ -103,16 +103,23 @@ describe('Insights presentation', () => {
     );
     expect(model.charts.map((c) => c.title)).toEqual([
       'Movers since added',
+      'Colors',
       'Mana curve',
       'Types',
+      'Sets',
       'Rarity',
       'Finish',
       'Most valuable',
       'Cards added',
     ]);
-    expect(model.charts.filter((c) => c.answered).map((c) => c.title)).toEqual(['Types', 'Rarity']);
-    expect(model.charts[1].points).toEqual([p('4')]);
-    expect(model.charts[6].points).toEqual([p('Dec'), p('Jan', 0)]);
+    expect(model.charts.filter((c) => c.answered).map((c) => c.title)).toEqual([
+      'Colors',
+      'Types',
+      'Sets',
+      'Rarity',
+    ]);
+    expect(model.charts[2].points).toEqual([p('4')]);
+    expect(model.charts[8].points).toEqual([p('Dec'), p('Jan', 0)]);
   });
 
   it('handles one copy and unknown rarity, and restores a second answer independently', () => {

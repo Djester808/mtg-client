@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use 'chart-mark' as *;
 
 @include chart-mark;
@@ -385,18 +386,33 @@ $sc-stagger: 45ms;
 
 .type-grid {
   display: grid;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   gap: 4px;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10em), 1fr));
+  // Each tile is as wide as the longest pair, so no name stands far from its count,
+  // and a second column appears only where those words fit.
+  grid-template-columns: repeat(auto-fill, min(100%, calc(var(--tile-chars) * 1ch + 3em)));
   grid-auto-rows: 1fr;
 }
 .type-tile {
-  @include chart-tile;
+  @include ctl-frame;
+  position: relative;
   display: flex;
+  font: inherit;
+  gap: 4px;
   align-items: center;
-  gap: var(--space-2);
   padding: 4px var(--space-2);
-  min-height: var(--ctl-h);
   line-height: 1.35;
+  &.chart-selected,
+  &.chart-action:focus-visible {
+    background: var(--accent-20);
+    border-color: var(--accent);
+  }
+  @include can-hover {
+    &.chart-action:hover:not(:disabled):not([aria-disabled='true']) {
+      background: var(--accent-20);
+      border-color: var(--accent);
+    }
+  }
   i {
     flex: none;
     width: 1em;
@@ -404,7 +420,18 @@ $sc-stagger: 45ms;
     font-size: 1.25em;
   }
   strong {
+    margin-left: auto;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
+  }
+  // Stacked, the count stays under its name.
+  @container sc-chart (width < 13em) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 0;
+    strong {
+      grid-column: 2;
+      margin-left: 0;
+    }
   }
 }

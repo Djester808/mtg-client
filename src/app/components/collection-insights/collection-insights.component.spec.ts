@@ -556,6 +556,53 @@ describe('CollectionInsightsComponent', () => {
     }
   });
 
+  for (const [key, title, label] of [
+    ['colors', 'Colors', 'Blue'],
+    ['sets', 'Sets', 'March'],
+  ]) {
+    it('restores only the saved single answer for ' + title, () => {
+      render(
+        [
+          { ...chart('Color identity', ['U']), buckets: [{ label: 'U', value: 2 }] },
+          chart('Sets', ['MAR']),
+          chart('Finish', ['Foil']),
+        ],
+        2,
+      );
+      expect(titles()).toEqual([]);
+      TestBed.inject(PreferencesApiService).save({ insightViews: { [key]: 'table' } });
+      fixture.detectChanges();
+      expect(titles()).toEqual([title]);
+      expect(el().querySelector('tbody')?.textContent).toContain(label);
+      expect(el().querySelector('.summary')?.textContent).toContain('MAR');
+    });
+  }
+
+  it('shows an icon share on focus and hover and dismisses it on Escape, blur or leave', () => {
+    localStorage.setItem(
+      'pref.guest.display',
+      JSON.stringify({ insightViews: { types: 'icons' } }),
+    );
+    render([chart('Types', ['Battle', 'Land'])]);
+    const tile = el().querySelector<HTMLElement>('.type-tile')!;
+    const tip = () => tile.querySelector('[role=tooltip]')?.textContent?.trim();
+    for (const [start, end] of [
+      ['focus', 'blur'],
+      ['pointerenter', 'pointerleave'],
+    ]) {
+      for (const escape of [false, true]) {
+        tile.dispatchEvent(new Event(start));
+        fixture.detectChanges();
+        expect(tip()).toBe('Battle, 2, 50%');
+        tile.dispatchEvent(
+          escape ? new KeyboardEvent('keydown', { key: 'Escape' }) : new Event(end),
+        );
+        fixture.detectChanges();
+        expect(tip()).toBeUndefined();
+      }
+    }
+  });
+
   it('shows a single type only with an explicit Bars choice', () => {
     render([chart('Types', ['Artifact'])], 2);
     expect(el().querySelector('app-view-menu')).toBeNull();
@@ -607,8 +654,8 @@ describe('CollectionInsightsComponent', () => {
       'Down, −$0.01',
       'Up, $2.01, 2 copies, 50%',
     ]);
-    expect(rows.map((r) => r.querySelector('.price')?.textContent?.trim())).toEqual([
-      '↑ +$2.01',
+    expect(rows.map((r) => r.querySelector<HTMLElement>('.price')?.innerText.trim())).toEqual([
+      '↑ +$2.01\n2 copies',
       '↓ −$0.01',
       '$2.01 · 2 copies',
     ]);

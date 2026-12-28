@@ -43,6 +43,10 @@ article {
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-content: start;
       column-gap: 1rem;
+      &:has(> app-pie-chart) {
+        grid-template-columns: minmax(0, max-content) minmax(0, max-content) minmax(0, 1fr);
+        column-gap: 40px;
+      }
       > * {
         grid-column: 1 / -1;
       }
@@ -59,6 +63,7 @@ article {
       }
     }
     gap: 6px;
+
     &:has(> app-insight-table + app-insight-table) {
       flex-flow: row wrap;
       align-content: start;
@@ -122,7 +127,7 @@ p {
 }
 app-pie-chart,
 app-collection-value-chart,
-article:not(.pair) app-stats-chart {
+article:not(.pair) app-stats-chart:not(:has(.type-grid)) {
   flex: 1 0 auto;
 }
 app-stats-chart {
@@ -173,6 +178,29 @@ app-stats-chart.added ::ng-deep .columns {
     .pair {
       flex-basis: 48%;
     }
+  }
+}
+
+// Give two Movers columns room for the picture and the change.
+.collection-insights:has([data-section='movers'] app-top-cards) {
+  .value-over-time,
+  [data-section='movers'] {
+    flex-basis: max(48%, 42em);
+    align-self: flex-start;
+  }
+  // Side by side, the plot grows to the row. The cap keeps a long list at enlarged
+  // text from dictating its height.
+  @container panel (min-width: 960px) {
+    .value-over-time {
+      align-self: stretch;
+      max-height: 34em;
+    }
+  }
+}
+
+@container panel (min-width: 960px) {
+  .compact article.pair:has(app-pie-chart) {
+    flex-basis: 48%;
   }
 }
 

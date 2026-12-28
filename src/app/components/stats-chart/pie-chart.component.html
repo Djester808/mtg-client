@@ -53,10 +53,15 @@
         <span class="pc-dot" [style.background]="s.color"></span>
       }
       <span class="pc-label">{{ s.label }}</span>
-      <strong class="pc-count">{{
-        breakdown != null ? s.value.toLocaleString('en-US') : s.count
-      }}</strong>
-      <span class="pc-pct">{{ s.shareText }}</span>
+      @if (breakdown != null) {
+        <span class="pc-numbers">
+          <strong class="pc-count">{{ s.value.toLocaleString('en-US') }}</strong>
+          <span class="pc-pct">{{ s.shareText }}</span>
+        </span>
+      } @else {
+        <strong class="pc-count">{{ s.count }}</strong>
+        <span class="pc-pct">{{ s.shareText }}</span>
+      }
       @if (active() === s.label) {
         <div role="tooltip">{{ s.name }}</div>
       }

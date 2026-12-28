@@ -120,6 +120,14 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   // ── Fit ───────────────────────────────────────────────
 
   /** The chart on screen: the chosen type, or horizontal bars where the vertical ones do not fit. */
+  /** Characters in the longest "name count" pair: it sizes the icon tiles. */
+  get tileChars(): number {
+    return Math.max(
+      0,
+      ...this.data.map((r) => r.label.length + r.value.toLocaleString('en-US').length),
+    );
+  }
+
   get drawn(): ChartType | 'icons' {
     return this.crowded ? 'bar' : this.type;
   }
