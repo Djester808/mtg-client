@@ -203,7 +203,8 @@ app-select-menu {
     border-color: var(--danger-text);
   }
 
-  &:focus {
+  &.is-refused:focus,
+  &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: -2px;
   }
@@ -240,19 +241,19 @@ app-select-menu {
 .import-row-actions,
 .import-fix {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
   flex: 1 1 240px;
   min-width: 0;
 
+  // Wrap between the set code and collector number, never inside either (MtgEngine#998).
   app-select-menu {
     flex: 0 1 auto;
     max-width: var(--asm-button-max);
+    --asm-label-min-width: min-content;
+    --asm-label-wrap: break-word;
   }
-}
-
-.import-fix {
-  flex-wrap: wrap;
 }
 
 // One button: it takes its own width, so the card's name gets the rest of the row.

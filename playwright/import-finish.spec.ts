@@ -157,6 +157,24 @@ async function expectReachable(control: Locator) {
     .toBe(true);
 }
 
+/** A label may break between words, never inside one ("M11 / #14 / 9"). */
+async function wholeWords(label: Locator) {
+  const lines = await label.evaluate((el) => {
+    const text = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const found: { word: string; lines: number }[] = [];
+    for (let node = text.nextNode(); node; node = text.nextNode())
+      for (const match of Array.from(node.textContent!.matchAll(/\S+/g))) {
+        const range = document.createRange();
+        range.setStart(node, match.index!);
+        range.setEnd(node, match.index! + match[0].length);
+        found.push({ word: match[0], lines: range.getClientRects().length });
+      }
+    return found;
+  });
+  expect(lines.length).toBeGreaterThan(0);
+  expect.soft(lines.filter((word) => word.lines > 1)).toEqual([]);
+}
+
 /** Refuses every commit with the server's words for one printing and finish. */
 async function refuseCommit(page: Page, detail: string) {
   const sent: unknown[][] = [];
@@ -327,6 +345,17 @@ for (const scale of [1, 2] as const) {
     await expect(atLine(7)).not.toContainText('counted as');
     await capture(page, `refused-picks-${scale}`);
     await fits(page, 'on refused picks');
+    await wholeWords(atLine(7).locator('.asm-label'));
+    await expectReachable(atLine(7).getByRole('button', { name: 'Skip Lightning Bolt' }));
+    if (page.viewportSize()!.width === 375) {
+      await page.setViewportSize({ width: 320, height: 568 });
+      await wholeWords(atLine(7).locator('.asm-label'));
+      const skip = atLine(7).getByRole('button', { name: 'Skip Lightning Bolt' });
+      await skip.scrollIntoViewIfNeeded();
+      await expectReachable(skip);
+      await capture(page, `refused-picks-320-${scale}`);
+      await page.setViewportSize({ width: 375, height: 667 });
+    }
 
     await atLine(7).getByRole('button', { name: 'Skip Lightning Bolt' }).click();
     await expect(atLine(8)).toBeFocused();
