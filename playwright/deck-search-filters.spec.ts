@@ -45,7 +45,7 @@ const CARDS = [
 ];
 
 const skipOthers = (info: TestInfo) =>
-  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
 
 async function open(page: Page, context: BrowserContext) {
   await fonts(page, 'dejavu');

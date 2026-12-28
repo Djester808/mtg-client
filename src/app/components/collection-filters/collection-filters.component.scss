@@ -399,16 +399,6 @@ app-color-mode {
   justify-self: start;
   text-align: start;
 }
-// Under the tokens row, or under the bar when there is none.
-.count-note {
-  grid-column: 1/-1;
-  margin: 0;
-  color: var(--text-secondary);
-  font: 400 calc(13px * var(--text-scale, 1)) / 1.4 var(--font-body);
-  &:empty {
-    position: absolute;
-  }
-}
 // Only the chips pan. Keep Clear all beside the last chip when they fit (MtgEngine#716).
 .filter-tokens {
   grid-column: 1/-1;

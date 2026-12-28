@@ -40,7 +40,8 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   container-type: inline-size;
   // Named, so global rules for nodes deeper in (chip rows inside app-filter-facets, itself
   // a container) can still ask about the bar's width rather than the nearest container's.
-  container-name: cgf;
+  // `cgf-wide` is what lays the controls out on the bar. A bar with a View button gives it up.
+  container-name: cgf cgf-wide;
 
   // The bar stays put while a long grid scrolls under it. Owned here rather than by each
   // page: both pages want it and only the offset differs, and leaving it to the page is
@@ -291,7 +292,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   padding: 0 $cgf-end-gutter 0 $cgf-start-gutter;
 }
 
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-notice--in-row {
     display: flex;
   }
@@ -386,7 +387,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
 // laid out here without being rendered twice.
 // The deck projects the widest controls. Keep the compact menu until both side
 // clusters and the name input fit without overlapping.
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-row {
     // `minmax(auto, ...)`, not `minmax(0, ...)`: a zero minimum lets a column be squeezed
     // below its contents, and the contents then spill over the name box rather than the
@@ -573,7 +574,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     transform-origin: bottom left;
   }
 }
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-clusters {
     max-height: none;
     overflow: visible;
@@ -703,6 +704,9 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
 }
 
 :host(.has-view-menu) {
+  // View holds the controls at every width.
+  container-name: cgf;
+
   // The shared menu keeps 16px of scroll room after a last disclosure. This menu has none,
   // and the spare strip read as a wider bottom edge.
   .cgf-clusters::after {

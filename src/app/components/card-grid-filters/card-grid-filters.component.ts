@@ -279,6 +279,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
         bar.style.setProperty('--cgf-overlay-bottom', place.overlay ? bottom : null);
         bar.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
         bar.style.setProperty('--cgf-menu-bottom', bottom);
+        bar.style.setProperty('--cgf-menu-right', box.right + 'px');
         bar.style.setProperty('--cgf-menu-room', place.height + 'px');
       }
     }
@@ -330,7 +331,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
         const width = entries.find((e) => e.target === bar)?.contentRect.width ?? 0;
         if (this.menuOpen) {
           this.zone.run(() => {
-            if (width >= CardGridFiltersComponent.WIDE_AT) this.menuOpen = false;
+            if (!this.viewMenu && width >= CardGridFiltersComponent.WIDE_AT) this.menuOpen = false;
             this.placeMenu();
           });
         }
