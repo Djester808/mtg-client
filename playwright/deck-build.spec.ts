@@ -1187,12 +1187,13 @@ test('Build keeps touch steps separate and lines up wrapped ownership', async ({
   await expect(minus).toHaveCSS('opacity', '0.4');
 });
 
-for (const [width, height] of [
-  [375, 667],
-  [320, 568],
-]) {
+for (const [width, height, project] of [
+  [375, 667, 'se-375'],
+  [320, 568, 'se-375'],
+  [667, 375, 'phone-landscape'],
+] as const) {
   test('Build preview keeps Remove clear of Undo at ' + width, async ({ page, context }, info) => {
-    test.skip(info.project.name !== 'se-375');
+    test.skip(info.project.name !== project);
     await resize(page, { width, height });
     const printings = Array.from({ length: 6 }, (_, i) => ({
       scryfallId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
