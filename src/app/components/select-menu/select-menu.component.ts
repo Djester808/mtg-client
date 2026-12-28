@@ -57,6 +57,10 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   @Input() disabledReason = '';
   /** A host that also creates choices owns its filtering and commits asynchronously. */
   @Input() customFind = '';
+  /** What a host's own list holds ("Tags"): names it and its close button. */
+  @Input() listName = '';
+  /** What the button shows when the options on show do not hold the value (a typed tag). */
+  @Input() chosen?: SelectMenuOption;
   @Input() busy = false;
   private paused = false;
   /** A child dialog can close before its sibling view has been checked. Reveal the
@@ -101,6 +105,12 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     return this.disabled ? this.disabledReason : this.error;
   }
   filter(text: string) {
+    // A list above its button would carry the find field down when a host's rows go.
+    // Hold its height (computed, not the rounded offsetHeight) before the host hears.
+    if (this.customFind && !this.sheet && this.movedMenu?.style.top === 'auto') {
+      const panel = this.movedMenu.querySelector('section')!;
+      panel.style.minHeight = getComputedStyle(panel).height;
+    }
     this.query = text;
     this.activeIdx = -1;
     this.keys = false;
@@ -140,6 +150,9 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private openingWidth = 0;
   private openedAt!: DOMRect;
   private observer?: ResizeObserver;
+  private boxObserver?: ResizeObserver;
+  /** A find list's button keeps the choice it opened with: new text would move it. */
+  private held?: SelectMenuOption | null;
   /** Keyboard-highlighted option index while the menu is open. */
   activeIdx = -1;
   /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
@@ -158,7 +171,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   ) {}
 
   get selected(): SelectMenuOption | null {
-    return this.options.find((o) => o.value === this.value) ?? null;
+    if (this.open && this.held !== undefined) return this.held;
+    return this.options.find((o) => o.value === this.value) ?? this.chosen ?? null;
   }
 
   toggle(e: Event): void {
@@ -178,6 +192,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.keys = false;
     this.query = '';
     this.activeIdx = this.customFind ? -1 : this.rows.findIndex((o) => o.value === this.value);
+    this.held = this.customFind ? this.selected : undefined;
     this.open = true;
     // Render the menu now, then lift it out of the grid. position: fixed is only relative
     // to the viewport while no ancestor establishes a containing block for it, and the
@@ -211,6 +226,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // and a fixed-position menu strands wherever it was measured — close instead.
     document.addEventListener('scroll', this.closeOnScroll, true);
     document.addEventListener('click', this.onDocClick, true);
+    if (this.customFind && !this.sheet) this.followBoxChanges();
     this.opened.emit();
   }
 
@@ -401,6 +417,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.leave?.();
     this.leave = undefined;
     this.observer?.disconnect();
+    this.boxObserver?.disconnect();
     window.visualViewport?.removeEventListener('resize', this.viewportChanged);
     window.visualViewport?.removeEventListener('scroll', this.viewportChanged);
     document.removeEventListener('scroll', this.closeOnScroll, true);
@@ -431,15 +448,44 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // A fixed menu is still anchored if the trigger hasn't moved since measurement. The page's
     // own scroll event targets the Document, not an Element, and arrives late the same way.
     const target = e.target;
-    if (
-      target instanceof Document ||
-      (target instanceof Element && target.contains(this.host.nativeElement))
-    ) {
+    const around = target instanceof Element && target.contains(this.host.nativeElement);
+    if (target instanceof Document || around) {
       const now = this.host.nativeElement.querySelector('.asm-btn')?.getBoundingClientRect();
       if (now?.top === this.openedAt.top && now.left === this.openedAt.left) return;
+      // A host's own lookup can shrink its box, and scroll it, under the person typing:
+      // the list goes with its button, for as long as the box still shows it.
+      const typing = this.movedMenu?.querySelector('input') === document.activeElement;
+      if (this.customFind && typing && around && now) return this.follow(now, target as Element);
     }
     if (this.open) this.closeAndRefresh();
   };
+
+  /**
+   * A panel round the button can grow, shrink or be moved with no scroll. Looked at a frame
+   * later, once the panel has placed itself for its new size.
+   */
+  private followBoxChanges(): void {
+    const host = this.host.nativeElement;
+    const box = host.closest('[popover],[aria-modal]');
+    if (!box) return;
+    this.boxObserver = new ResizeObserver(() =>
+      requestAnimationFrame(() => {
+        const now = host.querySelector('.asm-btn')?.getBoundingClientRect();
+        if (!this.open || !now) return;
+        if (now.top !== this.openedAt.top || now.left !== this.openedAt.left) this.follow(now, box);
+      }),
+    );
+    for (let el = host.parentElement; el && box.contains(el); el = el.parentElement)
+      this.boxObserver.observe(el);
+  }
+
+  private follow(button: DOMRect, box: Element): void {
+    const middle = button.top + button.height / 2;
+    const view = box.getBoundingClientRect();
+    if (middle < view.top || middle > view.bottom) return this.dismiss();
+    this.openedAt = button;
+    this.place(this.movedMenu!);
+  }
 
   ngOnDestroy(): void {
     if (this.open) this.releaseMenu();

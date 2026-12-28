@@ -1140,6 +1140,109 @@ describe('Shared dropdown', () => {
     expect(menu.offsetWidth).toBe(width);
   });
 
+  for (const [side, edge] of [
+    ['above', 'bottom:40px'],
+    ['below', 'top:40px'],
+  ] as const) {
+    it(`keeps a host's find field still when its rows go, in a list ${side} the button`, () => {
+      const { f, btn } = dropdown('Exact tag');
+      btn.style.cssText = `position:fixed;left:50px;${edge}`;
+      btn.click();
+      const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      menu.style.animation = 'none';
+      const field = find().getBoundingClientRect().top;
+      const height = menu.offsetHeight;
+      find().value = 'x';
+      find().dispatchEvent(new Event('input'));
+      f.componentRef.setInput('options', []);
+      f.detectChanges();
+      expect(find().getBoundingClientRect().top).toBe(field);
+      // Only a list above its button has to hold its height; one below may close up.
+      if (side === 'above') expect(menu.offsetHeight).toBe(height);
+      else expect(menu.offsetHeight).toBeLessThan(height);
+    });
+  }
+
+  it("follows its button when a box scrolls under the person typing, until it's out of view", () => {
+    const { f, btn } = dropdown('Exact tag');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;top:40px;left:50px;height:120px;overflow:auto';
+    box.innerHTML = '<div style="height:600px;padding-top:60px"></div>';
+    box.firstElementChild!.appendChild(f.nativeElement);
+    document.body.appendChild(box);
+    const list = () => document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])');
+    try {
+      btn.click();
+      find().focus();
+      list()!.style.animation = 'none';
+      const scroll = (by: number) => {
+        const top = btn.getBoundingClientRect().top;
+        box.scrollTop += by;
+        // The button has to move, or the test says nothing.
+        expect(btn.getBoundingClientRect().top).toBe(top - by);
+        box.dispatchEvent(new Event('scroll'));
+        f.detectChanges();
+      };
+      scroll(30);
+      expect(list()!.getBoundingClientRect().top).toBeCloseTo(
+        btn.getBoundingClientRect().bottom + 6,
+        0,
+      );
+      // The button is scrolled out of its box: the list has nothing to hang from.
+      scroll(100);
+      expect(list()).toBeNull();
+      expect(document.activeElement).toBe(btn);
+      // Nobody is typing: a scroll closes it as before.
+      box.scrollTop = 0;
+      btn.click();
+      find().blur();
+      scroll(30);
+      expect(list()).toBeNull();
+    } finally {
+      box.remove();
+    }
+  });
+
+  it('keeps its button text while a find list is open, and takes the new one on close', () => {
+    const { f, c, btn } = dropdown('Exact tag');
+    const before = btn.textContent;
+    btn.click();
+    f.componentRef.setInput('value', c.options[1].value);
+    f.detectChanges();
+    expect(btn.textContent).toBe(before);
+    c.dismiss();
+    f.detectChanges();
+    expect(btn.textContent).toContain(c.options[1].label);
+  });
+
+  it('follows its button when its box changes without a scroll', async () => {
+    const { f, btn } = dropdown('Exact tag');
+    const box = document.createElement('div');
+    box.setAttribute('aria-modal', 'true');
+    box.style.cssText = 'position:fixed;top:40px;left:50px';
+    box.innerHTML = '<div style="height:90px"></div>';
+    box.appendChild(f.nativeElement);
+    document.body.appendChild(box);
+    const frames = async () => {
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+    };
+    try {
+      btn.click();
+      const list = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      list.style.animation = 'none';
+      await frames();
+      // A row above the button goes, as one does when the choices narrow.
+      (box.firstElementChild as HTMLElement).style.height = '40px';
+      await frames();
+      expect(list.getBoundingClientRect().top).toBeCloseTo(
+        btn.getBoundingClientRect().bottom + 6,
+        0,
+      );
+    } finally {
+      box.remove();
+    }
+  });
+
   it('matches a title or a label and picks only a single match on Enter', () => {
     const { f, c, btn } = dropdown();
     c.options[0] = { value: 's', label: 'SLD #589', title: 'Secret Lair' };

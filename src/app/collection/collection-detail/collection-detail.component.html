@@ -530,7 +530,7 @@
     [ownableTypes]="true"
     [binderId]="col.id"
     [offline]="offline()"
-    [matchingCopies]="col.pageData?.matchingCopies"
+    [matchingCopies]="paging.pending ? null : (col.pageData?.matchingCopies ?? undefined)"
     [copies]="totalCopies()"
     [languages]="languages$ | async"
     [setOptions]="setFilterOptions(col)"
