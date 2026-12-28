@@ -37,7 +37,7 @@ import {
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
+import { DeckDto, ImportDeckResult } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
@@ -46,7 +46,6 @@ import { NameClampToggleComponent } from '../../components/name-clamp-toggle/nam
 import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { NameClampDirective } from '../../shared/name-clamp.directive';
-import { describeHttpError } from '../../utils/http-error.utils';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { DeckFormatPickerComponent } from './deck-format-picker.component';
@@ -109,7 +108,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
   dragOverDeckId: string | null = null;
 
   private destroy$ = new Subject<void>();
-  private destroyed = false;
 
   // ---- Import modal state --------------------------------
   showImportModal = false;
@@ -127,7 +125,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
     private router: Router,
     private fb: FormBuilder,
     private cdr: ChangeDetectorRef,
-    private deckApi: DeckApiService,
     private host: ElementRef<HTMLElement>,
   ) {
     this.loading$ = this.store.select(selectDeckLoading);
@@ -152,7 +149,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.fit.disconnect();
-    this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -186,9 +182,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.moving = deck;
     this.list.find.set('');
     this.folderStep('list');
-    this.host.nativeElement
-      .querySelector('.folder-options [aria-current="true"]')
-      ?.scrollIntoView({ block: 'nearest' });
   }
 
   folderStep(step: DeckListComponent['folderPage']) {
@@ -197,6 +190,11 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.list.error.set('');
     this.folderDraft = step === 'rename' ? this.list.selected()!.name : '';
     this.cdr.detectChanges();
+    // Each return to the list builds it anew, scrolled to its top.
+    if (step === 'list')
+      this.host.nativeElement
+        .querySelector('.folder-options [aria-current="true"]')
+        ?.scrollIntoView({ block: 'nearest' });
     this.host.nativeElement
       .querySelector<HTMLElement>(
         step === 'new' || step === 'rename' ? '#folder-name' : '.folder-dialog .modal-close-btn',
@@ -489,29 +487,22 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.importState = 'loading';
     this.cdr.markForCheck();
 
-    this.deckApi
-      .importDeck({
+    this.list.importDeck(
+      {
         name: this.importName.trim() || 'Imported Deck',
         text: this.importTab === 'text' ? this.importText : undefined,
         url: this.importTab === 'url' ? this.importUrl.trim() : undefined,
         format: this.importFormat,
-      })
-      // Finish the import even after navigation. Only a live view can render the result.
-      .subscribe({
-        next: (result) => {
-          if (this.destroyed) return;
-          this.importResult = result;
-          this.list.search('');
-          this.list.choose('');
-          this.store.dispatch(DeckActions.loadDecks());
-          this.showImportStep('done', '[data-import-outcome-focus]');
-        },
-        error: (err) => {
-          if (this.destroyed) return;
-          this.importError = describeHttpError(err, 'Import failed.');
-          this.showImportStep('error', '[data-import-outcome-focus]');
-        },
-      });
+      },
+      (result) => {
+        this.importResult = result;
+        this.showImportStep('done', '[data-import-outcome-focus]');
+      },
+      (message) => {
+        this.importError = message;
+        this.showImportStep('error', '[data-import-outcome-focus]');
+      },
+    );
   }
 
   /** From the error back to the form, at the field that holds the list or link. */

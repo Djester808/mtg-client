@@ -325,6 +325,58 @@ test('the search field and the folder choices wear the shared looks', async ({
   await expect(option).toHaveCSS('min-height', `${ctlHeight(info.project.use.hasTouch, width)}px`);
 });
 
+test('All reveals half a row to signal more choices with nine folders', async ({
+  page,
+  context,
+}, info) => {
+  await list(page, 3, 9);
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+  await page.locator('.folder-trigger').click();
+  const options = page.locator('.folder-options');
+  const rows = options.getByRole('button');
+  await expect(rows).toHaveCount(10);
+  await expect(rows.first()).toHaveAttribute('aria-current', 'true');
+  await settle(page);
+  await capture(page, 'folders-nine-all');
+  const box = (await options.boundingBox())!;
+  const row = (await rows.nth(8).boundingBox())!;
+  const { width, height } = page.viewportSize()!;
+  const size = ctlHeight(!!info.project.use.hasTouch, width);
+  expect(box.y + box.height - row.y).toBeCloseTo(size / 2, 0);
+  if (height >= 667) await expect(rows.nth(8)).toBeInViewport({ ratio: 0.49 });
+  await rows.last().focus();
+  await expect(rows.last()).toBeInViewport({ ratio: 0.99 });
+});
+
+test('Cancel after Rename reveals the last of nine folders again', async ({ page, context }) => {
+  await list(page, 3, 9);
+  await fonts(page, 'dejavu');
+  await page.addInitScript(() => localStorage.setItem('deck-folder', 'f8'));
+  await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+  const current = page.locator('.folder-options [aria-current="true"]');
+  await sweep(page, {
+    widths: [
+      { width: 667, height: 375 },
+      { width: 320, height: 568 },
+    ],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      await page.locator('.folder-trigger').click();
+      await expect(current).toHaveText('Folder 8');
+      await expect(current).toBeInViewport({ ratio: 0.99 });
+      await page.locator('.folder-rename').click();
+      await expect(page.locator('#folder-name')).toBeFocused();
+      await page.locator('.folder-dialog .cancel-btn').click();
+      await expect(page.locator('.folder-dialog .modal-close-btn')).toBeFocused();
+      await expect.soft(current, where).toBeInViewport({ ratio: 0.99, timeout: 500 });
+      await noHorizontalScroll(page, where);
+      await page.keyboard.press('Escape');
+      await expect(page.locator('.folder-trigger')).toBeFocused();
+    },
+  });
+});
+
 for (const count of [3, 8]) {
   test(`Folders opens with the current choice in view among ${count} folders`, async ({
     page,

@@ -9,7 +9,8 @@ import { DeckListComponent } from './deck-list.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
 import { EffectsRunner, provideEffects } from '@ngrx/effects';
-import { provideStore } from '@ngrx/store';
+import { provideStore, Store } from '@ngrx/store';
+import { AuthActions } from '../../store/auth/auth.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
 import { DeckEffects } from '../../store/deck/deck.effects';
 import { firstValueFrom, NEVER, of, throwError } from 'rxjs';
@@ -1066,6 +1067,7 @@ describe('DeckListComponent — Format radio group', () => {
 });
 
 describe('Deck list organisation', () => {
+  let runner: EffectsRunner | undefined;
   const decks = [
     {
       ...makeDeck({ id: 'b', name: 'Zombies', format: 'commander' }),
@@ -1098,6 +1100,9 @@ describe('Deck list organisation', () => {
     localStorage.removeItem('deck-folder');
   });
   afterEach(() => {
+    // Root effects outlive the page, including when another list opens before a write ends.
+    runner?.ngOnDestroy();
+    runner = undefined;
     localStorage.removeItem('deck-sort');
     localStorage.removeItem('deck-folder');
     TestBed.resetTestingModule();
@@ -1211,9 +1216,8 @@ describe('Deck list organisation', () => {
       ],
     });
     // End the session-bound effects before their action stream completes and repeat resubscribes.
-    const runner = TestBed.inject(EffectsRunner);
+    runner = TestBed.inject(EffectsRunner);
     const fixture = TestBed.createComponent(DeckListComponent);
-    fixture.componentRef.onDestroy(() => runner.ngOnDestroy());
     const component = fixture.componentInstance;
     const http = TestBed.inject(HttpTestingController);
     const el = fixture.nativeElement as HTMLElement;
@@ -1306,8 +1310,17 @@ describe('Deck list organisation', () => {
       expect(move.request.body).toEqual({ folderId: 'e' });
       t.fixture.destroy();
       expect(move.cancelled).toBeFalse();
-      if (success) move.flush({ ...detail, folderId: 'e' });
-      else move.flush({ detail: 'Folder not found' }, { status: 404, statusText: 'Not found' });
+      if (success) {
+        move.flush({ ...detail, folderId: 'e' });
+        t.get().flush([mixed[0], mixed[2], { ...decks[0], folderId: 'e' }]);
+        expect(t.component.list.decks().map((d) => d.folderId)).toEqual([undefined, 'f', 'e']);
+      } else {
+        move.flush({ detail: 'Folder not found' }, { status: 404, statusText: 'Not found' });
+        t.get().flush(mixed);
+        expect(await t.toast()).toEqual([
+          jasmine.objectContaining({ kind: 'error', message: 'Folder not found' }),
+        ]);
+      }
       expect(t.component.folderPage).toBe('list');
       expect(t.component.list.error()).toBe('');
       t.http.verify();
@@ -1328,32 +1341,187 @@ describe('Deck list organisation', () => {
     expect(move.request.body).toEqual({ folderId: 'new' });
     move.flush({ ...detail, folderId: 'new' });
     expect(t.component.list.folders()).toEqual(folders);
+    t.get().flush([mixed[0], mixed[2], { ...decks[0], folderId: 'new' }]);
     t.http.verify();
   });
   for (const success of [true, false]) {
     it(
-      'leaves Import running without reopening the result after navigation, success=' + success,
+      'reports Import after navigation without reopening the result, success=' + success,
       async () => {
         const t = await live(mixed, 'f');
         t.component.openImportModal();
+        t.component.importName = 'Forests';
         t.component.importText = '1 Forest';
         t.component.submitImport();
         const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
         expect(req.request.serializeBody()).toBe(
-          JSON.stringify({ name: 'Imported Deck', text: '1 Forest', format: null }),
+          JSON.stringify({ name: 'Forests', text: '1 Forest', format: null }),
         );
         t.fixture.destroy();
         expect(req.cancelled).toBeFalse();
         if (success) {
-          const deck = { ...detail, id: 'i', name: 'Imported Deck', folderId: null, format: null };
+          const deck = { ...detail, id: 'i', name: 'Forests', folderId: null, format: null };
           req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
-        } else req.flush({ detail: 'Import failed.' }, { status: 400, statusText: 'Bad request' });
+          t.get().flush([deck, ...mixed]);
+          expect(await t.toast()).toEqual([
+            jasmine.objectContaining({ kind: 'success', message: 'Imported Forests.' }),
+          ]);
+        } else {
+          req.flush(
+            { detail: 'A deck import is limited to 1,000 cards.' },
+            { status: 400, statusText: 'Bad request' },
+          );
+          expect(await t.toast()).toEqual([
+            jasmine.objectContaining({
+              kind: 'error',
+              message: 'A deck import is limited to 1,000 cards.',
+            }),
+          ]);
+        }
         expect(t.component.importState).toBe('loading');
         expect(localStorage.getItem('deck-folder')).toBe('f');
         t.http.verify();
       },
     );
   }
+  it('does not send the move as another account when sign-out interrupts creation', async () => {
+    const t = await live(mixed);
+    t.component.list.saveFolder('New', false, decks[0], () => fail('closed view callback'));
+    const add = t.http.expectOne({ method: 'POST', url: readFolders.url });
+    expect(add.request.body).toEqual({ name: 'New' });
+    t.fixture.destroy();
+    const store = TestBed.inject(Store);
+    store.dispatch(AuthActions.logout());
+    store.dispatch(AuthActions.loginSuccess({ username: 'other', token: 'other' }));
+    if (!add.cancelled)
+      add.flush({ id: 'new', name: 'New' }, { status: 201, statusText: 'Created' });
+    t.http.expectNone({ method: 'PUT', url: '/api/decks/b' });
+    expect(await t.toast()).toEqual([]);
+    t.http.verify();
+  });
+
+  for (const action of ['move', 'import']) {
+    it('retires a pending ' + action + ' on logout without a toast or reload', async () => {
+      const t = await live(mixed);
+      if (action === 'move')
+        t.component.list.move(decks[0], 'e', () => fail('closed view callback'));
+      else {
+        t.component.importText = '1 Forest';
+        t.component.submitImport();
+      }
+      const req = t.http.expectOne(
+        action === 'move'
+          ? { method: 'PUT', url: '/api/decks/b' }
+          : { method: 'POST', url: '/api/decks/import' },
+      );
+      t.fixture.destroy();
+      expect(req.cancelled).toBeFalse();
+      TestBed.inject(Store).dispatch(AuthActions.logout());
+      expect(req.cancelled).toBeTrue();
+      expect(await t.toast()).toEqual([]);
+      t.http.verify();
+    });
+  }
+
+  for (const oldFirst of [true, false]) {
+    it('keeps both moves across navigation, old move answers first=' + oldFirst, async () => {
+      const t = await live(mixed);
+      t.component.list.move(decks[0], 'e', () => fail('closed view callback'));
+      const old = t.http.expectOne({ method: 'PUT', url: '/api/decks/b' });
+      expect(old.request.body).toEqual({ folderId: 'e' });
+      t.fixture.destroy();
+      const returned = TestBed.createComponent(DeckListComponent);
+      returned.detectChanges();
+      t.get().flush(mixed);
+      t.http.expectOne(readFolders).flush(folders);
+      returned.componentInstance.list.move(decks[2], '', () => {});
+      const recent = t.http.expectOne({ method: 'PUT', url: '/api/decks/c' });
+      expect(recent.request.body).toEqual({ folderId: null });
+      const movedB = { ...decks[0], folderId: 'e' };
+      const movedC = { ...decks[2], folderId: null };
+      const finishOld = () => old.flush({ ...detail, ...movedB });
+      const finishNew = () => recent.flush({ ...detail, ...movedC });
+      (oldFirst ? finishOld : finishNew)();
+      const stale = t.get();
+      (oldFirst ? finishNew : finishOld)();
+      expect(stale.cancelled).toBeTrue();
+      const latest = [mixed[0], movedC, movedB];
+      t.get().flush(latest);
+      expect(returned.componentInstance.list.decks()).toEqual(latest);
+      t.http.verify();
+    });
+  }
+
+  it('retains a late rename when the returned page saves a new folder order', async () => {
+    const t = await live(mixed, 'f');
+    t.component.list.saveFolder('Sunday', true, null, () => fail('closed view callback'));
+    const rename = t.http.expectOne({ method: 'PUT', url: readFolders.url + '/f' });
+    expect(rename.request.body).toEqual({ name: 'Sunday' });
+    t.fixture.destroy();
+    const returned = TestBed.createComponent(DeckListComponent);
+    returned.detectChanges();
+    t.get().flush(mixed);
+    t.http.expectOne(readFolders).flush(folders);
+    const list = returned.componentInstance.list;
+    list.orderFolder(1);
+    const order = t.http.expectOne({ method: 'PUT', url: readFolders.url + '/order' });
+    expect(order.request.body).toEqual({ folderIds: ['e', 'f'] });
+    const sunday = { id: 'f', name: 'Sunday' };
+    rename.flush(sunday);
+    t.get().flush(mixed);
+    t.http.expectOne(readFolders).flush([sunday, folders[1]]);
+    expect(list.selected()).toEqual(sunday);
+    order.flush(null, { status: 204, statusText: 'No Content' });
+    t.get().flush(mixed);
+    t.http.expectOne(readFolders).flush([folders[1], sunday]);
+    expect(list.folders()).toEqual([folders[1], sunday]);
+    t.http.verify();
+  });
+
+  for (const operation of ['delete', 'order']) {
+    it('refreshes the returned list after a late folder ' + operation, async () => {
+      const t = await live(mixed, 'f');
+      const deleting = operation === 'delete';
+      if (deleting) t.component.list.deleteFolder(() => fail('closed view callback'));
+      else t.component.list.orderFolder(1);
+      const write = t.http.expectOne(
+        deleting
+          ? { method: 'DELETE', url: readFolders.url + '/f' }
+          : { method: 'PUT', url: readFolders.url + '/order' },
+      );
+      expect(write.request.body).toEqual(deleting ? null : { folderIds: ['e', 'f'] });
+      t.fixture.destroy();
+      const returned = TestBed.createComponent(DeckListComponent);
+      returned.detectChanges();
+      const stale = t.http.expectOne(readFolders);
+      const opening = t.get();
+      write.flush(null, { status: 204, statusText: 'No Content' });
+      expect(stale.cancelled).toBeTrue();
+      expect(opening.cancelled).toBeTrue();
+      const latest = deleting ? [folders[1]] : [folders[1], folders[0]];
+      t.http.expectOne(readFolders).flush(latest);
+      t.get().flush(deleting ? mixed.map((d) => ({ ...d, folderId: null })) : mixed);
+      expect(returned.componentInstance.list.folders()).toEqual(latest);
+      expect(returned.componentInstance.list.folder()).toBe(deleting ? '' : 'f');
+      t.http.verify();
+    });
+  }
+
+  it('reveals the selected folder again when Cancel rebuilds the list', async () => {
+    const choices = Array.from({ length: 9 }, (_, i) => ({ id: 'f' + i, name: 'Folder ' + i }));
+    const t = await live(mixed, 'f8', 'manual', choices);
+    t.component.openFolders();
+    const reveal = spyOn(Element.prototype, 'scrollIntoView').and.callThrough();
+    t.component.folderStep('rename');
+    expect(reveal).not.toHaveBeenCalled();
+    t.click('.folder-dialog .cancel-btn');
+    const selected = t.el.querySelector('.folder-options [aria-current="true"]');
+    expect(selected?.textContent?.trim()).toBe('Folder 8');
+    expect(reveal).toHaveBeenCalledOnceWith({ block: 'nearest' });
+    expect(reveal.calls.mostRecent()?.object).toBe(selected!);
+    expect(document.activeElement).toBe(t.el.querySelector('.folder-dialog .modal-close-btn'));
+  });
+
   it('says the folders did not load and stays up, busy, while Try again reads them', async () => {
     const t = await loaded();
     const down = { status: 503, statusText: 'Unavailable' };

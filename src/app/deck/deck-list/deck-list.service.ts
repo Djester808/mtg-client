@@ -2,10 +2,17 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScannedActionsSubject, Store } from '@ngrx/store';
 import { ofType } from '@ngrx/effects';
-import { Observable, Subscription, switchMap, of } from 'rxjs';
-import { DeckApiService, DeckDto, DeckFolder } from '../../services/deck-api.service';
+import { NEVER, Observable, Subscription, switchMap, of, takeUntil } from 'rxjs';
+import {
+  DeckApiService,
+  DeckDto,
+  DeckFolder,
+  ImportDeckRequest,
+  ImportDeckResult,
+} from '../../services/deck-api.service';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
+import { sessionChanges } from '../../store/session-boundary';
 import { ToastService } from '../../services/toast.service';
 import { selectDeckLoading, selectDecks } from '../../store/deck/deck.selectors';
 import { describeHttpError } from '../../utils/http-error.utils';
@@ -72,6 +79,9 @@ export class DeckListService {
   private readonly destroy = inject(DestroyRef);
   private readonly toast = inject(ToastService);
   private readonly loading = this.store.selectSignal(selectDeckLoading);
+  private readonly actions = inject(ScannedActionsSubject, { optional: true });
+  /** A write stops at a sign-out or sign-in: nothing is sent or said to another account. */
+  readonly sessionEnd = this.actions ? sessionChanges(this.actions) : NEVER;
   readonly decks = this.store.selectSignal(selectDecks);
   readonly sorts = sorts;
   readonly sort = signal(
@@ -121,7 +131,10 @@ export class DeckListService {
 
   constructor() {
     this.destroy.onDestroy(() => (this.destroyed = true));
-    const actions = inject(ScannedActionsSubject, { optional: true });
+    const actions = this.actions;
+    actions
+      ?.pipe(ofType(DeckActions.foldersSaved), takeUntilDestroyed())
+      .subscribe(() => this.loadFolders());
     // Only the server knows where the unranked decks sorted by updatedAt end
     // and saved positions begin. DeckEffects already restarts an active read.
     actions?.pipe(ofType(DeckActions.updateDeckMetaSuccess), takeUntilDestroyed()).subscribe(() => {
@@ -199,6 +212,7 @@ export class DeckListService {
     options: {
       toastError?: boolean;
       order?: 'deck' | 'folder';
+      folders?: boolean;
       failed?: (missing: boolean) => void;
     } = {},
   ) {
@@ -206,37 +220,78 @@ export class DeckListService {
     this.clearNotice();
     this.busy.set(true);
     // Navigation ends the view's lifetime, but the server still needs the write.
-    request.subscribe({
+    request.pipe(takeUntil(this.sessionEnd)).subscribe({
       next: (value) => {
-        if (this.destroyed) return;
+        if (this.destroyed) return this.savedLate(options.folders);
         this.busy.set(false);
         done(value);
       },
       error: (err) => {
-        if (this.destroyed) return;
-        this.busy.set(false);
         const conflict = err.status === 409;
         const message = describeHttpError(err, 'Could not save. Try again.');
         const missing = err.status === 404 && message === 'Folder not found';
         const stale = conflict && options.order === 'folder';
-        if (missing || stale) this.loadFolders();
         const orderConflict = conflict && options.order === 'deck';
         if (orderConflict || missing) this.store.dispatch(DeckActions.loadDecks());
-        options.failed?.(missing);
         const text = orderConflict
           ? 'Your decks changed, so the move was not saved. Try again.'
           : stale
             ? 'Your folders changed. Try again.'
             : message;
+        if (this.destroyed) {
+          // The page that would show it is gone, and the next one may have read too early.
+          if (options.folders || missing) this.store.dispatch(DeckActions.foldersSaved());
+          this.toast.error(text);
+          return;
+        }
+        this.busy.set(false);
+        if (missing || stale) this.loadFolders();
+        options.failed?.(missing);
         if (options.toastError) this.toast.error(text);
         else this.error.set(text);
       },
     });
   }
 
+  /** The write ended after its page was left: whichever page is open now reads it again. */
+  private savedLate(folders?: boolean) {
+    this.store.dispatch(DeckActions.loadDecks());
+    if (folders) this.store.dispatch(DeckActions.foldersSaved());
+  }
+
   private reload(message: string) {
     this.toast.show(message, 'success');
     this.store.dispatch(DeckActions.loadDecks());
+  }
+
+  /** Finishes even after its page is left, then only a toast and a reload can tell of it. */
+  importDeck(
+    request: ImportDeckRequest,
+    done: (result: ImportDeckResult) => void,
+    failed: (message: string) => void,
+  ) {
+    this.api
+      .importDeck(request)
+      .pipe(takeUntil(this.sessionEnd))
+      .subscribe({
+        next: (result) => {
+          if (this.destroyed) {
+            // Say so, or the reader imports the same list again.
+            this.savedLate();
+            this.toast.show('Imported ' + result.deck.name + '.', 'success');
+            return;
+          }
+          this.search('');
+          this.choose('');
+          this.store.dispatch(DeckActions.loadDecks());
+          done(result);
+        },
+        error: (err) => {
+          const message = describeHttpError(err, 'Import failed.');
+          if (this.destroyed) this.toast.error(message);
+          else failed(message);
+        },
+      });
   }
 
   duplicate(deck: DeckDto) {
@@ -285,10 +340,12 @@ export class DeckListService {
     this.write(
       this.api.orderFolders(next.map((f) => f.id)),
       () => {
-        this.foldersChanged(next);
+        // The folders were read again while this was in flight: `next` has their old names.
+        if (this.folders() === folders) this.foldersChanged(next);
+        else this.loadFolders();
         this.reload('Folder order saved.');
       },
-      { order: 'folder' },
+      { order: 'folder', folders: true },
     );
   }
 
@@ -324,6 +381,7 @@ export class DeckListService {
         done(false);
       },
       {
+        folders: true,
         failed: (missing) => {
           if (created || missing) done(true);
         },
@@ -342,6 +400,7 @@ export class DeckListService {
         done(false);
       },
       {
+        folders: true,
         failed: (missing) => {
           if (missing) done(true);
         },

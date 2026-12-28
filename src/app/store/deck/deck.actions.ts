@@ -46,6 +46,9 @@ export const DeckActions = createActionGroup({
     'Delete Deck Success': props<{ id: string }>(),
     'Delete Deck Failure': props<{ id: string; error: string }>(),
 
+    // A folder write ended after its page was left: an open list reads the folders again.
+    'Folders Saved': emptyProps(),
+
     // Re-fetch the active deck without blanking it (used to resync after a
     // failed optimistic card mutation).
     'Refresh Deck': props<{ id: string }>(),
