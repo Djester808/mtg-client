@@ -12,6 +12,8 @@
 
 // The orbs and grid behind the page, and the bar and body over them.
 .kb-bg {
+  // Keep the orbs out of the hidden shell's scroll range when focus moves.
+  overflow: clip;
   z-index: layers.local(-1);
 }
 

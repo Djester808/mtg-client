@@ -21,6 +21,11 @@
   touch-action: none;
   transition: opacity 0.15s;
 
+  // Let the host's ResizeObserver see a text-size change even with no legend.
+  &:not(.insights) {
+    padding-bottom: calc((var(--text-scale, 1) - 1) * var(--space-2));
+  }
+
   // Refetch keeps the frame: the previous render stays put, dimmed.
   &.is-loading {
     opacity: 0.45;
