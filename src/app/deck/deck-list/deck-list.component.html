@@ -339,7 +339,13 @@
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <div class="modal-body">
+      <!-- A row reached by Tab is shown whole, clear of the faded edge (scroll-padding). -->
+      <div
+        class="modal-body"
+        appScrollEdges
+        (keyup.tab)="$any($event.target).scrollIntoView({ block: 'nearest' })"
+        (keyup.shift.tab)="$any($event.target).scrollIntoView({ block: 'nearest' })"
+      >
         @if (folderPage === 'list') {
           @if (list.failed()) {
             <app-load-error
@@ -359,7 +365,7 @@
               (valueChange)="list.find.set($event)"
             />
           }
-          <div class="folder-options" #folderOptions>
+          <div class="folder-options" #folderOptions appScrollEdges>
             <button
               (click)="pickFolder('')"
               appNeedsConnection
@@ -393,7 +399,7 @@
           </div>
           @if (!moving && list.selected(); as selected) {
             <strong>{{ selected.name }}</strong>
-            <div class="folder-actions">
+            <div class="folder-actions folder-manage">
               <button
                 class="folder-rename"
                 appNeedsConnection

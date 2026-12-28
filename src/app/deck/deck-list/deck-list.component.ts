@@ -48,6 +48,7 @@ import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile
 import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { DeckFormatPickerComponent } from './deck-format-picker.component';
 
 @Component({
@@ -67,6 +68,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     DialogFocusDirective,
     TileMenuComponent,
     TabKeysDirective,
+    ScrollEdgesDirective,
     DeckFormatPickerComponent,
     NameClampDirective,
     NameClampToggleComponent,
@@ -144,6 +146,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.store.dispatch(DeckActions.loadDecks());
 
+    this.list.foldersRead.pipe(takeUntil(this.destroy$)).subscribe(() => this.closeGoneStep());
     this.list.loadFolders();
   }
 
@@ -184,9 +187,21 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.folderStep('list');
   }
 
+  /** The folder a rename or delete step was opened on: a re-read may move the selection. */
+  private stepFolder = '';
+
+  /** A rename or delete step cannot outlive its folder. Our own write settles itself. */
+  private closeGoneStep() {
+    if (this.folderPage !== 'rename' && this.folderPage !== 'delete') return;
+    if (this.list.busy() || this.list.folders().some((f) => f.id === this.stepFolder)) return;
+    this.folderStep('list');
+    this.list.error.set('That folder no longer exists.');
+  }
+
   folderStep(step: DeckListComponent['folderPage']) {
     this.folderVersion++;
     this.folderPage = step;
+    if (step === 'rename' || step === 'delete') this.stepFolder = this.list.folder();
     this.list.error.set('');
     this.folderDraft = step === 'rename' ? this.list.selected()!.name : '';
     this.cdr.detectChanges();
@@ -259,11 +274,11 @@ export class DeckListComponent implements OnInit, OnDestroy {
   submitFolder() {
     if (this.list.busy()) return;
     if (this.folderPage === 'delete') {
-      this.list.deleteFolder(this.finishFolder());
+      this.list.deleteFolder(this.stepFolder, this.finishFolder());
     } else if (this.folderDraft.trim()) {
       this.list.saveFolder(
         this.folderDraft,
-        this.folderPage === 'rename',
+        this.folderPage === 'rename' ? this.stepFolder : '',
         this.moving,
         this.finishFolder(!this.moving),
       );

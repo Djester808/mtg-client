@@ -186,25 +186,56 @@
 }
 .folder-dialog {
   overflow-wrap: anywhere;
+  .modal-body {
+    @include scroll-edge-fade-y(40px);
+    container-type: inline-size;
+    // The bottom line stands clear of the window's own edge, where it could not be seen.
+    margin-block-end: 8px;
+    padding-block-end: 10px;
+  }
 }
 .folder-options {
-  // Let the body scroll. Only cap the list beyond All and eight folders, half a row further on
-  // so a cut row shows that more follow.
+  @include scroll-edge-fade-y(40px);
+  // Let the body scroll. Only cap the list beyond All and eight folders; a short window has
+  // no room for a second scroller.
   flex: none;
+  // The names start where the title and New folder do: a row's padding is its fill's.
+  margin-inline: -8px;
   &:has(> :nth-child(10)) {
     max-height: calc(8.5 * var(--ctl-h));
     overflow-y: auto;
+    @include short {
+      max-height: none;
+    }
   }
   button {
     @include ctl-option;
     width: 100%;
     overflow-wrap: anywhere;
-    // Leave room for New folder and the two 16px gaps when revealing the last choice.
-    scroll-margin-block-end: calc(var(--ctl-h) + 32px);
+    // Leave room for New folder and the two 16px gaps when revealing the last choice: with the
+    // 40px scroll-padding of the faded edge, this much more.
+    scroll-margin-block-end: calc(var(--ctl-h) - 8px);
     &[aria-current='true']::after {
       margin-left: auto;
       content: '\2713';
     }
+  }
+}
+// Two and two, or all four in a wide window: never one alone on a row.
+.folder-actions.folder-manage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  @container (min-width: 48ch) {
+    grid-template-columns: repeat(4, auto);
+    justify-content: start;
+  }
+  // At large text a label wraps inside its cell.
+  button {
+    height: auto;
+    min-height: var(--ctl-h);
+    padding: 4px 8px;
+    white-space: normal;
   }
 }
 .folder-actions .folder-delete,

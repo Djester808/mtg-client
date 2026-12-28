@@ -2,7 +2,7 @@ import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core'
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScannedActionsSubject, Store } from '@ngrx/store';
 import { ofType } from '@ngrx/effects';
-import { NEVER, Observable, Subscription, switchMap, of, takeUntil } from 'rxjs';
+import { NEVER, Observable, Subject, Subscription, switchMap, of, takeUntil } from 'rxjs';
 import {
   DeckApiService,
   DeckDto,
@@ -126,6 +126,9 @@ export class DeckListService {
     this.folders().filter((f) => f.name.toLowerCase().includes(this.find().trim().toLowerCase())),
   );
 
+  /** Each answer to a folder read, after the list and the selection follow it. */
+  readonly foldersRead = new Subject<void>();
+
   private folderRead?: Subscription;
   private destroyed = false;
 
@@ -171,6 +174,7 @@ export class DeckListService {
           const saved = localStorage.getItem('deck-folder');
           // A refresh can invalidate the selection while explaining why the save failed.
           this.setFolder(folders.find((f) => f.id === saved)?.id ?? '');
+          this.foldersRead.next();
         },
         error: () => {
           this.reading.set(false);
@@ -214,6 +218,8 @@ export class DeckListService {
       order?: 'deck' | 'folder';
       folders?: boolean;
       failed?: (missing: boolean) => void;
+      /** Says a success whose page is gone, where silence would have it done again. */
+      late?: (value: T) => string;
     } = {},
   ) {
     if (this.busy()) return;
@@ -222,7 +228,11 @@ export class DeckListService {
     // Navigation ends the view's lifetime, but the server still needs the write.
     request.pipe(takeUntil(this.sessionEnd)).subscribe({
       next: (value) => {
-        if (this.destroyed) return this.savedLate(options.folders);
+        if (this.destroyed) {
+          this.savedLate(options.folders);
+          if (options.late) this.toast.show(options.late(value), 'success');
+          return;
+        }
         this.busy.set(false);
         done(value);
       },
@@ -295,11 +305,11 @@ export class DeckListService {
   }
 
   duplicate(deck: DeckDto) {
-    this.write(
-      this.api.duplicateDeck(deck.id),
-      (copy) => this.reload('Created ' + copy.name + '.'),
-      { toastError: true },
-    );
+    const created = (copy: { name: string }) => 'Created ' + copy.name + '.';
+    this.write(this.api.duplicateDeck(deck.id), (copy) => this.reload(created(copy)), {
+      toastError: true,
+      late: created,
+    });
   }
 
   reorder(deck: DeckDto, to: number, afterMove?: () => void) {
@@ -356,8 +366,8 @@ export class DeckListService {
     });
   }
 
-  saveFolder(name: string, rename: boolean, deck: DeckDto | null, done: (retry: boolean) => void) {
-    const id = rename ? this.folder() : '';
+  /** `id` is the folder to rename, or empty for a new one. */
+  saveFolder(name: string, id: string, deck: DeckDto | null, done: (retry: boolean) => void) {
     let created = false;
     const save = this.api.saveFolder(name.trim(), id).pipe(
       switchMap((folder) => {
@@ -389,8 +399,7 @@ export class DeckListService {
     );
   }
 
-  deleteFolder(done: (retry: boolean) => void) {
-    const id = this.folder();
+  deleteFolder(id: string, done: (retry: boolean) => void) {
     this.write(
       this.api.deleteFolder(id),
       () => {

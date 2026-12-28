@@ -1386,7 +1386,7 @@ describe('Deck list organisation', () => {
   }
   it('does not send the move as another account when sign-out interrupts creation', async () => {
     const t = await live(mixed);
-    t.component.list.saveFolder('New', false, decks[0], () => fail('closed view callback'));
+    t.component.list.saveFolder('New', '', decks[0], () => fail('closed view callback'));
     const add = t.http.expectOne({ method: 'POST', url: readFolders.url });
     expect(add.request.body).toEqual({ name: 'New' });
     t.fixture.destroy();
@@ -1454,7 +1454,7 @@ describe('Deck list organisation', () => {
 
   it('retains a late rename when the returned page saves a new folder order', async () => {
     const t = await live(mixed, 'f');
-    t.component.list.saveFolder('Sunday', true, null, () => fail('closed view callback'));
+    t.component.list.saveFolder('Sunday', 'f', null, () => fail('closed view callback'));
     const rename = t.http.expectOne({ method: 'PUT', url: readFolders.url + '/f' });
     expect(rename.request.body).toEqual({ name: 'Sunday' });
     t.fixture.destroy();
@@ -1482,7 +1482,7 @@ describe('Deck list organisation', () => {
     it('refreshes the returned list after a late folder ' + operation, async () => {
       const t = await live(mixed, 'f');
       const deleting = operation === 'delete';
-      if (deleting) t.component.list.deleteFolder(() => fail('closed view callback'));
+      if (deleting) t.component.list.deleteFolder('f', () => fail('closed view callback'));
       else t.component.list.orderFolder(1);
       const write = t.http.expectOne(
         deleting
@@ -1520,6 +1520,132 @@ describe('Deck list organisation', () => {
     expect(reveal).toHaveBeenCalledOnceWith({ block: 'nearest' });
     expect(reveal.calls.mostRecent()?.object).toBe(selected!);
     expect(document.activeElement).toBe(t.el.querySelector('.folder-dialog .modal-close-btn'));
+  });
+
+  /** A page left during a write, and the one opened after it, which has read its lists. */
+  async function returned(write: (t: Awaited<ReturnType<typeof live>>) => void) {
+    const t = await live(mixed, 'f');
+    write(t);
+    const req = t.http.expectOne((r) => r.method !== 'GET');
+    t.fixture.destroy();
+    const fixture = TestBed.createComponent(DeckListComponent);
+    fixture.detectChanges();
+    t.get().flush(mixed);
+    t.http.expectOne(readFolders).flush(folders);
+    const page = fixture.componentInstance;
+    const el = fixture.nativeElement as HTMLElement;
+    return { ...t, req, page, el, again: fixture };
+  }
+  const deleteCurrent = (t: Awaited<ReturnType<typeof live>>) => {
+    t.component.openFolders();
+    t.component.folderStep('delete');
+    t.component.submitFolder();
+  };
+  const gone = [folders[1]];
+
+  it('reads the folders again on the returned page after a late failure', async () => {
+    const t = await returned((old) => {
+      old.component.openFolders();
+      old.component.folderStep('rename');
+      old.component.folderDraft = 'Sunday';
+      old.component.submitFolder();
+    });
+    t.req.flush(null, { status: 500, statusText: 'Down' });
+    t.http.expectOne(readFolders).flush(folders);
+    expect(await t.toast()).toEqual([jasmine.objectContaining({ kind: 'error' })]);
+    t.http.verify();
+  });
+
+  it('says a duplicate that ended after its page was left', async () => {
+    const t = await returned((old) => old.pick('b', 'duplicate'));
+    t.req.flush({ ...detail, id: 'copy', name: 'Thrasios copy' });
+    t.get().flush(mixed);
+    expect(await t.toast()).toEqual([
+      jasmine.objectContaining({ kind: 'success', message: 'Created Thrasios copy.' }),
+    ]);
+    t.http.verify();
+  });
+
+  it('says why a late deck reorder was refused and reads the decks again', async () => {
+    const t = await returned((old) => old.pick('b', 'down'));
+    expect(t.req.request.url).toBe('/api/decks/order');
+    t.req.flush({ detail: 'Changed.' }, { status: 409, statusText: 'Conflict' });
+    t.get().flush(mixed);
+    expect(await t.toast()).toEqual([
+      jasmine.objectContaining({
+        message: 'Your decks changed, so the move was not saved. Try again.',
+      }),
+    ]);
+    t.http.verify();
+  });
+
+  for (const step of ['rename', 'delete'] as const) {
+    it('closes ' + step + ' when an earlier delete takes its folder away', async () => {
+      const t = await returned(deleteCurrent);
+      t.page.openFolders();
+      t.page.folderStep(step);
+      t.req.flush(null, { status: 204, statusText: 'No Content' });
+      t.http.expectOne(readFolders).flush(gone);
+      t.get().flush(mixed);
+      t.again.detectChanges();
+      expect(t.page.folderPage).toBe('list');
+      expect(t.el.querySelector('.folder-dialog .folder-error')?.textContent?.trim()).toBe(
+        'That folder no longer exists.',
+      );
+      t.page.submitFolder();
+      t.http.verify();
+    });
+  }
+
+  it('leaves a step open while its folder is still there, and saves to that folder', async () => {
+    const t = await live(mixed, 'f');
+    t.component.openFolders();
+    t.component.folderStep('rename');
+    t.component.list.loadFolders();
+    t.http.expectOne(readFolders).flush(folders);
+    expect(t.component.folderPage).toBe('rename');
+    t.component.list.choose('e');
+    t.component.folderDraft = 'Sunday';
+    t.component.submitFolder();
+    const save = t.http.expectOne({ method: 'PUT', url: readFolders.url + '/f' });
+    save.flush({ id: 'f', name: 'Sunday' });
+    t.draw();
+    expect(t.component.list.folders()[0].name).toBe('Sunday');
+    t.http.verify();
+  });
+
+  it('keeps a new folder step open when the folders are read again', async () => {
+    const t = await live(mixed, 'f');
+    t.component.openFolders();
+    t.component.folderStep('new');
+    t.component.list.loadFolders();
+    t.http.expectOne(readFolders).flush(gone);
+    expect(t.component.folderPage).toBe('new');
+    t.http.verify();
+  });
+
+  it('says nothing of a folder missing while its own delete is still running', async () => {
+    const t = await live(mixed, 'f');
+    deleteCurrent(t);
+    const req = t.http.expectOne({ method: 'DELETE', url: readFolders.url + '/f' });
+    t.component.list.loadFolders();
+    t.http.expectOne(readFolders).flush(gone);
+    expect(t.component.folderPage).toBe('delete');
+    expect(t.component.list.error()).toBe('');
+    req.flush(null, { status: 204, statusText: 'No Content' });
+    t.get().flush(mixed);
+    expect(t.component.folderPage).toBeNull();
+    t.http.verify();
+  });
+
+  it('shows a row reached by Tab or Shift+Tab', async () => {
+    const t = await live(mixed);
+    t.click('.folder-trigger');
+    const row = t.el.querySelector<HTMLElement>('.folder-options button:last-child')!;
+    const reveal = spyOn(row, 'scrollIntoView');
+    for (const shiftKey of [false, true])
+      row.dispatchEvent(new KeyboardEvent('keyup', { key: 'Tab', shiftKey, bubbles: true }));
+    expect(reveal.calls.allArgs()).toEqual([[{ block: 'nearest' }], [{ block: 'nearest' }]]);
   });
 
   it('says the folders did not load and stays up, busy, while Try again reads them', async () => {

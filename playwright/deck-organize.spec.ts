@@ -325,29 +325,154 @@ test('the search field and the folder choices wear the shared looks', async ({
   await expect(option).toHaveCSS('min-height', `${ctlHeight(info.project.use.hasTouch, width)}px`);
 });
 
-test('All reveals half a row to signal more choices with nine folders', async ({
-  page,
-  context,
-}, info) => {
-  await list(page, 3, 9);
-  await fonts(page, 'dejavu');
-  await openRoute(page, context, { ...route, ready: '.folder-trigger' });
-  await page.locator('.folder-trigger').click();
-  const options = page.locator('.folder-options');
-  const rows = options.getByRole('button');
-  await expect(rows).toHaveCount(10);
-  await expect(rows.first()).toHaveAttribute('aria-current', 'true');
-  await settle(page);
-  await capture(page, 'folders-nine-all');
-  const box = (await options.boundingBox())!;
-  const row = (await rows.nth(8).boundingBox())!;
-  const { width, height } = page.viewportSize()!;
-  const size = ctlHeight(!!info.project.use.hasTouch, width);
-  expect(box.y + box.height - row.y).toBeCloseTo(size / 2, 0);
-  if (height >= 667) await expect(rows.nth(8)).toBeInViewport({ ratio: 0.49 });
-  await rows.last().focus();
-  await expect(rows.last()).toBeInViewport({ ratio: 0.99 });
-});
+const windowSizes = [
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+  { width: 1280, height: 800 },
+];
+const scrollers = ['.folder-options', '.folder-dialog .modal-body'];
+
+/** An edge is marked (line and fade) exactly when rows are hidden past it. */
+async function checkCues(page: Page, where: string) {
+  for (const selector of scrollers) {
+    await expect
+      .poll(
+        () =>
+          page.locator(selector).evaluate((el) => {
+            const style = getComputedStyle(el);
+            // Forced colors turn an unused line the window's own colour, not transparent.
+            const probe = el.appendChild(document.createElement('i'));
+            probe.style.color = 'Canvas';
+            const canvas = getComputedStyle(probe).color;
+            probe.remove();
+            // They also take a plain line alone: a fade is not drawn there.
+            const forced = matchMedia('(forced-colors: active)').matches;
+            const hidden = forced ? canvas : 'rgba(0, 0, 0, 0)';
+            const drawn = (colour: string) => colour !== hidden;
+            const above = el.scrollTop > 2;
+            const below = el.scrollTop + el.clientHeight < el.scrollHeight - 2;
+            return {
+              top: drawn(style.borderTopColor) === above,
+              bottom: drawn(style.borderBottomColor) === below,
+              fade: (style.maskImage !== 'none') === (!forced && (above || below)),
+            };
+          }),
+        { message: `${where}: ${selector}`, timeout: 2000 },
+      )
+      .toEqual({ top: true, bottom: true, fade: true });
+  }
+}
+
+const scrollBoth = (page: Page, to: 'start' | 'end') =>
+  page.evaluate(
+    ({ selectors, end }) => {
+      for (const selector of selectors) {
+        const el = document.querySelector(selector)!;
+        el.scrollTop = end ? el.scrollHeight : 0;
+      }
+    },
+    { selectors: scrollers, end: to === 'end' },
+  );
+
+/** The focused row stays clear of every faded edge, so the fade never covers its ring. */
+const focusUnderFade = (page: Page) =>
+  page.evaluate((selectors) => {
+    const row = document.activeElement!.getBoundingClientRect();
+    return selectors.filter((selector) => {
+      const el = document.querySelector(selector)!;
+      if (!el.contains(document.activeElement)) return false;
+      const box = el.getBoundingClientRect();
+      return (
+        (el.classList.contains('can-scroll-up') && row.top < box.top + 23) ||
+        (el.classList.contains('can-scroll-down') && row.bottom > box.bottom - 23)
+      );
+    });
+  }, scrollers);
+
+for (const [chosen, id] of [
+  ['All', ''],
+  ['the fifth folder', 'f4'],
+  ['the last folder', 'f11'],
+]) {
+  test(`the folder window marks its hidden rows with ${chosen} chosen`, async ({
+    page,
+    context,
+  }) => {
+    await list(page, 3, 12);
+    await fonts(page, 'dejavu');
+    await page.addInitScript((f) => localStorage.setItem('deck-folder', f), id);
+    await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+    await sweep(page, {
+      widths: windowSizes,
+      each: async ({ where }) => {
+        await page.locator('.folder-trigger').click();
+        await checkCues(page, where);
+        for (const to of ['end', 'start'] as const) {
+          await scrollBoth(page, to);
+          await checkCues(page, `${where}, scrolled to the ${to}`);
+        }
+        const rows = page.locator('.folder-options button');
+        await rows.first().focus();
+        for (const key of ['Tab', 'Shift+Tab']) {
+          for (let i = 0; i < 12; i++) {
+            await page.keyboard.press(key);
+            await expect
+              .poll(() => focusUnderFade(page), { message: `${where}, ${key} ${i}` })
+              .toEqual([]);
+          }
+        }
+        await page.keyboard.press('Escape');
+      },
+    });
+  });
+}
+
+for (const count of [3, 9, 12]) {
+  test(`the folder window lines up and keeps no control alone with ${count} folders`, async ({
+    page,
+    context,
+  }) => {
+    await list(page, 3, count);
+    await fonts(page, 'dejavu');
+    await page.addInitScript(() => localStorage.setItem('deck-folder', 'f1'));
+    await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+    await sweep(page, {
+      widths: windowSizes,
+      scales: [1, 2],
+      each: async ({ where, width, scale }) => {
+        await page.locator('.folder-trigger').click();
+        await settle(page);
+        await checkCues(page, where);
+        await capture(page, `window-${count}-${width}-${scale! * 100}`);
+        const found = await page.locator('.folder-dialog').evaluate((dialog) => {
+          const textLeft = (el: Element) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            return range.getBoundingClientRect().left;
+          };
+          const tops = Array.from(dialog.querySelectorAll('.folder-manage button'), (b) =>
+            Math.round(b.getBoundingClientRect().top),
+          );
+          return {
+            spilled: Array.from(dialog.querySelectorAll('.folder-manage button'))
+              .filter((b) => b.scrollWidth > b.clientWidth)
+              .map((b) => b.textContent!.trim()),
+            title: textLeft(dialog.querySelector('h2')!),
+            name: textLeft(dialog.querySelector('.folder-options button')!),
+            alone: tops.filter((top) => tops.filter((t) => t === top).length < 2).length,
+            buttons: tops.length,
+          };
+        });
+        expect(found.spilled, `${where}: labels past their buttons`).toEqual([]);
+        expect(found.buttons, where).toBe(4);
+        expect(found.alone, `${where}: a control alone on a row`).toBe(0);
+        expect(Math.abs(found.name - found.title), `${where}: left edges`).toBeLessThan(1.5);
+        await noHorizontalScroll(page, where);
+        await page.keyboard.press('Escape');
+      },
+    });
+  });
+}
 
 test('Cancel after Rename reveals the last of nine folders again', async ({ page, context }) => {
   await list(page, 3, 9);
