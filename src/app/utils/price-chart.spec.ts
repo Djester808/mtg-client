@@ -44,19 +44,38 @@ describe('price-chart', () => {
 
   it('fits the collection plot and separates the enlarged price and date axes', () => {
     const days = [point('2026-09-23', 1760), point('2026-11-06', 1890), point('2026-12-21', 2063)];
-    for (const width of [254, 780]) {
+    // The first date borrows the price gutter until the plot reaches 288px at double text.
+    for (const [width, start, end] of [
+      [254, 2, 246],
+      [396, 2, 388],
+      [397, 101, 389],
+      [398, 101, 390],
+      [780, 101, 772],
+    ]) {
       const chart = buildPriceChart(days, 'Value', width, 2, 310);
-      expect(chart.xTicks.map((t) => t.label)).toEqual([
-        formatDay(days[0].date),
-        formatDay(days[2].date),
-      ]);
-      expect(chart.plot.x).toBeGreaterThanOrEqual(8 + 6 * 0.64 * 24);
-      expect(chart.height - chart.plot.y - chart.plot.h).toBeGreaterThanOrEqual(2 * 24);
+      expect(chart.xTicks)
+        .withContext(`${width}px`)
+        .toEqual([
+          { pos: start, anchor: 'start', label: formatDay(days[0].date) },
+          { pos: end, anchor: 'end', label: formatDay(days[2].date) },
+        ]);
+      expect(chart.plot.x).toBe(101);
+      expect(chart.plot.y).toBe(24);
+      expect(chart.plot.h).toBe(238);
       expect(chart.height).toBe(310);
       expect(chart.yTicks[0].label).toBe('$1,700');
       expect(chart.series[0].areaPath).toBeNull();
       expect(chart.series[0].endLabel).toBeNull();
     }
+  });
+
+  it('leaves every line unlabelled in collection mode even when two finishes coincide', () => {
+    const days = [point('2026-11-01', 1, 3), point('2026-11-02', 2, 2)];
+    const chart = buildPriceChart(days, 'Value', 375, 1, 300);
+    expect(chart.series.map((s) => [s.path, s.endLabel])).toEqual([
+      ['M47.00,276.00 L367.00,144.00', null],
+      ['M47.00,12.00 L367.00,144.00', null],
+    ]);
   });
 
   it('marks an empty series as empty rather than drawing an axis', () => {
@@ -261,6 +280,46 @@ describe('price-chart', () => {
       }
     });
 
+    it('keeps the full card plot without reserving space below a label drawn above it', () => {
+      const days = [point('2026-11-01', 2), point('2026-11-02', 1), point('2026-11-03', 1)];
+      const normal = buildPriceChart(days, 'Non-foil', 375);
+      expect(normal.height).toBe(190);
+      expect(normal.series[0].path).toBe('M52.00,14.00 L184.50,164.00 L317.00,164.00');
+
+      const large = buildPriceChart(days, 'Non-foil', 375, 2);
+      expect(large.height).toBe(230);
+      expect(large.series[0].path).toBe('M85.00,38.00 L201.00,188.00 L317.00,188.00');
+      expect(large.series[0].endLabel?.y).toBe(174);
+    });
+
+    it('keeps the label above a plateau when the preceding rise ends at its left edge', () => {
+      const days = [
+        point('2026-11-01', 1),
+        point('2026-11-02', 1.63),
+        point('2026-11-09', 2),
+        point('2026-11-10', 2),
+      ];
+      // At 395px the rise ends at x=309. Recomputing that endpoint can round it above the plot.
+      for (const width of [394, 395, 396]) {
+        const { endLabel } = buildPriceChart(days, 'Non-foil', width, 2).series[0];
+        expect(endLabel?.y).withContext(`${width}px`).toBe(24);
+      }
+    });
+
+    it('clears the entire price axis only when the bold value reaches into its gutter', () => {
+      const days = [point('2026-11-01', 99999), point('2026-11-02', 100000)];
+      // At 295px the left edge of "$100,000" just touches the plot edge at x=167.
+      for (const [width, y, height] of [
+        [294, 227.875, 271.625],
+        [295, 22.5, 226.125],
+        [296, 22.5, 226.125],
+      ]) {
+        const chart = buildPriceChart(days, 'Non-foil', width, 1.875);
+        expect(chart.series[0].endLabel?.y).withContext(`${width}px`).toBe(y);
+        expect(chart.height).withContext(`${width}px`).toBe(height);
+      }
+    });
+
     it('clears an earlier peak under the label even when the final step rises', () => {
       const days = [
         point('2026-11-01', 1),
@@ -287,6 +346,34 @@ describe('price-chart', () => {
       expect(left[0]).toBeGreaterThanOrEqual(0);
       for (let i = 1; i < left.length; i++) expect(left[i]).toBeGreaterThan(left[i - 1] + 85);
       expect(left[left.length - 1] + 85).toBeLessThanOrEqual(width);
+    }
+  });
+
+  it('shifts the first card date only while the plot is narrower than one enlarged date', () => {
+    const days = [point('2026-11-01', 1760), point('2026-11-02', 2063)];
+    for (const [width, first, last] of [
+      [254, 100, 196],
+      [255, 101, 197],
+      [256, 101, 198],
+    ]) {
+      const { xTicks } = buildPriceChart(days, 'Non-foil', width, 2);
+      expect(xTicks.map((t) => t.pos))
+        .withContext(`${width}px`)
+        .toEqual([first, last]);
+    }
+  });
+
+  it('keeps a middle date only when it clears the last date by at least 48px', () => {
+    const days = [point('2026-11-01', 1), point('2026-11-04', 2), point('2026-11-05', 3)];
+    for (const [width, positions] of [
+      [298, [52, 240]], // 47px
+      [302, [52, 196, 244]], // 48px
+      [306, [52, 199, 248]], // 49px
+    ] as const) {
+      const { xTicks } = buildPriceChart(days, 'Non-foil', width);
+      expect(xTicks.map((t) => t.pos))
+        .withContext(`${width}px`)
+        .toEqual([...positions]);
     }
   });
 
@@ -335,6 +422,13 @@ describe('price-chart', () => {
     });
   }
 
+  it('stacks all three finishes at the low point and leaves room for dates below the last', () => {
+    const days = [point('2026-11-01', 1, 3, 2), point('2026-11-02', 1, 1, 1)];
+    const chart = buildPriceChart(days, 'Non-foil', 375);
+    expect(chart.series.map((s) => s.endLabel?.y)).toEqual([167, 182, 197]);
+    expect(chart.height).toBe(225);
+  });
+
   describe('two finishes (#774)', () => {
     const pair = (usd: number[], foil: number[]) =>
       usd.map((value, i) => point('2026-11-0' + (1 + i), value, foil[i]));
@@ -363,6 +457,40 @@ describe('price-chart', () => {
           }
       });
     }
+
+    it('moves only overlapping labels when one finish stops a day early, in either order', () => {
+      const first = point('2026-11-01', 1, 3);
+      const early = point('2026-11-04', 2);
+      const late = point('2026-11-05', null, 2);
+      const days = [first, early, late];
+      const reversed = [first, point(early.date, null, 2), point(late.date, 2)];
+      // At 623px the right edge of the start label and left edge of the end label meet at x=537.
+      for (const [width, foilLast, plainLast] of [
+        [619, [119, 149], [99, 129]], // 1px overlap
+        [623, [119, 145], [99, 119]],
+        [627, [119, 145], [99, 119]], // 1px gap
+      ] as const) {
+        const baselines = (points: PricePointDto[]) =>
+          buildPriceChart(points, 'Non-foil', width, 2).series.map((s) => s.endLabel!.y);
+        expect(baselines(days))
+          .withContext(`foil last, ${width}px`)
+          .toEqual([...foilLast]);
+        expect(baselines(reversed))
+          .withContext(`plain last, ${width}px`)
+          .toEqual([...plainLast]);
+      }
+    });
+
+    it('moves a lower label only when the baselines are less than 18px apart at 125%', () => {
+      for (const [foil, y] of [
+        [6.19, 106.4],
+        [6.2, 105.5],
+        [6.21, 105.5],
+      ]) {
+        const chart = buildPriceChart(pair([1, 5], [9, foil]), 'Non-foil', 375, 1.25);
+        expect(chart.series[0].endLabel?.y).withContext(`foil $${foil}`).toBe(y);
+      }
+    });
 
     it('keeps a label it moved down under its own line', () => {
       const days = pair([2.9, 8.73], [1, 9.21]);
