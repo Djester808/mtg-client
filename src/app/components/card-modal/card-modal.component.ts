@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import {
+  BRAWL_LEGALITY_KEY,
   CardDto,
   CardPricesDto,
   CardType,
@@ -484,7 +485,8 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     { key: 'explorer', label: 'Explorer' },
     { key: 'historic', label: 'Historic' },
     { key: 'alchemy', label: 'Alchemy' },
-    { key: 'brawl', label: 'Brawl' },
+    { key: BRAWL_LEGALITY_KEY, label: 'Brawl' },
+    { key: 'brawl', label: 'Brawl (Arena, 100 cards)' },
   ];
 
   get hasLegalities(): boolean {

@@ -1013,6 +1013,10 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   flex-shrink: 0;
 }
 
+.legal-chip-label {
+  text-wrap: balance;
+}
+
 // ---- Rulings -----------------------------------------------
 
 // Rulings tab body — the tab bar provides the heading.
