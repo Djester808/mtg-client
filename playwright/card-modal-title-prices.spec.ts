@@ -61,7 +61,15 @@ test('collection card title, added time and actions have separate space', async 
               .toBeLessThanOrEqual(0);
         }
       }
-      if (scale === 2 && width < 900) {
+      if (scale === 2 && width === 667) {
+        // Sideways the scan stands beside the tabs, so the bar waits until the scan has gone too.
+        const sheet = page.locator('.card-modal');
+        await sheet.evaluate((el) => (el.scrollTop = el.scrollHeight));
+        await expect(page.locator('.modal-compact-bar')).toBeInViewport({ ratio: 1 });
+        await capture(page, `compact-${width}-${scale}`);
+        await sheet.evaluate((el) => (el.scrollTop = 0));
+        await settle(page);
+      } else if (scale === 2 && width < 900) {
         await page
           .locator('.modal-info-tabs')
           .evaluate((el) => el.scrollIntoView({ block: 'start' }));
