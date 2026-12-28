@@ -25,6 +25,7 @@ export interface ChartEntry {
   value: number;
   color?: string;
   manaSymbol?: string;
+  typeSymbol?: string;
   symbols?: string[];
   setCode?: string;
   key?: string;
@@ -56,7 +57,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   get data(): ChartEntry[] {
     return this.entries;
   }
-  @Input() type: ChartType = 'bar';
+  @Input() type: ChartType | 'icons' = 'bar';
   @Input() insights = false;
   @Input() copies?: number;
   private readonly group = inject(ChartGroupDirective, { optional: true });
@@ -119,7 +120,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   // ── Fit ───────────────────────────────────────────────
 
   /** The chart on screen: the chosen type, or horizontal bars where the vertical ones do not fit. */
-  get drawn(): ChartType {
+  get drawn(): ChartType | 'icons' {
     return this.crowded ? 'bar' : this.type;
   }
 
@@ -130,7 +131,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
     if (this.type === 'pie')
       this.pieSlices = this.data.map((d, i) => ({ ...d, color: this.color(i, d.color) }));
     if (this.insights) {
-      if (this.type === 'bar') this.preserveFocus(this.data);
+      if (this.type === 'bar' || this.type === 'icons') this.preserveFocus(this.data);
       const total = this.copies ?? this.data.reduce((sum, d) => sum + d.value, 0);
       const mana = this.group?.section().title === 'Mana curve';
       this.marks = this.data.map((d) => {

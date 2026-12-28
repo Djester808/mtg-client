@@ -146,6 +146,21 @@
                 }
               }
             </p>
+          } @else if (view(card.key) === 'icons') {
+            <app-stats-chart
+              [appChart]="section"
+              [actions]="actions()"
+              [data]="section.rows()"
+              [insights]="true"
+              type="icons"
+            />
+          } @else if (view(card.key) === 'donut' && card.key === 'rarityAndFinish') {
+            <app-pie-chart
+              breakdown
+              [appChart]="section"
+              [actions]="actions()"
+              [slices]="section.segments()"
+            />
           } @else if (section.title === 'Sets') {
             <app-set-tiles
               [rows]="section.rows()"
@@ -162,7 +177,7 @@
               [section]="section"
               [copies]="copies"
             />
-          } @else if (section.title === 'Most valuable') {
+          } @else if (view(card.key) === 'art') {
             <app-top-cards [appChart]="section" [actions]="actions()" [section]="section" />
           } @else if (section.title === 'Movers since added') {
             <app-movers-list [appChart]="section" [actions]="actions()" [section]="section" />

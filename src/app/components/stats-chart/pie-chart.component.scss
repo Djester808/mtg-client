@@ -121,3 +121,82 @@
   text-align: right;
   color: var(--text-secondary);
 }
+
+// Rarity and Finish share a row. Keep each key next to its ring, even when one is shorter.
+:host([breakdown]) {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  gap: 4px;
+  .pc-wrap {
+    width: min(32%, 104px);
+    flex: none;
+    margin: 0;
+  }
+  .pc-center {
+    display: none;
+  }
+  .pc-legend {
+    margin: 0;
+    display: grid;
+    grid-template-columns: auto auto auto auto;
+    align-content: start;
+  }
+  .pc-legend-row {
+    display: grid;
+    grid-template-columns: subgrid;
+    grid-column: 1/-1;
+    min-height: var(--ctl-h);
+    padding-inline: 4px;
+    column-gap: var(--space-2);
+  }
+  .pc-label {
+    max-width: none;
+  }
+  .pc-count {
+    white-space: nowrap;
+    text-align: right;
+  }
+  .pc-pct {
+    white-space: nowrap;
+    min-width: 0;
+  }
+  @container insight-card (width < 21em) {
+    .pc-legend {
+      grid-template-columns: auto auto auto;
+    }
+    .pc-label {
+      grid-column: 2/-1;
+    }
+    .pc-count {
+      grid-column: 2;
+    }
+    .pc-pct {
+      margin-left: 0;
+    }
+    .pc-legend-row {
+      line-height: 1.2;
+    }
+  }
+  // Reserve the number line for a five-digit count and its full percentage.
+  @container insight-card (width < 12em) {
+    .pc-legend-row {
+      font-size: max(var(--type-min), 0.9em);
+      column-gap: 4px;
+    }
+    .pc-wrap {
+      width: 25%;
+    }
+  }
+  @media (forced-colors: active) {
+    circle {
+      stroke: CanvasText;
+    }
+    circle.chart-selected {
+      stroke: Highlight;
+    }
+    .pc-dot {
+      background: CanvasText !important;
+    }
+  }
+}

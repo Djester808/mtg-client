@@ -15,8 +15,15 @@
       <div>
         <strong>{{ card.label }}</strong>
         <div class="price">
-          <span>{{ card.amount }}</span
-          >{{ card.copiesText ? ' · ' + card.copiesText : '' }}
+          @if (section().title === 'Movers since added') {
+            <span class="change" [class.loss]="card.value < 0"
+              ><span aria-hidden="true">{{ card.value < 0 ? '↓' : '↑' }}</span>
+              {{ card.amount }}</span
+            >
+          } @else {
+            <span>{{ card.amount }}</span
+            >{{ card.copiesText ? ' · ' + card.copiesText : '' }}
+          }
         </div>
       </div>
     </li>

@@ -382,3 +382,29 @@ $sc-stagger: 45ms;
     transition: none;
   }
 }
+
+.type-grid {
+  display: grid;
+  gap: 4px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10em), 1fr));
+  grid-auto-rows: 1fr;
+}
+.type-tile {
+  @include chart-tile;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 4px var(--space-2);
+  min-height: var(--ctl-h);
+  line-height: 1.35;
+  i {
+    flex: none;
+    width: 1em;
+    text-align: center;
+    font-size: 1.25em;
+  }
+  strong {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+}

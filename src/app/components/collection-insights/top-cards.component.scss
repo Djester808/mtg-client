@@ -88,3 +88,36 @@ li:only-child {
   cursor: pointer;
   scroll-margin-top: var(--mark-inset, 0);
 }
+
+.change {
+  color: var(--value-up);
+  &.loss {
+    color: var(--value-down);
+  }
+}
+:host:has(.change) {
+  .chart-action:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+    @media (forced-colors: active) {
+      outline-color: Highlight;
+    }
+  }
+  .art {
+    max-width: 200px;
+  }
+  // A single column of full-width art would stretch the history chart beside it.
+  @container (width < 19em) {
+    li {
+      @include beside;
+      display: grid;
+      grid-template-columns: min(24%, 5em) minmax(0, 1fr);
+      .art {
+        width: 100%;
+      }
+    }
+    .price {
+      font-size: min(1em, 8cqi);
+    }
+  }
+}

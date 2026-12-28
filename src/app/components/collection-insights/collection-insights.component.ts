@@ -32,6 +32,7 @@ import {
   presentInsights,
   insightRows,
   setBreakdown,
+  splitSegments,
   InsightChart,
 } from '../../services/collection-insights.service';
 import { UiPreferencesService } from '../../services/ui-preferences.service';
@@ -78,6 +79,7 @@ function tiles(
         title: pair ? 'Rarity and finish' : c.title,
         sections: (pair ? [c, finish] : [c]).map((section) => ({
           ...section,
+          segments: computed(() => splitSegments(section, copies)),
           rows: computed(() => insightRows(section, copies, setName)),
         })),
       };

@@ -38,7 +38,7 @@ article {
       // Both lists reserve the same column for the longest label (Uncommon).
       --rank-label-width: 7em;
     }
-    &:has(> h4 + app-split-bar + h4, > h4 + app-stats-chart + h4) {
+    &:has(> h4 + app-split-bar + h4, > h4 + app-stats-chart + h4, > h4 + app-pie-chart + h4) {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-content: start;
@@ -52,6 +52,7 @@ article {
           margin-top: 0;
         }
         > app-split-bar,
+        > app-pie-chart,
         > app-stats-chart {
           grid-area: 3 / auto;
         }

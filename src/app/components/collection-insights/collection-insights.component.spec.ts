@@ -294,7 +294,9 @@ describe('CollectionInsightsComponent', () => {
           options()
             .map((o) => o.textContent!.trim())
             .slice(1),
-        ).toEqual(['Bars', 'Table']);
+        ).toEqual(
+          button.ariaLabel?.startsWith('Rarity') ? ['Bars', 'Table', 'Donut'] : ['Bars', 'Table'],
+        );
         expect(button.ariaLabel).toContain('view, Bars');
         button.click();
         fixture.detectChanges();
@@ -436,7 +438,7 @@ describe('CollectionInsightsComponent', () => {
     press(options()[0]);
     press(trigger().firstElementChild!);
     fixture.detectChanges();
-    expect(options().length).toBe(2);
+    expect(options().length).toBe(3);
     trigger().click();
     expect(focus).toHaveBeenCalledWith({ preventScroll: true });
     expect(document.activeElement).toBe(trigger());
@@ -479,6 +481,117 @@ describe('CollectionInsightsComponent', () => {
     ]);
     expect(el().querySelectorAll('tbody tr:first-child td').length).toBe(2);
   });
+  it('draws the ranked type symbols and counts with a neutral fallback and keeps selection across views', () => {
+    const filters = new CardFilters();
+    fixture.componentRef.setInput('actions', { filters, changed: jasmine.createSpy() });
+    localStorage.setItem(
+      'pref.guest.display',
+      JSON.stringify({ insightViews: { types: 'icons' } }),
+    );
+    const labels = [
+      'Creature',
+      'Instant',
+      'Sorcery',
+      'Enchantment',
+      'Artifact',
+      'Land',
+      'Planeswalker',
+      'Token',
+      'Battle',
+      'Unknown',
+      'Other',
+    ];
+    render([{ title: 'Types', points: labels.map((label, i) => ({ label, value: i + 1 })) }], 20);
+    const tiles = Array.from(el().querySelectorAll<HTMLElement>('.type-tile'));
+    expect(tiles.map((t) => t.querySelector('i')?.className)).toEqual([
+      'ms ms-multiple',
+      'ms ms-multiple',
+      'ms ms-battle',
+      'ms ms-token',
+      'ms ms-planeswalker',
+      'ms ms-land',
+      'ms ms-artifact',
+      'ms ms-enchantment',
+      'ms ms-sorcery',
+      'ms ms-instant',
+      'ms ms-creature',
+    ]);
+    expect(tiles[1]?.getAttribute('role')).toBe('img');
+    expect(tiles[2]?.ariaLabel).toBe('Battle, 9, 45%');
+    expect(tiles[2]?.textContent).toMatch(/Battle\s*9/);
+    expect(el().textContent).toContain('A card with two types counts in both.');
+    tiles[2]?.click();
+    expect([...filters.types]).toEqual(['Battle']);
+    trigger().click();
+    fixture.detectChanges();
+    options()[0].click();
+    fixture.detectChanges();
+    expect(el().querySelector('.sc-bar-row.chart-selected')?.ariaLabel).toBe('Battle, 9, 45%');
+  });
+
+  it('keeps one type and both whole rings reachable for one card', () => {
+    localStorage.setItem(
+      'pref.guest.display',
+      JSON.stringify({ insightViews: { types: 'icons', rarityAndFinish: 'donut' } }),
+    );
+    render(
+      [chart('Types', ['Artifact']), chart('Rarity', ['rare']), chart('Finish', ['nonfoil'])].map(
+        (c) => ({ ...c, points: [{ ...c.points![0], value: 1 }] }),
+      ),
+      1,
+    );
+    expect(el().querySelector('.type-tile')?.ariaLabel).toBe('Artifact, 1, 100%');
+    expect(
+      Array.from(el().querySelectorAll('circle'), (c) => [
+        c.getAttribute('stroke'),
+        c.getAttribute('stroke-dasharray'),
+      ]),
+    ).toEqual([
+      ['var(--chart-rare)', '100 0'],
+      ['var(--chart-common)', '100 0'],
+    ]);
+    expect(Array.from(el().querySelectorAll('.pc-legend-row'), (r) => r.ariaLabel)).toEqual([
+      'Rare, 1, 100%',
+      'Regular, 1, 100%',
+    ]);
+  });
+
+  it('uses signed art for movers only, forwards the card and removes prices when hidden', () => {
+    const lookup = jasmine.createSpy();
+    fixture.componentRef.setInput('actions', { filters: new CardFilters(), lookup });
+    localStorage.setItem('pref.guest.display', JSON.stringify({ insightViews: { movers: 'art' } }));
+    const gain = { label: 'Up', value: 2.01, oracleId: 'up', artUri: 'data:,', copies: 2 };
+    const loss = { label: 'Down', value: -0.01, oracleId: 'down' };
+    render([
+      { title: 'Movers since added', points: [loss, gain] },
+      { title: 'Most valuable', points: [gain] },
+    ]);
+    const rows = Array.from(el().querySelectorAll<HTMLElement>('app-top-cards li'));
+    expect(rows.map((r) => r.ariaLabel)).toEqual([
+      'Up, +$2.01, 2 copies',
+      'Down, −$0.01',
+      'Up, $2.01, 2 copies, 50%',
+    ]);
+    expect(rows.map((r) => r.querySelector('.price')?.textContent?.trim())).toEqual([
+      '↑ +$2.01',
+      '↓ −$0.01',
+      '$2.01 · 2 copies',
+    ]);
+    expect(rows[1]?.querySelector('strong')?.textContent).toBe('Down');
+    rows[1]?.click();
+    expect(lookup).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining(loss),
+      rows[1],
+      'Movers since added',
+    );
+    TestBed.inject(UiPreferencesService).update({ hideCollectionValue: true });
+    fixture.detectChanges();
+    expect(
+      el().querySelector('app-top-cards, [role=tooltip], [aria-label*="$"], [title*="$"]'),
+    ).toBeNull();
+    expect(el().textContent).not.toContain('$');
+  });
+
   it('shows boundary shares exactly as announced', () => {
     render(
       [
@@ -556,7 +669,7 @@ describe('CollectionInsightsComponent', () => {
     render([chart('Types')], 6);
     trigger().click();
     fixture.detectChanges();
-    expect(options().map((o) => o.innerText.trim())).toEqual(['Bars', 'Table']);
+    expect(options().map((o) => o.innerText.trim())).toEqual(['Bars', 'Table', 'Icons']);
     expect(options()[0].getAttribute('aria-checked')).toBe('true');
     render([chart('Types', ['Land', 'Instant'])], 6);
     options()[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
