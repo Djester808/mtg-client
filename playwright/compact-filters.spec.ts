@@ -185,6 +185,44 @@ for (const backwards of [true, false]) {
   });
 }
 
+// A typed tag renamed its button, which wrapped to the next line and left the list behind.
+for (const [width, height] of [
+  [1280, 800],
+  [667, 600],
+]) {
+  test(`typing keeps the Tag list on its button, ${width} wide`, async ({ page, context }) => {
+    await resize(page, { width, height });
+    await openScreen(page, context, 'binder');
+    await page.route('**/api/collections/*/filter-choices', (r) =>
+      r.fulfill({
+        json: r.request().postDataJSON().tagPrefix ? { ...large, tags: ['For trade'] } : large,
+      }),
+    );
+    const panel = page.locator('.binder-panel');
+    await page.locator('.filters-trigger:visible').first().click();
+    const button = panel.locator('.tag-field button').first();
+    await button.click();
+    const list = panel.locator('.asm-menu section');
+    const place = async () => {
+      const at = (await button.boundingBox())!;
+      const box = (await list.boundingBox())!;
+      const gap = Math.min(Math.abs(at.y - box.y - box.height), Math.abs(box.y - at.y - at.height));
+      return { gap: Math.round(gap), left: Math.round(box.x - at.x) };
+    };
+    await settleLayout(page);
+    const before = await place();
+    expect(before.gap).toBe(6);
+    await list.getByRole('combobox', { name: 'Exact tag' }).pressSequentially('For trade');
+    await expect(list.getByRole('option', { name: 'For trade' })).toBeVisible();
+    await settleLayout(page);
+    await capture(page, `tag-typed-${width}`);
+    await expect.poll(place).toEqual(before);
+    // The button takes the chosen tag once the list has gone.
+    await page.keyboard.press('Escape');
+    await expect(button).toHaveText('Tag For trade');
+  });
+}
+
 for (const layer of ['Filters', 'Set', 'Tag']) {
   test('touch dismisses only ' + layer, async ({ page, context }, info) => {
     test.skip(info.project.name !== 'se-375');
@@ -706,27 +744,22 @@ for (const [count, choices] of [
           await settleLayout(page);
           // Against the button: the filtered grid may scroll the panel, and the list follows.
           const place = async () => {
-            const at = (await field.boundingBox())!;
-            const from = (await panel.locator('.tag-field button').first().boundingBox())!;
-            return { x: Math.round(at.x - from.x), y: Math.round(at.y - from.y) };
+            const at = (await panel.locator('.tag-field button').first().boundingBox())!;
+            const box = (await panel.locator('.asm-menu section').boundingBox())!;
+            const gap = Math.min(
+              Math.abs(at.y - box.y - box.height),
+              Math.abs(box.y - at.y - at.height),
+            );
+            return { gap: Math.round(gap), left: Math.round(box.x - at.x) };
           };
           const position = await place();
-          const screen = (await field.boundingBox())!;
           await field.fill('Trade 1');
           await expect(panel.locator('.tag-status')).toHaveText('Could not load tags.');
           await settleLayout(page);
           // The phone list is a bottom sheet, which the shared dropdown sizes to its rows.
           if (!(await panel.locator('.asm-menu.sheet').count())) {
-            // Still on the screen (the chosen tag may move the button along its row), or gone
-            // with its button when the panel scrolled. Fractions round by one.
             const after = await place();
-            const now = (await field.boundingBox())!;
-            const stayed = Math.max(Math.abs(now.x - screen.x), Math.abs(now.y - screen.y));
-            const followed = Math.max(
-              Math.abs(after.x - position.x),
-              Math.abs(after.y - position.y),
-            );
-            expect.soft(Math.min(stayed, followed), where).toBeLessThanOrEqual(1);
+            expect.soft(after, where).toEqual(position);
           }
           await capture(page, 'tag-failed-' + name);
           await page.keyboard.press('Escape');

@@ -1203,6 +1203,46 @@ describe('Shared dropdown', () => {
     }
   });
 
+  it('keeps its button text while a find list is open, and takes the new one on close', () => {
+    const { f, c, btn } = dropdown('Exact tag');
+    const before = btn.textContent;
+    btn.click();
+    f.componentRef.setInput('value', c.options[1].value);
+    f.detectChanges();
+    expect(btn.textContent).toBe(before);
+    c.dismiss();
+    f.detectChanges();
+    expect(btn.textContent).toContain(c.options[1].label);
+  });
+
+  it('follows its button when its box changes without a scroll', async () => {
+    const { f, btn } = dropdown('Exact tag');
+    const box = document.createElement('div');
+    box.setAttribute('aria-modal', 'true');
+    box.style.cssText = 'position:fixed;top:40px;left:50px';
+    box.innerHTML = '<div style="height:90px"></div>';
+    box.appendChild(f.nativeElement);
+    document.body.appendChild(box);
+    const frames = async () => {
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+    };
+    try {
+      btn.click();
+      const list = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      list.style.animation = 'none';
+      await frames();
+      // A row above the button goes, as one does when the choices narrow.
+      (box.firstElementChild as HTMLElement).style.height = '40px';
+      await frames();
+      expect(list.getBoundingClientRect().top).toBeCloseTo(
+        btn.getBoundingClientRect().bottom + 6,
+        0,
+      );
+    } finally {
+      box.remove();
+    }
+  });
+
   it('matches a title or a label and picks only a single match on Enter', () => {
     const { f, c, btn } = dropdown();
     c.options[0] = { value: 's', label: 'SLD #589', title: 'Secret Lair' };

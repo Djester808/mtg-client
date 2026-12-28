@@ -150,6 +150,9 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private openingWidth = 0;
   private openedAt!: DOMRect;
   private observer?: ResizeObserver;
+  private boxObserver?: ResizeObserver;
+  /** A find list's button keeps the choice it opened with: new text would move it. */
+  private held?: SelectMenuOption | null;
   /** Keyboard-highlighted option index while the menu is open. */
   activeIdx = -1;
   /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
@@ -168,6 +171,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   ) {}
 
   get selected(): SelectMenuOption | null {
+    if (this.open && this.held !== undefined) return this.held;
     return this.options.find((o) => o.value === this.value) ?? this.chosen ?? null;
   }
 
@@ -188,6 +192,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.keys = false;
     this.query = '';
     this.activeIdx = this.customFind ? -1 : this.rows.findIndex((o) => o.value === this.value);
+    this.held = this.customFind ? this.selected : undefined;
     this.open = true;
     // Render the menu now, then lift it out of the grid. position: fixed is only relative
     // to the viewport while no ancestor establishes a containing block for it, and the
@@ -221,6 +226,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // and a fixed-position menu strands wherever it was measured — close instead.
     document.addEventListener('scroll', this.closeOnScroll, true);
     document.addEventListener('click', this.onDocClick, true);
+    if (this.customFind && !this.sheet) this.followBoxChanges();
     this.opened.emit();
   }
 
@@ -411,6 +417,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.leave?.();
     this.leave = undefined;
     this.observer?.disconnect();
+    this.boxObserver?.disconnect();
     window.visualViewport?.removeEventListener('resize', this.viewportChanged);
     window.visualViewport?.removeEventListener('scroll', this.viewportChanged);
     document.removeEventListener('scroll', this.closeOnScroll, true);
@@ -452,6 +459,25 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     }
     if (this.open) this.closeAndRefresh();
   };
+
+  /**
+   * A panel round the button can grow, shrink or be moved with no scroll. Looked at a frame
+   * later, once the panel has placed itself for its new size.
+   */
+  private followBoxChanges(): void {
+    const host = this.host.nativeElement;
+    const box = host.closest('[popover],[aria-modal]');
+    if (!box) return;
+    this.boxObserver = new ResizeObserver(() =>
+      requestAnimationFrame(() => {
+        const now = host.querySelector('.asm-btn')?.getBoundingClientRect();
+        if (!this.open || !now) return;
+        if (now.top !== this.openedAt.top || now.left !== this.openedAt.left) this.follow(now, box);
+      }),
+    );
+    for (let el = host.parentElement; el && box.contains(el); el = el.parentElement)
+      this.boxObserver.observe(el);
+  }
 
   private follow(button: DOMRect, box: Element): void {
     const middle = button.top + button.height / 2;
