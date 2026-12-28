@@ -18,6 +18,25 @@ function point(
 }
 
 describe('price-chart', () => {
+  for (const [low, high, labels] of [
+    [0.7, 0.73, ['$0.70', '$0.71', '$0.72', '$0.73']],
+    [1700, 2100, ['$1,700', '$1,800', '$1,900', '$2,000', '$2,100']],
+    [0.7, 0.7, ['$0.00', '$0.50', '$1.00', '$1.50']],
+    [100, 100, ['$90', '$95', '$100', '$105', '$110']],
+    [4.5, 6.5, ['$4.50', '$5.00', '$5.50', '$6.00', '$6.50']],
+    [9.5, 11, ['$9.50', '$10.00', '$10.50', '$11.00']],
+  ] as const) {
+    it(`aligns collection decimals and reserves the longest label for ${low} to ${high}`, () => {
+      const days = [point('2026-09-23', low), point('2026-11-06', high)];
+      const longest = Math.max(...labels.map((label) => label.length));
+      for (const scale of [1, 2]) {
+        const chart = buildPriceChart(days, 'Value', 375, scale, 310);
+        expect(chart.yTicks.map((tick) => tick.label)).toEqual([...labels]);
+        expect(chart.plot.x).toBe(Math.ceil(longest * 0.64 * 12 * scale) + 8);
+      }
+    });
+  }
+
   it('fits the collection plot and separates the enlarged price and date axes', () => {
     const days = [point('2026-09-23', 1760), point('2026-11-06', 1890), point('2026-12-21', 2063)];
     for (const width of [254, 780]) {

@@ -501,7 +501,7 @@ const LABELS = [
   { tab: 'Details', selector: '.modal-drag-name', count: 1 },
   { tab: 'Details', selector: '.modal-mv-label', count: 1 },
   { tab: 'Details', selector: '.modal-kw-chip', count: 2 },
-  { tab: 'Details', selector: '.legal-chip-label', count: 12 },
+  { tab: 'Details', selector: '.legal-chip-label', count: 13 },
   { tab: 'Details', selector: '.chip-viewing-banner', count: 1, whole: true, capped: true },
   { tab: 'Details', selector: '.chip-owned-banner', count: 2, whole: true, capped: true },
   { tab: 'Prices', selector: '.owned-label', count: 3, whole: true },
