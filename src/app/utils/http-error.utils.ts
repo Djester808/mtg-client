@@ -166,6 +166,8 @@ const askedMs = (message: string): number => {
 // The wait belongs to the failure, not to whoever draws it: a rebuilt panel gets what is left.
 const failures = new WeakMap<HttpErrorResponse, number>();
 const deadlines = new Map<string, number>();
+/** For tests: a wait outlives the spec that started it, and the next spec has its own clock. */
+export const forgetWaits = (): void => deadlines.clear();
 
 function timed(err: HttpErrorResponse, message: string): string {
   const ms = askedMs(message);

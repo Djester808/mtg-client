@@ -5,6 +5,7 @@ import {
   BrowserDynamicTestingModule,
   platformBrowserDynamicTesting,
 } from '@angular/platform-browser-dynamic/testing';
+import { forgetWaits } from './app/utils/http-error.utils';
 
 getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
 
@@ -13,6 +14,7 @@ getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDyn
 // Finish the real exit so its timer, pending entry and any wrapper go too.
 jasmine.getEnv().addReporter({
   specDone() {
+    forgetWaits();
     for (const copy of Array.from(document.querySelectorAll('[data-leaving]'))) {
       const panel = copy.matches('[data-panel]') ? copy : copy.querySelector('[data-panel]')!;
       const animationName = getComputedStyle(panel).animationName;
