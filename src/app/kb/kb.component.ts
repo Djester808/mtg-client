@@ -14,6 +14,7 @@ import { Router, ActivatedRoute } from '@angular/router';
 import { Subject, Subscription, switchMap, catchError, of, takeUntil, finalize } from 'rxjs';
 import { SearchInputComponent } from '../components/search-input/search-input.component';
 import { RuleBlockComponent } from '../components/rule-block/rule-block.component';
+import { TabKeysDirective } from '../shared/tab-keys.directive';
 import {
   GlossaryEntry,
   KeywordCategory,
@@ -62,7 +63,13 @@ export interface KeywordCategoryGroup {
 @Component({
   selector: 'app-kb',
   standalone: true,
-  imports: [LoadErrorComponent, CommonModule, SearchInputComponent, RuleBlockComponent],
+  imports: [
+    LoadErrorComponent,
+    CommonModule,
+    SearchInputComponent,
+    RuleBlockComponent,
+    TabKeysDirective,
+  ],
   templateUrl: './kb.component.html',
   styleUrls: ['./kb.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

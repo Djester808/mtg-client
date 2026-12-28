@@ -20,6 +20,27 @@ const exceptions = [
   [forum, /^setViewMode\('(grid|list)'\)$/], // One post layout.
 ];
 
+// Match the same receiver or value on both sides, not a copy from another field.
+function togglesValue(click) {
+  return (
+    /(?<![\w.])([\w.]+)\s*=\s*!\s*\1\b/.test(click) ||
+    /(?<![\w.])([\w.]+)\.set\(\s*!\s*\1\(\s*\)\s*\)/.test(click) ||
+    /\.update\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*!\s*\1\s*\)/.test(click) ||
+    /(?<![\w.])([\w.]+)\s*=\s*\1\s*===\s*([\w.]+|'[^']*'|"[^"]*")\s*\?\s*null\s*:\s*\2\s*(?:;|$)/.test(
+      click,
+    )
+  );
+}
+
+function hasOpenClass(attrs) {
+  return (
+    attrs.has('[class.open]') ||
+    attrs.has('[class.is-open]') ||
+    attrs.has('[class.is-flipped]') ||
+    /(?:[{,]\s*|['"])(?:is-)?(?:open|active|flipped)(?=\s*:|['"])/.test(attrs.get('[ngClass]'))
+  );
+}
+
 function checkOpenState(sources, allow = exceptions) {
   const stale = new Set(allow);
   const problems = [];
@@ -39,25 +60,27 @@ function checkOpenState(sources, allow = exceptions) {
           attrs.set(key, quoted ?? bare);
         if (
           [...attrs.keys()].some((k) =>
-            /^(?:\[(?:attr\.)?)?aria-(expanded|pressed|checked|selected)\]?$/.test(k),
+            /^(?:\[(?:attr\.)?)?aria-(expanded|pressed|checked|selected|current)\]?$/.test(k),
           )
         )
           continue;
         const click = attrs.get('(click)') ?? '';
+        // A menu command can leave the menu for a panel without being its toggle.
         const opens =
-          /\b(?:toggle\w*|open\w*(?:Drop|Menu|Panel))\s*\(/.test(click) ||
-          /\b([\w.]+)\s*=\s*!\s*\1\b/.test(click);
-        if (
-          !opens &&
-          !['open', 'flipped', 'active'].some((state) => attrs.has('[class.is-' + state + ']'))
-        )
-          continue;
+          /\b(?:toggle\w*|open\w*(?:Drop|Menu))\s*\(/.test(click) ||
+          (attrs.get('role') !== 'menuitem' && /\bopen\w*Panel\s*\(/.test(click));
+        const explicit = togglesValue(click) || hasOpenClass(attrs);
+        const active = ['active', 'is-active', 'selected', 'is-selected'].some((name) =>
+          attrs.has('[class.' + name + ']'),
+        );
+        if (!explicit && !opens && !active) continue;
         const entry = allow.find(
           ([name, handler]) =>
             file === name &&
             (typeof handler === 'string' ? handler === click : handler.test(click)),
         );
-        if (entry && !attrs.has('[class.is-open]') && !attrs.has('[class.is-flipped]')) {
+        // A name-only exception (toggleSortDir) stops applying once it shows a state.
+        if (entry && !explicit && !(opens && active)) {
           stale.delete(entry);
           continue;
         }

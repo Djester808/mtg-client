@@ -526,7 +526,15 @@
     background: rgba(184, 0, 224, 0.15);
     border-color: rgba(184, 0, 224, 0.4);
     color: var(--accent-text);
+
+    @include ctl-chosen-forced;
   }
+}
+
+.cd-sort-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
 .cd-sort-bar {
@@ -564,6 +572,8 @@
     background: rgba(184, 0, 224, 0.12);
     border-color: rgba(184, 0, 224, 0.35);
     color: var(--accent-text);
+
+    @include ctl-chosen-forced;
   }
 }
 

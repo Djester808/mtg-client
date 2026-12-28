@@ -19,6 +19,7 @@ import { Store } from '@ngrx/store';
 import { selectUsername } from '../../store/auth/auth.selectors';
 import { SafetyApiService } from '../../services/safety-api.service';
 import { ContentMenuComponent } from '../../components/content-menu/content-menu.component';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type Tab = 'decks' | 'comments';
 
@@ -47,6 +48,7 @@ const COMMENT_PAGE_SIZE = 10;
     OracleSymbolsPipe,
     UserAvatarComponent,
     ContentMenuComponent,
+    TabKeysDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-profile.component.html',

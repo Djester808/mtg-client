@@ -1,4 +1,5 @@
 import { ROUTES } from './routes';
+import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
 import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
 import { resize, sweepFixtures, textScale } from './support/kit';
@@ -453,6 +454,19 @@ test('the profile tabs show the chosen tab', async ({ page, context }) => {
     signedIn: true,
   });
   await expectUnderlineShows(page.locator('.up-tabs'), 'profile tabs');
+});
+
+test('the commander card type and sort choices show', async ({ page, context }) => {
+  await routeFixtures(page);
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  await expectChoiceShows(page.locator('.cd-type-tabs'), 'commander card type');
+  await expectChoiceShows(page.locator('.cd-sort-options'), 'commander sort');
+});
+
+test('the rules reference shows the chosen list', async ({ page, context }) => {
+  await openRoute(page, context, { id: 'rules', path: '/kb', ready: '.kb-tabs' });
+  await expectChoiceShows(page.locator('.kb-tabs'), 'reference tabs');
 });
 
 /**

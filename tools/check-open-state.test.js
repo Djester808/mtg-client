@@ -5,8 +5,21 @@ const { checkOpenState } = require('./check-open-state');
 const check = (text, file = 'src/example.html') => checkOpenState([{ file, text }], []);
 
 for (const binding of [
+  '[class.open]="shown"',
+  '[class.active]="chosen"',
+  `[ngClass]="{ open: shown, muted: busy }"`,
+  `[ngClass]="{ 'is-active': chosen }"`,
+  `[ngClass]="chosen ? 'active' : ''"`,
+  '(click)="open.set(!open())"',
+  '(click)="row.open.set( !row.open() )"',
+  '(click)="x.update(v => !v)"',
+  '(click)="row.open.update((value) => !value)"',
+  '(click)="panel = panel === 1 ? null : 1"',
+  `(click)="row.panel = row.panel === 'stats' ? null : 'stats'"`,
   '[class.is-open]="shown"',
   '[class.is-active]="chosen"',
+  '[class.selected]="chosen"',
+  '[class.is-selected]="chosen"',
   '[class.is-flipped]="back"',
   '(click)="toggle()"',
   '(click)="state.toggleCard(item)"',
@@ -23,7 +36,46 @@ for (const binding of [
   });
 }
 
-for (const attr of ['expanded', 'pressed', 'checked', 'selected']) {
+test('a menu command can open a panel, but explicit button state still needs ARIA', () => {
+  const action = 'role="menuitem" (click)="openSidePanel()"';
+  assert.deepEqual(check(`<button ${action}>`), []);
+  assert.deepEqual(check(`<button ${action} [class.open]="shown">`), [
+    'src/example.html:1: button needs an ARIA state',
+  ]);
+});
+
+test('a direction change has no on state, but its exception cannot hide a state class', () => {
+  const file = 'src/sort.html';
+  const allow = [[file, 'toggleX()']];
+  const button = '<button (click)="toggleX()"';
+  for (const state of ['open', 'active']) {
+    const text = button + '>Reverse direction</button>\n' + button + ` [class.${state}]="shown">`;
+    assert.deepEqual(checkOpenState([{ file, text }], allow), [
+      file + ':2: button needs an ARIA state',
+    ]);
+  }
+});
+
+test('only inverting the same value or restoring the same panel is a toggle', () => {
+  for (const click of [
+    'open.set(!other())',
+    'row.open.set(!open())',
+    'row.panel = panel === 1 ? null : 1',
+    'x.update(v => !visible)',
+    'panel = other === 1 ? null : 1',
+    'panel = panel === 1 ? null : 10',
+    'panel = panel === 1 ? 2 : 1',
+  ]) {
+    assert.deepEqual(check(`<button (click)="${click}">`), [], click);
+  }
+  assert.deepEqual(check(`<button [ngClass]="{ inactive: busy, 'open-icon': icon }">`), []);
+  assert.deepEqual(check('<button (click)="open.set(!open())" [attr.aria-expanded]="open()">'), []);
+  assert.deepEqual(check('<button (click)="panel = panel === 10 ? null : 10">'), [
+    'src/example.html:1: button needs an ARIA state',
+  ]);
+});
+
+for (const attr of ['expanded', 'pressed', 'checked', 'selected', 'current']) {
   test('accepts static and bound aria-' + attr, () => {
     for (const key of ['aria-' + attr, '[attr.aria-' + attr + ']']) {
       assert.deepEqual(check(`<button (click)="toggleX()" ${key}="false">`), []);
