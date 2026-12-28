@@ -7136,7 +7136,6 @@ app-collection-detail .card-tile {
     }
   }
 
-
   app-deck-detail app-card-grid-filters.filter-bar {
     // Not sticky on phones. The component pins itself at --cgf-sticky-top: 74px — the
     // measured height of the DESKTOP board-row — but the mobile board-row is taller, so
