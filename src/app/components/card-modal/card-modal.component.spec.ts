@@ -4,7 +4,7 @@ import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { of, Subject } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { CardModalComponent } from './card-modal.component';
 import { CardType, CollectionCardDto, PrintingDto, RulingDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
@@ -316,6 +316,25 @@ describe('CardModalComponent', () => {
         .withContext('the size the user chose, not the squeezed one')
         .toEqual(['140px', '24px', '1000px', '752px']);
     });
+  });
+
+  it('retries rulings for the current card without leaving the tab', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    api.getCardRulings.and.returnValues(
+      throwError(() => new Error()),
+      of([]),
+    );
+    fixture.componentRef.setInput('card', makeCard({ oracleId: 'bolt' }));
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    host.querySelectorAll<HTMLButtonElement>('.modal-info-tabs [role=tab]')[1].click();
+    fixture.detectChanges();
+    expect(host.textContent).toContain("Rulings didn't load");
+    expect(host.textContent).not.toContain('No rulings');
+    host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    fixture.detectChanges();
+    expect(api.getCardRulings.calls.allArgs()).toEqual([['bolt'], ['bolt']]);
+    expect(host.textContent).toContain('No rulings for this card.');
   });
 
   it('cancels stale rulings when switching cards and resets loading for a cleared card', () => {

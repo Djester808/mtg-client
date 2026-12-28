@@ -1,5 +1,17 @@
 import { FormControl } from '@angular/forms';
-import { BehaviorSubject, Subject } from 'rxjs';
+import {
+  BehaviorSubject,
+  Subject,
+  Observable,
+  catchError,
+  EMPTY,
+  exhaustMap,
+  of,
+  takeUntil,
+  tap,
+  filter,
+  map,
+} from 'rxjs';
 import { CardDto, SetSummaryDto } from '../models/card.models';
 import { CardFilters } from '../models/card-filters';
 import {
@@ -84,8 +96,58 @@ export abstract class CardSearchBase {
   searched = false;
   hasMore = false;
   flippedIds = new Set<string>();
-  protected currentOffset = 0;
-  protected lastQuery = '';
+  /** Replay only the failed request, after distinctUntilChanged and independent of the other search. */
+  readonly retrySets$ = new BehaviorSubject<void>(undefined);
+  readonly retrySearch$ = new BehaviorSubject<void>(undefined);
+  setsFailed = false;
+  setsLoading = false;
+  pageFailed = false;
+
+  // Capture the complete initial request so a retry (including during a filter debounce)
+  // always asks for the same page with the same sort and matching rules.
+  private pageOffset = 0;
+  protected fetchPage?: (offset: number) => Observable<CardDto[]>;
+  protected nextPages(size: number, mark: () => void): Observable<CardDto[]> {
+    return this.loadMore$.pipe(
+      exhaustMap(() => {
+        if (!this.fetchPage || this.loading) return EMPTY;
+        this.loadingMore = true;
+        mark();
+        return this.fetchPage(this.pageOffset + size).pipe(
+          takeUntil(this.pageReset$),
+          catchError(() => of(null)),
+          tap((page) => {
+            this.pageFailed = page === null;
+            this.loadingMore = false;
+            if (page) {
+              this.pageOffset += size;
+              this.results = [...this.results, ...page];
+              this.hasMore = page.length === size;
+            }
+            mark();
+          }),
+          // A failed page has no new rows to fetch printings for.
+          filter((page): page is CardDto[] => page !== null),
+        );
+      }),
+    );
+  }
+
+  protected readSets(
+    request: Observable<SetSummaryDto[]>,
+    mark: () => void,
+  ): Observable<SetSummaryDto[]> {
+    this.setsLoading = true;
+    mark();
+    return request.pipe(
+      catchError(() => of(null)),
+      map((sets) => {
+        this.setsFailed = sets === null;
+        this.setsLoading = false;
+        return sets ?? [];
+      }),
+    );
+  }
 
   // ---- Set dropdown ----
   allSets: SetSummaryDto[] = [];
@@ -128,6 +190,9 @@ export abstract class CardSearchBase {
 
   /** A new query owns all following pages; cancel work from the previous query. */
   protected resetPageRequests(): void {
+    this.pageOffset = 0;
+    this.pageFailed = false;
+    this.fetchPage = undefined;
     this.pageReset$.next();
     this.loadingMore = false;
   }
@@ -248,7 +313,8 @@ export abstract class CardSearchBase {
     this.matchCase = false;
     this.matchWord = false;
     this.useRegex = false;
-    this.searchText.setValue('', { emitEvent: false });
+    // Emits: the pipelines keep the last words they heard, and would search them again.
+    this.searchText.setValue('');
     this.results = [];
     this.searched = false;
     this.flippedIds.clear();

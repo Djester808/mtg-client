@@ -4,7 +4,7 @@
     <div class="bg-grid"></div>
   </div>
 
-  <div class="forum-content">
+  <div #decks class="forum-content">
     <header class="forum-header">
       <div class="forum-header-left">
         <h1 class="forum-title">Community Decks</h1>
@@ -139,27 +139,37 @@
       </div>
     </div>
 
+    <app-load-error
+      class="mb-4"
+      *ngIf="(failure$ | async)?.offset === 0"
+      [attr.inline]="(posts$ | async)?.length ? '' : null"
+      heading="Decks didn't load"
+      [busy]="(loading$ | async) === true"
+      (action)="retry(0)"
+    />
     <ng-container *ngIf="posts$ | async as allPosts">
-      <div class="posts-loading" *ngIf="loading$ | async">
+      <div
+        class="posts-loading"
+        *ngIf="(loading$ | async) && (failure$ | async) == null && !allPosts.length"
+      >
         <div class="spinner"></div>
         <span>Loading decks...</span>
       </div>
 
+      <!-- Decks already loaded can be filtered to nothing whatever the last request did. -->
       <div
         class="posts-empty"
-        *ngIf="(loading$ | async) === false && filteredPosts(allPosts).length === 0"
+        *ngIf="
+          filteredPosts(allPosts).length === 0 &&
+          (allPosts.length || ((loading$ | async) === false && (failure$ | async) == null))
+        "
       >
         <i class="bi bi-collection"></i>
         <p>No decks match your filters.</p>
       </div>
 
       <!-- Grid view -->
-      <div
-        class="posts-grid"
-        *ngIf="
-          (loading$ | async) === false && filteredPosts(allPosts).length && viewMode === 'grid'
-        "
-      >
+      <div class="posts-grid" *ngIf="filteredPosts(allPosts).length && viewMode === 'grid'">
         <div
           class="post-card"
           *ngFor="let post of filteredPosts(allPosts)"
@@ -221,12 +231,7 @@
       </div>
 
       <!-- List view -->
-      <div
-        class="posts-list"
-        *ngIf="
-          (loading$ | async) === false && filteredPosts(allPosts).length && viewMode === 'list'
-        "
-      >
+      <div class="posts-list" *ngIf="filteredPosts(allPosts).length && viewMode === 'list'">
         <a
           class="post-row"
           *ngFor="let post of filteredPosts(allPosts)"
@@ -290,10 +295,19 @@
         </a>
       </div>
     </ng-container>
+    <app-load-error
+      inline
+      *ngIf="(failure$ | async)?.offset as offset"
+      heading="More decks didn't load"
+      [focusTarget]="decks"
+      focusNew=".post-card, .post-row, .load-more-decks"
+      [busy]="(loading$ | async) === true"
+      (action)="retry(offset)"
+    />
     <ng-container *ngIf="pagination$ | async as paging">
       <button
-        class="publish-btn"
-        *ngIf="paging.more"
+        class="publish-btn load-more-decks"
+        *ngIf="paging.more && (failure$ | async) == null"
         [disabled]="loading$ | async"
         (click)="loadMore(paging.offset)"
       >

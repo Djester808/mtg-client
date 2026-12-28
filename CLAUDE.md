@@ -621,20 +621,37 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
   3. `node tools/mutation/gate.js --score` scores the report with CI's arithmetic. If pass 1 left a mutant
      alive, or skipped a static one, it also prints CI's pass 2 command for those mutants; run it, then
      `--score` again.
-  - **CI measures it on every pull request.** The `mutation` workflow runs `node tools/mutation/gate.js`
-    over the lines the PR adds or edits in `src/**/*.ts` (specs excluded). It fails when that code scores below
-    `MUTATION_THRESHOLD` (80%), when the change edits more than `MUTATION_MAX_LINES` source lines, or when
-    StrykerJS does not finish in `MUTATION_TIMEOUT_MIN`, and it posts the score and every surviving mutant
-    on the PR. The plan uses the same spans, config and arithmetic; only the spec set is smaller, so a local
-    score can be below CI's but not above it.
+  - **CI measures it on every pull request.** The `mutation` workflow splits added and edited
+    source lines in `src/**/*.ts` (specs excluded) in path and line order, one shard per 20
+    lines, up to three in parallel to leave room for required visual checks. Each shard shares
+    `MUTATION_TIMEOUT_MIN` (30 minutes) across both passes. Pass 1 balances the shard into
+    at most three batches of at least 40 lines each. A smaller shard runs as one batch.
+    On GitHub Actions, 118 changed lines across three shards took 3:52 to 4:29 per shard
+    in pass 1. Reruns dominated the time at about 34 seconds per mutant. Pass 2 took
+    19:48 for 36 mutants, 12:51 for 17 and 16:21 for 25. These measurements used one
+    rerun batch per shard. We have no timing evidence above 118 lines.
+    Pass 2 now splits more than 20 distinct survivor or skipped static spans into two
+    balanced batches. The extra start costs about two minutes. If time runs out, the gate
+    fails, counts finished batches from both passes and lists untouched lines and pending
+    reruns. Above `MUTATION_MAX_LINES` (400) it suggests splitting the pull request and
+    runs as usual.
+  - **One score for the whole change.** The PR comment gives lines fully tested, mutants scored
+    out of those known, problems, missing spans, survivors and excuses. It stops at whole
+    rows within 60,000 characters and says how many rows it omitted. The `mutation-report`
+    artifact includes every row in `full.md`. A line waiting for pass 2 is incomplete even
+    though its pass 1 results count. The check fails below `MUTATION_THRESHOLD` (80%), if
+    anything is missing or if mutants exist but none scored. A complete run with no mutants
+    (for example, an import-only edit) passes with `n/a`. A change with no source lines skips
+    mutation. The local plan uses the same changed lines in one run and fewer specs,
+    so a spec outside its glob can still kill a survivor in CI.
   - **It runs twice, because per-test coverage under-counts here.** With `perTest` coverage StrykerJS runs
     only the specs it saw cover a mutant, and specs that reach the code through async work or a store
     subscription are missed, so mutants they kill come back Survived. The gate reruns every mutant the first
     pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you. Pass 2 runs every
-    spec against each mutant it is given, about 35 s each on CI, so it names each mutant by its own line and
-    column span rather than by its line, and does not rerun what pass 1 killed beside it. A span still takes
+    spec against each mutant it is given, about 35 to 60 s each on CI. It names each mutant by its own
+    line and column span to avoid rerunning what pass 1 killed beside it. A span still takes
     in every mutant nested inside it (a whole arrow function or block), so the saving is modest, and the
-    budget is 30 minutes (MtgEngine#655). The gate fails if pass 2 does not run a mutant it was given.
+    two passes share the shard's budget (MtgEngine#655). The gate fails if pass 2 does not run a mutant it was given.
   - **Static mutants are measured in pass 2.** Pass 1 sets `ignoreStatic`: a mutant only module loading
     runs (a top-level constant) has no covering spec, so StrykerJS would reload Karma and rerun every spec
     for it in the middle of pass 1. Pass 1 skips it instead, and pass 2 reruns its span with every spec,
@@ -651,7 +668,7 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
     only `Stryker disable` on the line; a plain `Stryker disable` runs to the end of the file and fails
     the gate. The gate also fails either comment when it gives no reason,
     fails a change whose every mutant is excused (nothing was measured), and lists every excused mutant
-    with its reason on the PR for the reviewer.
+    with its reason in the full report for the reviewer.
   - The threshold is a plain percentage with no floor for small changes: on a six-mutant diff one
     unexplained survivor fails it. That is deliberate. An equivalent mutant costs one comment, and a floor
     would pass exactly the small fix whose test cannot fail, which is what this gate exists to catch.

@@ -14,12 +14,13 @@ import { debounceTime, switchMap, catchError, takeUntil } from 'rxjs/operators';
 import { CardDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 @Component({
   selector: 'app-cover-picker-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective, TabKeysDirective],
+  imports: [CommonModule, FormsModule, DialogFocusDirective, TabKeysDirective, LoadErrorComponent],
   templateUrl: './cover-picker-modal.component.html',
   styleUrls: ['./cover-picker-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,8 +55,8 @@ export class CoverPickerModalComponent implements OnDestroy {
       .pipe(
         debounceTime(350),
         switchMap((q) => {
-          this.searchFailed = false;
           if (!q.trim()) {
+            this.searchFailed = false;
             this.loading = false;
             this.searched = false;
             this.results = [];
@@ -88,8 +89,9 @@ export class CoverPickerModalComponent implements OnDestroy {
     this.search$.next(this.searchText);
   }
 
-  retry(input: HTMLInputElement): void {
-    input.focus({ preventScroll: true });
+  retry(): void {
+    this.loading = true;
+    this.cdr.markForCheck();
     this.onInput();
   }
 

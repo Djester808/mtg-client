@@ -1,3 +1,4 @@
+import { forumReducer } from '../../store/forum/forum.reducer';
 import { DeckApiService } from '../../services/deck-api.service';
 import { Router } from '@angular/router';
 import { Subject, of } from 'rxjs';
@@ -98,7 +99,38 @@ async function setup() {
   const fixture = TestBed.createComponent(ForumDetailComponent);
   const component = fixture.componentInstance;
   fixture.detectChanges();
-  return { component };
+  return { component, fixture };
+}
+
+for (const status of [404, 0, 503]) {
+  it('offers the right recovery for forum post status ' + status, async () => {
+    const { fixture } = await setup();
+    const store = TestBed.inject(MockStore);
+    const navigate = spyOn(TestBed.inject(Router), 'navigate');
+    const dispatch = spyOn(store, 'dispatch');
+    const failure = { error: 'server', status };
+    const forum = forumReducer(undefined, ForumActions.loadPostFailure(failure));
+    store.setState({ ...INITIAL_STATE, forum });
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain(status === 404 ? 'Post not found' : "This post didn't load");
+    const button = host.querySelector('app-load-error button') as HTMLButtonElement;
+    expect(button?.textContent?.trim()).toBe(
+      status === 404 ? 'Back to Community Decks' : 'Try again',
+    );
+    button.click();
+    if (status === 404) expect(navigate).toHaveBeenCalledWith(['/community/forum']);
+    else {
+      expect(dispatch).toHaveBeenCalledWith(ForumActions.loadPost({ id: 'post-1' }));
+      store.setState({
+        ...INITIAL_STATE,
+        forum: forumReducer(forum, ForumActions.loadPostSuccess({ post: makePost() })),
+      });
+      fixture.detectChanges();
+      expect(host.querySelector('h1')?.textContent?.trim()).toBe('My Deck');
+      expect(host.querySelector('app-load-error')).toBeNull();
+    }
+  });
 }
 
 // ── cardCount ─────────────────────────────────────────────────────────────────
