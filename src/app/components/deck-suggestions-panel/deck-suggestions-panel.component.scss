@@ -188,7 +188,7 @@
 }
 
 // The shared field (MtgEngine#614): `--ctl-h` tall where it was 17 px, with the field's own
-// focus ring. The dashed edge keeps it reading as "add one" beside the tags.
+// focus border. The dashed resting edge keeps it reading as "add one" beside the tags.
 .sugg-tag-input {
   @include ctl-field;
   border-style: dashed;
@@ -199,7 +199,7 @@
     border-color var(--dur-hover) var(--ease-out),
     width 0.2s var(--ease-out);
   &:focus {
-    border-color: var(--gold-dim);
+    border-style: solid;
     width: calc(14ch + 2 * var(--ctl-pad-x) + 2px);
   }
 }

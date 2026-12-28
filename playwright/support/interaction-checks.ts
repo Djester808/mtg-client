@@ -233,8 +233,10 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
         '';
       initial = state();
       const danger = /\b(delete|remove|sign out|log out|revoke|discard|destroy|unsubscribe)\b/i;
+      // The binder search opens its list on typing, so a click on the field changes nothing.
       const toggle =
         !!attribute &&
+        !button.matches('app-binder-search input') &&
         !(attribute === 'aria-haspopup' && initial === 'false') &&
         !button.closest('a[href],[role=link],.danger,[type=submit],[type=reset]') &&
         !(button instanceof HTMLButtonElement && button.form && button.type === 'submit') &&

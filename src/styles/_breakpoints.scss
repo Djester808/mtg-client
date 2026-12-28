@@ -138,6 +138,18 @@ $finish-step-width: 30px;
   }
 }
 
+/// Keep the binder's inline controls and their replacements in Filters mutually exclusive.
+@mixin binder-modes-in-filters {
+  @include upto($bp-phone) {
+    @content;
+  }
+  @include short-landscape {
+    @include touch {
+      @content;
+    }
+  }
+}
+
 /// The other half of `touch`: a hover tint belongs here. On a touch screen `:hover`
 /// sticks to the last thing tapped, so an unguarded tint stays on a button the finger has
 /// already left, as if that button were still armed.

@@ -184,14 +184,15 @@ test('chooses a printing by name and moves match options into Filters on phones'
   await expect(card.locator('.ms.ms-cost.ms-shadow')).toHaveCount(2);
   await box.press('Tab');
   await expect(
-    phone ? page.getByRole('button', { name: /^Filters/ }).first() : button,
+    phone ? page.locator('app-binder-search:visible app-search-clear button') : button,
   ).toBeFocused();
   await expect(box).toHaveAttribute('aria-expanded', 'false');
   await box.focus();
+  await expect(card).toBeHidden();
+  await box.press('ArrowUp');
   await expect(card).toBeVisible();
   if (phone) await card.tap();
   else {
-    await box.press('ArrowUp');
     await expect(card).toHaveAttribute('aria-selected', 'true');
     await box.press('Enter');
   }
@@ -212,7 +213,11 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   data.cards = Array.from({ length: 8 }, (_, i) => ({
     ...template,
     id: template.id.slice(0, -1) + i,
-    cardDetails: { ...template.cardDetails, name: 'Acorn ' + i, imageUriSmall: '/missing-art.jpg' },
+    cardDetails: {
+      ...template.cardDetails,
+      name: 'Acorn, Keeper of the Ancient Forest ' + i,
+      imageUriSmall: '/missing-art.jpg',
+    },
   }));
   await page.route('**/missing-art.jpg', (r) => r.abort());
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
@@ -241,14 +246,14 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   if (info.project.name === 'se-375') {
     expect(await list.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
     await box.press('Tab');
-    await expect(page.getByRole('button', { name: /^Filters/ }).first()).toBeFocused();
+    await expect(page.locator('app-binder-search:visible app-search-clear button')).toBeFocused();
     await expect(list).toBeHidden();
     await box.focus();
     await box.press('ArrowUp');
     await expect(last).toHaveAttribute('aria-selected', 'true');
   }
   await box.press('Enter');
-  await expect(box).toHaveValue('Acorn 7');
+  await expect(box).toHaveValue('Acorn, Keeper of the Ancient Forest 7');
   noUnansweredApi(api);
 });
 
