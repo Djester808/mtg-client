@@ -4508,6 +4508,100 @@ describe('DeckDetailComponent — Build toggle', () => {
   });
 });
 
+describe('DeckDetailComponent — Commander board controls', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  async function commanderBoard() {
+    const { component, fixture, store } = await setup([breakpoints(signal(false))]);
+    spyOnProperty(component, 'isPhone').and.returnValue(true);
+    const activeDeck = makeDeck([makeDeckCard({ cardDetails: makeCard() })], 'commander');
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+    fixture.detectChanges();
+    return { component, fixture, root: fixture.nativeElement as HTMLElement, activeDeck };
+  }
+
+  it('lets a filter chip take a tap over Add Cards in each layout', async () => {
+    const { component, fixture, root, activeDeck } = await commanderBoard();
+    const frame = await styledFrame(375, 667);
+    const { doc } = frame;
+    try {
+      doc.documentElement.style.setProperty('--font-body', 'DejaVu Sans');
+      doc.documentElement.style.setProperty('--font-display', 'DejaVu Sans');
+      for (const mode of ['visual', 'list', 'free'] as const) {
+        component.setViewMode(mode, activeDeck);
+        fixture.detectChanges();
+        root
+          .querySelector<HTMLButtonElement>('.filter-bar .fx-toggle[aria-expanded=false]')
+          ?.click();
+        fixture.detectChanges();
+        const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
+        const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
+        const area = host.querySelector<HTMLElement>('.groups-area')!;
+        const add = host.querySelector('.vbar-add-btn')!.getBoundingClientRect();
+        // Reproduce the 207px of room measured on the SE, independent of Karma's viewport.
+        panel.style.setProperty('--cgf-menu-room', '207px');
+        panel.classList.add('is-open', 'opens-up');
+        for (const animation of doc.getAnimations()) animation.cancel();
+        const chip = Array.from(panel.querySelectorAll('.chip-row button')).find((button) => {
+          const box = button.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          return box.width && x > add.left && x < add.right;
+        })!;
+        expect(chip).withContext(mode).toBeDefined();
+        const box = chip.getBoundingClientRect();
+        panel.scrollTop += box.top + box.height / 2 - (add.top + add.height / 2);
+        const target = chip.getBoundingClientRect();
+        const x = target.left + target.width / 2;
+        const y = target.top + target.height / 2;
+        expect(y).withContext(mode).toBeGreaterThan(add.top);
+        expect(y).withContext(mode).toBeLessThan(add.bottom);
+        const hit = doc.elementFromPoint(x, y);
+        expect(chip.contains(hit))
+          .withContext(mode + ' hit ' + hit?.className)
+          .toBeTrue();
+
+        // A menu opened below can also cross the checks as the board scrolls.
+        panel.classList.remove('opens-up');
+        host.querySelector<HTMLElement>('.groups-list')!.style.minHeight = '1000px';
+        area.scrollTop = chip.getBoundingClientRect().top - add.top;
+        const scrolled = chip.getBoundingClientRect();
+        const after = doc.elementFromPoint(x, scrolled.top + scrolled.height / 2);
+        expect(chip.contains(after))
+          .withContext(mode + ' scrolled hit ' + after?.className)
+          .toBeTrue();
+        host.remove();
+      }
+    } finally {
+      frame.frame.remove();
+    }
+  });
+
+  it('keeps the phone tool strip the same width when Add Cards opens', async () => {
+    const { root, fixture } = await commanderBoard();
+    const frame = await styledFrame(375, 667);
+    try {
+      // Emulate the phone's overlay scrollbar in desktop Chrome.
+      const style = frame.doc.createElement('style');
+      style.textContent = 'app-deck-detail .groups-area { scrollbar-width: none; }';
+      frame.doc.head.appendChild(style);
+      const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
+      const width = () =>
+        host.querySelector('.board-row .vbar-panel-btns')!.getBoundingClientRect().width;
+      expect(width()).toBe(343);
+      root.querySelector<HTMLButtonElement>('.vbar-add-btn')!.click();
+      fixture.detectChanges();
+      host.innerHTML = root.innerHTML;
+      expect(host.querySelector('.groups-area.is-panel-open')).not.toBeNull();
+      expect(width()).toBe(343);
+    } finally {
+      frame.frame.remove();
+    }
+  });
+});
+
 // ── board switch and drawer buttons on a short landscape screen (MtgEngine#555) ──────────
 
 describe('DeckDetailComponent — board tools on a short landscape screen', () => {

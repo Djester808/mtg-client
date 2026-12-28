@@ -1162,6 +1162,37 @@
     }
   }
 
+  // The open menu can cross the board row in any layout. Keep picker popups above it.
+  app-deck-detail .groups-area .filter-bar:has(.cgf-clusters.is-open) {
+    z-index: layers.$z-filter-panel + 1;
+  }
+
+  // Clear the board's scroll clip over the validation bar, but follow the trigger
+  // as the board scrolls. Without anchors keep the shared menu's positioning.
+  @supports (position-anchor: --deck-filters) {
+    app-deck-detail .filter-bar {
+      .cgf-menu-btn {
+        anchor-name: --deck-filters;
+      }
+      .cgf-clusters {
+        position: fixed;
+        position-anchor: --deck-filters;
+        position-visibility: always;
+        top: calc(anchor(bottom) + 8px);
+
+        &.opens-up {
+          top: auto;
+          bottom: calc(anchor(top) + 8px);
+        }
+
+        @include from($bp-phone) {
+          left: anchor(left);
+          translate: none;
+        }
+      }
+    }
+  }
+
   app-deck-detail .groups-area.is-free {
     container-type: inline-size;
     > .empty-state {
@@ -1179,12 +1210,6 @@
     }
     .filter-bar {
       padding-block: 8px 12px;
-
-      // The menu can cross into the board row's column. Raise its stacking context
-      // above the switch and tools, keeping the picker popups above both.
-      &:has(.cgf-clusters.is-open) {
-        z-index: layers.$z-filter-panel + 1;
-      }
     }
     .free-toolbar {
       margin: 0;

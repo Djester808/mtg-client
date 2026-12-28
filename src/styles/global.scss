@@ -3388,7 +3388,7 @@ app-deck-detail {
     z-index: layers.local(3);
 
     // The fixed controls menu must clear the header and validation bar.
-    &:has(.cgf-overlay .cgf-clusters.is-open) {
+    &:has(.filter-bar .cgf-clusters.is-open) {
       z-index: layers.$z-page-header-open;
     }
   }
@@ -3428,12 +3428,13 @@ app-deck-detail {
         height: 0;
       }
 
-      // With the panel open the cards give up the right gutter entirely, so the bands
-      // above them drop their inset on that side too — otherwise their controls stop
-      // 24px short of the panel while the cards run to it.
-      .board-row,
-      .filter-bar {
-        padding-right: 0;
+      // Drop the inset only beside the panel. A phone sheet covers the board,
+      // so opening it must not widen the controls underneath.
+      @include from($bp-phone) {
+        .board-row,
+        .filter-bar {
+          padding-right: 0;
+        }
       }
     }
 
