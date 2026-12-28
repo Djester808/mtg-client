@@ -22,7 +22,7 @@ import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeAiError } from '../../utils/http-error.utils';
 import { freezeFrame } from '../../shared/layer-motion';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { LocationSelectComponent } from '../location-select/location-select.component';
@@ -413,7 +413,7 @@ export class CardScannerComponent implements OnDestroy {
     } catch (err) {
       // Provider failures now surface as HTTP errors carrying ProblemDetails rather
       // than a 200 with an `error` field, so read the reason off the response.
-      this.scanHint = describeHttpError(err, 'Scan failed');
+      this.scanHint = describeAiError(err, 'Scan failed');
       console.error('[CardScanner] scan failed', err);
     } finally {
       this.analyzing = false;

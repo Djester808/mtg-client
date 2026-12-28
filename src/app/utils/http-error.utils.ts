@@ -1,10 +1,10 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 
 /**
  * RFC 7807 problem document. The API returns this for every handled failure.
  */
 interface ProblemDetails {
-  title?: string;
+  errors?: Record<string, unknown>;
   detail?: string;
   status?: number;
 }
@@ -26,29 +26,77 @@ export function neverReachedApi(err: HttpErrorResponse): boolean {
   return type !== '' && !/json/i.test(type);
 }
 
-/**
- * Turns an HTTP failure into a message worth showing a user.
- *
- * The API reports failures as ProblemDetails, so prefer `detail` (the human-readable
- * explanation), then `title`. Falls back to a status-specific message, because
- * "502 Bad Gateway" means nothing to someone scanning a card.
- *
- * @param err     The caught value; anything non-HTTP falls through to `fallback`.
- * @param fallback Shown when the error carries no usable information.
- */
-export function describeHttpError(err: unknown, fallback = 'Something went wrong'): string {
-  if (!(err instanceof HttpErrorResponse)) return fallback;
-  // Before the body: a gateway's page is HTML, never a message for the user.
-  if (neverReachedApi(err)) return 'Cannot reach the server';
-
-  const problem = err.error as ProblemDetails | string | null;
-
-  if (problem && typeof problem === 'object') {
-    if (problem.detail) return problem.detail;
-    if (problem.title) return problem.title;
-  } else if (typeof problem === 'string' && problem.trim()) {
-    return problem;
+/** The API writes a timed detail. Gateways may supply only Retry-After. */
+function rateLimitMessage(detail: string, headers: HttpHeaders): string {
+  if (/\b(?:\d+|a|an|one)\s+(?:seconds?|minutes?|hours?)\b/i.test(detail)) return detail;
+  const retry = headers.get('Retry-After')?.trim() ?? '';
+  const seconds = /^\d+$/.test(retry)
+    ? Number(retry)
+    : Math.ceil((Date.parse(retry) - Date.now()) / 1000);
+  if (!Number.isSafeInteger(seconds) || seconds < 1) {
+    return 'Too many requests. Try again in a minute.';
   }
+  return `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+}
+
+/** ASP.NET model binding and generated validation rules name types, paths and DTO fields. */
+function fieldMessage(errors: ProblemDetails['errors'], fallback: string): string {
+  for (const messages of Object.values(errors ?? {})) {
+    const first = Array.isArray(messages) ? messages[0] : null;
+    if (typeof first !== 'string' || !first.trim()) continue;
+    if (
+      /^(the (field|value|json)|the \w+ field is required|a non-empty request body|invalidoperationexception)|\bSystem\.|Path: \$|BytePositionInLine|could not be converted|must be a string|is not valid for/i.test(
+        first,
+      ) ||
+      // A field named as the code names it: OracleId, cardOracleIds.
+      /\b[A-Za-z]*[a-z][A-Z][A-Za-z]*\b/.test(first)
+    )
+      continue;
+    return first.trim();
+  }
+  return fallback === 'Something went wrong' ? 'Check what you entered and try again.' : fallback;
+}
+
+/**
+ * Turns an HTTP failure into a message worth showing a user. Prefer the API's explanation,
+ * never the framework's ProblemDetails title or a proxy's HTML.
+ *
+ * @param err The caught value. Non-HTTP errors use the caller's fallback.
+ * @param fallback Shown when the error carries no usable information.
+ * @param ai Select AI gateway wording only for requests that call the model.
+ */
+export function describeHttpError(
+  err: unknown,
+  fallback = 'Something went wrong',
+  ai = false,
+): string {
+  if (!(err instanceof HttpErrorResponse)) return fallback;
+  if (err.status === 0) return 'Cannot reach the server';
+  const problem: ProblemDetails = typeof err.error === 'object' && err.error ? err.error : {};
+  const detail = typeof problem.detail === 'string' ? problem.detail.trim() : '';
+  if (err.status === 429) return rateLimitMessage(detail, err.headers);
+  if (detail) return detail;
+  return statusMessage(err, problem, fallback, ai);
+}
+
+function statusMessage(
+  err: HttpErrorResponse,
+  problem: ProblemDetails,
+  fallback: string,
+  ai: boolean,
+): string {
+  if (err.status === 502)
+    return ai
+      ? 'The AI service is unavailable — please retry'
+      : 'The server is unavailable. Try again in a moment.';
+  if (err.status === 504)
+    return ai
+      ? 'The AI service timed out — please retry'
+      : 'The server took too long. Try again in a moment.';
+  if (neverReachedApi(err)) return 'Cannot reach the server';
+  if (err.status === 400) return fieldMessage(problem.errors, fallback);
+  if (typeof err.error === 'string' && err.error.trim() && !err.error.includes('<'))
+    return err.error;
 
   switch (err.status) {
     case 401:
@@ -59,15 +107,27 @@ export function describeHttpError(err: unknown, fallback = 'Something went wrong
       return 'Not found';
     case 409:
       return 'That cannot be done right now';
-    case 429:
-      return 'Too many requests — please wait a moment';
-    case 502:
-      return 'The AI service is unavailable — please retry';
     case 503:
       return 'Service unavailable — please retry';
-    case 504:
-      return 'The AI service timed out — please retry';
     default:
       return fallback;
   }
+}
+
+/** Only a request that actually invokes a model can blame the AI service. */
+export function describeAiError(err: unknown, fallback: string): string {
+  return describeHttpError(err, fallback, true);
+}
+
+/** A wait or an outage says more than a screen's own recovery advice. */
+export const saysMore = (status: number | undefined): boolean =>
+  status === 429 || status === 502 || status === 504;
+
+/** Keep the screen's own recovery advice unless the server gives a specific wait or outage. */
+export function loadFailure(err: unknown, ai = false): { message: string } {
+  const message =
+    err instanceof HttpErrorResponse && saysMore(err.status)
+      ? describeHttpError(err, undefined, ai)
+      : '';
+  return { message };
 }

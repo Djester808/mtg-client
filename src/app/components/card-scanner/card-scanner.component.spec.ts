@@ -1,3 +1,4 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
@@ -143,6 +144,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
   function setup(
     printings: () => Observable<PrintingDto[]>,
     capture: () => Promise<string> = () => Promise.resolve('shrunk-frame'),
+    refusal?: HttpErrorResponse,
   ): void {
     uploaded = [];
     TestBed.configureTestingModule({
@@ -153,7 +155,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
           useValue: {
             identifyCard: (frame: string) => {
               uploaded.push(frame);
-              return of(IDENTIFIED);
+              return refusal ? throwError(() => refusal) : of(IDENTIFIED);
             },
             loadCard: () => of(card),
           },
@@ -211,6 +213,18 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       },
     ]);
   }));
+
+  for (const [status, message] of [
+    [502, 'The AI service is unavailable — please retry'],
+    [504, 'The AI service timed out — please retry'],
+  ] as const) {
+    it(`blames the AI service for a bare ${status} from the card reader`, fakeAsync(() => {
+      spyOn(console, 'error');
+      setup(() => of(PRINTINGS), undefined, new HttpErrorResponse({ status }));
+      scan();
+      expect(el.textContent).toContain(message);
+    }));
+  }
 
   it('adds the printing picked in review instead', fakeAsync(() => {
     setup(() => of(PRINTINGS));

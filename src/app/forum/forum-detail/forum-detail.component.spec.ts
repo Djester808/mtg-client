@@ -102,6 +102,24 @@ async function setup() {
   return { component, fixture };
 }
 
+it('says how long to wait after a 429 on the forum post', async () => {
+  const { fixture } = await setup();
+  const forum = forumReducer(
+    undefined,
+    ForumActions.loadPostFailure({
+      error: 'Too many requests. Try again in 37 seconds.',
+      status: 429,
+      id: 'post-1',
+    }),
+  );
+  TestBed.inject(MockStore).setState({ ...INITIAL_STATE, forum });
+  fixture.detectChanges();
+  const host: HTMLElement = fixture.nativeElement;
+  expect(host.querySelector('app-load-error .empty-sub')!.textContent!.trim()).toBe(
+    'Too many requests. Try again in 37 seconds.',
+  );
+});
+
 for (const status of [404, 0, 503]) {
   it('offers the right recovery for forum post status ' + status, async () => {
     const { fixture } = await setup();

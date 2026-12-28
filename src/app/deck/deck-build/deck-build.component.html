@@ -168,9 +168,10 @@
         } @empty {
           <ng-container *ngTemplateOutlet="noMatch" />
         }
-        @if (search.pageFailed) {
+        @if (search.pageFailed; as failure) {
           <app-load-error
             inline
+            [message]="failure.message"
             heading="More cards didn't load"
             [busy]="search.loadingMore"
             [focusTarget]="resultsPane"

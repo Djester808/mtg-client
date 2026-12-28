@@ -1,7 +1,7 @@
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
-import { readSseStream, sseErrorMessage } from '../utils/sse';
+import { readSseStream, sseErrorMessage, streamFailure } from '../utils/sse';
 import {
   AiApplyPlanRequest,
   AiBuildPlan,
@@ -112,7 +112,7 @@ export class AiBuilderApiService {
           });
 
           if (!resp.ok || !resp.body) {
-            emit({ type: 'error', message: `Build failed (${resp.status})` });
+            emit({ type: 'error', message: await streamFailure(resp, 'Build failed') });
             this.zone.run(() => subscriber.complete());
             return;
           }
