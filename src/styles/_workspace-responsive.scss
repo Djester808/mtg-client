@@ -1167,29 +1167,28 @@
     z-index: layers.$z-filter-panel + 1;
   }
 
-  // Clear the board's scroll clip over the validation bar, but follow the trigger
-  // as the board scrolls. Without anchors keep the shared menu's positioning.
-  @supports (position-anchor: --deck-filters) {
-    app-deck-detail .filter-bar {
-      .cgf-menu-btn {
-        anchor-name: --deck-filters;
-      }
-      .cgf-clusters {
-        position: fixed;
-        position-anchor: --deck-filters;
-        position-visibility: always;
-        top: calc(anchor(bottom) + 8px);
+  // Escape the scrolling board when the menu crosses the validation bar.
+  // Keep its static position on the trigger row unless placeMenu lifted it.
+  app-deck-detail .filter-bar:not(.cgf-overlay) .cgf-clusters.opens-up {
+    position: fixed;
+    inset: auto;
+    align-self: start;
+    translate: 0 calc(-100% - 8px);
 
-        &.opens-up {
-          top: auto;
-          bottom: calc(anchor(top) + 8px);
-        }
+    @include upto($bp-phone) {
+      left: 50%;
+      translate: -50% calc(-100% - 8px);
+    }
+  }
 
-        @include from($bp-phone) {
-          left: anchor(left);
-          translate: none;
-        }
-      }
+  // On phones the trigger scrolls away with the board. The panel below it
+  // must also escape the scrollport when a chip takes focus.
+  @include upto($bp-phone) {
+    app-deck-detail .filter-bar .cgf-clusters:not(.opens-up) {
+      position: fixed;
+      top: auto;
+      align-self: end;
+      translate: -50% calc(100% + 8px);
     }
   }
 

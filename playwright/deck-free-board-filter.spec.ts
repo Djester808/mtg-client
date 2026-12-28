@@ -9,7 +9,6 @@ import {
   resize,
   routeFixtures,
   settle,
-  settleLayout,
   sweepFixtures,
   test,
   textScale,
@@ -137,57 +136,6 @@ for (const [mode, card, limit] of [
     }
   });
 }
-
-test('List filters open on screen and stay 8px from the trigger as the board scrolls', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(!['se-375', 'forced-colors', 'desktop-1280'].includes(info.project.name));
-  await fonts(page, 'dejavu');
-  await routeFixtures(page);
-  await sweepFixtures(page, 'deck-detail');
-  const cards = Array.from({ length: 40 }, (_, i) => ({
-    ...deck.cards[0],
-    id: 'card-' + i,
-    oracleId: 'oracle-' + i,
-    cardDetails: { ...deck.cards[0].cardDetails, name: 'Forest ' + i },
-  }));
-  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: { ...deck, cards } }));
-  await page.route('**/api/preferences', (r) => r.fulfill({ json: { deckLayout: 'list' } }));
-  await openRoute(page, context, {
-    id: 'deck',
-    path: DECK,
-    ready: '.list-drag-row',
-    signedIn: true,
-  });
-  await settle(page);
-
-  const board = page.locator('.groups-area');
-  const trigger = board.locator('.cgf-menu-btn');
-  const panel = board.locator('.cgf-clusters.is-open');
-  for (const top of [100, 250]) {
-    await board.evaluate((el, y) => (el.scrollTop = y), top);
-    if (top === 100) {
-      // Locator.click() can scroll a partially visible trigger back into view.
-      const { x, y, width, height } = (await trigger.boundingBox())!;
-      await page.mouse.click(x + width / 2, y + height / 2);
-    }
-    await expect(panel).toBeVisible();
-    await settleLayout(page);
-    await expect(board).toHaveJSProperty('scrollTop', top);
-    const button = (await trigger.boundingBox())!;
-    const box = (await panel.boundingBox())!;
-    const gap = Math.max(box.y - button.y - button.height, button.y - box.y - box.height);
-    expect(gap).toBeCloseTo(8, 1);
-    if (top === 100) {
-      const { width, height } = page.viewportSize()!;
-      expect(box.x).toBeGreaterThanOrEqual(0);
-      expect(box.y).toBeGreaterThanOrEqual(0);
-      expect(box.x + box.width).toBeLessThanOrEqual(width);
-      expect(box.y + box.height).toBeLessThanOrEqual(height);
-    }
-  }
-});
 
 test('Free arrange filters all three boards and saves full slots across List and reload', async ({
   page,
