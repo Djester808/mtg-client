@@ -4,6 +4,7 @@ import { SelectMenuComponent } from '../../components/select-menu/select-menu.co
 import {
   Component,
   inject,
+  NgZone,
   OnInit,
   OnDestroy,
   ChangeDetectionStrategy,
@@ -169,13 +170,14 @@ export class DeckListComponent implements OnInit, OnDestroy {
   trackById = (_: number, deck: DeckDto): string => deck.id;
 
   readonly collapsed = signal(false);
+  private readonly zone = inject(NgZone);
   private readonly fit = new ResizeObserver(() => {
     const row = this.host.nativeElement.querySelector<HTMLElement>('.switch-row');
     if (!row) return;
 
-    this.collapsed.set(
-      row.getBoundingClientRect().width > row.parentElement!.getBoundingClientRect().width,
-    );
+    const compact =
+      row.getBoundingClientRect().width > row.parentElement!.getBoundingClientRect().width;
+    if (compact !== this.collapsed()) this.zone.run(() => this.collapsed.set(compact));
   });
   @ViewChild('switchRow') set switchRow(ref: ElementRef<HTMLElement> | undefined) {
     this.fit.disconnect();
@@ -187,6 +189,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   folderPage: 'list' | 'new' | 'rename' | 'delete' | null = null;
   moving: DeckDto | null = null;
   folderDraft = '';
+  private folderVersion = 0;
 
   openFolders(deck: DeckDto | null = null) {
     this.moving = deck;
@@ -195,6 +198,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   folderStep(step: DeckListComponent['folderPage']) {
+    this.folderVersion++;
     this.folderPage = step;
     this.list.error.set('');
     this.folderDraft = step === 'rename' ? this.list.selected()!.name : '';
@@ -216,29 +220,34 @@ export class DeckListComponent implements OnInit, OnDestroy {
       .subscribe(() => {
         this.cdr.detectChanges();
         const host = this.host.nativeElement;
-        const menu = id
-          ? host.querySelector<HTMLElement>(
-              '[data-deck-id="' + CSS.escape(id) + '"] .menu-btn:not(:disabled)',
-            )
-          : null;
+        const tile = id ? host.querySelector('[data-deck-id="' + CSS.escape(id) + '"]') : null;
+        if (document.activeElement !== document.body && !tile?.contains(document.activeElement))
+          return;
+        const menu = tile?.querySelector<HTMLElement>('.menu-btn:not(:disabled)');
         (
           menu ?? host.querySelector<HTMLElement>('.deck-tools input, .empty-state .create-btn')
         )?.focus({ preventScroll: true });
       });
   }
 
-  private finishFolder(retry = false) {
-    if (retry) {
-      this.list.find.set('');
-      this.folderStep('list');
-      return;
-    }
-    this.folderStep(null);
-    this.restoreFocus(this.moving?.id);
+  /** A response belongs to the dialog step that started it, even if the same step reopens. */
+  private finishFolder(stayOpen = false) {
+    const version = this.folderVersion;
+    return (retry = false) => {
+      if (version !== this.folderVersion) return;
+      if (retry || stayOpen) {
+        this.list.find.set('');
+        this.folderStep('list');
+        return;
+      }
+      this.folderStep(null);
+      this.restoreFocus(this.moving?.id);
+    };
   }
 
   pickFolder(id: string) {
-    if (this.moving) this.list.move(this.moving, id, () => this.finishFolder());
+    if (this.list.busy()) return;
+    if (this.moving) this.list.move(this.moving, id, this.finishFolder());
     else {
       this.list.choose(id);
       this.folderStep(null);
@@ -246,11 +255,15 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   submitFolder() {
+    if (this.list.busy()) return;
     if (this.folderPage === 'delete') {
-      this.list.deleteFolder((retry) => this.finishFolder(retry));
+      this.list.deleteFolder(this.finishFolder());
     } else if (this.folderDraft.trim()) {
-      this.list.saveFolder(this.folderDraft, this.folderPage === 'rename', this.moving, (retry) =>
-        this.finishFolder(retry || !this.moving),
+      this.list.saveFolder(
+        this.folderDraft,
+        this.folderPage === 'rename',
+        this.moving,
+        this.finishFolder(!this.moving),
       );
     }
   }

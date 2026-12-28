@@ -63,23 +63,43 @@ async function list(page: Page, count: number, folderCount: number) {
     name: i === 11 ? 'Z'.repeat(60) : (['Friday', 'Draft', 'EDH'][i] ?? 'Folder ' + i),
   }));
   const bodies: unknown[] = [];
+  // The first deck is unranked until its group is saved.
+  const rank = new Map(decks.slice(1).map((deck, i) => [deck.id, i]));
+  function ordered() {
+    const position = (id: string | null) => folders.findIndex((f) => f.id === id);
+    return decks
+      .slice()
+      .sort(
+        (a, b) =>
+          position(a.folderId) - position(b.folderId) ||
+          (rank.get(a.id) ?? -1) - (rank.get(b.id) ?? -1) ||
+          Date.parse(b.updatedAt) - Date.parse(a.updatedAt) ||
+          a.id.localeCompare(b.id),
+      );
+  }
+  await page.route('**/api/decks/folders/order', (r) => {
+    const ids: string[] = r.request().postDataJSON().folderIds;
+    bodies.push(r.request().postDataJSON());
+    if (ids.length !== folders.length || !folders.every((f) => ids.includes(f.id)))
+      return r.fulfill({ status: 409, json: { detail: 'The folders changed. Reload the list.' } });
+    folders.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+    return r.fulfill({ status: 204 });
+  });
   await page.route('**/api/decks/order', (r) => {
     const body = r.request().postDataJSON();
     bodies.push(body);
     const { folderId, seen, deckIds } = body;
-    const group = decks.filter((d) => d.folderId === (folderId ?? null));
+    const group = ordered().filter((d) => d.folderId === (folderId ?? null));
+    const ranked = group.filter((d) => rank.has(d.id));
+    const seenRanked = seen.filter((id: string) => rank.has(id));
     const complete = (ids: string[]) =>
       ids.length === group.length && group.every((d) => ids.includes(d.id));
-    if (!complete(seen) || !complete(deckIds) || !group.every((d, i) => seen[i] === d.id))
+    if (!complete(seen) || !complete(deckIds) || !ranked.every((d, i) => seenRanked[i] === d.id))
       return r.fulfill({ status: 409, json: { detail: 'The decks changed. Reload the list.' } });
-    const next = deckIds.map((id: string) => group.find((d) => d.id === id)!);
-    let index = 0;
-    decks.forEach((deck, i) => {
-      if (group.includes(deck)) decks[i] = next[index++];
-    });
+    deckIds.forEach((id: string, i: number) => rank.set(id, i));
     return r.fulfill({ status: 204 });
   });
-  await page.route('**/api/decks', (r) => r.fulfill({ json: decks }));
+  await page.route('**/api/decks', (r) => r.fulfill({ json: ordered() }));
   await page.route('**/api/decks/folders', (r) => r.fulfill({ json: folders }));
   return bodies;
 }
@@ -171,8 +191,8 @@ for (const count of [0, 12, 1234]) {
         await noHorizontalScroll(page, where);
         if (info.project.name === 'se-375' && phone && count === 12)
           await capture(page, `header-${width}-${scale}`);
-        if (!count && fullSweep && scale === 1 && [320, 375, 1280].includes(width))
-          await capture(page, `empty-${width}`);
+        if (!count && fullSweep && [320, 375, 1280].includes(width))
+          await capture(page, `empty-${width}-${scale}`);
       },
     });
   });
@@ -345,6 +365,16 @@ test('rows, grid and last right-hand menu fit at both text sizes', async ({
       await settle(page);
       const name = 'decks-' + width + '-' + scale;
       await capture(page, name);
+      if (width === 375 || width === 1280) {
+        const unpriced = cards.first().locator('.unpriced');
+        await expect(unpriced).toHaveText('3 unpriced');
+        if (scale === 2) {
+          const facts = (await cards.first().locator('.deck-facts').boundingBox())!;
+          const note = (await unpriced.boundingBox())!;
+          expect(note.x, where).toBeCloseTo(facts.x, 0);
+        }
+        await capture(page, 'unpriced-' + width + '-' + scale, cards.first());
+      }
       if (width >= 768) await checkToolbar(page, where);
       // Beside the whole switch, the button that manages folders says so: a folder, not a
       // lone arrow.
@@ -486,7 +516,7 @@ for (const [label, names] of [
         // The switch is measured a frame after a resize.
         await expect(page.locator('.folder-bar.compact'), where).toHaveCount(collapsed ? 1 : 0);
         const at = await toolbar(page);
-        await capture(page, `order-${names.length}-${width}-${scale}`);
+        await capture(page, `order-${label}-${width}-${scale}`);
         if (!names.length) {
           if (scale === 1) expect(at.sort.top, where).toBeCloseTo(at.search.top, 0);
           return;
@@ -499,6 +529,9 @@ for (const [label, names] of [
         expect(at.search.width, where + ' search fills its row').toBeCloseTo(at.width, 0);
         expect(at.button.left, where + ' folder button at the left').toBeCloseTo(0, 0);
         expect(at.button.top - at.search.bottom, where + ' folder under search').toBeCloseTo(8, 0);
+        if (at.sort.top >= at.button.bottom) {
+          expect(at.sort.left, where + ' stacked sort aligned with folder').toBeCloseTo(0, 0);
+        }
         if (scale === 1) {
           expect(at.sort.right, where + ' sort at the right').toBeCloseTo(0, 0);
           expect(at.sort.top, where + ' sort beside the folder').toBeCloseTo(at.button.top, 0);
@@ -509,6 +542,71 @@ for (const [label, names] of [
     });
   });
 }
+
+test('keyboard keeps Move down focused during each save and Escape closes while busy', async ({
+  page,
+  context,
+}) => {
+  const bodies = await list(page, 4, 4);
+  await page.addInitScript(() => localStorage.setItem('deck-folder', 'f0'));
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, { ...route, ready: '.folder-trigger' });
+  await expect(page.getByText('This folder is empty')).toBeVisible();
+  await sweep(page, {
+    widths: [1280, 320, page.viewportSize()!],
+    each: async ({ width }) => {
+      if (width === 1280 || width === 320) {
+        await expect(page.locator('.folder-bar.compact')).toHaveCount(width === 320 ? 1 : 0);
+      }
+    },
+  });
+  const trigger = page.locator('.folder-trigger');
+  await trigger.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.folder-dialog .modal-close-btn')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  const down = page.locator('.folder-down');
+  await expect(down).toBeFocused();
+  for (const step of [1, 2]) {
+    let release!: () => void;
+    const delay = new Promise<void>((resolve) => (release = resolve));
+    await page.route(
+      '**/api/decks/folders/order',
+      async (r) => {
+        await delay;
+        await r.fallback();
+      },
+      { times: 1 },
+    );
+    const response = page.waitForResponse('**/api/decks/folders/order');
+    await page.keyboard.press('Enter');
+    try {
+      await expect(down).toHaveAttribute('aria-disabled', 'true');
+      await expect(down).toBeFocused({ timeout: 1000 });
+      await page.keyboard.press('Enter');
+      if (step === 2) {
+        await page.keyboard.press('Escape');
+        await expect(page.locator('.folder-dialog')).toHaveCount(0);
+        await expect(trigger).toBeFocused();
+      }
+    } finally {
+      release();
+    }
+    const saved = await response;
+    expect(saved.request().method()).toBe('PUT');
+    expect(saved.status()).toBe(204);
+    if (step === 1) {
+      await expect(down).toBeEnabled();
+      await expect(down).toBeFocused();
+    }
+  }
+  expect(bodies).toEqual([
+    { folderIds: ['f1', 'f0', 'f2', 'f3'] },
+    { folderIds: ['f1', 'f2', 'f0', 'f3'] },
+  ]);
+  await expect(trigger).toBeFocused();
+});
 
 test('one deck and folder switch collapse by available space and count', async ({
   page,
@@ -604,10 +702,10 @@ test('My order keeps phone facts together and folder names aligned', async ({
         expect(b.width).toBeGreaterThanOrEqual(size);
         expect(b.height).toBeGreaterThanOrEqual(size);
       }
-      if (scale === 1 && width !== 344) {
+      if (width !== 344) {
         await page.locator('.folder-trigger').click();
         await settle(page);
-        await capture(page, 'dialog-' + width);
+        await capture(page, 'dialog-' + width + '-' + scale);
         const edges = await page.locator('.folder-options button').evaluateAll((nodes) =>
           nodes.map((n) => {
             const range = document.createRange();
@@ -620,9 +718,16 @@ test('My order keeps phone facts together and folder names aligned', async ({
         await page.getByRole('button', { name: 'Draft', exact: true }).click();
         await expect(page.locator('.deck-card')).toHaveCount(6);
         await settle(page);
-        await capture(page, 'folder-' + width);
+        await capture(page, 'folder-' + width + '-' + scale);
         await page.locator('.folder-trigger').click();
         await page.locator('.folder-options button').first().click();
+        await expect(page.locator('.deck-card')).toHaveCount(12);
+        const input = page.locator('.deck-tools input');
+        await input.fill('missing');
+        await expect(page.getByText('No matching decks')).toBeVisible();
+        await settle(page);
+        await capture(page, 'no-match-' + width + '-' + scale);
+        await input.fill('');
         await expect(page.locator('.deck-card')).toHaveCount(12);
       }
     },
@@ -640,9 +745,16 @@ test('failed deck load offers retry at phone and desktop widths', async ({
   await openRoute(page, context, { ...route, ready: 'app-load-error' });
   await sweep(page, {
     widths: info.project.name === 'se-375' ? [320, 375] : [1280],
-    each: async ({ width }) => {
-      await capture(page, 'failed-' + width);
-      await expect(page.getByRole('button', { name: 'Try again' })).toBeInViewport();
+    scales: [1, 2],
+    each: async ({ width, scale }) => {
+      const retry = page.getByRole('button', { name: 'Try again' });
+      await page.locator('.list-content').evaluate((n) => (n.scrollTop = 0));
+      await capture(page, 'failed-' + width + '-' + scale);
+      if (scale === 2) {
+        await retry.scrollIntoViewIfNeeded();
+        await capture(page, 'failed-retry-' + width + '-' + scale);
+      }
+      await expect(retry).toBeInViewport();
     },
   });
   await list(page, 1, 0);

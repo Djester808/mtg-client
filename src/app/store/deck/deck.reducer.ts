@@ -179,7 +179,7 @@ export const deckReducer = createReducer(
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({
     ...state,
     decks: [
-      ...state.decks,
+      // New decks are unranked and lead their group. All groups by folder position.
       {
         id: deck.id,
         folderId: deck.folderId,
@@ -193,6 +193,7 @@ export const deckReducer = createReducer(
         format: deck.format ?? null,
         commanderOracleId: deck.commanderOracleId ?? null,
       },
+      ...state.decks,
     ],
   })),
 

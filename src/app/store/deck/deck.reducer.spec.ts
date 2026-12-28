@@ -189,12 +189,16 @@ describe('deckReducer', () => {
     expect(state.pendingCardUpdates).toEqual({});
   });
 
-  it('appends a new deck on createDeckSuccess', () => {
-    const state = deckReducer(
+  it('places a new unfiled deck before all existing folders on createDeckSuccess', () => {
+    const before = deckReducer(
       initialState(),
+      DeckActions.createDeckSuccess({ deck: makeDeckDetail({ id: 'old', folderId: 'f' }) }),
+    );
+    const state = deckReducer(
+      before,
       DeckActions.createDeckSuccess({ deck: makeDeckDetail({ id: 'new' }) }),
     );
-    expect(state.decks.map((d) => d.id)).toEqual(['new']);
+    expect(state.decks.map((d) => d.id)).toEqual(['new', 'old']);
     expect(state.decks[0].cardCount).toBe(0);
   });
 

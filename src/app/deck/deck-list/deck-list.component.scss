@@ -14,11 +14,7 @@
 
 // The header stays put and only the list scrolls, so opening a tile's menu never moves it.
 .list-shell {
-  height: 100%;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  background: var(--bg-void);
+  @include detail-shell;
 }
 
 .list-header,
@@ -182,7 +178,6 @@
     }
     app-select-menu.sort-select-menu.ctl-select-menu {
       order: 1;
-      margin-inline-start: auto;
     }
   }
   .list-header .back-btn {

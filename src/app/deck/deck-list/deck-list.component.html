@@ -348,7 +348,7 @@
           <div class="folder-options">
             <button
               (click)="pickFolder('')"
-              [disabled]="list.busy()"
+              [attr.aria-disabled]="list.busy() || null"
               [attr.aria-current]="!(moving ? moving.folderId : list.folder())"
             >
               {{ moving ? 'No folder' : 'All' }}
@@ -356,7 +356,7 @@
             @for (f of list.results(); track f.id) {
               <button
                 (click)="pickFolder(f.id)"
-                [disabled]="list.busy()"
+                [attr.aria-disabled]="list.busy() || null"
                 [attr.aria-current]="(moving ? moving.folderId : list.folder()) === f.id"
               >
                 {{ f.name }}
@@ -366,8 +366,9 @@
           <div class="folder-actions">
             <button
               class="new-folder"
-              [appNeedsConnection]="list.busy()"
-              (click)="folderStep('new')"
+              appNeedsConnection
+              [offButFocusable]="list.busy()"
+              (click)="!list.busy() && folderStep('new')"
             >
               <i class="bi bi-plus" aria-hidden="true"></i> New folder
             </button>
@@ -377,29 +378,33 @@
             <div class="folder-actions">
               <button
                 class="folder-rename"
-                [appNeedsConnection]="list.busy()"
-                (click)="folderStep('rename')"
+                appNeedsConnection
+                [offButFocusable]="list.busy()"
+                (click)="!list.busy() && folderStep('rename')"
               >
                 Rename
               </button>
               <button
                 class="folder-up"
-                [appNeedsConnection]="list.busy() || selected === list.folders()[0]"
+                appNeedsConnection
+                [offButFocusable]="list.busy() || selected === list.folders()[0]"
                 (click)="list.orderFolder(-1)"
               >
                 Move up
               </button>
               <button
                 class="folder-down"
-                [appNeedsConnection]="list.busy() || selected === list.folders().at(-1)"
+                appNeedsConnection
+                [offButFocusable]="list.busy() || selected === list.folders().at(-1)"
                 (click)="list.orderFolder(1)"
               >
                 Move down
               </button>
               <button
                 class="folder-delete"
-                [appNeedsConnection]="list.busy()"
-                (click)="folderStep('delete')"
+                appNeedsConnection
+                [offButFocusable]="list.busy()"
+                (click)="!list.busy() && folderStep('delete')"
               >
                 Delete
               </button>
@@ -425,9 +430,8 @@
               <button
                 type="submit"
                 class="submit-btn"
-                [appNeedsConnection]="
-                  list.busy() || (folderPage !== 'delete' && !folderDraft.trim())
-                "
+                [appNeedsConnection]="folderPage !== 'delete' && !folderDraft.trim()"
+                [offButFocusable]="list.busy()"
               >
                 {{
                   folderPage === 'delete' ? 'Delete folder' : moving ? 'Create and move' : 'Save'

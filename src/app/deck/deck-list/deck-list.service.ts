@@ -32,7 +32,13 @@ function compare(a: DeckDto, b: DeckDto, sort: string): number {
 }
 
 /** Filtering always makes a copy. The store retains the server order for the next write. */
-function visible(decks: DeckDto[], folder: string, query: string, sort: string) {
+function visible(
+  decks: DeckDto[],
+  folder: string,
+  query: string,
+  sort: string,
+  folders: DeckFolder[],
+) {
   const term = query.trim().toLowerCase();
   const matches = decks.filter(
     (d) =>
@@ -42,7 +48,13 @@ function visible(decks: DeckDto[], folder: string, query: string, sort: string) 
           s?.toLowerCase().includes(term),
         )),
   );
-  return sort === 'manual' ? matches : matches.sort((a, b) => compare(a, b, sort));
+  if (sort !== 'manual') return matches.sort((a, b) => compare(a, b, sort));
+  if (folder || !folders.length) return matches;
+  // A newly created deck may be its folder's first row. Keep the server order
+  // within groups and use the folder list to place even a previously empty group.
+  const positions = new Map(folders.map((f, i) => [f.id, i]));
+  const position = (deck: DeckDto) => positions.get(deck.folderId ?? '') ?? -1;
+  return matches.sort((a, b) => position(a) - position(b));
 }
 
 function moved<T>(items: T[], from: number, to: number) {
@@ -69,7 +81,9 @@ export class DeckListService {
   readonly folder = signal('');
   readonly selected = computed(() => this.folders().find((f) => f.id === this.folder()));
   readonly choices = computed(() => [{ id: '', name: 'All' }, ...this.folders()]);
-  readonly shown = computed(() => visible(this.decks(), this.folder(), this.query(), this.sort()));
+  readonly shown = computed(() =>
+    visible(this.decks(), this.folder(), this.query(), this.sort(), this.folders()),
+  );
   readonly manual = computed(() => this.sort() === 'manual' && !this.query().trim());
   // One order per folder, including the unfiled group. Index once per list change.
   private readonly groups = computed(() => {
@@ -210,7 +224,7 @@ export class DeckListService {
       this.api.orderFolders(next.map((f) => f.id)),
       () => {
         this.folders.set(next);
-        this.toast.show('Folder order saved.', 'success');
+        this.reload('Folder order saved.');
       },
       { order: 'folder' },
     );

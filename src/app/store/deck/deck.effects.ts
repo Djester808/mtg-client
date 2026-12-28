@@ -10,7 +10,9 @@ import {
   map,
   mergeMap,
   of,
+  race,
   switchMap,
+  take,
   tap,
   withLatestFrom,
 } from 'rxjs';
@@ -28,9 +30,24 @@ export class DeckEffects {
     this.actions$.pipe(
       ofType(DeckActions.loadDecks),
       switchMap(() =>
-        this.api.getDecks().pipe(
-          map((decks) => DeckActions.loadDecksSuccess({ decks })),
-          catchError((err) => of(DeckActions.loadDecksFailure({ error: describeHttpError(err) }))),
+        // Only a write that finishes during this GET can make its answer stale.
+        // Restart through loadDecks so a later write can supersede the replacement too.
+        race(
+          this.api.getDecks().pipe(
+            map((decks) => DeckActions.loadDecksSuccess({ decks })),
+            catchError((err) =>
+              of(DeckActions.loadDecksFailure({ error: describeHttpError(err) })),
+            ),
+          ),
+          this.actions$.pipe(
+            ofType(
+              DeckActions.createDeckSuccess,
+              DeckActions.updateDeckMetaSuccess,
+              DeckActions.deleteDeckSuccess,
+            ),
+            take(1),
+            map(() => DeckActions.loadDecks()),
+          ),
         ),
       ),
       restartOnSessionChange(this.actions$),

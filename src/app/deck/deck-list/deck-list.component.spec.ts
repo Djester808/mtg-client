@@ -1067,6 +1067,7 @@ describe('Deck list organisation', () => {
       brokenRuleCount: 0,
     },
   ];
+  const mixed = [decks[1], decks[0], decks[2]];
   const folders = [
     { id: 'f', name: 'Friday' },
     { id: 'e', name: 'Empty' },
@@ -1085,7 +1086,7 @@ describe('Deck list organisation', () => {
     localStorage.setItem('deck-folder', folder);
     const ctx = await setup();
     const http = TestBed.inject(HttpTestingController);
-    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, decks } });
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, decks: mixed } });
     const draw = () => ctx.fixture.detectChanges();
     draw();
     const el = ctx.fixture.nativeElement as HTMLElement;
@@ -1121,7 +1122,7 @@ describe('Deck list organisation', () => {
     ['name', '', '', 'acb'],
     ['high', '', '', 'bca'],
     ['low', '', '', 'cba'],
-    ['manual', '', '', 'bac'],
+    ['manual', '', '', 'abc'],
     ['manual', '', 'f', 'bc'],
     ['name', '  mErEN ', '', 'b'],
     ['name', 'thras', '', 'b'],
@@ -1161,7 +1162,7 @@ describe('Deck list organisation', () => {
     req.flush(null);
     t.draw();
     expect(t.store.dispatch).toHaveBeenCalledWith(
-      DeckActions.loadDecksSuccess({ decks: [decks[2], decks[1], decks[0]] }),
+      DeckActions.loadDecksSuccess({ decks: [decks[1], decks[2], decks[0]] }),
     );
     expect(t.el.querySelector('[role=status]')?.textContent).toContain(
       'Zombies moved to position 2 of 2',
@@ -1224,9 +1225,8 @@ describe('Deck list organisation', () => {
     get().flush(rows);
     http.expectOne('/api/decks/folders').flush(choices);
     draw();
-    return { component, el, http, draw, get, ids, click, pick, toast, order };
+    return { component, fixture, el, http, draw, get, ids, click, pick, toast, order };
   }
-  const mixed = [decks[1], decks[0], decks[2]];
   const body = { deckIds: ['c', 'b'], seen: ['b', 'c'], folderId: 'f' };
   const detail = { ...decks[0], tags: [], notes: null, cards: [], updatedAt: '2026-12-01' };
   it('All keeps the unfiled slot and offers only moves in this folder', async () => {
@@ -1242,6 +1242,160 @@ describe('Deck list organisation', () => {
     );
     expect(await t.toast()).toContain(
       jasmine.objectContaining({ kind: 'success', message: 'Zombies moved to position 2 of 2.' }),
+    );
+  });
+  for (const action of ['rename', 'format', 'cover', 'create', 'delete']) {
+    it('discards an older duplicate read when ' + action + ' succeeds', async () => {
+      const t = await live(mixed);
+      t.pick('a', 'duplicate');
+      const copy = { id: 'x', name: 'Burn (Copy)', folderId: null };
+      t.http.expectOne({ method: 'POST', url: '/api/decks/a/duplicate' }).flush(copy);
+      const stale = [{ ...decks[1], ...copy, updatedAt: '2026-11-30' }, ...mixed];
+      const old = t.get();
+      let current;
+      if (action === 'create') {
+        t.component.openCreateForm();
+        t.component.createForm.setValue({ name: 'New', format: null });
+        t.component.submitCreate();
+        const create = t.http.expectOne({ method: 'POST', url: '/api/decks' });
+        expect(create.request.body).toEqual({ name: 'New', format: null, coverUri: null });
+        const added = { ...detail, id: 'n', name: 'New', folderId: null, format: null };
+        create.flush(added);
+        current = [added, ...stale];
+      } else if (action === 'delete') {
+        t.pick('b', 'delete');
+        t.component.confirmDelete();
+        t.http.expectOne({ method: 'DELETE', url: '/api/decks/b' }).flush(null);
+        current = stale.filter((d) => d.id !== 'b');
+      } else {
+        const b = decks[0];
+        let patch;
+        if (action === 'rename') {
+          t.pick('b', 'rename');
+          t.component.renameDraft = 'Changed';
+          t.component.commitRename(b);
+          patch = { name: 'Changed' };
+        } else if (action === 'format') {
+          t.pick('b', 'format');
+          t.component.formatDraft = null;
+          t.component.submitFormat();
+          patch = { format: null };
+        } else {
+          t.component.onCoverSelected(b, 'new.jpg');
+          patch = { coverUri: 'new.jpg' };
+        }
+        const update = t.http.expectOne({ method: 'PUT', url: '/api/decks/b' });
+        expect(update.request.body).toEqual(patch);
+        update.flush({ ...detail, ...patch });
+        current = stale.map((d) =>
+          d.id === 'b' ? { ...d, ...patch, updatedAt: detail.updatedAt } : d,
+        );
+      }
+      expect(old.cancelled).toBeTrue();
+      if (!old.cancelled) old.flush(stale);
+      t.get().flush(current);
+      t.draw();
+      expect(t.component.list.decks()).toEqual(current);
+      expect(t.ids()).toBe(current.map((d) => d.id).join(''));
+      t.http.verify();
+    });
+  }
+  it('marks the move a folder cannot make as soon as Folders opens, and after reconnecting', async () => {
+    const t = await live(mixed, 'f');
+    t.click('.folder-trigger');
+    const up = () => t.el.querySelector<HTMLButtonElement>('.folder-up')!;
+    expect(up().getAttribute('aria-disabled')).toBe('true');
+    expect(up().disabled).toBeFalse();
+    expect(t.el.querySelector('.folder-down')!.getAttribute('aria-disabled')).toBeNull();
+    const toasts = TestBed.inject(ToastService);
+    toasts.setStatus('Offline');
+    t.draw();
+    expect(up().disabled).toBeTrue();
+    toasts.setStatus(null);
+    t.draw();
+    expect(up().disabled).toBeFalse();
+    expect(up().getAttribute('aria-disabled')).toBe('true');
+    expect(t.el.querySelector('.folder-down')!.getAttribute('aria-disabled')).toBeNull();
+  });
+  it('keeps a closed folder dialog closed when Save answers', async () => {
+    const t = await live(mixed);
+    t.click('.folder-trigger');
+    t.click('.new-folder');
+    const input = t.el.querySelector<HTMLInputElement>('#folder-name')!;
+    input.value = 'Later';
+    input.dispatchEvent(new Event('input'));
+    t.draw();
+    t.click('.folder-dialog .submit-btn');
+    const save = t.http.expectOne({ method: 'POST', url: '/api/decks/folders' });
+    expect(save.request.body).toEqual({ name: 'Later' });
+    const submit = t.el.querySelector<HTMLButtonElement>('.folder-dialog .submit-btn')!;
+    expect(submit.disabled).toBeFalse();
+    expect(submit.getAttribute('aria-disabled')).toBe('true');
+    t.click('.folder-dialog .modal-close-btn');
+    save.flush({ id: 'l', name: 'Later' });
+    t.draw();
+    expect(t.el.querySelector('.folder-dialog')).toBeNull();
+    expect(t.component.list.folders().at(-1)?.name).toBe('Later');
+  });
+  it('leaves a newly opened Folders dialog alone when a move finishes', async () => {
+    const t = await live(mixed);
+    t.pick('b', 'folder');
+    t.click('.folder-options button');
+    const move = t.http.expectOne({ method: 'PUT', url: '/api/decks/b' });
+    expect(move.request.body).toEqual({ folderId: null });
+    const unfile = t.el.querySelector<HTMLButtonElement>('.folder-options button')!;
+    expect(unfile.disabled).toBeFalse();
+    expect(unfile.getAttribute('aria-disabled')).toBe('true');
+    t.click('.folder-dialog .modal-close-btn');
+    t.click('.folder-trigger');
+    t.click('.new-folder');
+    expect(t.component.folderPage).toBe('list');
+    move.flush({ ...detail, folderId: null });
+    t.get().flush([{ ...mixed[1], folderId: null }, mixed[0], mixed[2]]);
+    t.draw();
+    expect(t.el.querySelector('#folder-title')?.textContent?.trim()).toBe('Folders');
+    expect(document.activeElement).toBe(t.el.querySelector('.folder-dialog .modal-close-btn'));
+  });
+  it('keeps typing focus in New Deck when Move up finishes', async () => {
+    const t = await live(mixed);
+    t.pick('c', 'up');
+    t.click('.header-actions .create-btn');
+    const input = t.el.querySelector<HTMLInputElement>('#create-deck-name')!;
+    expect(document.activeElement).toBe(input);
+    input.value = 'New';
+    input.dispatchEvent(new Event('input'));
+    expect(t.order()).toEqual(body);
+    expect(t.ids()).toBe('acb');
+    expect(document.activeElement).toBe(input);
+    expect(input.value).toBe('New');
+  });
+  it('renders the compact switch on an empty folder resize without another event', async () => {
+    const t = await live(mixed, 'e', 'manual', [...folders, { id: 'g', name: 'Other' }]);
+    t.el.style.width = '1200px';
+    t.fixture.autoDetectChanges();
+    await settleLayout();
+    expect(t.ids()).toBe('');
+    expect(t.el.querySelector('.switch-row')).not.toBeNull();
+    expect(t.el.querySelector('.folder-bar.compact')).toBeNull();
+    t.el.style.width = '220px';
+    await settleLayout();
+    expect(t.component.collapsed()).toBeTrue();
+    expect(t.el.querySelector('.folder-bar.compact')).not.toBeNull();
+  });
+  it('refreshes All in My order after the selected folder moves', async () => {
+    const other = { ...mixed[2], folderId: 'e' };
+    const t = await live([mixed[0], mixed[1], other], 'f');
+    t.click('.folder-trigger');
+    t.click('.folder-down');
+    const order = t.http.expectOne({ method: 'PUT', url: '/api/decks/folders/order' });
+    expect(order.request.body).toEqual({ folderIds: ['e', 'f'] });
+    order.flush(null, { status: 204, statusText: 'No Content' });
+    t.get().flush([mixed[0], other, mixed[1]]);
+    t.draw();
+    t.click('.folder-options button');
+    expect(t.ids()).toBe('acb');
+    expect(await t.toast()).toContain(
+      jasmine.objectContaining({ kind: 'success', message: 'Folder order saved.' }),
     );
   });
   it('drops a pending duplicate reload when a different group saves first', async () => {
@@ -1366,7 +1520,22 @@ describe('Deck list organisation', () => {
     t.draw();
     expect(t.component.list.folder()).toBe('f');
     expect(t.el.querySelector<HTMLInputElement>('.si-input')!.value).toBe('');
-    expect(t.ids()).toContain('n');
+    expect(t.ids()).toBe('nbc');
+    t.component.list.choose('');
+    t.draw();
+    expect(t.ids()).toBe('anbc');
+  });
+  it('places the first deck in a previously empty folder ahead of later folders', async () => {
+    const t = await live(mixed, 'e', 'manual', [folders[1], folders[0]]);
+    t.component.openCreateForm();
+    t.component.createForm.setValue({ name: 'New', format: null });
+    t.component.submitCreate();
+    const req = t.http.expectOne({ method: 'POST', url: '/api/decks' });
+    expect(req.request.body).toEqual({ name: 'New', coverUri: null, format: null, folderId: 'e' });
+    req.flush({ ...detail, id: 'n', name: 'New', format: null, folderId: 'e' });
+    t.component.list.choose('');
+    t.draw();
+    expect(t.ids()).toBe('anbc');
   });
   it('reveals an imported deck in All despite the search and folder', async () => {
     const t = await live(mixed, 'f');
@@ -1425,7 +1594,7 @@ describe('Deck list organisation', () => {
   it('keeps the decks on screen while the list reloads after a write', async () => {
     const t = await loaded();
     t.load();
-    t.store.setState({ deck: { ...INITIAL_STATE.deck, decks, loading: true } });
+    t.store.setState({ deck: { ...INITIAL_STATE.deck, decks: mixed, loading: true } });
     t.draw();
     expect(t.ids()).toBe('acb');
     expect(t.el.querySelector('.loading-state')).toBeNull();

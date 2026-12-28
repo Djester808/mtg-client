@@ -17,9 +17,11 @@ import {
     <button id="closer" appNeedsConnection [keepOnOffline]="open" title="Select cards">
       Select
     </button>
+    <button id="waiting" appNeedsConnection [offButFocusable]="waiting">Move up</button>
   `,
 })
 class HostComponent {
+  waiting = false;
   busy = false;
   open = true;
 }
@@ -80,6 +82,23 @@ describe('NeedsConnectionDirective', () => {
     expect(button.getAttribute('aria-disabled')).toBe('true');
     expect(button.getAttribute('title')).toBeNull();
     expect(button.getAttribute('aria-describedby')).toBeNull();
+  });
+
+  it('marks a waiting control without disabling it, so it keeps focus', () => {
+    const button = el('waiting') as HTMLButtonElement;
+    button.focus();
+
+    fixture.componentInstance.waiting = true;
+    fixture.detectChanges();
+
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.disabled).toBeFalse();
+    expect(document.activeElement).toBe(button);
+
+    fixture.componentInstance.waiting = false;
+    fixture.detectChanges();
+
+    expect(button.getAttribute('aria-disabled')).toBeNull();
   });
 
   it('keeps a control that only closes what it opened on offline, without the reason', () => {
