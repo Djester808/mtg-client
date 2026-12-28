@@ -340,3 +340,35 @@ test('the sheet title keeps its focus ring clear of the letters', async ({
   expect(drawn.clear).toBeGreaterThanOrEqual(4);
   expect(drawn.start).toBeCloseTo(16, 0);
 });
+
+test('a card without a picture keeps its place beside the deck buttons', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await resize(page, { width: 932, height: 430 });
+  await page.route('https://cards.scryfall.io/**', (r) => r.abort());
+  await openFirstCard(page, context, 'deck');
+  const placeholder = page.locator('.modal-art-placeholder');
+  await expect(placeholder).toBeVisible();
+  await capture(page, 'deck-missing-mouse-932');
+  const art = (await placeholder.boundingBox())!;
+  const area = (await page.locator('.modal-art').boundingBox())!;
+  expect.soft(art.y).toBeGreaterThanOrEqual(area.y);
+  expect.soft(art.y + art.height).toBeLessThanOrEqual(area.y + area.height);
+  for (const name of ['Add Another', 'Remove']) {
+    const button = page.locator('.card-modal').getByRole('button', { name });
+    expect
+      .soft(
+        await button.evaluate((el) => {
+          el.scrollIntoView({ block: 'nearest' });
+          const r = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) as Node,
+          );
+        }),
+        name,
+      )
+      .toBe(true);
+  }
+});

@@ -65,6 +65,19 @@ describe('CardPricesPanelComponent', () => {
 
   // ---- current prices ----------------------------------------------
 
+  it('shows a dash for an unpriced printing, not the base or another printing price', () => {
+    component.card = makeCard({ prices: prices(9.99) });
+    component.printings = [
+      makePrinting({ scryfallId: 's1', prices: null }),
+      makePrinting({ scryfallId: 's2', prices: prices(1.55) }),
+    ];
+    component.viewedScryfallId = 's1';
+    fixture.detectChanges();
+    const missing = fixture.nativeElement.querySelector('.prices-missing');
+    expect(missing.textContent.trim()).toBe('—No price');
+    expect(fixture.nativeElement.querySelector('.price-grid')).toBeNull();
+  });
+
   it('currentPrices returns the viewed printing prices', () => {
     component.card = makeCard({ prices: prices(9.99) });
     component.printings = [makePrinting({ scryfallId: 's1', prices: prices(1.55) })];
@@ -83,6 +96,12 @@ describe('CardPricesPanelComponent', () => {
     component.card = makeCard();
     component.printings = [makePrinting({ scryfallId: 's1' })];
     component.viewedScryfallId = 's1';
+    expect(component.currentPrices).toBeNull();
+  });
+
+  it('has no prices without a card or a printing', () => {
+    component.card = null;
+    component.printings = [];
     expect(component.currentPrices).toBeNull();
   });
 

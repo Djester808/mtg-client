@@ -94,9 +94,9 @@ export class CardPricesPanelComponent implements OnInit, OnChanges, OnDestroy {
     return this.printings.find((p) => p.scryfallId === this.viewedScryfallId);
   }
 
-  /** Prices for the printing being viewed; falls back to the base card's printing. */
+  /** Use the base card only when no printing is selected. A null price belongs to that printing. */
   get currentPrices(): CardPricesDto | null {
-    return this.currentPrinting?.prices ?? this.card?.prices ?? null;
+    return (this.currentPrinting ?? this.card)?.prices ?? null;
   }
 
   get viewedSetLabel(): string | null {
