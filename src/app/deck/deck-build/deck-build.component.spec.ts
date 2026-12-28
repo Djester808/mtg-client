@@ -108,25 +108,25 @@ describe('DeckBuildComponent', () => {
       expect(req.request.params.get('offset')).toBe(String(offset));
       return req;
     }
-    page('cmc>=0').flush([card]);
+    page('cmc>=0 f:modern').flush([card]);
     build.panel.searchText.setValue('Is');
     page('(name:"Is" or o:"Is")').flush([card]);
     build.panel.searchText.setValue('I');
-    page('cmc>=0').flush([card]);
+    page('cmc>=0 f:modern').flush([card]);
     build.clear();
-    page('cmc>=0').flush(
+    page('cmc>=0 f:modern').flush(
       Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i), cardId: String(i) })),
     );
     fixture.detectChanges();
     click('.results > button');
-    page('cmc>=0', 20).flush(null, { status: 503, statusText: 'Unavailable' });
+    page('cmc>=0 f:modern', 20).flush(null, { status: 503, statusText: 'Unavailable' });
     fixture.detectChanges();
     expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(20);
     const failed = host.querySelector('.results app-load-error')!;
     expect(failed.querySelector('.empty-title')?.textContent).toBe("More cards didn't load");
     expect(host.querySelector('.results > button')).toBeNull();
     click('.results app-load-error button');
-    page('cmc>=0', 20).flush([card]);
+    page('cmc>=0 f:modern', 20).flush([card]);
     fixture.detectChanges();
     expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(21);
     expect(host.querySelector('.results app-load-error')).toBeNull();
@@ -144,13 +144,36 @@ describe('DeckBuildComponent', () => {
     const retried = TestBed.inject(HttpTestingController).expectOne((r) =>
       r.url.endsWith('/cards/search'),
     );
-    expect(retried.request.params.get('q')).toBe('cmc>=0');
+    expect(retried.request.params.get('q')).toBe('cmc>=0 f:modern');
     expect(button()).toBe(first);
     expect(button().getAttribute('aria-busy')).toBe('true');
     retried.flush([card]);
     fixture.detectChanges();
     expect(host.querySelector('.results app-load-error')).toBeNull();
     expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(1);
+    flush();
+  }));
+
+  it('says how long to wait when the search or its next page is refused with a 429', fakeAsync(() => {
+    const refused = { status: 429, statusText: 'Too Many Requests' };
+    const body = { detail: 'Too many requests. Try again in 37 seconds.' };
+    const said = () =>
+      host.querySelector('.results app-load-error .empty-sub')!.textContent!.trim();
+    fixture.detectChanges();
+    searchPage().flush(body, refused);
+    fixture.detectChanges();
+    expect(said()).toBe('Too many requests. Try again in 37 seconds.');
+    click('.results app-load-error button');
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/cards/search'))
+      .flush(
+        Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i), cardId: String(i) })),
+      );
+    fixture.detectChanges();
+    click('.results > button');
+    searchPage().flush(body, refused);
+    fixture.detectChanges();
+    expect(said()).toBe('Too many requests. Try again in 37 seconds.');
     flush();
   }));
 
@@ -178,30 +201,46 @@ describe('DeckBuildComponent', () => {
       expect(req.request.params.get('offset')).toBe(String(offset));
       return req;
     }
-    const first = page('c:bgc');
+    const first = page('c:bgc f:commander');
     expect(first.request.params.has('colorMode')).toBeFalse();
     first.flush(
       Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i), cardId: String(i) })),
     );
     fixture.detectChanges();
     click('.results > button');
-    page('c:bgc', 20).flush([]);
+    page('c:bgc f:commander', 20).flush([]);
+    // A name finds any card, legal or not; its row carries the mark.
     build.panel.searchText.setValue('Is');
     page('(name:"Is" or o:"Is")').flush([card]);
+    // One letter is not a search yet, so the start list stays.
     build.panel.searchText.setValue('I');
-    page('cmc>=0').flush([card]);
-    build.panel.searchText.setValue('');
-    page('c:bgc').flush([card]);
+    page('c:bgc f:commander').flush([card]);
+    // Filters with nothing typed are still browsing, inside the format.
     build.panel.toggleType('Land');
-    page('t:land').flush([card]);
+    page('t:land f:commander').flush([card]);
+    build.panel.searchText.setValue('Is');
+    page('(name:"Is" or o:"Is") t:land').flush([card]);
+    build.panel.searchText.setValue('');
+    page('t:land f:commander').flush([card]);
+    // A set picked by hand lists that set, whatever it holds.
+    build.panel.selectSet('UNF');
+    page('t:land s:UNF').flush([card]);
     build.clear();
-    page('c:bgc').flush([card]);
+    page('c:bgc f:commander').flush([card]);
+  }));
+
+  it('leaves a deck with no format unfiltered', fakeAsync(() => {
+    fixture.componentRef.setInput('deck', { ...deck, format: null });
+    fixture.detectChanges();
+    expect(searchPage().request.params.get('q')).toBe('cmc>=0');
+    build.panel.toggleType('Land');
+    expect(searchPage().request.params.get('q')).toBe('t:land');
   }));
 
   it('opens a brawl deck with a colorless commander on colorless cards', fakeAsync(() => {
     fixture.componentRef.setInput('deck', commanderDeck('brawl', []));
     fixture.detectChanges();
-    expect(searchPage().request.params.get('q')).toBe('c:c');
+    expect(searchPage().request.params.get('q')).toBe('c:c f:brawl');
   }));
 
   it('uses no oracle id as a printing before and after failed printing lookup', fakeAsync(() => {

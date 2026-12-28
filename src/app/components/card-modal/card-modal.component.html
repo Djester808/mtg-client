@@ -205,7 +205,8 @@
         <div class="modal-rulings" *ngIf="infoTab === 'rulings'">
           <app-load-error
             inline
-            *ngIf="rulingsFailed"
+            *ngIf="rulingsFailed as failure"
+            [message]="failure.message"
             heading="Rulings didn't load"
             [busy]="rulingsLoading"
             [focusTarget]="infoTabsBar.querySelector('button.is-active')"

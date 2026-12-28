@@ -647,6 +647,19 @@ describe('Collection import sheet', () => {
       .expectOne((r) => r.url === '/api/cards/by-name')
       .flush(null, { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
+    expect(text()).toContain("Couldn't look up that name. Try again.");
+    expect(text()).not.toContain('Check the spelling.');
+  });
+
+  it('asks for the spelling when no card has the name', () => {
+    readFile();
+    fixWith('Lightning Bolt', [{ scryfallId: 'p-2xm', setCode: '2xm' }]);
+
+    click('Find card');
+    http
+      .expectOne((r) => r.url === '/api/cards/by-name')
+      .flush({ title: 'Not Found', status: 404 }, { status: 404, statusText: 'Not Found' });
+    fixture.detectChanges();
     expect(text()).toContain('No card has this name. Check the spelling.');
   });
 

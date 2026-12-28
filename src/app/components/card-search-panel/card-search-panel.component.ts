@@ -67,7 +67,7 @@ import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
-import { neverReachedApi } from '../../utils/http-error.utils';
+import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
@@ -96,11 +96,12 @@ export interface SearchFailure {
  */
 export function searchFailure(err: unknown): SearchFailure {
   const response = err instanceof HttpErrorResponse ? err : null;
-  return response && neverReachedApi(response)
+  const advice = loadFailure(err).message;
+  return response && !advice && neverReachedApi(response)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
     : {
         heading: "Search didn't work",
-        message: response?.error?.detail || 'Try again in a moment.',
+        message: advice || response?.error?.detail || 'Try again in a moment.',
       };
 }
 
@@ -316,6 +317,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.filterChange$.next();
   }
   private unaskedQuery: string | null = null;
+  /** Added to a search that has filters but no typed name. Changes with `startQuery`. */
+  @Input() browseTerm: string | null = null;
 
   @HostBinding('class.is-board') get boardClass() {
     return this.boardMode;
@@ -1114,10 +1117,17 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   private askedQuery(text: string) {
     const query = this.buildQuery(text);
+    // One letter is not searched (buildNonSetQuery), so it is not a typed name yet.
+    const typed = text.trim().length >= 2;
     // The start query is its own color rule, so a mode left on the pips must not change it.
-    if (!query && !text.trim() && this.unaskedQuery)
+    if (!query && !typed && this.unaskedQuery)
       return { query: this.unaskedQuery, colorMode: undefined };
-    return { query, colorMode: this.searchColorMode };
+    // Filters alone still browse the pool. A typed name or a picked set finds any card.
+    const pool = !typed && !this.activeSet ? this.browseTerm : null;
+    return {
+      query: [query, pool].filter(Boolean).join(' '),
+      colorMode: this.searchColorMode,
+    };
   }
 
   private buildQuery(text: string): string {

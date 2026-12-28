@@ -1,5 +1,5 @@
 import { provideRouter } from '@angular/router';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
@@ -326,7 +326,13 @@ describe('CardModalComponent', () => {
   it('retries rulings for the current card without leaving the tab', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     api.getCardRulings.and.returnValues(
-      throwError(() => new Error()),
+      throwError(
+        () =>
+          new HttpErrorResponse({
+            status: 429,
+            error: { detail: 'Too many requests. Try again in 37 seconds.' },
+          }),
+      ),
       of([]),
     );
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'bolt' }));
@@ -335,6 +341,9 @@ describe('CardModalComponent', () => {
     host.querySelectorAll<HTMLButtonElement>('.modal-info-tabs [role=tab]')[1].click();
     fixture.detectChanges();
     expect(host.textContent).toContain("Rulings didn't load");
+    expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
     expect(host.textContent).not.toContain('No rulings');
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     fixture.detectChanges();
