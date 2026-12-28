@@ -1,3 +1,6 @@
+import { DeckListService } from './deck-list.service';
+import { SearchInputComponent } from '../../components/search-input/search-input.component';
+import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import {
   Component,
   inject,
@@ -7,6 +10,8 @@ import {
   ChangeDetectorRef,
   ElementRef,
   Signal,
+  ViewChild,
+  signal,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
@@ -26,7 +31,6 @@ import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
   selectDeckListLoadFailed,
-  selectDecks,
   selectDeckLoading,
   selectDeletingDeckIds,
 } from '../../store/deck/deck.selectors';
@@ -49,7 +53,10 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
 @Component({
   selector: 'app-deck-list',
   standalone: true,
+  providers: [DeckListService],
   imports: [
+    SearchInputComponent,
+    SelectMenuComponent,
     CommonModule,
     TileArtComponent,
     FormsModule,
@@ -72,10 +79,9 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
 })
 export class DeckListComponent implements OnInit, OnDestroy {
   readonly offline = inject(OfflineNoticeService).offline;
-  decks$: Observable<DeckDto[]>;
+  readonly list = inject(DeckListService);
   loading$: Observable<boolean>;
 
-  sortedDecks: DeckDto[] = [];
   /** Decks whose delete is in flight: their tiles are pending and cannot be opened. */
   readonly deleting: Signal<ReadonlySet<string>>;
   /** The list did not load and none is on screen: the error panel, not "No decks yet". */
@@ -101,7 +107,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
   dragDeckId: string | null = null;
   dragOverDeckId: string | null = null;
 
-  private readonly ORDER_KEY = 'deck-list-order';
   private destroy$ = new Subject<void>();
 
   // ---- Import modal state --------------------------------
@@ -123,7 +128,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
     private deckApi: DeckApiService,
     private host: ElementRef<HTMLElement>,
   ) {
-    this.decks$ = this.store.select(selectDecks);
     this.loading$ = this.store.select(selectDeckLoading);
     this.deleting = this.store.selectSignal(selectDeletingDeckIds);
     this.listLoadFailed = this.store.selectSignal(selectDeckListLoadFailed);
@@ -141,16 +145,11 @@ export class DeckListComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.store.dispatch(DeckActions.loadDecks());
 
-    this.store
-      .select(selectDecks)
-      .pipe(takeUntil(this.destroy$))
-      .subscribe((decks) => {
-        this.applySavedOrder(decks);
-        this.cdr.markForCheck();
-      });
+    this.list.loadFolders();
   }
 
   ngOnDestroy(): void {
+    this.fit.disconnect();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -158,28 +157,69 @@ export class DeckListComponent implements OnInit, OnDestroy {
   /** A tile keeps its element when the store hands back a new object for it, so focus stays on it. */
   trackById = (_: number, deck: DeckDto): string => deck.id;
 
-  private applySavedOrder(decks: DeckDto[]): void {
-    const saved = localStorage.getItem(this.ORDER_KEY);
-    if (!saved) {
-      this.sortedDecks = [...decks];
-      return;
-    }
-    let order: string[];
-    try {
-      const parsed: unknown = JSON.parse(saved);
-      order = Array.isArray(parsed) ? parsed.filter((id) => typeof id === 'string') : [];
-    } catch {
-      order = [];
-    }
-    const byId = new Map(decks.map((d) => [d.id, d]));
-    const sorted = order.filter((id) => byId.has(id)).map((id) => byId.get(id)!);
-    const inOrder = new Set(order);
-    for (const d of decks) if (!inOrder.has(d.id)) sorted.push(d);
-    this.sortedDecks = sorted;
+  readonly collapsed = signal(false);
+  private readonly fit = new ResizeObserver(() => {
+    const row = this.host.nativeElement.querySelector<HTMLElement>('.switch-row');
+    if (!row) return;
+
+    this.collapsed.set(
+      row.getBoundingClientRect().width > row.parentElement!.getBoundingClientRect().width,
+    );
+  });
+  @ViewChild('switchRow') set switchRow(ref: ElementRef<HTMLElement> | undefined) {
+    this.fit.disconnect();
+    if (!ref) return;
+    this.fit.observe(ref.nativeElement);
+    this.fit.observe(ref.nativeElement.parentElement!);
   }
 
-  private saveDeckOrder(): void {
-    localStorage.setItem(this.ORDER_KEY, JSON.stringify(this.sortedDecks.map((d) => d.id)));
+  folderPage: 'list' | 'new' | 'rename' | 'delete' | null = null;
+  moving: DeckDto | null = null;
+  folderDraft = '';
+
+  openFolders(deck: DeckDto | null = null) {
+    this.moving = deck;
+    this.list.find.set('');
+    this.folderStep('list');
+  }
+
+  folderStep(step: DeckListComponent['folderPage']) {
+    this.folderPage = step;
+    this.list.error.set('');
+    this.folderDraft = step === 'rename' ? this.list.selected()!.name : '';
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>(
+        step === 'new' || step === 'rename' ? '#folder-name' : '.folder-dialog .modal-close-btn',
+      )
+      ?.focus({ preventScroll: true });
+  }
+
+  pickFolder(id: string) {
+    if (this.moving) this.list.move(this.moving, id, () => this.folderStep(null));
+    else {
+      this.list.choose(id);
+      this.folderStep(null);
+    }
+  }
+
+  submitFolder() {
+    if (this.folderPage === 'delete') {
+      this.list.deleteFolder(() => this.folderStep(null));
+    } else if (this.folderDraft.trim()) {
+      this.list.saveFolder(this.folderDraft, this.folderPage === 'rename', this.moving, () =>
+        this.folderStep(this.moving ? null : 'list'),
+      );
+    }
+  }
+
+  clearFilters(search: boolean) {
+    if (search) this.list.query.set('');
+    else this.list.choose('');
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>(search ? '.deck-tools input' : '.folder-trigger')
+      ?.focus({ preventScroll: true });
   }
 
   openCreateForm(): void {
@@ -269,6 +309,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   toggleMenu(event: Event, id: string): void {
     event.stopPropagation();
+    this.menuItems = this.itemsFor(id);
     this.menuDeckId = this.menuDeckId === id ? null : id;
     this.cdr.markForCheck();
   }
@@ -278,16 +319,38 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  readonly menuItems: readonly TileMenuItem[] = [
+  private readonly baseItems: readonly TileMenuItem[] = [
     { id: 'rename', label: 'Rename', icon: 'bi-pencil' },
     { id: 'format', label: 'Set Format', icon: 'bi-grid' },
     { id: 'cover', label: 'Set Cover Image', icon: 'bi-image' },
+    { id: 'duplicate', label: 'Duplicate', icon: 'bi-copy' },
+    { id: 'folder', label: 'Move to folder', icon: 'bi-folder' },
     { id: 'delete', label: 'Delete', icon: 'bi-trash', danger: true },
   ];
 
+  menuItems = this.baseItems;
+  private itemsFor(id: string) {
+    const items = [...this.baseItems];
+    if (this.list.manual()) {
+      const i = this.list.shown().findIndex((d) => d.id === id);
+      if (i > 0) items.splice(-1, 0, { id: 'up', label: 'Move up', icon: 'bi-arrow-up' });
+      if (i < this.list.shown().length - 1)
+        items.splice(-1, 0, { id: 'down', label: 'Move down', icon: 'bi-arrow-down' });
+    }
+    return items;
+  }
+
   /** The tile menu has already given focus back to the trigger, so a dialog returns it there. */
   onMenuPick(id: string, deck: DeckDto): void {
-    if (id === 'rename') this.startRename(deck);
+    if (['duplicate', 'folder', 'up', 'down'].includes(id)) this.closeMenu();
+    if (id === 'duplicate') this.list.duplicate(deck);
+    else if (id === 'folder') this.openFolders(deck);
+    else if (id === 'up' || id === 'down')
+      this.list.reorder(deck, this.list.shown().indexOf(deck) + (id === 'up' ? -1 : 1), () => {
+        this.cdr.detectChanges();
+        focusTileMenuButton(this.host.nativeElement, 'data-deck-id', deck.id);
+      });
+    else if (id === 'rename') this.startRename(deck);
     else if (id === 'format') this.openFormatModal(deck);
     else if (id === 'cover') this.openCoverPicker(deck);
     else if (id === 'delete') this.requestDelete(deck);
@@ -428,40 +491,40 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   // ---- Drag reorder ---------------------------------------
 
-  onDeckDragStart(deck: DeckDto, e: DragEvent): void {
+  startDrag(deck: DeckDto, event: PointerEvent) {
+    if (event.button !== 0 || !event.isPrimary) return;
+    const handle = event.currentTarget as HTMLElement;
+    handle.setPointerCapture(event.pointerId);
     this.dragDeckId = deck.id;
-    e.dataTransfer!.effectAllowed = 'move';
-    e.dataTransfer!.setData('text/plain', deck.id);
     this.cdr.markForCheck();
   }
 
-  onDeckDragOver(deck: DeckDto, e: DragEvent): void {
-    if (!this.dragDeckId || this.dragDeckId === deck.id) return;
-    e.preventDefault();
-    e.dataTransfer!.dropEffect = 'move';
-    if (this.dragOverDeckId !== deck.id) {
-      this.dragOverDeckId = deck.id;
+  drag(event: PointerEvent, drop = false) {
+    if (
+      !this.dragDeckId ||
+      !(event.currentTarget as HTMLElement).hasPointerCapture(event.pointerId)
+    )
+      return;
+    const tile = document
+      .elementFromPoint(event.clientX, event.clientY)
+      ?.closest<HTMLElement>('[data-deck-id]');
+    const target = tile?.dataset['deckId'] ?? null;
+    if (drop) {
+      const rows = this.list.shown();
+      const deck = rows.find((d) => d.id === this.dragDeckId);
+      this.endDrag();
+      if (deck)
+        this.list.reorder(
+          deck,
+          rows.findIndex((d) => d.id === target),
+        );
+    } else if (this.dragOverDeckId !== target) {
+      this.dragOverDeckId = target;
       this.cdr.markForCheck();
     }
   }
 
-  onDeckDrop(deck: DeckDto, e: DragEvent): void {
-    e.preventDefault();
-    if (!this.dragDeckId || this.dragDeckId === deck.id) return;
-    const fromIdx = this.sortedDecks.findIndex((d) => d.id === this.dragDeckId);
-    const toIdx = this.sortedDecks.findIndex((d) => d.id === deck.id);
-    if (fromIdx < 0 || toIdx < 0) return;
-    const updated = [...this.sortedDecks];
-    const [removed] = updated.splice(fromIdx, 1);
-    updated.splice(toIdx, 0, removed);
-    this.sortedDecks = updated;
-    this.saveDeckOrder();
-    this.dragDeckId = null;
-    this.dragOverDeckId = null;
-    this.cdr.markForCheck();
-  }
-
-  onDeckDragEnd(): void {
+  endDrag() {
     this.dragDeckId = null;
     this.dragOverDeckId = null;
     this.cdr.markForCheck();

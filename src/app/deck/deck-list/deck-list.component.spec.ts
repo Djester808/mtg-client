@@ -1,3 +1,4 @@
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -39,6 +40,7 @@ async function setup() {
     providers: [
       provideMockStore({ initialState: INITIAL_STATE }),
       provideHttpClient(),
+      provideHttpClientTesting(),
       // A real test router rather than a navigate-only fake: the header carries a
       // routerLink now, and RouterLink subscribes to router events and builds URL trees.
       provideRouter([]),
@@ -603,6 +605,8 @@ describe('DeckListComponent — keyboard and screen readers', () => {
       'Rename',
       'Set Format',
       'Set Cover Image',
+      'Duplicate',
+      'Move to folder',
       'Delete',
     ]);
     expect(document.activeElement).toBe(items[0]);
@@ -767,6 +771,8 @@ describe('DeckListComponent — keyboard and screen readers', () => {
       ['Rename', 'bi', 'bi-pencil'],
       ['Set Format', 'bi', 'bi-grid'],
       ['Set Cover Image', 'bi', 'bi-image'],
+      ['Duplicate', 'bi', 'bi-copy'],
+      ['Move to folder', 'bi', 'bi-folder'],
       ['Delete', 'bi', 'bi-trash'],
     ]);
     rows[0].click();
@@ -780,9 +786,9 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     el.querySelector<HTMLButtonElement>('.menu-btn')!.click();
     fixture.detectChanges();
     const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    expect(rows.length).toBe(4);
+    expect(rows.length).toBe(6);
     // offsetHeight: the laid-out row, not the first frame of the menu's scale-in.
-    expect(rows.map((r) => r.offsetHeight >= 44)).toEqual([true, true, true, true]);
+    expect(rows.map((r) => r.offsetHeight >= 44)).toEqual([true, true, true, true, true, true]);
   });
 
   it('closing the cover picker opened from the menu returns focus to the menu button', async () => {
@@ -1031,5 +1037,200 @@ describe('DeckListComponent — Format radio group', () => {
     fixture.detectChanges();
     const group = radioGroup(fixture.nativeElement, 'Format (optional — auto-detected)');
     expect(radios(group).map((r) => (r as HTMLButtonElement).disabled)).toEqual([true, true]);
+  });
+});
+
+describe('Deck list organisation', () => {
+  const decks = [
+    {
+      ...makeDeck({ id: 'b', name: 'Zombies', format: 'commander' }),
+      folderId: 'f',
+      priceUsd: 5,
+      unpricedCount: 2,
+      brokenRuleCount: 4,
+      commanderName: 'Meren',
+      secondaryCommanderName: 'Thrasios',
+    },
+    {
+      ...makeDeck({ id: 'a', name: 'Burn', updatedAt: '2025-02-01', coverUri: 'a.png' }),
+      priceUsd: null,
+      brokenRuleCount: null,
+    },
+    {
+      ...makeDeck({ id: 'c', name: 'Elves', updatedAt: '2025-01-01' }),
+      folderId: 'f',
+      priceUsd: 0,
+      brokenRuleCount: 0,
+    },
+  ];
+  const folders = [
+    { id: 'f', name: 'Friday' },
+    { id: 'e', name: 'Empty' },
+  ];
+  beforeEach(() => {
+    localStorage.removeItem('deck-sort');
+    localStorage.removeItem('deck-folder');
+  });
+  afterEach(() => {
+    localStorage.removeItem('deck-sort');
+    localStorage.removeItem('deck-folder');
+    TestBed.resetTestingModule();
+  });
+  async function loaded(sort = 'edited', folder = '') {
+    localStorage.setItem('deck-sort', sort);
+    localStorage.setItem('deck-folder', folder);
+    const ctx = await setup();
+    const http = TestBed.inject(HttpTestingController);
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, decks } });
+    const draw = () => ctx.fixture.detectChanges();
+    draw();
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const ids = () =>
+      Array.from(el.querySelectorAll('.deck-card'), (n) => n.getAttribute('data-deck-id')).join('');
+    const click = (selector: string) => {
+      document.querySelector<HTMLElement>(selector)!.click();
+      draw();
+    };
+    const type = (q: string, selector = '.si-input') => {
+      const input = el.querySelector<HTMLInputElement>(selector)!;
+      input.value = q;
+      input.dispatchEvent(new Event('input'));
+      draw();
+    };
+    return {
+      ...ctx,
+      el,
+      draw,
+      ids,
+      http,
+      click,
+      type,
+      load: () => {
+        http.expectOne('/api/decks/folders').flush(folders);
+        draw();
+      },
+    };
+  }
+  for (const [sort, q, folder, expected] of [
+    ['edited', '', '', 'acb'],
+    ['invalid', '', 'gone', 'acb'],
+    ['name', '', '', 'acb'],
+    ['high', '', '', 'bca'],
+    ['low', '', '', 'cba'],
+    ['manual', '', '', 'bac'],
+    ['manual', '', 'f', 'bc'],
+    ['name', '  mErEN ', '', 'b'],
+    ['name', 'thras', '', 'b'],
+    ['edited', 'COMMANDER', '', 'b'],
+    ['edited', 'uRN', '', 'a'],
+    ['name', 'urn', 'f', ''],
+    ['name', 'bogus', '', ''],
+  ])
+    it('orders ' + sort + ' and searches "' + q + '" inside ' + (folder || 'All'), async () => {
+      const t = await loaded(sort, folder);
+      t.load();
+      t.type(q);
+      expect(t.ids()).toBe(expected);
+      expect(t.el.querySelectorAll('.drag-handle').length).toBe(
+        sort === 'manual' && !q ? expected.length : 0,
+      );
+    });
+  it('distinguishes zero prices, partial prices and unchecked decks', async () => {
+    const { el } = await loaded();
+    const card = (id: string) => el.querySelector('[data-deck-id="' + id + '"]')!;
+    expect(card('b').querySelector('.deck-price')?.textContent?.trim()).toBe('$5.00+');
+    expect(card('b').querySelector('.deck-price')?.getAttribute('title')).toContain(
+      '2 cards without a price',
+    );
+    expect(card('b').querySelector('.verdict')?.textContent?.trim()).toBe('4 to fix');
+    expect(card('c').querySelector('.deck-price')?.textContent?.trim()).toBe('$0.00');
+    expect(card('c').querySelector('.verdict')?.textContent?.trim()).toBe('Legal');
+    expect(card('a').querySelector('.deck-price,.verdict')).toBeNull();
+    expect(card('a').querySelector('img')?.loading).toBe('lazy');
+  });
+  it('saves only visible ids with the original folder order and announces the position', async () => {
+    const t = await loaded('manual', 'f');
+    t.load();
+    t.click('.menu-btn');
+    t.click('[data-id=down]');
+    const req = t.http.expectOne({ method: 'PUT', url: '/api/decks/order' });
+    expect(req.request.body).toEqual({ deckIds: ['c', 'b'], seen: ['b', 'c'], folderId: 'f' });
+    req.flush(null);
+    t.draw();
+    expect(t.store.dispatch).toHaveBeenCalledWith(
+      DeckActions.loadDecksSuccess({ decks: [decks[2], decks[1], decks[0]] }),
+    );
+    expect(t.el.querySelector('[role=status]')?.textContent).toContain(
+      'Zombies moved to position 2 of 2',
+    );
+  });
+  it('reloads once on an order conflict and never publishes the stale order', async () => {
+    const t = await loaded('manual');
+    t.load();
+    t.click('[data-deck-id=a] .menu-btn');
+    t.click('[data-id=up]');
+    const req = t.http.expectOne('/api/decks/order');
+    expect(req.request.body).toEqual({
+      deckIds: ['a', 'b', 'c'],
+      seen: ['b', 'a', 'c'],
+      folderId: null,
+    });
+    req.flush(null, { status: 409, statusText: 'Conflict' });
+    t.draw();
+    expect(t.store.dispatch).toHaveBeenCalledOnceWith(DeckActions.loadDecks());
+    expect(t.el.querySelector('[role=status]')?.textContent?.trim()).toBe('The decks changed.');
+  });
+  it('duplicates the selected deck and reloads summaries', async () => {
+    const t = await loaded();
+    t.load();
+    t.click('.menu-btn');
+    t.click('[data-id=duplicate]');
+    t.http
+      .expectOne({ method: 'POST', url: '/api/decks/a/duplicate' })
+      .flush({ name: 'Burn (Copy)', id: 'copy', folderId: null });
+    expect(t.store.dispatch).toHaveBeenCalledOnceWith(DeckActions.loadDecks());
+  });
+  it('creates a trimmed folder then moves with only a folder patch', async () => {
+    const t = await loaded();
+    t.http.expectOne('/api/decks/folders').flush([]);
+    t.draw();
+    t.click('.menu-btn');
+    t.click('[data-id=folder]');
+    t.click('.new-folder');
+    t.type(' New ', '#folder-name');
+    t.click('.folder-dialog .submit-btn');
+    const add = t.http.expectOne({ method: 'POST', url: '/api/decks/folders' });
+    expect(add.request.body).toEqual({ name: 'New' });
+    add.flush({ id: 'new', name: 'New' });
+    const move = t.http.expectOne({ method: 'PUT', url: '/api/decks/a' });
+    expect(move.request.body).toEqual({ folderId: 'new' });
+    move.flush({});
+    t.draw();
+    expect(t.el.querySelector('.folder-dialog')).toBeNull();
+    expect(t.store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
+  });
+  it('orders, renames and removes the selected folder without deleting decks', async () => {
+    const t = await loaded('edited', 'f');
+    t.load();
+    t.click('.folder-trigger');
+    t.click('.folder-down');
+    const order = t.http.expectOne({ method: 'PUT', url: '/api/decks/folders/order' });
+    expect(order.request.body).toEqual({ folderIds: ['e', 'f'] });
+    order.flush(null);
+    t.draw();
+    t.click('.folder-rename');
+    t.type('Sunday', '#folder-name');
+    t.click('.folder-dialog .submit-btn');
+    const rename = t.http.expectOne({ method: 'PUT', url: '/api/decks/folders/f' });
+    expect(rename.request.body).toEqual({ name: 'Sunday' });
+    rename.flush({ id: 'f', name: 'Sunday' });
+    t.draw();
+    expect(t.el.querySelector('.folder-dialog')?.textContent).toContain('Sunday');
+    t.click('.folder-delete');
+    t.click('.folder-dialog .submit-btn');
+    t.http.expectOne({ method: 'DELETE', url: '/api/decks/folders/f' }).flush(null);
+    t.draw();
+    expect(t.ids()).toBe('acb');
+    expect(localStorage.getItem('deck-folder')).toBe('');
   });
 });

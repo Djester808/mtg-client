@@ -20,7 +20,7 @@ import {
   textScale,
 } from './support/kit';
 
-test('deck counts stay on one line with space before the format', async ({ page, context }) => {
+test('deck counts stay on one line with space after the format', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   await openRoute(page, context, ROUTES.find((r) => r.id === 'deck')!);
@@ -56,7 +56,7 @@ test('deck counts stay on one line with space before the format', async ({ page,
         const b = el.querySelector('.format-badge')!.getBoundingClientRect();
         return {
           lines: range.getClientRects().length,
-          gap: b.top >= a.bottom ? b.top - a.bottom : b.left - a.right,
+          gap: a.top >= b.bottom ? a.top - b.bottom : a.left - b.right,
           overflow: el.scrollWidth - el.clientWidth,
           menuDrop:
             el.querySelector('.menu-btn')!.getBoundingClientRect().top -

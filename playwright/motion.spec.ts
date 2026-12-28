@@ -110,8 +110,8 @@ test('the page scrolls and Home works during a dialog exit', async ({ page, cont
       const copy = document.querySelector('[data-leaving="dialog"]');
       if (!copy) return;
       observer.disconnect();
-      const list = document.querySelector<HTMLElement>('.list-content')!;
-      const home = document.querySelector<HTMLElement>('.list-header .back-btn')!;
+      const list = document.querySelector<HTMLElement>('.list-shell')!;
+      const home = document.querySelector<HTMLElement>('.nav-logo')!;
       const box = home.getBoundingClientRect();
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       list.scrollTop = 0;

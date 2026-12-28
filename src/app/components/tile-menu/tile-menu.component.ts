@@ -18,7 +18,7 @@ import {
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { placeMenu, PlaceMenuOptions } from '../../shared/menu-placement';
-import { safeAreaBox } from '../../shared/shell-metrics';
+import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
@@ -147,6 +147,8 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
   /** The menu's accessible name, e.g. "Options for Goblin Avalanche". */
   @Input({ required: true }) label!: string;
   @Input({ required: true }) items!: readonly TileMenuItem[];
+  /** A tall list menu must scroll below the fixed navigation on a short screen. */
+  @Input() belowNav = false;
   /** A narrow bar supplies its own count controls for each radio row. */
   @Input() stepper: TemplateRef<{ $implicit: string }> | null = null;
   /** An item was chosen; focus is already back on the trigger. */
@@ -206,6 +208,7 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     this.placedAt = { top: anchorBox.top, left: anchorBox.left };
     const anchor = this.bar?.getBoundingClientRect() ?? anchorBox;
     const safe = safeAreaBox(document);
+    if (this.belowNav) safe.top = Math.max(safe.top, navBarBottom(document));
     // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
     const options: PlaceMenuOptions = this.bar
       ? { align: 'start', gap: BAR_GAP, prefer: 'above' }

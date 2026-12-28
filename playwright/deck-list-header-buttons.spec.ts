@@ -81,14 +81,20 @@ test('header buttons are control buttons: label, height, radius, primary New Dec
       expect(read.clipped, `${where}: label fits`).toBe(false);
       reads.push(read);
     }
-    // ← Home is in the same row: one label style and one height for the whole header.
-    const home = await page.locator('.list-header .back-btn').evaluate(readControl);
-    const import_ = await imp.evaluate(readControl);
-    expect(home.height, `${at}: ← Home height`).toBeCloseTo(want, 0);
-    expect(home.transform, `${at}: ← Home sentence case`).toBe('none');
-    expect(home.spacing, `${at}: ← Home letter spacing`).toBe('normal');
-    expect(home.size, `${at}: ← Home size`).toBe(import_.size);
-    expect(home.weight, `${at}: ← Home weight`).toBe(import_.weight);
+    // Phones use the navbar's home link. Elsewhere ← Home matches its neighbours.
+    const back = page.locator('.list-header .back-btn');
+    if (page.viewportSize()!.width < 640) {
+      await expect(back).toBeHidden();
+      await expect(page.locator('.nav-logo')).toHaveAttribute('href', '/');
+    } else {
+      const home = await back.evaluate(readControl);
+      const import_ = await imp.evaluate(readControl);
+      expect(home.height, `${at}: ← Home height`).toBeCloseTo(want, 0);
+      expect(home.transform, `${at}: ← Home sentence case`).toBe('none');
+      expect(home.spacing, `${at}: ← Home letter spacing`).toBe('normal');
+      expect(home.size, `${at}: ← Home size`).toBe(import_.size);
+      expect(home.weight, `${at}: ← Home weight`).toBe(import_.weight);
+    }
     expect(reads[0].family, `${at}: Import wears the body face`).toBe(
       await page.evaluate(() => getComputedStyle(document.body).fontFamily),
     );
@@ -141,53 +147,41 @@ test('header reflows by whole buttons every 20 px from 320 to 1920, 100% and 200
             if (n.scrollWidth > n.clientWidth + 1) out.push(`${name}: label clipped`);
             if (Math.abs(r.height - h) > 0.5 && r.height < h) out.push(`${name}: ${r.height} tall`);
           }
-          // On a phone the cluster is the width of the header and its buttons share each row:
-          // none is left a small button alone at the start of a line (New Deck, the primary,
-          // was).
+          const cluster = header.querySelector('.header-actions')!.getBoundingClientRect();
+          // The phone actions move as one right-aligned group, even at double text.
           if (innerWidth < 640) {
-            const right = document
-              .querySelector('.list-header .header-actions')!
-              .getBoundingClientRect().right;
-            for (const { name, r } of boxes) {
-              const rowEnd = Math.max(
-                ...boxes.filter((o) => Math.abs(o.r.top - r.top) < 1).map((o) => o.r.right),
-              );
-              if (Math.abs(rowEnd - right) > 0.5)
-                out.push(`${name}: its row stops short of the header's edge`);
-            }
+            if (boxes.some(({ r }) => Math.abs(r.top - cluster.top) > 0.5))
+              out.push('phone actions split across rows');
+            const right = hr.right - parseFloat(getComputedStyle(header).paddingRight);
+            if (Math.abs(Math.max(...boxes.map(({ r }) => r.right)) - right) > 0.5)
+              out.push("phone actions stop short of the header's edge");
           }
           // At any width, a button alone on its row takes the whole row: New Deck, the primary,
           // sat 202 px wide at the start of a third line at 640 and 800 px, 200% text (#578).
-          const cluster = document
-            .querySelector('.list-header .header-actions')!
-            .getBoundingClientRect();
           for (const { name, r } of boxes) {
             const alone = boxes.every((o) => o.name === name || Math.abs(o.r.top - r.top) > 1);
             if (alone && Math.abs(r.width - cluster.width) > 0.5)
               out.push(`${name}: alone in a partial row (${r.width} of ${cluster.width})`);
           }
-          for (const [i, a] of boxes.entries())
-            for (const b of boxes.slice(i + 1))
-              if (
-                a.r.left < b.r.right - 0.5 &&
-                b.r.left < a.r.right - 0.5 &&
-                a.r.top < b.r.bottom - 0.5 &&
-                b.r.top < a.r.bottom - 0.5
-              )
-                out.push(`${a.name} overlaps ${b.name}`);
-          // The back button and the title, too: nothing in the header draws over its neighbour.
-          const parts = ['.back-btn', '.header-title', '.header-actions'].map((q) =>
-            document.querySelector(`.list-header ${q}`)!.getBoundingClientRect(),
+          const checkOverlap = (parts: typeof boxes) => {
+            for (const [i, a] of parts.entries())
+              for (const b of parts.slice(i + 1))
+                if (
+                  a.r.left < b.r.right - 0.5 &&
+                  b.r.left < a.r.right - 0.5 &&
+                  a.r.top < b.r.bottom - 0.5 &&
+                  b.r.top < a.r.bottom - 0.5
+                )
+                  out.push(`${a.name} overlaps ${b.name}`);
+          };
+          checkOverlap(boxes);
+          // The title and, above phone width, the back button must also clear the actions.
+          checkOverlap(
+            Array.from(header.children, (part) => ({
+              name: part.className,
+              r: part.getBoundingClientRect(),
+            })),
           );
-          for (const [i, a] of parts.entries())
-            for (const b of parts.slice(i + 1))
-              if (
-                a.left < b.right - 0.5 &&
-                b.left < a.right - 0.5 &&
-                a.top < b.bottom - 0.5 &&
-                b.top < a.bottom - 0.5
-              )
-                out.push(`header parts ${i} and ${i + 1} overlap`);
           return out;
         },
         { names: NAMES, want },

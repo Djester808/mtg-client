@@ -1,37 +1,108 @@
 <div class="list-shell" (click)="closeMenu()">
-  <div class="list-bg">
-    <div class="bg-orb orb-1"></div>
-    <div class="bg-orb orb-2"></div>
-    <div class="bg-grid"></div>
-  </div>
-
   <!-- Header -->
   <header class="list-header">
-    <button class="back-btn" (click)="goHome()">← Home</button>
+    <button aria-label="Home" class="back-btn" (click)="goHome()">← <span>Home</span></button>
     <div class="header-title">
-      <span class="header-mark"><i class="bi bi-collection"></i></span>
-      <h1>My Decks</h1>
+      <h1>Decks</h1>
+      <span
+        *ngIf="list.decks().length || (!listLoadFailed() && (loading$ | async) === false)"
+        [class.no-decks]="!list.decks().length"
+        >{{ list.shown().length }}</span
+      >
     </div>
     <div class="header-actions">
-      <button class="import-btn" appNeedsConnection (click)="openImportModal()">
-        <i class="bi bi-download" aria-hidden="true"></i> Import
+      <button
+        class="import-btn"
+        aria-label="Import"
+        title="Import"
+        appNeedsConnection
+        (click)="openImportModal()"
+      >
+        <i class="bi bi-download" aria-hidden="true"></i> <span>Import</span>
       </button>
       <a
         class="import-btn"
         role="link"
+        aria-label="Build with AI"
+        title="Build with AI"
         appNeedsConnection
         [routerLink]="offline() ? null : '/deck/build'"
       >
-        <i class="bi bi-stars" aria-hidden="true"></i> Build with AI
+        <i class="bi bi-stars" aria-hidden="true"></i> <span>Build with AI</span>
       </a>
-      <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
-        <i class="bi bi-plus" aria-hidden="true"></i> New Deck
+      <button
+        class="create-btn"
+        aria-label="New Deck"
+        appNeedsConnection
+        (click)="openCreateForm()"
+      >
+        <i class="bi bi-plus" aria-hidden="true"></i> <span>New <span>Deck</span></span>
       </button>
     </div>
   </header>
 
   <!-- Content -->
   <div class="list-content">
+    <div class="deck-tools" *ngIf="list.decks().length || list.folders().length">
+      <app-search-input
+        placeholder="Search decks"
+        title="Search decks by name, commander or format"
+        [value]="list.query()"
+        (valueChange)="list.query.set($event)"
+      />
+      <div
+        class="folder-bar"
+        *ngIf="list.folders().length"
+        [class.compact]="collapsed() || list.folders().length > 5"
+      >
+        <div class="switch-slot">
+          <div
+            #switchRow
+            *ngIf="list.folders().length <= 5"
+            class="switch-row"
+            role="radiogroup"
+            appTabKeys
+            aria-label="Deck folders"
+          >
+            @for (f of list.choices(); track f.id) {
+              <button
+                type="button"
+                role="radio"
+                [attr.tabindex]="list.folder() === f.id ? 0 : -1"
+                [attr.aria-checked]="list.folder() === f.id"
+                (click)="list.choose(f.id)"
+              >
+                {{ f.name }}
+              </button>
+            }
+          </div>
+        </div>
+        <button
+          type="button"
+          class="folder-trigger"
+          aria-haspopup="dialog"
+          [attr.aria-expanded]="!!folderPage && !moving"
+          [attr.aria-label]="'Folders: ' + (list.selected()?.name || 'All')"
+          (click)="openFolders()"
+        >
+          <i class="bi bi-folder" aria-hidden="true"></i
+          ><span>{{ list.selected()?.name || 'All' }}</span
+          ><i class="bi bi-chevron-down" aria-hidden="true"></i>
+        </button>
+      </div>
+      <app-select-menu
+        class="sort-select-menu ctl-select-menu"
+        ariaLabel="Sort decks"
+        [options]="list.sorts"
+        [value]="list.sort()"
+        (valueChange)="list.sortBy($event)"
+      />
+    </div>
+    <button *ngIf="list.failed()" class="import-btn" (click)="list.loadFolders()">
+      Retry loading folders
+    </button>
+    <div role="status" class="list-status">{{ list.message() }}</div>
+    <p role="alert" class="folder-error" *ngIf="list.error() && !folderPage">{{ list.error() }}</p>
     <!-- Did not load: not the same as having none, so it must not say "No decks yet" (#447).
          A retry keeps the panel up, busy, until the load settles. -->
     <app-load-error
@@ -47,7 +118,7 @@
 
       <ng-container *ngIf="(loading$ | async) === false">
         <!-- Empty state -->
-        <div class="empty-state" *ngIf="sortedDecks.length === 0">
+        <div class="empty-state" *ngIf="!list.decks().length">
           <div class="empty-icon"><i class="bi bi-collection"></i></div>
           <p class="empty-title">No decks yet</p>
           <p class="empty-sub">Build your first deck to start playing.</p>
@@ -63,30 +134,79 @@
           >
         </div>
 
+        @if (list.decks().length && !list.shown().length) {
+          <div class="empty-state">
+            @if (list.query().trim()) {
+              <p class="empty-title">No matching decks</p>
+              <button class="import-btn" (click)="clearFilters(true)">Clear search</button>
+            } @else {
+              <p class="empty-title">This folder is empty</p>
+              <p class="empty-sub">Choose Move to folder from a deck's menu.</p>
+              <button class="import-btn" (click)="clearFilters(false)">Show all decks</button>
+            }
+          </div>
+        }
         <!-- Grid -->
-        <div class="deck-grid" *ngIf="sortedDecks.length > 0">
+        <div class="deck-grid" *ngIf="list.shown().length > 0">
           <div
             class="deck-card"
             appNameClamp=".deck-name"
             #nameClamp="appNameClamp"
-            *ngFor="let deck of sortedDecks; trackBy: trackById"
+            *ngFor="let deck of list.shown(); trackBy: trackById"
             [attr.data-deck-id]="deck.id"
-            draggable="true"
             [class.is-dragging]="dragDeckId === deck.id"
             [class.is-drag-over]="dragOverDeckId === deck.id"
             [class.is-pending]="deleting().has(deck.id)"
             [attr.aria-busy]="deleting().has(deck.id) || null"
-            (dragstart)="onDeckDragStart(deck, $event)"
-            (dragover)="onDeckDragOver(deck, $event)"
-            (drop)="onDeckDrop(deck, $event)"
-            (dragend)="onDeckDragEnd()"
           >
             <!-- Cover art -->
-            <app-tile-art class="deck-cover" [src]="coverUri(deck)">
+            <app-tile-art class="deck-cover" [lazy]="true" [src]="coverUri(deck)">
               <i class="no-cover-icon bi bi-image"></i>
             </app-tile-art>
 
             <div class="deck-info">
+              <div class="deck-actions" (click)="$event.stopPropagation()">
+                <span
+                  *ngIf="list.manual() && !deleting().has(deck.id) && !offline()"
+                  class="drag-handle"
+                  [class.pending]="list.busy()"
+                  aria-hidden="true"
+                  title="Drag to reorder"
+                  (pointerdown)="startDrag(deck, $event)"
+                  (pointermove)="drag($event)"
+                  (pointerup)="drag($event, true)"
+                  (lostpointercapture)="endDrag()"
+                  ><i class="bi bi-grip-vertical"></i
+                ></span>
+                <!-- 3-dot menu button -->
+                <button
+                  #menuBtn
+                  type="button"
+                  class="menu-btn"
+                  [disabled]="deleting().has(deck.id)"
+                  [attr.aria-disabled]="list.busy() || null"
+                  (click)="!list.busy() && toggleMenu($event, deck.id)"
+                  [attr.aria-label]="'Options for ' + deck.name"
+                  aria-haspopup="menu"
+                  [attr.aria-expanded]="menuDeckId === deck.id"
+                  [attr.aria-controls]="menuDeckId === deck.id ? 'deck-menu-' + deck.id : null"
+                >
+                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+                </button>
+
+                <!-- The shared tile menu (MtgEngine#181): lifted to <body>, placed by
+                     placeMenu, the shared keyboard model (MtgEngine#91). -->
+                <app-tile-menu
+                  *ngIf="menuDeckId === deck.id"
+                  [belowNav]="true"
+                  [anchor]="menuBtn"
+                  [menuId]="'deck-menu-' + deck.id"
+                  [label]="'Options for ' + deck.name"
+                  [items]="menuItems"
+                  (pick)="onMenuPick($event, deck)"
+                  (closed)="closeMenu()"
+                ></app-tile-menu>
+              </div>
               <!-- Name or rename input. The name is the tile's link, stretched over the tile
                  (the collection list's pattern), so Tab, Enter, middle-click and open-in-new-tab
                  all work. -->
@@ -114,43 +234,51 @@
 
               <div class="deck-meta">
                 <div class="deck-facts">
+                  <span class="format-badge" *ngIf="deck.format">{{
+                    deck.format | titlecase
+                  }}</span>
                   <span class="card-count" *ngIf="!deleting().has(deck.id); else deletingNote"
                     >{{ deck.cardCount }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
                   >
-                  <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
-                  <span class="format-badge" *ngIf="deck.format">{{
-                    deck.format === 'commander' ? 'CMDR' : deck.format
-                  }}</span>
-                </div>
-
-                <div class="deck-actions" (click)="$event.stopPropagation()">
-                  <!-- 3-dot menu button -->
-                  <button
-                    #menuBtn
-                    type="button"
-                    class="menu-btn"
-                    [disabled]="deleting().has(deck.id)"
-                    (click)="toggleMenu($event, deck.id)"
-                    [attr.aria-label]="'Options for ' + deck.name"
-                    aria-haspopup="menu"
-                    [attr.aria-expanded]="menuDeckId === deck.id"
-                    [attr.aria-controls]="menuDeckId === deck.id ? 'deck-menu-' + deck.id : null"
+                  <ng-template #deletingNote
+                    ><span class="card-count">Deleting&hellip;</span></ng-template
                   >
-                    <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
-                  </button>
-
-                  <!-- The shared tile menu (MtgEngine#181): lifted to <body>, placed by
-                     placeMenu, the shared keyboard model (MtgEngine#91). -->
-                  <app-tile-menu
-                    *ngIf="menuDeckId === deck.id"
-                    [anchor]="menuBtn"
-                    [menuId]="'deck-menu-' + deck.id"
-                    [label]="'Options for ' + deck.name"
-                    [items]="menuItems"
-                    (pick)="onMenuPick($event, deck)"
-                    (closed)="closeMenu()"
-                  ></app-tile-menu>
+                  @if (deck.priceUsd != null) {
+                    <span
+                      class="deck-price"
+                      role="group"
+                      [title]="
+                        deck.unpricedCount
+                          ? deck.unpricedCount +
+                            (deck.unpricedCount === 1 ? ' card' : ' cards') +
+                            ' without a price'
+                          : ''
+                      "
+                      [attr.aria-label]="
+                        deck.unpricedCount
+                          ? (deck.priceUsd | currency) +
+                            ', ' +
+                            deck.unpricedCount +
+                            (deck.unpricedCount === 1 ? ' card' : ' cards') +
+                            ' without a price'
+                          : null
+                      "
+                      >{{ deck.priceUsd | currency }}{{ deck.unpricedCount ? '+' : '' }}</span
+                    >
+                  }
                 </div>
+                @if (deck.brokenRuleCount != null) {
+                  <span class="verdict" [class.legal]="deck.brokenRuleCount === 0"
+                    ><i
+                      aria-hidden="true"
+                      class="bi"
+                      [ngClass]="
+                        deck.brokenRuleCount ? 'bi-exclamation-triangle' : 'bi-check-circle'
+                      "
+                    ></i>
+                    {{ deck.brokenRuleCount ? deck.brokenRuleCount + ' to fix' : 'Legal' }}</span
+                  >
+                }
               </div>
             </div>
           </div>
@@ -159,6 +287,143 @@
     </ng-template>
   </div>
 
+  <!-- Folder choices and their management share a single keyboard and touch surface. -->
+  <div class="modal-overlay" *ngIf="folderPage" (click)="folderStep(null)">
+    <div
+      class="modal folder-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="folder-title"
+      appDialogFocus
+      (keydown.escape)="folderStep(null)"
+      (click)="$event.stopPropagation()"
+    >
+      <div class="modal-header">
+        <h2 id="folder-title">
+          {{
+            folderPage === 'list'
+              ? moving
+                ? 'Move to folder'
+                : 'Folders'
+              : folderPage === 'rename'
+                ? 'Rename folder'
+                : folderPage === 'new'
+                  ? 'New folder'
+                  : 'Delete folder?'
+          }}
+        </h2>
+        <button type="button" class="modal-close-btn" aria-label="Close" (click)="folderStep(null)">
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
+        </button>
+      </div>
+      <div class="modal-body">
+        @if (folderPage === 'list') {
+          @if (list.failed()) {
+            <button class="import-btn" (click)="list.loadFolders()">Retry loading folders</button>
+          }
+          @if (list.folders().length > 10) {
+            <app-search-input
+              placeholder="Find folder"
+              title="Find folder"
+              [value]="list.find()"
+              (valueChange)="list.find.set($event)"
+            />
+          }
+          <div class="folder-options">
+            <button
+              (click)="pickFolder('')"
+              [disabled]="list.busy()"
+              [attr.aria-current]="!(moving ? moving.folderId : list.folder())"
+            >
+              {{ moving ? 'No folder' : 'All' }}
+            </button>
+            @for (f of list.results(); track f.id) {
+              <button
+                (click)="pickFolder(f.id)"
+                [disabled]="list.busy()"
+                [attr.aria-current]="(moving ? moving.folderId : list.folder()) === f.id"
+              >
+                {{ f.name }}
+              </button>
+            }
+          </div>
+          <div class="folder-actions">
+            <button
+              class="new-folder"
+              [appNeedsConnection]="list.busy()"
+              (click)="folderStep('new')"
+            >
+              <i class="bi bi-plus" aria-hidden="true"></i> New folder
+            </button>
+          </div>
+          @if (!moving && list.selected(); as selected) {
+            <strong>{{ selected.name }}</strong>
+            <div class="folder-actions">
+              <button
+                class="folder-rename"
+                [appNeedsConnection]="list.busy()"
+                (click)="folderStep('rename')"
+              >
+                Rename
+              </button>
+              <button
+                class="folder-up"
+                [appNeedsConnection]="list.busy() || selected === list.folders()[0]"
+                (click)="list.orderFolder(-1)"
+              >
+                Move up
+              </button>
+              <button
+                class="folder-down"
+                [appNeedsConnection]="list.busy() || selected === list.folders().at(-1)"
+                (click)="list.orderFolder(1)"
+              >
+                Move down
+              </button>
+              <button
+                class="folder-delete"
+                [appNeedsConnection]="list.busy()"
+                (click)="folderStep('delete')"
+              >
+                Delete
+              </button>
+            </div>
+          }
+        } @else {
+          <form class="form-field" (ngSubmit)="submitFolder()">
+            @if (folderPage === 'delete') {
+              <p>Delete {{ list.selected()?.name }}? Its decks will stay in All.</p>
+            } @else {
+              <label for="folder-name" class="form-label">Folder name</label>
+              <input
+                id="folder-name"
+                [ngModelOptions]="{ standalone: true }"
+                [(ngModel)]="folderDraft"
+                maxlength="60"
+                required
+                [attr.aria-invalid]="!!list.error()"
+              />
+            }
+            <div class="modal-actions">
+              <button type="button" class="cancel-btn" (click)="folderStep('list')">Cancel</button>
+              <button
+                type="submit"
+                class="submit-btn"
+                [disabled]="list.busy() || (folderPage !== 'delete' && !folderDraft.trim())"
+              >
+                {{
+                  folderPage === 'delete' ? 'Delete folder' : moving ? 'Create and move' : 'Save'
+                }}
+              </button>
+            </div>
+          </form>
+        }
+        <p role="alert" class="folder-error" *ngIf="list.error()">
+          <i class="bi bi-exclamation-triangle" aria-hidden="true"></i> {{ list.error() }}
+        </p>
+      </div>
+    </div>
+  </div>
   <!-- Delete confirmation: the server hides the deck and any forum discussion, and offers a short Undo. -->
   <app-confirm-dialog
     *ngIf="deleteTarget as target"
