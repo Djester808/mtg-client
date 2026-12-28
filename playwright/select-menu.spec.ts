@@ -285,13 +285,19 @@ test('a keyboard that shrinks a wide touch window keeps the list on screen', asy
   await btn.tap();
   const menu = page.locator('.asm-menu:not([data-leaving]) section');
   await menu.locator('input').tap();
-  await page.setViewportSize({ width, height: 420 });
+  // Short enough to cover the open list, tall enough to stay out of the short-landscape
+  // layout, which moves the header's controls.
+  await page.setViewportSize({ width, height: 600 });
   await settle(page);
   await capture(page, 'keyboard-resize');
   await expect(menu.locator('input')).toBeFocused();
   const box = (await menu.boundingBox())!;
   expect(box.y).toBeGreaterThanOrEqual(0);
-  expect(box.y + box.height).toBeLessThanOrEqual(420);
+  expect(box.y + box.height).toBeLessThanOrEqual(600);
+  // The View panel moves itself for the new height; the list has to follow its button.
+  const anchor = (await btn.boundingBox())!;
+  const gap = Math.max(anchor.y - box.y - box.height, box.y - anchor.y - anchor.height);
+  expect(gap).toBeCloseTo(6, 0);
 });
 
 async function pressBackdrop(overlay: Locator) {

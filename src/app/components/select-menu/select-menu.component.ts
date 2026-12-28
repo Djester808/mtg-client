@@ -20,17 +20,9 @@ import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
+import type { SelectMenuOption } from './select-menu-option';
 
-export interface SelectMenuOption {
-  value: string;
-  label: string;
-  title?: string;
-  detail?: number | string;
-  /** Set code to draw a set symbol beside the label (printing/set pickers). */
-  iconCode?: string | null;
-  /** A shorter label for the closed button, when the menu's label carries more than fits. */
-  buttonLabel?: string;
-}
+export type { SelectMenuOption };
 
 /**
  * Drop-in replacement for a native <select>: same contract (options, value, change),
@@ -490,8 +482,13 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     const sameWidth = window.innerWidth === this.openingWidth;
     const finding = this.movedMenu?.querySelector('input') === document.activeElement;
     if (!this.sheet && this.touch() && sameWidth && finding) {
-      this.openedAt = this.host.nativeElement.querySelector('.asm-btn')!.getBoundingClientRect();
-      return this.place(this.movedMenu!);
+      // A popover host moves itself for the new height, so measure after this frame.
+      setTimeout(() => {
+        if (!this.movedMenu) return;
+        this.openedAt = this.host.nativeElement.querySelector('.asm-btn')!.getBoundingClientRect();
+        this.place(this.movedMenu);
+      });
+      return;
     }
     this.dismiss();
   }

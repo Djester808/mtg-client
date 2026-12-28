@@ -971,7 +971,7 @@ describe('Shared dropdown', () => {
   ] as const) {
     it(
       'moves a touch list opened ' + side + ' back above a keyboard that resizes the window',
-      () => {
+      async () => {
         touch.set(true);
         const { f, c, btn } = dropdown();
         btn.style.cssText = 'position:fixed;left:50px;top:' + top + 'px';
@@ -992,10 +992,17 @@ describe('Shared dropdown', () => {
           style.setProperty('--safe-top', '0px');
           style.setProperty('--safe-bottom', 'calc(100vh - 260px)');
           c.onResize();
+          // The host moves its button after the resize event, as the View panel does.
+          btn.style.top = top - 20 + 'px';
+          await new Promise((resolve) => setTimeout(resolve));
           expect(c.open).toBeTrue();
           expect(document.activeElement).toBe(find());
           expect(box().top).toBeGreaterThanOrEqual(7.5);
           expect(box().bottom).toBeLessThanOrEqual(252.5);
+          // Above the button when it opened above, or wherever the room now is: still attached.
+          const at = btn.getBoundingClientRect();
+          const gap = Math.max(at.top - box().bottom, box().top - at.bottom);
+          if (at.top < 252.5) expect(gap).toBeCloseTo(6, 0);
         } finally {
           style.setProperty('--safe-top', previous[0]);
           style.setProperty('--safe-bottom', previous[1]);
