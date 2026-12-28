@@ -208,9 +208,10 @@
       max-height: none;
     }
   }
-  // Two rows fewer on a phone, so the folder's four buttons are on its first view too.
+  // Two rows fewer on a small phone, so the folder's four buttons are on its first view too.
+  // A phone of 750px or more has room for all of it.
   @include upto($bp-phone) {
-    @media (min-height: #{$bp-short + 0.02px}) {
+    @media (min-height: #{$bp-short + 0.02px}) and (max-height: 749.98px) {
       &:has(> :nth-child(9)) {
         max-height: calc(6.5 * var(--ctl-h));
         overflow-y: auto;

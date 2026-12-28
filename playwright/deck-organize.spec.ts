@@ -484,15 +484,24 @@ for (const count of [8, 9, 12]) {
     await fonts(page, 'dejavu');
     await page.addInitScript(() => localStorage.setItem('deck-folder', 'f5'));
     await openRoute(page, context, { ...route, ready: '.folder-trigger' });
-    await resize(page, { width: 375, height: 667 });
-    await page.locator('.folder-trigger').click();
-    await settle(page);
-    const hidden = await page
-      .locator('.folder-dialog .modal-body')
-      .evaluate((el) => el.scrollHeight - el.clientHeight);
-    expect(hidden, 'the window has nothing to scroll').toBeLessThanOrEqual(1);
-    for (const button of await page.locator('.folder-manage button').all())
-      await expect(button).toBeInViewport({ ratio: 1 });
+    for (const [height, rows] of [
+      [667, 6.5],
+      [750, 8.5],
+    ]) {
+      await resize(page, { width: 375, height });
+      await page.locator('.folder-trigger').click();
+      await settle(page);
+      const hidden = await page
+        .locator('.folder-dialog .modal-body')
+        .evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect(hidden, `${height}: the window has nothing to scroll`).toBeLessThanOrEqual(1);
+      for (const button of await page.locator('.folder-manage button').all())
+        await expect(button).toBeInViewport({ ratio: 1 });
+      const listed = (await page.locator('.folder-options').boundingBox())!.height / 44;
+      const expected = height === 750 && count === 8 ? count + 1 : rows;
+      expect(Math.abs(listed - expected), `${height}: ${listed} rows`).toBeLessThan(0.1);
+      await page.keyboard.press('Escape');
+    }
   });
 }
 
