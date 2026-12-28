@@ -932,7 +932,7 @@ test('Build search has one frame round its field, switches and clear button', as
       const box = (el: Element) => el.getBoundingClientRect();
       const input = host.querySelector<HTMLInputElement>('.si-input')!;
       const frame = box(input);
-      const inside = [...host.querySelectorAll('button')].map((button) => {
+      const inside = Array.from(host.querySelectorAll('button'), (button) => {
         const b = box(button);
         return {
           name: button.getAttribute('aria-label'),
