@@ -339,10 +339,6 @@ details[open] > summary.disclosure-row {
   --ctl-pad-x: 12px;
   // Chips in a row of many (the filter panel's sort, type and CMC chips).
   --ctl-pad-x-tight: 6px;
-  // The drawn disc of a round chip (the Filters colour and mana value rows, MtgEngine#407):
-  // the mouse control size. Its tap target stays --ctl-h, so on a phone the 44 px target
-  // holds a 36 px disc and seven fit across 320 px.
-  --chip-disc: 36px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
   // The smallest text the app draws: count tabs, strip labels, captions (MtgEngine#413).
@@ -415,6 +411,7 @@ details[open] > summary.disclosure-row {
   --accent-12: rgb(184 0 224 / 12%);
   --accent-16: rgb(184 0 224 / 16%);
   --accent-20: rgb(184 0 224 / 20%);
+  --accent-25: rgba(184, 0, 224, 0.25);
   --accent-30: rgb(184 0 224 / 30%);
   --accent-40: rgb(184 0 224 / 40%);
   // A printing the account owns in another copy ("also owned", app-card-printings): the chip's
@@ -1548,40 +1545,11 @@ app-select-menu.sort-select-menu.ctl-select-menu {
   min-width: 140px;
 }
 
-// The collection's filter panel on the control system (MtgEngine#369): every chip, the Set
-// select, the zoom stepper and the collapse pill are `--ctl-h` tall with the control label in
-// sentence case, so the panel matches the Group By select and the header. Collection page
-// only: its bar opts in with `.ctl-panel`, and the deck, the forum and the search panel keep
-// the shared chips. Global because these sit behind one to three encapsulations
-// (app-card-grid-filters, app-filter-facets, app-filter-chips, app-select-menu); the
-// `.chip-row` step lifts the chip selectors over the chip's own `.is-narrow` and `.is-active`.
-// The owned-copy fields render only on the collection, so their own stylesheet sizes them.
+// The collection's bar opts in to the control system (#369). Keep the sort and clear
+// chips compact outside the binder panel, including the View popover.
 app-card-grid-filters.ctl-panel {
-  // Sort, type and Clear: word chips. The tight padding keeps the seven sort fields and
-  // the direction arrow on one line of the 460 px menu. Mana value is a round chip (below).
-  app-filter-chips:not([data-chips='cmc']) .chip-row .text-chip {
+  :where(.cgf-clusters, .cgf-sort-chips) app-filter-chips .chip-row .text-chip {
     @include ctl-chip;
-  }
-
-  // Colour and rarity: only the button box follows the control size and radius. The
-  // mana-font symbol, the rarity letter and their own colours and on states stay as shipped.
-  app-filter-chips .chip-row :is(.color-chip, .rarity-badge) {
-    @include ctl-press;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    padding: 0;
-    width: var(--ctl-h);
-    height: var(--ctl-h);
-    min-width: var(--ctl-h);
-    min-height: var(--ctl-h);
-    border-radius: var(--ctl-radius);
-
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
-    }
   }
 
   // A phone puts the Set select on the CMC line in an 80 px slot. At the control label size
@@ -1614,189 +1582,141 @@ app-card-grid-filters.ctl-panel {
     font-weight: var(--ctl-font-weight);
     letter-spacing: normal;
   }
+}
 
-  // The owned-copy fields (the collection only) and their four checkboxes: field height and
-  // the control label. The select keeps the chevron drawn by the bar's stylesheet.
-  // `.owned-filters` outranks the bar's own `.owned-field select` with its scoping attributes.
-  .owned-filters .owned-field :is(select, input) {
-    @include ctl-field;
-  }
-
-  .owned-filters .owned-field select {
-    padding-right: calc(var(--ctl-pad-x) * 2.5);
-  }
-
-  // Rarity: the shipped ink and fill at full strength instead of 55 % opacity, with the ink as
-  // the edge, so an unselected letter reads at 4.98–5.86:1 on its fill and the edge at
-  // 5.86–8.70:1 on the panel. Pressed keeps the rarity colours inside the shared accent ring.
-  app-filter-chips .chip-row .rarity-badge {
-    opacity: 1;
-    border-color: var(--rarity-ink);
-    box-shadow: none;
-  }
-
-  app-collection-filters {
-    app-filter-chips {
-      display: block;
-    }
+// Binder-only geometry reaches the shared chip and menu templates through their hosts.
+// The future Build host can use the same panel without opting its whole bar into ctl-panel.
+app-collection-filters .filter-scrim {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: var(--scrim-60);
+  touch-action: none;
+}
+app-collection-filters .binder-panel {
+  app-filter-chips {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
     .chip-row {
       justify-content: flex-start;
-    }
-    .chip-row .rarity-badge {
-      font-size: calc(15px * var(--text-scale, 1));
-      font-weight: 700;
-    }
-
-    // Colour identity: one row of seven round chips at every width
-    // (MtgEngine#407). Each button is the --ctl-h target; its disc (::after) is drawn at
-    // --chip-disc inside it, so on a phone seven 44 px targets sit edge to edge with 8 px
-    // between the discs. The row reaches out by the disc's inset so the first and last discs
-    // line up with the labels, and stops at seven targets with 8 px gaps. Where seven targets
-    // do not fit that (320 px), it takes half the shortfall from each gutter.
-    :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
-      --chip-h: var(--ctl-h);
-      --round-row: calc(7 * var(--chip-h));
-      --round-inset: calc((var(--chip-h) - var(--chip-disc)) / 2);
-      display: grid;
-      grid-template-columns: repeat(7, var(--chip-h));
-      justify-content: space-between;
-      gap: 0;
-      width: min(
-        calc(var(--round-row) + 6 * 8px),
-        max(calc(100% + 2 * var(--round-inset)), var(--round-row))
-      );
-      margin-inline-start: min(calc(-1 * var(--round-inset)), calc((100% - var(--round-row)) / 2));
-
+      --chip-gap: 6px;
       button {
-        @include ctl-press;
-        position: relative;
-        isolation: isolate;
-        box-sizing: border-box;
-        width: var(--chip-h);
-        height: var(--chip-h);
-        min-width: var(--chip-h);
-        min-height: var(--chip-h);
-        padding: 0;
-        border: 0;
-        border-radius: 50%;
-        background: none;
-        box-shadow: none;
+        @include ctl-chip;
+        line-height: 1.25;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        max-width: 100%;
+        padding: 3px 10px;
         opacity: 1;
-        cursor: pointer;
-
-        // The target is already the whole --chip-h square: no hit area grown past it.
+        box-shadow: none;
         &::before {
           content: none;
         }
-
-        &::after {
-          content: '';
-          position: absolute;
-          inset: var(--round-inset);
-          z-index: layers.local(-1);
-          box-sizing: border-box;
-          border: 2px solid transparent;
-          border-radius: 50%;
-          transition:
-            background-color var(--dur-hover) var(--ease-out),
-            border-color var(--dur-hover) var(--ease-out);
-
-          @media (prefers-reduced-motion: reduce) {
-            transition: none;
+      }
+      .rarity-badge {
+        padding: 0;
+        width: var(--ctl-h);
+        height: var(--ctl-h);
+        color: var(--rarity-ink);
+        background: var(--bg-raised);
+      }
+    }
+    &[data-chips='cmc'] {
+      container: mana / inline-size;
+      width: 100%;
+      .chip-row .text-chip {
+        padding-inline: 4px;
+        min-width: max(var(--ctl-h), 2.25em);
+      }
+      .chip-row:has(> :nth-child(8)) {
+        display: grid;
+        grid-template-columns: repeat(8, max(var(--ctl-h), 2.25em));
+        @include touch {
+          @container mana (width < 394px) {
+            grid-template-columns: repeat(4, max(var(--ctl-h), 2.25em));
           }
         }
-
-        // 2 px outside the disc: inside the target on a phone, so it never reaches the next disc.
-        &:focus-visible {
-          outline: 2px solid var(--focus);
-          outline-offset: calc(2px - var(--round-inset));
+        @container mana (width < 330px) or (width < calc(18em + 42px)) {
+          grid-template-columns: repeat(4, max(var(--ctl-h), 2.25em));
         }
-
-        @media (forced-colors: active) {
-          &.is-active {
-            forced-color-adjust: none;
-            --accent: Highlight;
-            --bg-hover: Highlight;
-            --on-accent: HighlightText;
-            --focus: CanvasText;
-          }
-        }
-
-        @include can-hover {
-          &:hover::after {
-            background-color: var(--ctl-hover);
+      }
+      @include upto($bp-phone) {
+        .chip-row:has(> :nth-child(8)) {
+          display: flex;
+          .text-chip {
+            // Recompute with the button font even when text changes on an open sheet.
+            // Eight equal shares if they fit, otherwise four (three gaps per row).
+            --eight: calc(8 * max(36px, 2.25em) + 7 * var(--chip-gap));
+            --quarter: calc((100% - 3 * var(--chip-gap)) / 4);
+            flex: 1 0 clamp(0px, (var(--eight) - 100%) * 100, var(--quarter));
+            min-width: 0;
           }
         }
       }
     }
-
-    // The mana-font symbol is its own coloured disc; 28 px leaves the selected ring a 2 px gap.
-    [data-chips='colors'] .chip-row .color-chip {
-      .ms {
-        font-size: calc((var(--chip-disc) - 8px) / 1.3);
-      }
-
-      // Selected: an accent ring and a raised fill, so the state shows by more than hue
-      // (WCAG 1.4.1): the ring is 3.7:1 against the unselected edge, which is the panel.
-      &.is-active::after {
-        border-color: var(--accent);
-        background-color: var(--bg-hover);
-      }
-    }
-
-    // Mana value: the control frame and type, drawn round; selected fills with the accent.
-    // Eight targets split evenly whenever a full row would exceed the panel.
-    [data-chips='cmc'] {
-      container-type: inline-size;
-      font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-      .chip-row {
-        --chip-h: max(var(--ctl-h), 2.25em);
-        font-size: inherit;
-        --round-row: calc(8 * var(--chip-h));
-        grid-template-columns: repeat(8, var(--chip-h));
-        @mixin split-mana-row {
-          --round-row: calc(4 * var(--chip-h));
-          grid-template-columns: repeat(4, var(--chip-h));
-          width: calc(var(--round-row) + 3 * 8px);
-          margin-inline: auto;
+    &[data-chips='colors'] .chip-row {
+      --chip-gap: 2px;
+      // Borrow only the inset needed for seven full targets (MtgEngine#407).
+      @include upto(354px) {
+        &:has(> :nth-child(7)) {
+          --chip-gap: 0px;
+          margin-inline: min(0px, (100% - 7 * var(--ctl-h)) / 2);
         }
-        @container (width < #{8 * $ctl-pointer}) or (width < 18em) {
-          @include split-mana-row;
-        }
-        @container (#{8 * $ctl-pointer} <= width < #{8 * $tap-min}) {
-          @include upto($bp-phone) {
-            @include split-mana-row;
-          }
+      }
+      .color-chip {
+        --disc: 32px;
+        @include from($bp-phone) {
+          --disc: 24px;
           @include touch {
-            @include split-mana-row;
+            --disc: 32px;
+          }
+        }
+        width: var(--ctl-h);
+        height: var(--ctl-h);
+        min-width: max(var(--ctl-h), var(--chip-size));
+        min-height: max(var(--ctl-h), var(--chip-size));
+        padding: 0;
+        background: none;
+        border-color: transparent;
+        .ms {
+          font-size: calc(
+            min(var(--disc) * var(--text-scale, 1), max(var(--ctl-h), var(--chip-size)) - 4px) / 1.3
+          );
+        }
+        @include can-hover {
+          &:hover {
+            background: var(--ctl-hover);
           }
         }
       }
     }
-
-    [data-chips='cmc'] .chip-row .text-chip {
-      // Reserve a pixel on each side between adjacent enlarged discs.
-      --round-inset: max(1px, (var(--chip-h) - max(var(--chip-disc), 2.25em)) / 2);
-      color: var(--text-primary);
-      font-family: var(--font-body);
-      font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-      font-weight: var(--ctl-font-weight);
-      letter-spacing: normal;
-      text-transform: none;
-      line-height: 1;
-
-      &::after {
-        border-width: 1px;
-        border-color: var(--ctl-border);
-        background-color: var(--bg-raised);
+  }
+  button[aria-pressed='true']:is(.rarity-badge, .text-chip, .color-chip, .duplicates) {
+    --open-surface: var(--accent-25);
+    --open-ink: var(--on-accent);
+    --open-shadow: inset 0 0 0 1px var(--open-edge);
+  }
+  @include from($bp-phone) {
+    .colors app-color-mode {
+      [role='radiogroup'] {
+        width: fit-content;
+        max-width: 100%;
       }
-
-      &.is-active {
-        color: var(--on-accent);
-
-        &::after {
-          border-color: var(--accent);
-          background-color: var(--accent);
+      small {
+        flex-basis: 100%;
+        contain: inline-size;
+        margin-top: 0;
+      }
+      // Enlarged labels may stack the three modes: they then take the whole line.
+      :root[data-large-text] & {
+        flex: 1 0 100%;
+        [role='radiogroup'] {
+          width: 100%;
         }
       }
     }

@@ -578,28 +578,28 @@ async function expectLevel(controls: Locator, count: number, where: string) {
   expect.soft(Math.max(...tops) - Math.min(...tops), where + ' ' + tops).toBeLessThanOrEqual(1);
 }
 
-test('two-line binder filters line up with the adjacent field at 375px', async ({
-  page,
-  context,
-}) => {
+test('binder filter menus that share a row line up at 375px', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await resize(page, { width: 375, height: 667 });
   await openScreen(page, context, 'binder');
   const filters = await openDialog(page, 'Filters');
-  const fields = filters.locator('.owned-filters');
-  await fields.locator('input').scrollIntoViewIfNeeded();
+  const menus = filters.locator('.owned-filters .asm-btn');
+  await menus.last().scrollIntoViewIfNeeded();
   await settle(page);
   await capture(page, 'filter-pairs');
-  await expectLevel(
-    fields.locator('.asm-btn[aria-label^="Finish:"], .asm-btn[aria-label^="Condition:"]'),
-    2,
-    'Finish and Condition',
+  const boxes = await menus.evaluateAll((items) =>
+    items.map((item) => {
+      const { top, bottom } = item.getBoundingClientRect();
+      return { name: item.getAttribute('aria-label'), top, bottom };
+    }),
   );
-  await expectLevel(
-    fields.locator('.asm-btn[aria-label^="Language:"], input'),
-    2,
-    'Language and Tag',
-  );
+  const pairs = boxes
+    .slice(1)
+    .map((next, i) => [boxes[i], next])
+    .filter(([a, b]) => b.top < a.bottom);
+  expect(pairs.length, JSON.stringify(boxes)).toBeGreaterThan(0);
+  for (const [a, b] of pairs)
+    expect.soft(Math.abs(a.top - b.top), a.name + ' and ' + b.name).toBeLessThanOrEqual(1);
 });
 
 test('printing codes and numbers each stay intact in Add Cards rows', async ({
