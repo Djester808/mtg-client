@@ -263,6 +263,24 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
     return value;
   }
 
+  private landTarget(format: DeckDetailDto['format'], avgCmc: number) {
+    const commander = format === 'commander';
+    const base = commander ? 36 : 24;
+    const formatLabel = `${commander ? 'Commander' : '60-card'} base: ${base}`;
+    let cmcAdjust = 0;
+    if (avgCmc < 2.0) cmcAdjust = -2;
+    else if (avgCmc < 2.5) cmcAdjust = -1;
+    else if (avgCmc >= 4.0) cmcAdjust = 2;
+    else if (avgCmc >= 3.5) cmcAdjust = 1;
+
+    const cmcPart =
+      cmcAdjust !== 0
+        ? `${cmcAdjust > 0 ? '+' : ''}${cmcAdjust} for ${cmcAdjust > 0 ? 'high' : 'low'} curve (${avgCmc.toFixed(1)} avg CMC)`
+        : `no adjustment (${avgCmc.toFixed(1)} avg CMC)`;
+    const landReason = `${formatLabel} lands, ${cmcPart}`;
+    return { recommended: base + cmcAdjust, landReason };
+  }
+
   private computeAnalysis(deck: DeckDetailDto): ManaAnalysis {
     const cards = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
     const isLand = (c: CollectionCardDto) =>
@@ -293,29 +311,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
     const totalColoredPips = this.ALL_COLORS.reduce((s, c) => s + totalPips[c], 0);
     const activeColors = this.ALL_COLORS.filter((c) => totalPips[c] > 0);
 
-    const isLargeFormat = ['commander', 'brawl', 'oathbreaker'].includes(deck.format ?? '');
-    const formatLabel = isLargeFormat ? 'Commander base: 36' : 'Standard base: 24';
-    let recommended = isLargeFormat ? 36 : 24;
-    let cmcAdjust = 0;
-    if (avgCmc < 2.0) {
-      recommended -= 2;
-      cmcAdjust = -2;
-    } else if (avgCmc < 2.5) {
-      recommended -= 1;
-      cmcAdjust = -1;
-    } else if (avgCmc >= 4.0) {
-      recommended += 2;
-      cmcAdjust = +2;
-    } else if (avgCmc >= 3.5) {
-      recommended += 1;
-      cmcAdjust = +1;
-    }
-
-    const cmcPart =
-      cmcAdjust !== 0
-        ? `${cmcAdjust > 0 ? '+' : ''}${cmcAdjust} for ${cmcAdjust > 0 ? 'high' : 'low'} curve (${avgCmc.toFixed(1)} avg CMC)`
-        : `no adjustment (${avgCmc.toFixed(1)} avg CMC)`;
-    const landReason = `${formatLabel} lands, ${cmcPart}`;
+    const { recommended, landReason } = this.landTarget(deck.format, avgCmc);
 
     const coloredSlots = activeColors.length > 0 ? Math.round(recommended * 0.88) : 0;
     const colorSources: ColorSource[] = activeColors

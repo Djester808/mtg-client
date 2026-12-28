@@ -121,6 +121,21 @@ describe('ManaSuggestPanelComponent — analysis: land count', () => {
     expect(component.analysis.currentLands).toBe(3);
   });
 
+  for (const [cmc, count, reason] of [
+    [1.9, 22, '-2 for low curve (1.9 avg CMC)'],
+    [2, 23, '-1 for low curve (2.0 avg CMC)'],
+    [2.5, 24, 'no adjustment (2.5 avg CMC)'],
+    [3.5, 25, '+1 for high curve (3.5 avg CMC)'],
+    [4, 26, '+2 for high curve (4.0 avg CMC)'],
+  ] as const) {
+    it(`adjusts the Brawl base at ${cmc} average mana value`, async () => {
+      const { component } = await setup();
+      component.deck = makeDeck({ format: 'brawl', cards: [makeSpell('Spell', '{G}', cmc)] });
+      expect(component.analysis.recommendedLands).toBe(count);
+      expect(component.analysis.landReason).toBe('60-card base: 24 lands, ' + reason);
+    });
+  }
+
   it('recommends 36 lands for commander format', async () => {
     const { component } = await setup();
     component.deck = makeDeck({
@@ -128,6 +143,9 @@ describe('ManaSuggestPanelComponent — analysis: land count', () => {
       cards: [makeSpell('Three Drop', '{2}{G}', 3)],
     });
     expect(component.analysis.recommendedLands).toBe(36);
+    expect(component.analysis.landReason).toBe(
+      'Commander base: 36 lands, no adjustment (3.0 avg CMC)',
+    );
   });
 
   it('recommends 24 lands for standard format', async () => {
@@ -397,6 +415,32 @@ describe('ManaSuggestPanelComponent — AI auto-trigger', () => {
 
     expect(spy.getManaFineTune).not.toHaveBeenCalled();
   }));
+
+  for (const format of ['brawl', 'oathbreaker']) {
+    it(`uses the 60-card base for ${format} advice and its AI request`, fakeAsync(async () => {
+      const { fixture, component, deckApiSpy } = await setup();
+      deckApiSpy.getManaFineTune.and.returnValue(of({ advice: [], landSuggestions: [] }));
+      fixture.componentRef.setInput(
+        'deck',
+        makeDeck({
+          format,
+          cards: [makeSpell('Three Drop', '{2}{G}', 3), { ...makeLand('Forest'), quantity: 24 }],
+        }),
+      );
+      fixture.detectChanges();
+      tick(1200);
+
+      const analysis = component.analysis;
+      expect(analysis.landReason).toBe('60-card base: 24 lands, no adjustment (3.0 avg CMC)');
+      expect(analysis.recommendedLands).toBe(24);
+      expect(analysis.landDelta).toBe(0);
+      expect(analysis.colorSources[0].recommended).toBe(21);
+      expect(analysis.tips.join(' ')).not.toContain('Land count is quite low');
+      const request = deckApiSpy.getManaFineTune.calls.mostRecent().args[0];
+      expect(request.format).toBe(format);
+      expect(request.recommendedLands).toBe(24);
+    }));
+  }
 
   it('passes correct request fields to getManaFineTune', fakeAsync(async () => {
     const spy = makeApiSpy();
