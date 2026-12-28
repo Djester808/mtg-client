@@ -168,34 +168,31 @@ async function openTile(page: Page, tile: Locator, touch: boolean) {
 }
 
 for (const scale of [1, 2] as const) {
-  test(
-    'deck filters by a colour at 1280px, scale ' + scale,
-    async ({ page, context }, info) => {
-      await resize(page, { width: 1280, height: 800 });
-      await routeFixtures(page);
-      await openRoute(page, context, {
-        id: 'deck',
-        path: '/deck/' + deck.id,
-        ready: '.tool-btn',
-        signedIn: true,
-      });
-      await textScale(page, scale);
-      const trigger = page.locator('.filters-trigger');
-      await trigger.click();
-      const panel = page.getByRole('dialog', { name: 'Filters' });
-      const blue = panel.locator('[data-chips="colors"]').getByRole('button', { name: 'Blue' });
-      await blue.click();
-      await expect(blue).toHaveAttribute('aria-pressed', 'true');
-      await capture(page, 'deck-colors-' + scale);
-      await page.keyboard.press('Escape');
-      await expect(panel).toBeHidden();
-      await expect(trigger).toBeFocused();
-      // One tile per copy: the four blue Sprites stay, the twelve colorless Islands go.
-      const tiles = page.locator('app-card-tile');
-      await expect(tiles).toHaveCount(4);
-      await openTile(page, tiles.last(), !!info.project.use.hasTouch);
-    },
-  );
+  test('deck filters by a colour at 1280px, scale ' + scale, async ({ page, context }, info) => {
+    await resize(page, { width: 1280, height: 800 });
+    await routeFixtures(page);
+    await openRoute(page, context, {
+      id: 'deck',
+      path: '/deck/' + deck.id,
+      ready: '.tool-btn',
+      signedIn: true,
+    });
+    await textScale(page, scale);
+    const trigger = page.locator('.filters-trigger');
+    await trigger.click();
+    const panel = page.getByRole('dialog', { name: 'Filters' });
+    const blue = panel.locator('[data-chips="colors"]').getByRole('button', { name: 'Blue' });
+    await blue.click();
+    await expect(blue).toHaveAttribute('aria-pressed', 'true');
+    await capture(page, 'deck-colors-' + scale);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    // One tile per copy: the four blue Sprites stay, the twelve colorless Islands go.
+    const tiles = page.locator('app-card-tile');
+    await expect(tiles).toHaveCount(4);
+    await openTile(page, tiles.last(), !!info.project.use.hasTouch);
+  });
 }
 
 for (const [width, scale] of [

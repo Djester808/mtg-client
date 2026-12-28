@@ -143,10 +143,7 @@ for (const [mode, card, limit] of [
 }
 
 for (const mode of ['list', 'free'] as const) {
-  test(`Scrolled ${mode} View menu follows its button`, async ({
-    page,
-    context,
-  }, info) => {
+  test(`Scrolled ${mode} View menu follows its button`, async ({ page, context }, info) => {
     test.skip(info.project.name !== 'se-375');
     await resize(page, { width: 375, height: 667 });
     await fonts(page, 'dejavu');
