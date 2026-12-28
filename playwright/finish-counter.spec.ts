@@ -85,15 +85,19 @@ const choosePrinting = async (page: Page, name: RegExp) => {
   await settle(page);
 };
 
-test('one stepper per held finish under the art, then the add row', async ({ page, context }) => {
+test('one stepper per held finish clear of the art, then the add row', async ({ page, context }, info) => {
   const { counter } = await openSignet(page, context, { ...NONE, quantity: 2, quantityFoil: 1 });
   expect(await rowsOf(counter)).toEqual(['Regular 2', '✦Foil 1']);
-  // Under the art, not over it: the counter's top is below the art's bottom.
   const [art, box] = await Promise.all([
     page.locator('app-card-modal .modal-art').boundingBox(),
     counter.boundingBox(),
   ]);
-  expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
+  if (info.project.name === 'phone-landscape') {
+    expect(box!.x).toBeGreaterThanOrEqual(art!.x + art!.width - 0.5);
+    expect(box!.y).toBeLessThan(art!.y + art!.height);
+  } else {
+    expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
+  }
   await expect(page.locator('app-card-modal .modal-action-btn')).toHaveCount(0);
   await expect(counter).toMatchAriaSnapshot(`
     - group "Regular":
@@ -223,16 +227,19 @@ test('undo after the card’s last copy brings its row and count back', async ({
   await expect(counter.locator('.fc-empty')).toHaveCount(0);
 });
 
-test('a keyboard open rings the phone title in the app’s focus ring', async ({ page, context }) => {
+test('a keyboard open rings the first phone header stop', async ({ page, context }, info) => {
   test.skip((page.viewportSize()?.width ?? 0) >= 900, 'the name is a focus stop below $bp-nav');
   await openSignet(page, context, { ...NONE, quantity: 1 });
   const name = page.locator('app-card-modal .modal-drag-name');
-  await expect(name).toBeFocused();
-  const ring = await name.evaluate((e) => {
+  const sideways = info.project.name === 'phone-landscape';
+  expect(await name.evaluate(el=>el.tabIndex)).toBe(sideways ? -1 : 0);
+  const stop = sideways ? page.locator('app-card-modal .modal-title-btn') : name;
+  await expect(stop).toBeFocused();
+  const ring = await stop.evaluate((e) => {
     const s = getComputedStyle(e);
     return [e.matches(':focus-visible'), s.outlineStyle, s.outlineWidth, s.outlineOffset];
   });
-  expect(ring).toEqual([true, 'solid', '2px', '-2px']);
+  expect(ring).toEqual([true, 'solid', '2px', sideways ? '2px' : '-2px']);
 });
 
 test('a printing with no finishes list (an older cache) offers every finish', async ({
