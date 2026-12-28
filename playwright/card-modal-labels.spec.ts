@@ -1,4 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { openSerraAngel } from './support/serra-angel';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -123,23 +124,16 @@ function textUnderFloor(modal: Locator): Promise<string[]> {
 const ctlH = (target: Locator) =>
   target.evaluate((e) => parseFloat(getComputedStyle(e).getPropertyValue('--ctl-h')));
 
-async function setTextScale(page: Page, scale: number) {
-  await page.evaluate(
-    (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-    scale,
-  );
-}
-
 // MtgEngine#556: every text in the card modal, on every tab, is at the 12 px type floor or
 // above, with every tab holding data, the price history as a chart and as a table, the
 // Finish menu open, and the Community section loaded.
-for (const scale of [1, 2]) {
+for (const scale of [1, 2] as const) {
   test(`no text in the card modal is under 12 px at ${scale * 100}% text`, async ({
     page,
     context,
   }) => {
     await openFilled(page, context);
-    await setTextScale(page, scale);
+    await textScale(page, scale);
     const modal = page.locator('.card-modal');
     await expect(modal.locator('app-card-community small').first()).toBeVisible();
     const under: string[] = [];
@@ -209,7 +203,7 @@ for (const dejaVu of [false, true]) {
     if (dejaVu) await useDejaVu(page);
     await resize(page, { width: 320, height: 568 });
     await openFilled(page, context);
-    await setTextScale(page, 2);
+    await textScale(page, 2);
     const modal = page.locator('.card-modal');
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
     const range = modal.getByRole('radiogroup', { name: 'Price history range' });
@@ -243,24 +237,23 @@ for (const dejaVu of [false, true]) {
 
 // MtgEngine#558: Finish is the shared select, at the control height and the control label
 // size, growing with the text.
-for (const scale of [1, 2]) {
+for (const scale of [1, 2] as const) {
   test(`the Finish choice is the shared select at ${scale * 100}% text`, async ({
     page,
     context,
-  }) => {
+  }, info) => {
     await openFilled(page, context);
-    await setTextScale(page, scale);
+    await textScale(page, scale);
     const modal = page.locator('.card-modal');
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
     const finish = modal.getByRole('combobox', { name: 'Price finish: Regular' });
-    const tabSize = await modal
-      .getByRole('tab', { name: 'Prices', exact: true })
-      .evaluate((t) => getComputedStyle(t).fontSize);
+    const fieldSize =
+      (info.project.use.hasTouch || page.viewportSize()!.width < 640 ? 16 : 13) * scale + 'px';
     const got = await finish.evaluate((e) => ({
       size: getComputedStyle(e).fontSize,
       height: e.getBoundingClientRect().height,
     }));
-    expect(got.size).toBe(tabSize);
+    expect(got.size).toBe(fieldSize);
     expect(got.height).toBeGreaterThanOrEqual((await ctlH(finish)) - 0.5);
     // Choosing Foil reads the foil price at add, which this copy never had.
     await finish.click();
@@ -304,13 +297,13 @@ test('Community Retry is the shared button and loads the usage again', async ({
 
 // MtgEngine#471: the collection's copy controls wear the control label, like every other
 // button in the modal, at either text size. Since MtgEngine#636 they are the finish counter.
-for (const scale of [1, 2]) {
+for (const scale of [1, 2] as const) {
   test(`the copy buttons wear the control label at ${scale * 100}% text`, async ({
     page,
     context,
   }) => {
     await openFilled(page, context);
-    await setTextScale(page, scale);
+    await textScale(page, scale);
     const modal = page.locator('.card-modal');
     const label = await modal
       .getByRole('tab', { name: 'Details', exact: true })
@@ -330,7 +323,7 @@ for (const scale of [1, 2]) {
 
 // MtgEngine#484: at 320 px the Price now row stays one line, its label, value and change on
 // one baseline, with the change at the type floor.
-for (const scale of [1, 1.6]) {
+for (const scale of [1, 1.6] as const) {
   test(`the price change keeps one line at 320 px with ${scale * 100}% text`, async ({
     page,
     context,
@@ -338,7 +331,7 @@ for (const scale of [1, 1.6]) {
     test.skip(info.project.name !== 'se-375');
     await resize(page, { width: 320, height: 568 });
     await openFilled(page, context);
-    await setTextScale(page, scale);
+    await textScale(page, scale);
     const modal = page.locator('.card-modal');
     await modal.getByRole('tab', { name: 'Prices', exact: true }).click();
     const row = modal.locator('.owned-row--delta');
@@ -451,7 +444,7 @@ for (const dejaVu of [false, true]) {
     if (dejaVu) await useDejaVu(page);
     await resize(page, { width: 320, height: 568 });
     await openFilled(page, context);
-    await setTextScale(page, 2);
+    await textScale(page, 2);
     const modal = page.locator('.card-modal');
     for (const name of await modal.getByRole('tab').allInnerTexts()) {
       await modal.getByRole('tab', { name: name.trim(), exact: true }).click();
@@ -513,16 +506,13 @@ const LABELS = [
 // (MtgEngine#534).
 test.skip(({ viewport }) => viewport!.height < 400, 'MtgEngine#534');
 
-for (const scale of [1, 2]) {
+for (const scale of [1, 2] as const) {
   test(`card modal labels share the sentence-case caption at ${scale * 100}% text`, async ({
     page,
     context,
   }) => {
     await openSerraAngel(page, context);
-    await page.evaluate(
-      (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-      scale,
-    );
+    await textScale(page, scale);
     const modal = page.locator('.card-modal');
     // The caption is the control label's face; a tab wears the control label.
     const face = await modal

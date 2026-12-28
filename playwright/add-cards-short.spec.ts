@@ -51,7 +51,8 @@ async function tabToPreview(page: Page, panel: Locator, wholeRow: boolean) {
   await expect(first.getByRole('button', { name: 'Arcane Signet', exact: true })).toBeFocused();
   if (wholeRow) await expect(first).toBeInViewport({ ratio: WHOLE });
   const focused = await measure(panel);
-  expect(focused.firstTop).toBeGreaterThanOrEqual(focused.searchBottom);
+  // The browser scrolls by whole pixels and the search bar ends on a fraction of one.
+  expect(focused.firstTop).toBeGreaterThan(focused.searchBottom - 1);
   expect(focused.clickable).toBe(true);
   await page.keyboard.press('Enter');
 }

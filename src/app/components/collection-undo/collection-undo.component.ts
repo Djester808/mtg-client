@@ -26,6 +26,8 @@ import { DeckActions } from '../../store/deck/deck.actions';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionUndoComponent implements OnInit {
+  /** Inside a modal, the shell still handles refreshes for both copies of the banner. */
+  @Input() localBanner = false;
   @Input() collectionId: string | null = null;
   readonly undo = inject(CollectionUndoService);
   private readonly store = inject(Store);
@@ -46,7 +48,7 @@ export class CollectionUndoComponent implements OnInit {
     this.undo.undo(change, (undone) => {
       if (!undone || !keyboard) return;
       const target = document.querySelector<HTMLElement>('[data-undo-focus]:not(:disabled)');
-      if (target) return target.focus();
+      if (target) return target.focus({ preventScroll: true });
       this.cdr.detectChanges();
       // The undone message is always drawn here: announce() set it before this callback ran.
       this.host.querySelector<HTMLElement>('.collection-undo-banner.is-notice')!.focus();
@@ -54,7 +56,7 @@ export class CollectionUndoComponent implements OnInit {
   }
 
   ngOnInit(): void {
-    if (this.collectionId) return;
+    if (this.collectionId || this.localBanner) return;
     this.undo.completed.pipe(takeUntilDestroyed(this.destroy)).subscribe((ids) => {
       if (ids.includes(this.collection()?.id ?? ''))
         this.store.dispatch(CollectionActions.refreshCollection({ id: this.collection()!.id }));

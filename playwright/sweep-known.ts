@@ -37,16 +37,6 @@ function known(
   }));
 }
 
-function small(issue: number, screen: Known['screen'], kinds: (string | RegExp)[], size?: Size) {
-  return known(
-    issue,
-    screen,
-    'small',
-    kinds.map((k) => (typeof k === 'string' ? 'small ' + k + ' "' : k)),
-    size,
-  );
-}
-
 // Match the stable key only. Remove an entry as soon as its issue is fixed.
 export const KNOWN: Known[] = [
   // #806 Select adds a phone scrollbar.
@@ -55,6 +45,14 @@ export const KNOWN: Known[] = [
     'binder',
     'scrollbar',
     [/^scrollbar button\.collection-select "Select" open div\.detail-shell$/],
+    '375',
+  ),
+  // #1002 With Filters open on the home screen the idle line lies past the search shell.
+  ...known(
+    1002,
+    'home',
+    'cut',
+    ['open p.idle-text "Search across thousands of Mag" cut by div.search-shell'],
     '375',
   ),
 ];

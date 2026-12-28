@@ -1,5 +1,10 @@
 import { CardDto, ManaColor } from '../models/card.models';
 
+/** An empty or unavailable ownership list cannot establish that a card is missing. */
+export function isUnowned(owned: ReadonlySet<string> | null, oracleId: string): boolean {
+  return !!owned?.size && !owned.has(oracleId);
+}
+
 /** Formats the type line for a card, e.g. "Basic Land — Forest" or "Creature — Beast". */
 /**
  * Reduces a collector number to a comparable numeric core.

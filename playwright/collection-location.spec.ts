@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { textScale } from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { resize } from './support/sweep';
@@ -55,13 +56,17 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
   expect(await trigger.evaluate((el) => el.getBoundingClientRect().height)).toBe(desktop ? 36 : 44);
   for (const width of desktop ? [1280] : [375, 320]) {
     await resize(page, { width, height: desktop ? 800 : width === 320 ? 568 : 667 });
-    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+    await textScale(page, 1.6);
     await trigger.press('Enter');
-    await expect(search).toBeFocused();
+    const initial = width < 640 ? page.getByRole('button', { name: 'Close locations' }) : search;
+    await expect(initial).toBeFocused();
+    // A phone sheet has a title and Close. A desktop list has neither, like every other dropdown.
     const close = page.getByRole('button', { name: 'Close locations' });
-    await search.press('Tab');
-    await expect(close).toBeFocused();
-    await close.press('Shift+Tab');
+    if (width < 640) {
+      await search.press('Tab');
+      await expect(close).toBeFocused();
+      await close.press('Shift+Tab');
+    } else await expect(close).toHaveCount(0);
     await expect(search).toBeFocused();
     await expect(last).toBeAttached();
     await search.press('ArrowUp');

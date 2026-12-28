@@ -532,7 +532,7 @@ test('keyboard names, visible forced-colour marks and focus across a server refr
   await page.mouse.move(0, 0);
   const panel = page.locator(scope);
   const blue = panel.getByRole('button', { name: 'Blue, 9,999, >99%' });
-  await expect(blue.locator('.pc-pct')).toHaveText('100%');
+  await expect(blue.locator('.pc-pct')).toHaveText('>99%');
   await expect(panel.locator('.pc-total')).toHaveText('10K');
   await expect(panel.locator('.pc-legend-row')).toHaveCount(7);
   await expect(panel.locator('app-pie-chart circle').first()).toHaveCSS(

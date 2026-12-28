@@ -1,6 +1,12 @@
 <ol>
-  @for (card of section().points; track card.oracleId || card.label) {
-    <li [appMark]="card" [index]="$index" [passive]="true" [attr.aria-label]="card.name">
+  @for (card of layout().cards; track card.oracleId || card.label) {
+    <li
+      [class.second]="$index >= layout().split"
+      [appMark]="card"
+      [index]="$index"
+      [passive]="true"
+      [attr.aria-label]="card.name"
+    >
       @if (card.artUri && !failed.has(card.artUri)) {
         <img
           class="art"
@@ -13,10 +19,23 @@
         <span class="art bi bi-image" aria-hidden="true"></span>
       }
       <div>
-        <strong>{{ card.label }}</strong>
+        <!-- may-truncate: Movers limits names to two lines. The list item names the full card. -->
+        <strong [attr.data-may-truncate]="section().title === 'Movers since added' ? '' : null">{{
+          card.label
+        }}</strong>
         <div class="price">
-          <span>{{ card.amount }}</span
-          >{{ card.copiesText ? ' · ' + card.copiesText : '' }}
+          @if (section().title === 'Movers since added') {
+            <span class="change" [class.loss]="card.value < 0"
+              ><span aria-hidden="true">{{ card.value < 0 ? '↓' : '↑' }}</span>
+              {{ card.amount }}</span
+            >
+            @if (card.copiesText) {
+              <span class="copies">{{ card.copiesText }}</span>
+            }
+          } @else {
+            <span>{{ card.amount }}</span
+            >{{ card.copiesText ? ' · ' + card.copiesText : '' }}
+          }
         </div>
       </div>
     </li>

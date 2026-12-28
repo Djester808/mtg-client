@@ -37,16 +37,10 @@ app-insight-table {
 .set-tile {
   position: absolute;
   overflow: clip;
-  border: 1px solid var(--bg-surface);
-  border-radius: 4px;
-  background: var(--chart-set);
-  box-shadow: inset 0 0 0 1px var(--chart-set-border);
+  @include chart-tile;
   &.tail {
     background: var(--bg-raised);
     box-shadow: inset 0 0 0 1px var(--border-subtle);
-  }
-  @media (forced-colors: active) {
-    border-color: CanvasText;
   }
 }
 .caption {
