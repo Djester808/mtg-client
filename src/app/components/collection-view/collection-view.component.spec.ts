@@ -349,7 +349,7 @@ describe('Collection View controls', () => {
 
 // MtgEngine#847: the deck page wears this panel with its own layouts, sort inside groups and footer.
 describe('View controls with a host’s own choices', () => {
-  let fixture: ComponentFixture<CollectionViewComponent<string>>;
+  let fixture: ComponentFixture<CollectionViewComponent>;
   const root = (): HTMLElement => fixture.nativeElement;
   const el = <T extends HTMLElement = HTMLElement>(s: string): T => root().querySelector<T>(s)!;
   const update = (changes: Record<string, unknown>) => {
@@ -358,7 +358,7 @@ describe('View controls with a host’s own choices', () => {
   };
   let picked: string[];
   beforeEach(() => {
-    fixture = TestBed.createComponent(CollectionViewComponent<string>);
+    fixture = TestBed.createComponent(CollectionViewComponent);
     picked = [];
     fixture.componentInstance.layoutChange.subscribe((v) => picked.push(v));
     update({

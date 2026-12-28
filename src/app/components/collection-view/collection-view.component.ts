@@ -35,8 +35,8 @@ const SORTS: Record<SortBy, string> = {
 };
 
 /** One choice of the Layout group. */
-export interface ViewLayoutOption<L extends string = string> {
-  value: L;
+export interface ViewLayoutOption {
+  value: string;
   label: string;
   icon: string;
 }
@@ -58,10 +58,9 @@ const BINDER_LAYOUTS: ViewLayoutOption[] = [
   styleUrls: ['./collection-view.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionViewComponent<L extends string = CollectionLayout>
-  implements OnChanges, OnDestroy
-{
-  @Input({ required: true }) layout!: L;
+export class CollectionViewComponent implements OnChanges, OnDestroy {
+  /** The layout on show: one of `layouts`. */
+  @Input({ required: true }) layout!: string;
   @Input({ required: true }) group!: BinderGroup;
   @Input({ required: true }) sort!: SortBy;
   @Input({ required: true }) direction!: SortDir;
@@ -71,7 +70,7 @@ export class CollectionViewComponent<L extends string = CollectionLayout>
   @Input({ required: true }) merged!: boolean;
   /** Whether the page is in Build: the Build toggle's pressed state (MtgEngine#451). */
   @Input() building = false;
-  @Input() layouts = BINDER_LAYOUTS as ViewLayoutOption<L>[];
+  @Input() layouts = BINDER_LAYOUTS;
   /** The groupings offered; left out, the binder's. */
   @Input() groupOptions: SelectMenuOption[] | null = null;
   @Input() sorts: SelectMenuOption[] = Object.entries(SORTS).map(([value, label]) => ({
@@ -85,7 +84,7 @@ export class CollectionViewComponent<L extends string = CollectionLayout>
   @Input() showMerge = true;
   @Input() footer = 'Your account remembers layout, grouping, card size and Build mode';
   @Input() buildHint = 'Build opens card search beside the binder.';
-  @Output() layoutChange = new EventEmitter<L>();
+  @Output() layoutChange = new EventEmitter<string>();
   @Output() build = new EventEmitter<void>();
   @Output() groupChange = new EventEmitter<BinderGroup>();
   @Output() sortChange = new EventEmitter<SortBy>();
