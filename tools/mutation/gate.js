@@ -60,7 +60,6 @@ const NOT_SOURCE = /\.spec\.ts$|\.d\.ts$|^src\/environments\/|^src\/main\.ts$|^s
 const STRYKER_BIN = 'node_modules/@stryker-mutator/core/bin/stryker.js';
 const PASS1 = 'pass1-per-test';
 const PASS2 = 'pass2-all-tests';
-const BATCH_LINES = 10;
 // StrykerJS's reason for a static mutant it skipped because `ignoreStatic` was on.
 const STATIC_SKIPPED = /^Static mutant\b/;
 
@@ -339,11 +338,11 @@ const outArg = () => (opt('out') ? ` --out ${opt('out')}` : '');
 
 // Walk the sorted, disjoint hunks once. Spread the remainder over the first groups so
 // the largest and smallest differ by at most one line, even with a single huge file.
-function partition(files, groups, limit) {
+function partition(files, groups) {
   if (!groups) return [];
   const total = countLines(files);
   const parts = Array.from({ length: groups }, () => ({}));
-  const size = (i) => limit ?? Math.floor(total / groups) + Number(i < total % groups);
+  const size = (i) => Math.floor(total / groups) + Number(i < total % groups);
   let index = 0;
   let left = size(index);
   for (const file of Object.keys(files).sort()) {
@@ -372,8 +371,11 @@ function matrix() {
   return 0;
 }
 
+// Each start costs about two minutes for the full suite. Cap pass 1 at three starts
+// per shard, but keep checkpoints for timeouts whenever two batches of 40 lines fit.
 function batches(files) {
-  return partition(files, Math.ceil(countLines(files) / BATCH_LINES), BATCH_LINES);
+  const lines = countLines(files);
+  return partition(files, lines ? Math.max(1, Math.min(3, Math.floor(lines / 40))) : 0);
 }
 
 // Extend only the final range if it cuts a hunk. The batch-end plugin skips nodes
@@ -389,20 +391,27 @@ function firstPass(files, changed) {
 
 function runShard(files, changed, id) {
   const part = { base: changed.base, files, runner: 'ok', passes: [] };
-  for (const [i, batch] of batches(files).entries()) {
+  const planned = batches(files);
+  const split = changed.lineCount > countLines(files);
+  const again = {};
+  for (const [i, batch] of planned.entries()) {
     const { spans, cut } = firstPass(batch, changed);
-    const name = `${id}-${i}-`;
-    part.runner = runStryker(name + PASS1, spans, 'perTest', cut);
-    if (part.runner !== 'ok') break;
-    const first = scoped(readJson(path.join(out, name + PASS1 + '.json')), batch);
-    const passes = [first];
-    part.passes.push(passes);
-    const again = survivorLines(first, batch, changed.lineCount > BATCH_LINES);
-    if (Object.keys(again).length) {
-      part.runner = runStryker(name + PASS2, again, 'all', cut);
-      if (part.runner !== 'ok') break;
-      passes.push(scoped(readJson(path.join(out, name + PASS2 + '.json')), batch));
-    }
+    const name = `${id}-${i}-${PASS1}`;
+    part.runner = runStryker(name, spans, 'perTest', cut);
+    if (part.runner !== 'ok') return part;
+    const first = scoped(readJson(path.join(out, name + '.json')), batch);
+    part.passes.push([first]);
+    for (const [file, ranges] of Object.entries(survivorLines(first, batch, split)))
+      (again[file] ||= []).push(...ranges);
+  }
+
+  // Only the shard boundary matters now. Keep each batch's pair of reports for merge.
+  if (Object.keys(again).length) {
+    const name = `${id}-${PASS2}`;
+    part.runner = runStryker(name, again, 'all', firstPass(files, changed).cut);
+    if (part.runner !== 'ok') return part;
+    const second = readJson(path.join(out, name + '.json'));
+    planned.forEach((batch, i) => part.passes[i].push(scoped(second, batch)));
   }
   return part;
 }
@@ -447,7 +456,7 @@ function measure(part, files, changed, id) {
     missing = [],
     missed = [];
   const planned = batches(files);
-  const split = changed.lineCount > BATCH_LINES;
+  const split = changed.lineCount > countLines(files);
   let testedLines = 0;
   if (!part || part.base !== changed.base || JSON.stringify(files) !== JSON.stringify(part.files))
     return {

@@ -27,9 +27,10 @@ env:
   # Above this size suggest splitting the PR, but measure it all the same.
   MUTATION_MAX_LINES: '400'
   # gate.js caps the matrix at three so required visual checks can share the account's
-  # roughly 20 concurrent jobs. At about 30 s per mutant with two workers per shard,
-  # three 30-minute shards cover recent changes of 88, 147 and 155 mutants.
-  # Each shard shares this budget across its batches and both passes. Leave time for uploads.
+  # roughly 20 concurrent jobs. Each start costs about two minutes. Each shard shares
+  # this budget across up to three balanced pass 1 batches (40 lines minimum unless
+  # the shard is smaller) and one rerun of its survivors and skipped static mutants.
+  # A timeout keeps completed batches. Leave time for uploads.
   MUTATION_TIMEOUT_MIN: '30'
 
 jobs:

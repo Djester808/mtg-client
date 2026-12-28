@@ -195,7 +195,7 @@ if (process.env.FAKE_PASS2_EMPTY && config.coverageAnalysis === 'all') {
     thresholds: { high: 80, low: 60 }, files: {} }));
   process.exit(0);
 }
-if (config.coverageAnalysis === 'perTest' && config.mutate[0].includes(':11-')) {
+if (config.coverageAnalysis === 'perTest' && config.mutate[0].includes(':121-')) {
   if (process.env.FAKE_STALL) setInterval(() => {}, 60000);
   if (process.env.FAKE_CRASH) process.exit(1);
 }
@@ -217,7 +217,7 @@ const mutants = lines.filter(line => {
     pass1 && line === 3 ? 'NoCoverage' : skipped ? 'Ignored' : 'Killed';
   const statusReason = skipped ? 'Static mutant (and "ignoreStatic" was enabled)' : undefined;
   return { id: String(line), mutatorName: 'ArithmeticOperator', replacement: line + ' * 2',
-    location: { start: { line, column: 1 }, end: { line: line === 10 && lines.includes(11) ? 11 : line, column: 5 } }, status, statusReason };
+    location: { start: { line, column: 1 }, end: { line: process.env.FAKE_CROSS_CUT && line % 40 === 0 && lines.includes(line + 1) ? line + 1 : line, column: 5 } }, status, statusReason };
 });
 fs.appendFileSync('tested.jsonl',JSON.stringify(mutants.map(m=>m.location.start.line))+'\\n');
 fs.writeFileSync(config.jsonReporter.fileName, JSON.stringify({ schemaVersion: '1',
@@ -597,6 +597,93 @@ function matrixFixture(t, size) {
   };
 }
 
+const readLog = (root, file) =>
+  fs
+    .readFileSync(path.join(root, file), 'utf8')
+    .trim()
+    .split('\n')
+    .map((s) => JSON.parse(s));
+
+test('first pass balances at most three batches without leaving a batch under 40 lines', (t) => {
+  for (const [size, expected] of [
+    [39, [39]],
+    [79, [79]],
+    [80, [40, 40]],
+    [119, [60, 59]],
+    [120, [40, 40, 40]],
+    [160, [54, 53, 53]],
+  ]) {
+    const { root, shard } = matrixFixture(t, 3 * size);
+    const run = shard(3);
+    assert.equal(run.status, 0, run.stderr);
+    const tested = readLog(root, 'tested.jsonl');
+    assert.deepEqual(
+      tested.map((lines) => lines.length),
+      expected,
+    );
+    assert.deepEqual(
+      tested.flat(),
+      Array.from({ length: size }, (_, i) => 2 * size + i + 1),
+    );
+  }
+});
+
+test('400 lines take three starts per shard and one combined rerun for each shard with survivors', (t) => {
+  const { root, shard, merge } = matrixFixture(t, 400);
+  for (const id of [1, 2, 3]) {
+    const run = shard(id, { FAKE_SURVIVE: '1' });
+    assert.equal(run.status, 0, run.stderr);
+  }
+  const calls = readLog(root, 'stryker-calls.json');
+  const tested = readLog(root, 'tested.jsonl');
+  for (const [i, first, sizes] of [
+    [0, 1, [45, 45, 44]],
+    [4, 135, [45, 44, 44]],
+    [8, 268, [45, 44, 44]],
+  ]) {
+    assert.deepEqual(
+      calls.slice(i, i + 4).map((c) => c.coverageAnalysis),
+      ['perTest', 'perTest', 'perTest', 'all'],
+    );
+    const batches = tested.slice(i, i + 3);
+    assert.deepEqual(
+      batches.map((lines) => lines.length),
+      sizes,
+    );
+    const lines = Array.from({ length: sizes[0] + sizes[1] + sizes[2] }, (_, j) => first + j);
+    assert.deepEqual(batches.flat(), lines);
+    assert.deepEqual(
+      tested[i + 3],
+      lines.filter((n) => n === 2 || n === 3 || n % 5 === 0),
+    );
+  }
+  assert.equal(calls.length, 12);
+  const result = merge();
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.stdout, /400 of 400 changed lines tested.*400 of 400 known mutants tested/);
+  assert.match(result.stdout, /Mutation score: 80%/);
+});
+
+test('a shared rerun keeps whole spans across batch cuts and leaves the next shard alone', (t) => {
+  const { root, shard } = matrixFixture(t, 240);
+  const run = shard(1, { FAKE_SURVIVE: '1', FAKE_CROSS_CUT: '1' });
+  assert.equal(run.status, 0, run.stderr);
+  const calls = readLog(root, 'stryker-calls.json');
+  const tested = readLog(root, 'tested.jsonl');
+  assert.deepEqual(
+    tested[0],
+    Array.from({ length: 40 }, (_, i) => i + 1),
+  );
+  assert.deepEqual(
+    tested[1],
+    Array.from({ length: 40 }, (_, i) => i + 41),
+  );
+  assert.equal(calls.length, 3);
+  assert.ok(calls[2].mutate.includes('src/app/a/x.ts:40:0-41:4'));
+  assert.ok(calls[2].mutate.includes('src/app/a/x.ts:80:0-81:4'));
+  assert.equal(tested[2].at(-1), 80);
+});
+
 test('the matrix and merge agree above 400 lines, even with no artifacts', (t) => {
   const { matrix, merge, root } = matrixFixture(t, 401);
   const planned = matrix();
@@ -653,32 +740,22 @@ test('a complete merge scores mutants together, passes at 80% and fails just abo
   assert.match(result.stdout, /Mutation score: 80%/);
   assert.match(result.stdout, /Surviving mutants \(5\)/);
   for (const line of [5, 10, 15, 20, 25]) assert.ok(result.stdout.includes('x.ts:' + line + '`'));
-  const calls = fs
-    .readFileSync(path.join(root, 'stryker-calls.json'), 'utf8')
-    .trim()
-    .split('\n')
-    .map((s) => JSON.parse(s));
-  // A mutant from 10 to 11 must fit whole, without also running line 11 in this batch.
+  const calls = readLog(root, 'stryker-calls.json');
   assert.deepEqual(
     calls.filter((c) => c.coverageAnalysis === 'all').map((c) => c.mutate),
     [
-      ['src/app/a/x.ts:15:0-15:4', 'src/app/a/x.ts:20:0-20:4'],
-      ['src/app/a/x.ts:25:0-25:4'],
+      ['src/app/a/x.ts:15:0-15:4', 'src/app/a/x.ts:20:0-20:4', 'src/app/a/x.ts:25:0-25:4'],
       [
         'src/app/a/x.ts:2:0-2:4',
         'src/app/a/x.ts:3:0-3:4',
         'src/app/a/x.ts:5:0-5:4',
-        'src/app/a/x.ts:10:0-11:4',
+        'src/app/a/x.ts:10:0-10:4',
       ],
     ],
   );
-  const tested = fs
-    .readFileSync(path.join(root, 'tested.jsonl'), 'utf8')
-    .trim()
-    .split('\n')
-    .map((s) => JSON.parse(s));
-  assert.deepEqual(tested[4], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
-  assert.deepEqual(tested[5], [2, 3, 5, 10]);
+  const tested = readLog(root, 'tested.jsonl');
+  assert.deepEqual(tested[2], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  assert.deepEqual(tested[3], [2, 3, 5, 10]);
   const failed = merge({ MUTATION_THRESHOLD: '80.01' });
   assert.equal(failed.status, 1);
   assert.match(failed.stdout, /below the 80.01% threshold/);
@@ -701,20 +778,34 @@ for (const [flag, reason] of [
   ['FAKE_CRASH', /failed/i],
 ]) {
   test(flag + ' in batch two keeps batch one and the other shard, even at a passing score', (t) => {
-    const { shard, merge } = matrixFixture(t, 40);
-    const partial = shard(1, { [flag]: '1', MUTATION_TIMEOUT_MIN: '0.2' });
+    const { shard, merge } = matrixFixture(t, 240);
+    const partial = shard(2, { [flag]: '1', MUTATION_TIMEOUT_MIN: '0.2' });
     assert.equal(partial.status, 1);
-    assert.equal(shard(2).status, 0);
+    assert.equal(shard(1).status, 0);
+    assert.equal(shard(3).status, 0);
     const result = merge();
     assert.equal(result.status, 1);
-    assert.match(result.stdout, /30 of 40 changed lines tested.*30 of 30 known mutants tested/);
+    assert.match(result.stdout, /200 of 240 changed lines tested.*200 of 200 known mutants tested/);
     assert.match(result.stdout, /Mutation score: 100%/);
     assert.match(result.stdout, /partly measured/i);
     assert.match(result.stdout, reason);
-    assert.match(result.stdout, /x\.ts:11-20/);
+    assert.match(result.stdout, /x\.ts:121-160/);
     assert.doesNotMatch(result.stdout, /nothing was measured/i);
   });
 }
+
+test('a failed combined rerun names pending spans from both completed batches', (t) => {
+  const { shard, merge } = matrixFixture(t, 240);
+  assert.equal(shard(1, { FAKE_SURVIVE: '1', FAKE_PASS2_FAILS: '1' }).status, 1);
+  assert.equal(shard(2).status, 0);
+  assert.equal(shard(3).status, 0);
+  const result = merge();
+  assert.equal(result.status, 1);
+  assert.match(result.stdout, /222 of 240 changed lines tested.*239 of 240 known mutants tested/);
+  assert.match(result.stdout, /Pass 2: src\/app\/a\/x\.ts:2:1-2:5/);
+  assert.match(result.stdout, /Pass 2: src\/app\/a\/x\.ts:80:1-80:5/);
+  assert.match(result.stdout, /Surviving mutants \(17\)/);
+});
 
 test('a failed rerun keeps pass 1 survivors and names pending static and survivor spans', (t) => {
   const { shard, merge } = matrixFixture(t, 10);

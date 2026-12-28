@@ -623,11 +623,15 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
      `--score` again.
   - **CI measures it on every pull request.** The `mutation` workflow splits added and edited
     source lines in `src/**/*.ts` (specs excluded) in path and line order, one shard per 20
-    lines, up to three in parallel. The account runs about 20 jobs at once, and required visual
-    checks need room. At about 30 seconds per mutant with two workers per shard, three shards
-    cover recent changes of 88, 147 and 155 mutants. Each shard shares `MUTATION_TIMEOUT_MIN`
-    (30 minutes) across both passes in batches of at most ten lines. If a batch runs out of
-    time, earlier reports still count.
+    lines, up to three in parallel to leave room for required visual checks. Each shard shares
+    `MUTATION_TIMEOUT_MIN` (30 minutes) across both passes. Pass 1 balances the shard into
+    at most three batches of at least 40 lines each. A smaller shard runs as one batch.
+    Pass 2 runs once per shard if it has survivors or skipped static mutants. Each start
+    costs about two minutes. If time runs out, finished batches count and the report lists
+    the untouched lines and pending reruns. For 400 lines, the largest shard has 134 lines
+    (45, 45, 44). At 10 single-test mutants per line and 100 per minute, pass 1 takes about
+    19.4 minutes including starts. Five static mutants in pass 2 add about 5 to 7 minutes
+    including its start. More survivors or a denser change can still exhaust the budget.
     Above `MUTATION_MAX_LINES` (400) it suggests splitting the pull request and runs as usual.
   - **One score for the whole change.** The PR comment gives lines fully tested, mutants scored
     out of those known, missing spans first and then survivors and excuses. It stops at whole
@@ -642,8 +646,8 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
     only the specs it saw cover a mutant, and specs that reach the code through async work or a store
     subscription are missed, so mutants they kill come back Survived. The gate reruns every mutant the first
     pass left alive with `coverageAnalysis: all`, and `--score` plans that pass for you. Pass 2 runs every
-    spec against each mutant it is given, about 35 s each on CI, so it names each mutant by its own line and
-    column span rather than by its line, and does not rerun what pass 1 killed beside it. A span still takes
+    spec against each mutant it is given, about 35 to 60 s each on CI. It names each mutant by its own
+    line and column span to avoid rerunning what pass 1 killed beside it. A span still takes
     in every mutant nested inside it (a whole arrow function or block), so the saving is modest, and the
     two passes share the shard's budget (MtgEngine#655). The gate fails if pass 2 does not run a mutant it was given.
   - **Static mutants are measured in pass 2.** Pass 1 sets `ignoreStatic`: a mutant only module loading

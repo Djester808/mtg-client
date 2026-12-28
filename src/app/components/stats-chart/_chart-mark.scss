@@ -68,3 +68,6 @@
     inset-block: 100% auto;
   }
 }
+
+// Upright Insights columns and their line alternative occupy the same space.
+$insight-height: calc(136px + 2.4 * var(--type-min) * var(--text-scale, 1));
