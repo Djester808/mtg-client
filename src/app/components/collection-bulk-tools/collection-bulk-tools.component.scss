@@ -59,13 +59,12 @@
   }
 }
 
-// ctl-wrap: a label that outgrows its box wraps balanced ("Set location for 2 / cards" left a
-// word alone at 200% text) and the box grows a line, instead of the text spilling out of it.
 .bulk-cancel {
   @include ctl-button;
-  @include ctl-wrap;
 }
 
+// ctl-wrap: a label that outgrows its box wraps balanced ("Set location for 2 / cards" left a
+// word alone at 200% text) and the box grows a line, instead of the text spilling out of it.
 .bulk-apply {
   @include ctl-button(primary);
   @include ctl-wrap;

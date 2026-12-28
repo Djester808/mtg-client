@@ -343,6 +343,30 @@
   @include wrap-title-bar;
 }
 
+// Reserve the real button widths before sharing the remaining room. At the
+// window's minimum width the actions can take their own row.
+html[data-large-text] :host {
+  .modal-drag-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  @include from($bp-nav) {
+    .modal-drag {
+      flex-wrap: wrap;
+      row-gap: 8px;
+    }
+
+    .modal-drag-name {
+      min-width: 10ch;
+    }
+
+    .modal-title-actions {
+      min-width: max-content;
+    }
+  }
+}
+
 // ---- Compact title bar (MtgEngine#490) ---------------------
 //
 // At large text the sheet's title bar is three rows (name; Move to… and close; the Added chip)
@@ -352,7 +376,7 @@
 // side panel wears. It holds no control; the title bar's own buttons are one scroll up, and
 // Escape closes the sheet. Off the large-text sheet it is never drawn.
 
-// One row tall, whatever the text size: the name's line (`drawer-title` caps it at 15 px times
+// One control row tall, including a two-line phone name: the name's line (`drawer-title` caps it at 15 px times
 // the text scale) and the chip's (12 px, plus its padding) both fit 22 px a step. The sheet
 // keeps this much clear at its top for anything scrolled into view (scroll-padding below), so
 // a focused tab is never parked under the bar.
@@ -439,11 +463,8 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   flex: 1 1 0;
   line-height: 1.25;
   white-space: nowrap;
-  // As in the title bar on the sheet: a name too long for the room pans rather than losing its
-  // tail, and the edge with more name past it fades so it reads as more, not as cut. 16 px:
-  // at 320 px and 200 % text the name has under 80 px. Wrapping instead would take 6 to 10
-  // lines there. No `touch-action: pan-x` as on the title bar's name, which claims the swipe
-  // from its drag handle: here it stopped a vertical swipe on the name from scrolling the sheet.
+  // Long names pan with a fade on the side that has more text. Leave vertical swipes
+  // free to scroll the sheet back to the full title.
   overflow-x: auto;
   scrollbar-width: none;
   @include scroll-edge-fade(16px);
@@ -457,6 +478,44 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 .modal-added-chip--compact {
   margin: 0;
   line-height: 1.25;
+}
+
+@include upto($bp-phone) {
+  // Use the title bar's type size and two lines in the same pinned height.
+  // Longer names continue sideways in two-line columns, as the one-line name did.
+  .modal-compact-bar {
+    padding-block: 2px;
+
+    // Short lines can end before the fade. Mark the 8px gap without changing pan width.
+    &:has(.can-scroll-right)::after {
+      content: '›';
+      margin-inline: -8px;
+      width: 8px;
+      text-align: center;
+      font-size: 22px;
+    }
+  }
+
+  .modal-added-chip--compact {
+    order: 1;
+  }
+
+  .modal-compact-name {
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    line-height: 1.1;
+    white-space: normal;
+    overflow-wrap: normal;
+    hyphens: none;
+  }
+
+  // Let a wide word widen the column inside the scroller instead of crossing the next one.
+  .modal-compact-name > span {
+    display: block;
+    min-width: min-content;
+    max-height: 2.2em;
+    column-count: 1;
+    column-fill: auto;
+  }
 }
 
 // ---- Body layout -------------------------------------------
