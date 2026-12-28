@@ -24,6 +24,8 @@ import {
   serve,
   signetRow,
   OLD_FRAME,
+  PRINTINGS,
+  servePrintings,
   type Server,
 } from './support/arcane-signet';
 
@@ -451,3 +453,24 @@ for (const host of ['suggestions', 'add']) {
     },
   );
 }
+
+test('a missing price in the Prices tab never scrolls the window itself', async ({
+  page,
+  context,
+}) => {
+  const set = PRINTINGS.map((p, i) => ({ ...p, prices: i ? { usd: 1 } : null }));
+  await servePrintings(page, set);
+  await resize(page, sizes[0]);
+  await openFirstCard(
+    page,
+    context,
+    'collection',
+    () => set,
+    (row) => ({ ...row, scryfallId: set[0].scryfallId }),
+  );
+  await page.getByRole('tab', { name: 'Prices' }).click();
+  await page.locator('.prices-missing').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await settleLayout(page);
+
+  expect((await page.locator('.modal-drag').boundingBox())!.y).toBe(0);
+});

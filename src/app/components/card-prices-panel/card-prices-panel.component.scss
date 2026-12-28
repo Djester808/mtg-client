@@ -30,6 +30,12 @@
   font-size: calc(var(--type-min) * var(--text-scale, 1));
 }
 
+// Holds the screen-reader words beside the dash: positioned against the window they sit far
+// down it, and give a window that clips its overflow something to be scrolled by.
+.prices-missing {
+  position: relative;
+}
+
 // ---- Current prices ----------------------------------------
 
 // Top-down, lineless: one marketplace per row with no rules, boxes or dividers. Every row is

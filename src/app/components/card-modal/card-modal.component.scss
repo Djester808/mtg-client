@@ -1300,6 +1300,12 @@ html[data-large-text] :host .card-modal.is-sideways {
   color: var(--text-secondary);
 }
 
+// The screen-reader words beside a dash stay beside it, or they stretch the window.
+.modal-price,
+.prices-dash {
+  position: relative;
+}
+
 .owned-now {
   font-weight: 600;
   color: var(--text-primary);
