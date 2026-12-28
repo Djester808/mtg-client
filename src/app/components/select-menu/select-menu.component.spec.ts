@@ -336,12 +336,31 @@ describe('SelectMenuComponent', () => {
       key('ArrowDown');
       key('ArrowDown');
       expect(list.scrollTop).withContext('an option already in view').toBe(0);
-      // The first option past the bottom edge comes in flush with it, not further.
-      const next = items.findIndex((o) => o.offsetTop + o.offsetHeight > list.clientHeight);
+      // An option the bottom fade would cover comes up clear of its 40px, not further
+      // (MtgEngine#1018).
+      const next = items.findIndex((o) => o.offsetTop + o.offsetHeight > list.clientHeight - 40);
       while (component.activeIdx < next) key('ArrowDown');
       expect(list.scrollTop).toBe(
-        items[next].offsetTop + items[next].offsetHeight - list.clientHeight,
+        items[next].offsetTop + items[next].offsetHeight + 40 - list.clientHeight,
       );
+      // And back up, clear of the top one.
+      key('End');
+      while (component.activeIdx > 3) key('ArrowUp');
+      expect(list.scrollTop).toBe(items[3].offsetTop - 40);
+      key('Home');
+
+      // A list too short for two whole fades shares what room it has: the row is centred.
+      list.style.maxHeight = items[0].offsetHeight + 22 + 'px';
+      list.scrollTop = 0;
+      while (component.activeIdx < 5) key('ArrowDown');
+      const spare = list.clientHeight - items[5].offsetHeight;
+      expect(list.scrollTop).toBe(items[5].offsetTop - spare / 2);
+
+      // Shorter than a row, it shows the row's end, as a list with no fade would.
+      list.style.maxHeight = items[0].offsetHeight - 8 + 'px';
+      key('ArrowDown');
+      expect(list.scrollTop).toBe(items[6].offsetTop + items[6].offsetHeight - list.clientHeight);
+      list.style.maxHeight = '';
 
       key('End');
       expect(shown(19)).toBeTrue();
@@ -939,7 +958,8 @@ describe('Shared dropdown', () => {
       f.detectChanges();
       const list = menu.querySelector<HTMLElement>('.choices')!;
       expect(list.children.length).toBe(11);
-      expect(list.clientHeight).toBe(parseFloat(getComputedStyle(list).maxHeight));
+      // At its full height: the max height, less the two 1px edge lines.
+      expect(list.clientHeight).toBe(parseFloat(getComputedStyle(list).maxHeight) - 2);
       expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(foot, 0);
     });
   }
