@@ -838,6 +838,148 @@ describe('CollectionInsightsComponent', () => {
     expect(retry).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(el().querySelector('[aria-label="Clear chart selection"]'));
   });
+  describe('line views', () => {
+    const points = () =>
+      Array.from(el().querySelectorAll<HTMLElement>('app-insight-line [tabindex]'));
+    function choose(name: string) {
+      trigger().click();
+      const item = Array.from(options()).find((o) => o.textContent!.trim() === name);
+      expect(item).withContext(name).toBeDefined();
+      item?.click();
+      fixture.detectChanges();
+    }
+    const month = (back: number) => {
+      const now = new Date();
+      return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - back));
+    };
+    const date = (back: number) => month(back).toISOString().slice(0, 7);
+    const label = (back: number) =>
+      month(back).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
+    it('raises valley counts above both slopes and keeps the edge counts when thinning', async () => {
+      render([chart('Mana curve', ['0', '4', '7'])], 6);
+      choose('Line');
+      const plot = el().querySelector<HTMLElement>('app-insight-line .plot')!;
+      const counts = points().map((e) => e.querySelector<HTMLElement>('.count')!);
+      for (const count of counts) count.style.width = '32px';
+      const resize = async (width: number) => {
+        plot.style.cssText = 'flex:none;height:100px;width:' + width + 'px';
+        await new Promise<void>((resolve) => {
+          const observer = new ResizeObserver(() => {
+            observer.disconnect();
+            // Let the observer finish before the next resize.
+            requestAnimationFrame(() => resolve());
+          });
+          observer.observe(plot);
+        });
+        fixture.detectChanges();
+      };
+      const shown = () =>
+        counts.flatMap((e, i) => (getComputedStyle(e).visibility === 'visible' ? [i] : []));
+      await resize(320);
+      expect(shown()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+      expect(counts.map((e) => getComputedStyle(e).marginBottom)).toEqual([
+        '0px',
+        '45px',
+        '0px',
+        '45px',
+        '0px',
+        '45px',
+        '45px',
+        '0px',
+      ]);
+      await resize(240);
+      expect(shown()).toEqual([0, 3, 5, 7]);
+      expect(getComputedStyle(counts[3]).marginBottom).toBe('62px');
+    });
+    it('keeps the column names, lands and selected mana filter across Line and Table', () => {
+      const filters = new CardFilters();
+      const refresh = () => fixture.componentRef.setInput('actions', { filters, changed: refresh });
+      refresh();
+      render([{ ...chart('Mana curve', ['0', '3', '7', '9']), lands: 2 }], 8);
+      const names = Array.from(el().querySelectorAll('.sc-vbar-col'), (e) => e.ariaLabel);
+      expect(names.length).toBe(8);
+      choose('Line');
+      expect(points().map((e) => e.ariaLabel)).toEqual(names);
+      expect(el().querySelector('polyline')?.getAttribute('points')).toBe(
+        '6.25,50 18.75,100 31.25,100 43.75,50 56.25,100 68.75,100 81.25,100 93.75,0',
+      );
+      expect(points().map((e) => e.querySelector('.count')?.textContent?.trim())).toEqual([
+        '2',
+        '0',
+        '0',
+        '2',
+        '0',
+        '0',
+        '0',
+        '4',
+      ]);
+      expect(el().textContent).toContain('0 includes 2 lands');
+      points()[7]?.click();
+      fixture.detectChanges();
+      expect(filters.cmc).toBe('7+');
+      expect(points()[7]?.getAttribute('aria-pressed')).toBe('true');
+      choose('Table');
+      expect(el().querySelector('tbody .chart-selected')?.ariaLabel).toBe(
+        'Mana value 7+, 4 cards, 50%',
+      );
+      choose('Line');
+      expect(points()[7]?.classList.contains('chart-selected')).toBeTrue();
+    });
+    it('carries the running sum through a missing month without changing the monthly table', () => {
+      fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+      render(
+        [
+          {
+            title: 'Acquisitions',
+            points: [
+              { label: date(0), value: 3 },
+              { label: date(2), value: 1200 },
+            ],
+          },
+        ],
+        1500,
+      );
+      choose('Running total');
+      expect(
+        el().querySelector('app-insight-line')!.parentElement!.querySelector('app-stats-chart'),
+      ).toBeNull();
+      expect(el().textContent).toContain('Added in the last 12 months');
+      expect(points().map((p) => p.ariaLabel)).toEqual([
+        label(2) + ', running total 1,200',
+        label(1) + ', running total 1,200',
+        label(0) + ', running total 1,203',
+      ]);
+      expect(points().map((p) => p.tabIndex)).toEqual([0, -1, -1]);
+      points()[0]?.focus();
+      points()[0]?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft' }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(points()[2]);
+      expect(el().querySelector('[role=tooltip]')?.textContent).toContain('1,203');
+      choose('Table');
+      expect(
+        Array.from(el().querySelectorAll('tbody td:nth-child(2)'), (e) => e.textContent!.trim()),
+      ).toEqual(['1,200', '0', '3']);
+    });
+    for (const [title, key, view] of [
+      ['Mana curve', 'manaCurve', 'line'],
+      ['Acquisitions', 'cardsAdded', 'runningTotal'],
+    ]) {
+      it('draws one labelled point from a saved ' + view + ' choice for a single card', () => {
+        localStorage.setItem(
+          'pref.guest.display',
+          JSON.stringify({ insightViews: { [key]: view } }),
+        );
+        render(
+          [{ title, points: [{ label: title === 'Mana curve' ? '4' : date(0), value: 1 }] }],
+          1,
+        );
+        expect(points().length).toBe(1);
+        expect(points()[0]?.querySelector('.count')?.textContent?.trim()).toBe('1');
+        expect(el().querySelector('polyline')).toBeNull();
+      });
+    }
+  });
+
   it('names the mana group and its buttons', () => {
     fixture.componentRef.setInput('actions', { filters: new CardFilters() });
     render([chart('Mana curve', ['2', '3'])]);
