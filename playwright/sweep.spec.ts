@@ -420,3 +420,14 @@ test.describe('main screen sweep', () => {
     });
   }
 });
+
+test('the Rules background leaves no scroll range on the shell', async ({ page, context }) => {
+  await openRoute(page, context, ROUTES.find((route) => route.id === 'kb')!);
+  await capture(page, 'rules');
+  const offset = await page.locator('app-kb > :has(> .kb-bg)').evaluate((shell) => {
+    shell.scrollLeft = 10000;
+    shell.scrollTop = 10000;
+    return { left: shell.scrollLeft, top: shell.scrollTop };
+  });
+  expect(offset).toEqual({ left: 0, top: 0 });
+});

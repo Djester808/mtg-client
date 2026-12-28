@@ -220,6 +220,31 @@ $text-body: 15px;
   hyphens: auto;
 }
 
+/// My Collections and My Decks at large text (MtgEngine#911). Below 15 body ems
+/// the mark, gap and tracked "COLLECTIONS" no longer fit side by side. Keep the
+/// mark with "My" so the second word can use the full header width.
+@mixin large-list-heading {
+  @include title-box;
+
+  @container (width < 15em) {
+    .header-title {
+      display: block;
+      // On the block, not the inline h1: the block's own line box sets the step between lines.
+      line-height: 1.15;
+    }
+
+    .header-mark {
+      margin-inline-end: 12px;
+    }
+
+    .header-title h1 {
+      @include title-fit(22px);
+      display: inline;
+      letter-spacing: normal;
+    }
+  }
+}
+
 @mixin drawer-title($icon: var(--gold)) {
   // The glyph is inline, so it stays on the first line with the first word and the title wraps
   // between words after it (MtgEngine#584). A flex row would move the glyph to a line of its own

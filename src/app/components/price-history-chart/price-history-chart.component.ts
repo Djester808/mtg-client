@@ -62,10 +62,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
   model: ChartModel = buildPriceChart([]);
   readonly hovered = openMark<HoverSlot>();
 
-  readonly formatUsd = (value: number) =>
-    this.insights && value >= 100
-      ? '$' + Math.round(value).toLocaleString('en-US')
-      : formatUsd(value);
+  readonly formatUsd = formatUsd;
   readonly formatDay = formatDay;
 
   /** The host's content width in CSS px; the chart's viewBox takes it so text never scales. */
@@ -87,8 +84,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
       const scale = this.textScale();
       if (
         !width ||
-        (width === this.width &&
-          (!this.insights || (height === this.height && scale === this.scale)))
+        (width === this.width && scale === this.scale && (!this.insights || height === this.height))
       )
         return;
       // Re-render on the next frame: resizing the svg inside the callback changes the
@@ -124,7 +120,7 @@ export class PriceHistoryChartComponent implements OnChanges, AfterViewInit, OnD
     );
     this.hovered.set(null);
     const all: TableColumn[] = [
-      { key: 'usd', label: this.seriesLabel, format: this.formatUsd },
+      { key: 'usd', label: this.seriesLabel, format: formatUsd },
       { key: 'usdFoil', label: 'Foil', format: formatUsd },
       { key: 'usdEtched', label: 'Etched', format: formatUsd },
       { key: 'eurFoil', label: 'EUR foil', format: formatEur },

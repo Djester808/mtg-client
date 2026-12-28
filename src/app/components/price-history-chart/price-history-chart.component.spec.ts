@@ -99,11 +99,9 @@ describe('PriceHistoryChartComponent table', () => {
     expect(headers(el)).toEqual(['Date', 'Non-foil']);
   });
 
-  it('groups thousands in the Insights table only', () => {
-    const points = [day('2026-12-01', { usd: 1943 })];
-    expect(firstRow(render(points))[1]).toBe('$1943');
-    fixture.componentRef.setInput('insights', true);
-    expect(firstRow(render(points))[1]).toBe('$1,943');
+  it('groups thousands in every price column of the table', () => {
+    const points = [day('2026-12-01', { usd: 1943, usdFoil: 2500, eurFoil: 1800 })];
+    expect(firstRow(render(points)).slice(1)).toEqual(['$1,943', '$2,500', '€1,800']);
   });
 
   it('adds etched and EUR foil columns when the printing has those prices', () => {
@@ -214,6 +212,24 @@ describe('PriceHistoryChartComponent sizing (#336)', () => {
       expect(end.getAttribute('text-anchor')).toBe('end');
       expect(end.getBoundingClientRect().right).toBeLessThanOrEqual(right);
     }
+  });
+
+  it('refits a single price line when only the text size changes', async () => {
+    host.style.width = '331px';
+    fixture.componentRef.setInput('points', [
+      day('2026-11-29', { usd: 99 }),
+      day('2026-11-30', { usd: 101 }),
+    ]);
+    fixture.detectChanges();
+    await settle();
+    const chart = fixture.componentInstance;
+    const normal = chart.model.plot.x;
+    host.style.setProperty('--text-scale', '2');
+    await settle();
+    expect(chart.model.plot.x).toBeGreaterThan(normal);
+    host.style.setProperty('--text-scale', '1');
+    await settle();
+    expect(chart.model.plot.x).toBe(normal);
   });
 
   it('keeps neighbouring date labels apart at the narrowest width', async () => {

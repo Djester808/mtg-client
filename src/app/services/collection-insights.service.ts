@@ -425,13 +425,37 @@ export function presentInsights(
     const recent = title === 'Cards added' ? months(points, now) : undefined;
     if (!money && positive.length === 1 && positive[0].value === copies && recent?.length !== 0) {
       answers.set(title, positive[0].label);
-      continue;
+      // Keep the sentence, but leave these view menus reachable even for one card.
+      if (title === 'Mana curve') charts.push(displayChart(title, section, positive, copies));
+      if (!recent) continue;
     }
     charts.push(displayChart(title, { ...section, money }, recent ?? points, copies));
   }
   const parts = describe(answers, copies ?? 0);
   const sentence = parts.length ? parts.map((p) => p.prefix + p.answer).join('') + '.' : '';
   return { sentence, parts, charts };
+}
+
+/** Project the same bins as Columns. Only the plotted totals accumulate, never the source rows. */
+export function linePoints(section: InsightChart, running: boolean, copies?: number) {
+  let total = 0;
+  const points = section.points.map((p) => {
+    total += p.value;
+    return { ...p, value: running ? total : p.value };
+  });
+  const max = Math.max(1, ...points.map((p) => p.value));
+  return points.map((p, i) => {
+    const count = p.value.toLocaleString('en-US');
+    return {
+      ...p,
+      count,
+      name: running
+        ? p.label + ', running total ' + count
+        : markText(p.label, p.value, copies ?? total, true).name,
+      x: (100 * (i + 0.5)) / points.length,
+      y: 100 - (100 * p.value) / max,
+    };
+  });
 }
 
 export function insightRows(

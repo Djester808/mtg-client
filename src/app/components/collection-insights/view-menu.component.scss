@@ -42,6 +42,11 @@
     @include compact-trigger;
   }
 }
+@container available (width < 13em) {
+  .trigger[aria-label^='Cards added view,'] {
+    @include compact-trigger;
+  }
+}
 @container available (width < 10em) {
   .trigger {
     @include compact-trigger;
