@@ -563,6 +563,11 @@ app-search-clear {
     text-transform: none;
   }
 
+  // Make room for both the failed page message and its action in the results scroller.
+  html[data-large-text] :host .search-shell:has(.results-scroll app-load-error) .search-hint {
+    display: none;
+  }
+
   // At large text the expanded filters are taller than the viewport. Let them
   // scroll away while keeping a usable area for results below them.
   html[data-large-text] :host .search-shell:has(app-filter-facets:not(.is-collapsed)) {

@@ -498,17 +498,48 @@ test('a cover search failure retries the same query before showing no results', 
     page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 1000);
   await advance();
   const status = dialog.getByRole('status');
-  await expect(status).toContainText('Search failed.');
-  const retry = status.getByRole('button', { name: 'Try again' });
+  const error = dialog.locator('app-load-error');
+  await expect(error.locator('.empty-title')).toHaveText("Search didn't work");
+  await expect(status.getByRole('alert')).toHaveCount(0);
+  const retry = error.getByRole('button', { name: 'Try again' });
   await checkError(page, '.cp-body', 'cover-failed', retry);
   await retry.press('Enter');
   await advance();
-  await expect(input).toBeFocused();
+  await expect(dialog.locator('.cp-body')).toBeFocused();
   await expect(status).toHaveText('No results found.');
   expect(requests).toHaveLength(2);
   expect(requests[1]).toBe(requests[0]);
   await checkError(page, '.cp-body', 'cover-empty');
 });
+
+for (const size of [1, 2] as const) {
+  test(
+    'a cover search retry leaves Try again where it was, text ' + size + 'x (MtgEngine#915)',
+    async ({ page, context }) => {
+      let calls = 0;
+      let release!: () => void;
+      const held = new Promise<void>((done) => (release = done));
+      await page.route('**/api/cards/search*', async (r) => {
+        if (++calls > 1) await held;
+        await r.fulfill({ status: 503, json: {} });
+      });
+      const dialog = await openCovers(page, context);
+      await textScale(page, size);
+      await dialog.getByRole('textbox').fill('elf');
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 1000);
+      const button = dialog.locator('app-load-error button');
+      await expect(button).toHaveText('Try again');
+      await button.focus();
+      const before = (await button.boundingBox())!.y;
+      await button.press('Enter');
+      await expect(button).toHaveAttribute('aria-busy', 'true');
+      await capture(page, 'cover-busy-' + page.viewportSize()!.width + '-' + size + 'x');
+      expect((await button.boundingBox())!.y).toBe(before);
+      await expect(dialog.getByRole('status')).toHaveText('Searching…');
+      release();
+    },
+  );
+}
 
 test('a deleted deck leads back to the deck list', async ({ page, context }) => {
   await routeFixtures(page);

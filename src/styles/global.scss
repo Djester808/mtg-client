@@ -1940,7 +1940,9 @@ app-card-search-panel {
       padding: 12px 16px;
     }
 
-    &.is-board .load-more-row {
+    // Its failed form takes the same full row, not the room beside the last tile.
+    &.is-board .load-more-row,
+    &.is-board .results-list > app-load-error {
       width: 100%;
     }
   }

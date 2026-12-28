@@ -54,13 +54,19 @@
     </div>
 
     <!-- Loading -->
-    <div class="pl-loading" *ngIf="loading">
+    <div class="pl-loading" *ngIf="loading && !failed">
       <div class="spinner"></div>
       <span>Loading players…</span>
     </div>
 
+    <app-load-error
+      *ngIf="failed"
+      heading="Players didn't load"
+      [busy]="loading"
+      (action)="load()"
+    />
     <!-- Empty -->
-    <div class="pl-empty" *ngIf="!loading && filteredPlayers.length === 0">
+    <div class="pl-empty" *ngIf="!loading && !failed && filteredPlayers.length === 0">
       <i class="bi bi-person-x empty-icon"></i>
       <p class="empty-title">No players found</p>
       <p class="empty-sub">Try a different search.</p>

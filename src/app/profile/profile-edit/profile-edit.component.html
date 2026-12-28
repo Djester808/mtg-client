@@ -1,10 +1,11 @@
 <div class="pe-page">
   <app-account-nav />
-  <div class="pe-loading" *ngIf="loading">Loading your profile…</div>
+  <div class="pe-loading" *ngIf="loading && !error">Loading your profile…</div>
 
   <app-load-error
-    *ngIf="!loading && error"
-    heading="Profile unavailable"
+    *ngIf="error"
+    [busy]="loading"
+    heading="Your profile didn't load"
     [message]="error"
     (action)="load()"
   />

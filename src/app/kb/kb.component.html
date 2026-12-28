@@ -75,9 +75,17 @@
       </div>
 
       <!-- ---- Search results ---- -->
-      <ng-container *ngIf="searchQuery">
-        <div class="kb-note" *ngIf="searching">Searching…</div>
-        <div class="kb-note" *ngIf="!searching && !searchHits.length">
+      <div #rulesResults class="kb-search-results" *ngIf="searchQuery">
+        <app-load-error
+          inline
+          *ngIf="searchFailed"
+          heading="Search didn't work"
+          [focusTarget]="rulesResults"
+          [busy]="searching"
+          (action)="onSearch(searchQuery)"
+        />
+        <div class="kb-note" *ngIf="searching && !searchFailed">Searching…</div>
+        <div class="kb-note" *ngIf="!searchFailed && !searching && !searchHits.length">
           No matches for “{{ searchQuery }}”
         </div>
 
@@ -96,7 +104,7 @@
         <div class="kb-note" *ngIf="searchTotal > searchHits.length">
           Showing {{ searchHits.length }} of {{ searchTotal }} — narrow the search to see the rest.
         </div>
-      </ng-container>
+      </div>
 
       <!-- ---- Rules, by section ---- -->
       <ng-container *ngIf="!searchQuery && tab === 'rules'">

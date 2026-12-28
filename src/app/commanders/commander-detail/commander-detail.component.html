@@ -1,10 +1,17 @@
 <div class="commander-detail-page">
   <!-- Loading / Error -->
-  <div class="cd-loading" *ngIf="loading">
+  <div class="cd-loading" *ngIf="loading && !profileFailure">
     <div class="spinner"></div>
     <span>Loading commander…</span>
   </div>
-  <div class="cd-error" *ngIf="error">{{ error }}</div>
+  <app-load-error
+    class="cd-error"
+    *ngIf="profileFailure"
+    [heading]="profileFailure === 'missing' ? 'Commander not found' : 'This commander didn\'t load'"
+    [actionLabel]="profileFailure === 'missing' ? 'Back to Commander Hub' : 'Try again'"
+    [busy]="loading"
+    (action)="recoverProfile()"
+  />
 
   <!-- ── Commander Header ─────────────────────────────────────────────────── -->
   <div class="cd-hero" *ngIf="!loading && profile">
@@ -90,21 +97,26 @@
   <!-- ── AI Suggestions ──────────────────────────────────────────────────── -->
   <div class="cd-suggestions" *ngIf="showSuggestions">
     <div class="cd-section-header">
-      <h2 class="cd-section-title">
+      <h2 #suggestionsTitle class="cd-section-title">
         <i class="bi bi-stars" aria-hidden="true"></i> AI Recommendations
       </h2>
       <span class="cd-section-sub">Powered by Claude · Based on commander's abilities</span>
     </div>
 
-    <div class="suggest-loading" *ngIf="suggestionsLoading">
+    <div class="suggest-loading" *ngIf="suggestionsLoading && !suggestionsFailed">
       <div class="spinner"></div>
       <span>Analysing commander…</span>
     </div>
 
-    <div class="suggest-error" *ngIf="!suggestionsLoading && !suggestions">
-      <i class="bi bi-exclamation-circle" aria-hidden="true"></i> Could not load recommendations.
-      Check API key configuration.
-    </div>
+    <app-load-error
+      inline
+      class="suggest-error"
+      *ngIf="suggestionsFailed"
+      heading="Recommendations didn't load"
+      [busy]="suggestionsLoading"
+      [focusTarget]="suggestionsTitle"
+      (action)="loadSuggestions()"
+    />
 
     <div class="suggest-sections" *ngIf="suggestions && !suggestionsLoading">
       <div class="suggest-section" *ngFor="let sec of suggestionSections">
@@ -160,10 +172,12 @@
     <!-- Cards column -->
     <div class="cd-cards-section">
       <div class="cd-section-header">
-        <h2 class="cd-section-title">
+        <h2 #cardsTitle class="cd-section-title">
           <i class="bi bi-people-fill" aria-hidden="true"></i> Community Cards
         </h2>
-        <span class="cd-section-sub">{{ totalDecks }} deck{{ totalDecks === 1 ? '' : 's' }}</span>
+        <span class="cd-section-sub" *ngIf="!cardsFailed"
+          >{{ totalDecks }} deck{{ totalDecks === 1 ? '' : 's' }}</span
+        >
       </div>
 
       <div class="cd-type-tabs">
@@ -227,12 +241,20 @@
         </div>
       </div>
 
-      <div class="cd-cards-loading" *ngIf="cardsLoading">
+      <app-load-error
+        inline
+        *ngIf="cardsFailed"
+        heading="Cards didn't load"
+        [busy]="cardsLoading"
+        [focusTarget]="cardsTitle"
+        (action)="loadCards()"
+      />
+      <div class="cd-cards-loading" *ngIf="cardsLoading && !cardsFailed">
         <div class="spinner"></div>
         <span>Loading…</span>
       </div>
 
-      <div class="cd-cards-empty" *ngIf="!cardsLoading && totalDecks === 0">
+      <div class="cd-cards-empty" *ngIf="!cardsFailed && !cardsLoading && totalDecks === 0">
         No community data yet. <a routerLink="/community/forum">Publish a deck</a>!
       </div>
 
@@ -306,10 +328,12 @@
     <!-- Decks column -->
     <div class="cd-decks-section">
       <div class="cd-section-header">
-        <h2 class="cd-section-title">
+        <h2 #decksTitle class="cd-section-title">
           <i class="bi bi-collection-fill" aria-hidden="true"></i> Community Decks
         </h2>
-        <span class="cd-section-sub">{{ filteredDecks.length }}/{{ decks.length }}</span>
+        <span class="cd-section-sub" *ngIf="!decksFailed"
+          >{{ filteredDecks.length }}/{{ decks.length }}</span
+        >
       </div>
 
       <!-- Filters -->
@@ -436,7 +460,15 @@
         </div>
       </div>
 
-      <div class="cd-cards-loading" *ngIf="decksLoading">
+      <app-load-error
+        inline
+        *ngIf="decksFailed"
+        heading="Decks didn't load"
+        [busy]="decksLoading"
+        [focusTarget]="decksTitle"
+        (action)="loadDecks()"
+      />
+      <div class="cd-cards-loading" *ngIf="decksLoading && !decksFailed">
         <div class="spinner"></div>
         <span>Loading…</span>
       </div>
@@ -483,7 +515,7 @@
       >
         No decks match your filters.
       </div>
-      <div class="cd-cards-empty" *ngIf="!decksLoading && decks.length === 0">
+      <div class="cd-cards-empty" *ngIf="!decksFailed && !decksLoading && decks.length === 0">
         No published decks yet.
       </div>
     </div>

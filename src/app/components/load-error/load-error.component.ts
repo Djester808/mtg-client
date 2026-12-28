@@ -1,10 +1,26 @@
-import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { focusHeading } from '../../shared/route-focus.service';
+import {
+  ElementRef,
+  inject,
+  OnChanges,
+  OnDestroy,
+  signal,
+  ChangeDetectionStrategy,
+  Component,
+  EventEmitter,
+  Input,
+  Output,
+} from '@angular/core';
 import { CommonModule } from '@angular/common';
 
 /**
  * A page's "this did not load" state — distinct from its empty state, which says there is
  * nothing here. It takes the empty state's place and footprint, so nothing jumps when one
  * replaces the other, and offers one action: usually a retry.
+ *
+ * Headings name what failed, with no full stop: "Search didn't work" for any search,
+ * "<Things> didn't load" for a read ("Cards didn't load", "This post didn't load"), and
+ * "<Thing> not found" when there is nothing to retry. The action is "Try again".
  *
  * While `busy` the button stays focusable (aria-disabled, not disabled) so a keyboard or
  * screen-reader user who pressed it is not dropped to <body> mid-retry.
@@ -17,7 +33,63 @@ import { CommonModule } from '@angular/common';
   styleUrls: ['./load-error.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class LoadErrorComponent {
+export class LoadErrorComponent implements OnChanges, OnDestroy {
+  @Input() focusTarget?: Element | null;
+  /** Within focusTarget, prefer the first match that appeared with the retry. */
+  @Input() focusNew = '';
+  private previous = new Set<Element>();
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private retryRoot?: HTMLElement;
+  readonly announcement = signal('');
+  private frame = 0;
+  private clearAlert?: ReturnType<typeof setTimeout>;
+
+  ngOnChanges(): void {
+    cancelAnimationFrame(this.frame);
+    clearTimeout(this.clearAlert);
+    this.announcement.set('');
+    if (this.busy) return;
+    this.retryRoot = undefined;
+    // Give the empty live region a turn in the accessibility tree, also on repeated failures.
+    this.frame = requestAnimationFrame(() => {
+      this.frame = requestAnimationFrame(() => {
+        this.announcement.set([this.heading, this.message].join(' ').trim());
+        // Keep only the visible copy in the reading order once the alert has fired.
+        this.clearAlert = setTimeout(() => this.announcement.set(''), 1000);
+      });
+    });
+  }
+
+  ngOnDestroy(): void {
+    cancelAnimationFrame(this.frame);
+    clearTimeout(this.clearAlert);
+    const root = this.retryRoot;
+    if (!root) return;
+    // Let the replacement render. Angular normally removes the button first, but a
+    // list's leave animation can keep it focused. Respect navigation and any new focus.
+    queueMicrotask(() => {
+      const { activeElement, body } = root.ownerDocument;
+      if (
+        !root.isConnected ||
+        (activeElement !== body && !this.host.nativeElement.contains(activeElement))
+      )
+        return;
+      const target = this.retryTarget(root);
+      if (target instanceof HTMLElement) focusHeading(target, { preventScroll: true });
+    });
+  }
+
+  private retryTarget(root: HTMLElement): Element | null {
+    if (!this.focusTarget) return root.querySelector('h1');
+    if (!this.focusNew) return this.focusTarget;
+    // Sorting and filtering can put new cards before or between the old ones.
+    return (
+      Array.from(this.focusTarget.querySelectorAll(this.focusNew)).find(
+        (item) => !this.previous.has(item),
+      ) ?? this.focusTarget
+    );
+  }
+
   /** What failed, in the page's own words. */
   @Input({ required: true }) heading = '';
   /** How to recover. */
@@ -28,6 +100,14 @@ export class LoadErrorComponent {
   @Output() action = new EventEmitter<void>();
 
   press(): void {
-    if (!this.busy) this.action.emit();
+    if (this.busy) return;
+    const host = this.host.nativeElement;
+    if (this.actionLabel === 'Try again' && host.contains(host.ownerDocument.activeElement)) {
+      if (this.focusNew && this.focusTarget) {
+        this.previous = new Set(Array.from(this.focusTarget.querySelectorAll(this.focusNew)));
+      }
+      this.retryRoot = host.closest('main') ?? host.parentElement ?? undefined;
+    }
+    this.action.emit();
   }
 }
