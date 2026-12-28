@@ -36,7 +36,7 @@
       <app-collection-tools
         [collection]="col"
         [insightsOpen]="showInsights"
-        (insightsOpenChange)="showInsights = $event"
+        (insightsOpenChange)="setInsightsOpen($event)"
       >
         <!-- Three lines at most; a longer name offers itself in full (MtgEngine#431). -->
         <div class="header-title" toolsTitle appNameClamp=".header-name" #titleClamp="appNameClamp">
@@ -230,6 +230,7 @@
               <div class="col-text-rows" *ngIf="textStyle">
                 <button
                   class="col-text-row"
+                  [attr.data-card-id]="card.id"
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [class.is-selectable]="moves.selectMode"
                   [class.is-selected]="moves.selectMode && moves.isSelected(card)"
@@ -445,6 +446,7 @@
   <app-collection-card-modal
     [groupedTotals]="groupedTotalsFor"
     (move)="moves.openMove($event)"
+    (returnToRow)="focusRow($event)"
     (saved)="refreshDetails($event)"
     (locationRemoved)="locationRemoved($event)"
   />

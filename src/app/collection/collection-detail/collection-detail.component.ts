@@ -40,6 +40,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, takeUntil, take, map, of, tap, catchError } from 'rxjs';
 import { AppState } from '../../store';
+import { CollectionState } from '../../store/collection/collection.reducer';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import {
   CollectionDetailLoad,
@@ -209,6 +210,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   showScanner = false;
   /** The insights panel under the header, opened by the header's Insights button. */
   showInsights = false;
+  setInsightsOpen(open: boolean): void {
+    this.showInsights = open;
+    this.store.dispatch(
+      CollectionActions.insightsVisibilityChanged({ id: this.collectionId, open }),
+    );
+  }
   zoomLevel = 1.0;
 
   // ---- Display: grouping, layout, density --------------------------
@@ -447,9 +454,32 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       });
   }
 
+  focusRow(id: string): void {
+    const row = this.host.nativeElement.querySelector<HTMLElement>(
+      `[data-card-id="${CSS.escape(id)}"]`,
+    );
+    const target = row?.matches('button')
+      ? row
+      : row?.querySelector<HTMLElement>('.tile-select, .card-open');
+    target?.focus({ preventScroll: true });
+  }
+
   // Process every transition synchronously, even a remove and Undo before the next paint.
-  private onCollectionChanged(col: CollectionDetailDto | null): void {
+  private onCollectionChanged(col: CollectionState['activeCollection']): void {
     if (!this.collectionId) return;
+    // Transfer before syncPaging drops selections that no longer have a visible row.
+    if (col?.fold) {
+      const { removedIds, survivorId } = col.fold;
+      for (const id of removedIds) {
+        if (this.moves.selectedIds.delete(id)) this.moves.selectedIds.add(survivorId);
+      }
+      if (this.qtySheetId && removedIds.includes(this.qtySheetId)) this.qtySheetId = survivorId;
+      const focused = this.host.nativeElement.querySelector<HTMLElement>(
+        '[data-card-id]:focus-within, .card-wrap:has(.fc-menu-open)',
+      )?.dataset['cardId'];
+      if (focused && removedIds.includes(focused)) this.focusRow(survivorId);
+      this.cdr.markForCheck();
+    }
     this.syncPaging(col);
     // The sheet's card left the page (its last copy was removed): forget it, so an Undo
     // that brings the card back does not reopen a sheet nobody asked for.

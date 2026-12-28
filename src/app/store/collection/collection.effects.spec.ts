@@ -471,6 +471,7 @@ describe('CollectionEffects — one request per card change', () => {
         effects.refreshPageAfterMutation$,
         effects.loadCollection$,
         effects.refreshCollection$,
+        effects.refreshInsights$,
         effects.refreshListAfterTransfer$,
         effects.loadCollections$,
       ).subscribe((a) => {
@@ -533,6 +534,284 @@ describe('CollectionEffects — one request per card change', () => {
       expect(old.cancelled).toBeTrue();
       if (!old.cancelled) old.flush(page(9));
     };
+
+    const source = {
+      ...row,
+      quantity: 2,
+      quantityEtched: 1,
+      cardDetails: { prices: { usd: 1.25, usdEtched: 3 } },
+    };
+    const target = {
+      ...row,
+      id: 'b',
+      scryfallId: 'p',
+      quantityFoil: 1,
+      cardDetails: { prices: { usd: 0.1, usdFoil: 2, usdEtched: null } },
+    };
+    const beforeFold = {
+      id,
+      cards: [source, target],
+      pageData: {
+        ...summary,
+        ...base,
+        total: 2,
+        totalRows: 2,
+        matchingCopies: 5,
+        valuation: { copies: 5, priced: 5, value: 7.6 },
+      },
+    };
+    const folded = { ...target, quantity: 4, quantityEtched: 1 };
+    const fold = () => write().flush({ ...folded, removedIds: ['a'] });
+
+    const insights = (open: boolean) =>
+      actions.next(CollectionActions.insightsVisibilityChanged({ id, open }));
+    const fresh = {
+      insights: [{ title: 'Sets', points: [{ label: 'NEO', value: 6 }] }],
+      setOptions: [{ value: 'neo', label: 'NEO' }],
+      valuation: { copies: 6, priced: 6, value: 12 },
+      totalRows: 198,
+    };
+    const answer = { ...page(99), pageData: { ...page().pageData, ...fresh } };
+    const foldOnSecondPage = (total = 200) => {
+      load({
+        ...beforeFold,
+        pageData: { ...beforeFold.pageData, page: 2, total, totalRows: total },
+      });
+      plus();
+      fold();
+    };
+
+    it('reloads once to fill the gap when just one row follows the page before a fold', () => {
+      insights(true);
+      foldOnSecondPage(201);
+      const filled = page(0, 4, 2);
+      read().flush(filled);
+      expect(active()).toEqual(filled as never);
+    });
+
+    it('refreshes only the summary once on a full last page with Insights open', () => {
+      insights(true);
+      foldOnSecondPage();
+      const { cards, pageData } = active();
+      const query = read();
+      expect(current!.detailLoading).toBeFalse();
+      expect(active().pageData).toBe(pageData);
+      expect(active().cards).toBe(cards);
+      query.flush(answer);
+      expect(active().pageData).toEqual({ ...pageData!, ...fresh });
+      expect(active().cards).toBe(cards);
+      insights(false);
+      insights(true);
+      expect(pageQueries()).toHaveSize(0);
+    });
+
+    it('keeps a local fold stale without a request until Insights opens', () => {
+      foldOnSecondPage();
+      const { cards, pageData } = active();
+      expect(active().fold?.stale).toBeTrue();
+      expect(pageQueries()).toHaveSize(0);
+      insights(true);
+      read().flush(answer);
+      expect(active().fold?.stale).toBeFalse();
+      expect(active().pageData).toEqual({ ...pageData!, ...fresh });
+      expect(active().cards).toBe(cards);
+    });
+
+    it('keeps the previous charts on failure and retries only when reopened', () => {
+      foldOnSecondPage();
+      insights(true);
+      const previous = active().pageData;
+      read().flush(null, fail);
+      expect(active().pageData).toBe(previous);
+      expect(pageQueries()).toHaveSize(0);
+      insights(false);
+      expect(pageQueries()).toHaveSize(0);
+      insights(true);
+      read().flush(answer);
+      expect(active().pageData!.insights).toEqual(fresh.insights);
+    });
+
+    it('drops an Insights read when a newer edit supplies the summary', () => {
+      insights(true);
+      foldOnSecondPage();
+      const old = read();
+      plus('b');
+      saved(5, 'b');
+      stale(old);
+      expect(active().pageData!.valuation).toEqual(summary.valuation);
+      expect(rows()).toEqual([['b', 5]]);
+      insights(false);
+      insights(true);
+      expect(pageQueries()).toHaveSize(0);
+    });
+
+    it('waits for writes and retries a superseded read only while still stale', () => {
+      actions.next(CollectionActions.writeStarted({ ids: [id] }));
+      foldOnSecondPage();
+      insights(true);
+      expect(pageQueries()).toHaveSize(0);
+      actions.next(CollectionActions.writeFinished({ ids: [id] }));
+      const old = read();
+      actions.next(CollectionActions.writeStarted({ ids: ['other'] }));
+      expect(old.cancelled).toBeFalse();
+      actions.next(CollectionActions.writeStarted({ ids: [id] }));
+      stale(old);
+      expect(pageQueries()).toHaveSize(0);
+      actions.next(CollectionActions.writeFinished({ ids: [id] }));
+      read().flush(answer);
+      expect(active().pageData!.insights).toEqual(fresh.insights);
+    });
+
+    it('keeps the newer page when a load overtakes the Insights read', () => {
+      foldOnSecondPage();
+      insights(true);
+      const old = read();
+      const newer = page(7);
+      load(newer);
+      stale(old);
+      expect(active()).toBe(newer as never);
+      expect(pageQueries()).toHaveSize(0);
+    });
+
+    it('folds into the other printing without a page request, using confirmed counts for the delta', () => {
+      load(beforeFold);
+      actions.next(
+        CollectionActions.loadCollectionsSuccess({ collections: [{ id, cardCount: 5 } as never] }),
+      );
+      plus();
+      fold();
+      expect(pageQueries().length).toBe(0);
+      expect(active().cards).toEqual([folded as never]);
+      expect(active().pageData).toEqual({
+        ...beforeFold.pageData,
+        total: 1,
+        totalRows: 1,
+        matchingCopies: 6,
+        valuation: { copies: 6, priced: 5, value: 2.4 },
+      } as never);
+      expect(current!.collections[0].cardCount).toBe(6);
+      expect(current!.pendingCardUpdates).toEqual({});
+      expect(current!.confirmedCounts).toEqual({});
+    });
+
+    it('deducts every absorbed row when the edited id survives and Undo restores the original page', async () => {
+      saveAuth('token', 'Owner');
+      const undo = TestBed.inject(CollectionUndoService);
+      sub.add(undo.completed.subscribe(() => refresh()));
+      const third = { ...row, id: 'c', cardDetails: { setCode: 'old' } };
+      const allSets = { value: '__all', label: 'All Sets' };
+      const initial = {
+        id,
+        cards: [source, target, third],
+        pageData: {
+          ...summary,
+          ...base,
+          total: 3,
+          setOptions: [allSets, { value: 'old', label: 'OLD' }],
+          valuation: { copies: 6, priced: 5, value: 7.6 },
+        },
+      };
+      try {
+        load(initial);
+        TestBed.inject(CollectionQueryState).set(id, { ...base, group: 'none', sort: 'name' });
+        plus('b');
+        write('b').flush(
+          { ...folded, quantity: 5, removedIds: ['a', 'c'] },
+          {
+            headers: {
+              'X-Compleat-Undo': 'fold',
+              'X-Compleat-Undo-Expires': new Date(Date.now() + 60000).toISOString(),
+              'X-Compleat-Undo-Collections': id,
+            },
+          },
+        );
+        expect(rows()).toEqual([['b', 5]]);
+        expect(active().pageData!.totalRows).toBe(1);
+        expect(active().pageData!.matchingCopies).toBe(7);
+        expect(active().pageData!.setOptions).toEqual([allSets]);
+        expect(current!.pendingCardUpdates).toEqual({});
+        expect(pageQueries()).toHaveSize(0);
+        undo.undo(undo.offer()!);
+        http.expectOne('/api/collections/undo/fold').flush(null);
+        await Promise.resolve();
+        read().flush(initial);
+        expect(active()).toEqual(initial as never);
+        plus();
+        saved(3);
+        expect(rows()).toEqual([
+          ['a', 3],
+          ['b', 1],
+          ['c', 1],
+        ]);
+      } finally {
+        clearAuth();
+        undo.hide();
+      }
+    });
+
+    it('retires queued edits for a folded row without losing the next edit to the survivor', () => {
+      load(beforeFold);
+      plus();
+      plus();
+      fold();
+      expect(rows()).toEqual([['b', 4]]);
+      expect(current!.pendingWrites).toEqual({});
+      expect(current!.pendingCardUpdates).toEqual({});
+      plus('b');
+      write('b').flush({ ...folded, quantity: 5, summary });
+      expect(rows()).toEqual([['b', 5]]);
+      expect(pageQueries().length).toBe(0);
+    });
+
+    it('keeps a pending survivor edit and rolls a refusal back to the folded counts', async () => {
+      load(beforeFold);
+      plus();
+      plus('b');
+      fold();
+      expect(rows()).toEqual([['b', 2]]);
+      expect(current!.pendingCardUpdates).toEqual({ b: 1 });
+      expect(active().pageData!.valuation.copies).toBe(6);
+      write('b').flush(null, fail);
+      expect(rows()).toEqual([['b', 4]]);
+      await Promise.resolve();
+      read().flush({ ...beforeFold, cards: [folded] });
+    });
+
+    for (const query of [
+      filtered,
+      { ...base, sort: 'price' },
+      { ...base, group: 'set' },
+      { ...base, groupSameCard: true },
+    ]) {
+      it('drops the folded row but refreshes the server order for ' + JSON.stringify(query), () => {
+        load(beforeFold);
+        TestBed.inject(CollectionQueryState).set(id, query);
+        plus();
+        fold();
+        expect(rows()).toEqual([['b', 4]]);
+        const next = read();
+        expect(next.request.body).toEqual(query);
+        next.flush(page(0, 4));
+      });
+    }
+
+    it('refreshes if any removed id is missing instead of subtracting a partial delta', () => {
+      load(beforeFold);
+      plus();
+      write().flush({ ...folded, removedIds: ['a', 'off-page'] });
+      expect(rows()).toEqual([['b', 4]]);
+      expect(active().pageData!.valuation).toEqual(beforeFold.pageData.valuation);
+      read().flush(page(0, 4));
+    });
+
+    it('refreshes when the survivor was on another page without inventing its old quantity', () => {
+      load(page(2, 0));
+      plus();
+      fold();
+      expect(rows()).toEqual([]);
+      expect(active().pageData!.valuation).toEqual(summary.valuation);
+      read().flush(page(0, 4));
+    });
 
     for (const before of [true, false]) {
       it(

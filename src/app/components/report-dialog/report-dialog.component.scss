@@ -1,3 +1,4 @@
+@use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/breakpoints' as *;
 
@@ -135,20 +136,10 @@
   @include dialog-actions-pair;
 }
 
-.report-cancel,
-.report-send {
-  @include dialog-action-btn;
-
-  &:focus-visible {
-    outline: 2px solid var(--focus);
-    outline-offset: 2px;
-  }
-}
-
 .report-cancel {
-  @include dialog-cancel;
+  @include ctl-button;
 }
 
 .report-send {
-  @include dialog-confirm;
+  @include ctl-button(primary);
 }

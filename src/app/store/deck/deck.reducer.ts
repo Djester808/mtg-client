@@ -15,7 +15,7 @@ export interface DeckState {
   /** The list did not load and none is on screen: not the same as having no decks. */
   listLoadFailed?: boolean;
   /** The deck that did not load, so its page says so instead of "Loading…" for ever. */
-  failedDeckId?: string | null;
+  failedDeck?: { id: string; status: number } | null;
 }
 
 /** The fields a patch actually sets: undefined means "not sent", never "clear". */
@@ -33,7 +33,7 @@ const initialState: DeckState = {
   pendingCardUpdates: {},
   deletingIds: [],
   listLoadFailed: false,
-  failedDeckId: null,
+  failedDeck: null,
 };
 
 export const deckReducer = createReducer(
@@ -62,12 +62,12 @@ export const deckReducer = createReducer(
     loading: true,
     error: null,
     activeDeck: null,
-    failedDeckId: state.failedDeckId === id ? id : null,
+    failedDeck: state.failedDeck?.id === id ? state.failedDeck : null,
   })),
   on(DeckActions.loadDeckSuccess, (state, { deck }) => ({
     ...state,
     loading: false,
-    failedDeckId: null,
+    failedDeck: null,
     activeDeck: deck,
     // Fresh authoritative baseline: any still-in-flight update's success will now see a
     // zero pending count and apply the server value, converging the two.
@@ -75,11 +75,11 @@ export const deckReducer = createReducer(
   })),
   // A deck that never reached the screen did not load; a failed refresh of one that is on
   // screen leaves it there.
-  on(DeckActions.loadDeckFailure, (state, { id, error }) => ({
+  on(DeckActions.loadDeckFailure, (state, { id, status, error }) => ({
     ...state,
     loading: false,
     error,
-    failedDeckId: state.activeDeck ? state.failedDeckId : id,
+    failedDeck: state.activeDeck ? state.failedDeck : { id, status },
   })),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({

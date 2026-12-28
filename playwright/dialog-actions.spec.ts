@@ -4,9 +4,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 
-// The shared dialog action buttons (`styles/_dialog.scss`, MtgEngine#410). Every dialog that
-// includes `dialog-confirm` drew dark text on the accent at 3.43:1, and every button that
-// includes `dialog-action-btn` and every `app-select-menu` label drew 11 px text. Karma cannot
+// The dialog action buttons (MtgEngine#410, now `ctl-button`, MtgEngine#775). A primary once
+// drew dark text on the accent at 3.43:1, and the buttons and every `app-select-menu` label
+// drew 11 px text. Karma cannot
 // see a composited colour or a computed size, so they are measured here in the real page: the
 // import sheet (a primary, a secondary and a select) and the export dialog (the Download
 // buttons). Phone claims run on se-375, mouse and hover claims on desktop-1280.
@@ -302,7 +302,7 @@ test('the destructive confirm stays red, at 4.5:1 text and a 3:1 edge, under a h
   await page.getByRole('menuitem', { name: /Delete/ }).click();
   const remove = page.getByRole('button', { name: 'Delete', exact: true });
   await expectHoveredPrimary(page, remove, 'Delete');
-  // dialog-confirm's own hover is the accent's: a destructive action must not turn purple.
+  // The primary's hover is the accent's: a destructive action must not turn purple.
   const [r, g, b] = channels(await remove.evaluate((n) => getComputedStyle(n).backgroundColor));
   expect(r, 'hovered Delete is red').toBeGreaterThan(Math.max(g, b) * 2);
 });
