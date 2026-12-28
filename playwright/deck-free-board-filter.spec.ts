@@ -1,5 +1,7 @@
+import type { Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
+import { deckViolations } from './support/deck-violations';
 import {
   capture,
   expect,
@@ -9,6 +11,7 @@ import {
   resize,
   routeFixtures,
   settle,
+  settleLayout,
   sweepFixtures,
   test,
   textScale,
@@ -18,6 +21,14 @@ const layout = [
   { id: 'a', label: 'First', cardIds: ['side', 'hidden', 'one'] },
   { id: 'b', label: 'Second', cardIds: ['maybe', 'two'] },
 ];
+
+async function setLayout(page: Page, mode: 'free' | 'list' | 'visual') {
+  if (mode === 'free') {
+    await page.addInitScript((id) => localStorage.setItem('deck-layout-free-' + id, '1'), deck.id);
+  } else {
+    await page.route('**/api/preferences', (r) => r.fulfill({ json: { deckLayout: mode } }));
+  }
+}
 
 for (const [mode, card, limit] of [
   ['free', '.free-card', 400],
@@ -39,14 +50,7 @@ for (const [mode, card, limit] of [
       quantity: [85, 10, 5][i],
     }));
     await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: { ...deck, cards } }));
-    if (mode === 'free') {
-      await page.addInitScript(
-        (id) => localStorage.setItem('deck-layout-free-' + id, '1'),
-        deck.id,
-      );
-    } else {
-      await page.route('**/api/preferences', (r) => r.fulfill({ json: { deckLayout: mode } }));
-    }
+    await setLayout(page, mode);
     await resize(page, { width: 375, height: 667 });
     await openRoute(page, context, { id: 'deck', path: DECK, ready: card, signedIn: true });
     await settle(page);
@@ -136,6 +140,114 @@ for (const [mode, card, limit] of [
     }
   });
 }
+
+for (const mode of ['list', 'free'] as const) {
+  test(`Scrolled ${mode} filters follow the button and stay open as cards disappear`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    await resize(page, { width: 375, height: 667 });
+    await fonts(page, 'dejavu');
+    await routeFixtures(page);
+    // One blue card among enough lands to scroll either board.
+    const cards = Array.from({ length: 32 }, (_, i) => {
+      const base = deck.cards[i === 0 ? 0 : 1];
+      return {
+        ...base,
+        id: 'card-' + i,
+        oracleId: 'oracle-' + i,
+        quantity: 1,
+        cardDetails: { ...base.cardDetails, name: base.cardDetails.name + ' ' + i },
+      };
+    });
+    await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: { ...deck, cards } }));
+    await setLayout(page, mode);
+    const card = mode === 'list' ? '.list-drag-row' : '.free-card';
+    await openRoute(page, context, { id: 'deck', path: DECK, ready: card, signedIn: true });
+    await expect(page.locator(card)).toHaveCount(cards.length);
+    const board = page.locator('.groups-area');
+    const trigger = board.locator('.cgf-menu-btn');
+    const panel = board.locator('.cgf-clusters.is-open');
+    const scroll = async (top: number) => {
+      await board.evaluate((el, y) => (el.scrollTop = y), top);
+      await settleLayout(page);
+      await expect(board).toHaveJSProperty('scrollTop', top);
+    };
+    const open = async () => {
+      await scroll(100);
+      // A locator click could scroll a partly visible button back into view.
+      const b = (await trigger.boundingBox())!;
+      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
+      await expect(panel).toBeVisible();
+      const toggle = panel.locator('.fx-toggle');
+      if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.tap();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true');
+      await settle(page);
+      await expect(board).toHaveJSProperty('scrollTop', 100);
+    };
+    const checkGap = async () => {
+      const b = (await trigger.boundingBox())!;
+      await expect(panel).toHaveCSS('position', 'fixed');
+      const p = (await panel.boundingBox())!;
+      expect(p.y - b.y - b.height).toBeCloseTo(8, 1);
+      expect(p.y + p.height).toBeLessThanOrEqual(667);
+    };
+    await open();
+    await checkGap();
+    await capture(page, 'deck-filter-scrolled-' + mode);
+    await scroll(150);
+    if (
+      await trigger.evaluate(
+        (el) =>
+          el.getBoundingClientRect().bottom <=
+          el.closest('.groups-area')!.getBoundingClientRect().top,
+      )
+    ) {
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await open();
+    } else {
+      await checkGap();
+    }
+    const blue = panel.getByTitle('Blue', { exact: true });
+    await blue.tap();
+    await expect(page.locator(card)).toHaveCount(1);
+    await settleLayout(page);
+    await expect(blue).toHaveClass(/is-active/);
+    await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+    await checkGap();
+  });
+}
+
+test('Deck filters open eight pixels above the button on a short wide screen', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await resize(page, { width: 1024, height: 550 });
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await deckViolations(page);
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.cgf-menu-btn',
+    signedIn: true,
+  });
+  await textScale(page, 2);
+  const trigger = page.locator('.cgf-menu-btn');
+  await trigger.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
+  await settleLayout(page);
+  await trigger.click();
+  await settle(page);
+  const panel = page.locator('.cgf-clusters.is-open.opens-up');
+  await expect(panel).toHaveCSS('position', 'fixed');
+  const b = (await trigger.boundingBox())!;
+  const p = (await panel.boundingBox())!;
+  expect(b.y - p.y - p.height).toBeCloseTo(8, 1);
+  expect(p.y).toBeGreaterThanOrEqual(0);
+  await capture(page, 'deck-filter-opens-up');
+});
 
 test('Free arrange filters all three boards and saves full slots across List and reload', async ({
   page,

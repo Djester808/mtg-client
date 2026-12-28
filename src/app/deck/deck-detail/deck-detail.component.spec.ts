@@ -4541,10 +4541,25 @@ describe('DeckDetailComponent — Commander board controls', () => {
         const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
         const area = host.querySelector<HTMLElement>('.groups-area')!;
         const add = host.querySelector('.vbar-add-btn')!.getBoundingClientRect();
+        const trigger = host.querySelector('.cgf-menu-btn')!;
         // Reproduce the 207px of room measured on the SE, independent of Karma's viewport.
         panel.style.setProperty('--cgf-menu-room', '207px');
         panel.classList.add('is-open', 'opens-up');
         for (const animation of doc.getAnimations()) animation.cancel();
+        // This copy of the markup has no live placeMenu() or board scroll listener.
+        panel.style.setProperty(
+          '--cgf-menu-bottom',
+          667 - trigger.getBoundingClientRect().top + 8 + 'px',
+        );
+        // An inline-size container can trap fixed descendants in older Safari.
+        const bar = host.querySelector('.filter-bar')!;
+        expect(frame.win.getComputedStyle(area).containerType).withContext(mode).toBe('normal');
+        expect(frame.win.getComputedStyle(bar).containerType)
+          .withContext(mode + ' up')
+          .toBe('normal');
+        expect(trigger.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
+          .withContext(mode + ' above')
+          .toBeCloseTo(8, 1);
         const chip = Array.from(panel.querySelectorAll('.chip-row button')).find((button) => {
           const box = button.getBoundingClientRect();
           const x = box.left + box.width / 2;
@@ -4566,8 +4581,22 @@ describe('DeckDetailComponent — Commander board controls', () => {
         // A menu opened below can also cross the checks as the board scrolls.
         panel.classList.remove('opens-up');
         host.querySelector<HTMLElement>('.groups-list')!.style.minHeight = '1000px';
+        panel.style.setProperty(
+          '--cgf-menu-top',
+          trigger.getBoundingClientRect().bottom + 8 + 'px',
+        );
         area.scrollTop = chip.getBoundingClientRect().top - add.top;
+        panel.style.setProperty(
+          '--cgf-menu-top',
+          trigger.getBoundingClientRect().bottom + 8 + 'px',
+        );
         const scrolled = chip.getBoundingClientRect();
+        expect(frame.win.getComputedStyle(bar).containerType)
+          .withContext(mode + ' down')
+          .toBe('normal');
+        expect(panel.getBoundingClientRect().top - trigger.getBoundingClientRect().bottom)
+          .withContext(mode + ' below')
+          .toBeCloseTo(8, 1);
         const after = doc.elementFromPoint(x, scrolled.top + scrolled.height / 2);
         expect(chip.contains(after))
           .withContext(mode + ' scrolled hit ' + after?.className)
@@ -6086,6 +6115,11 @@ describe('Free arrange — board and filter changes', () => {
             parseFloat(win.getComputedStyle(host.querySelector('.free-empty')!).fontSize),
           ).toBeGreaterThanOrEqual(12 * scale);
           area.scrollTop = 0;
+          const trigger = host.querySelector('.cgf-menu-btn')!;
+          panel.style.setProperty(
+            '--cgf-menu-top',
+            trigger.getBoundingClientRect().bottom + 8 + 'px',
+          );
           panel.classList.add('is-open');
           for (const animation of doc.getAnimations()) animation.cancel();
           if (width === 1280 && scale === 2) {
