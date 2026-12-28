@@ -5,6 +5,7 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { CardFilters } from '../../models/card-filters';
 import { filterTokens } from './filter-tokens';
 import { BinderChoices } from './binder-choices';
+import type { SelectMenuOption } from '../../models/select-menu-option';
 
 describe('Collection filter tokens', () => {
   it('keeps green and Multicolor when the Colorless token is removed', () => {
@@ -314,9 +315,85 @@ describe('filterRows', () => {
     expect(rows.cmc.map((c) => c.code)).toEqual(['7+']);
     expect(rows.rarities.map((c) => c.code)).toEqual(['common']);
     expect(rows.set).toEqual([
-      { value: '', label: 'Any' },
-      { value: 'm11', label: 'M11 · Magic 2011', buttonLabel: 'M11', iconCode: 'm11' },
+      { value: '', label: 'Any', buttonPrefix: 'Set' },
+      {
+        value: 'm11',
+        label: 'M11 · Magic 2011',
+        buttonLabel: 'M11',
+        iconCode: 'm11',
+        buttonPrefix: 'Set',
+      },
     ]);
+  });
+  const shown = (r: ReturnType<typeof filterRows>) =>
+    Object.entries({
+      types: r.types,
+      colors: r.colors,
+      cmc: r.cmc,
+      rarities: r.rarities,
+      finish: r.finish,
+      condition: r.condition,
+      set: r.set,
+      location: r.location,
+      language: r.language,
+      tag: r.tag,
+    })
+      .filter(([, values]) => values.length)
+      .map(([name]) => name);
+  const tagged = { ...single, tags: ['Trade'] };
+
+  it('folds every single value of one card into the line, without the server naming any', () => {
+    const r = filterRows(tagged, none, 'binder', { ...catalogs, copies: 1 });
+    expect(shown(r)).toEqual([]);
+    expect(r.same).toBe(
+      'Creature, Green, Mana value 7+, Common, Foil, Near mint, M11 · Magic 2011, Box, English, Tag Trade',
+    );
+  });
+  it('keeps each of the same single values as a choice when there are two cards', () => {
+    const r = filterRows(tagged, none, 'binder', { ...catalogs, copies: 2 });
+    expect(shown(r)).toEqual(['types', 'cmc', 'rarities', 'condition', 'set', 'tag']);
+    expect(r.same).toBe('Green, Foil, Box, English');
+  });
+  it('folds what the server calls uniform, and keeps what it leaves out', () => {
+    const named = ['types', 'cmc', 'condition', 'set', 'tags', 'location'];
+    const r = filterRows({ ...tagged, uniform: named }, none, 'binder', {
+      ...catalogs,
+      copies: 200,
+    });
+    expect(shown(r)).toEqual(['colors', 'rarities', 'finish', 'language']);
+    expect(r.same).toBe('Creature, Mana value 7+, Near mint, M11 · Magic 2011, Box, Tag Trade');
+  });
+  it('never folds two values, even when the server calls them uniform', () => {
+    const r = filterRows({ ...every, uniform: ['types', 'set', 'language'] }, none, 'binder', {
+      ...catalogs,
+      copies: 1,
+    });
+    expect(shown(r)).toEqual([
+      'types',
+      'colors',
+      'cmc',
+      'rarities',
+      'finish',
+      'condition',
+      'set',
+      'location',
+      'language',
+      'tag',
+    ]);
+  });
+  it('keeps an active filter of one card in view', () => {
+    const rare = new CardFilters();
+    rare.toggleRarity('common');
+    const r = filterRows(single, rare, 'binder', { ...catalogs, copies: 1 });
+    expect(shown(r)).toEqual(['rarities']);
+  });
+  it('names each menu inside its button', () => {
+    const rows = filterRows(every, none, 'binder', catalogs);
+    const build = filterRows(every, none, 'build', catalogs);
+    const prefixes = [rows.set, rows.location, rows.language, rows.tag, build.sort].map((menu) => [
+      ...new Set((menu as SelectMenuOption[]).map((o) => o.buttonPrefix)),
+    ]);
+    expect(prefixes).toEqual([['Set'], ['Location'], ['Language'], ['Tag'], ['Sort']]);
   });
   it('preserves set order and codes, no location, extra rarities and active tags', () => {
     const r = filterRows(every, active, 'binder', catalogs);

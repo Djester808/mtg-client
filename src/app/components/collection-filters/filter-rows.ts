@@ -41,6 +41,8 @@ interface Catalogs {
   sets?: SelectMenuOption[] | null;
   languages?: CardLanguage[] | null;
   locations?: SelectMenuOption[];
+  /** Copies behind the choices: with one, every single value is on every card. */
+  copies?: number;
 }
 
 /** A missing facet is unknown, an empty one is known empty. The server describes the
@@ -53,48 +55,60 @@ export function filterRows(
 ) {
   const same: string[] = [];
   const binder = variant === 'binder';
+  /** Whether a filter's only value is on every card. The server names those; one card needs
+   * no naming. A server that names none keeps what the panel assumed before (`legacy`). */
+  const everyCard = (facet: string, legacy: boolean) =>
+    catalogs.copies === 1 || (choices?.uniform?.includes(facet) ?? legacy);
   function chips(
+    facet: string,
     known: string[] | undefined,
     all: FilterChip[],
     active: ReadonlySet<string>,
-    canSummarize = false,
+    legacy = false,
   ) {
     const codes = new Set([...(known ?? all.map((c) => c.code)), ...active]);
     const offered = all.filter((c) => codes.delete(c.code));
     for (const code of codes) offered.push({ code, label: RARITY_LABEL[code] ?? code });
-    if (canSummarize && known && !active.size && offered.length === 1) {
+    if (known && !active.size && offered.length === 1 && everyCard(facet, legacy)) {
       const item = offered[0];
-      same.push(item.title ?? item.label ?? item.code);
+      const value = item.title ?? item.label ?? item.code;
+      same.push(facet === 'cmc' ? 'Mana value ' + value : value);
       return [];
     }
     return offered;
   }
   function menu(
+    facet: string,
+    name: string,
     known: SelectMenuOption[] | undefined,
     fallback: SelectMenuOption[],
     active: string,
-    missing = active,
-    summarize = true,
-  ) {
+    { missing = active, legacy = false } = {},
+  ): SelectMenuOption[] {
     const values = (known ?? fallback).filter((o) => o.value);
     if (active && !values.some((o) => o.value === active))
       values.push(fallback.find((o) => o.value === active) ?? { value: active, label: missing });
-    if (known && !active && (values.length === 0 || (summarize && values.length === 1))) {
-      if (values.length && values[0].value !== 'none') same.push(values[0].label);
+    const only = values.length === 1 && everyCard(facet, legacy);
+    if (known && !active && (values.length === 0 || only)) {
+      // "Trade" alone does not say that it is a tag.
+      if (values.length && values[0].value !== 'none')
+        same.push((facet === 'tags' ? name + ' ' : '') + values[0].label);
       return [];
     }
-    return [{ value: '', label: 'Any' }, ...values];
+    return named(name, [{ value: '', label: 'Any' }, ...values]);
   }
   const types = chips(
+    'types',
     choices?.types,
     choices ? SEARCH_TYPE_CHIPS : [...SEARCH_TYPE_CHIPS, { code: 'Battle', label: 'Battle' }],
     filters.types,
   );
-  const colors = chips(choices?.colors, COLOR_CHIPS, filters.colors, true);
-  const cmc = chips(choices?.cmc, CMC_CHIPS, filters.activeAsSet(filters.cmc));
-  const rarities = chips(choices?.rarities, RARITY_CHIPS, filters.rarities);
+  const colors = chips('colors', choices?.colors, COLOR_CHIPS, filters.colors, true);
+  const cmc = chips('cmc', choices?.cmc, CMC_CHIPS, filters.activeAsSet(filters.cmc));
+  const rarities = chips('rarities', choices?.rarities, RARITY_CHIPS, filters.rarities);
   const finish = binder
     ? chips(
+        'finish',
         choices?.finish,
         CARD_FINISHES.map(({ value, label }) => ({ code: value, label })),
         filters.activeAsSet(filters.finish || null),
@@ -103,23 +117,32 @@ export function filterRows(
     : [];
   const condition = binder
     ? chips(
+        'condition',
         choices?.condition,
         Object.entries(conditions).map(([code, title]) => ({ code, label: code, title })),
         filters.activeAsSet(filters.condition || null),
       )
     : [];
   const set = menu(
+    'set',
+    'Set',
     choices?.set?.map(({ code, name }) => setOption(code, name)),
     catalogs.sets?.filter((o) => o.value !== '__all') ?? [],
     filters.set ?? '',
-    filters.set?.toUpperCase(),
-    false,
+    { missing: filters.set?.toUpperCase() },
   );
   function ownedMenus() {
     const boxes = catalogs.locations;
     const location =
       binder && boxes
-        ? menu(locationOptions(choices, boxes), boxes, filters.location, 'Location unavailable')
+        ? menu(
+            'location',
+            'Location',
+            locationOptions(choices, boxes),
+            boxes,
+            filters.location,
+            { missing: 'Location unavailable', legacy: true },
+          )
         : [];
     const languages = (catalogs.languages ?? []).map(({ code, name }) => ({
       value: code,
@@ -127,24 +150,34 @@ export function filterRows(
     }));
     const language = binder
       ? menu(
+          'language',
+          'Language',
           choices?.language?.map(
             (code) => languages.find((o) => o.value === code) ?? { value: code, label: code },
           ),
           languages,
           filters.language,
+          { legacy: true },
         )
       : [];
     // A legacy response only has prefix suggestions, never a complete tag inventory.
     const tags = (catalogs.tags ?? choices?.tags)?.map((label) => ({ value: label, label })) ?? [];
+    // The first suggestions hold every tag only when the server says there is one, or
+    // there is one card: the fold asks for one of the two.
     const tag =
       binder && (choices?.colors === undefined || tags.length || filters.tag)
-        ? menu(undefined, tags, filters.tag)
+        ? menu('tags', 'Tag', choices?.colors && tags, tags, filters.tag)
         : [];
     const duplicates = binder && (filters.duplicatesOnly || choices?.duplicatesOnly !== false);
     return { location, language, tag, duplicates };
   }
   const owned = ownedMenus();
-  const sort = binder ? [] : SORT_CHIPS.map((c) => ({ value: c.code, label: c.label! }));
+  const sort = binder
+    ? []
+    : named(
+        'Sort',
+        SORT_CHIPS.map((c) => ({ value: c.code, label: c.label! })),
+      );
   return {
     types,
     colors,
@@ -157,6 +190,11 @@ export function filterRows(
     sort,
     same: same.join(', '),
   };
+}
+
+/** Each of the More menus names its choice inside its button: "Set M11". */
+function named(name: string, options: SelectMenuOption[]): SelectMenuOption[] {
+  return options.map((option) => ({ ...option, buttonPrefix: name }));
 }
 
 function locationOptions(choices: CollectionChoices | undefined, boxes: SelectMenuOption[]) {

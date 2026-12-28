@@ -10,6 +10,7 @@ import {
   sweep,
   settleLayout,
   test,
+  textScale,
 } from './support/kit';
 import binder from './fixtures/collection-detail.json';
 
@@ -182,20 +183,81 @@ for (const layer of ['Filters', 'Set', 'Tag']) {
     if (nested) await button.tap();
     const sheet = nested ? panel.locator('.asm-menu section') : panel;
     await settleLayout(page);
-    const behind = nested
-      ? panel.locator('[data-chips=cmc] button').first()
-      : page.locator('.add-btn:visible').first();
+    // The Tag sheet is tall enough to cover the chips: Done is what stays above it.
+    const behind =
+      layer === 'Filters'
+        ? page.locator('.add-btn:visible').first()
+        : panel.locator(layer === 'Tag' ? '.done' : '[data-chips=cmc] button').first();
     const target = (await behind.boundingBox())!;
     const y = target.y + target.height / 2;
     expect(y).toBeLessThan((await sheet.boundingBox())!.y);
     expect(y).toBeGreaterThan(0);
     await page.touchscreen.tap(target.x + target.width / 2, y);
     await expect(sheet).toBeHidden();
-    await expect(behind).toHaveAttribute(nested ? 'aria-pressed' : 'aria-expanded', 'false');
+    if (layer !== 'Tag')
+      await expect(behind).toHaveAttribute(nested ? 'aria-pressed' : 'aria-expanded', 'false');
     await expect(button).toBeFocused();
     await expect(trigger).toHaveAttribute('aria-expanded', String(nested));
   });
 }
+
+// A press on text takes focus to the nearest box that can hold it. Without one in the panel
+// that was the card grid behind it, and the panel closed.
+test('a press on a row name keeps Filters open', async ({ page, context }, info) => {
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/filter-choices', (r) => r.fulfill({ json: small }));
+  const panel = page.locator('.binder-panel');
+  const trigger = page.locator('.filters-trigger:visible').first();
+  await trigger.click();
+  const label = panel.getByText('Mana value', { exact: true });
+  await expect(label).toBeVisible();
+  if (info.project.use.hasTouch) await label.tap();
+  else await label.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel).toBeVisible();
+});
+
+// The Finish name stood in the panel's 96 px label column, 60 px from its own buttons.
+test('keeps the Finish name beside its buttons', async ({ page, context }) => {
+  test.skip(page.viewportSize()!.width < 640, 'a phone puts each name over its buttons');
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/filter-choices', (r) =>
+    r.fulfill({
+      json: {
+        ...large,
+        rarities: ['common', 'uncommon', 'rare', 'mythic'],
+        set: small.set,
+      },
+    }),
+  );
+  await page.locator('.filters-trigger:visible').first().click();
+  const panel = page.locator('.binder-panel');
+  await expect(panel.locator('[data-chips=finish]')).toBeVisible();
+  await settleLayout(page);
+  const read = () =>
+    panel.evaluate((root) => {
+      const chips = root.querySelector('[data-chips=finish]')!;
+      const name = chips.parentElement!.querySelector('span')!;
+      const words = document.createRange();
+      words.selectNodeContents(name);
+      const rarity = root.querySelector('[data-chips=rarities]')!.getBoundingClientRect();
+      return {
+        gap: chips.getBoundingClientRect().left - words.getBoundingClientRect().right,
+        sameRow: chips.getBoundingClientRect().top === rarity.top,
+        inset: chips.getBoundingClientRect().left - rarity.left,
+      };
+    });
+  const row = await read();
+  if (row.sameRow) expect(row.gap).toBeLessThanOrEqual(16);
+  else expect(row.inset).toBe(0);
+  if (page.viewportSize()!.width >= 1280) expect(row.sameRow).toBe(true);
+  // Larger text puts Finish on its own line, back in the column of the other rows.
+  await textScale(page, 2);
+  await settleLayout(page);
+  const large200 = await read();
+  if (!large200.sameRow) expect(large200.inset).toBe(0);
+});
 
 async function checkRows(
   panel: Locator,
@@ -282,25 +344,27 @@ async function checkRows(
   }
 }
 
-async function checkWords(panel: Locator, location: Locator, where: string) {
-  await expect.soft(location).toHaveCSS('padding-top', '4px');
-  await expect.soft(location).toHaveCSS('padding-bottom', '4px');
+async function checkWords(panel: Locator, location: Locator, large: boolean, where: string) {
+  // The shared dropdown gives a wrapped choice more room only at large text.
+  await expect.soft(location).toHaveCSS('padding-top', large ? '4px' : '1px');
+  await expect.soft(location).toHaveCSS('padding-bottom', large ? '4px' : '1px');
   const label = location.locator('.asm-label');
-  const prefix = location.locator('.asm-prefix');
-  const value = (await label.boundingBox())!;
-  const name = (await prefix.boundingBox())!;
-  expect.soft(value.x, where).toBeCloseTo(name.x, 0);
-  expect.soft(value.y, where).toBeGreaterThanOrEqual(name.y + name.height - 1);
-  expect.soft(value.width, where).toBeGreaterThan(180);
   await expect.soft(label).toHaveCSS('text-align', /left|start/);
-  const broken = await panel.locator('.asm-prefix,.asm-label').evaluateAll((nodes) =>
-    nodes
-      .filter((n) => {
-        const range = document.createRange();
-        range.selectNodeContents(n);
-        return !n.textContent?.trim().includes(' ') && range.getClientRects().length > 1;
-      })
-      .map((n) => n.textContent),
+  // The name and the value share one line of text; a long value wraps between words only.
+  const broken = await panel.locator('.asm-label').evaluateAll((labels) =>
+    labels.flatMap((label) => {
+      const walker = document.createTreeWalker(label, NodeFilter.SHOW_TEXT);
+      const cut: string[] = [];
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        for (const word of node.textContent!.matchAll(/\S+/g)) {
+          const range = document.createRange();
+          range.setStart(node, word.index);
+          range.setEnd(node, word.index + word[0].length);
+          if (range.getClientRects().length > 1) cut.push(word[0]);
+        }
+      }
+      return cut;
+    }),
   );
   expect.soft(broken, where).toEqual([]);
 }
@@ -428,7 +492,11 @@ for (const [count, choices] of [
         await expect(panel.locator('header [role=status]')).toContainText(
           count.toLocaleString('en-US'),
         );
-        await expect(panel.locator('[data-chips=types] button')).toHaveCount(choices.types.length);
+        // One card: every filter has one value, so the panel names them and offers none.
+        await expect(panel.locator('[data-chips=types] button')).toHaveCount(
+          count === 1 ? 0 : choices.types.length,
+        );
+        if (count === 1) await expect(panel.locator('.facets')).toBeHidden();
         const name = [count, width, height, scale].join('-');
         await settleLayout(page);
         const status = panel.locator('header [role=status]');
@@ -481,8 +549,10 @@ for (const [count, choices] of [
             return width;
           });
           expect.soft(box.w, where).toBe(rowsWidth);
-          if (scale === 1 && height >= 640 && count === 1)
+          if (scale === 1 && height >= 640 && count === 1) {
             expect.soft(box.w, where).toBeLessThanOrEqual(360);
+            expect.soft(box.h, where).toBeLessThanOrEqual(200);
+          }
 
           if (width >= 1280 && scale === 1) expect.soft(box.scroll, where).toBe(0);
         }
@@ -500,8 +570,10 @@ for (const [count, choices] of [
           await settleLayout(page);
           await capture(page, 'set-' + name);
           if (width >= 640) {
-            const listWidth = (await panel.locator('.asm-menu section').boundingBox())!.width;
-            expect.soft(listWidth, where).toBeLessThanOrEqual(box.w + 1);
+            // As wide as its longest row (the list rule), and on the screen.
+            const listBox = (await panel.locator('.asm-menu section').boundingBox())!;
+            expect.soft(listBox.x, where).toBeGreaterThanOrEqual(0);
+            expect.soft(listBox.x + listBox.width, where).toBeLessThanOrEqual(width);
             // The longest label is well below the eight visible rows.
             if (scale === 1)
               expect
@@ -510,8 +582,15 @@ for (const [count, choices] of [
           }
           const find = panel.locator('.asm-menu input');
           const current = panel.getByRole('option').first();
+          // A wide touch screen keeps focus on the dropdown, so no keyboard jumps up.
           await expect
-            .soft(width < 640 ? panel.locator('.asm-menu header button') : find)
+            .soft(
+              width < 640
+                ? panel.locator('.asm-menu header button')
+                : info.project.use.hasTouch
+                  ? menu
+                  : find,
+            )
             .toBeFocused({ timeout: 500 });
           expect
             .soft(await current.evaluate((el) => getComputedStyle(el).outlineStyle), where)
@@ -534,7 +613,7 @@ for (const [count, choices] of [
           await expect(location).toContainText(large.location[0].name);
           await settleLayout(page);
           await capture(page, 'location-' + name);
-          await checkWords(panel, location, where);
+          await checkWords(panel, location, scale > 1, where);
         } else if (count > 1) {
           const menu = panel.locator('.set-filter-menu button');
           await menu.click();

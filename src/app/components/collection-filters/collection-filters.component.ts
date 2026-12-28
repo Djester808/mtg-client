@@ -1,6 +1,7 @@
 import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { CommonModule } from '@angular/common';
 import {
+  AfterViewChecked,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -51,7 +52,7 @@ import { fitTop } from '../../shared/menu-placement';
   styleUrls: ['./collection-filters.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionFiltersComponent implements OnChanges, OnDestroy {
+export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, OnDestroy {
   @Input({ required: true }) filters!: CardFilters;
   @Input() variant: FilterVariant = 'binder';
   @Input() binderId = '';
@@ -83,6 +84,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
       tags: this.choices.initialTags(),
       languages: this.languages,
       locations: this.locations?.enabled() ? this.locations.options() : undefined,
+      copies: this.copies,
     });
   });
   activeFinish: ReadonlySet<string> = new Set();
@@ -96,6 +98,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   firstOpen = false;
   tagSearch = '';
   left = 0;
+  private aligned: unknown;
   @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
   private start = 0;
@@ -159,7 +162,12 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   /** Once something is typed, the server's suggestions stand in for the binder's first tags. */
   tagOptions(all: SelectMenuOption[]): SelectMenuOption[] {
     if (!this.tagSearch) return all;
-    return this.choices.tags().map((label) => ({ value: label, label }));
+    return this.choices.tags().map((label) => ({ value: label, label, buttonPrefix: 'Tag' }));
+  }
+
+  /** The Tag button's own text: a typed tag may be in no suggestion. */
+  chosenTag(): SelectMenuOption {
+    return { value: this.filters.tag, label: this.filters.tag || 'Any', buttonPrefix: 'Tag' };
   }
 
   tagStatus(): string {
@@ -215,6 +223,23 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
     const top = fitTop(this.start, panel.offsetHeight, window.innerHeight);
     panel.style.setProperty('--panel-width', panel.offsetWidth + 'px');
     panel.style.setProperty('--top', top + 'px');
+    this.alignPair();
+  }
+
+  /** CSS cannot tell that a row wrapped, and Finish sits differently once it has. */
+  private alignPair(): void {
+    const pair = this.panel.nativeElement.querySelector('.pair');
+    if (!pair) return;
+    pair.classList.remove('stacked');
+    const [rarity, finish] = Array.from(pair.children) as HTMLElement[];
+    pair.classList.toggle('stacked', !!finish && finish.offsetTop > rarity.offsetTop);
+  }
+
+  /** New rows may not change the panel's size, so the pair is looked at again for them. */
+  ngAfterViewChecked(): void {
+    if (!this.expanded || this.aligned === this.rows()) return;
+    this.aligned = this.rows();
+    this.alignPair();
   }
 
   backFromHeader(event: Event): void {

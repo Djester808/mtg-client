@@ -1140,6 +1140,29 @@ describe('Shared dropdown', () => {
     expect(menu.offsetWidth).toBe(width);
   });
 
+  for (const [side, edge] of [
+    ['above', 'bottom:40px'],
+    ['below', 'top:40px'],
+  ] as const) {
+    it(`keeps a host's find field still when its rows go, in a list ${side} the button`, () => {
+      const { f, btn } = dropdown('Exact tag');
+      btn.style.cssText = `position:fixed;left:50px;${edge}`;
+      btn.click();
+      const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      menu.style.animation = 'none';
+      const field = find().getBoundingClientRect().top;
+      const height = menu.offsetHeight;
+      find().value = 'x';
+      find().dispatchEvent(new Event('input'));
+      f.componentRef.setInput('options', []);
+      f.detectChanges();
+      expect(find().getBoundingClientRect().top).toBe(field);
+      // Only a list above its button has to hold its height; one below may close up.
+      if (side === 'above') expect(menu.offsetHeight).toBe(height);
+      else expect(menu.offsetHeight).toBeLessThan(height);
+    });
+  }
+
   it('matches a title or a label and picks only a single match on Enter', () => {
     const { f, c, btn } = dropdown();
     c.options[0] = { value: 's', label: 'SLD #589', title: 'Secret Lair' };

@@ -48,12 +48,12 @@
   popover="manual"
   class="binder-panel"
   [class.waiting]="choices.waiting()"
-  [class.first-open]="firstOpen && (!choices.data() || choices.data()?.colors)"
-  [class.single]="copies === 1"
+  [class.first-open]="firstOpen && copies !== 1 && (!choices.data() || choices.data()?.colors)"
   [class.paged]="cards && copies > cards.length"
   [hidden]="!expanded"
   role="dialog"
   aria-label="Filters"
+  tabindex="-1"
   [style.--anchor]="left + 'px'"
   appDialogFocus="inline"
   [dialogActive]="expanded && screen.isPhone()"
@@ -203,7 +203,6 @@
             @if (r.set.length) {
               <app-select-menu
                 class="set-filter-menu"
-                [prefixed]="true"
                 ariaLabel="Set"
                 [options]="r.set"
                 [value]="filters.set ?? ''"
@@ -213,7 +212,6 @@
             @if (r.location.length && locations; as boxes) {
               <div class="owned-field location-field">
                 <app-select-menu
-                  [prefixed]="true"
                   ariaLabel="Location"
                   [options]="r.location"
                   [value]="filters.location"
@@ -235,7 +233,6 @@
             @if (r.language.length) {
               <div class="owned-field">
                 <app-select-menu
-                  [prefixed]="true"
                   ariaLabel="Language"
                   [options]="r.language"
                   [value]="filters.language"
@@ -247,10 +244,9 @@
               <div class="owned-field tag-field">
                 <app-select-menu
                   #tagMenu
-                  [prefixed]="true"
                   ariaLabel="Tag"
                   customFind="Exact tag"
-                  [placeholder]="filters.tag || 'Any'"
+                  [chosen]="chosenTag()"
                   [options]="tagOptions(r.tag)"
                   [value]="filters.tag"
                   (opened)="tagSearch = ''"
@@ -282,7 +278,6 @@
             @if (r.sort.length) {
               <app-select-menu
                 class="sort-field"
-                [prefixed]="true"
                 ariaLabel="Sort"
                 [options]="r.sort"
                 [value]="filters.sort"

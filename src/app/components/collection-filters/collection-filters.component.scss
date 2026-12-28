@@ -132,6 +132,11 @@ button:not(.ctl-switch, .search-mode) {
   scroll-padding-block: calc(2 * var(--ctl-h) + 2em) 12px;
   transform-origin: bottom;
 
+  // Focusable only so that a press on its text keeps focus inside it. It is not a control.
+  &:focus {
+    outline: none;
+  }
+
   // Reserve five labelled rows, the heading, switches and summary until the first
   // answer, then give back at most one row. No ceiling: the full form after a failure,
   // or enlarged text, must never scroll while the screen has room.
@@ -141,9 +146,6 @@ button:not(.ctl-switch, .search-mode) {
     @include from($bp-phone) {
       --row: calc(var(--ctl-h) + 10px);
       --reserve: calc(8 * var(--row));
-    }
-    &.single {
-      --reserve: calc(7 * var(--row));
     }
     &.paged {
       --reserve: calc(10 * var(--row));
@@ -309,6 +311,10 @@ app-color-mode {
 .owned-field app-select-menu {
   max-width: 100%;
 }
+// The dropdown's 240 px cap grows with the text too: at 200% it broke "Language" in two.
+.owned-filters app-select-menu {
+  --asm-button-max: max(240px, 18em);
+}
 @include from($bp-phone) {
   .facet {
     display: grid;
@@ -324,6 +330,19 @@ app-color-mode {
   }
   .pair {
     flex-direction: row;
+  }
+  // Beside Rarity, the Finish name is as wide as its word, next to its own buttons.
+  .pair .facet + .facet {
+    grid-template-columns: auto minmax(0, max-content);
+    column-gap: 12px;
+  }
+  // On a line of its own (`alignPair`) it takes the other rows' column again.
+  .pair.stacked {
+    flex-direction: column;
+    .facet + .facet {
+      grid-template-columns: var(--label) minmax(0, 1fr);
+      column-gap: 0;
+    }
   }
   .color-line {
     display: flex;

@@ -57,8 +57,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   @Input() disabledReason = '';
   /** A host that also creates choices owns its filtering and commits asynchronously. */
   @Input() customFind = '';
-  /** Names the choice inside the button, where no label stands beside it. */
-  @Input() prefixed = false;
+  /** What the button shows when the options on show do not hold the value (a typed tag). */
+  @Input() chosen?: SelectMenuOption;
   @Input() busy = false;
   private paused = false;
   /** A child dialog can close before its sibling view has been checked. Reveal the
@@ -103,6 +103,15 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     return this.disabled ? this.disabledReason : this.error;
   }
   filter(text: string) {
+    // A list above its button grows upward, so a host's rows going (a failed lookup) would
+    // carry the find field down under the person typing. Hold the height it has. Measured
+    // before the host hears of the text, because it may empty the rows at once.
+    const menu = this.movedMenu;
+    if (this.customFind && !this.sheet && menu?.style.top === 'auto') {
+      const panel = menu.querySelector('section')!;
+      // The computed height keeps the fraction that offsetHeight rounds away.
+      panel.style.minHeight = getComputedStyle(panel).height;
+    }
     this.query = text;
     this.activeIdx = -1;
     this.keys = false;
@@ -160,7 +169,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   ) {}
 
   get selected(): SelectMenuOption | null {
-    return this.options.find((o) => o.value === this.value) ?? null;
+    return this.options.find((o) => o.value === this.value) ?? this.chosen ?? null;
   }
 
   toggle(e: Event): void {

@@ -1,5 +1,5 @@
 import { CardSearchBase } from '../card-search-base';
-import { TestBed, ComponentFixture, fakeAsync, tick } from '@angular/core/testing';
+import { TestBed, ComponentFixture, fakeAsync, tick, flush } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CardFilters } from '../../models/card-filters';
@@ -546,6 +546,41 @@ describe('Collection filters in the binder', () => {
     click('[role=option]:last-of-type');
     expect(filters.tag).toBe('Trade');
   });
+
+  for (const [name, copies, uniform] of [
+    ['one card', 1, undefined],
+    [
+      'the server calls them uniform',
+      200,
+      ['types', 'colors', 'cmc', 'rarities', 'finish', 'condition', 'language', 'set', 'tags'],
+    ],
+  ] as const) {
+    it('leaves no button for single values when ' + name, () => {
+      input('copies', copies);
+      input('languages', [{ code: 'en', name: 'English' }]);
+      answer({ ...single, tags: ['Trade'], uniform });
+      expect(all('.facets button').length).toBe(0);
+      expect(query('.same')?.textContent).toContain('Mana value 1, Uncommon, Regular, Near mint');
+      expect(query('.same')?.textContent).toContain('English, Tag Trade');
+    });
+  }
+
+  it('keeps the name Tag on its button for a typed tag that no suggestion holds', fakeAsync(() => {
+    expand();
+    click('.tag-field button');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.value = 'Zz';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    tick(200);
+    http.expectOne(endpoint).flush({ types: ['Land'], tags: [] });
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+    const button = query('.tag-field button');
+    expect(button.textContent?.trim()).toBe('Tag Zz');
+    expect(button.getAttribute('aria-label')).toBe('Tag: Zz');
+    flush();
+  }));
 
   it('keeps active missing values selectable, then restores focus when a row disappears', () => {
     filters.toggleColor('G');

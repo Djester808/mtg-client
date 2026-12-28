@@ -46,6 +46,9 @@ export interface CollectionChoices {
   location?: { id: string; name: string }[];
   hasNoLocation?: boolean;
   duplicatesOnly?: boolean;
+  /** The filters whose one value every owned copy has, by field name (MtgEngine#935). An
+   * older server sends none. */
+  uniform?: string[];
 }
 
 /** The collection export formats the API writes (MtgEngine `CollectionExportPresets`, #117). */
