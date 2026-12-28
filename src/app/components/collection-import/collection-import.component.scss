@@ -129,8 +129,8 @@
   min-width: 0;
 
   input {
-    min-height: $tap-min;
-    padding: 10px 12px;
+    min-height: var(--ctl-h);
+    padding: 0 12px;
     border: 1px solid var(--border-subtle);
     border-radius: 8px;
     background: var(--bg-raised);
@@ -144,7 +144,7 @@
 // The source and printing pickers share the same tap floor.
 app-select-menu {
   min-width: 0;
-  min-height: $tap-min;
+  min-height: var(--ctl-h);
 }
 
 // A step's status line takes focus when the step changes (see focusStep). It is not a

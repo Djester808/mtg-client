@@ -18,9 +18,9 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
-import { safeAreaBox } from '../../shared/shell-metrics';
+import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
-import type { SelectMenuOption } from './select-menu-option';
+import type { SelectMenuOption } from '../../models/select-menu-option';
 
 export type { SelectMenuOption };
 
@@ -226,6 +226,10 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.observer?.disconnect();
     Object.assign(menu.style, { top: '', bottom: 'auto', maxHeight: '', transformOrigin: '' });
     const safe = safeAreaBox(document);
+    // A dialog owns its lifted list. Only body-level lists below the fixed bar lose that space.
+    const bar = menu.parentElement === document.body && document.querySelector('.top-bar');
+    if (bar && Number(getComputedStyle(menu).zIndex) < Number(getComputedStyle(bar).zIndex))
+      safe.top = Math.max(safe.top, navBarBottom(document));
     const limit = safe.right - safe.left - 16;
     menu.style.maxWidth = limit + 'px';
     menu.style.minWidth = Math.min(this.openedAt.width, limit) + 'px';

@@ -854,6 +854,52 @@ describe('Shared dropdown', () => {
     return spyOn(history, 'back');
   }
 
+  for (const isTouch of [false, true]) {
+    it(`uses the space below the navbar only for page lists (touch=${isTouch})`, () => {
+      touch.set(isTouch);
+      const { f, btn } = dropdown();
+      const layer = document.createElement('div');
+      const bar = document.createElement('nav');
+      bar.className = 'top-bar';
+      bar.style.cssText = 'position:fixed;z-index:1000';
+      document.body.appendChild(bar);
+      const style = document.body.style;
+      const previous = style.cssText;
+      style.setProperty('--nav-top', '60px');
+      style.setProperty('--safe-top', '12px');
+      style.setProperty('--safe-bottom', 'calc(100vh - 400px)');
+      const openAt = (y: number) => {
+        btn.style.cssText = 'position:fixed;left:50px;top:' + y + 'px';
+        btn.click();
+        const menu = find().closest<HTMLElement>('.asm-menu')!;
+        menu.style.animation = 'none';
+        const box = menu.getBoundingClientRect();
+        btn.click();
+        f.detectChanges();
+        return box;
+      };
+      try {
+        expect(openAt(260).top).toBe(68);
+        // More room below only after excluding the bar.
+        expect(openAt(200).top).toBe(btn.getBoundingClientRect().bottom + 6);
+        style.setProperty('--safe-top', '80px');
+        expect(openAt(260).top).toBe(88);
+        style.setProperty('--safe-top', '12px');
+        document.body.appendChild(layer);
+        layer.appendChild(f.nativeElement);
+        layer.setAttribute('aria-modal', 'true');
+        expect(openAt(260).top).toBe(20);
+        layer.removeAttribute('aria-modal');
+        layer.style.cssText = 'position:relative;z-index:999';
+        expect(openAt(260).top).toBe(20);
+      } finally {
+        style.cssText = previous;
+        layer.remove();
+        bar.remove();
+      }
+    });
+  }
+
   for (const initial of ['loading', 'empty', 'custom']) {
     it('reserves room for eight rows and Find above an initially ' + initial + ' list', () => {
       const { f, c, btn } = dropdown(initial === 'custom' ? 'Location' : '');

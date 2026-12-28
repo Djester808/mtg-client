@@ -439,10 +439,6 @@
       min-width: 0;
       width: 100%;
     }
-    app-card-search-panel .result-row :is(.add-result-btn, .remove-deck-btn) {
-      min-width: $tap-min;
-      min-height: $tap-min;
-    }
     // Drawers must escape BOTH pages' header stacking contexts.
     :is(app-collection-detail, app-deck-detail) .detail-body:has(> .is-open:not(.is-board)) {
       z-index: layers.$z-sheet-host;

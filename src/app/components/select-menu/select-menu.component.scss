@@ -22,7 +22,8 @@
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
-  padding-block: 4px;
+  // Two 20px lines plus the border fit the 44px touch control alongside other actions.
+  padding-block: 1px;
   padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
   text-transform: none;
   letter-spacing: normal;
@@ -31,6 +32,10 @@
   &:disabled {
     opacity: 0.45;
     cursor: not-allowed;
+  }
+  // A failed symbol leaves an empty host. Keep it out of the button's flex gap.
+  app-set-icon:empty {
+    display: none;
   }
   .asm-label {
     min-width: var(--asm-label-min-width, 0);
@@ -41,6 +46,9 @@
   .is-placeholder {
     color: var(--text-dim);
   }
+}
+:host-context([data-large-text]) button.asm-btn[aria-expanded] {
+  padding-block: 4px;
 }
 .asm-chev {
   flex: none;
@@ -149,9 +157,16 @@ small {
       color: var(--accent-text);
     }
   }
-  .name app-set-icon {
-    margin-inline-end: 6px;
-    vertical-align: middle;
+  // Keep the set symbol's column even for a failed image or the "Any set" row.
+  .choices:has(app-set-icon) .name {
+    display: grid;
+    grid-template-columns: 1.45em minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+
+    &:not(:has(app-set-icon))::before {
+      content: '';
+    }
   }
   .asm-detail {
     text-align: right;

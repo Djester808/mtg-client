@@ -42,6 +42,98 @@ async function seed(button: Locator, inputs: Record<string, unknown>) {
     ng.applyChanges(c);
   }, inputs);
 }
+async function expectFindHit(page: Page, where: string) {
+  const input = page.locator('.asm-menu:not([data-leaving]) .find input');
+  await expect(input).toBeVisible();
+  await settle(page);
+  const hit = await input.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    const target = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return target === el ? 'Find' : target?.outerHTML.slice(0, 120);
+  });
+  expect.soft(hit, where).toBe('Find');
+}
+
+test('Favorite format keeps Find clear of the navbar in short windows', async ({
+  page,
+  context,
+}) => {
+  await routeFixtures(page);
+  await sweepFixtures(page, 'account');
+  await openRoute(page, context, {
+    id: 'account',
+    signedIn: true,
+    path: '/account',
+    ready: '.pe-select',
+  });
+  const button = page.locator('.pe-select .asm-btn');
+  for (const [width, height] of [
+    [1280, 600],
+    [667, 375],
+    [740, 360],
+    [844, 390],
+  ]) {
+    await resize(page, { width, height });
+    await button.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    await settle(page);
+    await button.click();
+    await expectFindHit(page, 'Favorite format ' + width);
+    await capture(page, 'favorite-format-' + width);
+    await page.keyboard.press('Escape');
+    await expect(button).toBeFocused();
+  }
+});
+
+test('a missing set symbol leaves the button flush and all option names aligned', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binder');
+  await page.route('https://svgs.scryfall.io/sets/sld.svg', (r) => r.fulfill({ status: 404 }));
+  const filters = await openDialog(page, 'Filters');
+  const button = filters.locator('.set-filter-menu .asm-btn');
+  const options = [
+    { value: 'all', label: 'Any set' },
+    { value: 'sld', label: 'SLD', iconCode: 'sld' },
+    { value: 'm11', label: 'M11', iconCode: 'm11' },
+  ];
+  await seed(button, { options, value: 'sld' });
+  await button.scrollIntoViewIfNeeded();
+  await expect(button).toHaveText('SLD');
+  await expect(button.locator('app-set-icon img')).toHaveCount(0);
+  await settle(page);
+  await capture(page, 'missing-symbol-closed');
+  const inset = await button.evaluate((el) => {
+    const style = getComputedStyle(el);
+    return (
+      el.querySelector('.asm-label')!.getBoundingClientRect().left -
+      el.getBoundingClientRect().left -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.borderLeftWidth)
+    );
+  });
+  expect.soft(inset).toBeCloseTo(0, 0);
+  await button.click();
+  const rows = page.locator('.asm-menu:not([data-leaving]) [role=option]');
+  await expect(rows).toHaveCount(3);
+  await expect(rows.nth(1).locator('app-set-icon img')).toHaveCount(0);
+  await expect(rows.last().locator('img')).toBeVisible();
+  await settle(page);
+  await capture(page, 'missing-symbol-open');
+  const starts = await rows.locator('.name').evaluateAll((names) =>
+    names.map((name) => {
+      const text = document.createRange();
+      text.selectNodeContents(
+        Array.from(name.childNodes).find(
+          (n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim(),
+        )!,
+      );
+      return text.getBoundingClientRect().left;
+    }),
+  );
+  expect(starts).toEqual([starts[2], starts[2], starts[2]]);
+});
+
 test('dropdown choices, search and form states in View', async ({ page, context }, info) => {
   test.setTimeout(150000);
   await openScreen(page, context, 'binder');
@@ -536,6 +628,38 @@ for (const via of ['keyboard', 'mouse']) {
   );
 }
 
+async function expectLevel(controls: Locator, count: number, where: string) {
+  await expect(controls).toHaveCount(count);
+  const tops = await controls.evaluateAll((items) =>
+    items.map((item) => item.getBoundingClientRect().top),
+  );
+  expect.soft(Math.max(...tops) - Math.min(...tops), where + ' ' + tops).toBeLessThanOrEqual(1);
+}
+
+test('two-line binder filters line up with the adjacent field at 375px', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  await resize(page, { width: 375, height: 667 });
+  await openScreen(page, context, 'binder');
+  const filters = await openDialog(page, 'Filters');
+  const fields = filters.locator('.owned-filters');
+  await fields.locator('input').scrollIntoViewIfNeeded();
+  await settle(page);
+  await capture(page, 'filter-pairs');
+  await expectLevel(
+    fields.locator('.asm-btn[aria-label^="Finish:"], .asm-btn[aria-label^="Condition:"]'),
+    2,
+    'Finish and Condition',
+  );
+  await expectLevel(
+    fields.locator('.asm-btn[aria-label^="Language:"], input'),
+    2,
+    'Language and Tag',
+  );
+});
+
 test('printing codes and numbers each stay intact in Add Cards rows', async ({
   page,
   context,
@@ -545,7 +669,7 @@ test('printing codes and numbers each stay intact in Add Cards rows', async ({
   const button = panel.locator('.result-row .asm-btn');
   await expect(button).toHaveText('SLD #589');
   await sweep(page, {
-    widths: [{ width: 375, height: 667 }, 1280],
+    widths: [{ width: 375, height: 667 }, { width: 667, height: 375 }, 1280],
     height: 800,
     scales: [1, 2],
     each: async ({ width, scale, where }) => {
@@ -580,6 +704,14 @@ test('printing codes and numbers each stay intact in Add Cards rows', async ({
           ['SLD', 1],
           [number, 1],
         ]);
+        if (scale === 1 && width >= 667)
+          await expectLevel(
+            panel.locator(
+              '.result-row .asm-btn, .result-row .fit-btn, .result-row .add-result-btn',
+            ),
+            3,
+            where,
+          );
         await noCutText(page, '.result-row', { where });
         await noClippedControls(page, '.result-set-menu', { where });
         await noHorizontalScroll(page, where);
@@ -699,6 +831,20 @@ test('Import keeps Skip beside each chosen printing, including a corrected name'
         ),
       );
       expect.soft(gaps, where).toEqual([8, 8]);
+      if (scale === 1) {
+        const offsets = await dialog
+          .locator('.import-row-actions, .import-fix')
+          .evaluateAll((items) =>
+            items.map((item) =>
+              Math.abs(
+                item.querySelector('.import-secondary')!.getBoundingClientRect().top -
+                  item.querySelector('.asm-btn, input')!.getBoundingClientRect().top,
+              ),
+            ),
+          );
+        expect.soft(offsets, where).toHaveLength(3);
+        expect.soft(Math.max(...offsets), where + ' ' + offsets).toBeLessThanOrEqual(1);
+      }
     },
   });
 });
