@@ -18,7 +18,7 @@ const desktopOnly = (info: TestInfo) =>
 async function open(page: Page, context: BrowserContext, width: number, height: number) {
   const deck = deck100();
   // Green and colourless cards, so a colour filter has something to take away.
-  deck.cards.forEach((c, i) => (c.cardDetails.colorIdentity = i % 2 ? ['G'] : []));
+  deck.cards.forEach((c, i) => (c.cardDetails['colorIdentity'] = i % 2 ? ['G'] : []));
   await resize(page, { width, height });
   await routeFixtures(page);
   await sweepFixtures(page, 'deck-detail');
@@ -34,7 +34,7 @@ async function open(page: Page, context: BrowserContext, width: number, height: 
       // One card breaks a rule, so the panel offers to show only those.
       cards: [
         {
-          name: deck.cards[2].cardDetails.name,
+          name: deck.cards[2].cardDetails['name'],
           oracleId: deck.cards[2].oracleId,
           issues: ['TooManyCopies'],
           outsideColors: [],
