@@ -148,7 +148,7 @@
         [disabled]="zoom <= 0.5"
         (click)="zoomChange.emit(zoom - 0.25)"
       >
-        −
+        <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
       </button>
       <input
         #size
@@ -169,7 +169,7 @@
         [disabled]="zoom >= 2"
         (click)="zoomChange.emit(zoom + 0.25)"
       >
-        +
+        <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
       </button>
     </div>
   </div>

@@ -226,8 +226,9 @@
             (click)="cardZoomOut()"
             [disabled]="cardZoom <= 0.5"
             title="Zoom out"
+            aria-label="Zoom out"
           >
-            −
+            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <span class="cd-zoom-label">{{ cardZoomLabel }}</span>
           <button
@@ -235,8 +236,9 @@
             (click)="cardZoomIn()"
             [disabled]="cardZoom >= 2.0"
             title="Zoom in"
+            aria-label="Zoom in"
           >
-            +
+            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
         </div>
       </div>

@@ -39,20 +39,56 @@
 
       <div class="row-ctrls" (click)="$event.stopPropagation()">
         <ng-container *ngIf="!foilMode">
-          <button class="row-btn row-dec" (click)="rowDec.emit(card)" title="Remove one">−</button>
-          <button class="row-btn row-inc" (click)="rowInc.emit(card)" title="Add one">+</button>
+          <button
+            class="row-btn row-dec"
+            (click)="rowDec.emit(card)"
+            title="Remove one"
+            aria-label="Remove one"
+          >
+            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
+          </button>
+          <button
+            class="row-btn row-inc"
+            (click)="rowInc.emit(card)"
+            title="Add one"
+            aria-label="Add one"
+          >
+            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
+          </button>
         </ng-container>
         <ng-container *ngIf="foilMode">
-          <button class="row-btn row-dec" (click)="rowDec.emit(card)" title="Remove regular">
-            −
+          <button
+            class="row-btn row-dec"
+            (click)="rowDec.emit(card)"
+            title="Remove regular"
+            aria-label="Remove regular"
+          >
+            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
-          <button class="row-btn row-inc" (click)="rowInc.emit(card)" title="Add regular">+</button>
+          <button
+            class="row-btn row-inc"
+            (click)="rowInc.emit(card)"
+            title="Add regular"
+            aria-label="Add regular"
+          >
+            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
+          </button>
           <span class="row-ctrl-sep" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
-          <button class="row-btn row-dec" (click)="rowDecFoil.emit(card)" title="Remove foil">
-            −
+          <button
+            class="row-btn row-dec"
+            (click)="rowDecFoil.emit(card)"
+            title="Remove foil"
+            aria-label="Remove foil"
+          >
+            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
-          <button class="row-btn row-inc" (click)="rowIncFoil.emit(card)" title="Add foil">
-            +
+          <button
+            class="row-btn row-inc"
+            (click)="rowIncFoil.emit(card)"
+            title="Add foil"
+            aria-label="Add foil"
+          >
+            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
         </ng-container>
       </div>

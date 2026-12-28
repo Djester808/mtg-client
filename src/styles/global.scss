@@ -508,6 +508,18 @@ body {
   font-family: var(--font-body);
 }
 
+// A stepper's - / + drawn as an icon: a typed sign sits low in the body font (MtgEngine#780). As a
+// flex box the icon drops Bootstrap's baseline nudge, so its button centres it.
+.sign-icon {
+  display: flex;
+  justify-content: center;
+}
+
+// The deck zoom button is as wide as its sign: this keeps the width the typed one had.
+.cgf-zoom .sign-icon {
+  width: 0.684em;
+}
+
 // ---- Scrollbars -------------------------------------------
 ::-webkit-scrollbar {
   width: 4px;
