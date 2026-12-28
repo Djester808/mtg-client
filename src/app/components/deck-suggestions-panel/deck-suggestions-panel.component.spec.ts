@@ -1,3 +1,4 @@
+import { ChangeDetectorRef } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
@@ -113,6 +114,22 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     component.closeMore();
   });
 
+  it('blames the AI service when a page ranked by synergy gets a bare 504', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    api.getCandidates.and.returnValue(throwError(() => new HttpErrorResponse({ status: 504 })));
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    component.setMoreSort('synergy');
+    fixture.detectChanges();
+    expect(api.getCandidates.calls.mostRecent().args[3]!.rank).toBe('synergy');
+    expect(document.querySelector('.sugg-more-modal .empty-sub')!.textContent).toBe(
+      'The AI service timed out — please retry',
+    );
+    component.closeMore();
+  });
+
   it('keeps the page visible and explains why the synergy scores are missing', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     const decks = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
@@ -136,17 +153,18 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     fixture.detectChanges();
     const list = document.querySelector('.sugg-more-list')!;
     expect(list.textContent).toContain('Sol Ring');
-    expect(list.textContent).toContain('The AI service timed out — please retry');
+    expect(list.textContent).toContain("Scores didn't load.");
+    expect(list.textContent).not.toContain('Try again');
     expect(list.querySelector('.sugg-score--pending')).toBeNull();
     component.closeMore();
   });
 
-  it('drops the missing-scores message when a later page scores', async () => {
+  it('keeps the missing-scores line while any shown card has no score', async () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     const decks = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
     decks.analyzeSynergyBatch.and.returnValues(
       throwError(() => new HttpErrorResponse({ status: 504 })),
-      of([]),
+      of([{ oracleId: 'second', name: 'second', score: 70, reason: '' }]),
     );
     const page = (id: string) => ({
       cards: [
@@ -167,12 +185,16 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     component.openMore(component.categories[0]);
     fixture.detectChanges();
     const list = document.querySelector('.sugg-more-list')!;
-    expect(list.textContent).toContain('The AI service timed out');
+    expect(list.textContent).toContain("Scores didn't load.");
     component.loadMore();
     fixture.detectChanges();
-    // The line leaves with the list's animations, one turn later.
     await fixture.whenStable();
-    expect(list.textContent).not.toContain('The AI service timed out');
+    expect(list.textContent).toContain('70%');
+    expect(list.textContent).toContain("Scores didn't load.");
+    component.moreScores.set('first', 40);
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    expect(list.textContent).not.toContain("Scores didn't load.");
     component.closeMore();
   });
 

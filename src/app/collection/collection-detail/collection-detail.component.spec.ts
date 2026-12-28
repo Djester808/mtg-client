@@ -2666,6 +2666,18 @@ describe('CollectionDetailComponent — load failure', () => {
     expect(el.querySelector('app-collection-tools')).toBeNull();
   });
 
+  it('says how long to wait after a 429', async () => {
+    const detailError = {
+      id: 'col-1',
+      status: 429,
+      message: 'Too many requests. Try again in 37 seconds.',
+    };
+    const { el } = await failed({ detailError });
+    expect(el.querySelector('app-load-error .empty-sub')!.textContent!.trim()).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
+  });
+
   it('stops saying Loading in the header once the load has failed', async () => {
     const { el } = await failed({ detailError: { id: 'col-1', status: 0 } });
     expect(el.querySelector('.detail-header')!.textContent).not.toContain('Loading');

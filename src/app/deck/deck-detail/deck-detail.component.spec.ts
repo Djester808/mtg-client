@@ -883,6 +883,19 @@ describe('DeckDetailComponent — offline', () => {
     const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
     back.click();
     expect(navigate).toHaveBeenCalledOnceWith(['/deck']);
+    const waiting = {
+      id: 'deck-1',
+      status: 429,
+      error: 'Too many requests. Try again in 37 seconds.',
+    };
+    store.setState({
+      ...INITIAL_STATE,
+      deck: deckReducer(undefined, DeckActions.loadDeckFailure(waiting)),
+    });
+    fixture.detectChanges();
+    expect(el.querySelector('app-load-error .empty-sub')!.textContent!.trim()).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
     for (const status of [0, 403, 405, 500]) {
       const retry = fail(status);
       expect(el.textContent).toContain("This deck didn't load");

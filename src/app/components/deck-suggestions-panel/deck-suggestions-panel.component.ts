@@ -1,4 +1,4 @@
-import { loadFailure, describeAiError } from '../../utils/http-error.utils';
+import { loadFailure } from '../../utils/http-error.utils';
 import {
   Component,
   Input,
@@ -469,6 +469,8 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
     this.moreLoading = true;
     this.cdr.markForCheck();
+    // Ranking by synergy scores uncached cards with the model, so its outage is the AI's.
+    const ranked = this.moreSort === 'synergy';
 
     this.gameApi
       .getCandidates(
@@ -482,7 +484,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
           focus: this.activeFocus(),
           // Ranking on the server means paging walks one ordered list. Sorting only the
           // rows already loaded could never show page 2's 88% card above page 1's 72% one.
-          rank: this.moreSort === 'synergy' ? 'synergy' : 'relevance',
+          rank: ranked ? 'synergy' : 'relevance',
         },
         this.morePageSize,
         this.moreCards.length,
@@ -491,7 +493,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
         takeUntil(this.destroy$),
         takeUntil(this.moreReset$),
         catchError((err) => {
-          this.moreFailed = loadFailure(err);
+          this.moreFailed = loadFailure(err, ranked);
           return of(null);
         }),
       )
@@ -525,6 +527,13 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   scoringInFlight = 0;
   scoreError = '';
 
+  /** The failed-scores line, for as long as a shown card has no score. Nothing retries them. */
+  get scoreLine(): string {
+    return this.scoreError && this.displayCards.some((c) => this.scoreFor(c) === null)
+      ? this.scoreError
+      : '';
+  }
+
   /**
    * Scores a freshly loaded page. Runs after the rows render rather than blocking them:
    * the first page for a commander costs a model call, later ones usually hit the cache.
@@ -546,7 +555,6 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       return;
     }
 
-    this.scoreError = '';
     this.scoringInFlight++;
     this.cdr.markForCheck();
 
@@ -555,8 +563,8 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       .pipe(
         takeUntil(this.destroy$),
         takeUntil(this.moreReset$),
-        catchError((err) => {
-          this.scoreError = describeAiError(err, 'Scores could not load. Try again.');
+        catchError(() => {
+          this.scoreError = "Scores didn't load.";
           return of([]);
         }),
       )

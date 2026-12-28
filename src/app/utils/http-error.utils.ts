@@ -45,9 +45,11 @@ function fieldMessage(errors: ProblemDetails['errors'], fallback: string): strin
     const first = Array.isArray(messages) ? messages[0] : null;
     if (typeof first !== 'string' || !first.trim()) continue;
     if (
-      /^(the (field|value|json)|a non-empty request body|invalidoperationexception)|\bSystem\.|Path: \$|BytePositionInLine|could not be converted|must be a string|is not valid for/i.test(
+      /^(the (field|value|json)|the \w+ field is required|a non-empty request body|invalidoperationexception)|\bSystem\.|Path: \$|BytePositionInLine|could not be converted|must be a string|is not valid for/i.test(
         first,
-      )
+      ) ||
+      // A field named as the code names it: OracleId, cardOracleIds.
+      /\b[A-Za-z]*[a-z][A-Z][A-Za-z]*\b/.test(first)
     )
       continue;
     return first.trim();
@@ -122,8 +124,10 @@ export const saysMore = (status: number | undefined): boolean =>
   status === 429 || status === 502 || status === 504;
 
 /** Keep the screen's own recovery advice unless the server gives a specific wait or outage. */
-export function loadFailure(err: unknown): { message: string } {
+export function loadFailure(err: unknown, ai = false): { message: string } {
   const message =
-    err instanceof HttpErrorResponse && saysMore(err.status) ? describeHttpError(err) : '';
+    err instanceof HttpErrorResponse && saysMore(err.status)
+      ? describeHttpError(err, undefined, ai)
+      : '';
   return { message };
 }

@@ -7,7 +7,7 @@
 
   <!-- Top bar -->
   <header
-    class="kb-top relative flex items-center gap-4 px-6 py-3.5 border-b border-solid border-dim bg-[rgba(8,8,8,0.7)] backdrop-blur-[8px] shrink-0"
+    class="kb-top relative flex flex-wrap items-center gap-4 px-6 py-3.5 border-b border-solid border-dim bg-[rgba(8,8,8,0.7)] backdrop-blur-[8px] shrink-0"
   >
     <button
       class="back-btn bg-transparent border border-solid border-subtle rounded-[7px] text-parchment-muted font-display tracking-[0.1em] px-3 py-1.5 cursor-pointer whitespace-nowrap transition-all duration-[180ms] hover:border-gold hover:text-gold"
@@ -15,14 +15,15 @@
     >
       ← Back
     </button>
-    <div class="flex items-center gap-2.5 min-w-0">
+    <!-- Drops under Back at large text rather than cutting the title. -->
+    <div class="flex items-center gap-2.5">
       <span
         class="text-gold text-[length:calc(18px*var(--text-scale,1))] drop-shadow-[0_0_8px_rgba(184,0,224,0.5)]"
         >✦</span
       >
       <!-- The page h1 (route-change focus lands here); font-normal keeps the span it replaced. -->
       <h1
-        class="font-display font-normal text-[length:calc(13px*var(--text-scale,1))] tracking-[0.12em] uppercase text-parchment-muted truncate"
+        class="font-display font-normal text-[length:calc(13px*var(--text-scale,1))] tracking-[0.12em] uppercase text-parchment-muted"
       >
         <span class="text-gold">MTG</span> Rules
       </h1>
@@ -221,18 +222,22 @@
   </div>
 
   <ng-template #notReady>
-    <div class="kb-state">
-      <ng-container *ngIf="loading">
-        <div class="text-[length:calc(28px*var(--text-scale,1))] text-gold animate-pulse-gold">
-          ✦
-        </div>
-        <span class="kb-state-label">Loading the rules…</span>
-      </ng-container>
-      <ng-container *ngIf="failed">
-        <div class="text-[length:calc(28px*var(--text-scale,1))] text-gold-dim opacity-50">✦</div>
-        <span class="kb-state-label">{{ loadMessage || 'The rules could not be loaded.' }}</span>
-        <button type="button" class="kb-retry" (click)="retry()">Try again</button>
-      </ng-container>
+    <div class="kb-state" *ngIf="!failed">
+      <div
+        class="text-[length:calc(28px*var(--text-scale,1))] text-gold animate-pulse-gold motion-reduce:animate-none"
+      >
+        ✦
+      </div>
+      <span class="kb-state-label">Loading the rules…</span>
     </div>
+    <!-- Stays up, busy, while a retry runs: the button must not vanish from under the focus. -->
+    <app-load-error
+      class="kb-failed"
+      *ngIf="failed"
+      heading="The rules didn't load"
+      [message]="loadMessage"
+      [busy]="loading"
+      (action)="retry()"
+    />
   </ng-template>
 </div>

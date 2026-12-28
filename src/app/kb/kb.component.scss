@@ -350,6 +350,13 @@
 }
 
 // ---- Loading / failure -------------------------------------------
+.kb-failed {
+  position: relative;
+  z-index: layers.local(1);
+  flex: 1;
+  justify-content: center;
+}
+
 .kb-state {
   @include loading-state;
 
@@ -368,13 +375,11 @@
 
   .kb-state-label {
     animation: pulse-text 1.5s ease-in-out infinite;
+
+    @media (prefers-reduced-motion: reduce) {
+      animation: none;
+    }
   }
-}
-
-.kb-retry {
-  @include back-btn;
-
-  min-height: $tap-min;
 }
 
 // ---- Animated background ------------------------------------------

@@ -430,7 +430,7 @@
         <div class="spinner"></div>
         <span>Loading…</span>
       </div>
-      <div class="sugg-more-status" role="alert" *ngIf="scoreError">{{ scoreError }}</div>
+      <div class="sugg-more-status" role="alert" *ngIf="scoreLine">{{ scoreLine }}</div>
       <app-load-error
         inline
         *ngIf="moreFailed as failure"

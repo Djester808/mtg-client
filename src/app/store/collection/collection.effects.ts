@@ -550,8 +550,9 @@ export class CollectionEffects {
             // The detail page loads the list too, for its pickers. A failure there is not the
             // page's own, and the toast would sit over the page's error panel.
           } else if (collections.length > 0 && this.onListPage()) {
-            const fallback = "Collections couldn't refresh. Showing what was last loaded.";
-            this.toast.error(action.message || fallback);
+            const kept = 'Showing what was last loaded.';
+            const why = action.message;
+            this.toast.error(why ? `${kept} ${why}` : `Collections couldn't refresh. ${kept}`);
           }
         }),
       ),

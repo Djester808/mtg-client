@@ -129,9 +129,28 @@ for (const [screen, endpoint] of [
   );
 }
 
-for (const commander of [true, false]) {
+// What the API itself sends with its 502 and 504 (AiExceptionHandler); a gateway sends no detail.
+const api502 = {
+  status: 502,
+  title: 'AI provider unavailable',
+  detail: 'The AI provider could not be reached or returned an error. Please retry.',
+};
+const api504 = {
+  status: 504,
+  title: 'AI provider timed out',
+  detail: 'The AI provider did not respond in time. Please retry.',
+};
+
+for (const [commander, fromApi] of [
+  [true, false],
+  [false, false],
+  [true, true],
+  [false, true],
+]) {
   test(
-    (commander ? 'Commander' : 'Deck') + ' suggestions name the AI service',
+    (commander ? 'Commander' : 'Deck') +
+      ' suggestions ' +
+      (fromApi ? 'show what the API says' : 'name the AI service'),
     async ({ page, context }) => {
       await routeFixtures(page);
       if (commander) await routeCommanderPage(page);
@@ -147,7 +166,11 @@ for (const commander of [true, false]) {
         const req = r.request();
         requests.push(req.method() + ' ' + new URL(req.url()).pathname);
         if (!commander) expect(req.postDataJSON().commanderOracleId).toBe(first.oracleId);
-        await r.fulfill({ status: commander ? 502 : 504, json: { title } });
+        const problem = commander ? api502 : api504;
+        await r.fulfill({
+          status: commander ? 502 : 504,
+          json: fromApi ? problem : { title },
+        });
       });
       if (commander) {
         await openRoute(page, context, { ...COMMANDER_ROUTE, ready: '.ai-suggest-btn' });
@@ -165,11 +188,96 @@ for (const commander of [true, false]) {
       await expect(
         page.locator(commander ? '.suggest-error .empty-sub' : '.sugg-error'),
       ).toHaveText(
-        commander
-          ? 'The AI service is unavailable — please retry'
-          : 'The AI service timed out — please retry',
+        fromApi
+          ? (commander ? api502 : api504).detail
+          : commander
+            ? 'The AI service is unavailable — please retry'
+            : 'The AI service timed out — please retry',
       );
       expect(requests).toEqual([(commander ? 'GET ' : 'POST ') + path]);
     },
   );
+}
+
+// The two failed pages the reviewer asked to see: the Rules index and the profile (MtgEngine#198).
+for (const [name, path, endpoint, status, heading, said] of [
+  [
+    'rules',
+    '/kb',
+    '/api/rules',
+    429,
+    "The rules didn't load",
+    'Too many requests. Try again in 60 seconds.',
+  ],
+  [
+    'profile',
+    '/account',
+    '/api/profile/me',
+    502,
+    "Your profile didn't load",
+    'The server is unavailable. Try again in a moment.',
+  ],
+] as const) {
+  test(name + ' says why it did not load', async ({ page, context }, info) => {
+    test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'pictured at these sizes');
+    await fonts(page, 'dejavu');
+    await routeFixtures(page);
+    // The profile page asks what a photo may be beside the profile itself.
+    await page.route('**/api/profile/me/avatar/limits', (route) =>
+      route.fulfill({
+        json: { maxBytes: 5_000_000, maxDimension: 4096, acceptedContentTypes: ['image/png'] },
+      }),
+    );
+    let resume!: () => void;
+    const pending = new Promise<void>((resolve) => (resume = resolve));
+    // The shell reads the profile too, so the retry is held by when it happens, not by a count.
+    let retrying = false;
+    await page.route(
+      (url) => url.pathname === endpoint,
+      async (route) => {
+        if (retrying) await pending;
+        await route.fulfill({ status, json: status === 429 ? { detail: said } : { title } });
+      },
+    );
+    await openRoute(page, context, {
+      id: name,
+      path,
+      ready: 'app-load-error',
+      signedIn: true,
+    });
+    const panel = page.locator('app-load-error');
+    await expect(panel.locator('.empty-title')).toHaveText(heading);
+    await expect(panel.locator('.empty-sub')).toHaveText(said);
+    const sizes =
+      info.project.name === 'se-375'
+        ? [page.viewportSize()!, { width: 320, height: 667 }]
+        : [page.viewportSize()!];
+    await sweep(page, {
+      widths: sizes,
+      scales: [1, 2],
+      each: async ({ where, width, scale }) => {
+        await noHorizontalScroll(page, where);
+        await noCutText(page, 'app-load-error', { where });
+        await capture(page, name + '-' + width + '-' + scale);
+        // The page title above the Rules panel stays whole at large text.
+        if (name === 'rules') await noCutText(page, 'header.kb-top', { where });
+      },
+    });
+    const drawn = await panel.locator('.empty-sub').evaluate((el) => {
+      const style = getComputedStyle(el);
+      return [style.textTransform, style.animationName];
+    });
+    expect(drawn).toEqual(['none', 'none']);
+    const { inks, unread } = await readInk(page, 'app-load-error', { skip: ['.sr-only'] });
+    expect(unread).toEqual([]);
+    expect(faintInks(inks)).toEqual([]);
+    const button = panel.locator('button');
+    await button.focus();
+    retrying = true;
+    await button.press('Enter');
+    await expect(button).toHaveText('Trying again…');
+    await expect(button).toBeFocused();
+    resume();
+    await expect(button).toHaveText('Try again');
+  });
 }

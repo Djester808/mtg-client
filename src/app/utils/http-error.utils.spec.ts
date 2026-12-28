@@ -1,5 +1,10 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { describeHttpError, neverReachedApi } from './http-error.utils';
+import {
+  describeAiError,
+  describeHttpError,
+  loadFailure,
+  neverReachedApi,
+} from './http-error.utils';
 
 /** A failed answer as Angular hands it over: status, body and the content type sent. */
 function failure(status: number, error: unknown = null, type?: string): HttpErrorResponse {
@@ -77,6 +82,46 @@ describe('describeHttpError', () => {
         'Check what you entered and try again.',
       );
     }
+  });
+
+  it('does not show a validation text that names a field in code form', () => {
+    for (const first of [
+      'The OracleId field is required.',
+      'The Text field is required.',
+      'oracleId must be a GUID.',
+      'CardOracleIds is limited to 100.',
+    ]) {
+      const body = { errors: { Field: [first] } };
+      expect(describeHttpError(failure(400, body))).toBe('Check what you entered and try again.');
+      expect(describeHttpError(failure(400, body), 'The import could not be saved.')).toBe(
+        'The import could not be saved.',
+      );
+    }
+    const readable = { errors: { Name: ['Name is already used.'] } };
+    expect(describeHttpError(failure(400, readable))).toBe('Name is already used.');
+  });
+
+  // The API's own 502 and 504 carry a detail (AiExceptionHandler); a gateway's do not.
+  for (const [status, title, detail] of [
+    [
+      502,
+      'AI provider unavailable',
+      'The AI provider could not be reached or returned an error. Please retry.',
+    ],
+    [504, 'AI provider timed out', 'The AI provider did not respond in time. Please retry.'],
+  ] as const) {
+    it(`shows the API's own words for its ${status}, on an AI call and a read`, () => {
+      const error = failure(status, { status, title, detail }, 'application/problem+json');
+      expect(describeAiError(error, 'Scan failed')).toBe(detail);
+      expect(loadFailure(error).message).toBe(detail);
+    });
+  }
+
+  it('lets a read that calls the model name the AI service for a bare gateway answer', () => {
+    expect(loadFailure(failure(504), true).message).toBe('The AI service timed out — please retry');
+    expect(loadFailure(failure(504)).message).toBe(
+      'The server took too long. Try again in a moment.',
+    );
   });
 
   it('uses the wait from the detail, then Retry-After, then a minute', () => {

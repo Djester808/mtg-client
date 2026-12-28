@@ -153,7 +153,7 @@ export class KbComponent implements OnInit, OnDestroy {
    * app, because the service used to cache the failure as well as the success.
    */
   retry(): void {
-    this.failed = false;
+    // `failed` stays until the answer: the error panel stays up, busy.
     this.loading = true;
     this.cdr.markForCheck();
     this.load();
@@ -169,6 +169,7 @@ export class KbComponent implements OnInit, OnDestroy {
           this.sections = index.sections;
           this.keywordGroups = groupKeywords(index.keywords);
           this.loading = false;
+          this.failed = false;
           this.openFromRoute();
           this.cdr.markForCheck();
         },
