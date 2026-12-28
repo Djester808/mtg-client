@@ -140,6 +140,10 @@ small {
     overflow: auto;
     overscroll-behavior: contain;
     max-height: calc(8 * var(--ctl-h));
+    // The active choice wears the ring; a second one around the list says nothing more.
+    &:focus-visible:has(.is-key-active) {
+      outline: none;
+    }
   }
   .app-menu-item {
     @include ctl-option;
