@@ -11,7 +11,7 @@ import {
   signal,
 } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { ActivatedRoute, provideRouter } from '@angular/router';
+import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { provideStore, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
@@ -860,11 +860,40 @@ describe('DeckDetailComponent — offline', () => {
     expect(control(el, '.rename-btn').title).toBe('Rename deck');
   });
 
+  it('offers a way back for a missing deck and retries other failures regardless of their text', async () => {
+    const { store, fixture } = await setup();
+    const el = fixture.nativeElement as HTMLElement;
+    const fail = (status: number) => {
+      const failure = { id: 'deck-1', status, error: 'Not found' };
+      const deck = deckReducer(undefined, DeckActions.loadDeckFailure(failure));
+      store.setState({ ...INITIAL_STATE, deck });
+      fixture.detectChanges();
+      return el.querySelector<HTMLButtonElement>('app-load-error button')!;
+    };
+    const back = fail(404);
+    expect(el.textContent).toContain('Deck not found');
+    expect(el.textContent).toContain('It may have been deleted or belong to someone else.');
+    expect(el.textContent).not.toContain('Your deck is safe');
+    expect(back.textContent!.trim()).toBe('Back to decks');
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    back.click();
+    expect(navigate).toHaveBeenCalledOnceWith(['/deck']);
+    for (const status of [0, 403, 405, 500]) {
+      const retry = fail(status);
+      expect(el.textContent).toContain("This deck didn't load");
+      expect(el.textContent).toContain('Check your connection and try again. Your deck is safe.');
+      expect(retry.textContent!.trim()).toBe('Try again');
+      (store.dispatch as jasmine.Spy).calls.reset();
+      retry.click();
+      expect(store.dispatch).toHaveBeenCalledOnceWith(DeckActions.loadDeck({ id: 'deck-1' }));
+    }
+  });
+
   it('says the deck did not load, with Try again, instead of "Loading…" for ever', async () => {
     const { store, fixture } = await setup();
     store.setState({
       ...INITIAL_STATE,
-      deck: { ...INITIAL_STATE.deck, activeDeck: null, failedDeckId: 'deck-1' },
+      deck: { ...INITIAL_STATE.deck, activeDeck: null, failedDeck: { id: 'deck-1', status: 0 } },
     });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -880,7 +909,12 @@ describe('DeckDetailComponent — offline', () => {
     const { store, fixture } = await setup();
     store.setState({
       ...INITIAL_STATE,
-      deck: { ...INITIAL_STATE.deck, activeDeck: null, loading: true, failedDeckId: 'deck-9' },
+      deck: {
+        ...INITIAL_STATE.deck,
+        activeDeck: null,
+        loading: true,
+        failedDeck: { id: 'deck-9', status: 404 },
+      },
     });
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
@@ -4556,10 +4590,25 @@ describe('DeckDetailComponent — Commander board controls', () => {
         const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
         const area = host.querySelector<HTMLElement>('.groups-area')!;
         const add = host.querySelector('.vbar-add-btn')!.getBoundingClientRect();
+        const trigger = host.querySelector('.cgf-menu-btn')!;
         // Reproduce the 207px of room measured on the SE, independent of Karma's viewport.
         panel.style.setProperty('--cgf-menu-room', '207px');
         panel.classList.add('is-open', 'opens-up');
         for (const animation of doc.getAnimations()) animation.cancel();
+        // This copy of the markup has no live placeMenu() or board scroll listener.
+        panel.style.setProperty(
+          '--cgf-menu-bottom',
+          667 - trigger.getBoundingClientRect().top + 8 + 'px',
+        );
+        // An inline-size container can trap fixed descendants in older Safari.
+        const bar = host.querySelector('.filter-bar')!;
+        expect(frame.win.getComputedStyle(area).containerType).withContext(mode).toBe('normal');
+        expect(frame.win.getComputedStyle(bar).containerType)
+          .withContext(mode + ' up')
+          .toBe('normal');
+        expect(trigger.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
+          .withContext(mode + ' above')
+          .toBeCloseTo(8, 1);
         const chip = Array.from(panel.querySelectorAll('.chip-row button')).find((button) => {
           const box = button.getBoundingClientRect();
           const x = box.left + box.width / 2;
@@ -4581,8 +4630,22 @@ describe('DeckDetailComponent — Commander board controls', () => {
         // A menu opened below can also cross the checks as the board scrolls.
         panel.classList.remove('opens-up');
         host.querySelector<HTMLElement>('.groups-list')!.style.minHeight = '1000px';
+        panel.style.setProperty(
+          '--cgf-menu-top',
+          trigger.getBoundingClientRect().bottom + 8 + 'px',
+        );
         area.scrollTop = chip.getBoundingClientRect().top - add.top;
+        panel.style.setProperty(
+          '--cgf-menu-top',
+          trigger.getBoundingClientRect().bottom + 8 + 'px',
+        );
         const scrolled = chip.getBoundingClientRect();
+        expect(frame.win.getComputedStyle(bar).containerType)
+          .withContext(mode + ' down')
+          .toBe('normal');
+        expect(panel.getBoundingClientRect().top - trigger.getBoundingClientRect().bottom)
+          .withContext(mode + ' below')
+          .toBeCloseTo(8, 1);
         const after = doc.elementFromPoint(x, scrolled.top + scrolled.height / 2);
         expect(chip.contains(after))
           .withContext(mode + ' scrolled hit ' + after?.className)
@@ -6101,6 +6164,11 @@ describe('Free arrange — board and filter changes', () => {
             parseFloat(win.getComputedStyle(host.querySelector('.free-empty')!).fontSize),
           ).toBeGreaterThanOrEqual(12 * scale);
           area.scrollTop = 0;
+          const trigger = host.querySelector('.cgf-menu-btn')!;
+          panel.style.setProperty(
+            '--cgf-menu-top',
+            trigger.getBoundingClientRect().bottom + 8 + 'px',
+          );
           panel.classList.add('is-open');
           for (const animation of doc.getAnimations()) animation.cancel();
           if (width === 1280 && scale === 2) {

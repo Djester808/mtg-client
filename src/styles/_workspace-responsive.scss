@@ -4,6 +4,15 @@
 @use 'detail-page' as *;
 @use 'layers';
 
+// Older Safari treats an inline-size container as the fixed panel's viewport.
+// Keep the queries for the controls on the panel itself while it is fixed.
+@mixin fixed-deck-menu {
+  container-type: normal;
+  .cgf-clusters {
+    container: cgf / inline-size;
+  }
+}
+
 @mixin compact-arrange-actions {
   .free-toolbar :is(.free-save-btn, .free-reset-btn) {
     width: $tap-min;
@@ -1165,19 +1174,24 @@
   // The open menu can cross the board row in any layout. Keep picker popups above it.
   app-deck-detail .groups-area .filter-bar:has(.cgf-clusters.is-open) {
     z-index: layers.$z-filter-panel + 1;
+    @include upto($bp-phone) {
+      @include fixed-deck-menu;
+    }
+    &:has(.cgf-clusters.opens-up) {
+      @include fixed-deck-menu;
+    }
   }
 
   // Escape the scrolling board when the menu crosses the validation bar.
-  // Keep its static position on the trigger row unless placeMenu lifted it.
+  // Fixed offsets and available room use the same scrolled button rectangle.
   app-deck-detail .filter-bar:not(.cgf-overlay) .cgf-clusters.opens-up {
     position: fixed;
     inset: auto;
-    align-self: start;
-    translate: 0 calc(-100% - 8px);
+    bottom: var(--cgf-menu-bottom);
 
     @include upto($bp-phone) {
       left: 50%;
-      translate: -50% calc(-100% - 8px);
+      translate: -50% 0;
     }
   }
 
@@ -1186,14 +1200,16 @@
   @include upto($bp-phone) {
     app-deck-detail .filter-bar .cgf-clusters:not(.opens-up) {
       position: fixed;
-      top: auto;
-      align-self: end;
-      translate: -50% calc(100% + 8px);
+      top: var(--cgf-menu-top);
     }
   }
 
   app-deck-detail .groups-area.is-free {
-    container-type: inline-size;
+    // Only the columns need the board width. Containing the toolbar too can
+    // make the board the fixed menu's viewport in older browsers.
+    > .groups-list.is-free {
+      container-type: inline-size;
+    }
     > .empty-state {
       grid-column: 1 / -1;
       padding-block: 12px;

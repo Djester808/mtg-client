@@ -391,6 +391,97 @@ describe('Grid controls viewport placement', () => {
   });
 });
 
+describe('Deck controls on a scrolling board', () => {
+  let board: HTMLDivElement;
+  afterEach(() => board.remove());
+
+  function open(position = 'fixed') {
+    TestBed.configureTestingModule({
+      imports: [CardGridFiltersComponent, HttpClientTestingModule],
+    });
+    const fixture = TestBed.createComponent(CardGridFiltersComponent);
+    fixture.componentRef.setInput('filters', new CardFilters());
+    fixture.detectChanges();
+    const bar: HTMLElement = fixture.nativeElement;
+    board = document.createElement('div');
+    board.className = 'groups-area';
+    document.body.append(board);
+    board.append(bar);
+    const panel = bar.querySelector<HTMLElement>('.cgf-clusters')!;
+    panel.style.position = position;
+    spyOn(board, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 100, 375, 300));
+    const button = bar.querySelector<HTMLButtonElement>('.cgf-menu-btn')!;
+    const box = spyOn(button, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(16, 180, 44, 44),
+    );
+    const scrollTo = (top: number) => {
+      box.and.returnValue(new DOMRect(16, top, 44, 44));
+      board.dispatchEvent(new Event('scroll'));
+      fixture.detectChanges();
+    };
+    button.click();
+    fixture.detectChanges();
+    return { fixture, bar, board, button, panel, box, scrollTo };
+  }
+
+  it('keeps an absolute panel open on the same side when its button scrolls off the board', () => {
+    const { button, panel, box, scrollTo } = open('absolute');
+    expect(getComputedStyle(panel).position).toBe('absolute');
+    expect(panel.classList).not.toContain('opens-up');
+    box.calls.reset();
+    scrollTo(130);
+    scrollTo(56);
+    expect(button.getAttribute('aria-expanded')).toBe('true');
+    expect(panel.classList).toContain('is-open');
+    expect(panel.classList).not.toContain('opens-up');
+    expect(box).not.toHaveBeenCalled();
+  });
+
+  it('measures both edges from the button on open and after the board scrolls', () => {
+    const { bar, scrollTo } = open();
+    expect(bar.style.getPropertyValue('--cgf-menu-top')).toBe('232px');
+    expect(bar.style.getPropertyValue('--cgf-menu-bottom')).toBe(window.innerHeight - 172 + 'px');
+    scrollTo(130);
+    expect(bar.style.getPropertyValue('--cgf-menu-top')).toBe('182px');
+    expect(bar.style.getPropertyValue('--cgf-menu-bottom')).toBe(window.innerHeight - 122 + 'px');
+  });
+
+  for (const [edge, visible, gone] of [
+    ['top', 57, 56],
+    ['bottom', 399, 400],
+  ] as const) {
+    it('closes only when the last pixel leaves the ' + edge + ' of the board', () => {
+      const { button, scrollTo } = open();
+      scrollTo(visible);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      scrollTo(gone);
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+    });
+  }
+
+  it('remeasures for board scrolls only, ignoring scrolls inside the panel', () => {
+    const { bar, box, scrollTo } = open();
+    box.calls.reset();
+    bar.querySelector('.cgf-clusters')!.dispatchEvent(new Event('scroll', { bubbles: true }));
+    expect(box).not.toHaveBeenCalled();
+    scrollTo(150);
+    expect(box).toHaveBeenCalledTimes(1);
+  });
+
+  for (const end of ['close', 'destroy']) {
+    it('removes the board scroll listener on ' + end, () => {
+      const { board, button, fixture, box } = open();
+      const remove = spyOn(board, 'removeEventListener').and.callThrough();
+      if (end === 'close') button.click();
+      else fixture.destroy();
+      expect(remove).toHaveBeenCalledWith('scroll', jasmine.any(Function));
+      box.calls.reset();
+      board.dispatchEvent(new Event('scroll'));
+      expect(box).not.toHaveBeenCalled();
+    });
+  }
+});
+
 describe('Grid menu room above the controls', () => {
   // The controls sit 60px off the bottom of the window, so the menu has to open upward and
   // its room is whatever lies between the controls and the top boundary.

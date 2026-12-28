@@ -726,18 +726,21 @@ describe('Owned card details form', () => {
         expect(sent().purchasePrice).toBe(12.34);
       });
 
-    // ctl-field's hover rule outranks the invalid rule and draws --ctl-border-hover, so the
-    // invalid field has to point that token at the danger colour too, or the mouse hides it.
-    it('keeps the danger edge on an invalid field under the mouse', async () => {
+    it('keeps the danger edge through focus and restores the accent on correction', async () => {
       open();
       await fixture.whenStable();
+      price().style.transition = 'none';
       enter(price(), '-1');
       const edge = getComputedStyle(price());
-      expect(edge.getPropertyValue('--ctl-border-hover').trim()).toBe('#f87171');
+      expect(edge.borderTopColor).toBe('rgb(248, 113, 113)');
+      price().focus();
+      expect(edge.borderTopColor).toBe('rgb(248, 113, 113)');
+      expect(edge.outlineColor).toBe('rgb(248, 113, 113)');
+      expect(edge.outlineWidth).toBe('2px');
+      expect(edge.outlineOffset).toBe('-2px');
       enter(price(), '12.34');
-      expect(getComputedStyle(price()).getPropertyValue('--ctl-border-hover').trim()).not.toBe(
-        '#f87171',
-      );
+      expect(edge.borderTopColor).toBe('rgb(184, 0, 224)');
+      expect(edge.outlineColor).toBe('rgb(184, 0, 224)');
     });
 
     it('marks a currency code that is not 3 letters, and Save names it', async () => {
@@ -811,7 +814,7 @@ describe('Owned card details form', () => {
       [1280, '13px'],
       [375, '14px'],
     ] as const)
-      it(`draws every control with one surface, a 3:1 edge and the label type at ${width}`, async () => {
+      it(`draws one surface, a 3:1 edge and phone-safe field text at ${width}`, async () => {
         const style = await laidOut(width);
         for (const s of controls) {
           const c = style(s);
@@ -820,7 +823,10 @@ describe('Owned card details form', () => {
           expect(contrast(c.borderTopColor, c.backgroundColor)).withContext(s).toBeGreaterThan(3);
           expect(c.borderTopLeftRadius).withContext(s).toBe('8px');
           expect(c.fontWeight).withContext(s).toBe('600');
-          expect(c.fontSize).withContext(s).toBe(size);
+          const field = s.startsWith('input') && width === 375;
+          expect(c.fontSize)
+            .withContext(s)
+            .toBe(field ? '16px' : size);
         }
         expect(style('app-location-select .place').paddingLeft).toBe(
           style('.cm-condition .asm-btn').paddingLeft,

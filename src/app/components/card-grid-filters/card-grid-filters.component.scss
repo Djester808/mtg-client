@@ -585,13 +585,15 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   flex-shrink: 0;
 }
 
-@container (max-width: 1439px) {
-  // The three mode labels need the same room at the reader's text size.
-  .cgf-clusters:has(app-color-mode) {
-    width: min(92vw, calc(460px * var(--text-scale, 1)));
-    max-width: none;
-  }
+// The three mode labels need the same room at the reader's text size.
+// A fixed deck menu is its own query container. At full width the panel
+// is display: contents, so the width has no effect.
+.cgf-clusters:has(app-color-mode) {
+  width: min(92vw, calc(460px * var(--text-scale, 1)));
+  max-width: none;
+}
 
+@container (max-width: 1439px) {
   // A real final flex item preserves scroll room after the last disclosure control.
   .cgf-clusters::after {
     content: '';
@@ -648,8 +650,10 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     padding-inline: 16px;
   }
   .cgf-row {
-    grid-template-columns: minmax(0, 1fr) auto minmax(0, max-content) auto;
-    grid-template-areas: 'center facets view select';
+    // The last track takes the free space, so the chip row under the bar (it spans every
+    // track) does not widen the tracks of the controls.
+    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto minmax(0, 1fr);
+    grid-template-areas: 'center facets view select .';
     gap: 8px;
   }
   // The search field goes to its own row when one row cannot hold the field's placeholder

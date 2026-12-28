@@ -116,7 +116,7 @@ describe('deckReducer', () => {
   describe('a load that failed with nothing on screen', () => {
     const fail = (s: DeckState) => deckReducer(s, DeckActions.loadDecksFailure({ error: 'x' }));
     const failDeck = (s: DeckState, id = 'deck-1') =>
-      deckReducer(s, DeckActions.loadDeckFailure({ id, error: 'x' }));
+      deckReducer(s, DeckActions.loadDeckFailure({ id, status: 404, error: 'x' }));
 
     it('marks the list as not loaded when no deck is on screen', () => {
       expect(fail(initialState()).listLoadFailed).toBeTrue();
@@ -135,21 +135,22 @@ describe('deckReducer', () => {
     });
 
     it('records which deck did not load', () => {
-      expect(failDeck(initialState(), 'deck-9').failedDeckId).toBe('deck-9');
+      expect(failDeck(initialState(), 'deck-9').failedDeck).toEqual({ id: 'deck-9', status: 404 });
     });
 
     it('does not call a deck on screen "not loaded" when only its refresh failed', () => {
       const state = failDeck({ ...initialState(), activeDeck: makeDeckDetail() });
-      expect(state.failedDeckId ?? null).toBeNull();
+      expect(state.failedDeck ?? null).toBeNull();
     });
 
     it('keeps the failure through a retry of the same deck, and drops it for another', () => {
       const failed = failDeck(initialState(), 'deck-1');
 
-      expect(deckReducer(failed, DeckActions.loadDeck({ id: 'deck-1' })).failedDeckId).toBe(
-        'deck-1',
-      );
-      expect(deckReducer(failed, DeckActions.loadDeck({ id: 'deck-2' })).failedDeckId).toBeNull();
+      expect(deckReducer(failed, DeckActions.loadDeck({ id: 'deck-1' })).failedDeck).toEqual({
+        id: 'deck-1',
+        status: 404,
+      });
+      expect(deckReducer(failed, DeckActions.loadDeck({ id: 'deck-2' })).failedDeck).toBeNull();
     });
 
     it('stops loading however a load settles, so a retry’s busy state always ends', () => {
@@ -168,7 +169,7 @@ describe('deckReducer', () => {
         failDeck(initialState()),
         DeckActions.loadDeckSuccess({ deck: makeDeckDetail() }),
       );
-      expect(state.failedDeckId).toBeNull();
+      expect(state.failedDeck).toBeNull();
     });
   });
 

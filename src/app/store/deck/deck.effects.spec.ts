@@ -177,6 +177,36 @@ describe('DeckEffects Build queue', () => {
   }
 });
 
+describe('DeckEffects load failures', () => {
+  it('carries the response status on open and refresh, even with identical error text', () => {
+    const actions = new Subject<unknown>();
+    const api = jasmine.createSpyObj<DeckApiService>('DeckApiService', ['getDeck']);
+    TestBed.configureTestingModule({
+      providers: [
+        DeckEffects,
+        provideMockActions(() => actions),
+        provideMockStore({ initialState: { deck: { activeDeck: null } } }),
+        { provide: DeckApiService, useValue: api },
+        { provide: ToastService, useValue: {} },
+      ],
+    });
+    const effects = TestBed.inject(DeckEffects);
+    const out: unknown[] = [];
+    const sub = effects.loadDeck$.subscribe((a) => out.push(a));
+    sub.add(effects.refreshDeck$.subscribe((a) => out.push(a)));
+    for (const status of [404, 500, 0]) {
+      api.getDeck.and.returnValue(throwError(() => new HttpErrorResponse({ status, error: 'x' })));
+      actions.next(DeckActions.loadDeck({ id: 'a' }));
+      actions.next(DeckActions.refreshDeck({ id: 'b' }));
+      const error = status ? 'x' : 'Cannot reach the server';
+      expect(out.splice(0)).toEqual(
+        ['a', 'b'].map((id) => ({ type: DeckActions.loadDeckFailure.type, id, status, error })),
+      );
+    }
+    sub.unsubscribe();
+  });
+});
+
 describe('DeckEffects refreshLegality$', () => {
   let actions$: Subject<unknown>;
   let api: jasmine.SpyObj<DeckApiService>;

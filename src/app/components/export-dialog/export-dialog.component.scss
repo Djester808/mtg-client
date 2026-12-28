@@ -1,3 +1,4 @@
+@use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/dialog' as *;
 
@@ -113,6 +114,8 @@
 // whether or not the format also offers Copy.
 .export-actions {
   display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
   justify-content: flex-end;
   gap: 8px;
   margin-left: auto;
@@ -121,31 +124,19 @@
     flex: 1 1 100%;
 
     .export-btn {
-      flex: 1 1 0;
+      flex: 1 1 auto;
     }
   }
 }
 
 .export-btn {
-  @include dialog-action-btn;
-  @include dialog-cancel;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
+  @include ctl-button;
   min-width: 112px;
-  color: var(--text-secondary);
 
   // aria-disabled, not disabled: a disabled button drops focus to <body> mid-request, so a
   // keyboard or switch user would be thrown out of the dialog's tab order.
   &[aria-disabled='true'] {
-    opacity: 0.5;
     cursor: progress;
-
-    &:hover {
-      color: var(--text-secondary);
-      border-color: var(--border-subtle);
-    }
   }
 }
 

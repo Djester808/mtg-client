@@ -420,3 +420,45 @@ describe('ScrollEdgesDirective', () => {
     });
   });
 });
+
+@Component({
+  standalone: true,
+  imports: [ScrollEdgesDirective],
+  template: `
+    <div
+      class="strip"
+      appScrollEdges
+      scrollEdgesFollowAdd
+      style="display: flex; width: 120px; overflow-x: auto; scrollbar-width: none"
+    >
+      @for (chip of chips; track chip) {
+        <button type="button" style="flex: 0 0 80px; height: 20px">{{ chip }}</button>
+      }
+    </div>
+  `,
+})
+class GrowingComponent {
+  chips = [1, 2, 3, 4];
+}
+
+describe('ScrollEdgesDirective following added controls', () => {
+  it('opens at the start with the controls already there, then reveals one added later', async () => {
+    const fixture = TestBed.createComponent(GrowingComponent);
+    document.body.appendChild(fixture.nativeElement);
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
+    fixture.detectChanges();
+    await settle();
+    const el = fixture.nativeElement.querySelector('.strip') as HTMLElement;
+    expect(el.scrollLeft).withContext('first render').toBe(0);
+
+    fixture.componentInstance.chips.push(5);
+    fixture.detectChanges();
+    await settle();
+
+    const added = el.querySelectorAll('button')[4].getBoundingClientRect();
+    const strip = el.getBoundingClientRect();
+    expect(added.left).toBeGreaterThanOrEqual(strip.left);
+    expect(added.right).toBeLessThanOrEqual(strip.right);
+    fixture.nativeElement.remove();
+  });
+});
