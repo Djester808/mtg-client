@@ -3,8 +3,10 @@ import { provideMockStore, MockStore } from '@ngrx/store/testing';
 import { CollectionCardDto, ManaColor } from '../../models/card.models';
 import { CardPricesDto } from '../../models/collection.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityDto } from '../../services/deck-api.service';
+import { EMPTY_FILTER } from '../../models/card-filters';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { makeCard } from '../../testing/test-factories';
+import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { DeckBuildService } from './deck-build.service';
 
 describe('DeckBuildService', () => {
@@ -156,6 +158,67 @@ describe('DeckBuildService', () => {
         row: { ...first, id: 'pending-side-c', scryfallId: 'c', quantityEtched: 0 },
         delta: 1,
       }),
+    ]);
+  });
+
+  it('joins both commanders colours, taking an unknown colour list as none', () => {
+    const red = makeCard({ colorIdentity: [ManaColor.Red] });
+    const blank = makeCard({ colorIdentity: undefined });
+    const set = (commander: typeof card, partner?: CollectionCardDto['cardDetails'] | null) =>
+      build.deck.set({
+        ...deck,
+        format: 'commander',
+        commanderOracleId: card.oracleId,
+        secondaryCommanderOracleId: 'partner',
+        cards: [
+          { ...row, cardDetails: commander },
+          ...(partner === null
+            ? []
+            : [{ ...row, oracleId: 'partner', cardDetails: partner ?? null }]),
+        ],
+      });
+    set(red, null);
+    expect(build.identity()).toEqual([ManaColor.Red]);
+    set(red, undefined);
+    expect(build.identity()).toEqual([ManaColor.Red]);
+    set(blank, blank);
+    expect(build.identity()).toEqual([]);
+  });
+
+  it('flags nothing on a deck the server has not judged', () => {
+    build.deck.set({ ...deck, legality: undefined });
+    expect(build.errors().size).toBe(0);
+    expect(build.warnings(card, card.oracleId)).toEqual([]);
+  });
+
+  it('groups the board by card type', () => {
+    const land = makeCard({ name: 'Island', cardTypes: ['Land'] } as object);
+    const ring = makeCard({ name: 'Sol Ring', cardTypes: ['Artifact'] } as object);
+    build.deck.set({
+      ...deck,
+      cards: [
+        { ...row, cardDetails: ring },
+        { ...row, id: 'land', oracleId: 'land', cardDetails: land },
+      ],
+    });
+    const panel = { filters: { toState: () => EMPTY_FILTER } } as CardSearchPanelComponent;
+    const labels = build.groups(panel).map((group) => group.label);
+    expect(labels.length).toBe(2);
+    expect(labels.join()).toMatch(/Artifact/);
+    expect(labels.join()).toMatch(/Land/);
+  });
+
+  it('starts a pending row for a card the board does not hold, adding or removing', () => {
+    build.deck.set({ ...deck, cards: [] });
+    const steps: { row: CollectionCardDto; delta: number }[] = [];
+    TestBed.inject(MockStore).scannedActions$.subscribe((a) => {
+      if (DeckActions.buildStep.type === a.type) steps.push(a as never);
+    });
+    build.fromSearch(card, 1, 'z');
+    build.fromSearch(card, -1, 'z');
+    expect(steps.map((s) => [s.row.id, s.delta])).toEqual([
+      ['pending-main-z', 1],
+      ['pending-main-z', -1],
     ]);
   });
 });

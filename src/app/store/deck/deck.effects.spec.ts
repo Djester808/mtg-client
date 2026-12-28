@@ -65,6 +65,29 @@ describe('DeckEffects Build queue', () => {
     store.dispatch(DeckActions.buildStep({ deckId: 'd', row: target, delta }));
   }
 
+  it('takes a minus from the open deck without reading it again', () => {
+    step(-1);
+    http.expectNone(url);
+    http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);
+  });
+
+  it('writes while no deck is shown: an add at once, a minus after reading its deck', () => {
+    store.dispatch(DeckActions.loadDeck({ id: 'other' }));
+    http.expectOne('/api/decks/other');
+    step(1);
+    http.expectOne({ method: 'POST', url: cards }).flush(row);
+    step(-1);
+    http.expectOne({ method: 'GET', url }).flush(deck);
+    http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);
+    expect(messages).toEqual([]);
+  });
+
+  it('names a card it has no details for just as a card', () => {
+    step(1, { ...row, cardDetails: null });
+    http.expectOne(cards).flush(null, { status: 404, statusText: 'Not Found' });
+    expect(messages).toEqual(['Could not change card. Not found']);
+  });
+
   it('orders quick presses, drops a failed middle add and bases minus on the confirmed count', () => {
     step(1);
     step(1);

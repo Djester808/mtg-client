@@ -1,5 +1,5 @@
 import { selectActiveDeck } from './deck.selectors';
-import { deckReducer, DeckState } from './deck.reducer';
+import { buildTarget, changeCopy, deckReducer, DeckState, withBuildSteps } from './deck.reducer';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
@@ -476,5 +476,52 @@ describe('Build pending copies', () => {
     const s = press({ ...start, activeDeck: makeDeckDetail({ cards: [foil] }) }, -1, foil);
     expect(cards(s)).toEqual([{ ...foil, quantityFoil: 1 }]);
     expect(cards(settle(s, { ...foil, quantityFoil: 1 }))).toEqual([{ ...foil, quantityFoil: 1 }]);
+  });
+  it('follows a row by id first, then by oracle, printing, board and language together', () => {
+    const wanted = { ...card, id: 'saved', board: undefined, language: undefined };
+    const others = [
+      { ...wanted, id: 'oracle', oracleId: 'other' },
+      { ...wanted, id: 'board', board: 'maybe' },
+      { ...wanted, id: 'printing', scryfallId: 'other' },
+      { ...wanted, id: 'language', language: 'fr' },
+    ];
+    const pending = { ...wanted, id: 'pending', board: 'main', language: 'en' };
+    expect(buildTarget([...others, wanted], pending)).toBe(wanted);
+    const spelled = { ...wanted, board: 'main', language: 'en' };
+    expect(buildTarget([...others, spelled], { ...wanted, id: 'pending' })).toBe(spelled);
+    expect(buildTarget(others, pending)).toBeUndefined();
+    const byId = { ...wanted, scryfallId: 'reprinted' };
+    expect(buildTarget([wanted, { ...byId, id: 'pending' }], pending)!.id).toBe('pending');
+  });
+
+  it('adds to the plain count and takes it first', () => {
+    const mixed = { ...card, quantity: 0, quantityFoil: 1 };
+    expect(changeCopy(mixed, 1)).toEqual({ ...mixed, quantity: 1 });
+    const plain = { ...mixed, quantity: 2 };
+    expect(changeCopy(plain, -1)).toEqual({ ...plain, quantity: 1 });
+  });
+
+  it('shows a new card at once, ignores a minus on an absent one and other decks', () => {
+    const empty = { ...initialState(), activeDeck: makeDeckDetail({ cards: [] }) };
+    expect(cards(press(empty)).map((c) => c.quantity)).toEqual([1]);
+    expect(cards(press(empty, -1))).toEqual([]);
+    const other = deckReducer(
+      empty,
+      DeckActions.buildStep({ deckId: 'other', delta: 1, row: card }),
+    );
+    expect(withBuildSteps(other)!.cards).toEqual([]);
+  });
+
+  it('ignores a reply that is not the head of the queue, and settles with no deck open', () => {
+    expect(settle(start, card)).toBe(start);
+    const queued = press(start);
+    const foreign = deckReducer(
+      queued,
+      DeckActions.buildSettled({ deckId: 'other', card, error: undefined }),
+    );
+    expect(foreign).toBe(queued);
+    const closed = settle({ ...queued, activeDeck: null }, card);
+    expect(closed.buildSteps).toEqual([]);
+    expect(closed.activeDeck).toBeNull();
   });
 });
