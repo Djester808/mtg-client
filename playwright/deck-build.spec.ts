@@ -942,6 +942,17 @@ test('Build compact deck keeps its density and swaps mana for controls without m
   const top = (await rows.nth(1).boundingBox())!.y;
   const touch = !!info.project.use.hasTouch;
   await capture(page, 'compact-rest');
+  // The off-color mark stands beside its name, not beside "Not owned".
+  const marks = await rows.evaluateAll((els) =>
+    els.flatMap((el) => {
+      const mark = el.querySelector('.badges .warning');
+      const text = el.querySelector('.row-name')!.getBoundingClientRect();
+      return mark ? [mark.getBoundingClientRect().left - text.right] : [];
+    }),
+  );
+  expect(marks.length).toBeGreaterThan(1);
+  expect.soft(Math.min(...marks)).toBeGreaterThanOrEqual(0);
+  expect.soft(Math.max(...marks)).toBeLessThanOrEqual(8);
   await expect.soft(first.locator('img')).toHaveCount(0, { timeout: 500 });
   await expect.soft(first.locator('.row-name')).toHaveText('Acidic Slime', { timeout: 500 });
   if (!touch) {

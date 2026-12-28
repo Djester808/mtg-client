@@ -184,12 +184,15 @@ button:focus-visible {
   .details {
     min-height: var(--ctl-h);
     display: flex;
-    justify-content: space-between;
     font-weight: 400;
-    gap: 4px;
+    gap: 8px;
   }
+  // The off-color mark belongs to the name; beside "Not owned" the two read as one warning.
   .badges {
-    flex: none;
+    flex: 1 0 auto;
+    .unowned {
+      margin-left: auto;
+    }
   }
   .steps,
   .cost {
@@ -244,6 +247,9 @@ button:focus-visible {
   padding-block: 6px;
   .details {
     flex-wrap: wrap;
+  }
+  .badges .unowned {
+    margin-left: 0;
   }
   .steps,
   .cost {
