@@ -15,6 +15,7 @@ import {
   OnChanges,
   SimpleChanges,
 } from '@angular/core';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { CommonModule } from '@angular/common';
 import {
   BRAWL_LEGALITY_KEY,
@@ -74,6 +75,7 @@ export interface PriceDelta {
   selector: 'app-card-modal',
   standalone: true,
   imports: [
+    LoadErrorComponent,
     CardCommunityComponent,
     OwnedCardBadgeComponent,
     CountTabComponent,
@@ -196,6 +198,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   rulings: RulingDto[] = [];
   rulingsLoading = false;
+  rulingsFailed = false;
   private rulingsCache = new Map<string, RulingDto[]>();
   private rulingsRequest?: Subscription;
 
@@ -253,6 +256,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     // Another picture under a resting pointer: the lens waits for the next move.
     if (changes['card'] || changes['viewedScryfallId'] || changes['flipped']) this.hideLens();
     if (changes['card']) {
+      this.rulingsFailed = false;
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;
       this.infoTab = 'details';
@@ -265,21 +269,28 @@ export class CardModalComponent implements OnChanges, OnDestroy {
         this.rulings = this.rulingsCache.get(oracleId)!;
         return;
       }
-      this.rulingsLoading = true;
-      this.rulings = [];
-      this.rulingsRequest = this.gameApi.getCardRulings(oracleId).subscribe({
-        next: (r) => {
-          this.rulingsCache.set(oracleId, r);
-          this.rulings = r;
-          this.rulingsLoading = false;
-          this.cdr.markForCheck();
-        },
-        error: () => {
-          this.rulingsLoading = false;
-          this.cdr.markForCheck();
-        },
-      });
+      this.loadRulings(oracleId);
     }
+  }
+
+  loadRulings(oracleId: string): void {
+    this.rulingsLoading = true;
+    this.rulings = [];
+    this.cdr.markForCheck();
+    this.rulingsRequest = this.gameApi.getCardRulings(oracleId).subscribe({
+      next: (r) => {
+        this.rulingsFailed = false;
+        this.rulingsCache.set(oracleId, r);
+        this.rulings = r;
+        this.rulingsLoading = false;
+        this.cdr.markForCheck();
+      },
+      error: () => {
+        this.rulingsFailed = true;
+        this.rulingsLoading = false;
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   /**

@@ -1,4 +1,9 @@
-import { BehaviorSubject, Subject, of } from 'rxjs';
+import { TestBed } from '@angular/core/testing';
+import { Router, provideRouter, ActivatedRoute } from '@angular/router';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { CommandersApiService } from '../../services/commanders-api.service';
+import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { convertToParamMap } from '@angular/router';
 import { CommanderDetailComponent } from './commander-detail.component';
 import { AppComponent } from '../../app.component';
@@ -78,6 +83,83 @@ describe('CommanderDetailComponent hero under the bar', () => {
   }
 });
 
+describe('Commander request recovery', () => {
+  const answers = {
+    Profile: { name: 'Atraxa', topTags: [] },
+    Cards: { cards: [], totalDecks: 0 },
+    Decks: [],
+    Suggestions: { latestSet: [], topSynergy: [], gameChangers: [] },
+  };
+  for (const [part, message, empty] of [
+    ['Profile', "This commander didn't load", 'Atraxa'],
+    ['Cards', "Cards didn't load", 'No community data yet.'],
+    ['Decks', "Decks didn't load", 'No published decks yet.'],
+    ['Suggestions', "Recommendations didn't load", 'High Synergy'],
+    ['Missing', 'Commander not found', ''],
+  ]) {
+    it('distinguishes ' + part + ' failure from a successful response', () => {
+      const api: Record<string, jasmine.Spy> = {};
+      const missing = part === 'Missing';
+      for (const [key, value] of Object.entries(answers)) {
+        const method = (api['getCommander' + key] = jasmine.createSpy());
+        if (key === (missing ? 'Profile' : part))
+          method.and.returnValues(
+            throwError(() => ({ status: missing ? 404 : 503 })),
+            of(value),
+          );
+        else method.and.returnValue(of(value));
+      }
+      TestBed.configureTestingModule({
+        imports: [CommanderDetailComponent],
+        providers: [
+          provideRouter([]),
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          {
+            provide: ActivatedRoute,
+            useValue: { paramMap: of(convertToParamMap({ oracleId: 'atraxa' })) },
+          },
+          {
+            provide: CommandersApiService,
+            useValue: {
+              ...api,
+              getCommanderHistory: () => of([]),
+              getSimilarCommanders: () => of([]),
+            },
+          },
+        ],
+      });
+      const fixture = TestBed.createComponent(CommanderDetailComponent);
+      fixture.detectChanges();
+      const host: HTMLElement = fixture.nativeElement;
+      if (part === 'Suggestions') {
+        host.querySelector<HTMLButtonElement>('.ai-suggest-btn')!.click();
+        fixture.detectChanges();
+      }
+      expect(host.querySelector('app-load-error')?.textContent).toContain(message);
+      const button = host.querySelector<HTMLButtonElement>('app-load-error button');
+      if (missing) {
+        expect(button?.textContent?.trim()).toBe('Back to Commander Hub');
+        return;
+      }
+      expect(host.textContent).not.toContain(empty);
+      button!.click();
+      fixture.detectChanges();
+      expect(host.querySelector('app-load-error')).toBeNull();
+      expect(host.textContent).toContain(empty);
+      for (const [name, spy] of Object.entries(api)) {
+        expect(spy.calls.allArgs()).toEqual(
+          name === 'getCommander' + part
+            ? [['atraxa'], ['atraxa']]
+            : name === 'getCommanderSuggestions'
+              ? []
+              : [['atraxa']],
+        );
+      }
+    });
+  }
+});
+
 describe('CommanderDetailComponent route ordering', () => {
   it('cancels previous commander responses and resets tag filters on reused routes', () => {
     const params = new BehaviorSubject(convertToParamMap({ oracleId: 'old' }));
@@ -93,6 +175,7 @@ describe('CommanderDetailComponent route ordering', () => {
       api as any,
       {} as any,
       { markForCheck: () => undefined } as any,
+      jasmine.createSpyObj<Router>('Router', ['navigate']),
     );
     page.ngOnInit();
     page.deckTag = 'old-tag';

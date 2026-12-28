@@ -1,3 +1,5 @@
+import { forumReducer } from '../../store/forum/forum.reducer';
+import { ForumActions } from '../../store/forum/forum.actions';
 import { of } from 'rxjs';
 import { TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
@@ -46,8 +48,57 @@ async function setup() {
   const fixture = TestBed.createComponent(ForumListComponent);
   const component = fixture.componentInstance;
   fixture.detectChanges();
-  return { component };
+  return { component, fixture };
 }
+
+for (const offset of [0, 50]) {
+  it('retries Community Decks at offset ' + offset + ' and keeps existing decks', async () => {
+    const { fixture } = await setup();
+    const store = TestBed.inject(MockStore);
+    const dispatch = spyOn(store, 'dispatch');
+    const first = forumReducer(undefined, ForumActions.loadPostsSuccess({ posts: [makePost()] }));
+    const failure = { error: 'offline', offset };
+    const forum = forumReducer(first, ForumActions.loadPostsFailure(failure));
+    store.setState({ ...INITIAL_STATE, forum });
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.querySelector('.empty-title')?.textContent).toBe(
+      offset ? "More decks didn't load" : "Decks didn't load",
+    );
+    const error = host.querySelector('app-load-error')!;
+    const post = host.querySelector('.post-card, .post-row')!;
+    expect(error.compareDocumentPosition(post) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      offset ? 0 : Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+    expect(host.textContent).not.toContain('No decks match');
+    expect(host.textContent).toContain('My Deck');
+    host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    expect(dispatch).toHaveBeenCalledWith(
+      offset ? ForumActions.loadMorePosts({ offset }) : ForumActions.loadPosts(),
+    );
+    store.setState({
+      ...INITIAL_STATE,
+      forum: forumReducer(forum, ForumActions.loadPostsSuccess({ posts: [], offset })),
+    });
+    fixture.detectChanges();
+    expect(host.querySelector('app-load-error')).toBeNull();
+    expect(host.textContent).toContain(offset ? 'My Deck' : 'No decks match your filters.');
+  });
+}
+
+it('says no deck matches the filters when a refresh fails over cached decks (MtgEngine#915)', async () => {
+  const { component, fixture } = await setup();
+  const store = TestBed.inject(MockStore);
+  const first = forumReducer(undefined, ForumActions.loadPostsSuccess({ posts: [makePost()] }));
+  const forum = forumReducer(first, ForumActions.loadPostsFailure({ error: 'offline', offset: 0 }));
+  store.setState({ ...INITIAL_STATE, forum });
+  component.searchQuery = 'no such deck';
+  component.cdr.markForCheck();
+  fixture.detectChanges();
+  const host: HTMLElement = fixture.nativeElement;
+  expect(host.querySelector('.empty-title')?.textContent).toBe("Decks didn't load");
+  expect(host.textContent).toContain('No decks match your filters.');
+});
 
 // ── manaClass ────────────────────────────────────────────────────────────────
 

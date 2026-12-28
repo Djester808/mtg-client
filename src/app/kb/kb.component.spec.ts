@@ -114,6 +114,22 @@ describe('KbComponent', () => {
 
   afterEach(() => http.verify());
 
+  it('retries the failed rules search before reporting no matches', () => {
+    setup();
+    flushIndex();
+    component.onSearch('flying');
+    const first = http.expectOne((r) => r.url === '/api/rules/search');
+    first.flush('', { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).not.toContain('No matches');
+    expect(host.textContent).toContain("Search didn't work");
+    host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    http.expectOne(first.request.urlWithParams).flush({ hits: [], total: 0 });
+    fixture.detectChanges();
+    expect(host.textContent).toContain('No matches for “flying”');
+  });
+
   it('recovers search after an error and cancels a query when cleared', () => {
     setup();
     flushIndex();
