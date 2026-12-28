@@ -605,38 +605,54 @@
               >
                 <i aria-hidden="true" class="bi bi-arrow-counterclockwise"></i> Reset
               </button>
-              <div class="density-picker">
+              <div class="density-picker" role="radiogroup" aria-label="Card density" appTabKeys>
                 <button
                   class="density-btn"
+                  type="button"
+                  role="radio"
                   [class.is-active]="!textStyle && stackDensity === 'full'"
+                  [attr.aria-checked]="!textStyle && stackDensity === 'full'"
+                  [tabindex]="!textStyle && stackDensity === 'full' ? 0 : -1"
                   (click)="setStackDensity('full')"
                   title="Full card"
                 >
-                  <i class="bi bi-grid-fill"></i>
+                  <i class="bi bi-grid-fill" aria-hidden="true"></i>
                 </button>
                 <button
                   class="density-btn"
+                  type="button"
+                  role="radio"
                   [class.is-active]="!textStyle && stackDensity === 'half'"
+                  [attr.aria-checked]="!textStyle && stackDensity === 'half'"
+                  [tabindex]="!textStyle && stackDensity === 'half' ? 0 : -1"
                   (click)="setStackDensity('half')"
                   title="Half card"
                 >
-                  <i class="bi bi-layers-half"></i>
+                  <i class="bi bi-layers-half" aria-hidden="true"></i>
                 </button>
                 <button
                   class="density-btn"
+                  type="button"
+                  role="radio"
                   [class.is-active]="!textStyle && stackDensity === 'name'"
+                  [attr.aria-checked]="!textStyle && stackDensity === 'name'"
+                  [tabindex]="!textStyle && stackDensity === 'name' ? 0 : -1"
                   (click)="setStackDensity('name')"
                   title="Name only"
                 >
-                  <i class="bi bi-text-left"></i>
+                  <i class="bi bi-text-left" aria-hidden="true"></i>
                 </button>
                 <button
                   class="density-btn"
+                  type="button"
+                  role="radio"
                   [class.is-active]="textStyle"
+                  [attr.aria-checked]="textStyle"
+                  [tabindex]="textStyle ? 0 : -1"
                   (click)="setTextStyle(true)"
                   title="Text list"
                 >
-                  <i class="bi bi-list"></i>
+                  <i class="bi bi-list" aria-hidden="true"></i>
                 </button>
               </div>
             </div>
@@ -657,30 +673,47 @@
             <div class="cgf-group">
               <span class="cgf-label">Layout</span>
               <div class="layout-line">
-                <div class="sort-group view-toggle">
+                <div
+                  class="sort-group view-toggle"
+                  role="radiogroup"
+                  aria-label="Layout"
+                  appTabKeys
+                >
                   <button
                     class="sort-btn"
+                    type="button"
+                    role="radio"
                     [class.is-active]="viewMode === 'list'"
+                    [attr.aria-checked]="viewMode === 'list'"
+                    [tabindex]="viewMode === 'list' ? 0 : -1"
                     (click)="setViewMode('list', deck)"
                     title="List view"
                   >
-                    <i class="bi bi-list"></i>
+                    <i class="bi bi-list" aria-hidden="true"></i>
                   </button>
                   <button
                     class="sort-btn"
+                    type="button"
+                    role="radio"
                     [class.is-active]="viewMode === 'visual'"
+                    [attr.aria-checked]="viewMode === 'visual'"
+                    [tabindex]="viewMode === 'visual' ? 0 : -1"
                     (click)="setViewMode('visual', deck)"
                     title="Visual view"
                   >
-                    <i class="bi bi-grid"></i>
+                    <i class="bi bi-grid" aria-hidden="true"></i>
                   </button>
                   <button
                     class="sort-btn"
+                    type="button"
+                    role="radio"
                     [class.is-active]="viewMode === 'free'"
+                    [attr.aria-checked]="viewMode === 'free'"
+                    [tabindex]="viewMode === 'free' ? 0 : -1"
                     (click)="setViewMode('free', deck)"
                     title="Free arrange"
                   >
-                    <i class="bi bi-columns-gap"></i>
+                    <i class="bi bi-columns-gap" aria-hidden="true"></i>
                   </button>
                 </div>
                 <app-build-toggle #buildEntry [active]="swapMode" (toggled)="toggleSwapMode()" />
@@ -694,75 +727,117 @@
           <span class="cgf-label">Display</span>
           <div class="fbar-display-controls">
             <!-- List density -->
-            <div class="density-picker" *ngIf="viewMode === 'list'">
+            <div
+              class="density-picker"
+              *ngIf="viewMode === 'list'"
+              role="radiogroup"
+              aria-label="List display"
+              appTabKeys
+            >
               <button
                 class="density-btn"
+                type="button"
+                role="radio"
                 [class.is-active]="!textStyle"
+                [attr.aria-checked]="!textStyle"
+                [tabindex]="textStyle ? -1 : 0"
                 (click)="setTextStyle(false)"
                 title="Thumbnail"
               >
-                <i class="bi bi-image"></i>
+                <i class="bi bi-image" aria-hidden="true"></i>
               </button>
               <button
                 class="density-btn"
+                type="button"
+                role="radio"
                 [class.is-active]="textStyle"
+                [attr.aria-checked]="textStyle"
+                [tabindex]="textStyle ? 0 : -1"
                 (click)="setTextStyle(true)"
                 title="Text list"
               >
-                <i class="bi bi-list"></i>
+                <i class="bi bi-list" aria-hidden="true"></i>
               </button>
             </div>
-            <!-- Visual density -->
+            <!-- Visual density: two choices in one frame -->
             <div class="density-picker" *ngIf="viewMode === 'visual'">
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'full'"
-                (click)="setStackDensity('full')"
-                title="Full card"
-              >
-                <i class="bi bi-grid-fill"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'half'"
-                (click)="setStackDensity('half')"
-                title="Half card"
-              >
-                <i class="bi bi-layers-half"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'name'"
-                (click)="setStackDensity('name')"
-                title="Name only"
-              >
-                <i class="bi bi-text-left"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="textStyle"
-                (click)="setTextStyle(true)"
-                title="Text list"
-              >
-                <i class="bi bi-list"></i>
-              </button>
+              <div class="density-radios" role="radiogroup" aria-label="Card density" appTabKeys>
+                <button
+                  class="density-btn"
+                  type="button"
+                  role="radio"
+                  [class.is-active]="!textStyle && stackDensity === 'full'"
+                  [attr.aria-checked]="!textStyle && stackDensity === 'full'"
+                  [tabindex]="!textStyle && stackDensity === 'full' ? 0 : -1"
+                  (click)="setStackDensity('full')"
+                  title="Full card"
+                >
+                  <i class="bi bi-grid-fill" aria-hidden="true"></i>
+                </button>
+                <button
+                  class="density-btn"
+                  type="button"
+                  role="radio"
+                  [class.is-active]="!textStyle && stackDensity === 'half'"
+                  [attr.aria-checked]="!textStyle && stackDensity === 'half'"
+                  [tabindex]="!textStyle && stackDensity === 'half' ? 0 : -1"
+                  (click)="setStackDensity('half')"
+                  title="Half card"
+                >
+                  <i class="bi bi-layers-half" aria-hidden="true"></i>
+                </button>
+                <button
+                  class="density-btn"
+                  type="button"
+                  role="radio"
+                  [class.is-active]="!textStyle && stackDensity === 'name'"
+                  [attr.aria-checked]="!textStyle && stackDensity === 'name'"
+                  [tabindex]="!textStyle && stackDensity === 'name' ? 0 : -1"
+                  (click)="setStackDensity('name')"
+                  title="Name only"
+                >
+                  <i class="bi bi-text-left" aria-hidden="true"></i>
+                </button>
+                <button
+                  class="density-btn"
+                  type="button"
+                  role="radio"
+                  [class.is-active]="textStyle"
+                  [attr.aria-checked]="textStyle"
+                  [tabindex]="textStyle ? 0 : -1"
+                  (click)="setTextStyle(true)"
+                  title="Text list"
+                >
+                  <i class="bi bi-list" aria-hidden="true"></i>
+                </button>
+              </div>
               <span class="density-sep"></span>
-              <button
-                class="density-btn"
-                [class.is-active]="groupDir === 'h'"
-                (click)="groupDir = 'h'"
-                title="Horizontal groups (columns)"
-              >
-                <i class="bi bi-layout-three-columns"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="groupDir === 'v'"
-                (click)="groupDir = 'v'"
-                title="Vertical groups (rows)"
-              >
-                <i class="bi bi-distribute-vertical"></i>
-              </button>
+              <div class="density-radios" role="radiogroup" aria-label="Group direction" appTabKeys>
+                <button
+                  class="density-btn"
+                  type="button"
+                  role="radio"
+                  [class.is-active]="groupDir === 'h'"
+                  [attr.aria-checked]="groupDir === 'h'"
+                  [tabindex]="groupDir === 'h' ? 0 : -1"
+                  (click)="groupDir = 'h'"
+                  title="Horizontal groups (columns)"
+                >
+                  <i class="bi bi-layout-three-columns" aria-hidden="true"></i>
+                </button>
+                <button
+                  class="density-btn"
+                  type="button"
+                  role="radio"
+                  [class.is-active]="groupDir === 'v'"
+                  [attr.aria-checked]="groupDir === 'v'"
+                  [tabindex]="groupDir === 'v' ? 0 : -1"
+                  (click)="groupDir = 'v'"
+                  title="Vertical groups (rows)"
+                >
+                  <i class="bi bi-distribute-vertical" aria-hidden="true"></i>
+                </button>
+              </div>
             </div>
           </div>
         </div>

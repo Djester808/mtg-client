@@ -27,6 +27,7 @@ import {
   routeFixtures,
   settle,
   settleLayout,
+  sweepFixtures,
   test,
   textScale,
   tokenDump,
@@ -1051,3 +1052,73 @@ test('Glossary width keeps Load more across the sidebar between its two gutters'
     expect.soft(actual, `Load more at ${width}`).toBeCloseTo(available, 0);
   }
 });
+
+/** The chosen radio of every group on screen must be painted unlike each of its siblings. */
+async function chosenLooksChosen(page: Page, names: string[]) {
+  await page.mouse.move(0, 0);
+  await page
+    .locator(':focus')
+    .evaluateAll((els) => els.forEach((el) => (el as HTMLElement).blur()));
+  for (const name of names) {
+    const options = page.getByRole('radiogroup', { name, exact: true }).getByRole('radio');
+    await settle(page);
+    const looks = await options.evaluateAll((radios) =>
+      radios.map((radio) => {
+        const s = getComputedStyle(radio);
+        let paint = [s.backgroundColor, s.borderColor, s.color, s.boxShadow].join('|');
+        // Forced colours drop tints and shadows: only the system fill marks a choice there.
+        if (matchMedia('(forced-colors: active)').matches) {
+          const probe = radio.appendChild(document.createElement('i'));
+          probe.style.cssText = 'forced-color-adjust: none; color: Highlight';
+          paint = String(s.backgroundColor === getComputedStyle(probe).color);
+          probe.remove();
+        }
+        return { chosen: radio.getAttribute('aria-checked') === 'true', paint };
+      }),
+    );
+    // A word, not the icon font's private-use glyph.
+    for (const option of await options.all())
+      await expect.soft(option, `${name}: spoken name`).toHaveAccessibleName(/^[A-Z]/);
+    const on = looks.filter((l) => l.chosen);
+    expect(on.length, `${name}: one chosen option`).toBe(1);
+    expect(looks.length, `${name}: more than one option`).toBeGreaterThan(1);
+    for (const off of looks.filter((l) => !l.chosen))
+      expect(off.paint, `${name}: chosen and not chosen look the same`).not.toBe(on[0].paint);
+  }
+}
+
+for (const id of ['home', 'forum', 'forum-post', 'deck-detail']) {
+  test(`the chosen option is painted on ${id}`, async ({ page, context }) => {
+    await routeFixtures(page);
+    await sweepFixtures(page, id);
+    const route = ROUTES.find((r) => r.id === id) ?? {
+      id,
+      path: id === 'forum-post' ? `/forum/${FORUM_POST}` : `/deck/${deck.id}`,
+      ready:
+        id === 'forum-post'
+          ? 'app-forum-detail h1'
+          : 'app-deck-detail .cgf-menu-btn:visible, app-deck-detail .cgf-controls-line:visible',
+      signedIn: true,
+    };
+    await openRoute(page, context, route);
+    // Narrow screens keep these controls behind a menu button.
+    const menu = async () => {
+      const button = page.locator('.cgf-menu-btn, .ff-menu-btn, .filter-toggle').first();
+      if ((await button.isVisible()) && (await button.getAttribute('aria-expanded')) !== 'true')
+        await button.click();
+    };
+    await menu();
+    if (id === 'home') return chosenLooksChosen(page, ['Sort']);
+    if (id === 'forum') return chosenLooksChosen(page, ['Sort', 'Layout']);
+    if (id === 'forum-post') return chosenLooksChosen(page, ['Layout']);
+    await page.getByRole('radio', { name: 'List view' }).click();
+    await menu();
+    await chosenLooksChosen(page, ['Layout', 'List display']);
+    await page.getByRole('radio', { name: 'Visual view' }).click();
+    await menu();
+    await chosenLooksChosen(page, ['Layout', 'Card density', 'Group direction']);
+    await page.getByRole('radio', { name: 'Free arrange' }).click();
+    await menu();
+    await chosenLooksChosen(page, ['Layout', 'Card density']);
+  });
+}

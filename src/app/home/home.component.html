@@ -74,12 +74,30 @@
       <!-- Sort -->
       <div class="filter-group">
         <span class="filter-label">Sort</span>
-        <button class="sort-btn" [class.is-active]="sortBy === 'name'" (click)="setSortBy('name')">
-          Name
-        </button>
-        <button class="sort-btn" [class.is-active]="sortBy === 'cmc'" (click)="setSortBy('cmc')">
-          CMC
-        </button>
+        <div class="sort-radios" role="radiogroup" aria-label="Sort" appTabKeys>
+          <button
+            class="sort-btn"
+            type="button"
+            role="radio"
+            [class.is-active]="sortBy === 'name'"
+            [attr.aria-checked]="sortBy === 'name'"
+            [tabindex]="sortBy === 'name' ? 0 : -1"
+            (click)="setSortBy('name')"
+          >
+            Name
+          </button>
+          <button
+            class="sort-btn"
+            type="button"
+            role="radio"
+            [class.is-active]="sortBy === 'cmc'"
+            [attr.aria-checked]="sortBy === 'cmc'"
+            [tabindex]="sortBy === 'cmc' ? 0 : -1"
+            (click)="setSortBy('cmc')"
+          >
+            CMC
+          </button>
+        </div>
         <button
           class="sort-dir-btn"
           (click)="toggleSortDir()"
@@ -97,6 +115,7 @@
           type="button"
           class="set-trigger"
           [class.is-active]="activeSet"
+          [attr.aria-current]="activeSet ? 'true' : null"
           [attr.aria-expanded]="setDropOpen"
           [attr.aria-controls]="setDropOpen ? setDropId : null"
           (click)="toggleSetDrop()"

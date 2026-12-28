@@ -118,14 +118,31 @@ test('ignores closed hover, transforms, sibling rules and comments', () => {
   );
 });
 
-test('an exception must still match an otherwise failing button', () => {
+test('an exception covers only a name-only opener that still fails', () => {
   const file = 'src/demo.html';
-  const allow = [[file, 'setView(v)']];
-  const button = '<button [class.is-active]="a" (click)="setView(v)"';
+  const allow = [[file, 'toggleSortDir()']];
+  const button = '<button (click)="toggleSortDir()"';
+  const stale = ['src/demo.html: stale exception for toggleSortDir()'];
   assert.deepEqual(checkOpenState([{ file, text: button + '>' }], allow), []);
-  assert.deepEqual(checkOpenState([{ file, text: button + ' aria-checked="true">' }], allow), [
-    'src/demo.html: stale exception for setView(v)',
+  assert.deepEqual(
+    checkOpenState([{ file, text: button + ' aria-checked="true">' }], allow),
+    stale,
+  );
+  assert.deepEqual(checkOpenState([{ file, text: button + ' [class.is-active]="a">' }], allow), [
+    'src/demo.html:1: button needs an ARIA state',
+    ...stale,
   ]);
+});
+
+test('a chosen class bound to the same expression as aria-expanded has its state', () => {
+  const error = ['src/example.html:1: button needs an ARIA state'];
+  const open = '<button [attr.aria-expanded]="a && b === \'x\'" (click)="openSidePanel(\'x\')"';
+  for (const name of ['is-active', 'is-selected'])
+    assert.deepEqual(check(`${open} [class.${name}]="a && b === 'x'">`), []);
+  assert.deepEqual(check(`${open} [class.is-active]="a">`), error);
+  // A second chosen class that says something else still needs its own state.
+  assert.deepEqual(check(`${open} [class.is-active]="a && b === 'x'" [class.picked]="c">`), error);
+  assert.deepEqual(check(`${open} [ngClass]="{ 'is-active': a && b === 'x' }">`), error);
 });
 
 test('reads escaped template quotes and every inline stylesheet', () => {
@@ -146,3 +163,86 @@ test('a static unquoted ARIA value counts, a mention in another attribute does n
     'src/example.html:1: button needs an ARIA state',
   ]);
 });
+
+for (const state of [
+  'active',
+  'is-active',
+  'selected',
+  'is-selected',
+  'picked',
+  'is-picked',
+  'current',
+  'is-current',
+  'on',
+  'is-on',
+  'chosen',
+  'open',
+  'is-open',
+  'is-flipped',
+  'flipped',
+  'shown',
+  'is-shown',
+]) {
+  test('recognises ' + state + ' in every class binding', () => {
+    const disclosure = ['open', 'is-open', 'shown', 'is-shown'].includes(state);
+    for (const binding of [
+      '[class.' + state + ']="yes"',
+      '[ngClass]="{ muted: busy, ' + state + ': yes }"',
+      `[ngClass]="{ 'extra ${state} bold': yes }"`,
+      `[ngClass]="yes ? 'extra ${state}' : ''"`,
+      `[class]="yes ? '' : '${state} extra'"`,
+    ]) {
+      const button = '<button ' + binding;
+      const error = ['src/example.html:1: button needs an ARIA state'];
+      assert.deepEqual(check(button + '>'), error, binding);
+      assert.deepEqual(check(button + ' aria-pressed="true">'), [], binding);
+      assert.deepEqual(check(button + ' aria-expanded="true">'), disclosure ? [] : error, binding);
+    }
+  });
+}
+
+for (const click of [
+  'x.set(x() === 1 ? null : 1)',
+  "row.x.set(row.x() === 'a' ? undefined : 'a')",
+  'x = x === item.id ? undefined : item.id',
+  'open = open ? false : true',
+  'row.open.set(row.open() ? false : true)',
+]) {
+  test('recognises a conditional toggle ' + click, () => {
+    assert.deepEqual(check(`<button (click)="${click}">`), [
+      'src/example.html:1: button needs an ARIA state',
+    ]);
+    assert.deepEqual(check(`<button (click)="${click}" [attr.aria-expanded]="visible">`), []);
+    for (const other of [
+      'x.set(y() === 1 ? null : 1)',
+      'x.set(x() === 1 ? undefined : 10)',
+      'open = other ? false : true',
+      'open = open ? true : false',
+    ]) {
+      assert.deepEqual(check(`<button (click)="${other}">`), []);
+    }
+  });
+}
+
+test('checks non-router anchors and ignores unrelated class names', () => {
+  assert.deepEqual(check('<a [class.on]="x">'), ['src/example.html:1: a needs an ARIA state']);
+  for (const attr of ['aria-current="page"', 'routerLink="/"', '[routerLink]="route"'])
+    assert.deepEqual(check('<a [class.on]="x" ' + attr + '>'), []);
+  assert.deepEqual(
+    check(`<button [ngClass]="{ 'inactive icon-on': active }" [class]="chosen ? 'wide' : 'off'">`),
+    [],
+  );
+});
+
+for (const [role, state] of [
+  ['radio', 'checked'],
+  ['tab', 'selected'],
+  ['option', 'selected'],
+]) {
+  test('requires aria-' + state + ' on a ' + role, () => {
+    const tag = '<div role="' + role + '"';
+    for (const attr of ['', ' aria-expanded="true"', ' aria-pressed="true"'])
+      assert.deepEqual(check(tag + attr + '>'), ['src/example.html:1: div needs aria-' + state]);
+    assert.deepEqual(check(tag + ' [attr.aria-' + state + ']="yes">'), []);
+  });
+}

@@ -39,6 +39,7 @@ import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardOpenDirective } from '../../shared/card-open.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { timeAgo as relativeTime } from '../../utils/time';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -77,6 +78,7 @@ import {
     BoardSwitchComponent,
     ConfirmDialogComponent,
     CardOpenDirective,
+    TabKeysDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],

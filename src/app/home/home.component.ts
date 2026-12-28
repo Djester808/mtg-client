@@ -23,6 +23,7 @@ import {
   combineLatestWith,
   tap,
 } from 'rxjs';
+import { TabKeysDirective } from '../shared/tab-keys.directive';
 import { CardDto, PrintingDto } from '../models/card.models';
 import { CardApiService } from '../services/card-api.service';
 import { PrintingsService } from '../services/printings.service';
@@ -47,6 +48,7 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
     FilterFacetsComponent,
     SearchClearComponent,
     SearchTogglesComponent,
+    TabKeysDirective,
   ],
   templateUrl: './home.component.html',
   styleUrls: ['./home.component.scss'],

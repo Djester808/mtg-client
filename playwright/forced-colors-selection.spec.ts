@@ -792,7 +792,7 @@ test('filter proof menu and chosen sort and CMC', async ({ page, context }) => {
     await toggle.click();
   }
   await page.locator('.fx-toggle').click();
-  await expectChoiceShows(page.locator('.filter-group:has(.sort-btn)'), 'sort');
+  await expectChoiceShows(page.getByRole('radiogroup', { name: 'Sort' }), 'sort');
   await page.locator('.fx-cmc button').first().click();
   await settle(page.locator('.fx-cmc'));
   await expectChoiceShows(page.locator('.fx-cmc .chip-row'), 'CMC');

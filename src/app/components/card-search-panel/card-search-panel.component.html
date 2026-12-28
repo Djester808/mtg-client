@@ -127,6 +127,7 @@
             type="button"
             class="set-trigger"
             [class.is-active]="activeSet"
+            [attr.aria-current]="activeSet ? 'true' : null"
             [attr.aria-expanded]="setDropOpen"
             [attr.aria-controls]="setDropOpen ? setDropId : null"
             (click)="toggleSetDrop()"

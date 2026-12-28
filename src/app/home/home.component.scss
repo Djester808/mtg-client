@@ -153,6 +153,12 @@ app-search-clear {
   justify-content: center;
 }
 
+// The radio group inside the Sort group: the same row as its host.
+.sort-radios {
+  display: flex;
+  gap: inherit;
+}
+
 .filter-label {
   font-family: var(--font-display);
   font-size: calc(var(--type-min) * var(--text-scale, 1));

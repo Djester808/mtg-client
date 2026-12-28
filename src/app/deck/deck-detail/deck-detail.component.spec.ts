@@ -30,6 +30,7 @@ import { CollectionCardDto, CardType, ManaColor } from '../../models/card.models
 import { makeCard } from '../../testing/test-factories';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
 import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
+import { expectRadioCycle } from '../../testing/radio-cycle.spec';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
@@ -1016,6 +1017,26 @@ describe('DeckDetailComponent — export', () => {
 // ── View mode ────────────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — view mode', () => {
+  for (const view of ['list', 'visual', 'free'] as const) {
+    it('cycles through the display choices in ' + view + ' view', async () => {
+      const { component, fixture } = await setup([breakpoints(signal(false))]);
+      component.setViewMode(view, makeDeck());
+      component.groupDir = 'h';
+      component.stackDensity = 'half';
+      fixture.detectChanges();
+      // Below $bp-wide the clusters are in a menu, and nothing hidden takes focus.
+      fixture.nativeElement.querySelector('.cgf-menu-btn').click();
+      fixture.detectChanges();
+      if (view === 'list') {
+        expectRadioCycle(fixture, 'List display', 2);
+        expectRadioCycle(fixture, 'Layout', 3);
+      } else {
+        expectRadioCycle(fixture, 'Card density', 4, 1);
+        if (view === 'visual') expectRadioCycle(fixture, 'Group direction', 2);
+      }
+    });
+  }
+
   afterEach(() => {
     TestBed.resetTestingModule();
     localStorage.clear();

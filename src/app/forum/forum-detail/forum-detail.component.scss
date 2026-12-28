@@ -382,6 +382,7 @@ app-card-grid-filters.cgf-covering .cgf-group {
   &.is-active {
     background: var(--accent-tint);
     color: var(--accent-text);
+    @include ctl-chosen-forced;
   }
 }
 

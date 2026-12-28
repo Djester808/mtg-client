@@ -1,3 +1,4 @@
+import { expectRadioCycle } from '../../testing/radio-cycle.spec';
 import { forumReducer } from '../../store/forum/forum.reducer';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { of } from 'rxjs';
@@ -438,4 +439,15 @@ describe('Forum filter identity', () => {
     c.searchQuery = 'new';
     expect(c.filteredPosts(posts)).not.toBe(first);
   });
+});
+
+it('moves through forum sort and layout separately with one Tab stop each', async () => {
+  const { fixture, component } = await setup();
+  component.filtersOpen = true;
+  component.viewMode = 'grid';
+  fixture.changeDetectorRef.markForCheck();
+  fixture.detectChanges();
+  expectRadioCycle(fixture, 'Sort', 3);
+  expectRadioCycle(fixture, 'Layout', 2);
+  localStorage.removeItem('forum-list-view');
 });

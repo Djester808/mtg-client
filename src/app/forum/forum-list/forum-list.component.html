@@ -92,11 +92,15 @@
         <!-- Sort -->
         <div class="ff-group">
           <span class="ff-label">Sort</span>
-          <div class="ff-sort-group">
+          <div class="ff-sort-group" role="radiogroup" aria-label="Sort" appTabKeys>
             <button
               class="ff-sort-btn"
+              type="button"
+              role="radio"
               *ngFor="let s of sortOptions"
               [class.is-active]="sortBy === s.value"
+              [attr.aria-checked]="sortBy === s.value"
+              [tabindex]="sortBy === s.value ? 0 : -1"
               [title]="'Sort by ' + s.label"
               (click)="setSortBy(s.value)"
             >
@@ -108,22 +112,30 @@
         <div class="ff-sep"></div>
 
         <!-- View toggle -->
-        <div class="ff-view-toggle">
+        <div class="ff-view-toggle" role="radiogroup" aria-label="Layout" appTabKeys>
           <button
             class="ff-view-btn"
+            type="button"
+            role="radio"
             [class.is-active]="viewMode === 'grid'"
+            [attr.aria-checked]="viewMode === 'grid'"
+            [tabindex]="viewMode === 'grid' ? 0 : -1"
             (click)="setViewMode('grid')"
             title="Grid view"
           >
-            <i class="bi bi-grid"></i>
+            <i class="bi bi-grid" aria-hidden="true"></i>
           </button>
           <button
             class="ff-view-btn"
+            type="button"
+            role="radio"
             [class.is-active]="viewMode === 'list'"
+            [attr.aria-checked]="viewMode === 'list'"
+            [tabindex]="viewMode === 'list' ? 0 : -1"
             (click)="setViewMode('list')"
             title="List view"
           >
-            <i class="bi bi-list-ul"></i>
+            <i class="bi bi-list-ul" aria-hidden="true"></i>
           </button>
         </div>
 

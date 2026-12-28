@@ -2,6 +2,7 @@ import { DeckCommanders } from '../deck-commanders';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { FocusFollowsMove } from '../../shared/focus-follows-move';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import {
   closesDrawer,
   DeckDrawer,
@@ -192,6 +193,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)'
     CardOpenDirective,
     LoadErrorComponent,
     NeedsConnectionDirective,
+    TabKeysDirective,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
