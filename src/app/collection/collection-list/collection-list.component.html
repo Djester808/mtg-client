@@ -24,7 +24,10 @@
       <app-load-error
         *ngIf="view === 'failed'"
         heading="Your collections didn't load"
-        message="Check your connection and try again. Your cards are safe."
+        [message]="
+          (loadError$ | async)?.message ||
+          'Check your connection and try again. Your cards are safe.'
+        "
         [busy]="(loading$ | async) === true"
         (action)="retry()"
       />

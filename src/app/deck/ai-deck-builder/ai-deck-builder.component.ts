@@ -26,7 +26,7 @@ import { CardDto, PrintingDto } from '../../models/card.models';
 import { DeckApiService } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type Step = 'brief' | 'commanders' | 'plan';
@@ -488,7 +488,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
         error: (err) => {
           this.suggesting = false;
           this.stopTimer();
-          this.error = describeHttpError(err, 'Could not suggest commanders.');
+          this.error = describeAiError(err, 'Could not suggest commanders.');
           this.cdr.markForCheck();
         },
       });
@@ -623,7 +623,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
           this.cdr.markForCheck();
         },
         error: (err) =>
-          this.failBuild(describeHttpError(err, 'Could not build a deck for that commander.')),
+          this.failBuild(describeAiError(err, 'Could not build a deck for that commander.')),
         complete: () => {
           // A stream that ends without a final event still has to release the UI.
           this.planning = false;

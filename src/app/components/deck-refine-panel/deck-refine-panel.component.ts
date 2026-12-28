@@ -12,7 +12,7 @@ import { CommonModule } from '@angular/common';
 import { AiBuilderApiService } from '../../services/ai-builder-api.service';
 import { CardSwap } from '../../models/ai-builder.models';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
 
 /** A proposed swap plus whether the player still wants it. */
 interface KeptSwap {
@@ -125,7 +125,7 @@ export class DeckRefinePanelComponent implements OnDestroy {
         },
         error: (err) => {
           this.state = 'idle';
-          this.error = describeHttpError(err, 'Could not work out any improvements.');
+          this.error = describeAiError(err, 'Could not work out any improvements.');
           this.cdr.markForCheck();
         },
       });

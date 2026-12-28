@@ -25,6 +25,7 @@ import { takeUntil } from 'rxjs/operators';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
+  selectDeckListAdvice,
   selectDeckListLoadFailed,
   selectDecks,
   selectDeckLoading,
@@ -79,6 +80,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   /** Decks whose delete is in flight: their tiles are pending and cannot be opened. */
   readonly deleting: Signal<ReadonlySet<string>>;
   /** The list did not load and none is on screen: the error panel, not "No decks yet". */
+  readonly listAdvice: Signal<string | undefined>;
   readonly listLoadFailed: Signal<boolean>;
 
   showCreateForm = false;
@@ -126,6 +128,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.decks$ = this.store.select(selectDecks);
     this.loading$ = this.store.select(selectDeckLoading);
     this.deleting = this.store.selectSignal(selectDeletingDeckIds);
+    this.listAdvice = this.store.selectSignal(selectDeckListAdvice);
     this.listLoadFailed = this.store.selectSignal(selectDeckListLoadFailed);
     this.createForm = this.fb.group({
       name: ['', [Validators.required, Validators.maxLength(256)]],

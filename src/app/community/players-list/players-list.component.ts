@@ -1,3 +1,4 @@
+import { loadFailure } from '../../utils/http-error.utils';
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
@@ -37,7 +38,7 @@ const SORT_OPTIONS: readonly { key: SortKey; label: string; title: string }[] = 
 export class PlayersListComponent implements OnInit {
   players: PlayerSummary[] = [];
   loading = true;
-  failed = false;
+  failed: { message: string } | null = null;
   searchQuery = '';
   sortBy: SortKey = 'decks';
   readonly sortOptions = SORT_OPTIONS;
@@ -70,12 +71,12 @@ export class PlayersListComponent implements OnInit {
     this.api.getPlayers().subscribe({
       next: (players) => {
         this.players = players;
-        this.failed = false;
+        this.failed = null;
         this.loading = false;
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.failed = true;
+      error: (err) => {
+        this.failed = loadFailure(err);
         this.loading = false;
         this.cdr.markForCheck();
       },

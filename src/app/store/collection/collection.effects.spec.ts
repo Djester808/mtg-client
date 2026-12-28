@@ -178,7 +178,7 @@ describe('CollectionEffects — load failures', () => {
       'The server could not run this search. Check the filters and try again.',
     );
     expect(refused(429, 'Rate limit exceeded by upstream proxy')).toBe(
-      'Too many searches. Wait a moment and try again.',
+      'Too many requests. Try again in a minute.',
     );
   });
 
@@ -188,8 +188,8 @@ describe('CollectionEffects — load failures', () => {
     );
   });
 
-  it('says too many searches for a bare 429', () => {
-    expect(refused(429, null)).toBe('Too many searches. Wait a moment and try again.');
+  it('says too many requests for a bare 429', () => {
+    expect(refused(429, null)).toBe('Too many requests. Try again in a minute.');
   });
 
   it('says the search could not run for a bare 400', () => {
@@ -233,6 +233,20 @@ describe('CollectionEffects — load failures', () => {
     actions.next(CollectionActions.loadCollectionsFailure({ status: 0 }));
     expect(toast.error).toHaveBeenCalledOnceWith(
       "Collections couldn't refresh. Showing what was last loaded.",
+    );
+  });
+
+  it('keeps "Showing what was last loaded." in front of the wait after a 429', () => {
+    sub = effects.notifyLoadFailure$.subscribe();
+    state.next({ collection: { activeCollection: null, collections: [col('a')] } });
+    actions.next(
+      CollectionActions.loadCollectionsFailure({
+        status: 429,
+        message: 'Too many requests. Try again in 37 seconds.',
+      }),
+    );
+    expect(toast.error).toHaveBeenCalledOnceWith(
+      'Showing what was last loaded. Too many requests. Try again in 37 seconds.',
     );
   });
 

@@ -16,10 +16,11 @@ import {
 
 /**
  * Why a load failed, as the page needs to know it: the HTTP status, or 0 when the request
- * never reached the server (offline, blocked, CORS). The page words the message itself.
+ * never reached the server (offline, blocked, CORS). The page provides its own advice unless a wait or outage is known.
  */
 export interface LoadFailure {
   status: number;
+  message?: string;
 }
 
 /** Deleting a storage location can change rows in any collection. */

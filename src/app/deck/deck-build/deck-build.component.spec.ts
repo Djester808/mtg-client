@@ -154,6 +154,29 @@ describe('DeckBuildComponent', () => {
     flush();
   }));
 
+  it('says how long to wait when the search or its next page is refused with a 429', fakeAsync(() => {
+    const refused = { status: 429, statusText: 'Too Many Requests' };
+    const body = { detail: 'Too many requests. Try again in 37 seconds.' };
+    const said = () =>
+      host.querySelector('.results app-load-error .empty-sub')!.textContent!.trim();
+    fixture.detectChanges();
+    searchPage().flush(body, refused);
+    fixture.detectChanges();
+    expect(said()).toBe('Too many requests. Try again in 37 seconds.');
+    click('.results app-load-error button');
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/cards/search'))
+      .flush(
+        Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i), cardId: String(i) })),
+      );
+    fixture.detectChanges();
+    click('.results > button');
+    searchPage().flush(body, refused);
+    fixture.detectChanges();
+    expect(said()).toBe('Too many requests. Try again in 37 seconds.');
+    flush();
+  }));
+
   function commanderDeck(format: string, colors: ManaColor[]): DeckDetailDto {
     const commander = {
       ...row,

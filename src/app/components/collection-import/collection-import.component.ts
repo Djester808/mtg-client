@@ -304,7 +304,11 @@ export class CollectionImportComponent {
           this.setFix(row.line, {
             ...fix,
             busy: false,
-            error: describeHttpError(e, 'No card has this name. Check the spelling.'),
+            error:
+              // The API's own 404 carries no detail, and the shared words for it name nothing.
+              e.status === 404 && !e.error?.detail
+                ? 'No card has this name. Check the spelling.'
+                : describeHttpError(e, "Couldn't look up that name. Try again."),
             candidates: [],
           }),
       });

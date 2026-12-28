@@ -1,3 +1,4 @@
+import { loadFailure } from '../utils/http-error.utils';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -57,7 +58,7 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
   // Filter/query/paging state and toggles live in CardSearchBase.
 
   readonly PAGE_SIZE = 60;
-  searchFailed = false;
+  searchFailed: { message: string } | null = null;
 
   // ---- Card detail modal -------------------------------------
 
@@ -135,7 +136,7 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
         switchMap(([{ query, sortBy, sortDir, matchCase, matchWord, useRegex }]) => {
           this.resetPageRequests();
           if (!query.trim()) {
-            this.searchFailed = false;
+            this.searchFailed = null;
             this.loading = false;
             this.searched = false;
             this.results = [];
@@ -158,9 +159,9 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
               useRegex,
             );
           return this.fetchPage(0).pipe(
-            tap(() => (this.searchFailed = false)),
-            catchError(() => {
-              this.searchFailed = true;
+            tap(() => (this.searchFailed = null)),
+            catchError((err) => {
+              this.searchFailed = loadFailure(err);
               return of<CardDto[]>([]);
             }),
           );

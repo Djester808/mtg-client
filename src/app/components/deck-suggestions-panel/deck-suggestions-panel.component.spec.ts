@@ -1,3 +1,5 @@
+import { ChangeDetectorRef } from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
 import { Subject, of, throwError } from 'rxjs';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -57,6 +59,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
           provide: DeckApiService,
           useValue: jasmine.createSpyObj<DeckApiService>('DeckApiService', [
             'getSuggestionsStream',
+            'analyzeSynergyBatch',
           ]),
         },
         {
@@ -81,7 +84,13 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
 
   it('retries the same suggestion page even after repeated failures', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
-    const fail = throwError(() => new Error('offline'));
+    const fail = throwError(
+      () =>
+        new HttpErrorResponse({
+          status: 429,
+          error: { detail: 'Too many requests. Try again in 37 seconds.' },
+        }),
+    );
     api.getCandidates.and.returnValues(fail, fail, fail, of({ cards: [], total: 0 }));
     component.deck = makeDeck();
     component.commanderCard = makeCard();
@@ -90,6 +99,9 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     fixture.detectChanges();
     const modal = document.querySelector('.sugg-more-modal')!;
     for (let i = 0; i < 3; i++) {
+      expect(modal.querySelector('.empty-sub')?.textContent).toBe(
+        'Too many requests. Try again in 37 seconds.',
+      );
       expect(modal.textContent).toContain("Cards didn't load");
       expect(modal.textContent).not.toContain('No cards match those filters.');
       modal.querySelector<HTMLButtonElement>('app-load-error button')!.click();
@@ -99,6 +111,90 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
       Array(4).fill(api.getCandidates.calls.first().args),
     );
     expect(modal.textContent).toContain('No cards match those filters.');
+    component.closeMore();
+  });
+
+  it('blames the AI service when a page ranked by synergy gets a bare 504', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    api.getCandidates.and.returnValue(throwError(() => new HttpErrorResponse({ status: 504 })));
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    component.setMoreSort('synergy');
+    fixture.detectChanges();
+    expect(api.getCandidates.calls.mostRecent().args[3]!.rank).toBe('synergy');
+    expect(document.querySelector('.sugg-more-modal .empty-sub')!.textContent).toBe(
+      'The AI service timed out — please retry',
+    );
+    component.closeMore();
+  });
+
+  it('keeps the page visible and explains why the synergy scores are missing', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const decks = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
+    decks.analyzeSynergyBatch.and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 504 })),
+    );
+    const cards = [
+      {
+        card: makeCard({ oracleId: 'pick', name: 'Sol Ring' }),
+        scryfallId: null,
+        setCode: null,
+        setName: null,
+        score: null,
+      },
+    ];
+    api.getCandidates.and.returnValue(of({ cards, total: 1 }));
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    const list = document.querySelector('.sugg-more-list')!;
+    expect(list.textContent).toContain('Sol Ring');
+    expect(list.textContent).toContain("Scores didn't load.");
+    expect(list.textContent).not.toContain('Try again');
+    expect(list.querySelector('.sugg-score--pending')).toBeNull();
+    component.closeMore();
+  });
+
+  it('keeps the missing-scores line while any shown card has no score', async () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const decks = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
+    decks.analyzeSynergyBatch.and.returnValues(
+      throwError(() => new HttpErrorResponse({ status: 504 })),
+      of([{ oracleId: 'second', name: 'second', score: 70, reason: '' }]),
+    );
+    const page = (id: string) => ({
+      cards: [
+        {
+          card: makeCard({ oracleId: id, name: id }),
+          scryfallId: null,
+          setCode: null,
+          setName: null,
+          score: null,
+        },
+      ],
+      total: 2,
+    });
+    api.getCandidates.and.returnValues(of(page('first')), of(page('second')));
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    const list = document.querySelector('.sugg-more-list')!;
+    expect(list.textContent).toContain("Scores didn't load.");
+    component.loadMore();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(list.textContent).toContain('70%');
+    expect(list.textContent).toContain("Scores didn't load.");
+    component.moreScores.set('first', 40);
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    expect(list.textContent).not.toContain("Scores didn't load.");
     component.closeMore();
   });
 
