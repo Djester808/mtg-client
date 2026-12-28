@@ -15,6 +15,7 @@ import {
   OnDestroy,
   OnChanges,
   SimpleChanges,
+  ViewChild,
 } from '@angular/core';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { CommonModule } from '@angular/common';
@@ -218,15 +219,22 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   closing = false;
 
   /**
-   * True once the art column has scrolled out of the sheet. At large text the title bar then
-   * scrolls away with it, and a compact bar with the name and the Added chip slides in
-   * (MtgEngine#490); the stylesheet decides where that applies.
+   * True once half the title bar's name has scrolled out of the sheet. At large text the title
+   * bar scrolls with the sheet, and a compact bar with the name, the Added chip and a close
+   * button takes its place (MtgEngine#490, #1013); the stylesheet decides where that applies.
+   * The name is the title bar's first line, so the close button has not left before it.
    */
-  heroOut = false;
+  titleOut = false;
 
-  /** Bound to the art column's (inViewChange); a template listener marks this view for check. */
-  onHeroInView(inView: boolean): void {
-    this.heroOut = !inView;
+  @ViewChild('titleClose') private titleClose?: ElementRef<HTMLButtonElement>;
+  @ViewChild('barClose') private barClose?: ElementRef<HTMLButtonElement>;
+
+  /** Bound to the title name's (inViewChange); a template listener marks this view for check. */
+  onTitleInView(inView: boolean): void {
+    // The bar is about to hide: hand its focus to the button that is back, not to the page.
+    if (inView && document.activeElement === this.barClose?.nativeElement)
+      this.titleClose?.nativeElement.focus({ preventScroll: true });
+    this.titleOut = !inView;
   }
 
   /** Must match the .card-modal.is-closing animation duration in the SCSS. */

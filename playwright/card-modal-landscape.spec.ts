@@ -602,9 +602,11 @@ test('the finish menu offers only what a regular-only printing comes in', async 
     (row) => ({ ...row, ...signetRow({ ...NONE, quantity: 1 }, REGULAR_ONLY) }),
   );
   await page.getByRole('tab', { name: 'Prices' }).tap();
-  await page.getByRole('combobox', { name: 'Price finish: Regular' }).tap();
+  const box = page.locator('.modal-owned-box');
+  // One finish is not a choice: plain text, no dropdown (MtgEngine#1012).
+  await expect(box.locator('.owned-row').first()).toHaveText(/^Finish\s*Regular$/);
+  await expect(box.getByRole('combobox')).toHaveCount(0);
   await capture(page, 'finish-menu-667');
-  await expect(page.getByRole('option')).toHaveText(['Regular']);
 });
 
 test('an unpinned deck row is compared on the default printing only', async ({ page, context }) => {
@@ -632,13 +634,13 @@ test('an unpinned deck row is compared on the default printing only', async ({ p
   await openFirstCard(page, context, 'deck', () => set);
   const modal = page.locator('.card-modal');
   await modal.getByRole('tab', { name: 'Prices' }).tap();
-  // The window opens on the newest printing, which is not the row's.
-  await expect(modal.locator('.price-row.is-viewed')).toHaveAttribute('title', /#589/);
-  await capture(page, 'unpinned-other-667');
-  await expect.soft(modal.locator('.modal-owned-box')).toHaveCount(0, { timeout: 1000 });
-  await modal.locator('.price-row[title="Modern Horizons 3 Commander #283"]').tap();
+  // The window opens on the row's default printing, though the list begins with a newer one.
+  await expect(modal.locator('.price-row.is-viewed')).toHaveAttribute('title', /#283/);
   await expect(modal.locator('.owned-now')).toContainText('$3.00');
   await capture(page, 'unpinned-default-667');
+  await modal.locator('.price-row[title*="#589"]').tap();
+  await capture(page, 'unpinned-other-667');
+  await expect(modal.locator('.modal-owned-box')).toHaveCount(0);
 });
 
 test('a turn keeps the row being read, and the turn back returns to it', async ({

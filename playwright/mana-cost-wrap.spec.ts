@@ -292,7 +292,7 @@ for (const [id, name, manaCost] of headers) {
     if (id === 'back') await page.locator('.modal-flip-btn').press('Enter');
     const header = page.locator('.modal-name-row');
     await sweep(page, {
-      widths: [320, 375, { width: 667, height: 375 }, 800, 1280],
+      widths: [320, 375, { width: 568, height: 320 }, { width: 667, height: 375 }, 800, 1280],
       scales: [1, 1.6, 2],
       each: async ({ width, height, scale, where }) => {
         await header.evaluate((row) => row.scrollIntoView({ block: 'center', inline: 'nearest' }));
@@ -375,6 +375,40 @@ for (const [id, name, manaCost] of headers) {
         if (id === 'short' || (id === 'progenitus' && scale === 1 && width >= 375))
           expect.soft(result.beside, where).toBe(true);
         expect.soft(await linesNotAtTheRight(page, '.modal-name-row'), where).toEqual([]);
+      },
+    });
+  });
+}
+
+// MtgEngine#1026: nothing in the title bar stands to the right of the close button.
+for (const name of ['Opt', 'Kozilek, the Broken Realities']) {
+  test(`the close button keeps the corner: ${name}`, async ({ page, context }, info) => {
+    test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+    await routeFixtures(page);
+    await fonts(page, 'dejavu');
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      cardDetails: { ...row.cardDetails, name },
+    }));
+    const bar = page.locator('.modal-drag');
+    await sweep(page, {
+      widths: [320, 375, 480, 539, 540, 568, 600, 639, 640, 768, 900, 1024, 1366].map((width) => ({
+        width,
+        height: width < 768 ? 320 : 768,
+      })),
+      scales: [1, 2],
+      each: async ({ where }) => {
+        const boxes = await bar.evaluate((el) => {
+          const close = el.querySelector('.modal-close-btn')!.getBoundingClientRect();
+          return {
+            corner: el.getBoundingClientRect().right - close.right <= 20,
+            past: Array.from(el.querySelectorAll('.modal-added-chip,.modal-title-btn'))
+              .map((other) => other.getBoundingClientRect())
+              .filter((r) => r.left >= close.right && r.top < close.bottom && r.bottom > close.top)
+              .length,
+          };
+        });
+        expect.soft(boxes, where).toEqual({ corner: true, past: 0 });
       },
     });
   });

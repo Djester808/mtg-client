@@ -243,6 +243,8 @@
     @include icon-action-btn;
     @include icon-action-btn-labeled;
     @include icon-action-btn-add-accent;
+    // A bare button takes the system's face, not the app's (MtgEngine#1012).
+    font-family: var(--font-body);
     // The control label size, as every other button in the modal (MtgEngine#471).
     font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
 

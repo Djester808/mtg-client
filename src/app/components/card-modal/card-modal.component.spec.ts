@@ -902,6 +902,9 @@ describe('CardModalComponent', () => {
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     const trigger = fixture.nativeElement.querySelector('[aria-label^="Price finish:"]');
+    // One finish is plain text, not a menu (MtgEngine#1012).
+    if (!trigger)
+      return [fixture.nativeElement.querySelector('.owned-row .owned-value').textContent.trim()];
     trigger.click();
     fixture.detectChanges();
     const options = Array.from(document.querySelectorAll('[role="option"]')).map((o) =>
@@ -1111,6 +1114,19 @@ describe('CardModalComponent', () => {
     ]);
   });
 
+  // MtgEngine#1012: a choice of one is not a dropdown.
+  it('shows the finish of a one-finish printing as plain text', () => {
+    component.ownedEntry = owned({ priceUsdAtAdd: 1, quantity: 0, quantityFoil: 1 });
+    component.infoTab = 'prices';
+    component.printings = [makePrinting({ scryfallId: 's1', finishes: ['foil'] })];
+    component.viewedScryfallId = 's1';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const box: HTMLElement = fixture.nativeElement.querySelector('.modal-owned-box');
+    expect(box.querySelector('[aria-label^="Price finish"]')).toBeNull();
+    expect(box.querySelector('.owned-row .owned-value')?.textContent?.trim()).toBe('Foil');
+  });
+
   it('priceDelta reports a loss when the price has fallen', () => {
     component.ownedEntry = owned({ priceUsdAtAdd: 4 });
     withCurrentUsd(3);
@@ -1216,23 +1232,52 @@ describe('CardModalComponent', () => {
     const fresh = TestBed.createComponent(CardModalComponent);
     fresh.componentInstance.card = makeCard();
     fresh.detectChanges();
-    expect(fresh.nativeElement.querySelector('.card-modal').classList).not.toContain('is-hero-out');
+    expect(fresh.nativeElement.querySelector('.card-modal').classList).not.toContain(
+      'is-title-out',
+    );
     fresh.destroy();
   });
 
-  it('marks the sheet hero-out while its art column is out of view, and clears it on return', () => {
-    const artCol = fixture.debugElement.query(By.directive(InViewDirective));
-    expect(artCol.nativeElement.classList).toContain('modal-art-col');
-    const inView = artCol.injector.get(InViewDirective).inViewChange;
+  // MtgEngine#1013: the bar takes over from the title bar's name, not from the art.
+  it('marks the sheet title-out while its title name is out of view, and clears it on return', () => {
+    const name = fixture.debugElement.query(By.directive(InViewDirective));
+    expect(name.nativeElement.classList).toContain('modal-drag-name');
+    const inView = name.injector.get(InViewDirective).inViewChange;
     const sheet: HTMLElement = fixture.nativeElement.querySelector('.card-modal');
 
     inView.emit(false);
     fixture.detectChanges();
-    expect(sheet.classList).toContain('is-hero-out');
+    expect(sheet.classList).toContain('is-title-out');
 
     inView.emit(true);
     fixture.detectChanges();
-    expect(sheet.classList).not.toContain('is-hero-out');
+    expect(sheet.classList).not.toContain('is-title-out');
+  });
+
+  it('hands focus to the title bar when the bar holding it goes away', () => {
+    const inView = fixture.debugElement
+      .query(By.directive(InViewDirective))
+      .injector.get(InViewDirective).inViewChange;
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    inView.emit(false);
+    fixture.detectChanges();
+    const barClose = root.ownerDocument.querySelector<HTMLElement>('.modal-compact-close')!;
+    barClose.style.cssText = 'visibility: visible; display: block';
+    (barClose.closest('.modal-compact') as HTMLElement).style.display = 'block';
+    barClose.focus();
+    expect(document.activeElement).toBe(barClose);
+
+    inView.emit(true);
+    expect(document.activeElement).toBe(root.ownerDocument.querySelector('.modal-close-btn'));
+    // Left in the page it would push another spec's scroller out of the window.
+    root.remove();
+  });
+
+  it('closes from the compact bar', () => {
+    const closed = spyOn(component, 'close');
+    (document.querySelector('.modal-compact-close') as HTMLButtonElement).click();
+    expect(closed).toHaveBeenCalled();
   });
 });
 

@@ -1017,6 +1017,7 @@
   border: none;
   @include ctl-filled-forced(8px, 20px);
   border-radius: 6px;
+  font-family: var(--font-body);
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   cursor: pointer;
