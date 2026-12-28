@@ -46,6 +46,7 @@
     </button>
     <ng-template #clear>
       <app-filter-chips
+        [toggleable]="false"
         [chips]="clearChips"
         [active]="none"
         (toggled)="onClear()"

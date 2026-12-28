@@ -97,6 +97,9 @@
     background: rgba(184, 0, 224, 0.1);
     @include ctl-chosen-forced;
   }
+  &[role='radio'].is-active {
+    @include ctl-on-kept;
+  }
   &.is-narrow {
     padding: 3px 6px;
   }

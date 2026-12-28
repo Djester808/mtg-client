@@ -213,12 +213,14 @@
       <app-filter-chips
         data-chips="sort"
         label="Sort"
+        radioGroup="Sort"
         [chips]="sortChips"
         [active]="activeSort"
         (toggled)="setSortBy($any($event))"
       ></app-filter-chips>
       <app-filter-chips
         data-chips="sort-dir"
+        [toggleable]="false"
         [narrow]="true"
         [chips]="sortDirChips"
         [active]="noneActive"

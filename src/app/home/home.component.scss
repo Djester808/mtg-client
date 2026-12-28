@@ -525,6 +525,28 @@ app-search-clear {
   }
 }
 
+// At large text the name takes a line of its own, at every width, so no name is cut.
+html[data-large-text] :host .set-option {
+  display: grid;
+  line-height: 1.2;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+
+  > i {
+    grid-area: 1 / 1;
+    // The name's size, so the mark is no taller than the line it stands on.
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .set-opt-name {
+    grid-area: 1 / 2 / auto / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .set-opt-code {
+    grid-column: 2;
+    width: auto;
+  }
+}
+
 .set-opt-code {
   font-family: var(--font-display);
   font-size: calc(11px * var(--text-scale, 1));
@@ -665,22 +687,6 @@ app-search-clear {
   .set-opt-name {
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  html[data-large-text] :host .set-option {
-    display: grid;
-    line-height: 1.2;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-
-    > i {
-      grid-area: 1 / 1;
-    }
-    .set-opt-name {
-      grid-area: 1 / 2 / auto / -1;
-    }
-    .set-opt-code {
-      grid-column: 2;
-    }
   }
 }
 

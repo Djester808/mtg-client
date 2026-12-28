@@ -3,6 +3,7 @@
 import type { Locator, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
+import { openAddCardsPanel } from './support/add-cards-panel';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
 import { FORUM_POST } from './support/forum-post';
 import {
@@ -13,6 +14,7 @@ import {
   settle,
   sweepFixtures,
   test,
+  textScale,
 } from './support/kit';
 
 test.beforeEach(({}, info) => {
@@ -310,3 +312,191 @@ for (const host of ['home', 'card-search']) {
     await checkMarks(page, rows, rows.and(scope.locator('.is-active')), `set-${host}`);
   });
 }
+
+test('the Add Cards sort is a solid radio group', async ({ page, context }) => {
+  await routeFixtures(page);
+  const { pane } = await openAddCardsPanel(page, context, { font: null, scale: '1' });
+  const toggle = pane.locator('.filter-toggle, .fx-toggle').first();
+  if (await toggle.isVisible()) await toggle.click();
+  await solidChoice(page, pane.getByRole('radiogroup', { name: 'Sort' }), 'add cards sort');
+});
+
+for (const host of ['home', 'add-cards']) {
+  test(`the chosen mana value says it is pressed on ${host}`, async ({ page, context }) => {
+    await routeFixtures(page);
+    let scope: Locator;
+    if (host === 'home') {
+      await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+      scope = page.locator('app-home');
+    } else {
+      scope = (await openAddCardsPanel(page, context, { font: null, scale: '1' })).pane;
+    }
+    const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
+    if (await toggle.isVisible()) await toggle.click();
+    const cmc = scope.locator('.fx-cmc');
+    await cmc.getByRole('button', { name: '2', exact: true }).click();
+    await expect(cmc.locator('button[aria-pressed="true"]')).toHaveText('2');
+    await page.mouse.move(0, 0);
+    await page
+      .locator(':focus')
+      .evaluateAll((els) => els.forEach((el) => (el as HTMLElement).blur()));
+    await settle(cmc);
+    await capture(page, `cmc-${host}`);
+  });
+}
+
+for (const host of ['home', 'add-cards']) {
+  for (const scale of ['1', '2'] as const) {
+    test(`a chosen set row keeps its height and name on ${host} at ${scale}00% text`, async ({
+      page,
+      context,
+    }) => {
+      await routeFixtures(page);
+      await page.route('**/api/cards/sets*', (route) =>
+        route.fulfill({
+          json: [{ code: 'BLB', name: 'Bloomburrow', cardCount: 397, releasedAt: '2024-08-02' }],
+        }),
+      );
+      let scope: Locator;
+      if (host === 'home') {
+        await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
+        await textScale(page, scale === '2' ? 2 : 1);
+        scope = page.locator('app-home');
+      } else {
+        scope = (await openAddCardsPanel(page, context, { font: null, scale })).pane;
+      }
+      const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
+      if (await toggle.isVisible()) await toggle.click();
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+      const row = scope.locator('.set-option').first();
+      const height = async () => {
+        await settle(row);
+        return (await row.boundingBox())!.height;
+      };
+      await scope.locator('.set-trigger').click();
+      const before = await height();
+      await row.click();
+      await scope.locator('.set-trigger').click();
+      await expect(row).toHaveClass(/is-active/);
+      await capture(page, `set-row-${host}-${scale}`);
+      const onTop = await scope.locator('.set-search-input').evaluate((input) => {
+        input.scrollIntoView({ block: 'center' });
+        const box = input.getBoundingClientRect();
+        const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+        return hit === input;
+      });
+      expect.soft(onTop, 'nothing painted over the open list').toBe(true);
+      expect.soft(Math.abs((await height()) - before), 'row growth').toBeLessThan(0.5);
+      const name = await row.locator('.set-opt-name').evaluate((el) => {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        return { cut: el.scrollWidth - el.clientWidth, lines: range.getClientRects().length };
+      });
+      expect.soft(name.cut, 'name cut').toBeLessThanOrEqual(0);
+      expect.soft(name.lines, 'one word on one line').toBe(1);
+    });
+  }
+}
+
+/**
+ * Presses every button that is not a link, menu or submit. One whose own paint changes must
+ * say so: the source check reads templates and twice missed a group.
+ */
+async function silentChoices(page: Page, within: string, from: number) {
+  return page.evaluate(
+    async ({ root, from }) => {
+      const frame = () => new Promise((done) => requestAnimationFrame(() => setTimeout(done)));
+      const still = document.head.appendChild(document.createElement('style'));
+      still.textContent = '*, *::before, *::after { transition: none !important }';
+      const paint = (el: Element) => {
+        const s = getComputedStyle(el);
+        return [s.backgroundColor, s.borderTopColor, s.color, s.boxShadow, s.opacity].join();
+      };
+      const name = (b: HTMLButtonElement) =>
+        b.getAttribute('aria-label') || b.textContent!.trim() || b.title;
+      const buttons = Array.from(
+        document.querySelectorAll<HTMLButtonElement>(`${root} button`),
+      ).filter(
+        (b) =>
+          b.getClientRects().length > 0 &&
+          !b.disabled &&
+          !b.hasAttribute('aria-haspopup') &&
+          !(b.type === 'submit' && b.form) &&
+          // These take the screen away from the buttons after them.
+          !/^(close|done|back|cancel|log ?out|sign out)/i.test(name(b)),
+      );
+      const found = new Set<string>();
+      // Where to carry on after a button that left the page.
+      let next = 0;
+      const path = location.pathname;
+      for (let i = from; i < buttons.length; i++) {
+        const button = buttons[i];
+        if (!button.isConnected || button.disabled) continue;
+        const before = paint(button);
+        button.click();
+        await frame();
+        await frame();
+        if (location.pathname !== path) {
+          next = i + 1;
+          break;
+        }
+        const states = ['pressed', 'checked', 'selected', 'expanded', 'current'];
+        if (
+          button.isConnected &&
+          !button.disabled &&
+          paint(button) !== before &&
+          !states.some((s) => button.hasAttribute(`aria-${s}`))
+        )
+          found.add(`${button.className} "${name(button)}"`);
+      }
+      still.remove();
+      return { found: [...found], next };
+    },
+    { root: within, from },
+  );
+}
+
+test('no button takes a chosen look without saying so', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'filters are on the page at this width');
+  await routeFixtures(page);
+  const found: string[] = [];
+  // Calls that only a press makes, which the screens' fixtures do not answer.
+  for (const url of ['decks/commander-suggestions', 'rules/glossary*', 'rules/groups/*'])
+    await page.route(`**/api/${url}`, (route) => route.fulfill({ status: 503, json: {} }));
+  const sweep = async (screen: string, open: () => Promise<unknown>, within = 'body') => {
+    let from = 0;
+    do {
+      await open();
+      for (const filters of await page
+        .locator(`${within} :is(.filter-toggle, .fx-toggle)[aria-expanded="false"]:visible`)
+        .all())
+        await filters.click();
+      await page.mouse.move(0, 0);
+      const swept = await silentChoices(page, within, from);
+      found.push(...swept.found.map((button) => `${screen}: ${button}`));
+      from = swept.next;
+    } while (from);
+  };
+  const at = (id: string) => ROUTES.find((r) => r.id === id)!;
+  const screens = [
+    at('home'),
+    at('collection'),
+    at('deck'),
+    at('forum'),
+    at('commanders'),
+    at('players'),
+    at('kb'),
+    { id: 'build', path: '/deck/build', ready: '.ab-title', signedIn: true },
+    { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.format-btn', signedIn: true },
+  ];
+  for (const route of screens) {
+    await sweepFixtures(page, route.id);
+    await sweep(route.id, () => openRoute(page, context, route));
+  }
+  await sweep(
+    'add-cards',
+    () => openAddCardsPanel(page, context, { font: null, scale: '1' }),
+    'app-card-search-panel.is-open',
+  );
+  expect([...new Set(found)]).toEqual([]);
+});

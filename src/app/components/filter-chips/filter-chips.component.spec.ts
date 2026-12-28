@@ -33,6 +33,63 @@ class HostComponent {
   ];
 }
 
+describe('FilterChipsComponent chosen state', () => {
+  const chips: FilterChip[] = [
+    { code: 'name', label: 'Name' },
+    { code: 'cmc', label: 'CMC' },
+  ];
+
+  function render(inputs: Record<string, unknown>): HTMLButtonElement[] {
+    const fixture = TestBed.createComponent(FilterChipsComponent);
+    for (const [name, value] of Object.entries({ chips, active: new Set(['cmc']), ...inputs }))
+      fixture.componentRef.setInput(name, value);
+    fixture.detectChanges();
+    return Array.from(fixture.nativeElement.querySelectorAll('button'));
+  }
+
+  /** What each chip shows and what it says. */
+  const states = (buttons: HTMLButtonElement[]) =>
+    buttons.map((b) => [
+      b.classList.contains('is-active'),
+      b.getAttribute('aria-pressed'),
+      b.getAttribute('aria-checked'),
+    ]);
+
+  it('says which chip is pressed without being asked to', () => {
+    expect(states(render({}))).toEqual([
+      [false, 'false', null],
+      [true, 'true', null],
+    ]);
+  });
+
+  it('is a named radio group with one tab stop for a one-of-several choice', () => {
+    const buttons = render({ radioGroup: 'Sort' });
+    const row = buttons[0].parentElement!;
+
+    expect(row.getAttribute('role')).toBe('radiogroup');
+    expect(row.getAttribute('aria-label')).toBe('Sort');
+    expect(buttons.map((b) => b.getAttribute('role'))).toEqual(['radio', 'radio']);
+    expect(buttons.map((b) => b.getAttribute('tabindex'))).toEqual(['-1', '0']);
+    expect(states(buttons)).toEqual([
+      [false, null, 'false'],
+      [true, null, 'true'],
+    ]);
+  });
+
+  it('keeps every radio reachable while none is chosen', () => {
+    const buttons = render({ radioGroup: 'Sort', active: new Set() });
+
+    expect(buttons.map((b) => b.getAttribute('tabindex'))).toEqual([null, null]);
+  });
+
+  it('never draws an action chip as chosen', () => {
+    expect(states(render({ toggleable: false }))).toEqual([
+      [false, null, null],
+      [false, null, null],
+    ]);
+  });
+});
+
 /** Applies every `(hover: none)` block loaded so far without its media condition. */
 function applyTouchRules(): () => void {
   const lifted: string[] = [];

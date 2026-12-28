@@ -620,6 +620,8 @@
   > i.bi {
     flex: none;
     width: 1em;
+    // The glyph's own line box must not make the chosen row taller than its neighbours.
+    line-height: 1;
     color: var(--accent-text);
   }
 }
