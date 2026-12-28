@@ -30,6 +30,8 @@
   appDialogFocus
   [trapFocus]="showOverlay"
   [class.is-closing]="closing"
+  [class.is-sheet]="breakpoints.isNavCollapsed() || sideways()"
+  [class.is-sideways]="sideways()"
   [class.is-dragging]="isDragging"
   [class.is-resizing]="isResizing"
   [class.is-hero-out]="heroOut"
@@ -67,6 +69,15 @@
       [attr.tabindex]="breakpoints.isNavCollapsed() ? 0 : null"
       >{{ displayName }}</span
     >
+    <ng-container *ngIf="sideways() && currentPrices as prices">
+      <span
+        class="modal-price"
+        *ngIf="prices.usd != null || prices.usdFoil != null || prices.usdEtched != null"
+      >
+        {{ prices.usd != null ? '' : prices.usdFoil != null ? 'Foil ' : 'Etched '
+        }}{{ prices.usd ?? prices.usdFoil ?? prices.usdEtched | currency: 'USD' }}
+      </span>
+    </ng-container>
     <!-- When this copy entered the collection. Lives in the title bar because it is a fact
          about the copy, not about the card — the Details tab is card data only. -->
     <span class="modal-added-chip" *ngIf="ownedEntry?.addedAt as added">
@@ -84,11 +95,17 @@
     </div>
   </div>
 
+  <!-- Reuse the host controls on rotation, including their pending copy changes. -->
+  <ng-template #above><ng-content select="[extra-top]"></ng-content></ng-template>
+  <ng-template #below><ng-content select="[extra]"></ng-content></ng-template>
+
   <!-- Two-column body -->
   <div class="modal-body">
     <!-- Left: card art + optional host-page controls above and below it -->
     <div class="modal-art-col" appInView (inViewChange)="onHeroInView($event)">
-      <ng-content select="[extra-top]"></ng-content>
+      <ng-container *ngIf="!sideways()">
+        <ng-container *ngTemplateOutlet="above"></ng-container>
+      </ng-container>
       <div class="modal-art" [class.is-game-changer]="isGameChanger" [class.is-banned]="isBanned">
         <img
           class="modal-card-img"
@@ -111,7 +128,9 @@
         </button>
       </div>
       <!-- Collection-specific controls (quantity badge) projected here -->
-      <ng-content select="[extra]"></ng-content>
+      <ng-container *ngIf="!sideways()">
+        <ng-container *ngTemplateOutlet="below"></ng-container>
+      </ng-container>
     </div>
 
     <!-- Right: card info -->
@@ -140,6 +159,10 @@
         </div>
       </div>
 
+      <ng-container *ngIf="sideways()">
+        <ng-container *ngTemplateOutlet="above"></ng-container>
+        <ng-container *ngTemplateOutlet="below"></ng-container>
+      </ng-container>
       <app-owned-card-badge *ngIf="card" [oracleId]="card.oracleId" />
       <!-- Info tabs: Details, Rulings, Prices and History always; a host may add one more
            (Owned details). The WAI-ARIA tabs pattern: the shared appTabKeys keyboard model,
@@ -322,13 +345,13 @@
         ><!-- /details tab -->
       </div>
       <!-- The printings scroll with the panel rather than holding a fixed footer, so the tab
-           the user opened gets the height: at the foot of this column in the window
+           the user opened gets the height: at the foot of this column sideways or in the window
            (MtgEngine#462), under it on the full-screen sheet (#417). -->
-      <ng-container *ngIf="!breakpoints.isNavCollapsed()">
+      <ng-container *ngIf="sideways() || !breakpoints.isNavCollapsed()">
         <ng-container *ngTemplateOutlet="printingsSection"></ng-container>
       </ng-container>
     </div>
-    <ng-container *ngIf="breakpoints.isNavCollapsed()">
+    <ng-container *ngIf="!sideways() && breakpoints.isNavCollapsed()">
       <ng-container *ngTemplateOutlet="printingsSection"></ng-container>
     </ng-container>
   </div>

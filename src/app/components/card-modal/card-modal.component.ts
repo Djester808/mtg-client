@@ -1,5 +1,5 @@
 import { CardCommunityComponent } from '../card-community/card-community.component';
-import { inject } from '@angular/core';
+import { computed, inject } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { OwnedCardBadgeComponent } from '../owned-card-badge/owned-card-badge.component';
 import {
@@ -104,6 +104,10 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   readonly titleId = `card-modal-title-${nextTitleId++}`;
   /** `$bp-nav`: below it the title pans, so it takes focus (see the template). */
   readonly breakpoints = inject(BreakpointsService);
+  /** Only a sideways phone projects the copy controls into the scrolling info column. */
+  readonly sideways = computed(
+    () => this.breakpoints.isShortLandscape() && this.breakpoints.isTouch(),
+  );
   @Input() commanderOracleId: string | null = null;
   @Input() card: CardDto | null = null;
   @Input() printings: PrintingDto[] = [];

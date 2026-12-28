@@ -66,8 +66,9 @@
   // sitting at x=15, which put the oracle text, the tab row and the close button off
   // the glass with no way to scroll or drag to them (drag is mousedown-based, so it is
   // dead on touch too). Below the breakpoint it becomes a full-screen sheet, which is
-  // what a modal should be at this width anyway.
-  @include upto($bp-nav) {
+  // what a modal should be at this width anyway. A sideways touch screen uses the
+  // same sheet even when its long edge crosses the navigation breakpoint.
+  &.is-sheet {
     min-width: 0;
     min-height: 0;
     // The element's left/top/width/height are set inline by the component's drag and
@@ -695,7 +696,9 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   // size` gives 100cqh = 0 and this collapsed to 0x0 — the card art simply vanished.
   // Width-based sizing instead; aspect-ratio above supplies the height.
   @include upto($bp-nav) {
-    width: 100%;
+    .card-modal:not(.is-sideways) & {
+      width: 100%;
+    }
   }
   aspect-ratio: 488 / 680;
   display: block;
@@ -1131,6 +1134,102 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   font-size: calc(12px * var(--text-scale, 1));
   line-height: 1.55;
   color: var(--text-secondary);
+}
+
+// A phone on its side (MtgEngine#939). The copy controls scroll with the tabs, so
+// the scan can take the full height below the title, even with all three finishes.
+.card-modal.is-sideways {
+  .modal-resize-handle {
+    display: none;
+  }
+
+  .modal-drag {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    cursor: default;
+  }
+
+  .modal-drag-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    touch-action: auto;
+  }
+
+  .modal-title-actions {
+    flex: none;
+    margin-left: auto;
+  }
+
+  .modal-price {
+    @include ctl-label;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .modal-body {
+    flex-direction: row;
+    overflow: hidden;
+  }
+
+  .modal-art-col {
+    flex: 0 0 min(34%, 66dvh);
+    min-width: 0;
+    align-items: stretch;
+  }
+
+  .modal-art {
+    container-type: size;
+    flex: 1;
+    width: auto;
+    padding: 0;
+    min-height: 0;
+  }
+
+  .modal-info-col {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-block: 8px 18px;
+    gap: 8px;
+  }
+}
+
+// With bigger type the full title and the controls can each need several
+// rows. Keep the sheet's single scroll and compact bar, with a small scan.
+html[data-large-text] :host .card-modal.is-sideways {
+  overflow-y: auto;
+  scroll-padding-top: $compact-bar-h;
+
+  .modal-compact {
+    display: block;
+  }
+
+  .modal-body,
+  .modal-art-col,
+  .modal-info-col {
+    flex: none;
+    overflow: visible;
+  }
+
+  .modal-body {
+    flex-direction: column;
+  }
+
+  .modal-art-col {
+    align-items: center;
+    max-width: none;
+  }
+
+  .modal-art {
+    container-type: normal;
+    flex: none;
+    width: 24dvh;
+  }
+
+  .modal-card-img {
+    width: 100%;
+  }
 }
 
 // ---- Ownership (Details tab) -------------------------------

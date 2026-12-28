@@ -33,6 +33,8 @@ function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
 }
 
 describe('CardModalComponent', () => {
+  const short = signal(false);
+  const touch = signal(true);
   let component: CardModalComponent;
   let fixture: ComponentFixture<CardModalComponent>;
 
@@ -65,6 +67,9 @@ describe('CardModalComponent', () => {
       ],
     }).compileComponents();
 
+    short.set(false);
+    touch.set(true);
+    Object.assign(TestBed.inject(BreakpointsService), { isShortLandscape: short, isTouch: touch });
     fixture = TestBed.createComponent(CardModalComponent);
     component = fixture.componentInstance;
     component.card = makeCard();
@@ -722,6 +727,31 @@ describe('CardModalComponent', () => {
     component.viewedScryfallId = 's1';
   }
 
+  it('shows the viewed price only on a short landscape touch screen, including a zero price', () => {
+    const titlePrice = () => {
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      return fixture.nativeElement.querySelector('.modal-price')?.textContent.trim();
+    };
+    withCurrentUsd(1.55);
+    expect(titlePrice()).toBeUndefined();
+    short.set(true);
+    expect(titlePrice()).toBe('$1.55');
+    touch.set(false);
+    expect(titlePrice()).toBeUndefined();
+    touch.set(true);
+    withCurrentUsd(0);
+    expect(titlePrice()).toBe('$0.00');
+    component.printings = [makePrinting({ scryfallId: 's1', prices: prices(null, 4) })];
+    expect(titlePrice()).toBe('Foil $4.00');
+    component.printings = [
+      makePrinting({ scryfallId: 's1', prices: { ...prices(null), usdEtched: 9 } }),
+    ];
+    expect(titlePrice()).toBe('Etched $9.00');
+    component.printings = [makePrinting({ scryfallId: 's1', prices: prices(null) })];
+    expect(titlePrice()).toBeUndefined();
+  });
+
   it('priceDelta reports a gain when the price has risen since the card was added', () => {
     component.ownedEntry = owned({ priceUsdAtAdd: 2 });
     withCurrentUsd(3);
@@ -914,7 +944,10 @@ describe('CardModalComponent — dialog semantics', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CardApiService, useValue: cardApi },
-        { provide: BreakpointsService, useValue: { isNavCollapsed: navCollapsed } },
+        {
+          provide: BreakpointsService,
+          useValue: { isNavCollapsed: navCollapsed, isShortLandscape: signal(false) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(CardModalComponent);
@@ -1123,7 +1156,10 @@ describe('CardModalComponent info tabs', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CardApiService, useValue: cardApi },
-        { provide: BreakpointsService, useValue: { isNavCollapsed: navCollapsed } },
+        {
+          provide: BreakpointsService,
+          useValue: { isNavCollapsed: navCollapsed, isShortLandscape: signal(false) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(CardModalComponent);

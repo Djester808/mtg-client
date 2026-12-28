@@ -260,6 +260,13 @@
       max-width 0.25s ease,
       opacity 0.2s ease;
     white-space: nowrap;
+
+    // A sideways phone's column has the room, and at 200% text the label needs it.
+    @include short-landscape {
+      @include touch {
+        max-width: none;
+      }
+    }
   }
 
   // A narrow art column collapses the labels down to their icons.
