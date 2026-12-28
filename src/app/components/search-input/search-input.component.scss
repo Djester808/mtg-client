@@ -1,3 +1,4 @@
+@use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 @use '../../../styles/layers';
 
@@ -60,6 +61,17 @@
 .si-wrap--compact .si-input {
   padding-top: 4px;
   padding-bottom: 4px;
+}
+
+// The approved field (CLAUDE.md § "Text fields, dropdowns and lists"). A host opts in with the
+// class until MtgEngine#885 has moved every caller over.
+:host(.is-field) .si-input {
+  @include ctl-field;
+  padding-inline-start: var(--search-glyph-room);
+
+  &:not(:placeholder-shown) {
+    padding-inline-end: var(--si-clear-room);
+  }
 }
 
 .si-field {
