@@ -32,6 +32,22 @@ import {
   CollectionImportSource,
 } from '../models/collection-import.models';
 
+/** Whole-binder facets. Servers before #897 only returned types and tag suggestions. */
+export interface CollectionChoices {
+  types: string[];
+  tags: string[];
+  colors?: string[];
+  cmc?: string[];
+  rarities?: string[];
+  finish?: string[];
+  condition?: string[];
+  language?: string[];
+  set?: { code: string; name: string }[];
+  location?: { id: string; name: string }[];
+  hasNoLocation?: boolean;
+  duplicatesOnly?: boolean;
+}
+
 /** The collection export formats the API writes (MtgEngine `CollectionExportPresets`, #117). */
 export type CollectionExportFormat =
   | 'csv'
@@ -92,7 +108,7 @@ export class CollectionApiService {
   constructor(private http: HttpClient) {}
 
   filterChoices(id: string, tagPrefix: string) {
-    return this.http.post<{ types: string[]; tags: string[] }>(
+    return this.http.post<CollectionChoices>(
       `${this.base}/${encodeURIComponent(id)}/filter-choices`,
       { tagPrefix },
     );

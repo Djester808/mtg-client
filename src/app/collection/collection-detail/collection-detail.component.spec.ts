@@ -265,6 +265,25 @@ describe('CollectionDetailComponent — header', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('replaces the old match count while a name search is pending', fakeAsync(() => {
+    const store = TestBed.inject(MockStore);
+    const col = pagedCollection([makeCollectionCard({ quantity: 3 })]);
+    col.pageData!.valuation.copies = 3;
+    col.pageData!.matchingCopies = 3;
+    show(store, col);
+    fixture.detectChanges();
+    const count = () => label(el.querySelector('.binder-panel header [role=status]')!);
+    expect(count()).toBe('3 cards');
+    fixture.componentInstance.filters.query = 'Bolt';
+    fixture.componentInstance.onFiltersChanged();
+    fixture.detectChanges();
+    expect(count()).toBe('… of 3 cards');
+    tick(181);
+    show(store, { ...col, pageData: { ...col.pageData!, matchingCopies: 1 } });
+    fixture.detectChanges();
+    expect(count()).toBe('1 of 3 cards');
+  }));
+
   it('counts all finishes in Build without page data and uses the full valuation on a page', () => {
     const store = TestBed.inject(MockStore);
     const row = makeCollectionCard({ quantity: 2, quantityFoil: 1, quantityEtched: 2 });
@@ -2750,12 +2769,11 @@ describe('CollectionDetailComponent — refused query', () => {
     expect(el.querySelector('app-card-grid-filters [role="alert"]')).toBeNull();
   });
 
-  it('caps the search and Tag inputs at the server limits (200, 64)', async () => {
+  it('caps the search at the server limit', async () => {
     const el = await render(null);
     const input = (selector: string) =>
       el.querySelector<HTMLInputElement>(`app-card-grid-filters ${selector}`)!;
     expect(input('.filter-input').maxLength).toBe(200);
-    expect(input('input[placeholder="Exact tag"]').maxLength).toBe(64);
   });
 
   async function renderLanguage(language = '') {
@@ -2775,18 +2793,18 @@ describe('CollectionDetailComponent — refused query', () => {
 
   it('keeps a language clearable when fetching names fails', async () => {
     const { fixture, request, menu } = await renderLanguage('ja');
-    expect(menu.textContent?.trim()).toBe('ja');
+    expect(menu.textContent?.trim()).toBe('Language ja');
     fakeAsync(() => {
       request.flush('unavailable', { status: 503, statusText: 'Unavailable' });
       // Settle deferred RxJS errors in this spec, even if the fallback is broken.
       tick();
     })();
     fixture.detectChanges();
-    expect(menu.textContent?.trim()).toBe('ja');
+    expect(menu.textContent?.trim()).toBe('Language ja');
     menu.click();
     fixture.detectChanges();
     const reset = document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
-    expect(reset.textContent?.trim()).toBe('Any language');
+    expect(reset.textContent?.trim()).toBe('Any');
     reset.click();
     expect(fixture.componentInstance.filters.language).toBe('');
   });
@@ -2804,20 +2822,16 @@ describe('CollectionDetailComponent — refused query', () => {
       const options = Array.from(
         document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'),
       );
-      expect(options.map((o) => o.textContent?.trim())).toEqual([
-        'Any language',
-        'Japanese',
-        'Klingon',
-      ]);
+      expect(options.map((o) => o.textContent?.trim())).toEqual(['Any', 'Japanese', 'Klingon']);
       options[i].click();
       fixture.detectChanges();
     };
     pick(2);
     expect(fixture.componentInstance.filters.language).toBe('tlh');
-    expect(menu.textContent?.trim()).toBe('Klingon');
+    expect(menu.textContent?.trim()).toBe('Language Klingon');
     pick(0);
     expect(fixture.componentInstance.filters.language).toBe('');
-    expect(menu.textContent?.trim()).toBe('Any language');
+    expect(menu.textContent?.trim()).toBe('Language Any');
   });
 });
 
@@ -3486,19 +3500,19 @@ describe('CollectionDetailComponent — one control system', () => {
     }
   });
 
-  it('puts every control in the filter panel on --ctl-h, and follows the token', () => {
+  it('keeps the standard filter controls on --ctl-h as the token changes', () => {
     const all = (sel: string): HTMLElement[] =>
       Array.from(fixture.nativeElement.querySelectorAll(sel) as NodeListOf<HTMLElement>);
     // [selector, the property that carries the height, the minimum count rendered]
     const panel: [string, 'minHeight' | 'height', number][] = [
       ['.filters-trigger', 'minHeight', 1],
       ['.binder-panel [data-chips="cmc"] .text-chip', 'minHeight', 7],
-      ['.binder-panel :is(.color-chip, .rarity-badge)', 'height', 11],
+      ['.binder-panel .rarity-badge', 'height', 4],
       ['.size-line .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
-      ['.owned-field input', 'height', 1],
       ['.owned-field .asm-btn', 'minHeight', 3],
-      ['.binder-panel .ctl-switch', 'minHeight', 4],
+      ['.binder-panel .ctl-switch', 'minHeight', 3],
+      ['.binder-panel .duplicates', 'minHeight', 1],
     ];
     for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {
       root.style.setProperty('--ctl-h', size);
@@ -3522,6 +3536,13 @@ describe('CollectionDetailComponent — one control system', () => {
       try {
         setPointer(f, pointer);
         f.doc.body.innerHTML = fixture.nativeElement.outerHTML;
+        const colors = f.doc.querySelectorAll('.binder-panel .color-chip');
+        expect(colors.length).toBe(7);
+        for (const color of Array.from(colors)) {
+          const style = f.win.getComputedStyle(color);
+          const size = pointer === 'mouse' ? '32px' : '44px';
+          expect([style.width, style.height]).toEqual([size, size]);
+        }
         const type = (el: Element): string[] => {
           const s = f.win.getComputedStyle(el);
           return [s.fontSize, s.fontWeight, s.textTransform];
@@ -3532,9 +3553,8 @@ describe('CollectionDetailComponent — one control system', () => {
             '.cgf-clusters .text-chip, .binder-panel .text-chip, .filters-trigger, app-select-menu.set-filter-menu .asm-btn, .owned-field :is(select, input, .asm-btn)',
           ),
         );
-        // Eight mana values, the Filters trigger, Set and five owned fields including Location.
-        expect(els.length).toBe(15);
-        expect(els.filter((el) => el.tagName === 'INPUT').length).toBe(1);
+        // Ten types, eight costs, three finishes, five conditions, trigger and four menus.
+        expect(els.length).toBe(31);
         for (const el of els) {
           const [size, weight, transform] = select;
           expect(type(el))

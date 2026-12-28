@@ -70,16 +70,16 @@ for (const width of [375, 320, 1280]) {
     expect((await request).postDataJSON()).toMatchObject({ colors: ['G'], colorMode: 'includes' });
     await expect(page.locator('.card-wrap')).toHaveCount(1);
     const count = panel.getByRole('status');
-    await expect(count).toHaveText('Showing 5 of 5 cards');
+    await expect(count).toHaveText('5 of 5 cards');
     const red = panel.getByRole('button', { name: 'Red', exact: true });
     await green.click();
     await expect(count).toHaveText('5 cards');
     await red.click();
-    await expect(count).toHaveText('Showing 0 of 5 cards');
+    await expect(count).toHaveText('0 of 5 cards');
     await red.click();
     await expect(count).toHaveText('5 cards');
     await green.click();
-    await expect(count).toHaveText('Showing 5 of 5 cards');
+    await expect(count).toHaveText('5 of 5 cards');
     await expect(panel.locator('app-color-mode small')).toHaveCSS('text-align', /start|left/);
     const group = panel.getByRole('radiogroup', { name: 'Color matching' });
     const includes = group.getByRole('radio', { name: 'Includes' });
@@ -97,7 +97,7 @@ for (const width of [375, 320, 1280]) {
     const only = group.getByRole('radio', { name: 'Only' });
     await expect(only).toBeFocused();
     await expect(only).toBeChecked();
-    await expect(count).toHaveText('Showing 0 of 5 cards');
+    await expect(count).toHaveText('0 of 5 cards');
     await only.press('ArrowDown');
     await expect(group.getByRole('radio', { name: 'Exactly' })).toBeChecked();
     await page.keyboard.press('Escape');

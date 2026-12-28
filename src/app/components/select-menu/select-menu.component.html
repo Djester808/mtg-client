@@ -1,0 +1,100 @@
+<button
+  type="button"
+  class="asm-btn"
+  role="combobox"
+  [class.has-error]="hasError"
+  [class.is-open]="open"
+  [disabled]="disabled"
+  [title]="selected?.title ?? selected?.label ?? placeholder"
+  [attr.aria-label]="ariaLabel ? ariaLabel + ': ' + (selected?.label ?? placeholder) : null"
+  [attr.aria-haspopup]="compact ? 'dialog' : 'listbox'"
+  [attr.aria-expanded]="open"
+  [attr.aria-controls]="open ? (compact ? id + '-dialog' : id) : null"
+  [attr.aria-activedescendant]="!compact && open && activeIdx >= 0 ? id + '-' + activeIdx : null"
+  (click)="toggle($event)"
+>
+  <app-set-icon
+    *ngIf="selected?.iconCode as code"
+    [setCode]="code"
+    [setName]="selected?.title"
+  ></app-set-icon>
+  @if (compact) {
+    <span class="asm-prefix">{{ ariaLabel }} </span>
+  }
+  <span class="asm-label" [class.is-placeholder]="!selected">{{
+    selected?.buttonLabel ?? selected?.label ?? placeholder
+  }}</span>
+  <i class="bi bi-chevron-down asm-chev" [class.is-open]="open"></i>
+</button>
+
+<!-- A listbox the trigger keeps focus over: the arrows move aria-activedescendant, so a
+         screen reader reads each option as it is reached, and the options are never tab stops. -->
+<div
+  class="app-menu asm-menu"
+  *ngIf="open"
+  [class.compact-menu]="compact"
+  [attr.role]="compact ? 'dialog' : 'listbox'"
+  [attr.aria-modal]="(compact && phone()) || null"
+  appDialogFocus="inline"
+  [dialogActive]="compact && phone()"
+  [attr.id]="compact ? id + '-dialog' : id"
+  (keydown)="compact && menuKey($event)"
+  [attr.aria-label]="ariaLabel"
+  [style.left.px]="menuX"
+  [style.top.px]="menuY"
+  [style.minWidth.px]="menuW"
+  [style.maxWidth.px]="menuMaxW"
+  [style.maxHeight.px]="menuMaxH"
+>
+  @if (compact && phone()) {
+    <div class="menu-heading">
+      {{ ariaLabel }} <button type="button" (click)="dismiss()">Close</button>
+    </div>
+  }
+  @if (compact && (suggestions || options.length > 10)) {
+    <input
+      type="text"
+      role="combobox"
+      aria-expanded="true"
+      autocomplete="off"
+      [attr.aria-label]="suggestions ? 'Exact tag' : 'Find ' + ariaLabel"
+      [placeholder]="suggestions ? 'Exact tag' : 'Find ' + ariaLabel"
+      [attr.maxlength]="suggestions ? 64 : null"
+      [attr.aria-controls]="id"
+      [attr.aria-activedescendant]="activeIdx >= 0 ? id + '-' + activeIdx : null"
+      [value]="term"
+      (input)="find($event)"
+    />
+  }
+  <div
+    [attr.role]="compact ? 'listbox' : null"
+    [attr.id]="compact ? id : null"
+    [attr.tabindex]="compact ? -1 : null"
+    [attr.aria-activedescendant]="compact && activeIdx >= 0 ? id + '-' + activeIdx : null"
+    [attr.aria-label]="compact ? ariaLabel : null"
+    class="menu-options"
+  >
+    <button
+      type="button"
+      class="app-menu-item"
+      *ngFor="let o of visible; let i = index"
+      role="option"
+      tabindex="-1"
+      [id]="id + '-' + i"
+      [attr.aria-selected]="o.value === value"
+      [class.is-active]="o.value === value"
+      [class.is-key-active]="keyboard && i === activeIdx"
+      [title]="o.title ?? o.label"
+      (click)="pick(o, $event)"
+    >
+      <app-set-icon *ngIf="o.iconCode as code" [setCode]="code" [setName]="o.title"></app-set-icon>
+      @if (compact) {
+        <i class="bi" [class.bi-check-lg]="o.value === value" aria-hidden="true"></i>
+      }
+      {{ o.label }}
+    </button>
+    <div class="app-menu-empty" *ngIf="!visible.length">
+      {{ term ? 'No matches. Try another name.' : emptyLabel }}
+    </div>
+  </div>
+</div>

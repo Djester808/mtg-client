@@ -455,15 +455,15 @@ describe('Collection bar layout (owned-copy filters)', () => {
     // The detached top layer uses the viewport, not the 1520px host probe.
     // Give it the desktop width even in Karma's smaller runner window. The row lengths at
     // real widths are measured in playwright/collection-panel.spec.ts (MtgEngine#407).
-    bar.querySelector<HTMLElement>('.binder-panel')!.style.width = '670px';
+    bar.querySelector<HTMLElement>('.binder-panel')!.style.width = '616px';
     const controls = Array.from(
       bar.querySelectorAll<HTMLElement>('.owned-filters :is(select,input,.asm-btn)'),
     );
-    expect(controls.length).toBe(5);
+    expect(controls.length).toBe(3);
     for (const height of [36, 44]) {
       bar.style.setProperty('--ctl-h', height + 'px');
       for (const c of controls) expect(c.offsetHeight).toBe(height);
-      // Set, Finish and Condition: the first row.
+      // Set, Language and Tag share the More row.
       const tops = controls.slice(0, 3).map((c) => c.getBoundingClientRect().top);
       expect(new Set(tops).size).toBe(1);
     }

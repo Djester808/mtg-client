@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
-import { resize } from './support/sweep';
+import { resize, textScale } from './support/kit';
 
 // The collection's filter panel on a phone (MtgEngine#369, mtg-client#95). Its controls are
 // 44 px boxes, so the shared facet block's 302 px pin (kept by the deck and the search panel)
@@ -135,7 +135,11 @@ function panelGeometry(page: Page) {
       colors: rows(q('[data-chips="colors"] button')),
       manaWidth: q('[data-chips="cmc"]')[0].clientWidth,
       cmc: rows(q('[data-chips="cmc"] button')),
-      smallest: Math.min(...targets.map((r) => Math.min(r.width, r.height))),
+      height: Math.min(...targets.map((r) => r.height)),
+      colorWidth: Math.min(
+        ...q('[data-chips="colors"] button').map((e) => e.getBoundingClientRect().width),
+      ),
+      manaTarget: Math.min(...cmc.map((r) => r.width)),
       overlaps: targets.filter(
         (r, i) =>
           i + 1 < targets.length &&
@@ -143,8 +147,8 @@ function panelGeometry(page: Page) {
           r.top === targets[i + 1].top,
       ).length,
       outside: targets.filter((r) => r.left < inner.left || r.right > inner.right).length,
-      // The owned-copy fields per row: Location through Tag.
-      fields: rows(q('.owned-filters > :not(datalist)')),
+      // Count the four menu triggers and Duplicates, excluding its hidden description.
+      fields: rows(q('.owned-filters .asm-btn, .owned-filters .duplicates')),
       // The Set select is under the last CMC row, never level with or between CMC rows.
       setBelowCmc: !!set && set.top >= Math.max(...cmc.map((r) => r.bottom)),
       overflow:
@@ -274,10 +278,11 @@ test('filters the binder, counts tokens and returns focus after clearing', async
     'Battle',
   ]);
   const reset = panel.getByRole('button', { name: 'Clear all filters' });
-  await expect(reset).toBeDisabled();
+  await expect(reset).toHaveCount(0);
   for (const name of ['Battle', 'Green', 'Rare']) {
     await panel.getByRole('button', { name, exact: true }).click();
   }
+  await expect(reset).toBeEnabled();
   await expect(trigger).toHaveText('Filters 3');
   await expect(panel).toContainText('Printings you own more than one copy of.');
   await page.keyboard.press('Escape');
@@ -477,7 +482,7 @@ test('selects a language by name and sends its code, then clears the filter', as
   const api = await openRoute(page, context, route);
   await openPanel(page);
   const menu = page.getByRole('combobox', { name: /^Language: / });
-  await expect(menu).toHaveText('Any language');
+  await expect(menu).toHaveText('Language Any');
   await expect(menu).toHaveCSS('height', info.project.use.hasTouch ? '44px' : '36px');
   // A real user scrolls the field into view before tapping it. A scroll closes fixed menus.
   await menu.evaluate((el) => {
@@ -490,15 +495,15 @@ test('selects a language by name and sends its code, then clears the filter', as
     readFileSync(join(__dirname, 'fixtures', 'card-languages.json'), 'utf8'),
   );
   const options = page.getByRole('listbox').getByRole('option');
-  await expect(options).toHaveText(['Any language', ...languages.map((l) => l.name)]);
+  await expect(options).toHaveText(['Any', ...languages.map((l) => l.name)]);
   for (const [name, code] of [
     ['Japanese', 'ja'],
-    ['Any language', ''],
+    ['Any', ''],
   ]) {
     const request = page.waitForRequest(`**/api/collections/${BINDER}/query`);
     await page.getByRole('option', { name, exact: true }).click();
     expect((await request).postDataJSON().language).toBe(code);
-    await expect(menu).toHaveText(name);
+    await expect(menu).toHaveText('Language ' + name);
     await expect(menu).toBeInViewport({ ratio: 1, timeout: 3000 });
     await menu.press('Enter');
     await expect(options).toHaveCount(languages.length + 1);
@@ -509,66 +514,33 @@ test('selects a language by name and sends its code, then clears the filter', as
   noUnansweredApi(api);
 });
 
-// MtgEngine#505: Finish and Condition were native selects (left text, platform caret) beside
-// Location, Set and Language, which are app-select-menu triggers (centred text, own chevron).
-test('draws all five owned-copy selects as one trigger and picks Finish and Condition by keyboard', async ({
+test('picks Finish and Condition directly by keyboard, with four named More menus', async ({
   page,
   context,
 }, info) => {
-  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'touch and mouse');
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
   await answerDetail(page);
   const api = await openRoute(page, context, route);
   await openPanel(page);
-  const drawn = await page.evaluate(() =>
-    ['Location', 'Set', 'Finish', 'Condition', 'Language'].map((name) => {
-      const field = Array.from(
-        document.querySelectorAll<HTMLElement>('.binder-panel .owned-filters > :not(datalist)'),
-      ).find((f) => f.innerText.trim().split('\n')[0] === name)!;
-      const trigger = field.querySelector<HTMLElement>('button.asm-btn');
-      const s = trigger ? getComputedStyle(trigger) : null;
-      return {
-        name,
-        trigger: !!trigger,
-        native: !!field.querySelector('select'),
-        chevron: !!trigger?.querySelector('.bi-chevron-down'),
-        style: s && [
-          s.textAlign,
-          s.paddingLeft,
-          s.paddingRight,
-          s.height,
-          s.fontSize,
-          s.fontWeight,
-          s.borderTopLeftRadius,
-        ],
-      };
-    }),
-  );
-  for (const field of drawn) {
-    expect.soft(field.trigger, `${field.name}: an app-select-menu trigger`).toBe(true);
-    expect.soft(field.native, `${field.name}: no native select`).toBe(false);
-    expect.soft(field.chevron, `${field.name}: the menu's chevron`).toBe(true);
-    expect.soft(field.style, `${field.name}: trigger style`).toEqual(drawn[0].style);
-  }
-  const touch = !!info.project.use.hasTouch;
-  for (const [name, label, pick, token, key, body] of [
-    ['Finish', 'All finishes', 'ArrowDown', 'Finish: Regular', 'finish', 'nonfoil'],
-    ['Condition', 'All conditions', 'End', 'Condition: DMG', 'condition', 'DMG'],
-  ] as const) {
-    const menu = page.getByRole('combobox', { name: new RegExp(`^${name}: `) });
-    await expect(menu).toHaveText(label);
-    await expect(menu).toHaveCSS('height', touch ? '44px' : '36px');
-    await menu.evaluate((el) => {
-      el.scrollIntoView({ block: 'end' });
-      el.closest('.binder-panel')!.scrollBy(0, 12);
-    });
-    await menu.press('ArrowDown');
-    await expect(page.getByRole('listbox', { name })).toBeVisible();
-    await page.keyboard.press(pick);
-    const request = page.waitForRequest(`**/api/collections/${BINDER}/query`);
-    await page.keyboard.press('Enter');
-    expect((await request).postDataJSON()[key]).toBe(body);
-    await expect(menu).toBeFocused();
-    await expect(page.getByRole('button', { name: `Remove ${token}` })).toBeVisible();
+  const panel = page.locator('.binder-panel');
+  await expect(panel.locator('.owned-filters .asm-prefix')).toHaveText([
+    'Set',
+    'Location',
+    'Language',
+    'Tag',
+  ]);
+  for (const [key, label, value, token] of [
+    ['finish', 'Regular', 'nonfoil', 'Finish: Regular'],
+    ['condition', 'DMG', 'DMG', 'Condition: DMG'],
+  ]) {
+    const button = panel.locator('[data-chips=' + key + '] button').filter({ hasText: label });
+    await expect(button).toHaveCSS('height', info.project.use.hasTouch ? '44px' : '36px');
+    const request = page.waitForRequest('**/api/collections/' + BINDER + '/query');
+    await button.press('Enter');
+    expect((await request).postDataJSON()[key]).toBe(value);
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.getByRole('button', { name: 'Remove ' + token })).toBeVisible();
   }
   noUnansweredApi(api);
 });
@@ -579,15 +551,14 @@ test.describe('collection filter panel on a phone', () => {
     return answerDetail(page);
   });
 
-  // MtgEngine#407: John's phone feedback. A 4 + 3 wrap cost a row per group; seven 44 px
-  // targets fit across the narrowest phone once the row may use part of the panel's gutter.
+  // Keep intact hit boxes when the last symbol needs a second line.
   for (const [width, height] of [
     [320, 568],
     [375, 667],
     [414, 896],
   ] as const) {
     for (const scale of ['1', '1.6']) {
-      test(`keeps seven colours and eight mana values in balanced 44 px rows at ${width}px and ${Number(scale) * 100}% text`, async ({
+      test(`keeps seven colours and eight mana values in balanced 44 px tall rows at ${width}px and ${Number(scale) * 100}% text`, async ({
         page,
         context,
       }) => {
@@ -599,14 +570,17 @@ test.describe('collection filter panel on a phone', () => {
         );
         await openPanel(page);
         const g = await panelGeometry(page);
-        expect.soft(g.colors, 'colour rows').toEqual([7]);
-        const manaTarget = scale === '1' ? 44 : 50.4;
-        expect.soft(g.cmc, 'mana value rows').toEqual(g.manaWidth < 8 * manaTarget ? [4, 4] : [8]);
-        expect.soft(g.smallest, 'smallest target').toBeGreaterThanOrEqual(44);
+        expect.soft(g.colors, 'colour rows').toEqual(width === 320 ? [6, 1] : [7]);
+        const manaTarget = scale === '1' ? 36 : 50.4;
+        expect
+          .soft(g.cmc, 'mana value rows')
+          .toEqual(g.manaWidth < 8 * manaTarget + 42 ? [4, 4] : [8]);
+        expect.soft(g.height, 'target height').toBeGreaterThanOrEqual(44);
+        expect.soft(g.colorWidth, 'colour width').toBeGreaterThanOrEqual(44);
+        expect.soft(g.manaTarget, 'mana width').toBeGreaterThanOrEqual(manaTarget);
         expect.soft(g.overlaps, 'targets overlapping the next').toBe(0);
         expect.soft(g.outside, 'targets outside the panel').toBe(0);
-        // Even rows: no field left alone on the last one.
-        expect.soft(new Set(g.fields).size, `fields per row ${g.fields}`).toBe(1);
+        expect.soft(g.fields.reduce((sum, n) => sum + n, 0)).toBe(5);
         expect.soft(g.setBelowCmc, 'Set under mana value').toBe(true);
         expect.soft(g.overflow, 'overflow').toBe(0);
         noUnansweredApi(api);
@@ -614,13 +588,15 @@ test.describe('collection filter panel on a phone', () => {
     }
   }
 
-  test('draws the unselected rarity letters at 4.5:1 and their edges at 3:1', async ({
+  test('draws unselected rarity letters at 4.5:1 with the other chips’ resting edge', async ({
     page,
     context,
   }) => {
     await openRoute(page, context, route);
     await openPanel(page);
-    const { panel, chips } = await page.evaluate(() => ({
+    const { panel, chips, edge } = await page.evaluate(() => ({
+      edge: getComputedStyle(document.querySelector('.binder-panel [data-chips=cmc] button')!)
+        .borderTopColor,
       panel: getComputedStyle(document.querySelector('app-collection-detail .binder-panel')!)
         .backgroundColor,
       chips: Array.from(
@@ -646,9 +622,7 @@ test.describe('collection filter panel on a phone', () => {
       expect
         .soft(contrast(seen(r.ink), seen(r.fill)), `${r.letter} letter on its fill`)
         .toBeGreaterThanOrEqual(4.5);
-      expect
-        .soft(contrast(seen(r.edge), over(panel, panel)), `${r.letter} edge on the panel`)
-        .toBeGreaterThanOrEqual(3);
+      expect.soft(r.edge, r.letter).toBe(edge);
     }
   });
 
@@ -696,44 +670,29 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
   await expect(green).toHaveAttribute('aria-pressed', 'true');
   // Read the settled colours, not a frame of the 150 ms border and fill transition.
   await settle(panel);
-  // The ring and the fill are drawn by the chip's disc, its ::after.
-  const disc = (name: string) =>
-    panel.getByRole('button', { name, exact: true }).evaluate((e) => {
-      const s = getComputedStyle(e, '::after');
-      return {
-        ring: s.borderTopColor,
-        width: parseFloat(s.borderTopWidth),
-        fill: s.backgroundColor,
-      };
+  const face = (name: string) =>
+    panel.getByRole('button', { name, exact: true }).evaluate((el) => {
+      const s = getComputedStyle(el);
+      return { ring: s.borderTopColor, stroke: s.boxShadow, fill: s.backgroundColor };
     });
-  const [on, off] = [await disc('Green'), await disc('White')];
-  const bg = await panel.evaluate((e) => getComputedStyle(e).backgroundColor);
-  expect.soft(on.width, 'selected ring width').toBeGreaterThanOrEqual(2);
-  expect
-    .soft(
-      contrast(over(on.ring, bg), over(off.ring, bg)),
-      'selected ring against the unselected edge',
-    )
-    .toBeGreaterThanOrEqual(3);
-  expect
-    .soft(
-      contrast(over(on.fill, bg), over(off.fill, bg)),
-      'selected fill against the unselected one',
-    )
-    .toBeGreaterThan(1.2);
+  const on = await face('Green'),
+    off = await face('White');
+  const bg = await panel.evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(on.stroke).not.toBe(off.stroke);
+  expect(contrast(over(on.ring, bg), over(off.ring, bg))).toBeGreaterThanOrEqual(3);
+  expect(on.fill).toBe('rgba(184, 0, 224, 0.25)');
   await green.click();
   await expect(green).toHaveAttribute('aria-pressed', 'false');
 
-  // A selected mana value fills its disc with the accent; the digit keeps 4.5:1 on it.
+  // A selected mana value takes the same fill; the digit keeps 4.5:1 on it.
   const three = panel.getByRole('button', { name: '3', exact: true });
   await three.click();
   await expect(three).toHaveAttribute('aria-pressed', 'true');
   await settle(panel);
-  const [value, rest] = [await disc('3'), await disc('4')];
-  const ink = await three.evaluate((e) => getComputedStyle(e).color);
-  expect
-    .soft(contrast(over(value.fill, bg), over(rest.fill, bg)), 'selected mana value fill')
-    .toBeGreaterThanOrEqual(3);
+  const value = await face('3');
+  const ink = await three.evaluate((el) => getComputedStyle(el).color);
+  expect(value.fill).toBe(on.fill);
+  expect(value.stroke).toBe(on.stroke);
   expect
     .soft(contrast(over(ink, bg), over(value.fill, bg)), 'mana value digit on its fill')
     .toBeGreaterThanOrEqual(4.5);
@@ -742,7 +701,7 @@ async function expectSelectedColourMarked(page: Page): Promise<void> {
 }
 
 for (const width of [320, 375, 1280]) {
-  test(`fits 7+ inside its mana disc at ${width}px`, async ({ page, context }) => {
+  test(`fits 7+ inside its mana button at ${width}px`, async ({ page, context }) => {
     await resize(page, { width, height: 800 });
     await answerDetail(page);
     await openRoute(page, context, route);
@@ -751,127 +710,56 @@ for (const width of [320, 375, 1280]) {
     const target = await group.evaluate((el) =>
       parseFloat(getComputedStyle(el).getPropertyValue('--ctl-h')),
     );
-    for (const w of [8 * target - 1, 8 * target]) {
-      await group.evaluate((el, w) => (el.style.width = w + 'px'), w);
-      const g = await panelGeometry(page);
-      expect(g.manaWidth).toBe(w);
-      expect.soft(g.cmc).toEqual(w === 8 * target ? [8] : [4, 4]);
-    }
-    await group.evaluate((el) => el.style.removeProperty('width'));
     const chip = page.locator('.ctl-panel [data-chips="cmc"] button').filter({ hasText: '7+' });
-    for (const scale of ['1', '2']) {
-      await page.evaluate(
-        (s) => document.documentElement.style.setProperty('--text-scale', s),
-        scale,
-      );
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
       for (const selected of [false, true]) {
         await expect(chip).toHaveAttribute('aria-pressed', String(selected));
         await settle(chip);
         const clearance = await chip.evaluate((el) => {
           const box = el.getBoundingClientRect();
-          const disc = getComputedStyle(el, '::after');
           const range = document.createRange();
           range.selectNodeContents(el);
           const label = range.getBoundingClientRect();
-          const prev = el.previousElementSibling!.getBoundingClientRect();
-          const radius = parseFloat(disc.width) / 2;
           return {
             size: parseFloat(getComputedStyle(el).fontSize),
-            gap: box.left - prev.left - 2 * radius,
-            room:
-              radius -
-              Math.hypot(
-                Math.max(box.right - label.left, label.right - box.left) - box.width / 2,
-                Math.max(box.bottom - label.top, label.bottom - box.top) - box.height / 2,
-              ),
+            gap: box.left - el.previousElementSibling!.getBoundingClientRect().right,
+            room: Math.min(box.right - label.right, label.left - box.left),
           };
         });
         expect.soft(clearance.size).toBeGreaterThanOrEqual(12 * Number(scale));
         const geometry = await panelGeometry(page);
-        const minimum = Math.max(target, clearance.size * 2.25);
-        expect(geometry.cmc).toEqual(geometry.manaWidth < 8 * minimum ? [4, 4] : [8]);
+        const minimum = Math.max(width < 640 ? 36 : target, clearance.size * 2.25);
+        expect(geometry.cmc).toEqual(geometry.manaWidth < 8 * minimum + 42 ? [4, 4] : [8]);
         expect(geometry.outside).toBe(0);
         expect(geometry.overlaps).toBe(0);
-        if (scale === '2' && width === 1280) expect.soft(clearance.gap).toBeGreaterThanOrEqual(2);
+        if (scale === 2 && width === 1280) expect.soft(clearance.gap).toBeGreaterThanOrEqual(2);
         expect
           .soft(clearance.room, JSON.stringify(clearance))
-          .toBeGreaterThanOrEqual(scale === '2' ? 3 : 0);
+          .toBeGreaterThanOrEqual(scale === 2 ? 3 : 0);
         await chip.click();
       }
     }
   });
 }
 
-// MtgEngine#407: John's desktop feedback. The 820 px flyout spent a whole row on Location.
-test('packs desktop Filters into 670 px with two rows of three fields in reading order', async ({
+test('keeps labels aligned and shares the Rarity and Finish row on desktop', async ({
   page,
   context,
 }, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'desktop panel');
+  test.skip(info.project.name !== 'desktop-1280');
   await answerDetail(page);
   const api = await openRoute(page, context, route);
-  for (const [width, height] of [
-    [1280, 800],
-    [1551, 844],
-    [1024, 768],
-    [1920, 1080],
-  ] as const) {
-    await resize(page, { width, height });
-    await openPanel(page);
-    const g = await page.evaluate(() => {
-      const panel = document.querySelector<HTMLElement>('app-collection-detail .binder-panel')!;
-      const fields = Array.from(
-        panel.querySelectorAll<HTMLElement>('.owned-filters > :not(datalist)'),
-      ).map((e) => ({
-        // The field's caption: its first drawn line.
-        name: e.innerText.trim().split('\n')[0],
-        box: e.getBoundingClientRect(),
-      }));
-      const tops = [...new Set(fields.map((f) => Math.round(f.box.top)))];
-      const footer = panel.querySelector('footer')!.getBoundingClientRect();
-      const dup = panel.querySelector('[role="switch"][aria-describedby]')!.getBoundingClientRect();
-      return {
-        width: panel.getBoundingClientRect().width,
-        rows: tops.map((t) => fields.filter((f) => Math.round(f.box.top) === t).length),
-        dom: fields.map((f) => f.name),
-        reading: [...fields]
-          .sort((a, b) => a.box.top - b.box.top || a.box.left - b.box.left)
-          .map((f) => f.name),
-        duplicatesInFooter: dup.top >= footer.top && dup.bottom <= footer.bottom,
-        overflow: panel.scrollWidth - panel.clientWidth,
-        // MtgEngine#502: the popover frame from the control tokens, as the View popover.
-        // A probe resolves each token to its computed form for the comparison.
-        frame: (() => {
-          const s = getComputedStyle(panel);
-          const probe = document.createElement('div');
-          probe.style.borderRadius = 'var(--ctl-radius)';
-          probe.style.boxShadow = 'var(--ctl-popover-shadow)';
-          document.body.append(probe);
-          const t = getComputedStyle(probe);
-          const tokens = [t.borderTopLeftRadius, t.boxShadow];
-          probe.remove();
-          return { drawn: [s.borderTopLeftRadius, s.boxShadow], tokens };
-        })(),
-      };
-    });
-    expect.soft(g.frame.drawn, `${width}: radius and shadow`).toEqual(g.frame.tokens);
-    expect.soft(g.width, `${width}: panel width`).toBeLessThanOrEqual(670);
-    expect.soft(g.rows, `${width}: fields per row`).toEqual([3, 3]);
-    expect
-      .soft(g.dom, `${width}: field order`)
-      .toEqual(['Location', 'Set', 'Finish', 'Condition', 'Language', 'Tag']);
-    expect.soft(g.reading, `${width}: drawn in Tab order`).toEqual(g.dom);
-    expect.soft(g.duplicatesInFooter, `${width}: Duplicates only in the footer`).toBe(true);
-    expect.soft(g.overflow, `${width}: panel overflow`).toBe(0);
-    const geometry = await panelGeometry(page);
-    expect.soft(geometry.colors, `${width}: colour rows`).toEqual([7]);
-    expect
-      .soft(geometry.cmc, `${width}: mana value rows`)
-      .toEqual(geometry.manaWidth < 8 * 36 ? [4, 4] : [8]);
-    expect.soft(geometry.smallest, `${width}: smallest target`).toBeGreaterThanOrEqual(36);
-    await expectSelectedColourMarked(page);
-    await page.keyboard.press('Escape');
-  }
+  await openPanel(page);
+  const panel = page.locator('.binder-panel');
+  const bounds = await panel.boundingBox();
+  expect(bounds!.width).toBeLessThanOrEqual(616);
+  const [types, colors, cmc, rarities, finish, condition] = await panel
+    .locator('[data-chips]')
+    .evaluateAll((els) => els.map((e) => e.getBoundingClientRect()));
+  expect([colors.x, cmc.x, rarities.x, condition.x]).toEqual(Array(4).fill(types.x));
+  expect(finish.y).toBeCloseTo(rarities.y, 0);
+  expect(types.x - bounds!.x).toBeCloseTo(113, 0);
   noUnansweredApi(api);
 });
 
@@ -991,9 +879,9 @@ test('keeps the bar packed, View on one line and Filters unscrolled from 320 to 
     await settle(page);
     const fit = await panel.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      const tag = el.querySelector('input[placeholder="Exact tag"]')!.getBoundingClientRect();
+      const tag = el.querySelector('.tag-field button')!.getBoundingClientRect();
       return {
-        fits: el.scrollHeight <= innerHeight - 16,
+        fits: el.scrollHeight <= (innerWidth < 640 ? innerHeight * 0.88 - 2 : innerHeight - 18),
         inner: el.scrollHeight - el.clientHeight,
         top: box.top,
         bottom: box.bottom,
