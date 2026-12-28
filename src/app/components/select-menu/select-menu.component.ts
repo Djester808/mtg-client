@@ -1,8 +1,11 @@
+import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { enterLayer } from '../../shared/layer-motion';
 import {
   Component,
+  inject,
+  forwardRef,
   Input,
   Output,
   EventEmitter,
@@ -11,21 +14,17 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   OnDestroy,
-  inject,
-  OnChanges,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
 
-/** The tallest the menu grows before it scrolls: `.app-menu`'s max-height in global.scss. */
-const MENU_MAX_H = 300;
-
 export interface SelectMenuOption {
   value: string;
   label: string;
   title?: string;
+  detail?: number | string;
   /** Set code to draw a set symbol beside the label (printing/set pickers). */
   iconCode?: string | null;
   /** A shorter label for the closed button, when the menu's label carries more than fits. */
@@ -45,169 +44,92 @@ export interface SelectMenuOption {
   selector: 'app-select-menu',
   standalone: true,
   imports: [CommonModule, SetIconComponent, DialogFocusDirective],
-  templateUrl: './select-menu.component.html',
-  styles: [
-    `
-      .menu-options {
-        display: contents;
-      }
-      :host {
-        display: inline-flex;
-        min-width: 0;
-      }
-      .asm-btn {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        width: 100%;
-        min-width: 0;
-        background: var(--bg-surface);
-        border: 1px solid var(--border-subtle);
-        border-radius: 6px;
-        color: var(--text-secondary);
-        cursor: pointer;
-        /* The app's 12 px type floor (MtgEngine#410). */
-        font-size: calc(12px * var(--text-scale, 1));
-        font-weight: 600;
-        padding: 5px 8px;
-        transition:
-          border-color 0.15s,
-          color 0.15s;
-      }
-      .asm-btn:hover:not(:disabled),
-      .asm-btn.is-open {
-        border-color: var(--border-lit);
-        color: var(--text-primary);
-      }
-      .asm-btn:disabled {
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
-      .asm-btn.has-error {
-        border-color: #f87171;
-      }
-      .asm-label {
-        flex: 1;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        /* Centred to match the plain-text label that replaces this control when there is
-           only one option — otherwise the set appears to jump sideways from tile to tile
-           depending on whether a choice exists. */
-        text-align: center;
-      }
-      .asm-label.is-placeholder {
-        color: var(--text-dim);
-      }
-      .asm-chev {
-        font-size: calc(9px * var(--text-scale, 1));
-        flex-shrink: 0;
-        transition: transform 0.15s;
-      }
-      .asm-chev.is-open {
-        transform: rotate(180deg);
-      }
-      .asm-menu {
-        position: fixed;
-      }
-      /* Only the items rendered by this menu — scoped, so the global .app-menu-item
-         used elsewhere keeps its own layout. Needed so a set symbol sits on the
-         text baseline instead of pushing the label onto its own line. */
-      .app-menu-item {
-        display: flex;
-        min-height: var(--ctl-h);
-        align-items: center;
-        gap: 6px;
-        /* The menu stops at the screen edge (maxWidth below); a longer label wraps rather
-           than running off a phone. */
-        white-space: normal;
-        overflow-wrap: anywhere;
-      }
-    `,
+  providers: [
+    { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SelectMenuComponent), multi: true },
   ],
+  templateUrl: './select-menu.component.html',
+  styleUrls: ['./select-menu.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class SelectMenuComponent implements OnDestroy, OnChanges {
-  /** The Filters panel uses a labelled, content-sized trigger and searchable list. */
-  @Input() compact = false;
-  @Input() findStatus = '';
-  @Input() suggestions?: string[];
-  @Output() findChange = new EventEmitter<string>();
-  readonly phone = inject(BreakpointsService).isPhone;
-  term = '';
-  private filtered: SelectMenuOption[] = [];
-  get visible(): SelectMenuOption[] {
-    return this.compact ? this.filtered : this.options;
-  }
-
-  ngOnChanges(): void {
-    if (this.compact) this.updateOptions();
-  }
-  private updateOptions(): void {
-    const text = this.term.trim().toLowerCase();
-    if (this.suggestions && text) {
-      this.filtered = this.suggestions.map((label) => ({ value: label, label }));
-    } else {
-      this.filtered = text
-        ? this.options.filter((o) => o.label.toLowerCase().includes(text))
-        : this.options;
-    }
-  }
-
-  find(event: Event): void {
-    this.term = (event.target as HTMLInputElement).value;
-    this.findChange.emit(this.term);
-    this.keyboard = true;
-    this.updateOptions();
-    this.activeIdx = this.visible.length && !this.suggestions ? 0 : -1;
-    this.cdr.markForCheck();
-  }
-
-  dismiss(): void {
-    this.closeAndRefresh();
-    this.focusTrigger();
-  }
-
-  menuKey(event: KeyboardEvent): void {
-    if (event.key === 'Tab' && this.phone()) {
-      const menu = this.movedMenu;
-      const close = menu?.querySelector('button');
-      const field = menu?.querySelector('input');
-      event.preventDefault();
-      (field && event.target === close ? field : close)?.focus({ preventScroll: true });
-      event.stopPropagation();
-      return;
-    }
-    if (event.key === 'Tab') {
-      this.dismiss();
-      return;
-    }
-    if (
-      event.target instanceof HTMLButtonElement &&
-      ['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)
-    ) {
-      this.onKeydown(event);
-      this.movedMenu?.querySelector<HTMLElement>('[role=listbox]')?.focus({ preventScroll: true });
-    } else if (
-      event.target instanceof HTMLElement &&
-      event.target.getAttribute('role') === 'listbox'
-    ) {
-      this.onKeydown(event);
-    } else if (
-      event.target instanceof HTMLInputElement &&
-      ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)
-    ) {
-      if (event.key === 'Enter' && this.activeIdx < 0 && this.suggestions) this.dismiss();
-      else this.onKeydown(event);
-    }
-  }
-
+export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private leave?: () => void;
   @Input() options: SelectMenuOption[] = [];
   @Input() value: string | null = null;
   @Input() placeholder = 'Select';
-  @Input() emptyLabel = 'Loading…';
+  @Input() emptyLabel = 'No options';
+  @Input() emptyAction = '';
+  @Input() loading = false;
+  @Input() failed = '';
+  @Input() error = '';
+  @Input() disabledReason = '';
+  /** A host that also creates choices owns its filtering and commits asynchronously. */
+  @Input() customFind = '';
+  /** Names the choice inside the button, where no label stands beside it. */
+  @Input() prefixed = false;
+  @Input() busy = false;
+  private paused = false;
+  /** A child dialog can close before its sibling view has been checked. Reveal the
+   * live field before focus returns, even if the dialog's opener disappeared. */
+  @Input() set suspended(hidden: boolean) {
+    this.paused = hidden;
+    if (!this.movedMenu) return;
+    this.movedMenu.style.visibility = hidden ? 'hidden' : '';
+    if (!hidden) this.movedMenu.querySelector('input')?.focus({ preventScroll: true });
+  }
+  @Output() searched = new EventEmitter<string>();
+  @Output() dismissed = new EventEmitter<void>();
+  @Output() action = new EventEmitter<void>();
+  readonly phone = inject(BreakpointsService).isPhone;
+  sheet = false;
+  keys = false;
+  query = '';
+  private filtered?: { options: SelectMenuOption[]; query: string; rows: SelectMenuOption[] };
+  get rows() {
+    if (this.loading || this.failed) return [];
+    if (!this.query || this.customFind) return this.options;
+    if (this.filtered?.options !== this.options || this.filtered.query !== this.query) {
+      const q = this.query.trim().toLowerCase();
+      this.filtered = {
+        options: this.options,
+        query: this.query,
+        rows: this.options.filter((o) => o.label.toLowerCase().includes(q)),
+      };
+    }
+    return this.filtered.rows;
+  }
+  get title() {
+    return this.ariaLabel || this.placeholder;
+  }
+  get message() {
+    return this.disabled ? this.disabledReason : this.error;
+  }
+  filter(text: string) {
+    this.query = text;
+    this.activeIdx = -1;
+    this.keys = false;
+    this.searched.emit(text);
+    const list = this.movedMenu?.querySelector('.choices');
+    if (list) list.scrollTop = 0;
+  }
+
+  private changed?: (value: string) => void;
+  touched: () => void = () => {};
+  registerOnChange(fn: (value: string) => void) {
+    this.changed = fn;
+  }
+  registerOnTouched(fn: () => void) {
+    this.touched = fn;
+  }
+  writeValue(value: string | null) {
+    this.value = value;
+    this.cdr.markForCheck();
+  }
+  setDisabledState(off: boolean) {
+    this.disabled = off;
+    if (off && this.open) this.close();
+    this.cdr.markForCheck();
+  }
+
   @Input() disabled = false;
   @Input() hasError = false;
   /** What the select chooses ("Language"); the button is then named "Language: English". */
@@ -224,10 +146,9 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
   menuW = 0;
   /** From the menu's left edge to the safe area's right edge, as `placeMenu` gives it. */
   menuMaxW = 0;
-  menuMaxH = MENU_MAX_H;
+  private observer?: ResizeObserver;
   /** Keyboard-highlighted option index while the menu is open. */
   activeIdx = -1;
-  keyboard = false;
   /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
   readonly id = `asm-${++SelectMenuComponent.count}`;
   private static count = 0;
@@ -255,24 +176,20 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     e.stopPropagation();
     if (this.disabled) return;
     if (this.open) this.close();
-    else this.openMenu(e instanceof MouseEvent && e.detail === 0);
+    else this.openMenu();
   }
 
-  private openMenu(fromKeyboard = true): void {
-    this.keyboard = !this.compact || fromKeyboard;
+  private openMenu(): void {
     SelectMenuComponent.openInstance?.closeAndRefresh();
     const btn = this.host.nativeElement.querySelector('.asm-btn');
     if (!btn) return;
     const r = btn.getBoundingClientRect();
     this.openedAt = r;
-    this.menuW = this.compact ? r.width : Math.max(r.width, 120);
-    this.term = '';
-    this.updateOptions();
-    // Its height is not known until it renders; it is placed again at that height below.
-    this.place();
-    this.activeIdx = this.options.findIndex((o) => o.value === this.value);
-    // A tap need not focus the trigger. Give the sheet a stable focus return target.
-    if (this.compact && this.phone()) this.focusTrigger();
+    this.menuW = r.width;
+    this.sheet = this.phone();
+    this.keys = false;
+    this.query = '';
+    this.activeIdx = this.customFind ? -1 : this.rows.findIndex((o) => o.value === this.value);
     this.open = true;
     // Render the menu now, then lift it out of the grid. position: fixed is only relative
     // to the viewport while no ancestor establishes a containing block for it, and the
@@ -280,21 +197,24 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     // enough. Left in place there, the menu was laid out against that box and landed
     // 161px below the bottom of the screen: open, populated, and entirely invisible.
     this.cdr.detectChanges();
-    if (this.compact && this.phone())
-      this.host.nativeElement.querySelector<HTMLElement>('.filter-scrim')?.showPopover();
     this.liftMenu();
-    this.placeAtRenderedHeight();
-    if (this.compact) this.sizeFindMenu();
-    if (this.movedMenu) this.leave = enterLayer(this.movedMenu, 'menu');
-    SelectMenuComponent.openInstance = this;
-    if (this.compact) {
-      const menu = this.movedMenu;
-      const target = this.phone()
-        ? menu?.querySelector('button')
-        : (menu?.querySelector('input') ?? menu?.querySelector<HTMLElement>('[role=listbox]'));
-      target?.focus({ preventScroll: true });
-      if (this.activeIdx >= 0) this.highlight(this.activeIdx);
+    const menu = this.movedMenu;
+    if (menu) {
+      if (this.sheet) {
+        // Keep Android Back on this sheet without changing the Angular route.
+        history.pushState({ ...history.state, dropdown: this.id }, '');
+        this.leave = enterLayer(menu.querySelector('section')!, 'sheet');
+        menu.querySelector('button')?.focus({ preventScroll: true });
+      } else {
+        this.place();
+        this.observer = new ResizeObserver(() => this.place());
+        this.observer.observe(menu.querySelector('section')!);
+        this.leave = enterLayer(menu, 'menu');
+        menu.querySelector('input')?.focus({ preventScroll: true });
+      }
+      this.highlight(this.activeIdx);
     }
+    SelectMenuComponent.openInstance = this;
     // Capture-phase: inner containers (scrolling lists) don't bubble scroll to window,
     // and a fixed-position menu strands wherever it was measured — close instead.
     document.addEventListener('scroll', this.closeOnScroll, true);
@@ -308,37 +228,36 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
    * the viewport, whose edge on a notched phone is under the glass, a rounded corner or the
    * home indicator.
    */
-  private place(height?: number): void {
+  private place(): void {
+    const menu = this.movedMenu;
+    if (!menu) return;
+    const safe = safeAreaBox(document);
+    menu.style.maxWidth = safe.right - safe.left - 16 + 'px';
+    menu.style.minWidth = Math.min(this.menuW, safe.right - safe.left - 16) + 'px';
     const at = placeMenu(
       this.openedAt,
-      { width: this.menuW, height },
-      safeAreaBox(document),
-      this.compact ? { gap: 6 } : {},
+      { width: menu.offsetWidth, height: menu.offsetHeight },
+      safe,
+      { gap: 6 },
     );
+    menu.style.transformOrigin = at.bottom === null ? 'top center' : 'bottom center';
     this.menuX = at.left;
     this.menuY = at.top;
     this.menuMaxW = at.maxWidth;
-    this.menuMaxH = this.compact ? at.maxHeight : Math.min(MENU_MAX_H, at.maxHeight);
+    menu.style.left = at.left + 'px';
+    menu.style.top = at.top + 'px';
+    menu.style.maxHeight = at.maxHeight + 'px';
   }
 
-  /**
-   * Places the rendered menu at its real height. A guess from the option count and the control
-   * height was short once text was scaled or a label wrapped: it left the last option cut off
-   * below the screen with room above (a six-option menu at 200% text).
-   */
-  private placeAtRenderedHeight(): void {
-    const menu = this.movedMenu;
-    // mutation-gate equivalent `if (false) return;`: openMenu renders and lifts the menu just before
-    if (!menu) return;
-    if (this.compact) {
-      this.menuW = menu.offsetWidth;
-    }
-    const height = Math.min(
-      this.compact ? this.menuMaxH : MENU_MAX_H,
-      menu.scrollHeight + menu.offsetHeight - menu.clientHeight,
-    );
-    this.place(height);
-    this.cdr.detectChanges();
+  dismiss() {
+    if (!this.open) return;
+    this.closeAndRefresh();
+    this.focusTrigger();
+  }
+
+  @HostListener('window:popstate')
+  back() {
+    if (this.open && this.sheet && !this.paused) this.dismiss();
   }
 
   pick(o: SelectMenuOption, e: Event): void {
@@ -348,9 +267,18 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
 
   /** Closes on a choice and hands focus back to the trigger, as a native <select> does. */
   private choose(o: SelectMenuOption): void {
-    this.close();
-    this.focusTrigger();
-    if (o.value !== this.value) this.valueChange.emit(o.value);
+    if (this.customFind) {
+      this.valueChange.emit(o.value);
+      return;
+    }
+    const different = o.value !== this.value;
+    // ngModel does not call writeValue for a change that originated here.
+    if (different && this.changed) {
+      this.value = o.value;
+      this.changed(o.value);
+    }
+    this.dismiss();
+    if (different) this.valueChange.emit(o.value);
   }
 
   private focusTrigger(): void {
@@ -381,7 +309,7 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     // without leaving the dialog. Manual dismissal keeps Escape with our key handler.
     const dialog = this.host.nativeElement.closest('[popover], [aria-modal="true"]');
     (dialog ?? document.body).appendChild(menu);
-    if (dialog && menu.showPopover) {
+    if ((dialog || this.sheet) && menu.showPopover) {
       menu.popover = 'manual';
       menu.style.right = 'auto';
       menu.style.bottom = 'auto';
@@ -406,7 +334,6 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
    * the node from its original parent, and leaving it on <body> orphans it there.
    */
   private restoreMenu(): void {
-    this.stopTracking();
     if (this.movedMenu && this.menuHome) this.menuHome.appendChild(this.movedMenu);
     this.movedMenu = null;
     this.menuHome = null;
@@ -415,9 +342,13 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
   private close(): void {
     this.leave?.();
     this.leave = undefined;
+    this.observer?.disconnect();
+    if (this.sheet && history.state?.dropdown === this.id) history.back();
     this.restoreMenu();
     this.typed = '';
     this.open = false;
+    this.touched();
+    this.dismissed.emit();
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
     document.removeEventListener('scroll', this.closeOnScroll, true);
   }
@@ -427,13 +358,8 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     this.cdr.markForCheck();
   }
 
-  private get finding(): boolean {
-    return this.compact && this.movedMenu?.querySelector('input') === document.activeElement;
-  }
-
   private closeOnScroll = (e: Event) => {
-    // Typing a tag changes the panel's height and can scroll its trigger.
-    if (this.finding || (this.compact && this.phone())) return;
+    if (this.sheet || this.paused) return;
     // Scrolling the option list itself must not dismiss the menu.
     if (e.target instanceof Node && this.ownsNode(e.target)) return;
     // The browser can deliver the scroll that revealed this button *after* it opens.
@@ -451,9 +377,9 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
   };
 
   ngOnDestroy(): void {
-    this.stopTracking();
     // Otherwise a menu open at teardown is stranded on <body> forever.
     this.leave?.();
+    this.observer?.disconnect();
     this.movedMenu?.remove();
     this.movedMenu = null;
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
@@ -468,7 +394,7 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
 
   @HostListener('document:click', ['$event'])
   onDocClick(e: MouseEvent): void {
-    if (this.open && !this.ownsNode(e.target as Node)) {
+    if (this.open && !this.sheet && !this.paused && !this.ownsNode(e.target as Node)) {
       this.closeAndRefresh();
     }
   }
@@ -484,48 +410,15 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
   /** Marks the Escape handled, so a dialog that hears it after the menu closed leaves it be. */
   @HostListener('document:keydown.escape', ['$event'])
   onEscape(e: Event): void {
-    if (!this.open) return;
+    if (!this.open || this.paused) return;
     e.preventDefault();
     this.closeAndRefresh();
     this.focusTrigger();
   }
 
-  /** Freeze the opening box before Find removes rows. The keyboard can still cap it. */
-  private sizeFindMenu(): void {
-    const menu = this.movedMenu;
-    if (!menu?.querySelector('input')) return;
-    const { width, height } = getComputedStyle(menu);
-    Object.assign(menu.style, { width, height });
-    if (!this.phone()) return;
-    this.fitKeyboard();
-    window.visualViewport?.addEventListener('resize', this.fitKeyboard);
-    window.visualViewport?.addEventListener('scroll', this.fitKeyboard);
-  }
-
-  private readonly fitKeyboard = () => {
-    const view = window.visualViewport;
-    const menu = this.movedMenu;
-    if (!view || !menu) return;
-    menu.style.setProperty('--visible-height', view.height + 'px');
-    menu.style.setProperty(
-      '--keyboard',
-      Math.max(0, innerHeight - view.height - view.offsetTop) + 'px',
-    );
-  };
-
-  private stopTracking(): void {
-    if (!this.compact) return;
-    window.visualViewport?.removeEventListener('resize', this.fitKeyboard);
-    window.visualViewport?.removeEventListener('scroll', this.fitKeyboard);
-  }
-
   @HostListener('window:resize')
   onResize(): void {
-    if (this.finding) {
-      this.fitKeyboard();
-      return;
-    }
-    if (this.open) this.closeAndRefresh();
+    if (this.open && (!this.sheet || !this.phone())) this.dismiss();
   }
 
   /**
@@ -534,7 +427,16 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
    */
   @HostListener('keydown', ['$event'])
   onKeydown(e: KeyboardEvent): void {
-    if (this.disabled) return;
+    if (e.isComposing || this.disabled) return;
+    if (this.open && e.key === 'Escape') {
+      e.stopPropagation();
+      this.onEscape(e);
+      return;
+    }
+    if (this.busy) {
+      e.stopPropagation();
+      return;
+    }
     if (!this.open) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
@@ -542,24 +444,55 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
       }
       return;
     }
+    this.onOpenKey(e);
+  }
+
+  private onOpenKey(e: KeyboardEvent) {
     if (e.key === 'Tab') {
-      this.closeAndRefresh();
+      this.keys = false;
+      if (!this.sheet && !this.customFind) this.dismiss();
       return;
     }
-    this.keyboard = true;
-    const last = this.visible.length - 1;
+    if (
+      e.target instanceof HTMLInputElement &&
+      !['ArrowDown', 'ArrowUp', 'Enter', 'Home', 'End'].includes(e.key)
+    )
+      return;
+    if (
+      e.target instanceof HTMLButtonElement &&
+      e.key === 'Enter' &&
+      !this.keys &&
+      this.movedMenu?.contains(e.target)
+    )
+      return;
+    if (!this.rows.length && this.customFind && e.key !== 'Enter') return;
+    this.navigate(e);
+  }
+
+  private navigate(e: KeyboardEvent) {
+    e.stopPropagation();
+    if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) this.keys = true;
+    const last = this.rows.length - 1;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       const step = e.key === 'ArrowDown' ? 1 : -1;
-      this.highlight(Math.min(last, Math.max(0, this.activeIdx + step)));
+      const next = this.activeIdx + step;
+      this.highlight(
+        this.customFind && last >= 0
+          ? next < 0
+            ? last
+            : next % (last + 1)
+          : Math.min(last, Math.max(0, next)),
+      );
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
       this.highlight(e.key === 'Home' ? 0 : last);
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const o = this.visible[this.activeIdx];
+      const o = this.rows[this.activeIdx];
       if (o) this.choose(o);
     } else if (/^\S$/.test(e.key) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+      this.keys = true;
       this.typeAhead(e);
     }
   }
@@ -567,9 +500,7 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
   private highlight(i: number): void {
     this.activeIdx = i;
     // While open the menu is parked on <body> (or its popover), not under the host.
-    const menu = this.compact
-      ? this.movedMenu?.querySelector<HTMLElement>('.menu-options')
-      : this.movedMenu;
+    const menu = this.movedMenu?.querySelector<HTMLElement>('.choices');
     // mutation-gate equivalent `menu.querySelectorAll`: highlight runs only while open, when the menu is parked
     const item = menu?.querySelectorAll<HTMLElement>('.app-menu-item')[i];
     if (!menu || !item) return;
@@ -578,6 +509,7 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     // transform made it the menu's containing block. The trigger moved and the menu closed
     // under the next key (MtgEngine#470). Layout offsets, not client rects: the menu's own
     // opening motion scales it, and a scaled rect is not a scrollTop.
+    if (this.sheet && this.keys && menu.tabIndex === 0) menu.focus({ preventScroll: true });
     const bottom = item.offsetTop + item.offsetHeight - menu.clientHeight;
     // mutation-gate equivalent `item.offsetTop <= menu.scrollTop`: at equality it sets the same scrollTop
     if (item.offsetTop < menu.scrollTop) menu.scrollTop = item.offsetTop;
@@ -596,12 +528,12 @@ export class SelectMenuComponent implements OnDestroy, OnChanges {
     this.typedAt = now;
     const repeat = this.typed.length > 1 && [...this.typed].every((c) => c === this.typed[0]);
     const prefix = repeat ? this.typed[0] : this.typed;
-    const n = this.visible.length;
+    const n = this.rows.length;
     // A new prefix may still match the highlighted option; a repeated letter moves past it.
     const from = prefix.length > 1 ? this.activeIdx : this.activeIdx + 1;
     for (let k = 0; k < n; k++) {
       const i = (((from + k) % n) + n) % n;
-      if (this.visible[i].label.toLowerCase().startsWith(prefix)) {
+      if (this.rows[i].label.toLowerCase().startsWith(prefix)) {
         this.highlight(i);
         return;
       }

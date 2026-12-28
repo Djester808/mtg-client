@@ -94,6 +94,7 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
   activeRarities: ReadonlySet<string> = new Set();
   expanded = false;
   firstOpen = false;
+  tagSearch = '';
   left = 0;
   @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
@@ -153,6 +154,23 @@ export class CollectionFiltersComponent implements OnChanges, OnDestroy {
       if (!focused?.isConnected) this.done.nativeElement.focus({ preventScroll: true });
     }
     this.cdr.markForCheck();
+  }
+
+  /** Once something is typed, the server's suggestions stand in for the binder's first tags. */
+  tagOptions(all: SelectMenuOption[]): SelectMenuOption[] {
+    if (!this.tagSearch) return all;
+    return this.choices.tags().map((label) => ({ value: label, label }));
+  }
+
+  tagStatus(): string {
+    const status = this.choices.tagStatus();
+    if (status || !this.tagSearch || this.choices.tags().length) return status;
+    return 'No matches. Try another name.';
+  }
+
+  findTag(text: string): void {
+    this.tagSearch = text.trim();
+    this.tag(text);
   }
 
   tag(value: string): void {

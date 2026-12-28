@@ -81,17 +81,13 @@ describe('LocationSelectComponent across a silent token refresh', () => {
     clearAuth();
   });
 
-  it('reverses the location panel from its resting edge on close', () => {
+  it('uses the shared desktop menu exit when closing locations', () => {
     trigger().click();
     fixture.detectChanges();
-    const bottom =
-      getComputedStyle(document.querySelector('.place-overlay')!).alignItems === 'flex-end';
     fixture.componentInstance.close();
     fixture.detectChanges();
-    const copy = document.querySelector('.place-overlay[data-leaving] section')!;
-    expect(getComputedStyle(copy).animationName).toBe(
-      bottom ? 'layer-sheet-out' : 'layer-panel-out',
-    );
+    const copy = document.querySelector('.place-overlay[data-leaving]')!;
+    expect(getComputedStyle(copy).animationName).toBe('layer-menu-out');
   });
 
   it('creates the location after the refresh and files the card under it', () => {
@@ -135,7 +131,8 @@ describe('LocationSelectComponent at the 200-location cap', () => {
   let http: HttpTestingController;
   const endpoint = '/api/storage-locations';
   const full = Array.from({ length: 200 }, (_, i) => ({ id: 'l' + i, name: 'Box ' + i }));
-  const search = () => document.querySelector<HTMLInputElement>('.place-overlay input')!;
+  const search = () =>
+    document.querySelector<HTMLInputElement>('.place-overlay [role=dialog] input')!;
   const alert = () => document.querySelector('.place-overlay [role=alert]');
   const manageButton = () =>
     Array.from(
@@ -201,7 +198,9 @@ describe('LocationSelectComponent at the 200-location cap', () => {
     expect(document.querySelector('app-location-manager')).toBeNull();
     expect(alert()).toBeNull();
     // The button that opened it went with the message, so focus goes back to the search.
-    expect(document.activeElement).toBe(document.querySelector('.place-overlay input'));
+    expect(document.activeElement).toBe(
+      document.querySelector('.place-overlay [role=dialog] input'),
+    );
   });
 
   it('offers no manager for a refusal below the cap', () => {

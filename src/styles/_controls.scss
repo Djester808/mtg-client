@@ -603,15 +603,13 @@
   }
 }
 
-/// A select's trigger (app-select-menu's `.asm-btn`): the button's height, border and
-/// surface. The component draws its own caret (`bi-chevron-down`), which turns while open.
+/// Native select styling for collection bulk tools. app-select-menu uses ctl-field.
 @mixin ctl-select {
   @include ctl-frame;
   @include ctl-press;
   padding: 0 10px 0 12px;
   cursor: pointer;
-  // The label clips its overflow to an ellipsis, so at the frame's line-height of 1 it cut
-  // the descenders off "No grouping". A taller line box keeps them inside the clip.
+  // Leave room for descenders inside the frame.
   line-height: 1.25;
 }
 

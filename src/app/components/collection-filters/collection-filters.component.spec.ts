@@ -664,42 +664,6 @@ describe('Collection filters in the binder', () => {
     expect(buttons()).toEqual(['Instant']);
   });
 
-  for (const phone of [true, false]) {
-    it('opens a compact dialog with focus on ' + (phone ? 'Close' : 'Find'), () => {
-      isPhone.set(phone);
-      answer({
-        ...single,
-        set: Array.from({ length: 12 }, (_, i) => ({ code: 's' + i, name: 'Edition ' + i })),
-      });
-      const button = query('.set-filter-menu button');
-      button.dispatchEvent(new MouseEvent('click', { detail: 1, bubbles: true }));
-      fixture.detectChanges();
-      expect(button.getAttribute('aria-haspopup')).toBe('dialog');
-      const menu = query('.asm-menu');
-      expect(button.getAttribute('aria-controls')).toBe(menu.id);
-      expect(document.activeElement).toBe(
-        query(phone ? '.menu-heading button' : '.asm-menu input'),
-      );
-      expect(query('.is-key-active')).toBeNull();
-      document.activeElement!.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
-      );
-      fixture.detectChanges();
-      expect(query('.is-key-active')?.textContent?.trim()).toBe('S0 · Edition 0');
-      const find = query('.asm-menu input');
-      find.focus();
-      window.dispatchEvent(new Event('resize'));
-      fixture.detectChanges();
-      expect(query('.asm-menu input')).toBe(find);
-      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-      fixture.detectChanges();
-      expect(document.activeElement).toBe(button);
-      button.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
-      fixture.detectChanges();
-      expect(query('.is-key-active')?.textContent?.trim()).toBe('Any');
-    });
-  }
-
   it('finds the last set by name, sends its code and returns focus to the trigger', () => {
     answer({
       ...single,
@@ -716,6 +680,7 @@ describe('Collection filters in the binder', () => {
     field.dispatchEvent(new Event('input'));
     fixture.detectChanges();
     expect(all('[role=option]').map((e) => e.textContent?.trim())).toEqual(['S11 · Edition 11']);
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
     fixture.detectChanges();
     expect(filters.set).toBe('s11');

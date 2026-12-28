@@ -1,0 +1,208 @@
+@use '../../../styles/detail-page' as detail;
+@use '../../../styles/controls' as *;
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/dialog' as *;
+@use '../../../styles/layers';
+
+:host {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  min-width: 0;
+  max-width: 100%;
+}
+:host button.asm-btn[aria-expanded] {
+  @include ctl-field;
+  display: flex;
+  align-items: center;
+  gap: var(--asm-gap, 8px);
+  width: fit-content;
+  max-width: min(240px, 100%);
+  min-width: 0;
+  height: auto;
+  min-height: var(--ctl-h);
+  padding-block: 4px;
+  padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
+  text-transform: none;
+  letter-spacing: normal;
+  line-height: 1.25;
+  cursor: pointer;
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  .asm-label {
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+  .asm-prefix {
+    flex: none;
+    color: var(--text-secondary);
+  }
+  .is-placeholder {
+    color: var(--text-dim);
+  }
+}
+// A button that names its choice keeps the name whole: a long value takes its own line.
+:host button.asm-btn[aria-expanded]:has(.asm-prefix) {
+  position: relative;
+  flex-wrap: wrap;
+  row-gap: 0;
+  padding-right: calc(1em + 18px);
+  .asm-label {
+    flex: 1 1 auto;
+  }
+  .asm-chev {
+    position: absolute;
+    right: 10px;
+  }
+}
+.asm-chev {
+  flex: none;
+  font-size: 1em;
+  &.is-open {
+    transform: rotate(180deg);
+  }
+}
+small {
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-secondary);
+  margin-top: 6px;
+  overflow-wrap: anywhere;
+  &.invalid {
+    color: var(--danger-text);
+  }
+}
+.asm-menu:where(:not(.sheet)) {
+  @include ctl-popover-motion;
+  transform-origin: top center;
+}
+.asm-menu {
+  position: fixed;
+  z-index: layers.$z-drawer;
+  inset: auto;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  background: none;
+  width: max-content;
+  overflow: visible;
+  color: var(--text-primary);
+  font: 400 calc(13px * var(--text-scale, 1))/1.3 var(--font-body);
+  @include touch {
+    font-size: calc(16px * var(--text-scale, 1));
+  }
+  section {
+    @include ctl-list;
+    display: flex;
+    flex-direction: column;
+    max-height: inherit;
+    width: 100%;
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding-left: 12px;
+    overflow-wrap: anywhere;
+  }
+  button {
+    @include ctl-in-field;
+  }
+  .find {
+    @include detail.search-glyph(14px, 8px, 10px);
+    position: relative;
+    margin: 4px;
+    display: flex;
+    align-items: center;
+    flex: none;
+    > i {
+      position: absolute;
+      left: var(--search-glyph-inset);
+      font-size: var(--search-glyph);
+      pointer-events: none;
+      color: var(--text-dim);
+    }
+    input {
+      @include ctl-field;
+      width: 100%;
+      min-width: 0;
+      padding-inline: var(--search-glyph-room) var(--ctl-h);
+      font-weight: 400;
+    }
+    button {
+      position: absolute;
+      right: 0;
+    }
+  }
+  .choices {
+    position: relative;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    // Without this a capped list squeezes wrapped rows to --ctl-h and their lines overlap.
+    grid-auto-rows: max-content;
+    overflow: auto;
+    overscroll-behavior: contain;
+    max-height: calc(8 * var(--ctl-h));
+  }
+  .app-menu-item {
+    @include ctl-option;
+    overflow: visible;
+    padding-block: 6px;
+    display: grid;
+    grid-column: 1/-1;
+    grid-template-columns: subgrid;
+    line-height: 1.25;
+    font-size: inherit;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    > i {
+      width: 1em;
+      color: var(--accent-text);
+    }
+  }
+  .name app-set-icon {
+    margin-inline-end: 6px;
+    vertical-align: middle;
+  }
+  .asm-detail {
+    text-align: right;
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+  .app-menu-empty {
+    padding: 8px 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    color: var(--text-secondary);
+    font: inherit;
+    button {
+      width: auto;
+      color: var(--accent-text);
+    }
+  }
+}
+@include dialog-keyframes;
+.asm-menu.sheet {
+  @include dialog-overlay($sheet: true);
+  &::before {
+    backdrop-filter: none;
+  }
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  align-items: flex-end;
+  padding-bottom: 0;
+  font-size: calc(16px * var(--text-scale, 1));
+  section {
+    position: relative;
+    border-radius: var(--ctl-popover-radius) var(--ctl-popover-radius) 0 0;
+    padding-bottom: calc(12px + var(--safe-bottom, 0px));
+    max-height: min(90dvh, 100%);
+  }
+}

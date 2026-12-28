@@ -203,7 +203,7 @@
             @if (r.set.length) {
               <app-select-menu
                 class="set-filter-menu"
-                [compact]="true"
+                [prefixed]="true"
                 ariaLabel="Set"
                 [options]="r.set"
                 [value]="filters.set ?? ''"
@@ -213,7 +213,7 @@
             @if (r.location.length && locations; as boxes) {
               <div class="owned-field location-field">
                 <app-select-menu
-                  [compact]="true"
+                  [prefixed]="true"
                   ariaLabel="Location"
                   [options]="r.location"
                   [value]="filters.location"
@@ -235,7 +235,7 @@
             @if (r.language.length) {
               <div class="owned-field">
                 <app-select-menu
-                  [compact]="true"
+                  [prefixed]="true"
                   ariaLabel="Language"
                   [options]="r.language"
                   [value]="filters.language"
@@ -246,17 +246,23 @@
             @if (r.tag.length) {
               <div class="owned-field tag-field">
                 <app-select-menu
-                  [compact]="true"
+                  #tagMenu
+                  [prefixed]="true"
                   ariaLabel="Tag"
-                  [options]="r.tag"
+                  customFind="Exact tag"
+                  [placeholder]="filters.tag || 'Any'"
+                  [options]="tagOptions(r.tag)"
                   [value]="filters.tag"
-                  [suggestions]="choices.tags()"
-                  [findStatus]="
-                    offline ? 'Tag suggestions need a connection.' : choices.tagStatus()
-                  "
-                  (findChange)="tag($event)"
-                  (valueChange)="tag($event)"
-                />
+                  (opened)="tagSearch = ''"
+                  (searched)="findTag($event)"
+                  (valueChange)="tag($event); tagMenu.dismiss()"
+                >
+                  <p
+                    class="tag-status"
+                    role="status"
+                    [textContent]="offline ? 'Tag suggestions need a connection.' : tagStatus()"
+                  ></p>
+                </app-select-menu>
               </div>
             }
             @if (r.duplicates) {
@@ -276,7 +282,7 @@
             @if (r.sort.length) {
               <app-select-menu
                 class="sort-field"
-                [compact]="true"
+                [prefixed]="true"
                 ariaLabel="Sort"
                 [options]="r.sort"
                 [value]="filters.sort"

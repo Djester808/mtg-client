@@ -3647,9 +3647,11 @@ describe('CollectionDetailComponent — one control system', () => {
           expect(type(el))
             .withContext(el.textContent?.trim() || el.className)
             .toEqual(
-              pointer === 'touch' && el.tagName === 'INPUT' ? ['16px', weight, transform] : select,
+              pointer === 'touch' && !el.matches('input, .asm-btn')
+                ? ['13px', weight, transform]
+                : select,
             );
-          expect(size).toBe('13px');
+          expect(size).toBe(pointer === 'touch' ? '16px' : '13px');
         }
       } finally {
         f.frame.remove();

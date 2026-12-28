@@ -133,7 +133,8 @@ button:not(.ctl-switch, .search-mode) {
   transform-origin: bottom;
 
   // Reserve five labelled rows, the heading, switches and summary until the first
-  // answer. Allow one row either way, with the same viewport cap as the open panel.
+  // answer, then give back at most one row. No ceiling: the full form after a failure,
+  // or enlarged text, must never scroll while the screen has room.
   &.first-open {
     --row: calc(var(--ctl-h) + 1.35em + 14px);
     --reserve: calc(5 * var(--row) + 5 * var(--ctl-h));
@@ -150,7 +151,6 @@ button:not(.ctl-switch, .search-mode) {
     align-content: start;
     --step: calc(var(--ctl-h) + 10px);
     min-height: min(var(--limit), var(--reserve) - var(--step));
-    max-height: min(var(--limit), var(--reserve) + var(--step));
     &.waiting {
       height: var(--reserve);
       grid-template-rows: auto 1fr auto;
@@ -478,5 +478,16 @@ app-color-mode {
   .filters-trigger {
     --ctl-pad-x: var(--ctl-pad-x-tight);
     justify-self: stretch;
+  }
+}
+
+// Lives inside the Tag list, which is drawn outside this component's box.
+.tag-status {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  &:not(:empty) {
+    padding-block: 8px;
   }
 }
