@@ -13,6 +13,7 @@ import {
 import { DeckDetailDto, CardLegalityIssue } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { colorIdentityViolations, isUnowned } from '../../utils/card.utils';
+import { colorSelectionToken } from '../../utils/color-filter';
 import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
 
 const reason: Record<CardLegalityIssue, string> = {
@@ -57,9 +58,15 @@ export class DeckBuildService {
     const deck = this.deck();
     const main = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
     const commander = main.find((c) => c.oracleId === deck.commanderOracleId)?.cardDetails;
-    if (!commander || deck.format !== 'commander') return null;
+    if (!commander || (deck.format !== 'commander' && deck.format !== 'brawl')) return null;
     const partner = main.find((c) => c.oracleId === deck.secondaryCommanderOracleId);
     return [...(commander.colorIdentity ?? []), ...(partner?.cardDetails?.colorIdentity ?? [])];
+  });
+  /** What an empty, unfiltered search asks for: colorless and the commander's colors. The query
+   *  language has no legality word, so the format cannot narrow it. */
+  readonly startQuery = computed(() => {
+    const identity = this.identity();
+    return identity && colorSelectionToken(new Set([...identity, 'C']));
   });
   readonly errors = computed(
     () =>

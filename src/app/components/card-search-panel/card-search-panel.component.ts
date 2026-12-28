@@ -304,6 +304,13 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return !!this.workspace;
   }
 
+  /** The workspace's search while nothing is typed or filtered; every card when unset. */
+  @Input() set startQuery(query: string | null) {
+    this.unaskedQuery = query;
+    this.filterChange$.next();
+  }
+  private unaskedQuery: string | null = null;
+
   @HostBinding('class.is-board') get boardClass() {
     return this.boardMode;
   }
@@ -503,8 +510,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       .pipe(
         debounceTime(350),
         map(([text]) => ({
-          query: this.buildQuery(text ?? ''),
-          colorMode: this.searchColorMode,
+          ...this.askedQuery(text ?? ''),
           sortBy: this.sortBy,
           sortDir: this.sortDir,
           matchCase: this.matchCase,
@@ -1146,6 +1152,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.previewCard = null;
     this.tileInfoId = null;
     this.qtySheetCard = null;
+  }
+
+  private askedQuery(text: string) {
+    const query = this.buildQuery(text);
+    // The start query is its own color rule, so a mode left on the pips must not change it.
+    if (!query && !text.trim() && this.unaskedQuery)
+      return { query: this.unaskedQuery, colorMode: undefined };
+    return { query, colorMode: this.searchColorMode };
   }
 
   private buildQuery(text: string): string {

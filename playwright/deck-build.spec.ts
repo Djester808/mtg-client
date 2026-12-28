@@ -156,7 +156,8 @@ async function open(
     if (!q.trim()) return r.fulfill({ status: 400 });
     const hits = deck.cards
       .slice(0, 12)
-      .filter((c) => q === 'cmc>=0' || (q.includes('Acidic') && c === first));
+      // An empty search asks for every card, or for the commander's colors (`c:…`).
+      .filter((c) => q === 'cmc>=0' || /^c:\w+$/.test(q) || (q.includes('Acidic') && c === first));
     return r.fulfill({ json: hits.map((c) => c.cardDetails) });
   });
   await openRoute(page, context, {

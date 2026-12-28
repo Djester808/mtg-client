@@ -1,6 +1,7 @@
 <app-card-search-panel
   #search
   [workspace]="workspace"
+  [startQuery]="state.startQuery()"
   [isOpen]="true"
   [isDeckContext]="true"
   [deckFormat]="state.deck().format"

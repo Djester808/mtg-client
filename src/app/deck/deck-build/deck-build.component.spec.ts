@@ -12,6 +12,7 @@ import { makeCard } from '../../testing/test-factories';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckBuildComponent } from './deck-build.component';
+import { ManaColor } from '../../models/enums';
 
 describe('DeckBuildComponent', () => {
   const card = makeCard({ name: 'Island', cardId: 'oracle-1' });
@@ -120,6 +121,56 @@ describe('DeckBuildComponent', () => {
     fixture.detectChanges();
     expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(21);
     expect(host.querySelector('.results > button')).toBeNull();
+  }));
+
+  function commanderDeck(format: string, colors: ManaColor[]): DeckDetailDto {
+    const commander = {
+      ...row,
+      id: 'cmdr',
+      oracleId: 'cmdr',
+      cardDetails: { ...card, oracleId: 'cmdr', colorIdentity: colors },
+    };
+    return { ...deck, format, commanderOracleId: 'cmdr', cards: [commander] };
+  }
+
+  it('opens a commander deck on cards inside its colors, and searches everything once asked', fakeAsync(() => {
+    fixture.componentRef.setInput(
+      'deck',
+      commanderDeck('commander', [ManaColor.Green, ManaColor.Black]),
+    );
+    fixture.detectChanges();
+    // A color mode left over from the pips must not narrow the opening list.
+    build.panel.setColorMode('exactly');
+    function page(query: string, offset = 0) {
+      const req = searchPage();
+      expect(req.request.params.get('q')).toBe(query);
+      expect(req.request.params.get('offset')).toBe(String(offset));
+      return req;
+    }
+    const first = page('c:bgc');
+    expect(first.request.params.has('colorMode')).toBeFalse();
+    first.flush(
+      Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i), cardId: String(i) })),
+    );
+    fixture.detectChanges();
+    click('.results > button');
+    page('c:bgc', 20).flush([]);
+    build.panel.searchText.setValue('Is');
+    page('(name:"Is" or o:"Is")').flush([card]);
+    build.panel.searchText.setValue('I');
+    page('cmc>=0').flush([card]);
+    build.panel.searchText.setValue('');
+    page('c:bgc').flush([card]);
+    build.panel.toggleType('Land');
+    page('t:land').flush([card]);
+    build.clear();
+    page('c:bgc').flush([card]);
+  }));
+
+  it('opens a brawl deck with a colorless commander on colorless cards', fakeAsync(() => {
+    fixture.componentRef.setInput('deck', commanderDeck('brawl', []));
+    fixture.detectChanges();
+    expect(searchPage().request.params.get('q')).toBe('c:c');
   }));
 
   it('uses no oracle id as a printing before and after failed printing lookup', fakeAsync(() => {
