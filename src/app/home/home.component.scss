@@ -505,6 +505,7 @@ app-search-clear {
 }
 
 .set-option {
+  @include ctl-option-check;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -669,10 +670,16 @@ app-search-clear {
   html[data-large-text] :host .set-option {
     display: grid;
     line-height: 1.2;
-    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-columns: auto minmax(0, 1fr) auto;
 
+    > i {
+      grid-area: 1 / 1;
+    }
     .set-opt-name {
-      grid-area: 1 / 1 / auto / -1;
+      grid-area: 1 / 2 / auto / -1;
+    }
+    .set-opt-code {
+      grid-column: 2;
     }
   }
 }

@@ -614,6 +614,16 @@
   }
 }
 
+/// The mark of the chosen row in a list, as app-select-menu draws it. Every row holds
+/// `<i class="bi" [class.bi-check-lg]>`, so the column stays and the labels line up.
+@mixin ctl-option-check {
+  > i.bi {
+    flex: none;
+    width: 1em;
+    color: var(--accent-text);
+  }
+}
+
 /// Native select styling for collection bulk tools. app-select-menu uses ctl-field.
 @mixin ctl-select {
   @include ctl-frame;

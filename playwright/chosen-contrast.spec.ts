@@ -235,3 +235,78 @@ test('the chosen Build with AI review tab is solid', async ({ page, context }) =
   });
   await solidChoice(page, page.locator('.ab-review-tabs'), 'review tabs');
 });
+
+/** A list row marks the chosen one with the shared check mark, as app-select-menu's rows do. */
+async function checkMarks(page: Page, rows: Locator, chosen: Locator, name: string) {
+  await expect(chosen, `${name}: one chosen row`).toHaveCount(1);
+  const mark = chosen.locator('i.bi-check-lg');
+  await expect(mark, `${name}: check mark`).toBeVisible();
+  await expect(rows.locator('i.bi-check-lg'), `${name}: only on the chosen row`).toHaveCount(1);
+  const accent = await mark.evaluate((el) => {
+    const probe = el.appendChild(document.createElement('span'));
+    probe.style.color = 'var(--accent-text)';
+    const color = getComputedStyle(probe).color;
+    probe.remove();
+    return color;
+  });
+  await expect(mark).toHaveCSS('color', accent);
+  await chosen.scrollIntoViewIfNeeded();
+  await capture(page, `list-${name}`);
+}
+
+test('the chosen deck format row carries the check mark', async ({ page, context }) => {
+  await routeFixtures(page);
+  await sweepFixtures(page, 'deck-detail');
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: `/deck/${deck.id}`,
+    ready: '.format-btn',
+    signedIn: true,
+  });
+  await page.locator('.format-btn').click();
+  const rows = page.locator('.format-menu-item');
+  await checkMarks(page, rows, rows.and(page.locator('[aria-checked="true"]')), 'format');
+});
+
+for (const host of ['home', 'card-search']) {
+  test(`the chosen set row carries the check mark on ${host}`, async ({ page, context }) => {
+    await routeFixtures(page);
+    // A Commander deck has the Add Cards button on its bar.
+    if (host === 'card-search') {
+      await sweepFixtures(page, 'deck-detail');
+      await page.route(`**/api/decks/${deck.id}`, (route) =>
+        route.fulfill({ json: { ...deck, format: 'commander' } }),
+      );
+    }
+    await page.route('**/api/cards/sets*', (route) =>
+      route.fulfill({
+        json: [
+          { code: 'BLB', name: 'Bloomburrow', cardCount: 397, releasedAt: '2024-08-02' },
+          { code: 'OTJ', name: 'Outlaws of Thunder Junction', cardCount: 374 },
+        ],
+      }),
+    );
+    await openRoute(
+      page,
+      context,
+      host === 'home'
+        ? ROUTES.find((r) => r.id === 'home')!
+        : { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.format-btn', signedIn: true },
+    );
+    if (host === 'card-search')
+      await page
+        .getByRole('button', { name: /Add Cards/ })
+        .first()
+        .click();
+    const scope = page.locator(host === 'home' ? 'app-home' : 'app-card-search-panel.is-open');
+    const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
+    if (await toggle.isVisible()) await toggle.click();
+    // The clock is frozen, so the set list's debounce needs it moved on.
+    await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+    const rows = scope.locator('.set-option');
+    await scope.locator('.set-trigger').click();
+    await rows.first().click();
+    await scope.locator('.set-trigger').click();
+    await checkMarks(page, rows, rows.and(scope.locator('.is-active')), `set-${host}`);
+  });
+}

@@ -135,6 +135,7 @@
               [attr.aria-checked]="!deck.format"
               (click)="setFormat(null)"
             >
+              <i class="bi" [class.bi-check-lg]="!deck.format" aria-hidden="true"></i>
               No Format
             </button>
             <div class="format-menu-sep" role="separator"></div>
@@ -147,6 +148,11 @@
               [attr.aria-checked]="deck.format === f.toLowerCase()"
               (click)="setFormat(f.toLowerCase())"
             >
+              <i
+                class="bi"
+                [class.bi-check-lg]="deck.format === f.toLowerCase()"
+                aria-hidden="true"
+              ></i>
               {{ f }}
             </button>
             <div class="format-menu-sep" role="separator"></div>
@@ -159,6 +165,11 @@
               [attr.aria-checked]="deck.format === f.toLowerCase()"
               (click)="setFormat(f.toLowerCase())"
             >
+              <i
+                class="bi"
+                [class.bi-check-lg]="deck.format === f.toLowerCase()"
+                aria-hidden="true"
+              ></i>
               {{ f }}
             </button>
           </div>

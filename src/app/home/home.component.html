@@ -156,6 +156,11 @@
               [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
               (click)="selectSetFromDrop(s.code)"
             >
+              <i
+                class="bi"
+                [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
+                aria-hidden="true"
+              ></i>
               <span class="set-opt-code">{{ s.code }}</span>
               <span class="set-opt-name">{{ s.name }}</span>
               <span class="set-opt-count">{{ s.cardCount }}</span>

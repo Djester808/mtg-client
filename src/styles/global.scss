@@ -2481,6 +2481,7 @@ app-card-search-panel {
   }
 
   .set-option {
+    @include ctl-option-check;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -5402,7 +5403,10 @@ app-deck-detail {
   }
 
   .format-menu-item {
-    display: block;
+    @include ctl-option-check;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     background: none;
     border: none;
@@ -5422,7 +5426,7 @@ app-deck-detail {
       color: var(--text-primary);
     }
     &.is-active {
-      color: #a78bfa;
+      color: var(--text-primary);
     }
   }
 

@@ -36,6 +36,12 @@ for (const binding of [
   });
 }
 
+test('a button that marks its pick with is-chosen is reported', () => {
+  assert.deepEqual(check('<button [class.is-chosen]="p" (click)="pick()">'), [
+    'src/example.html:1: button needs an ARIA state',
+  ]);
+});
+
 test('a menu command can open a panel, but explicit button state still needs ARIA', () => {
   const action = 'role="menuitem" (click)="openSidePanel()"';
   assert.deepEqual(check(`<button ${action}>`), []);
@@ -176,6 +182,9 @@ for (const state of [
   'on',
   'is-on',
   'chosen',
+  'is-chosen',
+  'checked',
+  'is-checked',
   'open',
   'is-open',
   'is-flipped',
