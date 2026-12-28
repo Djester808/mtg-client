@@ -7380,8 +7380,13 @@ app-deck-build app-card-search-panel.workspace-panel {
     // The attribute outranks app-select-menu's own size, which leaves the search too little room.
     app-select-menu {
       --asm-gap: 6px;
+      --asm-pad-x: 10px;
       button.asm-btn[aria-expanded] {
         font-size: calc(14px * var(--text-scale, 1));
+      }
+      // Smaller and closer to the edge: at full size a typed "lightning bo" is cut at 667 px.
+      .asm-chev {
+        font-size: calc(12px * var(--text-scale, 1));
       }
     }
     .asm-prefix {
