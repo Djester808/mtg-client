@@ -526,6 +526,9 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 // ---- Body layout -------------------------------------------
 
 .modal-body {
+  // The scrollers are the positioned parents of what they hold: a screen-reader word far down
+  // one must not stretch, and so scroll, the window that clips it.
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -744,8 +747,16 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   font-size: calc(40px * var(--text-scale, 1));
   color: var(--text-dim);
   opacity: 0.2;
-  width: 100%;
-  aspect-ratio: 5/7;
+  // The box the scan takes (.modal-card-img): taller than the art area, it lay over the
+  // buttons above and below it.
+  width: min(100cqw, calc(100cqh * 488 / 680));
+  aspect-ratio: 488 / 680;
+
+  @include upto($bp-nav) {
+    .card-modal:not(.is-sideways) & {
+      width: 100%;
+    }
+  }
 }
 
 .modal-flip-btn {
@@ -773,6 +784,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 
 // Right: info column
 .modal-info-col {
+  position: relative;
   flex: 1;
   min-width: 160px;
   min-height: 0;
@@ -1264,7 +1276,8 @@ html[data-large-text] :host .card-modal.is-sideways {
     flex: none;
   }
 
-  .modal-card-img {
+  .modal-card-img,
+  .modal-art-placeholder {
     width: 100%;
   }
 }
@@ -1300,9 +1313,9 @@ html[data-large-text] :host .card-modal.is-sideways {
   color: var(--text-secondary);
 }
 
-// The screen-reader words beside a dash stay beside it, or they stretch the window.
-.modal-price,
-.prices-dash {
+// The screen-reader words beside a dash stay beside it, or they stretch the window. The
+// scrolling columns hold their own hidden text; the price is in the title bar, outside them.
+.modal-price {
   position: relative;
 }
 

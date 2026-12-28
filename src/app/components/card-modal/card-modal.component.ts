@@ -45,7 +45,14 @@ import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
-import { FINISH_PRICE, ModalPricePipe, priceWhenAdded } from './card-modal-price.pipe';
+import {
+  FINISH_PRICE,
+  ModalPricePipe,
+  movedSince,
+  PriceDelta,
+  priceWhenAdded,
+  startingFinish,
+} from './card-modal-price.pipe';
 import { CardLens, lensOver } from './card-lens';
 import { placeKeeper } from './card-modal-place';
 import {
@@ -61,16 +68,6 @@ let nextTitleId = 0;
 
 type InfoTab = 'details' | 'rulings' | 'prices' | 'history' | 'extra';
 type InfoTabItem = { key: InfoTab; label: string };
-
-/** Today's price measured against what a copy cost when it was added. */
-export interface PriceDelta {
-  then: number;
-  now: number;
-  diff: number;
-  /** Null when the add-time price was zero — a percentage change would be meaningless. */
-  percent: number | null;
-  direction: 'up' | 'down' | 'flat';
-}
 
 @Component({
   selector: 'app-card-modal',
@@ -261,6 +258,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
       this.rulingsRequest?.unsubscribe();
       this.rulingsLoading = false;
       this.infoTab = 'details';
+      this.chosenFinish = null;
       const oracleId = this.card?.oracleId;
       if (!oracleId) {
         this.rulings = [];
@@ -367,20 +365,29 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   }
 
   /**
-   * The copies whose finish the header quotes: the viewed entry's, else the host's count row
-   * while the printing it was opened on is the one on screen (a deck passes no entry).
+   * The open entry's copies, when they are of the printing on view: a deck or a binder hands
+   * in the row it was opened from whichever printing is browsed. A row that names no printing
+   * counts for any, as the binder gives it only when none of its rows names one.
    */
-  get heldCopies(): FinishCounts | null {
-    const onRow = this.viewedScryfallId === this.primaryScryfallId;
-    return this.ownedEntry ?? (onRow ? this.countRow : null);
+  get heldCopies(): CollectionCardDto | null {
+    const entry = this.ownedEntry;
+    return entry?.scryfallId && entry.scryfallId !== this.viewedScryfallId ? null : entry;
   }
 
   // ---- Price movement since the card was added -------------------------
 
-  priceFinish: CardFinish = 'nonfoil';
+  private chosenFinish: CardFinish | null = null;
+
+  get priceFinish(): CardFinish {
+    const offered = this.currentPrinting?.finishes;
+    return startingFinish(this.chosenFinish, offered, this.heldCopies, this.currentPrices);
+  }
+  set priceFinish(finish: CardFinish) {
+    this.chosenFinish = finish;
+  }
   readonly priceFinishes = CARD_FINISHES.map(({ value, label }) => ({ value, label }));
   get priceAtAdd(): number | null {
-    return priceWhenAdded(this.ownedEntry, this.priceFinish);
+    return priceWhenAdded(this.heldCopies, this.priceFinish);
   }
   private deltaMemo: {
     entry: CollectionCardDto | null;
@@ -395,26 +402,14 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    * has no current price — all cases where a comparison would be invented.
    */
   get priceDelta(): PriceDelta | null {
-    const entry = this.ownedEntry;
+    const entry = this.heldCopies;
     const prices = this.currentPrices;
     const m = this.deltaMemo;
     if (m && m.entry === entry && m.prices === prices && m.finish === this.priceFinish)
       return m.value;
 
-    let value: PriceDelta | null = null;
-    const then = this.priceAtAdd;
     const now = prices?.[FINISH_PRICE[this.priceFinish]] ?? null;
-    if (then != null && now != null) {
-      const diff = now - then;
-      value = {
-        then,
-        now,
-        diff,
-        // A card added at zero (unpriced then, priced now) has no meaningful percentage.
-        percent: then > 0 ? (diff / then) * 100 : null,
-        direction: diff > 0 ? 'up' : diff < 0 ? 'down' : 'flat',
-      };
-    }
+    const value = movedSince(this.priceAtAdd, now);
     this.deltaMemo = { entry, prices, finish: this.priceFinish, value };
     return value;
   }

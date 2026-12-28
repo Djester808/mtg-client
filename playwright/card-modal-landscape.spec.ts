@@ -457,70 +457,111 @@ for (const host of ['suggestions', 'add']) {
 }
 
 const priced = [
-  { ...OLD_FRAME, prices: {usd:2, usdFoil:5} },
-  { ...STANDARD, prices: {usd:3, usdFoil:6} },
-  { ...FOIL_ONLY, prices: {usd:null, usdFoil:7} },
+  { ...OLD_FRAME, prices: { usd: 2, usdFoil: 5 } },
+  { ...STANDARD, prices: { usd: 3, usdFoil: 6 } },
+  { ...FOIL_ONLY, prices: { usd: null, usdFoil: 7 } },
 ];
 
-test('the deck quotes a foil-only printing without comparing it to the regular copy', async ({page,context}) => {
+test('the deck quotes a foil-only printing without comparing it to the regular copy', async ({
+  page,
+  context,
+}) => {
   await resize(page, sizes[0]);
-  const first = {...deck.cards[0], oracleId: ORACLE, scryfallId:OLD_FRAME.scryfallId,
-    quantity:1, priceUsdAtAdd:1, cardDetails:{...signetCard(), cardId:ORACLE, prices:priced[0].prices}};
+  const first = {
+    ...deck.cards[0],
+    oracleId: ORACLE,
+    scryfallId: OLD_FRAME.scryfallId,
+    quantity: 1,
+    priceUsdAtAdd: 1,
+    cardDetails: { ...signetCard(), cardId: ORACLE, prices: priced[0].prices },
+  };
   const path = '**/api/decks/' + deck.id;
-  await page.route(path, r => r.request().method() === 'GET' ? r.fulfill({json:{...deck,cards:[first]}}) : r.fallback());
+  await page.route(path, (r) =>
+    r.request().method() === 'GET'
+      ? r.fulfill({ json: { ...deck, cards: [first] } })
+      : r.fallback(),
+  );
   const request = page.waitForRequest(path);
   const prints = page.waitForRequest('**/api/cards/' + ORACLE + '/printings');
-  await openFirstCard(page,context,'deck',()=>priced);
+  await openFirstCard(page, context, 'deck', () => priced);
   expect((await request).method()).toBe('GET');
   expect((await prints).method()).toBe('GET');
   const modal = page.locator('.card-modal');
-  await modal.getByRole('tab',{name:'Prices'}).tap();
+  await modal.getByRole('tab', { name: 'Prices' }).tap();
   await expect(modal.locator('.owned-now')).toContainText('$2.00');
-  const history = page.waitForRequest('**/api/cards/printings/'+FOIL_ONLY.scryfallId+'/price-history?days=90');
+  const history = page.waitForRequest(
+    '**/api/cards/printings/' + FOIL_ONLY.scryfallId + '/price-history?days=90',
+  );
   await modal.locator('.price-row[title="Foundations Commander #1"]').tap();
   expect((await history).method()).toBe('GET');
   await expect(modal.locator('.price-row.is-viewed .price-row-foil')).toContainText('$7.00');
-  await expect.soft(modal.locator('.modal-price')).toHaveText('Foil $7.00',{timeout:1000});
-  await expect(modal.locator('.modal-owned-box')).toHaveCount(0,{timeout:1000});
+  await expect.soft(modal.locator('.modal-price')).toHaveText('Foil $7.00', { timeout: 1000 });
+  await expect(modal.locator('.modal-owned-box')).toHaveCount(0, { timeout: 1000 });
 });
 
-test('foil rows stay inside the Prices scroller through both turns', async ({page,context}) => {
+test('foil rows stay inside the Prices scroller through both turns', async ({ page, context }) => {
   await resize(page, portrait);
-  await openFirstCard(page,context,'collection',()=>priced,row=>({...row,...signetRow({...NONE,quantityFoil:1}),cardDetails:{...signetCard(),cardId:ORACLE,prices:priced[0].prices},priceUsdFoilAtAdd:3}));
-  const tab = page.getByRole('tab',{name:'Prices'});
+  await openFirstCard(
+    page,
+    context,
+    'collection',
+    () => priced,
+    (row) => ({
+      ...row,
+      ...signetRow({ ...NONE, quantityFoil: 1 }),
+      cardDetails: { ...signetCard(), cardId: ORACLE, prices: priced[0].prices },
+      priceUsdFoilAtAdd: 3,
+    }),
+  );
+  const tab = page.getByRole('tab', { name: 'Prices' });
   await tab.tap();
-  await expect(page.locator('.price-row-foil .sr-only')).toHaveText(['Foil','Foil','Foil']);
-  for(const size of [sizes[0],portrait]){
-    await resize(page,size);
+  await expect(page.locator('.price-row-foil .sr-only')).toHaveText(['Foil', 'Foil', 'Foil']);
+  for (const size of [sizes[0], portrait]) {
+    await resize(page, size);
     await settleLayout(page);
-    await expect(tab).toBeInViewport({ratio:1});
+    await expect(tab).toBeInViewport({ ratio: 1 });
     const modal = page.locator('.card-modal');
-    expect.soft(await modal.evaluate(m=>({
-      title:m.querySelector('.modal-drag')!.getBoundingClientRect().top,
-      scroll:m.scrollTop, extra:m.scrollHeight-m.clientHeight,
-    })),String(size.width)).toEqual({title:0,scroll:0,extra:0});
-    await expect.soft(modal.getByRole('combobox',{name:'Price finish: Foil'})).toBeVisible({timeout:500});
-    await capture(page, 'prices-rotated-'+size.width);
+    expect
+      .soft(
+        await modal.evaluate((m) => ({
+          title: m.querySelector('.modal-drag')!.getBoundingClientRect().top,
+          scroll: m.scrollTop,
+          extra: m.scrollHeight - m.clientHeight,
+        })),
+        String(size.width),
+      )
+      .toEqual({ title: 0, scroll: 0, extra: 0 });
+    await expect
+      .soft(modal.getByRole('combobox', { name: 'Price finish: Foil' }))
+      .toBeVisible({ timeout: 500 });
+    await capture(page, 'prices-rotated-' + size.width);
   }
 });
 
-test('missing art stays in its column and leaves Add Another uncovered', async ({page,context})=>{
-  await resize(page,sizes[3]);
-  await page.route('https://cards.scryfall.io/**',r=>r.abort());
-  await openFirstCard(page,context,'deck');
+test('missing art stays in its column and leaves Add Another uncovered', async ({
+  page,
+  context,
+}) => {
+  await resize(page, sizes[3]);
+  await page.route('https://cards.scryfall.io/**', (r) => r.abort());
+  await openFirstCard(page, context, 'deck');
   const placeholder = page.locator('.modal-art-placeholder');
   await expect(placeholder).toBeVisible();
-  const add = page.getByRole('button',{name:'Add Another', exact:true});
-  await expect(add).toBeInViewport({ratio:1});
-  await capture(page,'deck-missing-932');
+  const add = page.getByRole('button', { name: 'Add Another' });
+  await expect(add).toBeInViewport({ ratio: 1 });
+  await capture(page, 'deck-missing-932');
   const art = (await placeholder.boundingBox())!;
   const action = (await add.boundingBox())!;
-  expect.soft(art.x+art.width).toBeLessThanOrEqual(action.x);
-  expect.soft(art.y+art.height).toBeLessThanOrEqual(sizes[3].height);
-  expect(await add.evaluate(el=>{
-    const rect=el.getBoundingClientRect();
-    return [1,rect.width/2,rect.width-1].every(dx=>el.contains(document.elementFromPoint(rect.x+dx,rect.y+rect.height/2)));
-  })).toBe(true);
+  expect.soft(art.x + art.width).toBeLessThanOrEqual(action.x);
+  expect.soft(art.y + art.height).toBeLessThanOrEqual(sizes[3].height);
+  expect(
+    await add.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return [1, rect.width / 2, rect.width - 1].every((dx) =>
+        el.contains(document.elementFromPoint(rect.x + dx, rect.y + rect.height / 2)),
+      );
+    }),
+  ).toBe(true);
 });
 
 test('a missing price in the Prices tab never scrolls the window itself', async ({

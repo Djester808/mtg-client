@@ -236,7 +236,7 @@
         <!-- Prices tab: what this copy cost when it was added versus today, then prices,
            history chart and printing list (their own component). -->
         <ng-container *ngIf="infoTab === 'prices'">
-          <div class="modal-owned-box" *ngIf="ownedEntry as owned">
+          <div class="modal-owned-box" *ngIf="heldCopies">
             <div class="owned-row">
               <span class="owned-label">Finish</span
               ><app-select-menu

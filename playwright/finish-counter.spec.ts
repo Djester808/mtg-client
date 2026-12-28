@@ -85,7 +85,10 @@ const choosePrinting = async (page: Page, name: RegExp) => {
   await settle(page);
 };
 
-test('one stepper per held finish clear of the art, then the add row', async ({ page, context }, info) => {
+test('one stepper per held finish clear of the art, then the add row', async ({
+  page,
+  context,
+}, info) => {
   const { counter } = await openSignet(page, context, { ...NONE, quantity: 2, quantityFoil: 1 });
   expect(await rowsOf(counter)).toEqual(['Regular 2', '✦Foil 1']);
   const [art, box] = await Promise.all([
@@ -232,7 +235,7 @@ test('a keyboard open rings the first phone header stop', async ({ page, context
   await openSignet(page, context, { ...NONE, quantity: 1 });
   const name = page.locator('app-card-modal .modal-drag-name');
   const sideways = info.project.name === 'phone-landscape';
-  expect(await name.evaluate(el=>el.tabIndex)).toBe(sideways ? -1 : 0);
+  expect(await name.evaluate((el) => el.tabIndex)).toBe(sideways ? -1 : 0);
   const stop = sideways ? page.locator('app-card-modal .modal-title-btn') : name;
   await expect(stop).toBeFocused();
   const ring = await stop.evaluate((e) => {

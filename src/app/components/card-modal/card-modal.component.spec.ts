@@ -755,7 +755,7 @@ describe('CardModalComponent', () => {
   it('shows a dash and no delta on selecting an unpriced printing', () => {
     short.set(true);
     component.card = makeCard({ prices: prices(5) });
-    component.ownedEntry = owned({scryfallId:'s2'});
+    component.ownedEntry = owned({ scryfallId: 's2' });
     component.printings = [makePrinting({ scryfallId: 's2', prices: null })];
     expect(titlePrice()).toBe('$5.00');
     component.viewedScryfallId = 's2';
@@ -803,7 +803,7 @@ describe('CardModalComponent', () => {
       [1, 0, foil, '$2.00', 'Foil $7.00'],
       [0, 1, regular, 'Foil $7.00', '$2.00'],
     ] as const) {
-      const row = owned({quantity, quantityFoil, priceUsdAtAdd:1, priceUsdFoilAtAdd:3});
+      const row = owned({ quantity, quantityFoil, priceUsdAtAdd: 1, priceUsdFoilAtAdd: 3 });
       component.ownedEntry = row;
       component.countRow = row;
       component.selectPrinting(both);
@@ -814,14 +814,20 @@ describe('CardModalComponent', () => {
       expect(component.priceAtAdd).toBeNull();
       expect(component.priceDelta).toBeNull();
       expect(fixture.nativeElement.querySelector('.modal-owned-box')).toBeNull();
-      expect(fixture.nativeElement.querySelector('.price-row.is-viewed .price-row-usd').textContent.trim()).toBe(quantity ? '—' : '$2.00');
+      expect(
+        fixture.nativeElement
+          .querySelector('.price-row.is-viewed .price-row-usd')
+          .textContent.trim(),
+      ).toBe(quantity ? '—' : '$2.00');
     }
   });
 
   it('does not compare two printings even when they have identical prices', () => {
     component.ownedEntry = owned();
     const same = prices(3);
-    component.printings = ['s1','s2'].map(scryfallId => makePrinting({scryfallId, prices:same}));
+    component.printings = ['s1', 's2'].map((scryfallId) =>
+      makePrinting({ scryfallId, prices: same }),
+    );
     component.viewedScryfallId = 's1';
     expect(component.priceDelta?.diff).toBe(1);
     component.viewedScryfallId = 's2';
@@ -833,22 +839,41 @@ describe('CardModalComponent', () => {
   it('opens Prices on the first held finish even when another finish is cheaper or priced', () => {
     component.infoTab = 'prices';
     component.viewedScryfallId = 's1';
-    component.card = makeCard({prices: {...prices(1), usdEtched: 4}});
+    component.card = makeCard({ prices: { ...prices(1), usdEtched: 4 } });
     for (const [quantity, quantityFoil, quantityEtched, label] of [
-      [0, 1, 0, 'Foil'], [0, 0, 1, 'Etched'], [0, 1, 1, 'Foil'], [1, 1, 1, 'Regular'],
+      [0, 1, 0, 'Foil'],
+      [0, 0, 1, 'Etched'],
+      [0, 1, 1, 'Foil'],
+      [1, 1, 1, 'Regular'],
     ] as const) {
       component.ownedEntry = owned({ quantity, quantityFoil, quantityEtched });
       titlePrice();
-      expect(fixture.nativeElement.querySelector('[aria-label^="Price finish:"]').getAttribute('aria-label')).toBe('Price finish: ' + label);
+      expect(
+        fixture.nativeElement
+          .querySelector('[aria-label^="Price finish:"]')
+          .getAttribute('aria-label'),
+      ).toBe('Price finish: ' + label);
     }
   });
 
   it('uses the first priced finish without copies and keeps an explicit choice only where offered', () => {
-    component.ownedEntry = owned({quantity:0});
-    const foil = makePrinting({scryfallId:'s1', finishes:['foil','etched'], prices:{...prices(null,0),usdEtched:5}});
-    const etched = makePrinting({scryfallId:'s2', finishes:['etched'], prices:{...prices(null),usdEtched:4}});
-    const both = makePrinting({scryfallId:'s3', finishes:['nonfoil','foil'], prices:prices(2,3)});
-    component.printings = [foil,etched,both];
+    component.ownedEntry = owned({ quantity: 0 });
+    const foil = makePrinting({
+      scryfallId: 's1',
+      finishes: ['foil', 'etched'],
+      prices: { ...prices(null, 0), usdEtched: 5 },
+    });
+    const etched = makePrinting({
+      scryfallId: 's2',
+      finishes: ['etched'],
+      prices: { ...prices(null), usdEtched: 4 },
+    });
+    const both = makePrinting({
+      scryfallId: 's3',
+      finishes: ['nonfoil', 'foil'],
+      prices: prices(2, 3),
+    });
+    component.printings = [foil, etched, both];
     component.selectPrinting(foil);
     expect(component.priceFinish).toBe('foil');
     component.selectPrinting(etched);
@@ -872,12 +897,12 @@ describe('CardModalComponent', () => {
     const info = fixture.nativeElement.querySelector('.modal-info-col');
     const body = fixture.nativeElement.querySelector('.modal-body');
     const scroll = spyOn(tab, 'scrollIntoView');
-    spyOn(tab,'getBoundingClientRect').and.returnValue(new DOMRect(0,300,80,40));
+    spyOn(tab, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 300, 80, 40));
     for (const el of [info, body]) {
-      spyOn(el,'getBoundingClientRect').and.returnValue(new DOMRect(0,50,320,200));
-      Object.defineProperty(el,'scrollTop',{writable:true,value:0});
+      spyOn(el, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 50, 320, 200));
+      Object.defineProperty(el, 'scrollTop', { writable: true, value: 0 });
     }
-    function resize(sideways:boolean) {
+    function resize(sideways: boolean) {
       component.onWindowResize();
       short.set(sideways);
       info.style.overflowY = sideways ? 'auto' : 'visible';
@@ -886,11 +911,11 @@ describe('CardModalComponent', () => {
       tick(16);
     }
     resize(true);
-    expect([info.scrollTop,body.scrollTop]).toEqual([170,0]);
+    expect([info.scrollTop, body.scrollTop]).toEqual([170, 0]);
     resize(true);
     expect(info.scrollTop).toBe(170);
     resize(false);
-    expect([info.scrollTop,body.scrollTop]).toEqual([170,170]);
+    expect([info.scrollTop, body.scrollTop]).toEqual([170, 170]);
     expect(scroll).not.toHaveBeenCalled();
   }));
 
