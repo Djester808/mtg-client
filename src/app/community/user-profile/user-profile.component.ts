@@ -12,9 +12,20 @@ import { UserAvatarComponent } from '../../components/user-avatar/user-avatar.co
 import { ProfileApiService } from '../../services/profile-api.service';
 import { UserComment, UserProfile } from '../../models/profile.models';
 import { timeAgo as relativeTime } from '../../utils/time';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 
-import { Subject, Subscription, catchError, of, switchMap, takeUntil } from 'rxjs';
+import {
+  BehaviorSubject,
+  Subject,
+  Subscription,
+  catchError,
+  combineLatest,
+  map,
+  of,
+  switchMap,
+  takeUntil,
+} from 'rxjs';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { Store } from '@ngrx/store';
 import { selectUsername } from '../../store/auth/auth.selectors';
 import { SafetyApiService } from '../../services/safety-api.service';
@@ -47,6 +58,7 @@ const COMMENT_PAGE_SIZE = 10;
     OracleSymbolsPipe,
     UserAvatarComponent,
     ContentMenuComponent,
+    LoadErrorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-profile.component.html',
@@ -58,6 +70,10 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   profile: UserProfile | null = null;
   loading = true;
   error: string | null = null;
+  /** Only a real 404 says the player does not exist; anything else can be tried again. */
+  missing = false;
+  private readonly again = new BehaviorSubject<void>(undefined);
+  private asked = '';
   activeTab: Tab = 'decks';
 
   /** Grows as pages are pulled in; seeded from the profile payload's embedded first page. */
@@ -87,9 +103,13 @@ export class UserProfileComponent implements OnInit, OnDestroy {
         this.viewer = viewer;
         this.cdr.markForCheck();
       });
-    this.route.paramMap
+    combineLatest([this.route.paramMap, this.again])
       .pipe(
-        switchMap((params) => {
+        switchMap(([params]) => {
+          // A retry keeps the panel, busy, so focus stays on its button.
+          const username = params.get('username') ?? '';
+          const retrying = username === this.asked && this.error !== null;
+          this.asked = username;
           this.commentsRequest?.unsubscribe();
           this.profile = null;
           this.comments = [];
@@ -98,11 +118,18 @@ export class UserProfileComponent implements OnInit, OnDestroy {
           this.commentPage = 1;
           this.activeTab = 'decks';
           this.loading = true;
-          this.error = null;
+          if (!retrying) this.error = null;
           this.cdr.markForCheck();
-          return this.api.getProfile(params.get('username') ?? '').pipe(
+          return this.api.getProfile(username).pipe(
+            map((profile) => {
+              this.error = null;
+              return profile;
+            }),
             catchError((err) => {
-              this.error = describeHttpError(err, 'That profile could not be loaded.');
+              this.missing = err?.status === 404;
+              this.error = this.missing
+                ? describeHttpError(err, 'That profile could not be loaded.')
+                : loadFailure(err).message;
               return of(null);
             }),
           );
@@ -118,6 +145,10 @@ export class UserProfileComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
         if (profile && this.canModerate) this.loadBlockState(profile.username);
       });
+  }
+
+  retry(): void {
+    this.again.next();
   }
 
   /** A signed-in member looking at someone else's profile gets the report / block menu. */

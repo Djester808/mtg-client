@@ -19,12 +19,13 @@
     </header>
 
     <div class="kws-body">
-      <p class="kws-note" *ngIf="loadingName">Loading…</p>
+      <p class="kws-note" *ngIf="loadingName && !failed">Loading…</p>
       <app-load-error
         inline
         *ngIf="failed"
         heading="That keyword didn't load"
         [message]="failureReason"
+        [busy]="!!loadingName"
         (action)="retry()"
       />
 

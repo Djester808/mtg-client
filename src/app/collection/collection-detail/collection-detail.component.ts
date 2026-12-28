@@ -829,7 +829,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         error: (err) => {
           this.lookup = {
             title,
-            message: loadFailure(err).message || 'Could not load card',
+            message: ['Could not load card', loadFailure(err).message].filter(Boolean).join('. '),
             retry: () => this.lookupCard(point, button, title),
           };
           this.cdr.markForCheck();

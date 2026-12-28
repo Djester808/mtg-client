@@ -28,6 +28,7 @@ import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-men
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { BinderChoices } from './binder-choices';
+import { RetryHoldDirective } from '../load-error/retry-hold';
 import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
@@ -47,6 +48,7 @@ import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
     ScrollEdgesDirective,
     SelectMenuComponent,
     SetIconComponent,
+    RetryHoldDirective,
   ],
   providers: [BinderChoices],
   templateUrl: './collection-filters.component.html',

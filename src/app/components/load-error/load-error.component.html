@@ -1,8 +1,9 @@
 <span class="empty-icon" aria-hidden="true"><i class="bi bi-exclamation-triangle"></i></span>
 <span class="sr-only" role="alert">{{ announcement() }}</span>
+<span class="sr-only le-ready" aria-live="polite">{{ ready() }}</span>
 <div class="le-text">
   <p class="empty-title">{{ heading }}</p>
-  <p class="empty-sub" *ngIf="message">{{ message }}</p>
+  <p class="empty-sub" *ngIf="message">{{ shown }}</p>
 </div>
 <button
   type="button"

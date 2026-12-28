@@ -75,10 +75,11 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     this.loadCommanders();
   }
 
-  loadCommanders(): void {
+  loadCommanders(retrying = false): void {
     this.request?.unsubscribe();
     this.loading = true;
-    this.error = null;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.error = null;
     this.cdr.markForCheck();
 
     const q = this.searchQuery.trim();
@@ -93,6 +94,7 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     this.request = source$.subscribe({
       next: (data) => {
         this.commanders = data;
+        this.error = null;
         this.loading = false;
         this.answered = true;
         this.cdr.markForCheck();

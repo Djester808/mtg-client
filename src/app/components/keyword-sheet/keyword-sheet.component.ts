@@ -87,6 +87,7 @@ export class KeywordSheetComponent implements OnDestroy {
       .subscribe({
         next: (keyword) => {
           this.keyword = keyword;
+          this.failed = false;
           this.loadingName = null;
           this.cdr.markForCheck();
         },
@@ -138,13 +139,14 @@ export class KeywordSheetComponent implements OnDestroy {
   }
 
   retry(): void {
-    this.show(this.asked);
+    this.show(this.asked, true);
   }
 
-  show(name: string): void {
+  show(name: string, retrying = false): void {
     this.asked = name;
     this.keyword = null;
-    this.failed = false;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed = false;
     this.loadingName = name;
     this.cdr.markForCheck();
     this.requests.next(name);

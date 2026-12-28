@@ -74,7 +74,7 @@ export function describeHttpError(
   if (err.status === 0) return 'Cannot reach the server';
   const problem: ProblemDetails = typeof err.error === 'object' && err.error ? err.error : {};
   const detail = typeof problem.detail === 'string' ? problem.detail.trim() : '';
-  if (err.status === 429) return rateLimitMessage(detail, err.headers);
+  if (err.status === 429) return timed(err, rateLimitMessage(detail, err.headers));
   if (detail) return detail;
   return statusMessage(err, problem, fallback, ai);
 }
@@ -134,13 +134,14 @@ function reason(err: HttpErrorResponse, ai: boolean): string {
   // The API's 504 names the AI provider for every timeout, so only an AI call may say so.
   if (err.status === 504) return ai ? describeHttpError(err, undefined, ai) : TOO_SLOW;
   if (err.status === 408) return TOO_SLOW;
-  if (neverReachedApi(err)) return UNREACHABLE;
+  // A 503 is an answer, so the reader's connection is fine, whatever its body is.
   if (err.status === 503) {
-    return (
-      describeHttpError(err, undefined, ai).replace(/^Service unavailable — please retry$/, '') ||
-      'The server is unavailable. Try again in a moment.'
-    );
+    const said = neverReachedApi(err) ? '' : describeHttpError(err, undefined, ai);
+    return !said || said === 'Service unavailable — please retry'
+      ? 'The server is unavailable. Try again in a moment.'
+      : said;
   }
+  if (neverReachedApi(err)) return UNREACHABLE;
   return 'The server had a fault. Try again in a moment.';
 }
 
@@ -155,9 +156,34 @@ export function loadFailure(err: unknown, ai = false): { message: string } {
 
 const WAIT_UNITS: Record<string, number> = { second: 1000, minute: 60_000, hour: 3_600_000 };
 
-/** How long a message asks the reader to wait ("Try again in 37 seconds."), else 0. */
+const WAIT = /\btry again in (\d+|an?|one) (second|minute|hour)s?\b/i;
+const askedMs = (message: string): number => {
+  const found = WAIT.exec(message);
+  return found ? (Number(found[1]) || 1) * WAIT_UNITS[found[2].toLowerCase()] : 0;
+};
+
+// The wait belongs to the failure, not to whoever draws it: a rebuilt panel gets what is left.
+const failures = new WeakMap<HttpErrorResponse, number>();
+const deadlines = new Map<string, number>();
+
+function timed(err: HttpErrorResponse, message: string): string {
+  const ms = askedMs(message);
+  if (ms) {
+    const until = failures.get(err) ?? Date.now() + ms;
+    failures.set(err, until);
+    deadlines.set(message, until);
+  }
+  return message;
+}
+
+/** How much of the wait a message asks for ("Try again in 37 seconds.") is left, else 0. */
 export function waitMs(message: string): number {
-  const found = /\btry again in (\d+|an?|one) (second|minute|hour)s?\b/i.exec(message);
-  if (!found) return 0;
-  return (Number(found[1]) || 1) * WAIT_UNITS[found[2].toLowerCase()];
+  const ms = askedMs(message);
+  const until = deadlines.get(message);
+  return until === undefined ? ms : Math.max(0, Math.min(ms, until - Date.now()));
+}
+
+/** The same message once its wait is over; other messages are unchanged. */
+export function waitOver(message: string): string {
+  return message.replace(new RegExp(WAIT.source + '\\.?', 'i'), 'You can try again now.');
 }

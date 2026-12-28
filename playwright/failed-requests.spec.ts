@@ -77,11 +77,13 @@ async function recover(
   await button.scrollIntoViewIfNeeded();
   await expect(button).toBeInViewport();
   if (name === 'home-more') {
-    // With the reason under it (#1010) the title and button need not share a 200% phone screen.
-    await panel.locator('.empty-title').scrollIntoViewIfNeeded();
+    // With the reason under it (#1010) the title and button need not share a 200% phone screen;
+    // at normal text they do.
+    const large = test.info().title.endsWith('large');
+    if (large) await panel.locator('.empty-title').scrollIntoViewIfNeeded();
     // 0.99: a scroll can leave a fraction of a pixel of the line box outside.
     await expect(panel.locator('.empty-title')).toBeInViewport({ ratio: 0.99, timeout: 2000 });
-    await button.scrollIntoViewIfNeeded();
+    if (large) await button.scrollIntoViewIfNeeded();
   }
   const info = test.info();
   const width = page.viewportSize()!.width;
@@ -112,8 +114,8 @@ async function recover(
     // A reader at the end of the list may stay at its end: the browser anchors there when the
     // cards that replace the panel are a little taller than it was.
     const atEnd = before.top >= before.max - 1 && after.top >= after.max - 1;
-    const kept = atEnd ? after.top : Math.min(before.top, after.max);
-    expect(Math.abs(after.top - kept)).toBeLessThanOrEqual(1);
+    const drift = atEnd ? Math.abs(after.max - before.max) : 0;
+    expect(Math.abs(after.top - Math.min(before.top, after.max))).toBeLessThanOrEqual(1 + drift);
   }
   if (name === 'add' || name === 'home') {
     await expect(page.locator('.search-hist-menu')).toHaveCount(0);
@@ -216,7 +218,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
           expect(seen.gap).toBeGreaterThanOrEqual(more ? 0 : 8);
           // A row beside the decks that did load, not the full-page panel that pushes them away.
           // Title, reason and button: at 200% text the reason alone takes three lines (#1010).
-          expect(seen.rows).toBeLessThan(8);
+          expect(seen.rows).toBeLessThan(variant.endsWith('large') ? 7 : 4);
         }).toPass({ timeout: 5_000 });
         await recover(
           page,

@@ -46,14 +46,16 @@ export class AccountSafetyComponent implements OnInit {
     this.load();
   }
 
-  load(): void {
+  load(retrying = false): void {
     this.loading.set(true);
     this.error.set(null);
-    this.loadReason.set(null);
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.loadReason.set(null);
     forkJoin({ blocks: this.api.blocks(), hidden: this.api.hidden() }).subscribe({
       next: ({ blocks, hidden }) => {
         this.blocks.set(blocks);
         this.hidden.set(hidden);
+        this.loadReason.set(null);
         this.loading.set(false);
       },
       error: (err) => {

@@ -3,7 +3,7 @@
     >← {{ owner ? 'Your profile' : 'Player profile' }}</a
   >
   <h1>{{ owner ? 'Collection sharing' : username() + '’s collection' }}</h1>
-  @if (loading()) {
+  @if (loading() && !failed()) {
     <p role="status">Loading…</p>
   }
   @if (failed(); as failure) {
@@ -11,7 +11,8 @@
       inline
       [heading]="failure.heading"
       [message]="failure.message"
-      (action)="load()"
+      [busy]="loading()"
+      (action)="load(true)"
     />
   }
   @if (error()) {

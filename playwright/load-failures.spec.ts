@@ -9,6 +9,8 @@ import {
   textScale,
   noCutText,
   noHorizontalScroll,
+  routeFixtures,
+  openDialog,
 } from './support/kit';
 
 const SIZES = [
@@ -24,6 +26,7 @@ const PAGES = [
   { id: 'collections', path: '/collection', api: /\/api\/collections(\?.*)?$/, signedIn: true },
   { id: 'profile', path: '/account', api: /\/api\/profile\/me(\?.*)?$/, signedIn: true },
   { id: 'players', path: '/community/players', api: /\/api\/users(\?.*)?$/, signedIn: false },
+  { id: 'userprofile', path: '/u/bob', api: /\/api\/users\/bob(\?.*)?$/, signedIn: false },
 ];
 
 const FAULT = 'The server had a fault. Try again in a moment.';
@@ -46,6 +49,8 @@ for (const screen of PAGES) {
         ready: 'app-load-error',
         signedIn: screen.signedIn,
       });
+      // The panel is the one message: no error toast says it a second time.
+      await expect(page.locator('app-toast-container')).not.toContainText('Something went wrong');
       for (const size of SIZES) {
         await page.setViewportSize(size);
         await textScale(page, scale);
@@ -142,3 +147,33 @@ for (const scale of [1, 2] as const) {
     }
   });
 }
+
+// MtgEngine#982: the location line in Filters takes its own row and holds Try again.
+test('the location line in Filters says what failed, below the button', async ({
+  page,
+  context,
+}) => {
+  await routeFixtures(page);
+  await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+  await page.route('**/api/storage-locations', (r) =>
+    r.fulfill({ status: 429, json: { detail: 'Too many requests. Try again in 37 seconds.' } }),
+  );
+  await openRoute(page, context, {
+    id: 'binder',
+    path: '/collection/c0000000-0000-4000-8000-000000000001',
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  await openDialog(page, 'Filters');
+  const line = page.locator('.location-problem');
+  await expect(line).toContainText('Locations could not load. Too many requests.');
+  await expect(line.locator('button')).toHaveAttribute('aria-disabled', 'true');
+  for (const size of [SIZES[1], SIZES[2], SIZES[4]]) {
+    await page.setViewportSize(size);
+    if (!(await line.isVisible())) await openDialog(page, 'Filters');
+    await line.scrollIntoViewIfNeeded();
+    const trigger = (await page.locator('.location-field app-select-menu').boundingBox())!;
+    expect((await line.boundingBox())!.y).toBeGreaterThanOrEqual(trigger.y + trigger.height);
+    await capture(page, `filters-location-${size.width}x${size.height}`);
+  }
+});

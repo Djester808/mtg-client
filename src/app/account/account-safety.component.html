@@ -5,13 +5,14 @@
     your decks. Nobody is told when you block, hide or report.
   </p>
 
-  <p role="status" *ngIf="loading()">Loading…</p>
+  <p role="status" *ngIf="loading() && loadReason() === null">Loading…</p>
   <app-load-error
     inline
     *ngIf="loadReason() !== null"
     heading="Hidden and blocked didn't load"
     [message]="loadReason() ?? ''"
-    (action)="load()"
+    [busy]="loading()"
+    (action)="load(true)"
   />
   <p class="safety-error" role="alert" *ngIf="error()">{{ error() }}</p>
 

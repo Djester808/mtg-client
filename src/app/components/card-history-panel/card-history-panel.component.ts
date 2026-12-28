@@ -213,13 +213,13 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   // ---- Loading ---------------------------------------------------------
 
   retry(): void {
-    this.load();
+    this.load(true);
   }
 
   // Deliberately uncached. A per-oracle cache bought nothing — the panel is behind an
   // *ngIf and is destroyed every time the tab is left, so it started empty on each mount
   // anyway — while making a change made with the tab open show a stale list.
-  private load(): void {
+  private load(retrying = false): void {
     const oracleId = this.oracleId;
     if (!oracleId) {
       this.entries = [];
@@ -229,9 +229,11 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
     // Supersede any in-flight request; the newest answer is the one that wins.
     this.sub?.unsubscribe();
     this.loading = true;
-    this.failed = false;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed = false;
     this.sub = this.gameApi.getCardHistory(oracleId).subscribe({
       next: (entries) => {
+        this.failed = false;
         this.entries = entries;
         this.loading = false;
         this.cdr.markForCheck();

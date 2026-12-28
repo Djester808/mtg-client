@@ -38,6 +38,8 @@ export class StorageLocationsService {
   readonly removed = this.deleted.asObservable();
   readonly list = signal<StorageLocation[] | null>(null);
   readonly error = signal('');
+  /** The last failure's reason alone, for a panel whose heading already says what failed. */
+  readonly reason = signal('');
   readonly loading = signal(false);
 
   constructor() {
@@ -66,7 +68,8 @@ export class StorageLocationsService {
         },
         error: (error) => {
           this.list.set(null);
-          this.error.set(loadFailure(error).message || 'Locations could not load.');
+          this.reason.set(loadFailure(error).message);
+          this.error.set(['Locations could not load.', this.reason()].join(' ').trim());
           this.loading.set(false);
         },
       });

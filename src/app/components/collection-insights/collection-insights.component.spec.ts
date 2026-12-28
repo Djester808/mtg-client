@@ -1157,6 +1157,25 @@ describe('CollectionInsightsComponent', () => {
     button.click();
     expect(retry).toHaveBeenCalledTimes(1);
   });
+  it('holds the card lookup’s Retry for the wait, then says it can be pressed', () => {
+    jasmine.clock().install();
+    const retry = jasmine.createSpy();
+    fixture.componentRef.setInput('lookup', {
+      title: 'Mana curve',
+      message: 'Could not load card. Too many requests. Try again in 37 seconds.',
+      retry,
+    });
+    render([chart('Mana curve', ['1'])]);
+    const line = () => el().querySelector('.lookup')!;
+    line().querySelector('button')!.click();
+    expect(retry).not.toHaveBeenCalled();
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
+    fixture.detectChanges();
+    expect(line().textContent).toContain('You can try again now.');
+    line().querySelector('button')!.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
   describe('line views', () => {
     const points = () =>
       Array.from(el().querySelectorAll<HTMLElement>('app-insight-line [tabindex]'));

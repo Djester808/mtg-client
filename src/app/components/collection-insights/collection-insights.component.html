@@ -12,7 +12,7 @@
       @if (failed()) {
         Could not update count
         @if (failureReason()) {
-          <span role="status">{{ failureReason() }}</span>
+          <span role="status">{{ hold.text() || failureReason() }}</span>
         }
         <button
           type="button"
@@ -106,8 +106,8 @@
           }
           @if (lookup()?.title === section.title) {
             <div class="lookup" role="status">
-              {{ lookup()?.message }}
               @if (lookup()?.retry; as retry) {
+                {{ held.text() }}
                 <button
                   type="button"
                   [appRetryHold]="lookup()?.message ?? ''"
@@ -116,6 +116,8 @@
                 >
                   Retry
                 </button>
+              } @else {
+                {{ lookup()?.message }}
               }
             </div>
           }

@@ -104,7 +104,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
       jasmine.clock().tick(37000);
       fixture.detectChanges();
       expect(modal.querySelector('.empty-sub')?.textContent).toBe(
-        'Too many requests. Try again in 37 seconds.',
+        'Too many requests. You can try again now.',
       );
       expect(modal.textContent).toContain("Cards didn't load");
       expect(modal.textContent).not.toContain('No cards match those filters.');

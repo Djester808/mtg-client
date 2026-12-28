@@ -36,9 +36,9 @@
     <p role="status" *ngIf="locations.loading()">Loading locations…</p>
     <app-load-error
       inline
-      *ngIf="locations.error() as problem"
+      *ngIf="locations.error()"
       heading="Locations didn't load"
-      [message]="problem"
+      [message]="locations.reason()"
       (action)="locations.load()"
     />
     <p *ngIf="locations.list()?.length === 0">

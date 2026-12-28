@@ -105,7 +105,7 @@
     >
   </div>
 
-  <div class="cl-loading" *ngIf="loading">
+  <div class="cl-loading" *ngIf="loading && error === null">
     <div class="spinner"></div>
     <span>Loading commanders…</span>
   </div>
@@ -115,7 +115,8 @@
     *ngIf="error !== null"
     heading="Commanders didn't load"
     [message]="error"
-    (action)="loadCommanders()"
+    [busy]="loading"
+    (action)="loadCommanders(true)"
   />
 
   <!-- "None yet" only when no filter is on: under a search or period that matched nothing it

@@ -173,9 +173,15 @@
     </details>
   }
   @if (error()) {
-    <app-load-error inline [heading]="error()" [message]="errorReason()" (action)="retry()" />
+    <app-load-error
+      inline
+      [heading]="error()"
+      [message]="errorReason()"
+      [busy]="loading()"
+      (action)="retry()"
+    />
   }
-  @if (loading()) {
+  @if (loading() && !error()) {
     <p role="status">Loading community data…</p>
   }
   @if (notice() && !pending()) {

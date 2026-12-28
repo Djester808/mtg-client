@@ -163,6 +163,9 @@ describe('DeckBuildComponent', () => {
     searchPage().flush(body, refused);
     fixture.detectChanges();
     expect(said()).toBe('Too many requests. Try again in 37 seconds.');
+    tick(37000); // Try again is held for the wait.
+    fixture.detectChanges();
+    expect(said()).toBe('Too many requests. You can try again now.');
     click('.results app-load-error button');
     TestBed.inject(HttpTestingController)
       .expectOne((r) => r.url.endsWith('/cards/search'))

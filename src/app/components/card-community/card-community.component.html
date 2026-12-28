@@ -1,6 +1,6 @@
 <section class="card-community" aria-label="Community usage">
   <h3>Community <small>EDHREC</small></h3>
-  <p *ngIf="loading()" role="status">Loading community usage…</p>
+  <p *ngIf="loading() && !data()?.failed" role="status">Loading community usage…</p>
   <ng-container *ngIf="data() as usage">
     <ng-container *ngIf="usage.global as page"
       ><p *ngIf="page.hasPage && page.deckCount != null">
@@ -28,6 +28,7 @@
       *ngIf="usage.failed"
       heading="Community usage didn't load"
       [message]="usage.reason"
+      [busy]="loading()"
       (action)="retry()"
     />
     <ng-container *ngIf="usage.commanders.length"

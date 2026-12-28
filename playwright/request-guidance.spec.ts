@@ -110,7 +110,10 @@ for (const [screen, endpoint] of [
           },
         });
       }
-      expect.soft(await panel.locator('.le-text').innerText()).toContain(wait);
+      // The wait is over by now, or still running on a fast machine; the panel says which.
+      expect
+        .soft(await panel.locator('.le-text').innerText())
+        .toMatch(/Too many requests\. (Try again in 3 seconds|You can try again now)\./);
       const { inks, unread } = await readInk(page, 'app-load-error', { skip: ['.sr-only'] });
       expect(unread).toEqual([]);
       expect(inks.length).toBeGreaterThan(0);

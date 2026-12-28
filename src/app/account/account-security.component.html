@@ -10,11 +10,12 @@
     *ngIf="loadReason() !== null"
     heading="Account settings didn't load"
     [message]="loadReason() ?? ''"
-    (action)="load()"
+    [busy]="busy()"
+    (action)="load(true)"
   />
   <p class="account-error" role="alert" *ngIf="error()">{{ error() }}</p>
   <p class="account-notice" role="status" *ngIf="notice()">{{ notice() }}</p>
-  <p role="status" *ngIf="busy()">Working…</p>
+  <p role="status" *ngIf="busy() && loadReason() === null">Working…</p>
   <ng-container *ngIf="account() as me">
     <app-email-verification />
     <app-account-identity />

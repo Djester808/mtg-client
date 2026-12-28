@@ -1,10 +1,11 @@
-<div class="history-loading" *ngIf="loading">Loading history…</div>
+<div class="history-loading" *ngIf="loading && !failed">Loading history…</div>
 
 <app-load-error
   inline
-  *ngIf="!loading && failed"
+  *ngIf="failed"
   heading="This card's history didn't load"
   [message]="failureReason"
+  [busy]="loading"
   (action)="retry()"
 />
 

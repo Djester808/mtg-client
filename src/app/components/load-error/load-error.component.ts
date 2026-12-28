@@ -48,10 +48,21 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
 
   private readonly hold = new RetryHold();
   readonly held = this.hold.held;
+  /** Said once, politely, when a wait ends. */
+  readonly ready = signal('');
+  private heldFor = '';
+
+  get shown(): string {
+    return this.heldFor === this.message ? this.hold.text() : this.message;
+  }
 
   ngOnChanges(): void {
     // A new wait starts with a new failure, not while its retry is in flight.
-    if (!this.busy) this.hold.start(this.actionLabel === 'Try again' ? this.message : '');
+    if (!this.busy) {
+      this.heldFor = this.actionLabel === 'Try again' ? this.message : '';
+      this.ready.set('');
+      this.hold.start(this.heldFor, () => this.ready.set('You can try again now.'));
+    }
     cancelAnimationFrame(this.frame);
     clearTimeout(this.clearAlert);
     this.announcement.set('');

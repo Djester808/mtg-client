@@ -39,7 +39,8 @@
   *ngIf="failed"
   heading="Value history didn't load"
   [message]="failureReason"
-  (action)="load()"
+  [busy]="loading"
+  (action)="load(true)"
 />
 
 @if (!failed && view === 'chart' && points.length) {

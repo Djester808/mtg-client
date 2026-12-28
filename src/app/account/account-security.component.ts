@@ -50,14 +50,16 @@ export class AccountSecurityComponent implements OnInit {
   ngOnInit() {
     this.load();
   }
-  load() {
+  load(retrying = false) {
     this.busy.set(true);
     this.error.set('');
-    this.loadReason.set(null);
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.loadReason.set(null);
     forkJoin({ account: this.api.get(), sessions: this.api.sessions() }).subscribe({
       next: ({ account, sessions }) => {
         this.account.set(account);
         this.sessions.set(sessions);
+        this.loadReason.set(null);
         this.busy.set(false);
       },
       error: (error) => {

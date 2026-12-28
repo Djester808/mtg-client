@@ -42,12 +42,16 @@ export class CardCommunityComponent implements OnChanges {
   }
   ngOnChanges(): void {
     if (!this.oracleId) return;
-    this.loading.set(true);
     this.data.set(null);
-    this.requests.next([this.oracleId, this.commanderOracleId]);
+    this.read();
   }
+  /** Keeps the failed read on screen, busy, so focus stays on Try again. */
   retry(): void {
     this.service.invalidate(this.oracleId, this.commanderOracleId);
-    this.ngOnChanges();
+    this.read();
+  }
+  private read(): void {
+    this.loading.set(true);
+    this.requests.next([this.oracleId, this.commanderOracleId]);
   }
 }

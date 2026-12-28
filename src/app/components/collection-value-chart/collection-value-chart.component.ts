@@ -83,6 +83,7 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
 
   private display(points: PricePointDto[]) {
     this.points = points;
+    this.failed = false;
     const cents = (point: PricePointDto) => Math.round((point.usd ?? 0) * 100);
     this.change =
       points.length < 2 ? 0 : (cents(points[points.length - 1]) - cents(points[0])) / 100;
@@ -94,10 +95,11 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
     this.loading = false;
   }
 
-  load(): void {
+  load(retrying = false): void {
     const key = `${this.collectionId}:${this.rangeDays}`;
     this.sub?.unsubscribe();
-    this.failed = false;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed = false;
     const cached = this.cache.get(key);
     if (cached) {
       this.display(cached);

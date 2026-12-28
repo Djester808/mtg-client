@@ -161,8 +161,12 @@ export class ExploreComponent {
         ),
         tap(() => {
           this.loading.set(true);
-          this.error.set('');
-          this.errorReason.set('');
+          if (!this.retrying) {
+            this.failedSearch = undefined;
+            this.error.set('');
+            this.errorReason.set('');
+          }
+          this.retrying = false;
           this.page.set(null);
         }),
         switchMap(([params, query]) => {
@@ -182,6 +186,7 @@ export class ExploreComponent {
         takeUntilDestroyed(this.destroy),
       )
       .subscribe((result) => {
+        if (result) this.error.set('');
         if (result && 'subject' in result) this.page.set(result as ExplorePage);
         else if (result) this.directory.set(result.commanders);
         this.loading.set(false);
@@ -195,7 +200,16 @@ export class ExploreComponent {
       replaceUrl: true,
     });
   }
+  /** The search that failed, which Try again repeats. */
+  private failedSearch?: { query: string; kind: string };
+  /** A retry keeps its panel, busy, so focus stays on the button. */
+  private retrying = false;
   retry(): void {
+    if (this.failedSearch) {
+      this.runSearch(this.failedSearch.query, this.failedSearch.kind, true);
+      return;
+    }
+    this.retrying = true;
     this.reload.next(Date.now());
   }
   onSearchInput(value: string): void {
@@ -204,12 +218,17 @@ export class ExploreComponent {
   }
   search(): void {
     if (!this.searchText.trim()) return;
-    const query = this.searchText.trim(),
-      kind = this.searchKind;
+    this.runSearch(this.searchText.trim(), this.searchKind);
+  }
+  private runSearch(query: string, kind: string, retrying = false): void {
     this.searchRequest?.unsubscribe();
     this.loading.set(true);
-    this.error.set('');
-    this.errorReason.set('');
+    if (!retrying) {
+      this.error.set('');
+      this.errorReason.set('');
+    }
+    this.failedSearch = undefined;
+    if (retrying) this.failedSearch = { query, kind };
     this.searchRequest = this.api
       .search(query, kind)
       .pipe(takeUntilDestroyed(this.destroy))
@@ -219,9 +238,12 @@ export class ExploreComponent {
           this.suggestions.set([]);
           this.directoryTitle.set('Search results');
           this.directory.set(cards);
+          this.failedSearch = undefined;
+          this.error.set('');
           this.loading.set(false);
         },
         error: (err) => {
+          this.failedSearch = { query, kind };
           this.error.set("Search didn't work");
           this.errorReason.set(loadFailure(err).message);
           this.loading.set(false);
@@ -275,7 +297,7 @@ export class ExploreComponent {
         next: (d) => this.decks.set(d),
         error: (err) =>
           this.notice.set(
-            loadFailure(err).message || 'Your decks could not be loaded. Please retry.',
+            `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
           ),
       });
   }

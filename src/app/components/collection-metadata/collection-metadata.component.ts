@@ -148,16 +148,18 @@ export class CollectionMetadataComponent implements OnChanges {
     if (!this.finishes.includes(this.finish)) this.finish = this.finishes[0] ?? 'nonfoil';
     this.load();
   }
-  load() {
+  load(retrying = false) {
     if (!this.collectionId || !this.rowId) return;
     const generation = ++this.generation;
     this.busy.set(true);
-    this.error.set('');
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.error.set('');
     this.saveError.set('');
     this.loaded.set(false);
     this.api.get(this.collectionId, this.rowId, this.finish).subscribe({
       next: (value) => {
         if (generation !== this.generation) return;
+        this.error.set('');
         this.originalLanguage = this.language = value.language;
         this.originalLocation = value.storageLocationId ?? null;
         this.locationDraft = undefined;

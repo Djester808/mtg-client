@@ -462,7 +462,9 @@ describe('Filing a printing from Owned details', () => {
     expect(service.loading()).toBeTrue();
     http.expectOne(endpoint).flush(null, { status: 500, statusText: 'Internal' });
     expect(service.list()).toBeNull();
-    expect(service.error()).toBe('The server had a fault. Try again in a moment.');
+    expect(service.error()).toBe(
+      'Locations could not load. The server had a fault. Try again in a moment.',
+    );
     TestBed.inject(MockStore).setState({ auth: { token: null, username: null } });
     expect(service.error()).toBe('');
   });

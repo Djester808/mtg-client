@@ -52,11 +52,13 @@ export class PublicCollectionComponent {
   constructor() {
     this.load();
   }
-  load(): void {
+  load(retrying = false): void {
     this.readSubscription?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
-    this.failed.set(null);
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed.set(null);
+    let keep = retrying;
     if (this.owner) {
       this.api
         .visibility()
@@ -64,6 +66,7 @@ export class PublicCollectionComponent {
         .subscribe({
           next: (value) => {
             this.visible.set(value.public);
+            this.failed.set(null);
             this.loading.set(false);
           },
           error: (err) => {
@@ -82,7 +85,8 @@ export class PublicCollectionComponent {
             this.username.set(username);
             this.summary.set(null);
             this.error.set('');
-            this.failed.set(null);
+            if (!keep) this.failed.set(null);
+            keep = false;
             this.loading.set(true);
             return this.api.summary(username).pipe(
               catchError((error: HttpErrorResponse) => {
@@ -100,6 +104,7 @@ export class PublicCollectionComponent {
           takeUntilDestroyed(this.destroy),
         )
         .subscribe((value) => {
+          if (value) this.failed.set(null);
           this.summary.set(value);
           this.loading.set(false);
         });

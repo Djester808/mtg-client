@@ -18,7 +18,8 @@
     *ngIf="error()"
     heading="Card details didn't load"
     [message]="error()"
-    (action)="load()"
+    [busy]="busy()"
+    (action)="load(true)"
   />
   <!-- Keep the browser's cent-step check alongside Angular's range validators. -->
   <form *ngIf="loaded()" #details="ngForm" (ngSubmit)="save()">
