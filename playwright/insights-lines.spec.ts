@@ -50,6 +50,9 @@ for (const copies of [1, 3, 12345]) {
     await sweep(page, {
       ...layout,
       each: async ({ where }) => {
+        // ipad-744 sweeps at 375, where Cards added starts behind "Show all charts".
+        await showAll(page);
+        await expect(cards).toHaveCount(2);
         heights.set(
           where,
           await cards.evaluateAll((es) =>
