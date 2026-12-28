@@ -942,7 +942,24 @@ async function checkArt(art: Locator, copies: number, width: number, where: stri
   const columns = await art.evaluateAll(
     (rows) => new Set(rows.map((r) => r.getBoundingClientRect().x)).size,
   );
-  expect.soft(columns, where + ' columns').toBe(width >= 768 && copies > 1 ? 2 : 1);
+  const two = await art.first().evaluate((e) => {
+    const host = e.closest('app-top-cards')!;
+    return host.clientWidth >= 38 * parseFloat(getComputedStyle(host).fontSize);
+  });
+  expect.soft(columns, where + ' columns').toBe(two && copies > 1 ? 2 : 1);
+  if (copies === 12345 && two) {
+    const boxes = await art.evaluateAll((rows) =>
+      rows.map((row) => row.getBoundingClientRect().toJSON()),
+    );
+    expect
+      .soft(
+        boxes.map((b) => b.x),
+        where + ' gains then losses',
+      )
+      .toEqual([...Array(5).fill(boxes[0].x), ...Array(5).fill(boxes[5].x)]);
+    expect.soft(boxes[5].y, where).toBe(boxes[0].y);
+    if (width === 1920) expect.soft(boxes[5].x - boxes[0].x, where).toBeLessThan(310);
+  }
 }
 
 // A short landscape screen changes layout when its canvas grows: picture it as seen.
@@ -1004,6 +1021,44 @@ async function checkCommonFits(legends: Locator, where: string): Promise<void> {
     .toBeCloseTo((await row.locator('.pc-count').boundingBox())!.y, 0);
 }
 
+async function checkViewSizes(
+  panel: Locator,
+  pair: Locator,
+  art: Locator,
+  touch: boolean | undefined,
+  copies: number,
+  width: number,
+  scale: number | undefined,
+  where: string,
+) {
+  const legends = pair.locator('.pc-legend-row');
+  const rows = await legends.evaluateAll((es) => es.map((e) => e.getBoundingClientRect().height));
+  const legendHeight = touch ? 44 : 28;
+  expect.soft(Math.min(...rows), where).toBeGreaterThanOrEqual(legendHeight);
+  if (scale === 1 && width >= 744)
+    expect.soft(new Set(rows), where + ' legend heights').toEqual(new Set([legendHeight]));
+  if (scale === 2)
+    expect
+      .soft(
+        await art
+          .first()
+          .locator('.change')
+          .evaluate((e) => getComputedStyle(e).fontSize),
+        where,
+      )
+      .toBe('26px');
+  if (scale !== 1) return;
+  if (copies === 3 && width === 320) await checkCommonFits(legends, where);
+  if (copies === 12345 && width >= 1280) await checkHistoryRow(panel, where);
+  if (copies === 12345 && width === 1920) {
+    const rarity = (await pair.boundingBox())!;
+    const sets = (await panel.locator('[data-section=sets]').boundingBox())!;
+    expect.soft(rarity.width).toBeLessThan(800);
+    expect.soft(sets.width).toBeGreaterThan(rarity.width);
+    expect.soft(rarity.height).toBe(sets.height);
+  }
+}
+
 // The widest space between a name and its count in a set of rows.
 const apart = (rows: Locator, name: string, count: string) =>
   rows.evaluateAll(
@@ -1028,7 +1083,6 @@ async function checkPairs(
   tiles: Locator,
   large: boolean,
   copies: number,
-  width: number,
   where: string,
 ): Promise<void> {
   const bad = await tiles.evaluateAll((rows) =>
@@ -1041,26 +1095,75 @@ async function checkPairs(
         const b = count.getBoundingClientRect();
         return (
           range.getClientRects().length !== 1 ||
-          Math.abs(b.y - label.getBoundingClientRect().y) > 1 ||
-          Math.abs(r.getBoundingClientRect().right - b.right - 9) > 1
+          (Math.abs(b.y - label.getBoundingClientRect().y) > 1 &&
+            Math.abs(b.left - label.getBoundingClientRect().left) > 1)
         );
       })
       .map((r) => r.ariaLabel),
   );
   expect.soft(bad, where + ' tile alignment').toEqual([]);
   expect.soft(await apart(tiles, 'span', 'strong'), where + ' tile gap').toBeLessThan(72);
-  // Two columns where the words fit, one where five-digit counts do not.
   const columns = await tiles.evaluateAll(
     (es) => new Set(es.map((e) => e.getBoundingClientRect().x)).size,
   );
-  if (width === 1280 && large) expect.soft(columns, where + ' tile columns').toBe(2);
-  if (width === 375 && (large || copies === 5))
-    expect.soft(columns, where + ' tile columns').toBe(large ? 1 : 2);
+  if (copies > 1) expect.soft(columns, where + ' tile columns').toBeGreaterThanOrEqual(2);
   const colors = panel.locator('app-pie-chart[unit] .pc-legend-row');
   if (large) await expect(colors).not.toHaveCount(0);
   expect
     .soft(await apart(colors, '.pc-label', '.pc-count'), where + ' legend gap')
     .toBeLessThan(110);
+}
+
+for (const count of [3, 123, 1234]) {
+  test('Enchantment stays whole beside Land with count ' + count, async ({ page }, info) => {
+    await open(page, 12, count + 2, 9, undefined, {
+      summary: [{ title: 'Types', points: [point('Enchantment', count), point('Land', 2)] }],
+    });
+    await showAll(page);
+    const types = page.locator('[data-section=types]');
+    await types.locator('app-view-menu button').click();
+    await page.getByRole('menuitemradio', { name: 'Icons' }).click();
+    const tiles = types.locator('.type-tile');
+    await expect(tiles).toHaveCount(2);
+    for (const font of ['app', 'DejaVu Sans']) {
+      if (font !== 'app')
+        await page.addStyleTag({
+          content: 'html,body {--font-body:"DejaVu Sans";--font-display:"DejaVu Sans"}',
+        });
+      await sweep(page, {
+        widths:
+          info.project.name === 'se-375'
+            ? [320, 375, { width: 667, height: 375 }]
+            : [page.viewportSize()!.width],
+        scales: [1, 2],
+        height: 800,
+        each: async ({ where, scale }) => {
+          await showAll(page);
+          const boxes = await tiles.evaluateAll((es) =>
+            es.map((e) => {
+              const range = document.createRange();
+              range.selectNodeContents(e.querySelector('span')!);
+              return {
+                lines: range.getClientRects().length,
+                x: e.getBoundingClientRect().x,
+                overflow: e.scrollWidth - e.clientWidth,
+              };
+            }),
+          );
+          expect
+            .soft(
+              boxes.map((b) => [b.lines, b.overflow]),
+              font + where,
+            )
+            .toEqual([
+              [1, 0],
+              [1, 0],
+            ]);
+          if (scale === 1) expect.soft(boxes[1].x, font + where).toBeGreaterThan(boxes[0].x);
+        },
+      });
+    }
+  });
 }
 
 for (const copies of [1, 3, 5, 12345]) {
@@ -1155,13 +1258,22 @@ for (const copies of [1, 3, 5, 12345]) {
     await choose('types', 'Icons');
     await choose('rarityAndFinish', 'Donut');
     await page.mouse.move(0, 0);
-    expect(
-      await panel
-        .locator(
-          '[data-section=movers] li, .type-tile, [data-section=rarityAndFinish] .pc-legend-row',
-        )
-        .evaluateAll((es) => es.map((e) => e.ariaLabel)),
-    ).toEqual(defaults);
+    // Art reads losses largest first. The diverging bar chart ends with its largest loss.
+    const gains = changes.filter((p) => p.value > 0).length;
+    defaults.splice(
+      gains,
+      changes.length - gains,
+      ...defaults.slice(gains, changes.length).reverse(),
+    );
+    expect
+      .soft(
+        await panel
+          .locator(
+            '[data-section=movers] li, .type-tile, [data-section=rarityAndFinish] .pc-legend-row',
+          )
+          .evaluateAll((es) => es.map((e) => e.ariaLabel)),
+      )
+      .toEqual(defaults);
     if (info.project.use.forcedColors !== 'active') {
       const { inks, unread } = await readInk(
         page,
@@ -1178,7 +1290,8 @@ for (const copies of [1, 3, 5, 12345]) {
       .soft(await art.first().locator('.price').innerText())
       .toContain(large ? '2 copies' : '1 copy');
     await expect(art.first().locator('.price')).toContainText('↑ +$1,234.56');
-    if (copies > 1) await expect(art.last().locator('.price')).toContainText('↓ −$15.25');
+    if (copies > 1)
+      expect.soft(await art.locator('.loss').first().textContent()).toContain('↓ −$15.25');
     await expect(pair.locator('svg')).toHaveCount(2);
     if (copies === 1) await expect(pair.locator('circle[stroke-dasharray="100 0"]')).toHaveCount(2);
     const system = await page.evaluate(() => {
@@ -1225,11 +1338,15 @@ for (const copies of [1, 3, 5, 12345]) {
         expect(rings[0].width).toBe(rings[1].width);
         expect(rings[0].width).toBeGreaterThan(60);
         expect(await depth(), where).toBeLessThanOrEqual(split.get(where)! + rings[0].height);
-        const rows = await legends.evaluateAll((es) =>
-          es.map((e) => e.getBoundingClientRect().height),
-        );
-        expect(Math.min(...rows), where).toBeGreaterThanOrEqual(
-          ctlHeight(info.project.use.hasTouch, width),
+        await checkViewSizes(
+          panel,
+          pair,
+          art,
+          info.project.use.hasTouch,
+          copies,
+          width,
+          scale,
+          where,
         );
         expect(
           await pair.locator('.pc-count,.pc-pct').evaluateAll((es) =>
@@ -1256,7 +1373,6 @@ for (const copies of [1, 3, 5, 12345]) {
         await checkDrift(panel, width, scale ?? 1, where);
         if (scale === 1) {
           await checkArt(art, copies, width, where);
-          if (large && width >= 1280) await checkHistoryRow(panel, where);
           if (width >= 1280) {
             const gap = rings[1].left - keys[0].right;
             expect
@@ -1265,8 +1381,7 @@ for (const copies of [1, 3, 5, 12345]) {
             expect.soft(gap, where + ' donut gap').toBeGreaterThanOrEqual(32);
             expect.soft(gap, where + ' donut gap').toBeLessThanOrEqual(48);
           }
-          if (copies === 3 && width === 320) await checkCommonFits(legends, where);
-          await checkPairs(panel, tiles, large, copies, width, where);
+          await checkPairs(panel, tiles, large, copies, where);
           await checkSpacing(panel, card('types'), tiles, where);
         }
         if (

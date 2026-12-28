@@ -1,6 +1,6 @@
 <ng-container *ngIf="data.length > 0; else noData">
   @if (drawn === 'icons') {
-    <div class="type-grid" [style.--tile-chars]="tileChars">
+    <div class="type-grid">
       @for (row of data; track row.label) {
         <div
           class="type-tile"

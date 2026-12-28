@@ -1,6 +1,12 @@
 <ol>
-  @for (card of section().points; track card.oracleId || card.label) {
-    <li [appMark]="card" [index]="$index" [passive]="true" [attr.aria-label]="card.name">
+  @for (card of layout().cards; track card.oracleId || card.label) {
+    <li
+      [class.second]="$index >= layout().split"
+      [appMark]="card"
+      [index]="$index"
+      [passive]="true"
+      [attr.aria-label]="card.name"
+    >
       @if (card.artUri && !failed.has(card.artUri)) {
         <img
           class="art"

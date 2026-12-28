@@ -204,6 +204,28 @@ app-stats-chart.added ::ng-deep .columns {
   }
 }
 
+// Once there is room for both cards, spend extra width on the time axis
+// and set names. Keep the two art columns and paired keys close together.
+@container insights (min-width: 105em) {
+  .collection-insights:not(.compact) {
+    &:has(.value-over-time + [data-section='movers'] app-top-cards) {
+      [data-section='movers'] {
+        flex: 0 0 44em;
+        align-self: stretch;
+      }
+      .value-over-time {
+        flex-basis: 42em;
+      }
+    }
+    [data-section='sets'] + .pair:has(app-pie-chart) {
+      flex: 0 0 54em;
+    }
+    [data-section='sets']:has(+ .pair app-pie-chart) {
+      flex-basis: 38%;
+    }
+  }
+}
+
 // Two 29em three-column grids, two article frames and the row gap.
 @container insights (width < calc(58em + 84px)) {
   .collection-insights:not(.compact) article.highlight {

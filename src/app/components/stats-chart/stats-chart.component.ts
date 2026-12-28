@@ -120,14 +120,6 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   // ── Fit ───────────────────────────────────────────────
 
   /** The chart on screen: the chosen type, or horizontal bars where the vertical ones do not fit. */
-  /** Characters in the longest "name count" pair: it sizes the icon tiles. */
-  get tileChars(): number {
-    return Math.max(
-      0,
-      ...this.data.map((r) => r.label.length + r.value.toLocaleString('en-US').length),
-    );
-  }
-
   get drawn(): ChartType | 'icons' {
     return this.crowded ? 'bar' : this.type;
   }
@@ -139,7 +131,7 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
     if (this.type === 'pie')
       this.pieSlices = this.data.map((d, i) => ({ ...d, color: this.color(i, d.color) }));
     if (this.insights) {
-      if (this.type === 'bar' || this.type === 'icons') this.preserveFocus(this.data);
+      this.preserveFocus(this.data);
       const total = this.copies ?? this.data.reduce((sum, d) => sum + d.value, 0);
       const mana = this.group?.section().title === 'Mana curve';
       this.marks = this.data.map((d) => {
@@ -175,12 +167,36 @@ export class StatsChartComponent implements OnChanges, OnDestroy {
   }
 
   private fit(): void {
+    const grid = this.host.querySelector<HTMLElement>('.type-grid');
+    if (grid) {
+      this.fitTiles(grid);
+      return;
+    }
     const em = parseFloat(getComputedStyle(this.host).fontSize);
     const columns = this.host.querySelector('.sc-vbars');
     if (columns && columns.scrollWidth > columns.clientWidth)
       this.crowdedBelow = columns.scrollWidth / em;
     this.crowded = this.host.clientWidth / em < this.crowdedBelow;
     this.cdr.detectChanges();
+  }
+
+  /** Measure the widest tile as one max-content track. Stack the counts together
+   * if two full pairs would not fit, then let the grid pack the measured tiles. */
+  private fitTiles(grid: HTMLElement): void {
+    grid.style.removeProperty('--tile-width');
+    grid.classList.remove('stacked');
+    const tile = grid.firstElementChild!;
+    // A text-size change can leave the control at its minimum height, and
+    // therefore leave the observed chart box unchanged.
+    this.resized.observe(tile.querySelector('span')!);
+    const width = tile.getBoundingClientRect().width;
+    const gap = parseFloat(getComputedStyle(grid).columnGap);
+    const stacked = width * 2 + gap > grid.clientWidth;
+    if (stacked) grid.classList.add('stacked');
+    grid.style.setProperty(
+      '--tile-width',
+      (stacked ? tile.getBoundingClientRect().width : width) + 'px',
+    );
   }
 
   // ── Common ────────────────────────────────────────────

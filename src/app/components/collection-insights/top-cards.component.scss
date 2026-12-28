@@ -108,6 +108,13 @@ li:only-child {
     row-gap: 6px;
     @container (min-width: 38em) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-auto-flow: column;
+      li {
+        grid-column: 1;
+        &.second {
+          grid-column: 2;
+        }
+      }
     }
   }
   li {
@@ -139,8 +146,9 @@ li:only-child {
     li {
       grid-template-columns: min(24%, 5em) minmax(0, 1fr);
     }
-    .price {
-      font-size: min(1em, 7cqi);
+    .price span {
+      white-space: normal;
+      overflow-wrap: normal;
     }
   }
 }

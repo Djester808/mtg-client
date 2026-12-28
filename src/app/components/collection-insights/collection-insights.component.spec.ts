@@ -242,20 +242,65 @@ describe('CollectionInsightsComponent', () => {
       clearAuth();
     }
   });
-  it('keeps focus and the single tab stop on reordered insight bars', () => {
-    fixture.componentRef.setInput('actions', { filters: new CardFilters() });
-    render([chart('Types', ['Creature', 'Land'])]);
-    const mark = el().querySelector<HTMLElement>('.sc-bar-row')!;
-    mark.focus();
-    for (const labels of [
-      ['Land', 'Creature'],
-      ['Creature', 'Land'],
-    ]) {
-      render([chart('Types', labels)]);
-      expect(document.activeElement).toBe(mark);
-      expect(Array.from(el().querySelectorAll('.sc-bar-row[tabindex="0"]'))).toEqual([mark]);
+  for (const [view, selector] of [
+    ['bars', '.sc-bar-row'],
+    ['icons', '.type-tile'],
+  ]) {
+    it('keeps focus and the single tab stop on reordered insight ' + view, () => {
+      localStorage.setItem('pref.guest.display', JSON.stringify({ insightViews: { types: view } }));
+      fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+      render([chart('Types', ['Creature', 'Land'])]);
+      const mark = el().querySelector<HTMLElement>(selector)!;
+      mark.focus();
+      for (const labels of [
+        ['Land', 'Creature'],
+        ['Creature', 'Land'],
+      ]) {
+        render([chart('Types', labels)]);
+        expect(document.activeElement).toBe(mark);
+        expect(Array.from(el().querySelectorAll(selector + '[tabindex="0"]'))).toEqual([mark]);
+      }
+    });
+  }
+  it('reserves a compact row for at most four charts including history, only with a summary', () => {
+    const charts = ['Types', 'Sets', 'Rarity', 'Most valuable', 'Movers since added'].map((t) =>
+      chart(t),
+    );
+    const summary = chart('Finish', ['Foil']);
+    const compact = () => el().querySelector('.collection-insights')!.classList.contains('compact');
+    render(charts.slice(0, 3), 2);
+    expect(compact()).toBeFalse();
+    for (const id of [null, 'binder']) {
+      fixture.componentRef.setInput('collectionId', id);
+      const limit = id ? 3 : 4;
+      for (const n of [limit - 1, limit, limit + 1]) {
+        render([...charts.slice(0, n), summary], 2);
+        expect(compact())
+          .withContext(String(id) + ' ' + n)
+          .toBe(n <= limit);
+      }
+      if (id) http.expectOne((r) => r.url.includes('/collections/binder/value-history')).flush([]);
     }
   });
+
+  it('updates single-answer sections when keys change and keeps their rows on view-only saves', () => {
+    const views = signal<Record<string, string>>({ types: 'icons', sets: 'table' });
+    spyOnProperty(TestBed.inject(PreferencesApiService), 'insightViews').and.callFake(views);
+    render([chart('Types', ['Land']), chart('Sets', ['MAR']), chart('Finish', ['Foil'])], 2);
+    expect(titles()).toEqual(['Types', 'Sets']);
+    const before = fixture.componentInstance.visible();
+    views.set({ sets: 'table', types: 'bars' });
+    fixture.detectChanges();
+    expect(fixture.componentInstance.visible()).toBe(before);
+    expect(el().querySelector('.sc-bar-row')?.textContent).toContain('Land');
+    views.set({ types: 'bars', rarityAndFinish: 'donut' });
+    fixture.detectChanges();
+    expect(titles()).toEqual(['Types', 'Finish']);
+    views.set({ types: 'bars', rarityAndFinish: 'donut', sets: 'table' });
+    fixture.detectChanges();
+    expect(titles()).toEqual(['Types', 'Sets', 'Finish']);
+  });
+
   it('offers each view in order and draws server Bars with shared names and identities', () => {
     const api = TestBed.inject(PreferencesApiService);
     try {
@@ -498,6 +543,13 @@ describe('CollectionInsightsComponent', () => {
       'Planeswalker',
       'Token',
       'Battle',
+      'Conspiracy',
+      'Dungeon',
+      'Phenomenon',
+      'Plane',
+      'Scheme',
+      'Tribal',
+      'Vanguard',
       'Unknown',
       'Other',
     ];
@@ -506,6 +558,13 @@ describe('CollectionInsightsComponent', () => {
     expect(tiles.map((t) => t.querySelector('i')?.className)).toEqual([
       'ms ms-multiple',
       'ms ms-multiple',
+      'ms ms-vanguard',
+      'ms ms-tribal',
+      'ms ms-scheme',
+      'ms ms-plane',
+      'ms ms-phenomenon',
+      'ms ms-dungeon',
+      'ms ms-conspiracy',
       'ms ms-battle',
       'ms ms-token',
       'ms ms-planeswalker',
@@ -517,10 +576,10 @@ describe('CollectionInsightsComponent', () => {
       'ms ms-creature',
     ]);
     expect(tiles[1]?.getAttribute('role')).toBe('img');
-    expect(tiles[2]?.ariaLabel).toBe('Battle, 9, 45%');
-    expect(tiles[2]?.textContent).toMatch(/Battle\s*9/);
+    expect(tiles[9]?.ariaLabel).toBe('Battle, 9, 45%');
+    expect(tiles[9]?.textContent).toMatch(/Battle\s*9/);
     expect(el().textContent).toContain('A card with two types counts in both.');
-    tiles[2]?.click();
+    tiles[9]?.click();
     expect([...filters.types]).toEqual(['Battle']);
     trigger().click();
     fixture.detectChanges();
@@ -637,6 +696,50 @@ describe('CollectionInsightsComponent', () => {
       'Regular, 1, 100%',
     ]);
   });
+
+  for (const [kind, values, order, split] of [
+    ['mixed', [1, -2, -5, 7, -4], [7, 1, -5, -4, -2], 2],
+    ['more gains', [2, 6, -3, 4], [6, 4, 2, -3], 3],
+    ['gains', [1, 5, 2, 4, 3], [5, 4, 3, 2, 1], 3],
+    ['losses', [-1, -4, -3, -2], [-4, -3, -2, -1], 2],
+  ] as const) {
+    it('reads Movers Art down each column, then in the same order on phones: ' + kind, () => {
+      localStorage.setItem(
+        'pref.guest.display',
+        JSON.stringify({ insightViews: { movers: 'art' } }),
+      );
+      fixture.componentRef.setInput('actions', { filters: new CardFilters() });
+      render([
+        {
+          title: 'Movers since added',
+          points: values.map((value) => ({ value, label: String(value), oracleId: String(value) })),
+        },
+      ]);
+      const host = el().querySelector<HTMLElement>('app-top-cards')!;
+      const rows = Array.from(host.querySelectorAll('li'));
+      expect(rows.map((r) => r.querySelector('strong')!.textContent)).toEqual(order.map(String));
+      for (const width of [494, 493]) {
+        host.style.width = width + 'px';
+        const rects = rows.map((r) => r.getBoundingClientRect());
+        expect(rects.map((b) => b.left - rects[0].left)).toEqual(
+          order.map((_, i) => (width === 494 && i >= split ? 253 : 0)),
+        );
+        for (let j = 1; j < rows.length; j++) {
+          if (width === 494 && j === split) expect(rects[j].top).toBe(rects[0].top);
+          else expect(rects[j].top).toBeGreaterThan(rects[j - 1].top);
+        }
+      }
+      rows[0].focus();
+      for (const row of rows.slice(1)) {
+        document.activeElement!.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }),
+        );
+        fixture.detectChanges();
+        expect(document.activeElement).toBe(row);
+        expect(Array.from(host.querySelectorAll('[tabindex="0"]'))).toEqual([row]);
+      }
+    });
+  }
 
   it('uses signed art for movers only, forwards the card and removes prices when hidden', () => {
     const lookup = jasmine.createSpy();

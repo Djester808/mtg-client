@@ -388,9 +388,9 @@ $sc-stagger: 45ms;
   display: grid;
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   gap: 4px;
-  // Each tile is as wide as the longest pair, so no name stands far from its count,
-  // and a second column appears only where those words fit.
-  grid-template-columns: repeat(auto-fill, min(100%, calc(var(--tile-chars) * 1ch + 3em)));
+  // Measure one intrinsic track before distributing the remaining space.
+  grid-auto-columns: max-content;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width)), 1fr));
   grid-auto-rows: 1fr;
 }
 .type-tile {
@@ -419,19 +419,25 @@ $sc-stagger: 45ms;
     text-align: center;
     font-size: 1.25em;
   }
+  span {
+    width: max-content;
+    white-space: nowrap;
+  }
   strong {
-    margin-left: auto;
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
   }
   // Stacked, the count stays under its name.
-  @container sc-chart (width < 13em) {
+  .stacked & {
     display: grid;
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: auto auto;
+    justify-content: start;
     row-gap: 0;
+    i {
+      grid-row: span 2;
+    }
     strong {
       grid-column: 2;
-      margin-left: 0;
     }
   }
 }

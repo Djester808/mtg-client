@@ -134,6 +134,45 @@ describe('StatsChartComponent columns that do not fit (MtgEngine#731)', () => {
   const drawn = () =>
     `${el.querySelectorAll('.sc-vbar-col').length} columns, ${el.querySelectorAll('.sc-bar-row').length} rows`;
 
+  it('replaces crowded columns with whole icon labels and stacks counts only while needed', async () => {
+    await draw(12);
+    expect(drawn()).toBe('0 columns, 12 rows');
+    el.style.width = '254px';
+    el.style.fontFamily = 'DejaVu Sans';
+    fixture.componentRef.setInput('type', 'icons');
+    fixture.componentRef.setInput('insights', true);
+    fixture.componentRef.setInput('data', [
+      { label: 'Enchantment', value: 12345 },
+      { label: 'Land', value: 2 },
+    ]);
+    fixture.detectChanges();
+    await resized();
+    const [first, second] = Array.from(el.querySelectorAll<HTMLElement>('.type-tile'));
+    const name = first.querySelector('span')!;
+    const count = first.querySelector('strong')!;
+    for (const width of [254, 440, 254]) {
+      el.style.width = width + 'px';
+      await resized();
+      expect(first.offsetTop).toBe(second.offsetTop);
+      const range = document.createRange();
+      range.selectNodeContents(name);
+      expect(range.getClientRects().length).toBe(1);
+      const box = name.getBoundingClientRect();
+      const number = count.getBoundingClientRect();
+      if (width === 254) {
+        expect(number.top).toBeGreaterThanOrEqual(box.bottom);
+        expect(number.left).toBe(box.left);
+      } else expect(number.top).toBe(box.top);
+    }
+    el.style.width = '309px';
+    el.style.fontFamily = 'Arial';
+    await resized();
+    el.style.setProperty('--text-scale', '2');
+    await resized();
+    expect(first.scrollWidth).toBe(first.clientWidth);
+    expect(second.offsetTop).toBeGreaterThan(first.offsetTop);
+  });
+
   it('draws columns that fit and horizontal bars for those that do not', async () => {
     await draw(3);
     expect(drawn()).toBe('3 columns, 0 rows');
