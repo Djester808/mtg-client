@@ -97,8 +97,15 @@ export class DeckBuildComponent implements OnInit {
       if (!this.phone()) this.focusField();
     });
   }
+  private dialog?: HTMLDialogElement;
   @ViewChild('shade') set shade(ref: ElementRef<HTMLDialogElement> | undefined) {
-    ref?.nativeElement.showModal();
+    this.dialog = ref?.nativeElement;
+    this.dialog?.showModal();
+  }
+  closeSheet() {
+    // Release native modal focus before appDialogFocus returns it to the opener.
+    this.dialog?.close();
+    this.sheet.set(null);
   }
   ngOnInit() {
     if (this.phone()) this.pushEntry();
@@ -120,7 +127,7 @@ export class DeckBuildComponent implements OnInit {
   }
   private dismissLayer() {
     if (this.panel.setDropOpen) this.panel.closeSetDrop();
-    else if (this.sheet()) this.sheet.set(null);
+    else if (this.sheet()) this.closeSheet();
     else if (this.panel.previewCard) this.panel.closePreview();
     else return false;
     return true;

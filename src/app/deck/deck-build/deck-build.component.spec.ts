@@ -207,7 +207,8 @@ describe('DeckBuildComponent', () => {
     click('.set-trigger');
     const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
     expect(menu.matches(':popover-open')).toBeTrue();
-    expect(build.panel.setDropMax).toBe(415);
+    // Leave 8 px below the trigger and another 8 px above the viewport floor.
+    expect(menu.style.maxHeight).toBe('407px');
     expect(build.panel.setDropUp).toBeFalse();
     for (const open of [true, false]) {
       trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -216,6 +217,30 @@ describe('DeckBuildComponent', () => {
       expect(!!build.sheet()).toBe(open);
       expect(closes).toBe(0);
     }
+  });
+
+  it('leaves 8 px above the Set list when it opens upward in a short window', () => {
+    fixture.detectChanges();
+    click('.filters');
+    spyOn(host.querySelector('.set-trigger')!, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, 260, 150, 44),
+    );
+    spyOn(host.querySelector('.shade')!, 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, 0, 667, 375),
+    );
+    click('.set-trigger');
+    const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
+    expect(menu.classList.contains('is-up')).toBeTrue();
+    expect(menu.style.maxHeight).toBe('244px');
+  });
+
+  it('returns focus to Filters when its sheet closes', () => {
+    fixture.detectChanges();
+    click('.filters');
+    const close = host.querySelector<HTMLButtonElement>('.sheet header button')!;
+    expect(document.activeElement).toBe(close);
+    click('.sheet header button');
+    expect(document.activeElement).toBe(host.querySelector('.filters'));
   });
 
   it('uses Back for the Set list, Filters, Rules, preview and finally Build', () => {
@@ -283,6 +308,7 @@ describe('DeckBuildComponent', () => {
     workspace.dispatchEvent(escape());
     fixture.detectChanges();
     expect(host.querySelector('.sheet')).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector('.rules'));
     expect(closes).toBe(0);
     workspace.dispatchEvent(escape());
     expect(closes).toBe(1);

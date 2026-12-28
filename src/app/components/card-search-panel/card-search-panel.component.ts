@@ -424,17 +424,20 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         trigger.getBoundingClientRect(),
       );
       this.setDropUp = up;
-      this.setDropMax = max;
+      // Build's fixed list needs room at the viewport edge as well as at the trigger.
+      this.setDropMax = this.workspace ? Math.max(0, max - SET_MENU_MARGIN) : max;
     }
     this.cdr.markForCheck();
   }
 
   // Keep the picker in the dialog's focus trap, above its clipping and sticky header.
-  // The shade spans the viewport, so the measured room also gives the fixed offset.
+  // The shade spans the viewport. Include the outer margin in the offset so the
+  // trigger gap stays the same even when the list is shorter than its cap.
   @ViewChild('setMenu') set setMenu(ref: ElementRef<HTMLElement> | undefined) {
     const menu = ref?.nativeElement;
     if (!menu || !this.workspace) return;
-    menu.style[this.setDropUp ? 'bottom' : 'top'] = 'calc(100% - ' + this.setDropMax + 'px)';
+    const room = this.setDropMax! + SET_MENU_MARGIN;
+    menu.style[this.setDropUp ? 'bottom' : 'top'] = `calc(100% - ${room}px)`;
     if (menu.showPopover) {
       menu.popover = 'manual';
       menu.showPopover();

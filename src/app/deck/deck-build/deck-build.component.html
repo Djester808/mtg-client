@@ -241,17 +241,18 @@
       <app-collection-undo [localBanner]="true" />
     }
     @if (sheet(); as title) {
-      <dialog #shade class="shade" [attr.aria-label]="title" (click)="sheet.set(null)">
+      <dialog #shade class="shade" [attr.aria-label]="title" (click)="closeSheet()">
         <section
           class="sheet"
           aria-modal="true"
           [attr.aria-label]="title"
           appDialogFocus="responsive"
+          [returnFocusTo]="title === 'Filters' ? '.workspace .filters' : '.workspace .rules'"
           (click)="$event.stopPropagation()"
         >
           <header>
             <b>{{ title }}</b
-            ><button aria-label="Close" (click)="sheet.set(null)">
+            ><button aria-label="Close" (click)="closeSheet()">
               <i class="bi bi-x-lg" aria-hidden="true"></i>
             </button>
           </header>

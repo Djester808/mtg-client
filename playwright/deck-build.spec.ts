@@ -384,15 +384,16 @@ async function checkSetMenu(page: Page, where: string) {
         y = top + height / 2;
       const hit = (x: number, y: number) => el.contains(document.elementFromPoint(x, y));
       return {
-        inside: top >= 0 && left >= 0 && right <= innerWidth && bottom <= innerHeight,
+        clearance: Math.min(top, left, innerWidth - right, innerHeight - bottom),
         top: hit(x, top + 2),
         bottom: hit(x, bottom - 2),
         left: hit(left + 2, y),
         right: hit(right - 2, y),
       };
     });
-    expect.soft(edges, where + ' ' + part).toEqual({
-      inside: true,
+    const { clearance, ...hits } = edges;
+    expect.soft(clearance, where + ' ' + part).toBeGreaterThanOrEqual(8);
+    expect.soft(hits, where + ' ' + part).toEqual({
       top: true,
       bottom: true,
       left: true,
@@ -422,21 +423,15 @@ async function checkSetMenu(page: Page, where: string) {
 test('Build opens on all cards and keeps Filters, Sets and Rules above the page', async ({
   page,
   context,
-}, info) => {
-  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
-  const phone = !!info.project.use.hasTouch;
+}) => {
   const { queries } = await open(page, context, 3, false, 'modern');
   await expect.poll(() => queries.length).toBeGreaterThan(0);
   expect.soft(queries).toEqual(['cmc>=0']);
-  for (const [width, height] of phone
-    ? [
-        [375, 667],
-        [320, 568],
-      ]
-    : [
-        [1280, 600],
-        [1280, 800],
-      ]) {
+  const base = page.viewportSize()!;
+  const sizes = [base];
+  if (base.width === 375) sizes.push({ width: 320, height: 568 });
+  if (base.width === 1280) sizes.push({ width: 1280, height: 600 });
+  for (const { width, height } of sizes) {
     for (const scale of [1, 2] as const) {
       await resize(page, { width, height });
       await textScale(page, scale);
@@ -466,6 +461,7 @@ test('Build opens on all cards and keeps Filters, Sets and Rules above the page'
         }
         await page.keyboard.press('Escape');
         await expect(sheet).toHaveCount(0);
+        await expect(page.locator('.workspace .' + name.toLowerCase())).toBeFocused();
       }
     }
   }
@@ -920,3 +916,52 @@ for (const count of [0, 1, 4]) {
     },
   );
 }
+
+// The approved field rule: one frame round the whole search field, its switches inside.
+test('Build search has one frame round its field, switches and clear button', async ({
+  page,
+  context,
+}) => {
+  await open(page, context);
+  const search = page.locator('.tools app-search-input');
+  const field = search.locator('.si-input');
+  await field.fill('Acidic');
+  await field.focus();
+  const boxes = () =>
+    search.evaluate((host) => {
+      const box = (el: Element) => el.getBoundingClientRect();
+      const input = host.querySelector<HTMLInputElement>('.si-input')!;
+      const frame = box(input);
+      const inside = [...host.querySelectorAll('button')].map((button) => {
+        const b = box(button);
+        return {
+          name: button.getAttribute('aria-label'),
+          inside:
+            b.left >= frame.left &&
+            b.right <= frame.right &&
+            b.top >= frame.top &&
+            b.bottom <= frame.bottom,
+          left: b.left,
+          right: b.right,
+        };
+      });
+      const all = box(host);
+      return {
+        spare: [frame.left - all.left, all.right - frame.right, all.height - frame.height],
+        textEnd: frame.right - parseFloat(getComputedStyle(input).paddingRight),
+        second: getComputedStyle(host.querySelector('.si-wrap')!).boxShadow,
+        inside,
+      };
+    });
+  const { spare, textEnd, second, inside } = await boxes();
+  const desktop = page.viewportSize()!.width >= 900;
+  // Three switches and Clear with a mouse; Clear alone on a phone, where they are in Filters.
+  expect(inside).toHaveLength(desktop ? 4 : 1);
+  expect.soft(inside.filter((b) => !b.inside).map((b) => b.name)).toEqual([]);
+  for (const gap of spare) expect.soft(Math.abs(gap)).toBeLessThanOrEqual(0.5);
+  expect.soft(second).toBe('none');
+  const ordered = [...inside].sort((a, b) => a.left - b.left);
+  expect.soft(textEnd).toBeLessThanOrEqual(ordered[0].left);
+  for (let i = 1; i < ordered.length; i++)
+    expect.soft(ordered[i].left).toBeGreaterThanOrEqual(ordered[i - 1].right);
+});

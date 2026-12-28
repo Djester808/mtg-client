@@ -7489,6 +7489,8 @@ app-deck-build app-card-search-panel.workspace-panel {
   .tools {
     .si-input {
       @include ctl-field;
+      // Fill the row, so the frame stays level with Filters at large text.
+      height: auto;
       // Room for the glyph and, once typed, the clear button (search-input.component.scss).
       padding-inline: var(--search-glyph-room) var(--ctl-pad-x);
       &:not(:placeholder-shown) {
@@ -7520,6 +7522,27 @@ app-deck-build app-card-search-panel.workspace-panel {
       display: flex;
       align-items: center;
       margin: 0;
+    }
+    // One frame, the field's own, with the switches and then Clear inside it, as the collection
+    // search draws it (MtgEngine#853). The room is three squares and the two gaps between them.
+    .si-wrap:has(app-search-toggles) {
+      --modes-width: calc(3 * var(--ctl-h) + 8px);
+      .si-input {
+        padding-inline-end: calc(var(--modes-width) + 4px);
+        &:not(:placeholder-shown) {
+          padding-inline-end: calc(var(--modes-width) + var(--ctl-h) + 4px);
+        }
+      }
+      .si-trailing {
+        position: absolute;
+        inset: 0 2px 0 auto;
+      }
+      .si-clear {
+        right: 2px;
+      }
+      &:has(app-search-clear) .si-trailing {
+        right: calc(var(--ctl-h) + 2px);
+      }
     }
   }
   .sheet .set-dropdown {
@@ -7574,17 +7597,6 @@ app-deck-build app-card-search-panel.workspace-panel {
   }
   .sheet .fx-toggle {
     display: none;
-  }
-  @include from($bp-nav) {
-    .tools .si-wrap {
-      border-radius: var(--ctl-radius);
-      background: var(--bg-raised);
-      box-shadow: inset 0 0 0 1px var(--border-subtle);
-      .si-input:not(:focus) {
-        background: transparent;
-        border-color: transparent;
-      }
-    }
   }
   .sheet .panel-filters {
     padding-inline: 0;

@@ -217,8 +217,8 @@ export class DeckEffects {
   refreshDeck$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.refreshDeck),
-      switchMap(({ id }) => {
-        return this.readDeck(id).pipe(
+      switchMap(({ id }) =>
+        this.readDeck(id).pipe(
           withLatestFrom(this.store.select(selectActiveDeck)),
           filter(([deck, active]) => active?.id === deck.id),
           map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
@@ -231,8 +231,8 @@ export class DeckEffects {
               }),
             ),
           ),
-        );
-      }),
+        ),
+      ),
       restartOnSessionChange(this.actions$),
     ),
   );
