@@ -155,9 +155,9 @@ describe('PriceHistoryChartComponent sizing (#336)', () => {
     await frame();
   };
 
-  async function renderAt(width: number): Promise<SVGSVGElement> {
+  async function renderAt(width: number, points = month): Promise<SVGSVGElement> {
     host.style.width = `${width}px`;
-    fixture.componentRef.setInput('points', month);
+    fixture.componentRef.setInput('points', points);
     fixture.detectChanges();
     await settle();
     fixture.detectChanges();
@@ -250,14 +250,49 @@ describe('PriceHistoryChartComponent sizing (#336)', () => {
     expect(fixture.componentInstance.model.width).toBe(300);
   });
 
-  it('keeps the tooltip open when only the height changes', async () => {
-    const svg = await renderAt(300);
+  function openTooltip(svg: SVGSVGElement, pointerType: string): void {
     const box = svg.getBoundingClientRect();
     svg.dispatchEvent(
-      new PointerEvent('pointermove', { clientX: box.left + box.width / 2, clientY: box.top + 50 }),
+      new PointerEvent('pointermove', {
+        pointerType,
+        clientX: box.right - 8,
+        clientY: box.top + 50,
+      }),
     );
     fixture.detectChanges();
     expect(host.querySelector('.chart-tooltip')).not.toBeNull();
+  }
+
+  it('refits Insights on a whole-pixel height change and keeps the tooltip on a fraction', async () => {
+    host.style.boxSizing = 'content-box';
+    host.style.height = '300px';
+    host.style.setProperty('--text-scale', '1');
+    fixture.componentRef.setInput('insights', true);
+    const svg = await renderAt(375, [day('2026-12-01', { usd: 1 }), day('2026-12-02', { usd: 2 })]);
+    const line = () => svg.querySelector('path[fill="none"]')!.getAttribute('d');
+    expect(svg.getAttribute('viewBox')).toBe('0 0 375 300');
+    expect(line()).toBe('M47.00,276.00 L367.00,12.00');
+
+    for (const [pointerType, height] of [
+      ['mouse', 300],
+      ['touch', 301],
+    ] as const) {
+      openTooltip(svg, pointerType);
+      host.style.height = `${height}.75px`;
+      await settle();
+      expect(host.querySelector('.tooltip-value')?.textContent?.trim()).toBe('$2.00');
+
+      host.style.height = `${height + 1}px`;
+      await settle();
+      expect(host.querySelector('.chart-tooltip')).toBeNull();
+    }
+    expect(svg.getAttribute('viewBox')).toBe('0 0 375 302');
+    expect(line()).toBe('M47.00,278.00 L367.00,12.00');
+  });
+
+  it('keeps the tooltip open when only the height changes', async () => {
+    const svg = await renderAt(300);
+    openTooltip(svg, 'mouse');
 
     host.style.height = '400px';
     await settle();
