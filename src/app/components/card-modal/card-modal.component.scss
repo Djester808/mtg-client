@@ -187,6 +187,11 @@
   }
 }
 
+// A full-screen sheet has no window to resize.
+.card-modal.is-sheet .modal-resize-handle {
+  display: none;
+}
+
 // ---- Drag handle -------------------------------------------
 
 .modal-drag {
@@ -357,18 +362,23 @@
   @include wrap-title-bar;
 }
 
-// From 540 px, 100 % text has room for the chip before the actions, so it keeps the name's row
-// and a short screen (568 x 320) keeps the height.
-@include from(540px) {
+// From 520 px, 100 % text has room for the chip before the actions, so it keeps the name's row:
+// a short screen (568 x 320) keeps the height, and the first Add moves nothing down.
+@include from(520px) {
   @include upto($bp-phone) {
     html:not([data-large-text]) :host {
       .modal-drag::after {
         content: none;
       }
 
+      // The name gives up its room and pans or clips, rather than sending the actions down.
+      .modal-drag-name {
+        min-width: 0;
+      }
+
       .modal-drag .modal-added-chip {
         order: 0;
-        margin: 0;
+        margin: 0 8px;
       }
     }
   }
@@ -479,6 +489,11 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     .modal-compact {
       display: block;
     }
+
+    // One Close at a time: while the bar has it, the title bar's is out of reach.
+    .card-modal.is-title-out .modal-drag .modal-close-btn {
+      visibility: hidden;
+    }
   }
 }
 
@@ -520,7 +535,9 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     }
   }
 
-  .modal-added-chip--compact {
+  // Close stays last, so the "more" mark stands between the name and it.
+  .modal-added-chip--compact,
+  .modal-compact-close {
     order: 1;
   }
 
@@ -1170,10 +1187,6 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
 // A phone on its side (MtgEngine#939). The copy controls scroll with the tabs, so
 // the scan can take the full height below the title, even with all three finishes.
 .card-modal.is-sideways {
-  .modal-resize-handle {
-    display: none;
-  }
-
   .modal-drag {
     flex-wrap: wrap;
     column-gap: 8px;
@@ -1283,6 +1296,10 @@ html[data-large-text] :host .card-modal.is-sideways {
 
   .modal-compact {
     display: block;
+  }
+
+  &.is-title-out .modal-drag .modal-close-btn {
+    visibility: hidden;
   }
 
   .modal-body {

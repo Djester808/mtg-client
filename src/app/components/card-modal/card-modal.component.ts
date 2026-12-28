@@ -231,10 +231,15 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   /** Bound to the title name's (inViewChange); a template listener marks this view for check. */
   onTitleInView(inView: boolean): void {
-    // The bar is about to hide: hand its focus to the button that is back, not to the page.
-    if (inView && document.activeElement === this.barClose?.nativeElement)
-      this.titleClose?.nativeElement.focus({ preventScroll: true });
+    // Only one of the two Close buttons is shown at a time, so focus on the one that is going
+    // moves to the one that is coming, once it can take it. Where no bar is drawn, the
+    // title's button stays and the bar's refuses the focus.
+    const [from, to] = inView ? [this.barClose, this.titleClose] : [this.titleClose, this.barClose];
+    const held = !!from && document.activeElement === from.nativeElement;
     this.titleOut = !inView;
+    if (!held) return;
+    this.cdr.detectChanges();
+    to?.nativeElement.focus({ preventScroll: true });
   }
 
   /** Must match the .card-modal.is-closing animation duration in the SCSS. */

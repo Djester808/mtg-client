@@ -438,6 +438,9 @@ for (const host of ['suggestions', 'add']) {
       const btn = page.locator(
         '.card-modal ' + (host === 'add' ? '.modal-action-btn' : '.sugg-modal-add-btn'),
       );
+      // In the app's face, not the system's (MtgEngine#1012).
+      const face = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
+      expect.soft(await btn.evaluate((el) => getComputedStyle(el).fontFamily)).toBe(face);
       expect.soft((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
       await resize(page, sizes[0]);
       await settleLayout(page);

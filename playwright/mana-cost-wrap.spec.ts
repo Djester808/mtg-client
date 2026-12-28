@@ -392,23 +392,36 @@ for (const name of ['Opt', 'Kozilek, the Broken Realities']) {
     }));
     const bar = page.locator('.modal-drag');
     await sweep(page, {
-      widths: [320, 375, 480, 539, 540, 568, 600, 639, 640, 768, 900, 1024, 1366].map((width) => ({
-        width,
-        height: width < 768 ? 320 : 768,
-      })),
+      widths: [320, 375, 480, 520, 539, 540, 568, 600, 639, 640, 768, 900, 1024, 1366].map(
+        (width) => ({
+          width,
+          height: width < 768 ? 320 : 768,
+        }),
+      ),
       scales: [1, 2],
-      each: async ({ where }) => {
+      each: async ({ width, scale, where }) => {
         const boxes = await bar.evaluate((el) => {
           const close = el.querySelector('.modal-close-btn')!.getBoundingClientRect();
+          const chip = el.querySelector('.modal-added-chip')!.getBoundingClientRect();
+          // Room between the chip and whatever shares its row.
+          const gaps = Array.from(el.querySelectorAll('.modal-drag-name,.modal-title-btn'))
+            .map((other) => other.getBoundingClientRect())
+            .filter((r) => r.top < chip.bottom && r.bottom > chip.top)
+            .map((r) => Math.max(chip.left - r.right, r.left - chip.right));
           return {
             corner: el.getBoundingClientRect().right - close.right <= 20,
             past: Array.from(el.querySelectorAll('.modal-added-chip,.modal-title-btn'))
               .map((other) => other.getBoundingClientRect())
               .filter((r) => r.left >= close.right && r.top < close.bottom && r.bottom > close.top)
               .length,
+            tight: gaps.filter((gap) => gap < 7.5).length,
+            rows: el.getBoundingClientRect().height > close.height + 20 ? 2 : 1,
           };
         });
-        expect.soft(boxes, where).toEqual({ corner: true, past: 0 });
+        const { rows, ...rest } = boxes;
+        expect.soft(rest, where).toEqual({ corner: true, past: 0, tight: 0 });
+        // Adding the first copy brings the chip: from 520 px it must not add a row.
+        if (scale === 1 && width >= 520 && width < 640) expect.soft(rows, where).toBe(1);
       },
     });
   });

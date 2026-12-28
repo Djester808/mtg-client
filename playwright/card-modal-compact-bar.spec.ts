@@ -39,6 +39,17 @@ function box(locator: Locator): Promise<Box> {
   });
 }
 
+/** A pseudo-element's box, which the page itself cannot ask for. */
+async function pseudoBox(page: Page, selector: string, type: 'after' | 'before') {
+  const cdp = await page.context().newCDPSession(page);
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+  const { node } = await cdp.send('DOM.describeNode', { nodeId });
+  const pseudo = node.pseudoElements!.find((p) => p.pseudoType === type)!;
+  const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: pseudo.backendNodeId });
+  return { left: model.border[0], right: model.border[2] };
+}
+
 /** Three frames: room for the intersection observer to report and the view to update. */
 const settle = (page: Page) =>
   page.evaluate(
@@ -161,17 +172,23 @@ test.describe('card modal compact title bar on the sheet', () => {
     const sideways = await sheet(page).evaluate((el) => el.classList.contains('is-sideways'));
     expect(await title.evaluate((el) => el.tabIndex)).toBe(sideways ? -1 : 0);
     const close = page.locator('.modal-compact-close');
+    const own = page.locator('.modal-close-btn');
+    // What a screen reader and the Tab key find.
+    const closes = sheet(page).getByRole('button', { name: 'Close', exact: true });
     // Hidden, it takes no focus and so is no Tab stop.
     await close.evaluate((e: HTMLElement) => e.focus());
     await expect(close).not.toBeFocused();
+    await expect(closes).toHaveCount(1);
 
+    await own.focus();
     await scrollArtTo(page, -1);
     await barIn(page);
-    await close.focus();
-    await expect(close).toBeFocused();
+    await expect(close, 'focus follows the button into the bar').toBeFocused();
+    await expect(closes).toHaveCount(1);
     await sheet(page).evaluate((m) => (m.scrollTop = 0));
     await expect(bar(page)).toBeHidden();
-    await expect(page.locator('.modal-close-btn')).toBeFocused();
+    await expect(own).toBeFocused();
+    await expect(closes).toHaveCount(1);
 
     await scrollArtTo(page, -1);
     await barIn(page);
@@ -387,6 +404,10 @@ test.describe('card modal at 320 × 568 with large text (MtgEngine#490)', () => 
     expect(await fade(), 'faded at the right').toMatch(
       /^linear-gradient\(to right, rgb\(0, 0, 0\)/,
     );
+    // The "more" mark stands between the name and Close, never past it in the corner.
+    const mark = await pseudoBox(page, '.modal-compact-bar', 'after');
+    const close = await box(page.locator('.modal-compact-close'));
+    expect(mark.right, 'mark ends before Close').toBeLessThanOrEqual(close.left + 0.5);
 
     await name.evaluate((e) => (e.scrollLeft = e.scrollWidth));
     await expect(name, 'at the end').toHaveClass(/can-scroll-left/);

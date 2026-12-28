@@ -145,6 +145,8 @@ test('a close button and the name stay in view while the card window scrolls', a
     scales: [1, 2],
     each: async ({ width, height, scale, where }) => {
       const sheet = page.locator('.card-modal');
+      // A full-screen sheet has no window to resize (its corner hatching sat mid-sheet).
+      if (width < 900) await expect.soft(sheet.locator('.modal-resize-handle'), where).toBeHidden();
       const end = await sheet.evaluate((el) => el.scrollHeight - el.clientHeight);
       for (let top = 0; top < end + 24; top += 24) {
         await sheet.evaluate((el, y) => (el.scrollTop = y), top);
