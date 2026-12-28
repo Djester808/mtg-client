@@ -337,8 +337,8 @@ export class DeckEffects {
   removeCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.removeCard),
-      concatMap(({ deckId, cardId }) =>
-        this.api.removeCard(deckId, cardId).pipe(
+      concatMap(({ deckId, cardId, name }) =>
+        this.api.removeCard(deckId, cardId, name).pipe(
           map(() => DeckActions.removeCardSuccess({ deckId, cardId })),
           catchError((err) =>
             of(DeckActions.removeCardFailure({ deckId, error: describeHttpError(err) })),

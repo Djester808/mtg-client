@@ -42,12 +42,16 @@
   .collection-undo-banner,
   .collection-undo-error {
     position: sticky;
-    bottom: 0;
     right: auto;
     flex: none;
     max-width: none;
     justify-content: space-between;
     padding: 8px 16px;
+    // Through the home indicator's inset to the bottom edge, with the inset as padding:
+    // card content showed under a bar that stopped above it (MtgEngine#853).
+    bottom: calc(-1 * var(--safe-bottom));
+    margin-bottom: calc(-1 * var(--safe-bottom));
+    padding-bottom: calc(8px + var(--safe-bottom));
     border: 0;
     border-top: 1px solid var(--border-dim);
     border-radius: 0;

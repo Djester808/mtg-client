@@ -69,7 +69,7 @@ export const DeckActions = createActionGroup({
     'Update Card Failure': props<{ deckId: string; error: string }>(),
 
     // Remove card
-    'Remove Card': props<{ deckId: string; cardId: string }>(),
+    'Remove Card': props<{ deckId: string; cardId: string; name?: string }>(),
     'Remove Card Success': props<{ deckId: string; cardId: string }>(),
     'Remove Card Failure': props<{ deckId: string; error: string }>(),
   },

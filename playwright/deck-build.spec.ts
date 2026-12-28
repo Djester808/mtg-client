@@ -1187,6 +1187,8 @@ for (const [width, height] of [
     await expect
       .soft(preview.locator('.collection-undo-banner[role=status] span'))
       .toHaveText(first.cardDetails['name'] + ' added', { timeout: 500 });
+    // A phone with a home indicator: the docked bar still ends at the bottom edge.
+    await page.addStyleTag({ content: ':root { --safe-bottom: 34px !important; }' });
     for (const scale of [1, 2] as const) {
       await textScale(page, scale);
       const name = preview.locator('.modal-name-row');
@@ -1198,8 +1200,15 @@ for (const [width, height] of [
       expect.soft(bar.width).toBe(width);
       expect.soft(bar.y + bar.height).toBeCloseTo(height, 0);
       expect.soft(target.y + target.height).toBeLessThanOrEqual(bar.y);
+      // At large text on the smallest phone the name is taller than half the room above the
+      // bar, so it is scrolled to the top: what matters is that all of it can be read.
+      await name.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await settle(page);
       const title = (await name.boundingBox())!;
+      expect.soft(title.y).toBeGreaterThanOrEqual(0);
       expect.soft(title.y + title.height).toBeLessThanOrEqual(bar.y);
+      await name.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await settle(page);
       expect
         .soft(
           await remove.evaluate((el) => {
@@ -1209,6 +1218,14 @@ for (const [width, height] of [
         )
         .toBe(true);
       await expect(banner.getByRole('button')).toBeInViewport({ ratio: 1 });
+      await preview.evaluate((el) => {
+        for (const node of [el, ...el.querySelectorAll('*')]) node.scrollTop = node.scrollHeight;
+      });
+      await settle(page);
+      const end = (await banner.boundingBox())!;
+      expect.soft(end.y + end.height).toBeCloseTo(height, 0);
+      const last = (await remove.boundingBox())!;
+      expect.soft(last.y + last.height).toBeLessThanOrEqual(end.y);
       await noCutText(page, '.card-modal .collection-undo-banner', { where: 'preview Undo' });
       await capture(page, 'preview-' + width + '-' + scale);
     }

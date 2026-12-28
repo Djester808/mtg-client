@@ -165,6 +165,24 @@ describe('DeckEffects Build queue', () => {
       expect(undo.offer()?.label).toBe('Island removed');
     });
 
+    it('names the card in the Undo of a removal from the deck board', () => {
+      saveAuth('token', 'Owner');
+      const undo = TestBed.inject(CollectionUndoService);
+      effects.add(
+        TestBed.inject(DeckEffects).removeCard$.subscribe((action) => store.dispatch(action)),
+      );
+      store.dispatch(DeckActions.removeCard({ deckId: 'd', cardId: 'r', name: 'Sol Ring' }));
+      http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null, {
+        headers: {
+          'X-Compleat-Undo': '00000000-0000-4000-8000-000000000044',
+          'X-Compleat-Undo-Kind': 'remove',
+          'X-Compleat-Undo-Collections': 'd',
+          'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
+        },
+      });
+      expect(undo.offer()?.label).toBe('Sol Ring removed');
+    });
+
     it('announces the saved count across finishes and uses the singular at one', () => {
       const api = server(2);
       const undo = TestBed.inject(CollectionUndoService);

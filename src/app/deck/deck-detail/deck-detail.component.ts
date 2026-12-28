@@ -1062,7 +1062,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         const card = deck.cards.find((c) => c.id === cardId);
         if (!card) continue;
         if (this.cardCount(card) - count <= 0) {
-          actions.push(DeckActions.removeCard({ deckId: this.deckId, cardId }));
+          actions.push(
+            DeckActions.removeCard({
+              deckId: this.deckId,
+              cardId,
+              name: card.cardDetails?.name,
+            }),
+          );
         } else {
           const newQty = Math.max(0, card.quantity - count);
           const newFoil = Math.max(0, card.quantityFoil - Math.max(0, count - card.quantity));
@@ -2879,7 +2885,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.deck$.pipe(take(1)).subscribe((deck) => {
       const card = deck?.cards.find((c) => c.cardDetails?.oracleId === oracleId);
       if (card)
-        this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: card.id }));
+        this.store.dispatch(
+          DeckActions.removeCard({
+            deckId: this.deckId,
+            cardId: card.id,
+            name: card.cardDetails?.name,
+          }),
+        );
     });
   }
 
@@ -2910,7 +2922,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       // have loaded the deck yet); the store copy wins when both exist.
       const cur = deck?.cards.find((c) => c.id === card.id) ?? card;
       if (this.cardCount(cur) <= 1) {
-        this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: cur.id }));
+        this.store.dispatch(
+          DeckActions.removeCard({
+            deckId: this.deckId,
+            cardId: cur.id,
+            name: cur.cardDetails?.name,
+          }),
+        );
       } else if (cur.quantity > 0) {
         this.store.dispatch(
           DeckActions.updateCard({
@@ -3423,7 +3441,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   removeViolatingCard(card: CollectionCardDto): void {
     // The card's row, and the button that was pressed, leave the list; keep focus in it.
     this.host.nativeElement.querySelector<HTMLElement>('.violation-panel .vp-close')?.focus();
-    this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: card.id }));
+    this.store.dispatch(
+      DeckActions.removeCard({
+        deckId: this.deckId,
+        cardId: card.id,
+        name: card.cardDetails?.name,
+      }),
+    );
   }
 
   singletonViolations(deck: DeckDetailDto): CollectionCardDto[] {
