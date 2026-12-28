@@ -9,8 +9,8 @@ import {
   inject,
 } from '@angular/core';
 
-/** What the reader does to move a strip themselves (MtgEngine#670 keeps the same three). */
-const READER_EVENTS = ['touchstart', 'wheel', 'pointerdown'] as const;
+/** A touch, wheel or press gives the reader control of the strip (MtgEngine#670). */
+const READER_EVENTS = ['touchstart', 'wheel', 'pointerdown', 'mousedown'] as const;
 
 /**
  * Marks a horizontal scroller with `can-scroll-left` / `can-scroll-right` while there is
@@ -45,9 +45,9 @@ export class ScrollEdgesDirective implements OnDestroy {
   @Input() scrollEdgesChosen: string | null = null;
 
   /**
-   * Centre an item when focus lands on it. Chrome scrolls a focused element into view only
-   * when none of it shows, so Tab and the arrow keys could stop on a chip half under the fade
-   * or half off the strip (MtgEngine#654, #680).
+   * Centre an item on keyboard or programmatic focus. Chrome scrolls a focused element into
+   * view only when none of it shows, so Tab and the arrow keys could stop on a chip half
+   * under the fade or half off the strip (MtgEngine#654, #680).
    */
   @Input({ transform: booleanAttribute }) scrollEdgesFollowFocus = false;
 
@@ -60,11 +60,23 @@ export class ScrollEdgesDirective implements OnDestroy {
 
   private onScroll = () => this.update();
   /** A swipe, a wheel turn, a press or focus on the strip: its position is the reader's now. */
-  private onReader = () => (this.moved = true);
+  private onReader = (event: Event) => {
+    this.moved = true;
+    // Focus is a default action of the press. A tap can also send a compatibility
+    // mousedown after pointerup. Forget even a press that never takes focus.
+    if (event.type === 'pointerdown' || event.type === 'mousedown') {
+      this.pressed = event.target as Node;
+      setTimeout(() => (this.pressed = null));
+    }
+  };
+  private pressed: Node | null = null;
   private onFocusIn = (event: FocusEvent) => {
     this.moved = true;
+    // Moving a button between down and up loses its click. The press may
+    // have landed on an icon or label inside the focused button.
+    const item = event.target as HTMLElement;
     // The strip itself taking focus centres it on itself, which moves nothing.
-    if (this.scrollEdgesFollowFocus) this.centre(event.target as HTMLElement);
+    if (this.scrollEdgesFollowFocus && !item.contains(this.pressed)) this.centre(item);
   };
   private moved = false;
   private readonly observers: Array<ResizeObserver | MutationObserver> = [];

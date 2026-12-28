@@ -44,11 +44,16 @@ function centred(width: number, height: number, v: Viewport): ModalBox {
   };
 }
 
-/** Opening size: 92 % of the width up to 900, 85 % of the height held to 560–680. Centred. */
+/** On short screens the viewport limit wins even over the opening and drag minimums. */
+function cappedHeight(height: number, v: Viewport): number {
+  return Math.min(Math.floor(v.height * 0.94), height);
+}
+
+/** Opening size: 92 % of the width up to 900, 85 % of the height held to 560–680 where it fits. Centred. */
 export function openingBox(v: Viewport): ModalBox {
   return centred(
     Math.min(900, Math.floor(v.width * 0.92)),
-    Math.max(560, Math.min(680, Math.floor(v.height * 0.85))),
+    cappedHeight(Math.max(560, Math.min(680, Math.floor(v.height * 0.85))), v),
     v,
   );
 }
@@ -57,7 +62,7 @@ export function openingBox(v: Viewport): ModalBox {
 export function clampSize(width: number, height: number, v: Viewport): [number, number] {
   return [
     Math.max(680, Math.min(Math.floor(v.width * 0.96), width)),
-    Math.max(520, Math.min(Math.floor(v.height * 0.94), height)),
+    cappedHeight(Math.max(520, height), v),
   ];
 }
 

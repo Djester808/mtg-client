@@ -2081,6 +2081,15 @@ app-card-search-panel,
   }
 }
 
+// The Add Cards drawer's results give up their own scroll and join the panel's (#778).
+@mixin drawer-one-scroll {
+  .results-list,
+  .search-empty {
+    flex: none;
+    overflow: visible;
+  }
+}
+
 app-card-search-panel {
   // ---- Panel header -------------------------------------------
 
@@ -2167,6 +2176,51 @@ app-card-search-panel {
   }
 
   // ---- Filter section -----------------------------------------
+
+  // The drawer can run out of room even in a tall window when the filters wrap (#778). Then
+  // the filters and the results scroll as one under the pinned search field. The query is on
+  // the room left for results, with containment there so fixed layers like Undo stay outside.
+  &.is-open:not(.is-board) {
+    overflow-y: auto;
+    scroll-padding-top: calc(var(--ctl-h) + 20px); // search field and its vertical padding
+
+    .search-wrap {
+      position: sticky;
+      top: 0;
+      z-index: layers.local(3);
+      background: var(--bg-deep);
+    }
+
+    .panel-body {
+      container: drawer-results / size;
+      overflow: visible;
+    }
+
+    // Less than the count line, the list padding and two 101px rows (art and ownership line).
+    @container drawer-results (max-height: 250px) {
+      @include drawer-one-scroll;
+    }
+
+    // At large text the same content is about this tall. The ownership line wraps, so the
+    // space around it is reclaimed; the art and the controls stay full size.
+    @container drawer-results (max-height: 340px) {
+      :root[data-large-text] & {
+        @include drawer-one-scroll;
+
+        .result-row {
+          padding-block: 4px;
+        }
+
+        .result-row-main {
+          row-gap: 2px;
+        }
+
+        app-owned-card-badge {
+          line-height: 1.2;
+        }
+      }
+    }
+  }
 
   // Let tall filters scroll away. At large text leave room for the count,
   // a full 220px-wide card and the list padding, or the whole pane on a phone.
@@ -2542,6 +2596,10 @@ app-card-search-panel {
     min-height: 0;
     overflow-y: auto;
     padding: 6px 0;
+  }
+
+  &.is-open:not(.is-board),
+  .results-list {
     scrollbar-width: thin;
     scrollbar-color: var(--border-subtle) transparent;
     &::-webkit-scrollbar {
@@ -2554,6 +2612,7 @@ app-card-search-panel {
   }
 
   .result-row {
+    position: relative;
     display: flex;
     flex-direction: column;
     padding: 7px 14px;
@@ -3339,7 +3398,7 @@ app-deck-detail {
     z-index: layers.local(3);
 
     // The fixed controls menu must clear the header and validation bar.
-    &:has(.cgf-overlay .cgf-clusters.is-open) {
+    &:has(.filter-bar .cgf-clusters.is-open) {
       z-index: layers.$z-page-header-open;
     }
   }
@@ -3379,12 +3438,13 @@ app-deck-detail {
         height: 0;
       }
 
-      // With the panel open the cards give up the right gutter entirely, so the bands
-      // above them drop their inset on that side too — otherwise their controls stop
-      // 24px short of the panel while the cards run to it.
-      .board-row,
-      .filter-bar {
-        padding-right: 0;
+      // Drop the inset only beside the panel. A phone sheet covers the board,
+      // so opening it must not widen the controls underneath.
+      @include from($bp-phone) {
+        .board-row,
+        .filter-bar {
+          padding-right: 0;
+        }
       }
     }
 
@@ -4479,15 +4539,11 @@ app-deck-detail {
   }
 
   .free-empty {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 600;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
+    @include ctl-caption;
+    overflow-wrap: anywhere;
     color: var(--text-dim);
     text-align: center;
     padding: 20px 8px;
-    opacity: 0.4;
     border: 1px dashed var(--border-subtle);
     border-radius: 6px;
     margin-top: 4px;

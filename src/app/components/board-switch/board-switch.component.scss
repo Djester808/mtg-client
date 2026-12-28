@@ -91,3 +91,53 @@ $stack-row: 17ch;
     font-size: 0;
   }
 }
+
+// When Maybe is selected and the text grows, the thumb changes axes. Its old 200% X
+// translation on a full-width thumb must not widen the board. Leave the focus ring room.
+:host(.deck-board) .board-tabs {
+  overflow: clip;
+  overflow-clip-margin: 4px;
+}
+
+// Only the deck's main switch trades the suffix for room above the cards. Give it its
+// own container name so the forum and Build reflow steps above remain independent.
+@include upto($bp-phone) {
+  :host(.deck-board) {
+    container-name: deck-phone;
+    --ctl-font-size: var(--type-min);
+
+    .board-tabs {
+      width: 100%;
+      // Put the frame inside the targets so the entire switch is one tap high.
+      padding: 0;
+      border: 0;
+      outline: 1px solid var(--ctl-border);
+      outline-offset: -1px;
+
+      > .ctl-seg-thumb {
+        inset: 0 auto 0 0;
+        width: calc(100% / var(--seg-count));
+      }
+
+      > .board-tab {
+        white-space: normal;
+        line-height: 1.2;
+      }
+    }
+
+    .board-tab-suffix {
+      font-size: 0;
+    }
+  }
+
+  // At the largest text step even "Maybe" alone can outgrow a third of a 320px phone.
+  @container deck-phone (width < 19ch) {
+    :host(.deck-board) .board-tabs {
+      @include ctl-segmented-stacked;
+      > .ctl-seg-thumb {
+        inset: 0 0 auto;
+        height: calc(100% / var(--seg-count));
+      }
+    }
+  }
+}

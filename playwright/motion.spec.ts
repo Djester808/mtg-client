@@ -307,7 +307,9 @@ for (const [host, selector, panel] of [
     await expect(live).toBeVisible();
 
     if (await checkMenuInteraction(page, trigger, host, reduced)) return;
-    if (host !== 'instant') await settle(page);
+    // The navbar can still be moving after the resize. settle skips the paused
+    // entrance, so instant still closes the menu halfway through it.
+    await settle(page);
     if (['account', 'format'].includes(host)) {
       const { width, height } = page.viewportSize()!;
       await page.setViewportSize({ width: width - 32, height });

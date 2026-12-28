@@ -343,6 +343,7 @@
         draggable="true"
         (dragstart)="onDragStart(card, $event)"
       >
+        <button [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
         <div class="result-row-main">
           <!-- Card art (click = preview modal) -->
           <div

@@ -93,11 +93,15 @@ for (const [width, height, scale] of [
           return Array.from(controls)
             .filter((el) => el.offsetWidth && el.checkVisibility())
             .map((el) => {
+              const strip = el.closest('.board-row .vbar-panel-btns');
+              if (strip && strip.scrollWidth > strip.clientWidth)
+                el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
+              const bounds = strip?.getBoundingClientRect() ?? rect;
               const r = el.getBoundingClientRect();
               return {
                 name: el.title || el.innerText || el.className,
-                left: r.left - rect.left - inset,
-                right: rect.left + area.clientWidth - inset - r.right,
+                left: r.left - Math.max(rect.left + inset, bounds.left),
+                right: Math.min(rect.left + area.clientWidth - inset, bounds.right) - r.right,
                 clipped:
                   el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
               };
