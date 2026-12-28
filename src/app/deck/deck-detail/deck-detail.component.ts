@@ -73,6 +73,7 @@ import { ToastService } from '../../services/toast.service';
 import {
   buildTypeLine,
   colorIdentityViolations as identityViolations,
+  isUnowned,
 } from '../../utils/card.utils';
 import { randomUuid } from '../../utils/uuid';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -86,7 +87,7 @@ import { ReorderMotionDirective, motionReduced } from '../../shared/reorder-moti
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
-import { CardSideListComponent } from '../../components/card-side-list/card-side-list.component';
+import { DeckBuildComponent } from '../deck-build/deck-build.component';
 import { BuildToggleComponent } from '../../components/build-toggle/build-toggle.component';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { DeckSuggestionsPanelComponent } from '../../components/deck-suggestions-panel/deck-suggestions-panel.component';
@@ -168,7 +169,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)'
     ManaCostComponent,
     CardModalComponent,
     CardSearchPanelComponent,
-    CardSideListComponent,
+    DeckBuildComponent,
     BuildToggleComponent,
     CoverPickerModalComponent,
     DeckSuggestionsPanelComponent,
@@ -443,7 +444,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   @ViewChild(CardGridFiltersComponent) private gridFilters?: CardGridFiltersComponent;
   @ViewChild(CardSearchPanelComponent) searchPanel?: CardSearchPanelComponent;
-  @ViewChild(CardSideListComponent) sideList?: CardSideListComponent;
+  @ViewChild(DeckBuildComponent) build?: DeckBuildComponent;
   /** The toolbar's Build toggle, which opens Build; focus returns to it when Build closes. */
   @ViewChild('buildEntry') private buildEntry?: BuildToggleComponent;
   private readonly injector = inject(Injector);
@@ -1023,7 +1024,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   onDocumentKeyDown(event: KeyboardEvent): void {
     const tag = (event.target as HTMLElement | null)?.tagName?.toLowerCase() ?? '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (this.viewMode !== 'free') return;
+    if (this.swapMode || this.viewMode !== 'free') return;
     if (event.key !== 'Escape' && event.key !== 'Delete' && event.key !== 'Backspace') return;
     // Confirmations render under body, and the Add Cards preview is a non-modal dialog.
     const doc = this.host.nativeElement.ownerDocument;
@@ -1061,7 +1062,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         const card = deck.cards.find((c) => c.id === cardId);
         if (!card) continue;
         if (this.cardCount(card) - count <= 0) {
-          actions.push(DeckActions.removeCard({ deckId: this.deckId, cardId }));
+          actions.push(
+            DeckActions.removeCard({
+              deckId: this.deckId,
+              cardId,
+              name: card.cardDetails?.name,
+            }),
+          );
         } else {
           const newQty = Math.max(0, card.quantity - count);
           const newFoil = Math.max(0, card.quantityFoil - Math.max(0, count - card.quantity));
@@ -1955,11 +1962,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
    * lands (and if it fails), which reads as "everything owned" — the safe default for a
    * decoration: it never accuses you of missing a card you have.
    */
-  private ownedOracleIds = new Set<string>();
+  ownedOracleIds: Set<string> | null = null;
 
   /** True for a card in this deck that no collection of yours holds a copy of. */
   isUnowned(card: CollectionCardDto): boolean {
-    return this.ownedOracleIds.size > 0 && !this.ownedOracleIds.has(card.oracleId);
+    return isUnowned(this.ownedOracleIds, card.oracleId);
   }
 
   // The deck grid renders labelled sections (CMC bands, types, colours…); which cards
@@ -2555,77 +2562,40 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     });
   }
 
-  // ---- Swap mode (Arena-style) ----------------------------------
-  //
-  // Swaps the two surfaces: the search browser takes over the board area and the deck
-  // collapses into a compact side list on the right. The search panel stays open for the
-  // whole time — its close button exits swap mode instead of leaving an empty board.
+  // ---- Build ----------------------------------------------------
+
+  // A resize can leave the hidden board too short to keep its old scroll offset.
+  private boardScroll = 0;
 
   toggleSwapMode(): void {
+    const board = this.host.nativeElement.querySelector<HTMLElement>('.groups-area');
     this.swapMode = !this.swapMode;
     if (this.swapMode) {
+      this.boardScroll = board?.scrollTop ?? 0;
       this.showManaSuggestPanel = false;
       this.showSuggestionsPanel = false;
       this.showSidePanel = false;
+      if (this.gridFilters?.menuOpen) this.gridFilters.closeFilters();
       this.showSearchPanel = true;
     } else {
       this.showSearchPanel = false;
       this.commanderSearchMode = false;
-      // The pressed control goes with the side list. Focus returns to the toggle that
+      // Focus returns to the toggle that
       // opened Build once the board and its toolbar are drawn again (#446). On a phone the
       // toggle is folded into the bar's closed menu, so the menu button takes it.
       afterNextRender(
         () => {
           if (!this.buildEntry?.focus())
-            this.host.nativeElement.querySelector<HTMLElement>('.cgf-menu-btn')?.focus();
+            this.host.nativeElement
+              .querySelector<HTMLElement>('.cgf-menu-btn')
+              ?.focus({ preventScroll: true });
+          if (board) board.scrollTop = this.boardScroll;
         },
         { injector: this.injector },
       );
     }
     localStorage.setItem('deck-swap-mode', this.swapMode ? '1' : '0');
     this.cdr.markForCheck();
-  }
-
-  onSearchPanelClose(): void {
-    if (this.swapMode) this.toggleSwapMode();
-    else this.toggleSearchPanel();
-  }
-
-  /**
-   * The header Add Cards button. In swap mode the search panel IS the board, so
-   * "Close" there means leaving build mode, not stranding an empty board area.
-   */
-  onAddCardsClick(): void {
-    if (this.swapMode) this.toggleSwapMode();
-    else this.toggleSearchPanel();
-  }
-
-  /**
-   * The active board's cards for the side list, cheapest-first then by name. Memoized
-   * against the inputs that can change it — this component's mousemove listeners run
-   * change detection constantly, and a fresh array every pass would defeat the list's trackBy.
-   */
-  private sideListMemo: {
-    deck: DeckDetailDto;
-    board: string;
-    result: CollectionCardDto[];
-  } | null = null;
-
-  sideListCards(deck: DeckDetailDto): CollectionCardDto[] {
-    const m = this.sideListMemo;
-    if (m && m.deck === deck && m.board === this.activeBoard) return m.result;
-    let cards = deck.cards.filter((c) => this.boardOf(c) === this.activeBoard);
-    if (this.activeBoard === 'main' && deck.commanderOracleId) {
-      cards = cards.filter((c) => !DeckCommanders.isSelected(deck, c));
-    }
-    const result = [...cards].sort((a, b) => {
-      const cmcA = a.cardDetails?.manaValue ?? 0;
-      const cmcB = b.cardDetails?.manaValue ?? 0;
-      if (cmcA !== cmcB) return cmcA - cmcB;
-      return (a.cardDetails?.name ?? '').localeCompare(b.cardDetails?.name ?? '');
-    });
-    this.sideListMemo = { deck, board: this.activeBoard, result };
-    return result;
   }
 
   toggleRefinePanel(): void {
@@ -2766,35 +2736,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
    * itself was the motion — the tab just bumps. Both parts quietly skip when there is
    * nowhere to land.
    */
-  private flyIntoBoard(
-    flight: FlightSource | undefined,
-    board: 'main' | 'side' | 'maybe',
-    oracleId?: string,
-  ): void {
+  private flyIntoBoard(flight: FlightSource | undefined, board: 'main' | 'side' | 'maybe'): void {
     const idx = board === 'main' ? 0 : board === 'side' ? 1 : 2;
-    // Swap mode: land on the card's own side-list row (pulsing it), falling back to the
-    // mini board tab in the list header when the row does not exist yet.
-    if (this.swapMode) {
-      const row = oracleId
-        ? visibleRect(
-            this.host.nativeElement.querySelector(`.side-list-row[data-oracle-id="${oracleId}"]`),
-          )
-        : null;
-      const to =
-        row ??
-        visibleRect(this.host.nativeElement.querySelectorAll('.swap-board-switch .board-tab')[idx]);
-      if (!to) return;
-      const land = () => {
-        if (row && oracleId) this.sideList?.pulse(oracleId);
-        else this.bumpBoardTab(board);
-      };
-      if (!flight) {
-        land();
-        return;
-      }
-      flyCardGhost({ from: flight.from, to, imageUrl: flight.imageUrl }).then(land);
-      return;
-    }
     const to = visibleRect(this.host.nativeElement.querySelectorAll('.board-tab')[idx]);
     if (!to) return;
     if (!flight) {
@@ -2855,7 +2798,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }): void {
     // A commander pick lands on the commander slot, not the board tab.
     if (this.commanderSearchMode && event.isCommanderEligible) this.flyToCommander(event.flight);
-    else this.flyIntoBoard(event.flight, this.activeBoard, event.oracleId);
+    else this.flyIntoBoard(event.flight, this.activeBoard);
     this.store.dispatch(
       DeckActions.addCard({
         deckId: this.deckId,
@@ -2884,7 +2827,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       identityViolations(card.colorIdentity, commanderCard.colorIdentity).length > 0;
 
     if (isColorViolation) {
-      this.searchPanel?.setSynergyScore(card.oracleId, {
+      (this.build?.panel ?? this.searchPanel)?.setSynergyScore(card.oracleId, {
         score: 0,
         reason: `Color identity violation — cannot be played in a ${commanderCard.name} deck.`,
       });
@@ -2918,13 +2861,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         catchError(() => of({ score: 0, reason: 'Failed to get synergy score.' })),
       )
       .subscribe((result) => {
-        this.searchPanel?.setSynergyScore(card.oracleId, result);
+        (this.build?.panel ?? this.searchPanel)?.setSynergyScore(card.oracleId, result);
       });
   }
 
   addSuggestedCard(event: { oracleId: string; scryfallId: string; flight?: FlightSource }): void {
     // Suggestions always add to the main board, wherever the active tab happens to be.
-    this.flyIntoBoard(event.flight, 'main', event.oracleId);
+    this.flyIntoBoard(event.flight, 'main');
     this.store.dispatch(
       DeckActions.addCard({
         deckId: this.deckId,
@@ -2942,7 +2885,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.deck$.pipe(take(1)).subscribe((deck) => {
       const card = deck?.cards.find((c) => c.cardDetails?.oracleId === oracleId);
       if (card)
-        this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: card.id }));
+        this.store.dispatch(
+          DeckActions.removeCard({
+            deckId: this.deckId,
+            cardId: card.id,
+            name: card.cardDetails?.name,
+          }),
+        );
     });
   }
 
@@ -2973,7 +2922,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       // have loaded the deck yet); the store copy wins when both exist.
       const cur = deck?.cards.find((c) => c.id === card.id) ?? card;
       if (this.cardCount(cur) <= 1) {
-        this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: cur.id }));
+        this.store.dispatch(
+          DeckActions.removeCard({
+            deckId: this.deckId,
+            cardId: cur.id,
+            name: cur.cardDetails?.name,
+          }),
+        );
       } else if (cur.quantity > 0) {
         this.store.dispatch(
           DeckActions.updateCard({
@@ -3486,7 +3441,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   removeViolatingCard(card: CollectionCardDto): void {
     // The card's row, and the button that was pressed, leave the list; keep focus in it.
     this.host.nativeElement.querySelector<HTMLElement>('.violation-panel .vp-close')?.focus();
-    this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId: card.id }));
+    this.store.dispatch(
+      DeckActions.removeCard({
+        deckId: this.deckId,
+        cardId: card.id,
+        name: card.cardDetails?.name,
+      }),
+    );
   }
 
   singletonViolations(deck: DeckDetailDto): CollectionCardDto[] {

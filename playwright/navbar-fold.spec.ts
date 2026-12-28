@@ -32,22 +32,9 @@ const SCALES: TextScale[] = [1, 1.6, 2];
  * `toScale` is given, the text size changes first and every animation it starts is frozen
  * half-way, so the pairs are the ones drawn in the middle of the change.
  */
-function overlaps(page: Page, toScale?: TextScale): Promise<string[]> {
-  return page.evaluate((scale) => {
-    if (scale !== undefined) {
-      // Written as `textScale` writes it, but here in the same task as the freeze: the kit's
-      // `textScale` settles, which would play the change to its end before anything is seen.
-      document.documentElement.style.setProperty('--text-scale', String(scale));
-      document.documentElement.toggleAttribute('data-large-text', scale >= 1.25);
-      // `getAnimations` brings style up to date first, so it lists what the change started.
-      // An endless animation has no half-way, and `settle` does not wait on one either.
-      for (const a of document.getAnimations()) {
-        const end = Number(a.effect?.getComputedTiming().endTime);
-        if (!Number.isFinite(end)) continue;
-        a.pause();
-        a.currentTime = end / 2;
-      }
-    }
+async function overlaps(page: Page, toScale?: TextScale): Promise<string[]> {
+  if (toScale !== undefined) await textScale(page, toScale, 'midpoint');
+  return page.evaluate(() => {
     const drawn = (el: Element) => {
       const box = el.getBoundingClientRect();
       let opacity = 1;
@@ -81,7 +68,7 @@ function overlaps(page: Page, toScale?: TextScale): Promise<string[]> {
       }
     });
     return found;
-  }, toScale);
+  });
 }
 
 /** Ends every animation the frozen change left, and puts the text size back, settled. */

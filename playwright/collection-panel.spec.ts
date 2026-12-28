@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -49,8 +50,7 @@ test('bulk picker keeps keyboard focus through Cancel, confirmation and named Un
     }),
   );
   const api = await openRoute(page, context, route);
-  if (phone)
-    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  if (phone) await textScale(page, 1.6);
   await page.locator('.collection-select').press('Enter');
   await page.locator('.tile-select').first().press('Space');
   const move = page.locator('.select-move-btn');
@@ -222,7 +222,7 @@ test('reopening with ArrowUp brings the last card into view at large text', asyn
   await page.route('**/missing-art.jpg', (r) => r.abort());
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill({ json: data }));
   const api = await openRoute(page, context, route);
-  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  await textScale(page, 1.6);
   const box = page.getByRole('combobox', { name: 'Search this collection by name' });
   await box.fill('Acorn');
   const list = page.getByRole('listbox', { name: 'Matching cards' });
@@ -369,7 +369,7 @@ test('keeps View and Build reachable while selecting at 320px and 160% text', as
   await resize(page, { width: 320, height: 667 });
   await answerDetail(page);
   await openRoute(page, context, route);
-  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+  await textScale(page, 1.6);
   const select = page
     .locator('app-card-grid-filters')
     .getByRole('button', { name: 'Select', exact: true });
@@ -394,8 +394,8 @@ for (const [width, height] of [
   [320, 568],
   [375, 667],
 ] as const) {
-  for (const scale of ['1', '1.6']) {
-    test(`opens the Build search pane usable at ${width}x${height} and ${Number(scale) * 100}% text`, async ({
+  for (const scale of [1, 1.6] as const) {
+    test(`opens the Build search pane usable at ${width}x${height} and ${scale * 100}% text`, async ({
       page,
       context,
     }, info) => {
@@ -403,10 +403,7 @@ for (const [width, height] of [
       await resize(page, { width, height });
       await answerDetail(page);
       await openRoute(page, context, route);
-      await page.evaluate(
-        (s) => document.documentElement.style.setProperty('--text-scale', s),
-        scale,
-      );
+      await textScale(page, scale);
       await page.getByRole('button', { name: /^View:/ }).click();
       await page
         .getByRole('dialog', { name: 'View' })
@@ -586,21 +583,18 @@ test.describe('collection filter panel on a phone', () => {
     [375, 667],
     [414, 896],
   ] as const) {
-    for (const scale of ['1', '1.6']) {
-      test(`keeps seven colours and eight mana values in balanced 44 px rows at ${width}px and ${Number(scale) * 100}% text`, async ({
+    for (const scale of [1, 1.6] as const) {
+      test(`keeps seven colours and eight mana values in balanced 44 px rows at ${width}px and ${scale * 100}% text`, async ({
         page,
         context,
       }) => {
         await resize(page, { width, height });
         const api = await openRoute(page, context, route);
-        await page.evaluate(
-          (s) => document.documentElement.style.setProperty('--text-scale', s),
-          scale,
-        );
+        await textScale(page, scale);
         await openPanel(page);
         const g = await panelGeometry(page);
         expect.soft(g.colors, 'colour rows').toEqual([7]);
-        const manaTarget = scale === '1' ? 44 : 50.4;
+        const manaTarget = scale === 1 ? 44 : 50.4;
         expect.soft(g.cmc, 'mana value rows').toEqual(g.manaWidth < 8 * manaTarget ? [4, 4] : [8]);
         expect.soft(g.smallest, 'smallest target').toBeGreaterThanOrEqual(44);
         expect.soft(g.overlaps, 'targets overlapping the next').toBe(0);
@@ -759,11 +753,8 @@ for (const width of [320, 375, 1280]) {
     }
     await group.evaluate((el) => el.style.removeProperty('width'));
     const chip = page.locator('.ctl-panel [data-chips="cmc"] button').filter({ hasText: '7+' });
-    for (const scale of ['1', '2']) {
-      await page.evaluate(
-        (s) => document.documentElement.style.setProperty('--text-scale', s),
-        scale,
-      );
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
       for (const selected of [false, true]) {
         await expect(chip).toHaveAttribute('aria-pressed', String(selected));
         await settle(chip);
@@ -786,16 +777,16 @@ for (const width of [320, 375, 1280]) {
               ),
           };
         });
-        expect.soft(clearance.size).toBeGreaterThanOrEqual(12 * Number(scale));
+        expect.soft(clearance.size).toBeGreaterThanOrEqual(12 * scale);
         const geometry = await panelGeometry(page);
         const minimum = Math.max(target, clearance.size * 2.25);
         expect(geometry.cmc).toEqual(geometry.manaWidth < 8 * minimum ? [4, 4] : [8]);
         expect(geometry.outside).toBe(0);
         expect(geometry.overlaps).toBe(0);
-        if (scale === '2' && width === 1280) expect.soft(clearance.gap).toBeGreaterThanOrEqual(2);
+        if (scale === 2 && width === 1280) expect.soft(clearance.gap).toBeGreaterThanOrEqual(2);
         expect
           .soft(clearance.room, JSON.stringify(clearance))
-          .toBeGreaterThanOrEqual(scale === '2' ? 3 : 0);
+          .toBeGreaterThanOrEqual(scale === 2 ? 3 : 0);
         await chip.click();
       }
     }

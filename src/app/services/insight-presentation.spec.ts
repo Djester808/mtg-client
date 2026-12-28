@@ -103,13 +103,23 @@ describe('Insights presentation', () => {
     );
     expect(model.charts.map((c) => c.title)).toEqual([
       'Movers since added',
+      'Colors',
       'Mana curve',
+      'Types',
+      'Sets',
+      'Rarity',
       'Finish',
       'Most valuable',
       'Cards added',
     ]);
-    expect(model.charts[1].points).toEqual([p('4')]);
-    expect(model.charts[4].points).toEqual([p('Dec'), p('Jan', 0)]);
+    expect(model.charts.filter((c) => c.answered).map((c) => c.title)).toEqual([
+      'Colors',
+      'Types',
+      'Sets',
+      'Rarity',
+    ]);
+    expect(model.charts[2].points).toEqual([p('4')]);
+    expect(model.charts[8].points).toEqual([p('Dec'), p('Jan', 0)]);
   });
 
   it('handles one copy and unknown rarity, and restores a second answer independently', () => {
@@ -122,7 +132,7 @@ describe('Insights presentation', () => {
       now,
     );
     expect(result.sentence).toBe('All 5 are regular.');
-    expect(result.charts.map((c) => c.title)).toEqual(['Rarity']);
+    expect(result.charts.map((c) => c.title)).toEqual(['Rarity', 'Finish']);
   });
 
   it('does not call different identities the same colour or partial dates the whole collection', () => {
@@ -160,6 +170,22 @@ describe('Insights presentation', () => {
     ]);
     expect(model.charts[1].points).toEqual([p('Artifact', 4), p('Land', 2)]);
     expect(types[0].label).toBe('Land');
+  });
+
+  it('accepts the three saved views alongside older choices only in their own sections', () => {
+    const insightViews = {
+      types: 'icons',
+      rarityAndFinish: 'donut',
+      movers: 'art',
+      sets: 'bars',
+      manaCurve: 'line',
+    };
+    expect(validPreferences({ insightViews })).toEqual({ insightViews });
+    expect(
+      validPreferences({
+        insightViews: { types: 'art', rarityAndFinish: 'icons', movers: 'donut' },
+      }),
+    ).toEqual({});
   });
 
   it('retains only server pairs including views awaiting a renderer', () => {
@@ -229,5 +255,14 @@ describe('Insights presentation', () => {
     );
     expect(result.sentence).toBe('');
     expect(result.charts[0].points[0].name).toBe('Island, $7.50, 2 copies, 40%');
+  });
+
+  it('names one copy of thousands as under 1% of the collection, not 0%', () => {
+    const result = presentInsights(
+      [{ title: 'Most valuable', points: [{ ...p('Island', 7.5), copies: 1 }] }],
+      12344,
+      now,
+    );
+    expect(result.charts[0].points[0].name).toBe('Island, $7.50, 1 copy, <1%');
   });
 });

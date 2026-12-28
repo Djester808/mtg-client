@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { fonts, textScale, type TextScale } from './support/kit';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
-import { settle } from './support/settle';
 import { ROUTES } from './routes';
 
 // MtgEngine#549: at 200% text the search glyph is drawn at twice its size and the field's left
@@ -104,16 +104,9 @@ const HOSTS: Host[] = [
 ];
 
 /** Both font tokens and the text setting, the way the preferences service writes them. */
-async function setType(page: Page, scale: number) {
-  await page.evaluate((s) => {
-    const root = document.documentElement;
-    root.style.setProperty('--font-body', '"DejaVu Sans"');
-    root.style.setProperty('--font-display', '"DejaVu Sans"');
-    root.style.setProperty('--text-scale', String(s));
-    root.toggleAttribute('data-large-text', s >= 1.25);
-  }, scale);
-  await page.evaluate(() => document.fonts.ready);
-  await settle(page);
+async function setType(page: Page, scale: TextScale) {
+  await fonts(page, 'dejavu');
+  await textScale(page, scale);
 }
 
 /** Each visible search field: where its glyph ends and where its own text starts. */
@@ -165,7 +158,7 @@ for (const host of HOSTS) {
   }, info) => {
     const hasTouch = !!info.project.use.hasTouch;
     await host.open(page, context);
-    for (const scale of [1, 2]) {
+    for (const scale of [1, 2] as const) {
       await setType(page, scale);
       const fields = await readFields(page);
       // At 200% a mouse-width bar folds the collection's name field into its Filters menu, so

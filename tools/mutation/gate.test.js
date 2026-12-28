@@ -485,7 +485,7 @@ test('the gate reports a pass 2 that leaves no report as a failed run', (t) => {
   const run = gate(['--base', 'HEAD'], { FAKE_PASS2_FAILS: '1' });
   assert.equal(run.status, 1, run.stdout + run.stderr);
   const summary = fs.readFileSync(path.join(root, '.mutation-gate', 'summary.md'), 'utf8');
-  assert.match(summary, /Stryker failed before it produced a report/);
+  assert.match(summary, /A mutation job failed\. See the job log\./);
 });
 
 test('the gate fails when pass 2 runs none of the mutants pass 1 left alive', (t) => {
@@ -841,7 +841,7 @@ test('merge fails on a failed matrix even when every artifact reports success', 
   const result = merge({ SHARD_RESULT: 'failure' });
   assert.equal(result.status, 1, result.stdout);
   assert.match(result.stdout, /30 of 30 changed lines tested, 30 of 30 known mutants tested/);
-  assert.match(result.stdout, /Stryker failed before it produced a report/);
+  assert.match(result.stdout, /A mutation job failed\. See the job log\./);
 });
 
 test('merge applies a last-line equivalent once after rerunning both matches in the next shard', (t) => {

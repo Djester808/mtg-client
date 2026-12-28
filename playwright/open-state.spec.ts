@@ -887,6 +887,20 @@ test.describe('mouse including folded layouts', () => {
         await page.locator('.sugg-generate-btn').click();
         await page.locator('.sugg-more-btn').first().click();
       }
+      if (name === 'Build') {
+        // Build replaces the toolbar, so its open state is the workspace and its close
+        // button, not a pressed toggle (MtgEngine#853).
+        const toggle = page.locator(selector + ':visible').first();
+        await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+        await toggle.click();
+        const build = page.locator('app-deck-build');
+        await expect(build.locator('.workspace')).toBeVisible();
+        const close = build.getByRole('button', { name: /^(Close Build|Done)$/ });
+        await expect(close).toBeVisible();
+        await close.click();
+        await expect(build).toHaveCount(0);
+        return;
+      }
       await check(
         page.locator(selector + ':visible').first(),
         name,

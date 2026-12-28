@@ -350,6 +350,8 @@
     </ng-container>
   </div>
 
+  <ng-content select="[modal-footer]"></ng-content>
+
   <!-- Resize handle -->
   <div class="modal-resize-handle" (mousedown)="onResizeStart($event)"></div>
 </div>

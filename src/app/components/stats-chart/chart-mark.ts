@@ -31,7 +31,6 @@ export function markText(label: string, value: number, total: number, mana = fal
   return {
     shareText,
     count: shortCount(value),
-    share,
     name: [
       mana ? 'Mana value ' + label : label,
       value.toLocaleString('en-US') + (mana ? (value === 1 ? ' card' : ' cards') : ''),

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
@@ -77,11 +78,10 @@ test('a long name and a two-digit count keep the mana cost on screen and the cou
   // CI draws both font tokens in DejaVu Sans, about 18% wider than Segoe UI.
   await page.evaluate(() => {
     const root = document.documentElement.style;
-    root.setProperty('--text-scale', '2');
     root.setProperty('--font-body', '"DejaVu Sans", sans-serif');
     root.setProperty('--font-display', '"DejaVu Sans", sans-serif');
   });
-  await page.evaluate(() => document.fonts.ready);
+  await textScale(page, 2);
   await page.setViewportSize({ width: 360, height: 667 });
   const rows = await page.locator('.card-list-section .card-row').evaluateAll((els) =>
     els.map((el) => {
