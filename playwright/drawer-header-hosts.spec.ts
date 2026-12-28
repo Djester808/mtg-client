@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { fonts, textScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -283,17 +284,9 @@ async function checkHeader(page: Page, context: BrowserContext, host: Host) {
   const api = await host.open(page, context);
   // A drawer slides in: measure it at rest, not on its way.
   await settle(page);
-  await page.evaluate(() => {
-    const root = document.documentElement.style;
-    root.setProperty('--font-body', "'DejaVu Sans'");
-    root.setProperty('--font-display', "'DejaVu Sans'");
-  });
-  for (const scale of ['1', '2']) {
-    await page.evaluate(
-      (s) => document.documentElement.style.setProperty('--text-scale', s),
-      scale,
-    );
-    await settle(page); // MtgEngine#622: measure and photograph the settled frame
+  await fonts(page, 'dejavu');
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale); // MtgEngine#622: measure and photograph the settled frame
     const at = `${host.name}, text ${scale}`;
     const seen = await measure(page, host);
     // CAPTURE_DIR, when set, also saves what the run looked at.
@@ -310,14 +303,14 @@ async function checkHeader(page: Page, context: BrowserContext, host: Host) {
     expect(seen.title.clipped, `${at}: title is not cut off`).toBe(false);
     // MtgEngine#584: a larger text setting never gives a smaller heading than body text.
     expect(seen.fontSize, `${at}: title is at least body text`).toBeGreaterThanOrEqual(
-      BODY_PX * Number(scale) - 0.01,
+      BODY_PX * scale - 0.01,
     );
     expect(seen.brokenWords, `${at}: no word of the title breaks inside`).toEqual([]);
     if (seen.glyph) {
       expect(seen.glyph.alone, `${at}: the glyph is not on a line of its own`).toBe(false);
       // One word space of the title face, at least 4 px at 100 % text.
       expect(seen.glyph.gap, `${at}: the glyph stands clear of the title`).toBeGreaterThanOrEqual(
-        4 * Number(scale),
+        4 * scale,
       );
     }
     expect(seen.overlapsClose, `${at}: title does not overlap close`).toBe(false);

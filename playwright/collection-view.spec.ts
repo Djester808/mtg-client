@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { textScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -175,7 +176,7 @@ test('no segment option breaks inside a word at 320 px and 200% text', async ({
   await resize(page, { width: 320, height: 568 });
   await answerDetail(page);
   await openRoute(page, context, route);
-  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '2'));
+  await textScale(page, 2);
   await openView(page);
   const brokenWords = () =>
     page.evaluate(() =>
