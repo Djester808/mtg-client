@@ -919,6 +919,27 @@ describe('CardModalComponent', () => {
     expect(scroll).not.toHaveBeenCalled();
   }));
 
+  it('leaves the columns where they are on a layout change while Details is up', fakeAsync(() => {
+    fixture.detectChanges();
+    const tab = fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]');
+    const info = fixture.nativeElement.querySelector('.modal-info-col');
+    spyOn(tab, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 300, 80, 40));
+    spyOn(info, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 50, 320, 200));
+    Object.defineProperty(info, 'scrollTop', { writable: true, value: 0 });
+    component.onWindowResize();
+    short.set(true);
+    info.style.overflowY = 'auto';
+    fixture.detectChanges();
+    tick(16);
+    expect(info.scrollTop).toBe(0);
+  }));
+
+  it('has no prices without a card or a printing', () => {
+    component.card = null;
+    component.printings = [];
+    expect(component.currentPrices).toBeNull();
+  });
+
   it('skips the wrapping title in the sideways tab order only', () => {
     Object.assign(component.breakpoints, { isNavCollapsed: signal(true) });
     short.set(true);

@@ -8,6 +8,7 @@ export function placeKeeper(host: HTMLElement): (reading: boolean) => void {
   const active = host.ownerDocument.activeElement as HTMLElement | null;
   const copy = active?.closest('[extra], [extra-top]') && host.contains(active) ? active : null;
   return (reading) => {
+    // mutation-gate equivalent `false`: nothing in a detached host is connected or can scroll.
     if (!host.isConnected) return;
     if (copy?.isConnected) {
       copy.focus({ preventScroll: true });

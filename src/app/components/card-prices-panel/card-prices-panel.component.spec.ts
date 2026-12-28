@@ -99,6 +99,12 @@ describe('CardPricesPanelComponent', () => {
     expect(component.currentPrices).toBeNull();
   });
 
+  it('has no prices without a card or a printing', () => {
+    component.card = null;
+    component.printings = [];
+    expect(component.currentPrices).toBeNull();
+  });
+
   // ---- marketplace links -------------------------------------------
 
   it('tcgplayerLink targets the viewed printing product page when the id is known', () => {
