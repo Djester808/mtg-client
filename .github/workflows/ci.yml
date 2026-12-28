@@ -8,6 +8,12 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request ends the run of the commit it replaces: outdated runs held the
+# account's 20 places while finished work waited. Master runs are never cancelled.
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   # Every gate in `npm run verify`, in the same order. The `visual` job below photographs
   # the top routes against fixtures; `npm run verify:ui` (the overflow and tap-target ratchet)
