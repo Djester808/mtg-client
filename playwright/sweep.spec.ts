@@ -81,9 +81,14 @@ async function checkPanelRows(labels: Locator, size: Size, isDeck: boolean) {
     size === '375'
       ? groups.map((g) => [g.name])
       : isDeck
-        ? [['Group by', 'Layout'], ['Set'], ['Zoom', 'Display']]
+        ? // The deck's Set filter is in the Filters panel.
+          [
+            ['Group by', 'Layout'],
+            ['Zoom', 'Display'],
+          ]
         : [['Group by', 'Layout', 'Set'], ['Zoom']];
-  expect(groups.length).toBe((isDeck ? 5 : 4) - (size === '375' ? 1 : 0));
+  // Off the deck, a phone drops one of the four.
+  expect(groups.length).toBe(4 - (size === '375' && !isDeck ? 1 : 0));
   for (const row of rows) {
     const columns = groups.filter((g) => row.includes(g.name));
     expect(columns).toHaveLength(row.length);
