@@ -316,6 +316,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.filterChange$.next();
   }
   private unaskedQuery: string | null = null;
+  /** Added to a search that has filters but no typed name. Changes with `startQuery`. */
+  @Input() browseTerm: string | null = null;
 
   @HostBinding('class.is-board') get boardClass() {
     return this.boardMode;
@@ -1114,10 +1116,17 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   private askedQuery(text: string) {
     const query = this.buildQuery(text);
+    // One letter is not searched (buildNonSetQuery), so it is not a typed name yet.
+    const typed = text.trim().length >= 2;
     // The start query is its own color rule, so a mode left on the pips must not change it.
-    if (!query && !text.trim() && this.unaskedQuery)
+    if (!query && !typed && this.unaskedQuery)
       return { query: this.unaskedQuery, colorMode: undefined };
-    return { query, colorMode: this.searchColorMode };
+    // Filters alone still browse the pool. A typed name or a picked set finds any card.
+    const pool = !typed && !this.activeSet ? this.browseTerm : null;
+    return {
+      query: [query, pool].filter(Boolean).join(' '),
+      colorMode: this.searchColorMode,
+    };
   }
 
   private buildQuery(text: string): string {
