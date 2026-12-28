@@ -153,6 +153,49 @@ describe('two passes', () => {
   });
 });
 
+describe('crossing mutants', () => {
+  const filtered = (start, end, statusReason = 'Removed by mutate filter') => {
+    const m = mutant(start, 'Ignored', { statusReason });
+    m.location.end.line = end;
+    return m;
+  };
+
+  test('lists only mutate-filter removals extending past their starting hunk', () => {
+    const result = run({
+      changed: { ...changed([[2, 3], [5, 5]]), lineCount: 3 },
+      reports: [
+        report([
+          mutant(2, 'Killed'),
+          filtered(1, 4),
+          filtered(2, 3),
+          filtered(2, 5),
+          filtered(3, 4),
+          filtered(3, 5, 'Removed by block already covered filter'),
+          filtered(3, 5, 'Outside the batch (mutate filter)'),
+        ]),
+      ],
+    });
+    assert.equal(result.known, 3);
+    assert.equal(result.counts.notRun, 2);
+    assert.equal(result.counts.ignored, 0);
+    assert.equal(result.scored, 1);
+    assert.equal(result.score, 100);
+    assert.equal(result.pass, true);
+    assert.equal(
+      result.markdown.split('### Crossed a change boundary (not run)\n\n')[1],
+      '- `src/x.ts:2-5`\n- `src/x.ts:3-4`\n',
+    );
+  });
+
+  test('a crossing mutant alone fails with one explanation and no excuse', () => {
+    const result = run({ reports: [report([filtered(3, 4)])] });
+    assert.equal(result.pass, false);
+    assert.deepEqual(result.problems, ['No known mutant was scored, so nothing was measured.']);
+    assert.match(result.markdown, /0 of 1 known mutants tested/);
+    assert.doesNotMatch(result.markdown, /no mutant on the changed lines|Excused mutants/);
+  });
+});
+
 describe('ignores', () => {
   test('lists an ignored mutant with its reason and leaves it out of the score', () => {
     const result = run({

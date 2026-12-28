@@ -219,6 +219,7 @@ export interface AddCardToCollectionRequest {
 }
 
 export interface UpdateCollectionCardRequest {
+  seen?: { board: string; quantity: number; quantityFoil: number; quantityEtched: number };
   quantityEtched?: number;
   updateNotes?: boolean;
   quantity: number;

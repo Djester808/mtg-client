@@ -1,0 +1,258 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/breakpoints' as *;
+:host {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: center;
+  min-height: 74px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-dim);
+  font-size: calc(14px * var(--text-scale, 1));
+  color: var(--text-secondary);
+}
+.details {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  column-gap: 8px;
+  row-gap: 3px;
+  line-height: 1.25;
+  align-items: center;
+  align-content: center;
+  text-align: left;
+  color: var(--text-primary);
+  background: transparent;
+  cursor: pointer;
+  padding: 0;
+  border: 0;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+  min-height: 60px;
+}
+img {
+  grid-column: 1;
+  grid-row: 1/4;
+  width: 44px;
+  height: 60px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.text {
+  display: contents;
+}
+// A phone row centres its words against the picture and the buttons.
+:host(:not(.tile):not(.compact)) {
+  .details {
+    display: flex;
+    gap: 8px;
+  }
+  img {
+    flex: none;
+  }
+  .text {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+    flex: 1;
+  }
+}
+.row-name,
+.meta,
+.badges {
+  grid-column: 2;
+}
+.meta,
+.badges {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  align-items: center;
+  font-weight: 400;
+  font-size: calc(12px * var(--text-scale, 1));
+  color: var(--text-secondary);
+}
+app-mana-cost {
+  font-size: 1.05em;
+}
+.meta:has(.ms:nth-child(5)) {
+  gap: 4px;
+  app-mana-cost {
+    font-size: 1em;
+  }
+}
+.warning {
+  color: var(--danger-text);
+}
+.unowned {
+  color: var(--warning-yellow);
+}
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.steps button {
+  @include ctl-button;
+  @include ctl-square;
+}
+b {
+  color: var(--text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.price {
+  white-space: nowrap;
+}
+button:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+@include can-hover {
+  .details:hover {
+    color: var(--accent-text);
+  }
+}
+@include upto($bp-phone) {
+  :host-context(html[data-large-text]):not(.tile) {
+    grid-template-columns: minmax(0, 1fr);
+    .steps {
+      justify-content: flex-end;
+    }
+  }
+}
+:host(.tile) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr auto;
+  align-items: stretch;
+  gap: 4px;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  font-size: calc(12px * var(--text-scale, 1));
+  .details {
+    grid-template-columns: minmax(0, 1fr);
+    width: 100%;
+  }
+  img,
+  .row-name {
+    grid-area: 1/1;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 5/7;
+    border-radius: var(--ctl-radius);
+  }
+  .row-name {
+    display: grid;
+    place-items: center;
+  }
+  img:not([hidden]) + .text .row-name {
+    display: none;
+  }
+  .details,
+  > .warning {
+    grid-area: 1/1;
+  }
+  > .warning {
+    align-self: end;
+    justify-self: start;
+    pointer-events: none;
+    background: var(--bg-deep);
+    padding: 2px 4px;
+    border-radius: var(--ctl-radius);
+    overflow-wrap: anywhere;
+  }
+  .steps {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    font-weight: 700;
+  }
+  .price {
+    margin-right: auto;
+  }
+  .bi-plus-lg {
+    color: var(--value-up);
+  }
+}
+:host(.compact) {
+  grid-template-columns: 2ch minmax(0, 1fr) auto;
+  min-height: 0;
+  border: 0;
+  box-shadow: inset 0 -1px var(--border-dim);
+  gap: 6px;
+  padding: 0;
+  .details {
+    min-height: var(--ctl-h);
+    display: flex;
+    font-weight: 400;
+    gap: 8px;
+  }
+  // The off-color mark belongs to the name; beside "Not owned" the two read as one warning.
+  .badges {
+    flex: 1 0 auto;
+    .unowned {
+      margin-left: auto;
+    }
+  }
+  .steps,
+  .cost {
+    grid-area: 1/3;
+    justify-content: flex-end;
+  }
+  // Size the row for both states so a long name never reflows on hover.
+  .cost {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    .unowned {
+      font-size: calc(12px * var(--text-scale, 1));
+    }
+  }
+  @include touch {
+    .steps {
+      gap: 8px;
+    }
+    .steps button {
+      border-color: transparent;
+      background: transparent;
+      &:active:not(:disabled) {
+        background: var(--ctl-hover);
+      }
+      @media (forced-colors: active) {
+        border-color: ButtonText;
+      }
+    }
+  }
+  @include can-hover {
+    --ctl-h: 28px;
+    .steps {
+      visibility: hidden;
+      gap: 6px;
+    }
+    &:hover,
+    &:focus-within {
+      .steps {
+        visibility: visible;
+      }
+      .cost {
+        visibility: hidden;
+      }
+    }
+  }
+}
+
+:host-context(html[data-large-text]).compact {
+  grid-template-columns: 2ch minmax(0, 1fr);
+  padding-block: 6px;
+  .details {
+    flex-wrap: wrap;
+  }
+  .badges .unowned {
+    margin-left: 0;
+  }
+  .steps,
+  .cost {
+    grid-area: 2/2;
+  }
+}

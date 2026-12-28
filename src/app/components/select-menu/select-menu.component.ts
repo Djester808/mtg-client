@@ -1,3 +1,4 @@
+import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { enterLayer } from '../../shared/layer-motion';
 import {
   Component,
@@ -26,6 +27,8 @@ export interface SelectMenuOption {
   iconCode?: string | null;
   /** A shorter label for the closed button, when the menu's label carries more than fits. */
   buttonLabel?: string;
+  /** A quieter word before the closed button's label, e.g. "To" in "To Main". */
+  buttonPrefix?: string;
 }
 
 /**
@@ -40,7 +43,7 @@ export interface SelectMenuOption {
 @Component({
   selector: 'app-select-menu',
   standalone: true,
-  imports: [CommonModule, SetIconComponent],
+  imports: [CommonModule, SetIconComponent, DialogFocusDirective],
   template: `
     <button
       type="button"
@@ -51,10 +54,12 @@ export interface SelectMenuOption {
       [disabled]="disabled"
       [title]="selected?.title ?? selected?.label ?? placeholder"
       [attr.aria-label]="ariaLabel ? ariaLabel + ': ' + (selected?.label ?? placeholder) : null"
-      aria-haspopup="listbox"
+      [attr.aria-haspopup]="sheetTitle ? 'dialog' : 'listbox'"
       [attr.aria-expanded]="open"
       [attr.aria-controls]="open ? id : null"
-      [attr.aria-activedescendant]="open && activeIdx >= 0 ? id + '-' + activeIdx : null"
+      [attr.aria-activedescendant]="
+        open && !sheetTitle && activeIdx >= 0 ? id + '-' + activeIdx : null
+      "
       (click)="toggle($event)"
     >
       <app-set-icon
@@ -62,9 +67,13 @@ export interface SelectMenuOption {
         [setCode]="code"
         [setName]="selected?.title"
       ></app-set-icon>
-      <span class="asm-label" [class.is-placeholder]="!selected">{{
-        selected?.buttonLabel ?? selected?.label ?? placeholder
-      }}</span>
+      <span class="asm-label" [class.is-placeholder]="!selected">
+        @if (selected?.buttonPrefix; as prefix) {
+          <span class="asm-prefix">{{ prefix }}</span
+          >&ngsp;
+        }
+        {{ selected?.buttonLabel ?? selected?.label ?? placeholder }}</span
+      >
       <i class="bi bi-chevron-down asm-chev" [class.is-open]="open"></i>
     </button>
 
@@ -72,7 +81,7 @@ export interface SelectMenuOption {
          screen reader reads each option as it is reached, and the options are never tab stops. -->
     <div
       class="app-menu asm-menu"
-      *ngIf="open"
+      *ngIf="open && !sheetTitle"
       role="listbox"
       [id]="id"
       [attr.aria-label]="ariaLabel"
@@ -82,6 +91,37 @@ export interface SelectMenuOption {
       [style.maxWidth.px]="menuMaxW"
       [style.maxHeight.px]="menuMaxH"
     >
+      <ng-container *ngTemplateOutlet="choices" />
+    </div>
+    @if (open && sheetTitle) {
+      <div class="asm-shade" (click)="toggle($event)">
+        <section
+          appDialogFocus="sheet"
+          role="dialog"
+          aria-modal="true"
+          [attr.aria-label]="sheetTitle"
+          (click)="$event.stopPropagation()"
+        >
+          <header>
+            {{ sheetTitle
+            }}<button class="asm-close" type="button" aria-label="Close" (click)="dismiss()">
+              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            </button>
+          </header>
+          <div
+            role="listbox"
+            [id]="id"
+            [attr.aria-label]="ariaLabel"
+            tabindex="0"
+            autofocus
+            [attr.aria-activedescendant]="activeIdx >= 0 ? id + '-' + activeIdx : null"
+          >
+            <ng-container *ngTemplateOutlet="choices" />
+          </div>
+        </section>
+      </div>
+    }
+    <ng-template #choices>
       <button
         type="button"
         class="app-menu-item"
@@ -103,7 +143,7 @@ export interface SelectMenuOption {
         {{ o.label }}
       </button>
       <div class="app-menu-empty" *ngIf="options.length === 0">{{ emptyLabel }}</div>
-    </div>
+    </ng-template>
   `,
   styles: [
     `
@@ -186,6 +226,8 @@ export interface SelectMenuOption {
 })
 export class SelectMenuComponent implements OnDestroy {
   private leave?: () => void;
+  /** A short list presented in a phone sheet instead of an anchored popup. */
+  @Input() sheetTitle: string | null = null;
   @Input() options: SelectMenuOption[] = [];
   @Input() value: string | null = null;
   @Input() placeholder = 'Select';
@@ -256,6 +298,11 @@ export class SelectMenuComponent implements OnDestroy {
     // enough. Left in place there, the menu was laid out against that box and landed
     // 161px below the bottom of the screen: open, populated, and entirely invisible.
     this.cdr.detectChanges();
+    if (this.sheetTitle) {
+      SelectMenuComponent.openInstance = this;
+      this.opened.emit();
+      return;
+    }
     this.liftMenu();
     this.placeAtRenderedHeight();
     if (this.movedMenu) this.leave = enterLayer(this.movedMenu, 'menu');
@@ -308,7 +355,7 @@ export class SelectMenuComponent implements OnDestroy {
   }
 
   private focusTrigger(): void {
-    this.host.nativeElement.querySelector<HTMLElement>('.asm-btn')?.focus();
+    this.host.nativeElement.querySelector<HTMLElement>('.asm-btn')?.focus({ preventScroll: true });
   }
 
   /** The lifted menu node and the slot to put it back into. */
@@ -432,6 +479,10 @@ export class SelectMenuComponent implements OnDestroy {
   onEscape(e: Event): void {
     if (!this.open) return;
     e.preventDefault();
+    this.dismiss();
+  }
+
+  dismiss(): void {
     this.closeAndRefresh();
     this.focusTrigger();
   }
@@ -439,6 +490,11 @@ export class SelectMenuComponent implements OnDestroy {
   @HostListener('window:resize')
   onResize(): void {
     if (this.open) this.closeAndRefresh();
+  }
+
+  // In a sheet the focus trap owns Tab, and the Close button handles its own keys.
+  private sheetOwnsKey(e: KeyboardEvent) {
+    return this.sheetTitle && (e.key === 'Tab' || (e.target as Element).closest('.asm-close'));
   }
 
   /**
@@ -455,6 +511,7 @@ export class SelectMenuComponent implements OnDestroy {
       }
       return;
     }
+    if (this.sheetOwnsKey(e)) return;
     if (e.key === 'Tab') {
       this.closeAndRefresh();
       return;
@@ -479,7 +536,8 @@ export class SelectMenuComponent implements OnDestroy {
   private highlight(i: number): void {
     this.activeIdx = i;
     // While open the menu is parked on <body> (or its popover), not under the host.
-    const menu = this.movedMenu;
+    const menu =
+      this.movedMenu ?? this.host.nativeElement.querySelector<HTMLElement>('[role=listbox]');
     // mutation-gate equivalent `menu.querySelectorAll`: highlight runs only while open, when the menu is parked
     const item = menu?.querySelectorAll<HTMLElement>('.app-menu-item')[i];
     if (!menu || !item) return;
