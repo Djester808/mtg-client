@@ -297,6 +297,17 @@ describe('PlaceKeeper', () => {
     }
   });
 
+  it('notes the first scroll at once, as a tap that scrolls can come right before a turn', () => {
+    const keeper = new PlaceKeeper(host);
+    keeper.watch();
+    column().scrollTop = 180;
+    column().dispatchEvent(new Event('scroll'));
+    const restore = keeper.turn();
+    column().scrollTop = 0;
+    restore(false);
+    expect(column().scrollTop).toBe(180);
+  });
+
   for (const type of ['scroll', 'click', 'keyup']) {
     it(`notes the place on a ${type} inside the window`, async () => {
       const keeper = new PlaceKeeper(host);
@@ -307,7 +318,7 @@ describe('PlaceKeeper', () => {
       column().scrollTop = 180;
       if (type !== 'scroll') column().dispatchEvent(new Event(type, { bubbles: true }));
       await frames();
-      // A scroll is noted a moment later, a click and a key by the next frame.
+      // A second scroll is noted a moment later, a click and a key by the next frame.
       if (type === 'scroll') await new Promise((done) => setTimeout(done, 200));
       const restore = keeper.turn();
       column().scrollTop = 0;

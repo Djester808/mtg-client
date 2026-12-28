@@ -32,21 +32,20 @@ export class PlaceKeeper {
 
   /** Notes the place as the reader scrolls, clicks and types. */
   watch(): void {
-    // Looking on every scroll event would hold up the scroll of a long list. This way the note
-    // is never much older than NOTE_EVERY, and the last one comes after the scroll ended.
+    // Looking on every scroll event would hold up the scroll of a long list. The first is noted
+    // at once, then one every NOTE_EVERY while more come, the last after the scroll ended.
     let waiting = false;
+    let missed = false;
     const note = () => {
-      waiting = false;
+      waiting = true;
+      missed = false;
       this.scrolled();
+      setTimeout(() => {
+        waiting = false;
+        if (missed) note();
+      }, NOTE_EVERY);
     };
-    this.host.addEventListener(
-      'scroll',
-      () => {
-        if (!waiting) setTimeout(note, NOTE_EVERY);
-        waiting = true;
-      },
-      true,
-    );
+    this.host.addEventListener('scroll', () => (waiting ? (missed = true) : note()), true);
     // A click or a key can change what is shown, which is drawn by the next frame.
     const later = () => requestAnimationFrame(() => this.look());
     this.host.addEventListener('click', later, true);
