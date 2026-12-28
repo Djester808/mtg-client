@@ -53,11 +53,14 @@ async function checkLabels(chart: Locator, where: string) {
       dates: dates.map((t) => t.textContent!.trim()),
     };
   });
-  expect.soft(result.crossing, where).toBeFalsy();
-  expect.soft(result.outside, where).toEqual([]);
-  expect.soft(result.gap, where).toBeGreaterThanOrEqual(4);
+  expect(result.crossing, where).toBeFalsy();
+  expect(result.outside, where).toEqual([]);
+  expect(result.gap, where).toBeGreaterThanOrEqual(4);
   return result.dates!;
 }
+
+/** The chart redraws a few frames after the text size changes, so ask until it has. */
+const whenRedrawn = (check: () => Promise<void>) => expect(check).toPass({ timeout: 5000 });
 
 for (const host of ['prices', 'insights']) {
   test(
@@ -88,8 +91,10 @@ for (const host of ['prices', 'insights']) {
         await settleLayout(page);
         await textScale(page, 2);
         await settleLayout(page);
+        await whenRedrawn(async () =>
+          expect(await checkLabels(chart, 'steep')).toEqual(['Nov 29', 'Nov 30']),
+        );
         await capture(page, 'steep', chart);
-        expect(await checkLabels(chart, 'steep')).toEqual(['Nov 29', 'Nov 30']);
       }
       for (const [name, values, index] of [
         ['cents', [0.2, 0.21, 0.22], 0],
@@ -116,24 +121,28 @@ for (const host of ['prices', 'insights']) {
           height: 667,
           scales: [1, 2],
           each: async ({ where, width, scale }) => {
-            if (full) await capture(page, `${host}-${name}-${width}-${scale}`, chart);
-            const dates = await checkLabels(chart, where);
-            expect([dates[0], dates[dates.length - 1]], where).toEqual(['Nov 28', 'Nov 30']);
-            if (insights && name === 'cents') {
-              const panel = (await page.locator(scope).boundingBox())!;
-              const buttons = page.locator('.value-actions button');
-              await expect(buttons).toHaveCount(4);
-              for (const button of await buttons.all()) {
-                const b = (await button.boundingBox())!;
-                expect(b.x, where).toBeGreaterThanOrEqual(panel.x);
-                expect(b.x + b.width, where).toBeLessThanOrEqual(panel.x + panel.width);
-                expect(b.height, where).toBe(ctlHeight(info.project.use.hasTouch, width));
+            await whenRedrawn(async () => {
+              const dates = await checkLabels(chart, where);
+              expect([dates[0], dates[dates.length - 1]], where).toEqual(['Nov 28', 'Nov 30']);
+              if (insights && name === 'cents') {
+                const panel = (await page.locator(scope).boundingBox())!;
+                const buttons = page.locator('.value-actions button');
+                await expect(buttons).toHaveCount(4);
+                for (const button of await buttons.all()) {
+                  const b = (await button.boundingBox())!;
+                  expect(b.x, where).toBeGreaterThanOrEqual(panel.x);
+                  expect(b.x + b.width, where).toBeLessThanOrEqual(panel.x + panel.width);
+                  expect(b.height, where).toBe(ctlHeight(info.project.use.hasTouch, width));
+                }
               }
-              if (full)
+              await noCutText(page, scope, { where });
+              await noOverlappingText(page, scope, { where });
+            });
+            if (full) {
+              await capture(page, `${host}-${name}-${width}-${scale}`, chart);
+              if (insights && name === 'cents')
                 await capture(page, `controls-${width}-${scale}`, page.locator('.value-controls'));
             }
-            await noCutText(page, scope, { where });
-            await noOverlappingText(page, scope, { where });
           },
         });
       }
