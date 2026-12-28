@@ -682,8 +682,9 @@ describe('Collection value and exports', () => {
   it('describes the Mass Entry download with its own finish warning and fixed limits', () => {
     const f = setup();
     openExport(f, 'pending');
+    // The server's words; the screen says regular where it says nonfoil (MtgEngine#998).
     const warning =
-      '2 foil cards will be written without their finish. Imported back here, they count as nonfoil.';
+      '2 foil cards will be written without their finish. Imported back here, they count as nonfoil when the printing has it.';
     const note = 'Language, condition and board are not included.';
     http.expectOne('/api/collections/collection/export/limits').flush({
       presets: [
@@ -697,11 +698,13 @@ describe('Collection value and exports', () => {
     );
     expect(tcgWarningTexts()).toEqual([]);
     const row = exportRow('TCGplayer Mass Entry');
-    expect(text(row.querySelector('.export-warning'))).toBe(warning);
+    expect(text(row.querySelector('.export-warning'))).toBe(
+      warning.replace('as nonfoil', 'as regular'),
+    );
     expect(text(row.querySelector('.export-note'))).toBe(note);
     const button = row.querySelector('button[aria-label="Download TCGplayer Mass Entry file"]')!;
     expect(text(document.getElementById(button.getAttribute('aria-describedby')!))).toBe(
-      `${warning} ${note}`,
+      `${warning.replace('as nonfoil', 'as regular')} ${note}`,
     );
     f.destroy();
   });

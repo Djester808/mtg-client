@@ -709,7 +709,7 @@ test('card window pairs Language with its choice and the finish with Add', async
   });
 });
 
-test('Import keeps Skip beside each chosen printing, including a corrected name', async ({
+test('Import keeps Skip beside or just under each chosen printing, including a corrected name', async ({
   page,
   context,
 }, info) => {
@@ -766,13 +766,20 @@ test('Import keeps Skip beside each chosen printing, including a corrected name'
       await rows.first().scrollIntoViewIfNeeded();
       await capture(page, 'import-' + width + '-' + scale);
       const gaps = await rows.evaluateAll((items) =>
-        items.map(
-          (item) =>
-            item.querySelector('.import-secondary')!.getBoundingClientRect().left -
-            item.querySelector('.asm-btn')!.getBoundingClientRect().right,
-        ),
+        items.map((item) => {
+          const skip = item.querySelector('.import-secondary')!.getBoundingClientRect();
+          const picker = item.querySelector('.asm-btn')!.getBoundingClientRect();
+          return skip.top >= picker.bottom
+            ? { under: skip.top - picker.bottom, indent: skip.left - picker.left }
+            : { beside: skip.left - picker.right };
+        }),
       );
-      expect.soft(gaps, where).toEqual([8, 8]);
+      // Normal text leaves room beside the picker; larger text may move Skip under it.
+      for (const gap of gaps)
+        expect
+          .soft(gap, where)
+          .toEqual(scale === 2 && 'under' in gap ? { under: 8, indent: 0 } : { beside: 8 });
+      expect.soft(gaps, where).toHaveLength(2);
       if (scale === 1) {
         const offsets = await dialog
           .locator('.import-row-actions, .import-fix')
