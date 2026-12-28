@@ -255,6 +255,11 @@ app-select-menu {
   flex-wrap: wrap;
 }
 
+// One button: it takes its own width, so the card's name gets the rest of the row.
+.import-ready .import-row-actions {
+  flex: 0 0 auto;
+}
+
 // The name stays readable at large text: the button drops under the field instead of
 // squeezing it (MtgEngine#998).
 .import-fix .import-field {

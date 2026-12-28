@@ -194,24 +194,26 @@ describe('collection import rows', () => {
     const assumed = { nonfoil: 0, foil: 0, etched: 0 };
     const tally = { ready: 0, assumed, copies: 0, open: 0, notFound: 0, invalid: 0 };
     expect(importSkipNote(tally)).toBe('');
-    expect(importSkipNote({ ...tally, open: 1, notFound: 1 })).toBe(
-      '1 row needs a printing. 1 card was not found. Both are skipped until you choose or fix them.',
+    expect(importSkipNote({ ...tally, open: 1, notFound: 1, invalid: 1 }, 1)).toBe(
+      'Skipped: 1 needs a printing, 1 not found, 1 bad, 1 left out.',
     );
-    expect(importSkipNote({ ...tally, open: 3, notFound: 5000 })).toBe(
-      '3 rows need a printing. 5000 cards were not found. Both are skipped until you choose or fix them.',
-    );
-    expect(importSkipNote({ ...tally, open: 1 })).toBe(
-      '1 row needs a printing and is skipped until you choose one.',
-    );
-    expect(importSkipNote({ ...tally, open: 2 })).toBe(
-      '2 rows need a printing and are skipped until you choose one.',
-    );
-    expect(importSkipNote({ ...tally, notFound: 1 })).toBe(
-      '1 card was not found and is skipped unless you fix it.',
-    );
-    expect(importSkipNote({ ...tally, notFound: 5000 })).toBe(
-      '5000 cards were not found and are skipped unless you fix them.',
-    );
+    expect(importSkipNote({ ...tally, open: 3 })).toBe('Skipped: 3 need a printing.');
+    expect(importSkipNote({ ...tally, notFound: 5000 })).toBe('Skipped: 5000 not found.');
+    expect(importSkipNote({ ...tally, invalid: 2 })).toBe('Skipped: 2 bad.');
+    expect(importSkipNote(tally, 2)).toBe('Skipped: 2 left out.');
+  });
+
+  it('keeps a printing whose finishes are unknown, with the row’s own finish', () => {
+    const unknown = { scryfallId: 'p1', setCode: 'lea' } as PrintingDto;
+    for (const row of [
+      { finish: 'nonfoil' as const, finishAssumed: true },
+      { finish: 'etched' as const },
+    ]) {
+      const [candidate, ...rest] = importCandidates('Lightning Bolt', 'o1', [unknown], row);
+      expect(rest).toEqual([]);
+      expect(candidate.scryfallId).toBe('p1');
+      expect(candidate.finish).toBeUndefined();
+    }
   });
 
   it('turns catalogue printings into candidates for a fixed row', () => {

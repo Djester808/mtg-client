@@ -50,6 +50,7 @@ import {
   importLines,
   importNewLocations,
   importRefusal,
+  importRefusalNote,
   importRowMeta,
   importSkipNote,
   importTally,
@@ -57,6 +58,7 @@ import {
   namedCandidate,
   previewErrorText,
   withReaderWords,
+  withoutFinishNote,
 } from '../../utils/collection-import';
 import { finishInfo } from '../../models/card-finishes';
 import { describeHttpError } from '../../utils/http-error.utils';
@@ -147,6 +149,11 @@ export class CollectionImportComponent {
     const refused = this.refused();
     return refused ? finishInfo(refused.finish).short : '';
   });
+  /** The footer: a refusal is worded from the rows still marked, so it never names a settled one. */
+  readonly footerError = computed(() => {
+    const refused = this.refused();
+    return refused ? importRefusalNote(refused) : this.error();
+  });
   private readonly rows = computed(() =>
     (this.preview()?.rows ?? []).filter((row) => !this.dropped().has(row.line)),
   );
@@ -168,7 +175,7 @@ export class CollectionImportComponent {
     const start = this.countPage() * READY_ROWS_SHOWN;
     return this.comparisons().slice(start, start + READY_ROWS_SHOWN);
   });
-  readonly skipNote = computed(() => importSkipNote(this.tally()));
+  readonly skipNote = computed(() => importSkipNote(this.tally(), this.dropped().size));
   /** Locations the commit would create, so 40 new boxes never arrive without notice (MtgEngine#440). */
   readonly newLocations = computed(() =>
     // mutation-gate equivalent `this.preview().newLocations`: read only by the summary, drawn once a preview is in
@@ -253,7 +260,6 @@ export class CollectionImportComponent {
   }
 
   choose(row: CollectionImportRowDto, scryfallId: string) {
-    this.clearRefusal();
     this.countPage.set(0);
     const candidates = row.candidates.length
       ? row.candidates
@@ -265,16 +271,33 @@ export class CollectionImportComponent {
       else next.delete(row.line);
       return next;
     });
+    if (this.unmark(row.line)) this.focusNextRefused();
   }
 
   skip(row: CollectionImportRowDto) {
-    this.clearRefusal();
+    this.forget(row.line);
+    if (this.unmark(row.line)) return this.focusNextRefused();
+    // The Skip button goes with the choice, which would drop focus to <body>.
+    this.cdr.detectChanges();
+    this.rowElement(row.line)?.focus({ preventScroll: true });
+  }
+
+  /** The printing to import the row with is chosen no longer. */
+  private forget(line: number) {
     this.countPage.set(0);
     this.choices.update((all) => {
       const next = new Map(all);
-      next.delete(row.line);
+      next.delete(line);
       return next;
     });
+  }
+
+  /** The reason under a row, without its finish where that would mislead. */
+  reason(row: CollectionImportRowDto): string {
+    const reason = row.reason ?? '';
+    return this.refused()?.lines.has(row.line) || row.status === 'unmatched'
+      ? withoutFinishNote(reason)
+      : reason;
   }
 
   /** The finish a row without one in the file is counted as, in the screen's word. */
@@ -284,35 +307,43 @@ export class CollectionImportComponent {
 
   /** Takes a refused ready row out of this import, then goes on to the next one. */
   leaveOut(row: CollectionImportRowDto) {
-    const refused = this.refused();
     this.countPage.set(0);
     this.dropped.update((all) => new Set(all).add(row.line));
-    const lines = new Set(refused?.lines);
-    lines.delete(row.line);
-    if (refused && lines.size) {
-      this.refused.set({ ...refused, lines });
-      this.focusRow(Math.min(...lines));
-    } else {
-      this.clearRefusal();
-      this.focusStep();
-    }
+    this.unmark(row.line);
+    this.focusNextRefused();
   }
 
-  private clearRefusal() {
-    if (!this.refused()) return;
-    this.refused.set(null);
-    this.error.set('');
+  /** Takes one row's refusal mark off and leaves the others; false when it had none. */
+  private unmark(line: number): boolean {
+    const refused = this.refused();
+    if (!refused?.lines.has(line)) return false;
+    const lines = new Set(refused.lines);
+    lines.delete(line);
+    this.refused.set(lines.size ? { ...refused, lines } : null);
+    return true;
+  }
+
+  /** On to the first row still refused; with none left, to the summary. */
+  private focusNextRefused() {
+    const refused = this.refused();
+    if (refused) this.focusRow(Math.min(...refused.lines));
+    else this.focusStep();
+  }
+
+  private rowElement(line: number) {
+    return this.host.nativeElement.querySelector<HTMLElement>(`[data-line="${line}"]`);
   }
 
   /** A refusal takes the reader to its row, which may sit in a closed group. */
   private focusRow(line: number) {
     this.cdr.detectChanges();
-    const row = this.host.nativeElement.querySelector<HTMLElement>(`[data-line="${line}"]`);
+    const row = this.rowElement(line);
     const group = row?.closest('details');
     if (group) group.open = true;
     row?.scrollIntoView({ block: 'center' });
-    // A row taller than the sheet: what to do must still be on screen.
+    // A row taller than the sheet: why, and then the buttons that settle it, must be on screen.
     row?.querySelector('.import-row-error')?.scrollIntoView({ block: 'nearest' });
+    row?.querySelector('.import-row-actions')?.scrollIntoView({ block: 'nearest' });
     row?.focus({ preventScroll: true });
   }
 
@@ -334,7 +365,8 @@ export class CollectionImportComponent {
       this.setFix(row.line, { ...fix, error: 'Type the card name.' });
       return;
     }
-    this.skip(row);
+    this.forget(row.line);
+    this.unmark(row.line);
     this.setFix(row.line, { ...fix, busy: true, error: '', candidates: [] });
     this.cards
       .getCardByName(name)
@@ -422,13 +454,8 @@ export class CollectionImportComponent {
             this.error.set(message);
             return;
           }
-          const lines = Array.from(refused.lines);
-          // Short: the row says why. A long card name here filled the sheet at large text.
-          this.error.set(
-            `Nothing was imported. See ${lines.length === 1 ? 'line' : 'lines'} ${lines.join(', ')}.`,
-          );
           this.refused.set(refused);
-          this.focusRow(lines[0]);
+          this.focusNextRefused();
         },
       });
   }

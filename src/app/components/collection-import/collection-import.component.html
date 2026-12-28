@@ -65,22 +65,15 @@
             *ngIf="preview() as p"
           >
             <strong>{{ sourceNames[p.source] }}{{ p.source === 'text' ? '' : ' export' }}.</strong>
-            {{ tally().ready }} {{ tally().ready === 1 ? 'row is' : 'rows are' }} ready ({{
-              tally().copies
-            }}
-            {{ tally().copies === 1 ? 'card' : 'cards' }}).
-            {{ assumedNote() }}
-            <ng-container *ngIf="dropped().size as count">
-              {{ count }} {{ count === 1 ? 'row is' : 'rows are' }} left out.
-            </ng-container>
             <ng-container *ngIf="tally().ready">
-              Import replaces the count for each listed finish. Other finishes stay the same.
+              {{ tally().ready }} {{ tally().ready === 1 ? 'row' : 'rows' }} ready ({{
+                tally().copies
+              }}
+              {{ tally().copies === 1 ? 'card' : 'cards' }}).
+              {{ assumedNote() }}
+              Import replaces the count of each listed finish.
             </ng-container>
             {{ skipNote() }}
-            <ng-container *ngIf="tally().invalid"
-              >{{ tally().invalid }} bad
-              {{ tally().invalid === 1 ? 'row is' : 'rows are' }} skipped.</ng-container
-            >
           </p>
           <p class="import-hint" *ngIf="!preview()?.rows?.length">The file has no card rows.</p>
           <p class="import-hint import-locations" *ngIf="newLocations().length">
@@ -145,10 +138,9 @@
                 <div class="import-row-text">
                   <span class="import-row-name">{{ row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
-                  <span class="import-row-reason">{{ row.reason }}</span>
+                  <span class="import-row-reason">{{ reason(row) }}</span>
                   <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >This printing doesn't come in {{ refusedWord() }}. Choose another printing, or
-                    skip it.</span
+                    >Doesn't come in {{ refusedWord() }}. Choose another printing or skip it.</span
                   >
                 </div>
                 <div class="import-row-actions">
@@ -192,18 +184,19 @@
                     class="import-row-reason"
                     *ngIf="choices().get(row.line) as choice; else unresolved"
                   >
-                    Matched to {{ choice.name }}.<ng-container *ngIf="row.finishAssumed">
+                    Matched to {{ choice.name }}.<ng-container
+                      *ngIf="row.finishAssumed && !refused()?.lines?.has(row.line)"
+                    >
                       Finish not given; counted as {{ finishWord(row) }}.</ng-container
                     >
                   </span>
                   <ng-template #unresolved>
                     <span class="import-row-reason"
-                      >{{ row.reason }} It is skipped unless you fix it.</span
+                      >{{ reason(row) }} Fix it, or it is skipped.</span
                     >
                   </ng-template>
                   <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >This printing doesn't come in {{ refusedWord() }}. Choose another printing, or
-                    skip it.</span
+                    >Doesn't come in {{ refusedWord() }}. Choose another printing or skip it.</span
                   >
                 </div>
                 <ng-container *ngIf="fixes().get(row.line) as fix; else fixButton">
@@ -302,10 +295,9 @@
                 <div class="import-row-text">
                   <span class="import-row-name">{{ row.match?.name ?? row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
-                  <span class="import-row-reason" *ngIf="row.reason">{{ row.reason }}</span>
+                  <span class="import-row-reason" *ngIf="reason(row) as why">{{ why }}</span>
                   <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >This printing doesn't come in {{ refusedWord() }}. Leave this row out, or
-                    correct the file and import it again.</span
+                    >Doesn't come in {{ refusedWord() }}. Leave it out, or fix the file.</span
                   >
                 </div>
                 <div class="import-row-actions" *ngIf="refused()?.lines?.has(row.line)">
@@ -371,7 +363,7 @@
 
     <footer class="import-actions" [ngSwitch]="step()">
       <!-- Beside the action that failed: in the body it scrolled out of sight under a long list. -->
-      <p class="import-error" role="alert" *ngIf="error()">{{ error() }}</p>
+      <p class="import-error" role="alert" *ngIf="footerError() as message">{{ message }}</p>
       <ng-container *ngSwitchCase="'choose'">
         <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
           Cancel
@@ -389,7 +381,11 @@
       </ng-container>
       <ng-container *ngSwitchCase="'preview'">
         <p class="import-footnote" *ngIf="!tally().ready">
-          Nothing to import yet. Choose a printing for a row, or go back and pick another file.
+          {{
+            tally().open + tally().notFound
+              ? 'Nothing to import yet. Choose a printing for a row, or go back and pick another file.'
+              : 'Nothing to import. Go back and pick another file.'
+          }}
         </p>
         <button type="button" class="import-secondary" (click)="back()" [disabled]="busy()">
           Back

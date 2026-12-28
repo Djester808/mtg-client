@@ -116,15 +116,8 @@ export function importTally(
 export function importAssumedNote(assumed: Record<CardFinish, number>): string {
   const named = CARD_FINISHES.filter(({ value }) => assumed[value]);
   if (!named.length) return '';
-  if (named.length > 1) {
-    const counts = named.map(({ value, short }) => `${assumed[value]} ${short}`).join(', ');
-    return `Ready rows with no finish count as: ${counts}.`;
-  }
-  const [{ value, short }] = named;
-  const count = assumed[value];
-  return count === 1
-    ? `1 ready row with no finish counts as ${short}.`
-    : `${count} ready rows with no finish count as ${short}.`;
+  const counts = named.map(({ value, short }) => `${assumed[value]} ${short}`).join(', ');
+  return `No finish given: ${counts}.`;
 }
 
 /** The preview with its rows' reasons in the screen's words. */
@@ -171,17 +164,28 @@ export function importRefusal(
   return lines.length ? { finish, lines: new Set(lines) } : null;
 }
 
-/** What the summary says about rows that will be skipped, each count in its own section's words. */
-export function importSkipNote(tally: ImportTally): string {
-  const needs = `${tally.open} ${tally.open === 1 ? 'row needs' : 'rows need'} a printing`;
-  const missing = `${tally.notFound} ${tally.notFound === 1 ? 'card was' : 'cards were'} not found`;
-  if (tally.open && tally.notFound)
-    return `${needs}. ${missing}. Both are skipped until you choose or fix them.`;
-  if (tally.open)
-    return `${needs} and ${tally.open === 1 ? 'is' : 'are'} skipped until you choose one.`;
-  if (tally.notFound)
-    return `${missing} and ${tally.notFound === 1 ? 'is' : 'are'} skipped unless you fix ${tally.notFound === 1 ? 'it' : 'them'}.`;
-  return '';
+/** The rows the import leaves behind, by why, in one short line. */
+export function importSkipNote(tally: ImportTally, leftOut = 0): string {
+  const parts = [
+    tally.open && `${tally.open} ${tally.open === 1 ? 'needs' : 'need'} a printing`,
+    tally.notFound && `${tally.notFound} not found`,
+    tally.invalid && `${tally.invalid} bad`,
+    leftOut && `${leftOut} left out`,
+  ].filter(Boolean);
+  return parts.length ? `Skipped: ${parts.join(', ')}.` : '';
+}
+
+/** The footer for a refused commit. Short: the rows say why. */
+export function importRefusalNote({ lines }: ImportRefusal): string {
+  const first = Math.min(...lines);
+  return lines.size === 1
+    ? `Nothing imported. See line ${first}.`
+    : `Nothing imported. ${lines.size} rows need a change, from line ${first}.`;
+}
+
+/** A row's reason without the finish it was counted as: said of a refused or unmatched row, it misleads. */
+export function withoutFinishNote(reason: string): string {
+  return reason.replace(/\s*Finish not given; counted as (?:regular|foil|etched)\./, '');
 }
 
 /**
