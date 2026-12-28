@@ -42,17 +42,25 @@ import {
 } from '../../models/collection-import.models';
 import {
   IMPORT_PREVIEW_TIMEOUT_MS,
+  ImportRefusal,
   candidateOptions,
+  importAssumedNote,
   importCandidates,
   importFileError,
   importLines,
   importNewLocations,
+  importRefusal,
+  importRefusalNote,
   importRowMeta,
   importSkipNote,
   importTally,
+  lineFinish,
   namedCandidate,
   previewErrorText,
+  withReaderWords,
+  withoutFinishNote,
 } from '../../utils/collection-import';
+import { finishInfo } from '../../models/card-finishes';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
@@ -133,8 +141,24 @@ export class CollectionImportComponent {
   readonly undone = signal(false);
 
   readonly step = computed(() => (this.result() ? 'done' : this.preview() ? 'preview' : 'choose'));
-  private readonly rows = computed(() => this.preview()?.rows ?? []);
+  /** Ready rows the reader left out after the server refused them. */
+  readonly dropped = signal<ReadonlySet<number>>(new Set());
+  /** The rows the last commit was refused for. */
+  readonly refused = signal<ImportRefusal | null>(null);
+  readonly refusedWord = computed(() => {
+    const refused = this.refused();
+    return refused ? finishInfo(refused.finish).short : '';
+  });
+  /** The footer: a refusal is worded from the rows still marked, so it never names a settled one. */
+  readonly footerError = computed(() => {
+    const refused = this.refused();
+    return refused ? importRefusalNote(refused) : this.error();
+  });
+  private readonly rows = computed(() =>
+    (this.preview()?.rows ?? []).filter((row) => !this.dropped().has(row.line)),
+  );
   readonly tally = computed(() => importTally(this.rows(), this.choices()));
+  readonly assumedNote = computed(() => importAssumedNote(this.tally().assumed));
   readonly comparisons = computed(() => copyComparisons(this.rows(), this.choices()));
   readonly overLimit = computed(() => this.comparisons().some((group) => group.exceeded));
   /** The done step's before and after: the rows and choices stay as they were committed. */
@@ -151,7 +175,7 @@ export class CollectionImportComponent {
     const start = this.countPage() * READY_ROWS_SHOWN;
     return this.comparisons().slice(start, start + READY_ROWS_SHOWN);
   });
-  readonly skipNote = computed(() => importSkipNote(this.tally()));
+  readonly skipNote = computed(() => importSkipNote(this.tally(), this.dropped().size));
   /** Locations the commit would create, so 40 new boxes never arrive without notice (MtgEngine#440). */
   readonly newLocations = computed(() =>
     // mutation-gate equivalent `this.preview().newLocations`: read only by the summary, drawn once a preview is in
@@ -162,9 +186,16 @@ export class CollectionImportComponent {
   readonly invalid = computed(() => this.rows().filter((r) => r.status === 'invalid'));
   private readonly matched = computed(() => this.rows().filter((r) => r.status === 'matched'));
   readonly matchedCount = computed(() => this.matched().length);
-  readonly meta = computed(() => new Map(this.rows().map((r) => [r.line, importRowMeta(r)])));
-  readonly readyShown = computed(() => this.matched().slice(0, READY_ROWS_SHOWN));
-  readonly readyHidden = computed(() => Math.max(0, this.matched().length - READY_ROWS_SHOWN));
+  readonly meta = computed(
+    () => new Map(this.rows().map((r) => [r.line, importRowMeta(r, this.choices().get(r.line))])),
+  );
+  /** The first hundred, and any refused row past them: the reader must be able to reach it. */
+  readonly readyShown = computed(() =>
+    this.matched().filter(
+      (row, index) => index < READY_ROWS_SHOWN || this.refused()?.lines.has(row.line),
+    ),
+  );
+  readonly readyHidden = computed(() => this.matched().length - this.readyShown().length);
   /** Options per row line, built once per preview or fix rather than on every check. */
   readonly options = computed(() => {
     const options = new Map<number, ReturnType<typeof candidateOptions>>();
@@ -199,7 +230,9 @@ export class CollectionImportComponent {
           this.endRead();
           this.choices.set(new Map());
           this.fixes.set(new Map());
-          this.preview.set(preview);
+          this.dropped.set(new Set());
+          this.refused.set(null);
+          this.preview.set(withReaderWords(preview));
           this.focusStep();
         },
         error: (e) => {
@@ -222,6 +255,7 @@ export class CollectionImportComponent {
     if (this.busy()) return;
     this.endRead();
     this.preview.set(null);
+    this.refused.set(null);
     this.error.set('');
   }
 
@@ -237,15 +271,80 @@ export class CollectionImportComponent {
       else next.delete(row.line);
       return next;
     });
+    if (this.unmark(row.line)) this.focusNextRefused();
   }
 
   skip(row: CollectionImportRowDto) {
+    this.forget(row.line);
+    if (this.unmark(row.line)) return this.focusNextRefused();
+    // The Skip button goes with the choice, which would drop focus to <body>.
+    this.cdr.detectChanges();
+    this.rowElement(row.line)?.focus({ preventScroll: true });
+  }
+
+  /** The printing to import the row with is chosen no longer. */
+  private forget(line: number) {
     this.countPage.set(0);
     this.choices.update((all) => {
       const next = new Map(all);
-      next.delete(row.line);
+      next.delete(line);
       return next;
     });
+  }
+
+  /** The reason under a row, without its finish where that would mislead. */
+  reason(row: CollectionImportRowDto): string {
+    const reason = row.reason ?? '';
+    return this.refused()?.lines.has(row.line) || row.status === 'unmatched'
+      ? withoutFinishNote(reason)
+      : reason;
+  }
+
+  /** The finish a row without one in the file is counted as, in the screen's word. */
+  finishWord(row: CollectionImportRowDto): string {
+    return finishInfo(lineFinish(row, this.choices().get(row.line))).short;
+  }
+
+  /** Takes a refused ready row out of this import, then goes on to the next one. */
+  leaveOut(row: CollectionImportRowDto) {
+    this.countPage.set(0);
+    this.dropped.update((all) => new Set(all).add(row.line));
+    this.unmark(row.line);
+    this.focusNextRefused();
+  }
+
+  /** Takes one row's refusal mark off and leaves the others; false when it had none. */
+  private unmark(line: number): boolean {
+    const refused = this.refused();
+    if (!refused?.lines.has(line)) return false;
+    const lines = new Set(refused.lines);
+    lines.delete(line);
+    this.refused.set(lines.size ? { ...refused, lines } : null);
+    return true;
+  }
+
+  /** On to the first row still refused; with none left, to the summary. */
+  private focusNextRefused() {
+    const refused = this.refused();
+    if (refused) this.focusRow(Math.min(...refused.lines));
+    else this.focusStep();
+  }
+
+  private rowElement(line: number) {
+    return this.host.nativeElement.querySelector<HTMLElement>(`[data-line="${line}"]`);
+  }
+
+  /** A refusal takes the reader to its row, which may sit in a closed group. */
+  private focusRow(line: number) {
+    this.cdr.detectChanges();
+    const row = this.rowElement(line);
+    const group = row?.closest('details');
+    if (group) group.open = true;
+    row?.scrollIntoView({ block: 'center' });
+    // A row taller than the sheet: why, and then the buttons that settle it, must be on screen.
+    row?.querySelector('.import-row-error')?.scrollIntoView({ block: 'nearest' });
+    row?.querySelector('.import-row-actions')?.scrollIntoView({ block: 'nearest' });
+    row?.focus({ preventScroll: true });
   }
 
   startFix(row: CollectionImportRowDto) {
@@ -266,7 +365,8 @@ export class CollectionImportComponent {
       this.setFix(row.line, { ...fix, error: 'Type the card name.' });
       return;
     }
-    this.skip(row);
+    this.forget(row.line);
+    this.unmark(row.line);
     this.setFix(row.line, { ...fix, busy: true, error: '', candidates: [] });
     this.cards
       .getCardByName(name)
@@ -280,24 +380,34 @@ export class CollectionImportComponent {
               catchError(() => of(null)),
             ),
           }).pipe(
-            map(({ list, cards }) =>
-              addOwnedCounts(importCandidates(card.name, card.oracleId, list), row, cards),
-            ),
+            map(({ list, cards }) => ({
+              total: list.length,
+              candidates: addOwnedCounts(
+                importCandidates(card.name, card.oracleId, list, row),
+                row,
+                cards,
+              ),
+            })),
           );
         }),
         takeUntil(this.cancelFixes),
       )
       .subscribe({
-        next: (candidates) => {
+        next: ({ total, candidates }) => {
           const current = this.fixes().get(row.line) ?? fix;
           this.setFix(row.line, {
             ...current,
             busy: false,
-            error: candidates.length ? '' : 'No printing of this card is in the catalogue.',
+            error: candidates.length
+              ? ''
+              : total
+                ? `No printing of this card comes in ${finishInfo(row.finish).short}. Change the finish in the file and import it again.`
+                : 'No printing of this card is in the catalogue.',
             candidates,
           });
-          const named =
-            namedCandidate(row, candidates) ?? (candidates.length === 1 ? candidates[0] : null);
+          // A lone printing is picked only when the catalogue holds one: after others were left
+          // out for their finish, the reader chooses.
+          const named = namedCandidate(row, candidates) ?? (total === 1 ? candidates[0] : null);
           if (named) this.choose(row, named.scryfallId);
         },
         error: (e) =>
@@ -319,6 +429,7 @@ export class CollectionImportComponent {
     if (this.busy() || !lines.length || this.overLimit()) return;
     this.busy.set(true);
     this.error.set('');
+    this.refused.set(null);
     this.api
       .importCards(this.collectionId, lines, `Imported cards into ${this.collectionName}.`)
       .subscribe({
@@ -337,7 +448,14 @@ export class CollectionImportComponent {
         },
         error: (e) => {
           this.busy.set(false);
-          this.error.set(describeHttpError(e, 'The import could not be saved. Please try again.'));
+          const message = describeHttpError(e, 'The import could not be saved. Please try again.');
+          const refused = importRefusal(message, this.rows(), this.choices());
+          if (!refused) {
+            this.error.set(message);
+            return;
+          }
+          this.refused.set(refused);
+          this.focusNextRefused();
         },
       });
   }
