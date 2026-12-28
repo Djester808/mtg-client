@@ -1175,6 +1175,8 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
     flex: 0 0 min(34%, 66dvh);
     min-width: 0;
     align-items: stretch;
+    // The sheet's stacked column drops this edge; side by side it is back, as on the window.
+    border-right: 1px solid var(--border-dim);
   }
 
   .modal-art {
