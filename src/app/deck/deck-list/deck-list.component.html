@@ -43,8 +43,12 @@
 
   <!-- Content -->
   <div class="list-content">
-    <div class="deck-tools" *ngIf="list.decks().length || list.folders().length">
+    <div
+      class="deck-tools"
+      *ngIf="!listLoadFailed() && (list.decks().length || list.folders().length)"
+    >
       <app-search-input
+        class="is-field"
         placeholder="Search decks"
         title="Search decks by name, commander or format"
         [value]="list.query()"
@@ -114,9 +118,12 @@
     />
 
     <ng-template #listStates>
-      <div class="loading-state" *ngIf="loading$ | async">Loading decks…</div>
+      <!-- A reload after a write keeps the decks on screen, so focus and scroll stay. -->
+      <div class="loading-state" *ngIf="(loading$ | async) && !list.decks().length">
+        Loading decks…
+      </div>
 
-      <ng-container *ngIf="(loading$ | async) === false">
+      <ng-container *ngIf="list.decks().length || (loading$ | async) === false">
         <!-- Empty state -->
         <div class="empty-state" *ngIf="!list.decks().length">
           <div class="empty-icon"><i class="bi bi-collection"></i></div>
@@ -323,6 +330,7 @@
           }
           @if (list.folders().length > 10) {
             <app-search-input
+              class="is-field"
               placeholder="Find folder"
               title="Find folder"
               [value]="list.find()"
@@ -409,7 +417,9 @@
               <button
                 type="submit"
                 class="submit-btn"
-                [disabled]="list.busy() || (folderPage !== 'delete' && !folderDraft.trim())"
+                [appNeedsConnection]="
+                  list.busy() || (folderPage !== 'delete' && !folderDraft.trim())
+                "
               >
                 {{
                   folderPage === 'delete' ? 'Delete folder' : moving ? 'Create and move' : 'Save'

@@ -12,20 +12,13 @@
   overflow: hidden;
 }
 
+// The header stays put and only the list scrolls, so opening a tile's menu never moves it.
 .list-shell {
   height: 100%;
-  overflow-y: auto;
-  &:has(.modal-overlay) {
-    overflow: hidden;
-  }
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   background: var(--bg-void);
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-subtle);
-    border-radius: 3px;
-  }
 }
 
 .list-header,
@@ -60,7 +53,17 @@
   }
 }
 .list-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 12px 16px 24px;
+  &::-webkit-scrollbar {
+    width: 6px;
+  }
+  &::-webkit-scrollbar-thumb {
+    background: var(--border-subtle);
+    border-radius: 3px;
+  }
 }
 @include from($bp-phone) {
   .header-title .no-decks {
@@ -131,8 +134,9 @@
   @include ctl-square;
 }
 
+// Beside the whole switch the button is the folder icon alone: it manages them.
 .folder-trigger span,
-.folder-trigger .bi-folder {
+.folder-trigger .bi-chevron-down {
   display: none;
 }
 .folder-bar.compact {
@@ -152,7 +156,7 @@
     white-space: normal;
   }
   .folder-trigger span,
-  .folder-trigger .bi-folder {
+  .folder-trigger .bi-chevron-down {
     display: inline;
     min-width: 0;
   }
@@ -173,19 +177,11 @@
   max-height: calc(8 * var(--ctl-h));
   overflow-y: auto;
   button {
-    @include ctl-button;
+    @include ctl-option;
     width: 100%;
-    justify-content: start;
-    white-space: normal;
     overflow-wrap: anywhere;
-    text-align: left;
-    border-color: transparent;
-    background: transparent;
     &[aria-current='true']::before {
       content: '\2713';
-    }
-    &:focus-visible {
-      outline-offset: -2px;
     }
   }
 }
@@ -208,6 +204,14 @@
 .empty-state {
   @include empty-state(var(--accent));
   padding: 32px 0;
+
+  // At large text a long choice wraps inside the screen.
+  > :is(button, a) {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--ctl-h);
+    white-space: normal;
+  }
 }
 .deck-grid {
   display: grid;
@@ -346,12 +350,6 @@
 #folder-name {
   @include ctl-field;
   width: 100%;
-  @include touch {
-    font-size: calc(16px * var(--text-scale, 1));
-  }
-}
-#folder-name[aria-invalid='true'] {
-  border-color: var(--danger-text);
 }
 // ---- Create modal ----------------------------------------
 

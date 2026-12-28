@@ -89,7 +89,8 @@ for (const list of LISTS) {
       await page.keyboard.press('End');
       const last = menu.getByRole('menuitem').last();
       await expect(last).toBeFocused();
-      await expect(last).toBeInViewport({ ratio: 1 });
+      // Six rows at double text scroll inside the menu, which can leave a fraction of a pixel.
+      await expect(last).toBeInViewport({ ratio: 0.99 });
       await menu.getByRole('menuitem', { name: 'Delete' }).click();
       await settle(page);
       expect.soft(await position()).toEqual(before);

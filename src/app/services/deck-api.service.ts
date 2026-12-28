@@ -75,7 +75,6 @@ export interface DeckLegalityDto {
 }
 
 export interface DeckDetailDto {
-  folderId?: string | null;
   id: string;
   name: string;
   coverUri: string | null;

@@ -144,6 +144,12 @@ for (const count of [0, 12, 1234]) {
           const secondary = await page.locator('.empty-state button').evaluate(fill);
           expect(secondary, where).not.toBe(await actions.nth(2).evaluate(fill));
         }
+        if (!count) {
+          // The empty page's own choices wrap inside the screen, never off both sides of it.
+          const link = (await page.locator('.empty-state a').boundingBox())!;
+          expect(link.x, where).toBeGreaterThanOrEqual(0);
+          expect(link.x + link.width, where).toBeLessThanOrEqual(width);
+        }
         await noHorizontalScroll(page, where);
         if (info.project.name === 'se-375' && phone && count === 12)
           await capture(page, `header-${width}-${scale}`);
@@ -153,6 +159,28 @@ for (const count of [0, 12, 1234]) {
     });
   });
 }
+
+test('the search field and the folder choices wear the shared looks', async ({
+  page,
+  context,
+}, info) => {
+  await list(page, 3, 6);
+  await openRoute(page, context, route);
+  const { width } = page.viewportSize()!;
+  const touch = info.project.use.hasTouch || width < 640;
+  const search = page.locator('.deck-tools input');
+  await expect(search).toHaveCSS('font-size', touch ? '16px' : '13px');
+  // One border in use, drawn on the field itself: no second ring outside it.
+  await search.focus();
+  await expect(search).toHaveCSS('outline-width', '2px');
+  await expect(search).toHaveCSS('outline-offset', '-2px');
+
+  await page.locator('.folder-trigger').click();
+  const option = page.getByRole('button', { name: 'Friday', exact: true });
+  await expect(option).toHaveCSS('border-top-width', '0px');
+  await expect(option).toHaveCSS('font-weight', '400');
+  await expect(option).toHaveCSS('min-height', `${ctlHeight(info.project.use.hasTouch, width)}px`);
+});
 
 test('loads 200 decks lazily and restores folder and sort with a clear search', async ({
   page,
@@ -208,8 +236,9 @@ test('pointer and keyboard reorder from My order and restore focus', async ({
   if (info.project.use.hasTouch) {
     await handle.evaluate((n) => n.scrollIntoView({ block: 'center' }));
     const cdp = await context.newCDPSession(page);
+    // Drop on the next card's own handle: its top edge can sit under the header.
     const start = (await handle.boundingBox())!,
-      end = (await cards.nth(1).boundingBox())!;
+      end = (await cards.nth(1).locator('.drag-handle').boundingBox())!;
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
       touchPoints: [{ x: start.x + 16, y: start.y + 16 }],
@@ -292,13 +321,17 @@ test('rows, grid and last right-hand menu fit at both text sizes', async ({
     widths: sizes,
     scales: [1, 2],
     each: async ({ width, scale, where }) => {
-      await page
-        .locator('.list-shell,.list-content')
-        .evaluateAll((nodes) => nodes.forEach((n) => (n.scrollTop = 0)));
+      await page.locator('.list-content').evaluate((n) => (n.scrollTop = 0));
       await settle(page);
       const name = 'decks-' + width + '-' + scale;
       await capture(page, name);
       if (width >= 768) await checkToolbar(page, where);
+      // Beside the whole switch, the button that manages folders says so: a folder, not a
+      // lone arrow.
+      if (width === 1280 && scale === 1) {
+        await expect(page.locator('.folder-trigger .bi-folder')).toBeVisible();
+        await expect(page.locator('.folder-trigger .bi-chevron-down')).toBeHidden();
+      }
       if (scale === 1 && width === 375) {
         await checkPhoneRows(page);
         const segments = page.getByRole('radiogroup', { name: 'Deck folders' }).getByRole('radio');
@@ -316,7 +349,7 @@ test('rows, grid and last right-hand menu fit at both text sizes', async ({
         expect.soft(await empty.locator('.deck-price,.verdict').count(), 'empty deck').toBe(0);
       }
       expect(
-        await page.locator('.list-shell').evaluate((n) => n.scrollWidth - n.clientWidth),
+        await page.locator('.list-content').evaluate((n) => n.scrollWidth - n.clientWidth),
         where,
       ).toBe(0);
       await noHorizontalScroll(page, where);

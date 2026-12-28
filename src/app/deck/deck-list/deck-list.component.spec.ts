@@ -1190,6 +1190,33 @@ describe('Deck list organisation', () => {
       .flush({ name: 'Burn (Copy)', id: 'copy', folderId: null });
     expect(t.store.dispatch).toHaveBeenCalledOnceWith(DeckActions.loadDecks());
   });
+  it('keeps the decks on screen while the list reloads after a write', async () => {
+    const t = await loaded();
+    t.load();
+    t.store.setState({ deck: { ...INITIAL_STATE.deck, decks, loading: true } });
+    t.draw();
+    expect(t.ids()).toBe('acb');
+    expect(t.el.querySelector('.loading-state')).toBeNull();
+  });
+  it('offers no search, folders or sort over a list that did not load', async () => {
+    const t = await loaded();
+    t.store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true } });
+    t.load();
+    expect(t.el.querySelector('app-load-error')).not.toBeNull();
+    expect(t.el.querySelector('.deck-tools')).toBeNull();
+  });
+  it('turns off saving a folder offline and says why', async () => {
+    const t = await loaded();
+    t.load();
+    t.click('.folder-trigger');
+    t.click('.new-folder');
+    t.type('New', '#folder-name');
+    TestBed.inject(ToastService).setStatus('You’re offline.');
+    t.draw();
+    const save = t.el.querySelector<HTMLButtonElement>('.folder-dialog .submit-btn')!;
+    expect(save.disabled).toBeTrue();
+    expect(save.title).toBe(NEEDS_CONNECTION);
+  });
   it('creates a trimmed folder then moves with only a folder patch', async () => {
     const t = await loaded();
     t.http.expectOne('/api/decks/folders').flush([]);
