@@ -1,6 +1,8 @@
 export const views = {
   bars: { name: 'Bars', icon: 'bi-bar-chart-fill bar-sideways', deck: 'Horizontal bars' },
   columns: { name: 'Columns', icon: 'bi-bar-chart-fill', deck: 'Vertical bars' },
+  line: { name: 'Line', icon: 'bi-graph-up' },
+  runningTotal: { name: 'Running total', icon: 'bi-graph-up' },
   donut: { name: 'Donut', icon: 'bi-pie-chart-fill', deck: 'Pie chart' },
   tiles: { name: 'Tiles', icon: 'bi-grid-fill' },
   splitBar: { name: 'Split bar', icon: 'bi-distribute-horizontal' },
@@ -11,8 +13,8 @@ export const views = {
 export type View = keyof typeof views;
 export const sections = {
   colors: ['Colors', 'donut', 'bars', 'table'],
-  manaCurve: ['Mana curve', 'columns', 'table'],
-  cardsAdded: ['Cards added', 'columns', 'table'],
+  manaCurve: ['Mana curve', 'columns', 'table', 'line'],
+  cardsAdded: ['Cards added', 'columns', 'table', 'runningTotal'],
   types: ['Types', 'bars', 'table'],
   sets: ['Sets', 'tiles', 'bars', 'table'],
   rarityAndFinish: ['Rarity and finish', 'splitBar', 'bars', 'table'],

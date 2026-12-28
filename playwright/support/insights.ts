@@ -152,7 +152,12 @@ export async function open(
   );
   await openScreen(page, page.context(), 'binder');
   await page.getByRole('button', { name: 'Insights', exact: true }).click();
-  if (options.hidden) await expect(page.locator(scope).getByText('Value is hidden.')).toBeVisible();
+  if (copies === 0)
+    await expect(
+      page.locator(scope).getByText('Insights appear once cards are added.'),
+    ).toBeVisible();
+  else if (options.hidden)
+    await expect(page.locator(scope).getByText('Value is hidden.')).toBeVisible();
   else if (options.wishlist)
     await expect(page.locator(scope).getByText('Most valuable')).toBeVisible();
   else await expect(page.locator(scope + ' h3').first()).toHaveText('Value over time');

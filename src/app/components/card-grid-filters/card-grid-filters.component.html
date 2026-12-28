@@ -132,8 +132,6 @@
          it — a caption over an empty space reads as a control that failed to render. -->
     </div>
 
-    <!-- Only when there is no name box to sit under (see the notice below it). -->
-    <p role="alert" *ngIf="queryError && !showQuery">{{ queryError }}</p>
     <div class="cgf-facets" *ngIf="!ownableTypes && facets && hasAnyFacetChips">
       <!-- Same shared arrangement the card search panel mounts. -->
       <app-filter-facets
@@ -171,7 +169,7 @@
     </div>
   </div>
 
-  <div class="cgf-center" *ngIf="showQuery && !ownableTypes">
+  <div class="cgf-center" *ngIf="!ownableTypes">
     <!-- Clicks stop here: the deck page closes its format/commander popups on a
          shell-level click, and typing a filter must not count as clicking away. -->
     <div class="cgf-group cgf-group--filter" (click)="$event.stopPropagation()">
@@ -213,7 +211,7 @@
   <app-collection-filters
     *ngIf="ownableTypes"
     [filters]="filters"
-    [cards]="showQuery ? binderCards : null"
+    [cards]="binderCards"
     [queryError]="queryError"
     [binderId]="binderId"
     [offline]="offline"
@@ -227,7 +225,7 @@
   ></app-collection-filters>
 </div>
 <ng-container
-  *ngIf="queryError && showQuery && !ownableTypes"
+  *ngIf="queryError && !ownableTypes"
   [ngTemplateOutlet]="notice"
   [ngTemplateOutletContext]="{ slot: 'below-row' }"
 ></ng-container>
