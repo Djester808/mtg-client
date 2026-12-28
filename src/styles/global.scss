@@ -7463,6 +7463,10 @@ app-deck-build app-card-search-panel.workspace-panel {
       button.asm-btn[aria-expanded] {
         font-size: calc(14px * var(--text-scale, 1));
       }
+      // The small arrow of the approved Build row: a full-size one cuts "lightning bo" at 667 px.
+      .asm-chev {
+        font-size: calc(9px * var(--text-scale, 1));
+      }
     }
     .asm-prefix {
       color: var(--text-secondary);
