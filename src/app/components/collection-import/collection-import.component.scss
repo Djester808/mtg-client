@@ -147,12 +147,6 @@ app-select-menu {
   min-height: var(--ctl-h);
 }
 
-// At 320 px with double text the default file format needs a second line.
-.import-source ::ng-deep .asm-label {
-  white-space: normal;
-  text-wrap: balance;
-}
-
 // A step's status line takes focus when the step changes (see focusStep). It is not a
 // control, so it draws no ring: the rule the AI deck builder's step headings follow.
 [data-step-focus]:focus {

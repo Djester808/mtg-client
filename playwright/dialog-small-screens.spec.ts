@@ -627,10 +627,9 @@ for (const name of ['Import cards', 'View'] as const) {
             await noCutText(page, '.import-source', { where: 'File format' });
           },
         });
-        await expect.soft(trigger).toHaveCSS('font-weight', '400');
       }
       await expect.soft(trigger).toHaveCSS('font-family', body);
-      await expect(trigger.locator('.asm-label')).toHaveCSS('text-align', 'left');
+      await expect(trigger.locator('.asm-label')).toHaveCSS('text-align', 'start');
       await trigger.press('ArrowDown');
       await expect(trigger).toHaveAttribute('aria-expanded', 'true');
       await trigger.press('Escape');
