@@ -248,6 +248,10 @@ for (const line of lines) {
   const end = line + (nested ? 2 : 1);
   if (!lines.includes(end)) continue;
   const reason = ignored(line + 1);
+  // Any other mutant across the cut is real: its ignored child must not hide it.
+  if (nested) mutants.push({ mutatorName: 'BlockStatement', replacement: '{}',
+    status: config.coverageAnalysis === 'perTest' ? 'Survived' : 'Killed',
+    location: { start: { line, column: 1 }, end: { line: end, column: 3 } } });
   if (!nested || reason) mutants.push({ mutatorName: 'CallExpression', replacement: ';',
     status: config.coverageAnalysis === 'perTest' && line !== 80 ? 'Survived' : 'Killed',
     location: { start: { line, column: 1 }, end: { line: end, column: 3 } } });
@@ -727,12 +731,15 @@ test('a call removal caused by a cut is neither required in pass 2 nor scored at
   for (const id of [1, 2, 3]) assert.equal(shard(id).status, 0);
   const result = merge();
   assert.equal(result.status, 0, result.stdout);
-  assert.match(result.stdout, /240 of 240 changed lines tested, 236 of 236 known mutants tested/);
+  assert.match(result.stdout, /240 of 240 changed lines tested, 238 of 238 known mutants tested/);
   assert.deepEqual(
     readLog(root, 'stryker-calls.json')
       .filter((c) => c.coverageAnalysis === 'all')
       .map((c) => c.mutate),
-    [['src/app/a/x.ts:2:0-2:4', 'src/app/a/x.ts:3:0-3:4'], ['src/app/a/x.ts:120:0-121:2']],
+    [
+      ['2:0-2:4', '3:0-3:4', '40:0-42:2', '80:0-82:2'].map((s) => 'src/app/a/x.ts:' + s),
+      ['src/app/a/x.ts:120:0-121:2'],
+    ],
   );
 });
 

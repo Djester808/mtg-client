@@ -29,7 +29,7 @@ env:
   # gate.js caps the matrix at three so required visual checks can share the account's
   # roughly 20 concurrent jobs. Each start costs about two minutes. Each shard shares
   # this budget across up to three balanced pass 1 batches (40 lines minimum unless
-  # the shard is smaller) and one rerun of its survivors and skipped static mutants.
+  # the shard is smaller) and at most two reruns of its survivors and skipped static mutants.
   # A timeout keeps completed batches. Leave time for uploads.
   MUTATION_TIMEOUT_MIN: '30'
 
