@@ -929,6 +929,97 @@ describe('CollectionInsightsComponent', () => {
       expect(shown()).toContain(0);
       expect(counts[0].getBoundingClientRect().left - first.right).toBe(4);
     });
+    // A turned phone or a new text size brings no click or request with it, so these two
+    // never call detectChanges after the change: the screen has to update on its own.
+    describe('with no other event', () => {
+      // Two frames: ResizeObserver reports between the first one's layout and its paint.
+      const painted = () =>
+        new Promise<void>((resolve) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+        );
+      const plot = () => el().querySelector<HTMLElement>('app-insight-line .plot')!;
+      const counts = () => points().map((e) => e.querySelector<HTMLElement>('.count')!);
+      const root = document.documentElement;
+      let scale: string;
+      beforeEach(() => (scale = root.style.getPropertyValue('--text-scale')));
+      afterEach(() => root.style.setProperty('--text-scale', scale));
+
+      async function line(curve = chart('Mana curve', ['0', '4', '7'])) {
+        render([curve], 6);
+        choose('Line');
+        fixture.autoDetectChanges();
+        await painted();
+      }
+      // Renders the first placement, as any later click would. Then lets the menu's own
+      // timers finish: one still pending would render the change under test for it.
+      async function placed(curve?: CollectionInsight) {
+        await line(curve);
+        await fixture.whenStable();
+        fixture.detectChanges();
+        await painted();
+      }
+
+      it('shows the counts as soon as Line opens', async () => {
+        await line();
+        expect(
+          counts().filter((e) => getComputedStyle(e).visibility === 'visible').length,
+        ).toBeGreaterThan(1);
+      });
+
+      it('hides the crowded counts when the plot narrows', async () => {
+        await placed();
+        for (const count of counts()) count.style.width = '32px';
+        const size = async (width: number, height: number) => {
+          plot().style.cssText = `flex:none;width:${width}px;height:${height}px`;
+          await painted();
+        };
+        const shown = () =>
+          counts().flatMap((e, i) => (getComputedStyle(e).visibility === 'visible' ? [i] : []));
+        // Wide and flat enough for the sloping segments to pass under every count.
+        await size(800, 40);
+        expect(shown()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
+        await size(240, 100);
+        expect(shown()).toEqual([0, 2, 4, 7]);
+      });
+
+      it('keeps each count against its dot when the text size changes', async () => {
+        root.style.setProperty('--text-scale', '2');
+        // A steep first segment puts a count below its dot, by an offset that holds its height.
+        await placed({
+          title: 'Mana curve',
+          points: [1234, 3456, 2900, 2110, 1230, 789, 500, 126].map((value, i) => ({
+            label: String(i),
+            value,
+          })),
+        });
+        // From the dot's centre to the nearest edge of each visible count.
+        const gaps = () =>
+          counts().flatMap((count, i) => {
+            if (getComputedStyle(count).visibility === 'hidden') return [];
+            const r = count.getBoundingClientRect();
+            const d = points()[i].querySelector('.dot')!.getBoundingClientRect();
+            const x = d.left + d.width / 2,
+              y = d.top + d.height / 2;
+            return [
+              Math.round(
+                Math.hypot(
+                  Math.max(0, r.left - x, x - r.right),
+                  Math.max(0, r.top - y, y - r.bottom),
+                ),
+              ),
+            ];
+          });
+        const against = () => gaps().filter((gap) => gap < 8 || gap > 12);
+        expect(against()).withContext('200% text').toEqual([]);
+        expect(counts().some((e) => parseFloat(e.style.translate.split(' ')[1]) > 0))
+          .withContext('a count below its dot')
+          .toBeTrue();
+        root.style.setProperty('--text-scale', '1');
+        await painted();
+        expect(gaps().length).toBeGreaterThan(1);
+        expect(against()).withContext('100% text').toEqual([]);
+      });
+    });
     it('keeps the column names, lands and selected mana filter across Line and Table', () => {
       const filters = new CardFilters();
       const refresh = () => fixture.componentRef.setInput('actions', { filters, changed: refresh });

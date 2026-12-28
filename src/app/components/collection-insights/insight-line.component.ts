@@ -8,6 +8,7 @@ import {
   viewChild,
   effect,
   input,
+  NgZone,
 } from '@angular/core';
 import { ChartGroupDirective, ChartMarkDirective } from './chart-actions';
 import { openMark } from '../stats-chart/chart-mark';
@@ -85,6 +86,7 @@ export class InsightLineComponent {
   readonly active = openMark<string>();
   readonly countPositions = signal<(string | undefined)[]>([]);
   readonly axisStride = signal(1);
+  private readonly zone = inject(NgZone);
   private readonly plot = viewChild<ElementRef<HTMLElement>>('plot');
   constructor() {
     effect((cleanup) => {
@@ -92,7 +94,8 @@ export class InsightLineComponent {
       const n = this.points().length;
       const plot = this.plot()?.nativeElement;
       if (!plot) return;
-      const observer = new ResizeObserver(() => this.fit(plot, n));
+      // zone.js does not patch ResizeObserver: without this nothing renders the new places.
+      const observer = new ResizeObserver(() => this.zone.run(() => this.fit(plot, n)));
       observer.observe(plot);
       cleanup(() => observer.disconnect());
     });
