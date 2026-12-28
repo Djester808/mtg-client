@@ -109,9 +109,14 @@ export class ScrollEdgesDirective implements OnDestroy {
         // No measure here: a child that joins reports its size when first observed, and one
         // that leaves reports a size of zero (and is let go), so the resize observer already
         // calls update().
+        // A strip that held no controls is being drawn, with its filters already set: it opens at
+        // the start, and only a control that joins others counts as added.
+        let held = this.host.childElementCount > 0;
         const mo = new MutationObserver((changes) => {
           watchChildren();
-          if (!this.scrollEdgesFollowAdd) return;
+          const joined = held;
+          held = this.host.childElementCount > 0;
+          if (!this.scrollEdgesFollowAdd || !joined) return;
           // Angular inserts comment anchors too. Centre only the last control added this turn.
           let added: HTMLElement | undefined;
           for (const change of changes)

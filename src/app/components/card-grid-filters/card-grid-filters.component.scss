@@ -682,9 +682,10 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     padding-inline: 16px;
   }
   .cgf-row {
-    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto;
-    justify-content: start;
-    grid-template-areas: 'center facets view select';
+    // The last track takes the free space, so the chip row under the bar (it spans every
+    // track) does not widen the tracks of the controls.
+    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto minmax(0, 1fr);
+    grid-template-areas: 'center facets view select .';
     gap: 8px;
   }
   // The search field goes to its own row when one row cannot hold the field's placeholder
