@@ -62,6 +62,7 @@
         <div class="cgf-group" *ngIf="!ownableTypes && facets && setOptions && !isPhone">
           <span class="cgf-label">Set</span>
           <app-select-menu
+            ariaLabel="Set"
             class="set-filter-menu"
             [options]="setOptions"
             [value]="filters.set ?? '__all'"
@@ -156,6 +157,7 @@
              it kept breaking. Desktop renders it in its own column above instead. -->
         <div class="cgf-group cgf-set-trail" facetTrail *ngIf="setOptions && isPhone">
           <app-select-menu
+            ariaLabel="Set"
             class="set-filter-menu"
             [options]="setOptions"
             [value]="filters.set ?? '__all'"

@@ -1,0 +1,131 @@
+<button
+  type="button"
+  class="asm-btn"
+  [attr.role]="customFind ? null : 'combobox'"
+  [class.place]="customFind"
+  [class.has-error]="hasError || error"
+  [class.is-open]="open"
+  [disabled]="disabled"
+  [title]="(disabled && disabledReason) || selected?.title || selected?.label || placeholder"
+  [attr.aria-label]="ariaLabel ? ariaLabel + ': ' + (selected?.label ?? placeholder) : null"
+  [attr.aria-invalid]="hasError || error ? true : null"
+  [attr.aria-describedby]="message ? id + '-note' : null"
+  [attr.aria-haspopup]="phone() || customFind ? 'dialog' : 'listbox'"
+  [attr.aria-expanded]="open"
+  [attr.aria-controls]="open ? (sheet || customFind ? id + '-dialog' : id) : null"
+  [attr.aria-activedescendant]="open && activeIdx >= 0 ? id + '-' + activeIdx : null"
+  (click)="toggle($event)"
+  (blur)="!open && touched()"
+>
+  <app-set-icon *ngIf="selected?.iconCode as code" [setCode]="code" [setName]="selected?.title" />
+  <span class="asm-label" [class.is-placeholder]="!selected && !customFind">{{
+    selected?.buttonLabel ?? selected?.label ?? placeholder
+  }}</span>
+  <i class="bi bi-chevron-down asm-chev" [class.is-open]="open" aria-hidden="true"></i>
+</button>
+<small *ngIf="message" [id]="id + '-note'" [class.invalid]="error">
+  <i *ngIf="error" class="bi bi-exclamation-circle" aria-hidden="true"></i> {{ message }}
+</small>
+<div
+  *ngIf="open"
+  class="asm-menu"
+  [class.place-overlay]="customFind"
+  [class.sheet]="sheet"
+  (click)="dismiss()"
+  (keydown)="onKeydown($event)"
+>
+  <section
+    appDialogFocus="inline"
+    [id]="id + '-dialog'"
+    [dialogActive]="sheet || !!customFind"
+    [attr.role]="sheet || customFind ? 'dialog' : null"
+    [attr.aria-modal]="sheet || null"
+    [attr.aria-label]="title"
+    (click)="$event.stopPropagation()"
+  >
+    <header *ngIf="sheet || customFind">
+      <strong>{{ title }}</strong>
+      <button
+        type="button"
+        [attr.aria-label]="customFind ? 'Close locations' : 'Close'"
+        (click)="dismiss()"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </header>
+    <div class="find" *ngIf="customFind || ((options.length > 10 || query) && !loading && !failed)">
+      <i class="bi bi-search" aria-hidden="true"></i>
+      <input
+        #search
+        type="text"
+        [attr.size]="customFind ? 20 : 5"
+        role="combobox"
+        autocomplete="off"
+        aria-expanded="true"
+        [attr.aria-controls]="id"
+        aria-autocomplete="list"
+        [attr.aria-activedescendant]="activeIdx >= 0 ? id + '-' + activeIdx : null"
+        [attr.autofocus]="customFind && !sheet ? '' : null"
+        [placeholder]="customFind || 'Find'"
+        [attr.aria-label]="customFind || 'Find an option'"
+        [attr.maxlength]="customFind ? 64 : null"
+        [readOnly]="busy"
+        [value]="query"
+        (input)="filter(search.value)"
+        (keydown)="onKeydown($event)"
+      />
+      <button
+        *ngIf="query"
+        type="button"
+        aria-label="Clear"
+        [disabled]="busy"
+        (click)="filter(''); search.focus({ preventScroll: true })"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
+    </div>
+    <ng-content />
+    <div
+      class="choices"
+      [attr.aria-activedescendant]="sheet && keys && activeIdx >= 0 ? id + '-' + activeIdx : null"
+      [attr.tabindex]="sheet && !customFind && options.length <= 10 ? 0 : null"
+      role="listbox"
+      [id]="id"
+      [attr.aria-label]="customFind ? 'Locations' : title"
+      [attr.inert]="busy ? '' : null"
+      (mousedown)="$event.preventDefault()"
+    >
+      @for (o of rows; track o.value; let i = $index) {
+        <div
+          class="app-menu-item"
+          role="option"
+          tabindex="-1"
+          [id]="id + '-' + i"
+          [attr.aria-selected]="o.value === value"
+          [class.is-active]="o.value === value"
+          [class.is-key-active]="keys && i === activeIdx"
+          [title]="o.title ?? o.label"
+          (click)="pick(o, $event)"
+        >
+          <i class="bi" [class.bi-check-lg]="o.value === value" aria-hidden="true"></i>
+          <span class="name"
+            ><app-set-icon *ngIf="o.iconCode as code" [setCode]="code" [setName]="o.title" />{{
+              o.label
+            }}</span
+          >
+          <span class="asm-detail" *ngIf="o.detail != null">{{ o.detail }}</span>
+        </div>
+      }
+    </div>
+    <div class="app-menu-empty" *ngIf="!rows.length && !customFind" role="status">
+      {{ loading ? 'Loading…' : failed || (query ? 'No match' : emptyLabel) }}
+      <button
+        *ngIf="emptyAction && !query && !loading && !failed"
+        type="button"
+        (click)="dismiss(); action.emit()"
+      >
+        {{ emptyAction }}
+      </button>
+    </div>
+  </section>
+</div>

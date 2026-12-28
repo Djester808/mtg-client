@@ -57,7 +57,8 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
     await resize(page, { width, height: desktop ? 800 : width === 320 ? 568 : 667 });
     await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
     await trigger.press('Enter');
-    await expect(search).toBeFocused();
+    const initial = width < 640 ? page.getByRole('button', { name: 'Close locations' }) : search;
+    await expect(initial).toBeFocused();
     const close = page.getByRole('button', { name: 'Close locations' });
     await search.press('Tab');
     await expect(close).toBeFocused();

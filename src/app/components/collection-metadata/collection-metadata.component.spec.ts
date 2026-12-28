@@ -823,7 +823,7 @@ describe('Owned card details form', () => {
           expect(contrast(c.borderTopColor, c.backgroundColor)).withContext(s).toBeGreaterThan(3);
           expect(c.borderTopLeftRadius).withContext(s).toBe('8px');
           expect(c.fontWeight).withContext(s).toBe('600');
-          const field = s.startsWith('input') && width === 375;
+          const field = s !== '.tag-add' && width === 375;
           expect(c.fontSize)
             .withContext(s)
             .toBe(field ? '16px' : size);

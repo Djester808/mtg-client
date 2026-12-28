@@ -1,3 +1,7 @@
+import { Component, signal } from '@angular/core';
+import { FormsModule, NgModel } from '@angular/forms';
+import { By } from '@angular/platform-browser';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ErrorHandler } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
@@ -114,8 +118,10 @@ describe('SelectMenuComponent', () => {
     host.style.cssText = `position: fixed; top: 10px; left: ${window.innerWidth - 50}px; width: 200px`;
     button().click();
     const menu = fixture.componentInstance;
-    expect(menu.menuX).toBe(window.innerWidth - menu.menuW - 8);
-    expect(menu.menuMaxW).toBe(menu.menuW);
+    const width = document.querySelector<HTMLElement>('.asm-menu')!.offsetWidth;
+    expect(width).toBeGreaterThanOrEqual(menu.menuW);
+    expect(menu.menuX).toBe(window.innerWidth - width - 8);
+    expect(menu.menuMaxW).toBe(width);
     button().click();
 
     host.style.left = '-300px';
@@ -206,7 +212,7 @@ describe('SelectMenuComponent', () => {
     button().click();
     fixture.detectChanges();
 
-    const list = document.querySelector('.asm-menu')!;
+    const list = document.querySelector('.asm-menu [role=listbox]')!;
     expect(list.getAttribute('role')).toBe('listbox');
     expect(button().getAttribute('role')).toBe('combobox');
     expect(list.getAttribute('aria-label')).toBe('Language');
@@ -303,11 +309,11 @@ describe('SelectMenuComponent', () => {
     try {
       button().click();
       fixture.detectChanges();
-      const list = panel.querySelector('.asm-menu') as HTMLElement;
+      const list = panel.querySelector('.asm-menu .choices') as HTMLElement;
       const shown = (i: number) => {
         const l = list.getBoundingClientRect();
         const r = menuItems()[i].getBoundingClientRect();
-        return r.top >= l.top && r.bottom <= l.bottom;
+        return r.top >= l.top - 0.5 && r.bottom <= l.bottom + 0.5;
       };
       expect(shown(19)).toBeFalse();
       const items = menuItems();
@@ -625,7 +631,7 @@ describe('SelectMenuComponent', () => {
     pane.style.cssText = 'width:240px;height:100px;overflow:auto;';
     host.before(pane);
     pane.append(host);
-    host.style.cssText = 'display:block;width:480px;height:500px;padding-top:150px;';
+    host.style.cssText = 'display:block;width:480px;max-width:none;height:500px;padding-top:150px;';
     try {
       pane.scrollTop = 120;
       button().click();
@@ -747,11 +753,11 @@ describe('SelectMenuComponent', () => {
       const trigger = button().getBoundingClientRect();
       expect(menu().right).toBeLessThanOrEqual(root.clientWidth - 40);
       expect(menu().bottom).toBeLessThanOrEqual(root.clientHeight - 34);
-      // Three control-height rows, two border pixels and a four-pixel gap.
+      // Three control-height rows, ten frame pixels and a six-pixel gap.
       const height = parseFloat(getComputedStyle(document.body).getPropertyValue('--ctl-h'));
-      expect(Math.abs(trigger.top - menu().top - (3 * height + 6))).toBeLessThan(1);
+      expect(Math.abs(trigger.top - menu().top - (3 * height + 16))).toBeLessThan(1);
       const gap = trigger.top - menu().bottom;
-      expect(gap).toBeGreaterThanOrEqual(4);
+      expect(gap).toBeGreaterThanOrEqual(6);
       expect(gap).toBeLessThan(4 + height);
     });
 
@@ -759,7 +765,7 @@ describe('SelectMenuComponent', () => {
       // Two control-height rows (74 px) fit in the ~100 px below; wrapped labels (~180) do not.
       component.options = ['Alpha', 'Beta'].map((value) => ({
         value,
-        label: `${value} is a label long enough to wrap onto several lines in a narrow menu`,
+        label: value + ' long label'.repeat(34),
       }));
       fixture.detectChanges();
       parkTrigger(innerHeight - 30 - 112);
@@ -769,10 +775,10 @@ describe('SelectMenuComponent', () => {
 
       const el = document.querySelector<HTMLElement>('.asm-menu')!;
       expect(el.scrollHeight).toBeLessThanOrEqual(el.clientHeight);
-      // It hugs the trigger at the height it really has (4 px gap), not at a guess.
+      // It hugs the trigger at the height it really has (6 px gap), not at a guess.
       const gap = button().getBoundingClientRect().top - menu().bottom;
-      expect(gap).toBeGreaterThanOrEqual(4);
-      expect(gap).toBeLessThan(5);
+      expect(gap).toBeGreaterThanOrEqual(6);
+      expect(gap).toBeLessThan(7);
     });
 
     it('scrolls rather than run under the home indicator when it can only open downward', () => {
@@ -788,5 +794,153 @@ describe('SelectMenuComponent', () => {
       expect(menu().top).toBeGreaterThan(button().getBoundingClientRect().bottom);
       expect(menu().bottom).toBeLessThanOrEqual(root.clientHeight - bottomInset);
     });
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [FormsModule, SelectMenuComponent],
+  template:
+    '<app-select-menu ariaLabel="Set" [(ngModel)]="choice" [options]="options" [disabled]="off" />',
+})
+class FormHostComponent {
+  choice = '3';
+  off = false;
+  options = Array.from({ length: 11 }, (_, i) => ({
+    value: String(i),
+    label: 'Set ' + i,
+    detail: i * 100,
+  }));
+}
+
+describe('Shared dropdown', () => {
+  const phone = signal(false);
+  beforeEach(() => {
+    phone.set(false);
+    TestBed.configureTestingModule({
+      imports: [FormHostComponent],
+      providers: [{ provide: BreakpointsService, useValue: { isPhone: phone, isTouch: phone } }],
+    });
+  });
+  const find = () =>
+    document.querySelector<HTMLInputElement>('.asm-menu:not([data-leaving]) input')!;
+  const options = () => Array.from(document.querySelectorAll('.asm-menu [role=option]'));
+  const press = (key: string) =>
+    find().dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+  it('finds substrings above ten choices, resets on reopen and returns the chosen value and focus', () => {
+    const f = TestBed.createComponent(SelectMenuComponent);
+    const c = f.componentInstance;
+    c.options = new FormHostComponent().options.slice(0, 10);
+    c.value = '3';
+    f.detectChanges();
+    const btn = f.nativeElement.querySelector('button');
+    btn.click();
+    expect(find()).toBeNull();
+    expect(options()[3].querySelector('.bi-check-lg')).not.toBeNull();
+    expect(options()[3].textContent).toContain('300');
+    btn.click();
+    f.detectChanges();
+    f.componentRef.setInput('options', new FormHostComponent().options);
+    f.detectChanges();
+    btn.click();
+    expect(document.activeElement).toBe(find());
+    const type = (s: string) => {
+      find().value = s;
+      find().dispatchEvent(new Event('input'));
+      f.detectChanges();
+    };
+    type('missing');
+    expect(options().length).toBe(0);
+    expect(document.querySelector('.asm-menu:not([data-leaving])')?.textContent).toContain(
+      'No match',
+    );
+    press('Enter');
+    expect(c.open).toBeTrue();
+    type('eT 1');
+    expect(options().length).toBe(2);
+    press('ArrowDown');
+    f.detectChanges();
+    expect(find().getAttribute('aria-activedescendant')).toBe(options()[0].id);
+    press('ArrowDown');
+    press('ArrowUp');
+    press('ArrowDown');
+    const changes: string[] = [];
+    c.valueChange.subscribe((v) => changes.push(v));
+    press('Enter');
+    f.detectChanges();
+    expect(changes).toEqual(['10']);
+    expect(document.activeElement).toBe(btn);
+    btn.click();
+    expect(find().value).toBe('');
+    press('Escape');
+    f.detectChanges();
+    expect(document.activeElement).toBe(btn);
+    expect(c.open).toBeFalse();
+  });
+  it('opens a named phone dialog without focusing the keyboard and returns from Close', () => {
+    phone.set(true);
+    const f = TestBed.createComponent(SelectMenuComponent);
+    f.componentInstance.options = new FormHostComponent().options;
+    f.componentInstance.ariaLabel = 'Set';
+    f.detectChanges();
+    const btn = f.nativeElement.querySelector('button');
+    btn.focus();
+    btn.click();
+    f.detectChanges();
+    const close = document.querySelector<HTMLButtonElement>('.asm-menu [aria-label="Close"]');
+    expect(document.querySelector('.asm-menu [role=dialog]')?.getAttribute('aria-label')).toBe(
+      'Set',
+    );
+    expect(document.activeElement).toBe(close);
+    close?.click();
+    f.detectChanges();
+    expect(document.activeElement).toBe(btn);
+    expect(f.componentInstance.open).toBeFalse();
+  });
+  it('writes, touches and disables through ngModel', async () => {
+    const f = TestBed.createComponent(FormHostComponent);
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    const btn = f.nativeElement.querySelector('button');
+    expect(btn.textContent).toContain('Set 3');
+    btn.click();
+    (options()[7] as HTMLElement).click();
+    f.detectChanges();
+    expect(f.componentInstance.choice).toBe('7');
+    expect(btn.textContent).toContain('Set 7');
+    expect(f.debugElement.query(By.directive(NgModel)).injector.get(NgModel).touched).toBeTrue();
+    f.componentInstance.off = true;
+    f.detectChanges();
+    await f.whenStable();
+    f.detectChanges();
+    expect(btn.disabled).toBeTrue();
+  });
+  it('keeps the value and describes error, disabled, loading, failed and empty states', () => {
+    const f = TestBed.createComponent(SelectMenuComponent);
+    const c = f.componentInstance;
+    c.options = new FormHostComponent().options;
+    c.value = '2';
+    const set = (changes: object) => {
+      for (const [name, value] of Object.entries(changes)) f.componentRef.setInput(name, value);
+      f.detectChanges();
+    };
+    set({ error: 'Choose a valid set.' });
+    const btn = f.nativeElement.querySelector('button');
+    expect(btn.getAttribute('aria-invalid')).toBe('true');
+    expect(btn.textContent).toContain('Set 2');
+    expect(f.nativeElement.textContent).toContain('Choose a valid set.');
+    set({ error: '', disabled: true, disabledReason: 'Offline' });
+    expect(f.nativeElement.textContent).toContain('Offline');
+    set({ disabled: false, loading: true });
+    btn.click();
+    f.detectChanges();
+    const message = () => document.querySelector('.asm-menu .app-menu-empty')?.textContent?.trim();
+    expect(message()).toBe('Loading…');
+    expect(options().length).toBe(0);
+    set({ loading: false, failed: 'Try later.' });
+    expect(message()).toBe('Try later.');
+    set({ failed: '', options: [], emptyLabel: 'No sets yet.' });
+    expect(message()).toBe('No sets yet.');
   });
 });

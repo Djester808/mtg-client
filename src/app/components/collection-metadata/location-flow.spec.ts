@@ -387,11 +387,14 @@ describe('Filing a printing from Owned details', () => {
   });
   it('keeps the active choice visible and prevents both arrow scrolling and Enter submission', () => {
     showList();
-    const scroll = spyOn(options()[0], 'scrollIntoView');
+    const list = options()[0].parentElement!;
+    list.style.maxHeight = '44px';
+    list.scrollTop = list.scrollHeight;
+    expect(list.scrollTop).toBeGreaterThan(0);
     const arrow = new KeyboardEvent('keydown', { key: 'ArrowDown', cancelable: true });
     search().dispatchEvent(arrow);
     expect(arrow.defaultPrevented).toBeTrue();
-    expect(scroll).toHaveBeenCalledOnceWith({ block: 'nearest' });
+    expect(list.scrollTop).toBe(0);
     const enter = new KeyboardEvent('keydown', { key: 'Enter', cancelable: true });
     search().dispatchEvent(enter);
     expect(enter.defaultPrevented).toBeTrue();

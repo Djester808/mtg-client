@@ -219,7 +219,9 @@ async function checkMenuInteraction(page: Page, trigger: Locator, host: string, 
       if (choose) option.click();
       else (button as HTMLElement).click();
       await new Promise(requestAnimationFrame);
-      const fading = document.querySelector('[data-leaving=menu]')?.getAnimations()[0]?.playState;
+      const fading = document
+        .querySelector('.asm-menu[data-leaving=menu], .asm-menu[data-leaving=sheet] > [data-panel]')
+        ?.getAnimations()[0]?.playState;
       const title = button.querySelector<HTMLElement>('.asm-label')!.innerText.trim();
       if (!choose) (button as HTMLElement).click();
       await new Promise(requestAnimationFrame);
@@ -227,7 +229,7 @@ async function checkMenuInteraction(page: Page, trigger: Locator, host: string, 
         label,
         fading,
         title,
-        copies: document.querySelectorAll('[data-leaving=menu]').length,
+        copies: document.querySelectorAll('.asm-menu[data-leaving]').length,
         menus: document.querySelectorAll('.asm-menu:not([data-leaving])').length,
       };
     }, host === 'choose');
@@ -238,6 +240,12 @@ async function checkMenuInteraction(page: Page, trigger: Locator, host: string, 
     return true;
   }
   return false;
+}
+
+function menuExit(panel: string, width: number) {
+  return panel === '.asm-menu' && width < 640
+    ? { duration: 300, end: 'translateY(100%)' }
+    : { duration: 100, end: 'scale(0.98)' };
 }
 
 for (const [host, selector, panel] of [
@@ -320,10 +328,12 @@ for (const [host, selector, panel] of [
     await live.evaluate((menu) => {
       const parent = menu.parentElement;
       const observer = new MutationObserver(() => {
-        const copy = document.querySelector<HTMLElement>('[data-leaving="menu"]');
+        const copy = document.querySelector<HTMLElement>(
+          menu.matches('.sheet') ? '.asm-menu[data-leaving=sheet]' : '[data-leaving=menu]',
+        );
         if (!copy) return;
         observer.disconnect();
-        const animation = copy.getAnimations()[0];
+        const animation = (copy.querySelector('[data-panel]') ?? copy).getAnimations()[0];
         if (animation) {
           animation.pause();
           animation.currentTime = 0;
@@ -357,8 +367,7 @@ for (const [host, selector, panel] of [
         ? null
         : {
             ...rect,
-            duration: 100,
-            end: 'scale(0.98)',
+            ...menuExit(panel, page.viewportSize()!.width),
             pointer: 'none',
             inert: true,
             hidden: 'true',
@@ -366,6 +375,6 @@ for (const [host, selector, panel] of [
             navbarLayer,
           },
     );
-    await expect(page.locator('[data-leaving="menu"]')).toHaveCount(0);
+    await expect(page.locator('[data-leaving="menu"],.asm-menu[data-leaving]')).toHaveCount(0);
   });
 }

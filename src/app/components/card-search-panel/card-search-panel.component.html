@@ -394,6 +394,8 @@
               {{ single.label }}
             </span>
             <app-select-menu
+              ariaLabel="Printing"
+              emptyLabel="Loading…"
               *ngIf="!singlePrintingLabel(card.oracleId)"
               class="result-set-menu"
               [options]="printingOptions(card.oracleId)"
@@ -561,6 +563,8 @@
       {{ single.label }}
     </span>
     <app-select-menu
+      ariaLabel="Printing"
+      emptyLabel="Loading…"
       *ngIf="!singlePrintingLabel(card.oracleId)"
       class="result-set-menu"
       [options]="printingOptions(card.oracleId)"

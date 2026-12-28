@@ -6,6 +6,7 @@ import {
   EventEmitter,
   Input,
   OnInit,
+  ViewChild,
   Output,
   computed,
   inject,
@@ -16,8 +17,9 @@ import { Subject, takeUntil } from 'rxjs';
 import { LOCATION_CAP, StorageLocationsService } from '../../services/storage-locations.service';
 import { LocationManagerComponent } from '../location-manager/location-manager.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
-import { ToBodyDirective } from '../../shared/to-body.directive';
+import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 interface Choice {
@@ -29,13 +31,7 @@ interface Choice {
 @Component({
   selector: 'app-location-select',
   standalone: true,
-  imports: [
-    CommonModule,
-    DialogFocusDirective,
-    LocationManagerComponent,
-    NeedsConnectionDirective,
-    ToBodyDirective,
-  ],
+  imports: [CommonModule, SelectMenuComponent, LocationManagerComponent, NeedsConnectionDirective],
   templateUrl: './location-select.component.html',
   styleUrls: ['./location-select.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,8 +40,9 @@ export class LocationSelectComponent implements OnInit {
   readonly locations = inject(StorageLocationsService);
   private readonly destroy = inject(DestroyRef);
   private readonly dismissed = new Subject<void>();
-  private static count = 0;
-  readonly id = 'location-list-' + ++LocationSelectComponent.count;
+  @ViewChild(SelectMenuComponent) menu?: SelectMenuComponent;
+  readonly offline = inject(OfflineNoticeService).offline;
+  readonly reason = NEEDS_CONNECTION;
   /** Undefined is no choice yet: a language move leaves it to the destination rule. */
   @Input() value: string | null | undefined = null;
   /** What the trigger says while value is undefined. */
@@ -56,9 +53,8 @@ export class LocationSelectComponent implements OnInit {
   @Output() readonly chosen = new EventEmitter<string | null>();
   /** A location was deleted (from this picker's manager or another): its cards now have none. */
   @Output() readonly locationRemoved = new EventEmitter<string>();
-  readonly opened = signal(false);
+
   readonly query = signal('');
-  readonly active = signal(-1);
   readonly saving = signal(false);
   readonly problem = signal('');
   /** The manager sheet is open, from the cap message or the field's own link. */
@@ -79,6 +75,17 @@ export class LocationSelectComponent implements OnInit {
       choices.push({ id: null, name, create: true });
     return choices;
   });
+
+  readonly rows = computed(() =>
+    this.options().map((item) => ({
+      value: item.id ?? (item.create ? 'create' : ''),
+      label: item.create ? 'Create “' + item.name + '”' : item.name,
+    })),
+  );
+  select(value: string) {
+    const index = this.rows().findIndex((row) => row.value === value);
+    if (index >= 0) this.pick(this.options()[index]);
+  }
 
   constructor() {
     this.locations.sessionChanged.pipe(takeUntilDestroyed()).subscribe(() => this.close());
@@ -105,33 +112,20 @@ export class LocationSelectComponent implements OnInit {
       !!this.value && !this.locations.list()?.some((item) => item.id === this.value),
     );
     this.edit('');
-    this.opened.set(true);
   }
 
   close() {
+    this.menu?.dismiss();
+  }
+
+  cancelCreate() {
     this.dismissed.next();
     this.saving.set(false);
-    this.opened.set(false);
   }
 
   edit(value: string) {
     this.problem.set('');
-    this.active.set(-1);
     this.query.set(value);
-  }
-
-  key(event: KeyboardEvent, list: HTMLElement) {
-    if (event.isComposing || this.saving()) return;
-    const count = this.options().length;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      if (this.active() >= 0 && this.active() < count) this.pick(this.options()[this.active()]);
-    } else if (count && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
-      event.preventDefault();
-      const i = this.active();
-      this.active.set(event.key === 'ArrowDown' ? (i + 1) % count : i <= 0 ? count - 1 : i - 1);
-      list.children[this.active()].scrollIntoView({ block: 'nearest' });
-    }
   }
 
   pick(choice: Choice) {
