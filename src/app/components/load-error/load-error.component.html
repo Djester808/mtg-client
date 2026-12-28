@@ -11,5 +11,5 @@
   [attr.aria-disabled]="busy ? 'true' : null"
   (click)="press()"
 >
-  {{ busy ? 'Trying again…' : actionLabel }}
+  <span>{{ busy ? 'Trying again…' : actionLabel }}</span>
 </button>

@@ -1,3 +1,4 @@
+import { deckReducer } from '../../store/deck/deck.reducer';
 import { TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -874,6 +875,22 @@ describe('DeckListComponent — offline', () => {
 
     expect(el.textContent).toContain("Your decks didn't load");
     expect(el.textContent).not.toContain('No decks yet');
+  });
+
+  it('says how long to wait after a 429', async () => {
+    const { el, store, fixture } = await failed();
+    const deck = deckReducer(
+      undefined,
+      DeckActions.loadDecksFailure({
+        error: 'Too many requests. Try again in 37 seconds.',
+        status: 429,
+      }),
+    );
+    store.setState({ ...INITIAL_STATE, deck });
+    fixture.detectChanges();
+    expect(el.querySelector('app-load-error .empty-sub')!.textContent!.trim()).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
   });
 
   it('loads the list again from Try again', async () => {

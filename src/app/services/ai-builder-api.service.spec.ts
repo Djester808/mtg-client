@@ -126,7 +126,7 @@ describe('AiBuilderApiService', () => {
   });
 
   it('reports a failed response as an error event rather than throwing', async () => {
-    spyOn(window, 'fetch').and.resolveTo(streamingResponse('', false, 502));
+    spyOn(window, 'fetch').and.resolveTo(new Response(null, { status: 502 }));
 
     const seen: BuildStreamEvent[] = [];
     await new Promise<void>((done) =>
@@ -136,7 +136,10 @@ describe('AiBuilderApiService', () => {
     );
 
     expect(seen.length).toBe(1);
-    expect(seen[0].type).toBe('error');
+    expect(seen[0]).toEqual({
+      type: 'error',
+      message: 'The AI service is unavailable — please retry',
+    });
   });
 
   it('shows the detail of a typed error event that arrives mid-stream, past a keep-alive', async () => {

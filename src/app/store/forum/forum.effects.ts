@@ -8,7 +8,7 @@ import { AuthActions } from '../auth/auth.actions';
 import { ForumActions } from './forum.actions';
 import { ForumApiService } from '../../services/forum-api.service';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 
 @Injectable()
 export class ForumEffects {
@@ -35,7 +35,7 @@ export class ForumEffects {
           catchError((err) =>
             of(
               ForumActions.loadPostsFailure({
-                error: err.message,
+                error: loadFailure(err).message,
                 offset: 'offset' in action ? action.offset : 0,
               }),
             ),
@@ -59,7 +59,13 @@ export class ForumEffects {
           ),
           map((post) => ForumActions.loadPostSuccess({ post })),
           catchError((err) =>
-            of(ForumActions.loadPostFailure({ error: err.message, status: err.status, id })),
+            of(
+              ForumActions.loadPostFailure({
+                error: loadFailure(err).message,
+                status: err.status,
+                id,
+              }),
+            ),
           ),
         ),
       ),

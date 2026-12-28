@@ -26,6 +26,7 @@ import {
   CollectionListView,
   selectCollectionListView,
   selectCollections,
+  selectCollectionError,
   selectCollectionsLoading,
   selectDeletingCollectionIds,
 } from '../../store/collection/collection.selectors';
@@ -68,6 +69,7 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 })
 export class CollectionListComponent implements OnInit, OnDestroy {
   collections$: Observable<CollectionDto[]>;
+  readonly loadError$ = this.store.select(selectCollectionError);
   loading$: Observable<boolean>;
   /** Which of failed / loading / empty / grid is showing. */
   view$: Observable<CollectionListView>;

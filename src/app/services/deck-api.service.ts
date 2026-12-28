@@ -3,7 +3,7 @@ import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
-import { sseErrorMessage } from '../utils/sse';
+import { sseErrorMessage, streamFailure } from '../utils/sse';
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Store } from '@ngrx/store';
@@ -406,7 +406,7 @@ export class DeckApiService {
             if (resp.status === 401 && token) {
               this.zone.run(() => this.store.dispatch(AuthActions.logout()));
             }
-            emit({ type: 'error', message: `Request failed (${resp.status})` });
+            emit({ type: 'error', message: await streamFailure(resp, 'Request failed') });
             this.zone.run(() => subscriber.complete());
             return;
           }

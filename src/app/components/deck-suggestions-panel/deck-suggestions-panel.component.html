@@ -375,7 +375,7 @@
             >
             <span
               class="sugg-score sugg-score--pending"
-              *ngIf="scoreFor(c) === null"
+              *ngIf="scoringInFlight && scoreFor(c) === null"
               title="Scoring…"
             >
               <span class="dot-pulse"></span>
@@ -430,9 +430,11 @@
         <div class="spinner"></div>
         <span>Loading…</span>
       </div>
+      <div class="sugg-more-status" role="alert" *ngIf="scoreLine">{{ scoreLine }}</div>
       <app-load-error
         inline
-        *ngIf="moreFailed"
+        *ngIf="moreFailed as failure"
+        [message]="failure.message"
         heading="{{ moreCards.length ? 'More cards' : 'Cards' }} didn't load"
         [busy]="moreLoading"
         [focusTarget]="poolList"
