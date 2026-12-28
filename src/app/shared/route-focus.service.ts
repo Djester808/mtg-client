@@ -4,6 +4,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
+/** Navigation and a successful retry both introduce the loaded content by its heading. */
+export function focusHeading(heading: HTMLElement, options?: FocusOptions): void {
+  if (heading.tabIndex < 0 && !heading.hasAttribute('tabindex'))
+    heading.setAttribute('tabindex', '-1');
+  heading.focus(options);
+}
+
 /**
  * Tells keyboard and screen-reader users that a navigation happened, which a single-page app
  * otherwise never does: the URL and the content change, but focus stays on the link that was
@@ -60,14 +67,13 @@ export class RouteFocusService {
     main.scrollTop = 0;
     let target: HTMLElement | null = null;
 
-    const focusHeading = (): boolean => {
+    const focusPage = (): boolean => {
       const heading = main.querySelector('h1');
       if (!heading) return false;
       // Already ours: the person moved off it (to <body>, by clicking the page) on purpose.
       if (heading === target) return true;
-      if (!heading.hasAttribute('tabindex')) heading.setAttribute('tabindex', '-1');
       target = heading;
-      heading.focus();
+      focusHeading(heading);
       return true;
     };
     // Re-take focus only while it is still where we left it — on main, or dropped to <body>
@@ -75,11 +81,11 @@ export class RouteFocusService {
     // itself) chose, and stays.
     const observer = new MutationObserver(() => {
       const active = this.doc.activeElement;
-      if (active === main || active === this.doc.body) focusHeading();
+      if (active === main || active === this.doc.body) focusPage();
     });
     // The routed page renders on the next change detection, after NavigationEnd.
     const start = setTimeout(() => {
-      if (!focusHeading()) {
+      if (!focusPage()) {
         target = main;
         main.focus();
         this.announcement.set(this.doc.title);

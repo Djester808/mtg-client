@@ -169,7 +169,7 @@
                 (click)="$event.stopPropagation()"
               />
             </div>
-            <div class="set-list">
+            <div #setList class="set-list">
               <div
                 class="set-option"
                 *ngFor="let s of filteredSets"
@@ -181,7 +181,18 @@
                 <span class="set-opt-name">{{ s.name }}</span>
                 <span class="set-opt-count">{{ s.cardCount }}</span>
               </div>
-              <div class="set-no-results" *ngIf="filteredSets.length === 0">
+              <app-load-error
+                inline
+                *ngIf="setsFailed"
+                heading="Sets didn't load"
+                [busy]="setsLoading"
+                [focusTarget]="setList"
+                (action)="retrySets$.next()"
+              />
+              <div
+                class="set-no-results"
+                *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
+              >
                 {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
               </div>
             </div>
@@ -214,21 +225,25 @@
   </div>
 </ng-template>
 <!-- Body: states + results -->
-<div class="panel-body" *ngIf="!workspace">
+<div #searchBody class="panel-body" *ngIf="!workspace">
   <div class="search-hint" *ngIf="!searched && !loading">
     {{
       (searchText.value?.length ?? 0) === 0 ? 'Search cards or use filters above' : 'Keep typing…'
     }}
   </div>
 
-  <div class="search-spinner" *ngIf="loading">Searching…</div>
+  <div class="search-spinner" *ngIf="loading && !searchError">Searching…</div>
 
   <!-- A search that failed is not a search that found nothing (MtgEngine#443). -->
   <app-load-error
-    *ngIf="!loading && searchError as failure"
+    inline
+    *ngIf="searchError as failure"
+    [busy]="loading"
+    [focusTarget]="searchBody"
+    focusNew=".results-count, .search-empty"
     [heading]="failure.heading"
     [message]="failure.message"
-    (action)="retrySearch()"
+    (action)="retrySearch$.next()"
   />
 
   <div class="search-empty" *ngIf="!loading && searched && !searchError && results.length === 0">
@@ -251,7 +266,7 @@
     }}<span *ngIf="hasMore"> so far</span>
   </div>
 
-  <div class="results-list">
+  <div #resultList class="results-list">
     <ng-container *ngFor="let card of results; let i = index; trackBy: trackResult">
       <!-- Board mode: full card tile, controls slide up on hover (same language as the deck grid).
            The cell holds the count tab, which hangs off the card's top-left corner (MtgEngine#635). -->
@@ -476,7 +491,16 @@
       </div>
     </ng-container>
 
-    <div class="load-more-row" *ngIf="hasMore || loadingMore">
+    <app-load-error
+      inline
+      *ngIf="pageFailed"
+      heading="More cards didn't load"
+      [busy]="loadingMore"
+      [focusTarget]="resultList"
+      focusNew=".result-cell, .result-row, .load-more-btn"
+      (action)="loadMore()"
+    />
+    <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
       <button class="load-more-btn" (click)="loadMore()" [disabled]="loadingMore">
         {{ loadingMore ? 'Loading…' : 'Load more' }}
       </button>

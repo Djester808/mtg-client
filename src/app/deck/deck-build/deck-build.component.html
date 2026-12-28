@@ -117,6 +117,7 @@
     </header>
 
     <div
+      #resultsPane
       id="build-results"
       class="results"
       [hidden]="deckTab()"
@@ -132,13 +133,16 @@
           }}
         }
       </span>
-      @if (search.loading || !search.searched) {
+      @if (!search.searched || (search.loading && !search.searchError)) {
         <p role="status">Searching…</p>
       } @else if (search.searchError) {
         <app-load-error
           [heading]="search.searchError.heading"
           [message]="search.searchError.message"
-          (action)="search.retrySearch()"
+          [busy]="search.loading"
+          [focusTarget]="resultsPane"
+          focusNew="app-deck-build-row"
+          (action)="search.retrySearch$.next()"
         />
       } @else {
         @for (card of search.results; track card.oracleId) {
@@ -163,12 +167,18 @@
         } @empty {
           <ng-container *ngTemplateOutlet="noMatch" />
         }
-        @if (search.hasMore) {
-          @if (search.moreFailed) {
-            <p role="status">Could not load more cards.</p>
-          }
+        @if (search.pageFailed) {
+          <app-load-error
+            inline
+            heading="More cards didn't load"
+            [busy]="search.loadingMore"
+            [focusTarget]="resultsPane"
+            focusNew="app-deck-build-row"
+            (action)="search.loadMore()"
+          />
+        } @else if (search.hasMore || search.loadingMore) {
           <button (click)="search.loadMore()" [disabled]="search.loadingMore">
-            {{ search.loadingMore ? 'Loading…' : search.moreFailed ? 'Try again' : 'Load more' }}
+            {{ search.loadingMore ? 'Loading…' : 'Load more' }}
           </button>
         }
       }

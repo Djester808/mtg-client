@@ -39,6 +39,21 @@ describe('PlayersListComponent', () => {
     return fixture;
   }
 
+  it('retries the player list before suggesting a different search', () => {
+    const fixture = TestBed.createComponent(PlayersListComponent);
+    fixture.detectChanges();
+    http.expectOne('/api/users').flush('', { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    expect(host.textContent).toContain("Players didn't load");
+    expect(host.textContent).not.toContain('Try a different search');
+    host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+    http.expectOne('/api/users').flush([]);
+    fixture.detectChanges();
+    expect(host.textContent).toContain('No players found');
+    expect(host.textContent).toContain('Try a different search.');
+  });
+
   it('lists players and shows a display name over the handle', () => {
     const fixture = load([player({ username: 'xX_bolt_Xx', displayName: 'Ravnica Rachel' })]);
 

@@ -1,4 +1,5 @@
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -9,6 +10,7 @@ import { ForumActions } from '../../store/forum/forum.actions';
 import {
   selectForumPosts,
   selectForumLoading,
+  selectPostsFailure,
   selectForumPagination,
 } from '../../store/forum/forum.selectors';
 import { selectIsLoggedIn } from '../../store/auth/auth.selectors';
@@ -24,7 +26,14 @@ type SortOption = 'newest' | 'comments' | 'cards';
 @Component({
   selector: 'app-forum-list',
   standalone: true,
-  imports: [CommonModule, RouterModule, FormsModule, OracleSymbolsPipe, SearchInputComponent],
+  imports: [
+    LoadErrorComponent,
+    CommonModule,
+    RouterModule,
+    FormsModule,
+    OracleSymbolsPipe,
+    SearchInputComponent,
+  ],
   templateUrl: './forum-list.component.html',
   styleUrls: ['./forum-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -33,6 +42,12 @@ export class ForumListComponent implements OnInit {
   posts$: Observable<ForumPostSummary[]>;
   loading$: Observable<boolean>;
   isLoggedIn$: Observable<boolean>;
+
+  readonly failure$ = this.store.select(selectPostsFailure);
+  retry(offset: number): void {
+    if (offset) this.loadMore(offset);
+    else this.store.dispatch(ForumActions.loadPosts());
+  }
 
   readonly pagination$ = this.store.select(selectForumPagination);
   loadMore(offset: number): void {

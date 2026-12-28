@@ -133,7 +133,10 @@ export class DeckEffects {
               'Could not change ' +
               (step.row.cardDetails?.name ?? 'card') +
               '. ' +
-              describeHttpError(err),
+              // A stale minus is reread below, so the server's "reload" would ask for nothing.
+              (step.delta === -1 && (err as { status?: number })?.status === 409
+                ? 'It changed somewhere else. Check the count and press again.'
+                : describeHttpError(err)),
           });
         const run = pending.pipe(
           switchMap(({ activeDeck }) => {

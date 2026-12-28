@@ -206,7 +206,10 @@ describe('DeckEffects Build queue', () => {
       { detail: 'This card changed. Reload the deck.' },
       { status: 409, statusText: 'Conflict' },
     );
-    expect(messages).toEqual(['Could not change Island. This card changed. Reload the deck.']);
+    // The queue rereads on its own, so the reader is not told to reload.
+    expect(messages).toEqual([
+      'Could not change Island. It changed somewhere else. Check the count and press again.',
+    ]);
     step(-1, side);
     http.expectNone(cards + '/r');
     http.expectOne(url).flush({ ...deck, cards: [{ ...side, quantity: 5 }] });

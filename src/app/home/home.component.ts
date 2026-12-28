@@ -7,6 +7,7 @@ import {
   HostListener,
   ElementRef,
 } from '@angular/core';
+import { LoadErrorComponent } from '../components/load-error/load-error.component';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { Subject, combineLatest } from 'rxjs';
@@ -19,9 +20,10 @@ import {
   map,
   takeUntil,
   of,
-  concatMap,
+  combineLatestWith,
+  tap,
 } from 'rxjs';
-import { CardDto, PrintingDto, SetSummaryDto } from '../models/card.models';
+import { CardDto, PrintingDto } from '../models/card.models';
 import { CardApiService } from '../services/card-api.service';
 import { PrintingsService } from '../services/printings.service';
 import { ManaCostComponent } from '../components/mana-cost/mana-cost.component';
@@ -36,6 +38,7 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
   selector: 'app-home',
   standalone: true,
   imports: [
+    LoadErrorComponent,
     CommonModule,
     ReactiveFormsModule,
     FormsModule,
@@ -54,6 +57,7 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
   // Filter/query/paging state and toggles live in CardSearchBase.
 
   readonly PAGE_SIZE = 60;
+  searchFailed = false;
 
   // ---- Card detail modal -------------------------------------
 
@@ -96,8 +100,9 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
         debounceTime(350),
         map(([text]) => this.buildNonSetQuery(text ?? '')),
         distinctUntilChanged(),
-        switchMap((q) =>
-          this.api.getSets(q || undefined).pipe(catchError(() => of<SetSummaryDto[]>([]))),
+        combineLatestWith(this.retrySets$),
+        switchMap(([q]) =>
+          this.readSets(this.api.getSets(q || undefined), () => this.cdr.markForCheck()),
         ),
         takeUntil(this.destroy$),
       )
@@ -126,35 +131,39 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
             a.matchWord === b.matchWord &&
             a.useRegex === b.useRegex,
         ),
-        switchMap(({ query }) => {
+        combineLatestWith(this.retrySearch$),
+        switchMap(([{ query, sortBy, sortDir, matchCase, matchWord, useRegex }]) => {
           this.resetPageRequests();
           if (!query.trim()) {
+            this.searchFailed = false;
             this.loading = false;
             this.searched = false;
             this.results = [];
             this.hasMore = false;
-            this.currentOffset = 0;
-            this.lastQuery = '';
             this.cdr.markForCheck();
             return of(null);
           }
           this.loading = true;
           this.searched = true;
-          this.currentOffset = 0;
-          this.lastQuery = query;
           this.cdr.markForCheck();
-          return this.api
-            .searchCards(
+          this.fetchPage = (offset) =>
+            this.api.searchCards(
               query,
               this.PAGE_SIZE,
-              0,
-              this.sortBy,
-              this.sortDir,
-              this.matchCase,
-              this.matchWord,
-              this.useRegex,
-            )
-            .pipe(catchError(() => of<CardDto[]>([])));
+              offset,
+              sortBy,
+              sortDir,
+              matchCase,
+              matchWord,
+              useRegex,
+            );
+          return this.fetchPage(0).pipe(
+            tap(() => (this.searchFailed = false)),
+            catchError(() => {
+              this.searchFailed = true;
+              return of<CardDto[]>([]);
+            }),
+          );
         }),
         takeUntil(this.destroy$),
       )
@@ -168,37 +177,9 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
         this.cdr.markForCheck();
       });
 
-    this.loadMore$
-      .pipe(
-        concatMap(() => {
-          if (!this.lastQuery || this.loading || this.loadingMore) return of<CardDto[]>([]);
-          this.loadingMore = true;
-          this.currentOffset += this.PAGE_SIZE;
-          this.cdr.markForCheck();
-          return this.api
-            .searchCards(
-              this.lastQuery,
-              this.PAGE_SIZE,
-              this.currentOffset,
-              this.sortBy,
-              this.sortDir,
-              this.matchCase,
-              this.matchWord,
-              this.useRegex,
-            )
-            .pipe(
-              takeUntil(this.pageReset$),
-              catchError(() => of<CardDto[]>([])),
-            );
-        }),
-        takeUntil(this.destroy$),
-      )
-      .subscribe((res) => {
-        this.results = [...this.results, ...res];
-        this.hasMore = res.length === this.PAGE_SIZE;
-        this.loadingMore = false;
-        this.cdr.markForCheck();
-      });
+    this.nextPages(this.PAGE_SIZE, () => this.cdr.markForCheck())
+      .pipe(takeUntil(this.destroy$))
+      .subscribe();
   }
 
   ngOnDestroy(): void {

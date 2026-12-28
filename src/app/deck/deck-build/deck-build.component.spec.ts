@@ -3,7 +3,7 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
@@ -122,15 +122,36 @@ describe('DeckBuildComponent', () => {
     page('cmc>=0', 20).flush(null, { status: 503, statusText: 'Unavailable' });
     fixture.detectChanges();
     expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(20);
-    expect(host.querySelector('.results > button')?.textContent?.trim()).toBe('Try again');
-    expect(host.querySelector('.results [role=status]')?.textContent).toContain(
-      'Could not load more',
-    );
-    click('.results > button');
+    const failed = host.querySelector('.results app-load-error')!;
+    expect(failed.querySelector('.empty-title')?.textContent).toBe("More cards didn't load");
+    expect(host.querySelector('.results > button')).toBeNull();
+    click('.results app-load-error button');
     page('cmc>=0', 20).flush([card]);
     fixture.detectChanges();
     expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(21);
+    expect(host.querySelector('.results app-load-error')).toBeNull();
     expect(host.querySelector('.results > button')).toBeNull();
+    flush();
+  }));
+
+  it('keeps a failed search and its button in place while the same search is retried', fakeAsync(() => {
+    fixture.detectChanges();
+    searchPage().flush(null, { status: 503, statusText: 'Unavailable' });
+    fixture.detectChanges();
+    const button = () => host.querySelector<HTMLButtonElement>('.results app-load-error button')!;
+    const first = button();
+    click('.results app-load-error button');
+    const retried = TestBed.inject(HttpTestingController).expectOne((r) =>
+      r.url.endsWith('/cards/search'),
+    );
+    expect(retried.request.params.get('q')).toBe('cmc>=0');
+    expect(button()).toBe(first);
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    retried.flush([card]);
+    fixture.detectChanges();
+    expect(host.querySelector('.results app-load-error')).toBeNull();
+    expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(1);
+    flush();
   }));
 
   function commanderDeck(format: string, colors: ManaColor[]): DeckDetailDto {

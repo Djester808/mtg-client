@@ -1,4 +1,4 @@
-import { Subject, of } from 'rxjs';
+import { Subject, of, throwError } from 'rxjs';
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { DeckSuggestionsPanelComponent } from './deck-suggestions-panel.component';
@@ -78,6 +78,63 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
   });
 
   afterEach(() => TestBed.resetTestingModule());
+
+  it('retries the same suggestion page even after repeated failures', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const fail = throwError(() => new Error('offline'));
+    api.getCandidates.and.returnValues(fail, fail, fail, of({ cards: [], total: 0 }));
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    const modal = document.querySelector('.sugg-more-modal')!;
+    for (let i = 0; i < 3; i++) {
+      expect(modal.textContent).toContain("Cards didn't load");
+      expect(modal.textContent).not.toContain('No cards match those filters.');
+      modal.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+      fixture.detectChanges();
+    }
+    expect(api.getCandidates.calls.allArgs()).toEqual(
+      Array(4).fill(api.getCandidates.calls.first().args),
+    );
+    expect(modal.textContent).toContain('No cards match those filters.');
+    component.closeMore();
+  });
+
+  it('names a failed second page and focuses its first new suggestion on retry', async () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const cards = Array.from({ length: 31 }, (_, i) => ({
+      card: makeCard({ oracleId: 'oracle-' + i, name: 'Pick ' + i }),
+      scryfallId: null,
+      setCode: null,
+      setName: null,
+      score: 50,
+    }));
+    api.getCandidates.and.returnValues(
+      of({ cards: cards.slice(0, 30), total: 31 }),
+      throwError(() => new Error('offline')),
+      of({ cards: cards.slice(30), total: 31 }),
+    );
+    component.deck = makeDeck();
+    component.commanderCard = makeCard();
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    component.loadMore();
+    fixture.detectChanges();
+    const list = document.querySelector('.sugg-more-list')!;
+    expect(list.querySelector('.empty-title')?.textContent).toBe("More cards didn't load");
+    const button = list.querySelector<HTMLButtonElement>('.le-action')!;
+    button.focus();
+    button.click();
+    fixture.detectChanges();
+    await Promise.resolve();
+    expect(api.getCandidates.calls.mostRecent().args.slice(-2)).toEqual([30, 30]);
+    expect(list.querySelectorAll('.sugg-card').length).toBe(31);
+    expect(document.activeElement).toBe(list.querySelectorAll('.sugg-card')[30]);
+    component.closeMore();
+  });
 
   it('replaces an in-flight pool request when its filter changes', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
