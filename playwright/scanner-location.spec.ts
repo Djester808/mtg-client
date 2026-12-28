@@ -190,7 +190,9 @@ for (const size of SIZES) {
 
       await chip.press('Enter');
       const search = page.getByRole('combobox', { name: 'Find or create a location' });
-      await expect(search).toBeFocused();
+      const initial =
+        size.width < 640 ? page.getByRole('button', { name: 'Close locations' }) : search;
+      await expect(initial).toBeFocused();
       const long = page.getByRole('option', { name: LONG });
       await expect(long).toBeInViewport({ ratio: 1 });
       // The sheet is over the scanner, not under it: the option is what a tap lands on.

@@ -612,6 +612,13 @@ test('Build mobile tabs, Side destination, rotation and Back preserve the deck',
   await page.getByRole('combobox', { name: /Board/ }).click();
   await settle(page);
   await capture(page, 'board-choices');
+  // With the arrow keys the active choice wears the ring, not the whole list as well.
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowUp');
+  const list = page.getByRole('listbox', { name: 'Board' });
+  await expect(list).toBeFocused();
+  await expect(list.locator('.is-key-active')).toHaveCSS('outline-style', 'solid');
+  await expect(list).toHaveCSS('outline-style', 'none');
   await page.getByRole('option', { name: /Side/ }).click();
   await expect(page.getByText('Side is empty.')).toBeVisible();
   await capture(page, 'side-empty');

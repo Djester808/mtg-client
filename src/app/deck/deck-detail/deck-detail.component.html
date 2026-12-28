@@ -212,7 +212,7 @@
     <ng-template #retryable>
       <app-load-error
         heading="This deck didn't load"
-        message="Check your connection and try again. Your deck is safe."
+        [message]="failure.message || 'Check your connection and try again. Your deck is safe.'"
         [busy]="(loading$ | async) === true"
         (action)="retryLoad()"
       />
@@ -637,6 +637,7 @@
               <span class="cgf-label">Group by</span>
               <div class="sort-group">
                 <app-select-menu
+                  ariaLabel="Group by"
                   class="sort-select-menu"
                   [options]="sortModeOptions"
                   [value]="sortMode"

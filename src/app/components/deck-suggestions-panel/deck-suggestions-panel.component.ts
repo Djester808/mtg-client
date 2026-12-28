@@ -1,3 +1,4 @@
+import { loadFailure } from '../../utils/http-error.utils';
 import {
   Component,
   Input,
@@ -188,6 +189,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.moreReset$.next();
     this.moreLoading = false;
     this.scoringInFlight = 0;
+    this.scoreError = '';
   }
   private suggestionsCache = new Map<string, DeckSuggestionsDto>();
 
@@ -358,7 +360,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.displayCards = [];
     this.moreTotal = 0;
     this.moreLoadedOnce = false;
-    this.moreFailed = false;
+    this.moreFailed = null;
     this.loadMore();
   }
 
@@ -443,7 +445,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.displayCards = [];
     this.moreTotal = 0;
     this.moreLoadedOnce = false;
-    this.moreFailed = false;
+    this.moreFailed = null;
     // A from-scratch load (sort switch, filter, first open) drives the panel loading bar.
     this.showLoadbar();
     this.loadMore();
@@ -467,6 +469,8 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
     this.moreLoading = true;
     this.cdr.markForCheck();
+    // Ranking by synergy scores uncached cards with the model, so its outage is the AI's.
+    const ranked = this.moreSort === 'synergy';
 
     this.gameApi
       .getCandidates(
@@ -480,7 +484,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
           focus: this.activeFocus(),
           // Ranking on the server means paging walks one ordered list. Sorting only the
           // rows already loaded could never show page 2's 88% card above page 1's 72% one.
-          rank: this.moreSort === 'synergy' ? 'synergy' : 'relevance',
+          rank: ranked ? 'synergy' : 'relevance',
         },
         this.morePageSize,
         this.moreCards.length,
@@ -488,7 +492,10 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       .pipe(
         takeUntil(this.destroy$),
         takeUntil(this.moreReset$),
-        catchError(() => of(null)),
+        catchError((err) => {
+          this.moreFailed = loadFailure(err, ranked);
+          return of(null);
+        }),
       )
       .subscribe((page) => {
         this.moreLoading = false;
@@ -497,13 +504,12 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
         // would blank the header count and, since "loaded >= total" then reads as
         // complete, quietly end paging for the rest of the session.
         if (!page) {
-          this.moreFailed = true;
           this.settleLoadbar();
           this.cdr.markForCheck();
           return;
         }
 
-        this.moreFailed = false;
+        this.moreFailed = null;
         this.moreCards = [...this.moreCards, ...page.cards];
         this.moreTotal = page.total;
         this.moreLoadedOnce = true;
@@ -519,6 +525,14 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   /** oracleId -> synergy score, filled in per page after the rows are already on screen. */
   readonly moreScores = new Map<string, number>();
   scoringInFlight = 0;
+  scoreError = '';
+
+  /** The failed-scores line, for as long as a shown card has no score. Nothing retries them. */
+  get scoreLine(): string {
+    return this.scoreError && this.displayCards.some((c) => this.scoreFor(c) === null)
+      ? this.scoreError
+      : '';
+  }
 
   /**
    * Scores a freshly loaded page. Runs after the rows render rather than blocking them:
@@ -549,7 +563,10 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       .pipe(
         takeUntil(this.destroy$),
         takeUntil(this.moreReset$),
-        catchError(() => of([])),
+        catchError(() => {
+          this.scoreError = "Scores didn't load.";
+          return of([]);
+        }),
       )
       .subscribe((scored) => {
         for (const s of scored) this.moreScores.set(s.oracleId, s.score);
@@ -581,7 +598,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
   /** Pause auto-paging on failure. Only a deliberate retry should ask again,
    * since toggling the loading row can itself trigger another scroll. */
-  moreFailed = false;
+  moreFailed: { message: string } | null = null;
 
   /**
    * Pages in when the modal list is scrolled near its own bottom.

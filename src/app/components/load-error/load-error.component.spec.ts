@@ -117,6 +117,22 @@ describe('LoadErrorComponent', () => {
     expect(host.pressed).toBe(0);
   });
 
+  it('is one height at rest and busy, at every width where only the busy label wraps', () => {
+    el().style.display = 'block';
+    el().style.setProperty('--text-scale', '2');
+    for (let width = 170; width <= 320; width += 5) {
+      el().style.width = width + 'px';
+      host.busy = false;
+      fixture.detectChanges();
+      const rest = button().getBoundingClientRect().height;
+      host.busy = true;
+      fixture.detectChanges();
+      expect(button().getBoundingClientRect().height)
+        .withContext(width + 'px')
+        .toBe(rest);
+    }
+  });
+
   it('focuses the loaded heading after a successful retry', fakeAsync(() => {
     button().focus();
     button().click();

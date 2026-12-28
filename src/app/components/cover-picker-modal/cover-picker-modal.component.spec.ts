@@ -1,4 +1,5 @@
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
+import { TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { of, Subject, throwError } from 'rxjs';
 import { CoverPickerModalComponent } from './cover-picker-modal.component';
@@ -181,6 +182,26 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
   const ELVES = makeCardDto({ name: 'Llanowar Elves' });
   const FOREST = makeCardDto({ name: 'Forest', imageUriArtCrop: 'forest.jpg' });
   const SWAMP = makeCardDto({ name: 'Swamp', imageUriArtCrop: 'swamp.jpg' });
+
+  it('says how long to wait after a 429', fakeAsync(() => {
+    const ctx = make();
+    const el = search(ctx, [ELVES]);
+    const error = new HttpErrorResponse({
+      status: 429,
+      error: { detail: 'Too many requests. Try again in 37 seconds.' },
+    });
+    ctx.gameApi.searchCards.and.returnValue(throwError(() => error));
+    const input = el.querySelector('input')!;
+    input.value = ' forest ';
+    input.dispatchEvent(new Event('input'));
+    tick(350);
+    ctx.fixture.detectChanges();
+    expect(el.querySelector('app-load-error .empty-sub')!.textContent!.trim()).toBe(
+      'Too many requests. Try again in 37 seconds.',
+    );
+    ctx.fixture.destroy();
+    flush();
+  }));
 
   it('announces a failed search, retries the same name and only then reports an empty answer', fakeAsync(() => {
     const ctx = make();

@@ -183,7 +183,8 @@
               </div>
               <app-load-error
                 inline
-                *ngIf="setsFailed"
+                *ngIf="setsFailed as failure"
+                [message]="failure.message"
                 heading="Sets didn't load"
                 [busy]="setsLoading"
                 [focusTarget]="setList"
@@ -415,6 +416,8 @@
               {{ single.label }}
             </span>
             <app-select-menu
+              ariaLabel="Printing"
+              emptyLabel="Loading…"
               *ngIf="!singlePrintingLabel(card.oracleId)"
               class="result-set-menu"
               [options]="printingOptions(card.oracleId)"
@@ -493,7 +496,8 @@
 
     <app-load-error
       inline
-      *ngIf="pageFailed"
+      *ngIf="pageFailed as failure"
+      [message]="failure.message"
       heading="More cards didn't load"
       [busy]="loadingMore"
       [focusTarget]="resultList"
@@ -608,6 +612,8 @@
       {{ single.label }}
     </span>
     <app-select-menu
+      ariaLabel="Printing"
+      emptyLabel="Loading…"
       *ngIf="!singlePrintingLabel(card.oracleId)"
       class="result-set-menu"
       [options]="printingOptions(card.oracleId)"

@@ -60,7 +60,8 @@
     </div>
 
     <app-load-error
-      *ngIf="failed"
+      *ngIf="failed as failure"
+      [message]="failure.message"
       heading="Players didn't load"
       [busy]="loading"
       (action)="load()"

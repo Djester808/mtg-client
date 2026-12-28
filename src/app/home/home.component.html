@@ -143,7 +143,8 @@
             </div>
             <app-load-error
               inline
-              *ngIf="setsFailed"
+              *ngIf="setsFailed as failure"
+              [message]="failure.message"
               heading="Sets didn't load"
               [busy]="setsLoading"
               [focusTarget]="setList"
@@ -168,7 +169,8 @@
   <!-- Loading -->
   <app-load-error
     inline
-    *ngIf="searchFailed"
+    *ngIf="searchFailed as failure"
+    [message]="failure.message"
     heading="Search didn't work"
     [busy]="loading"
     [focusTarget]="searchBody"
@@ -234,7 +236,8 @@
     <!-- Load More -->
     <app-load-error
       inline
-      *ngIf="pageFailed"
+      *ngIf="pageFailed as failure"
+      [message]="failure.message"
       heading="More cards didn't load"
       [busy]="loadingMore"
       [focusTarget]="resultList"

@@ -133,8 +133,7 @@
   color: var(--text-secondary);
 }
 
-// The select and the button share a line; when they cannot, the button takes the next line
-// at full width, never half of one.
+// Pair the finish and Add at the start of the row, wrapping when they cannot share a line.
 .fc-add-row {
   display: flex;
   flex-wrap: wrap;
@@ -144,8 +143,7 @@
 
 .fc-select {
   @include form-select;
-  // The spare width of a shared line goes to the select, nearly all of it.
-  flex: 999 1 10em;
+  flex: 0 1 auto;
   min-width: 0;
 }
 
@@ -153,6 +151,10 @@
   @include ctl-button-variant(primary);
   @include ctl-wrap;
   flex: 1 0 auto;
+
+  .fc-select + & {
+    flex: 0 1 auto;
+  }
 }
 
 // ---- A tile's bar (MtgEngine#741) -------------------------------------------------------

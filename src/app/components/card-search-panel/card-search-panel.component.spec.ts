@@ -1517,7 +1517,9 @@ describe('Card search build results at narrow widths', () => {
     const { gameApi, printings } = makeSpies();
     buildModule(gameApi, printings);
     const narrow = signal(true);
-    TestBed.overrideProvider(BreakpointsService, { useValue: { isNavCollapsed: narrow } });
+    TestBed.overrideProvider(BreakpointsService, {
+      useValue: { isNavCollapsed: narrow, isPhone: () => false },
+    });
     const fixture = TestBed.createComponent(CardSearchPanelComponent);
     fixture.componentInstance.boardMode = true;
     fixture.componentInstance.isOpen = true;
@@ -1542,7 +1544,7 @@ describe('Card search result tiles by touch and by keyboard', () => {
     const { gameApi, printings } = makeSpies();
     buildModule(gameApi, printings);
     TestBed.overrideProvider(BreakpointsService, {
-      useValue: { isNavCollapsed: signal(false), isTouch: () => false },
+      useValue: { isNavCollapsed: signal(false), isTouch: () => false, isPhone: () => false },
     });
     const fixture = TestBed.createComponent(CardSearchPanelComponent);
     const c = fixture.componentInstance;

@@ -41,6 +41,7 @@
           </label>
           <label class="import-field"
             >File format<app-select-menu
+              ariaLabel="File format"
               class="import-source"
               [options]="sources"
               [value]="source"
@@ -142,6 +143,7 @@
                 </div>
                 <div class="import-row-actions">
                   <app-select-menu
+                    ariaLabel="Printing"
                     [options]="options().get(row.line) ?? []"
                     [value]="choices().get(row.line)?.scryfallId ?? null"
                     placeholder="Choose a printing"
@@ -207,6 +209,7 @@
                   <p class="import-row-error" role="alert" *ngIf="fix.error">{{ fix.error }}</p>
                   <div class="import-row-actions" *ngIf="fix.candidates.length">
                     <app-select-menu
+                      ariaLabel="Printing"
                       [options]="options().get(row.line) ?? []"
                       [value]="choices().get(row.line)?.scryfallId ?? null"
                       placeholder="Choose a printing"

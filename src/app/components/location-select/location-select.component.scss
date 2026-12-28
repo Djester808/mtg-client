@@ -1,67 +1,21 @@
-@use '../../../styles/dialog' as *;
 @use '../../../styles/controls' as *;
-@use 'location-sheet' as *;
-
-@include dialog-keyframes;
-// The trigger matches the app-select-menu triggers it sits under in Owned details: the shared
-// select frame and label type, the same icon gap and the same chevron size.
-.place {
-  @include ctl-select;
-  width: 100%;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-  text-align: left;
-  // A 64-character name wraps instead of ending in "…": a touch screen never shows the title
-  // tooltip (MtgEngine#513). One line still fits --ctl-h; more lines grow the trigger.
-  padding-block: 6px;
-  .bi {
-    flex: none;
-  }
-  .bi-chevron-down {
-    font-size: calc(9px * var(--text-scale, 1));
-  }
-  span {
-    flex: 1;
-    min-width: 0;
-    overflow-wrap: anywhere;
-  }
+:host {
+  min-width: 0;
+  display: block;
 }
-.place-overlay {
-  @include location-sheet;
-  .choices {
-    overflow: auto;
-    min-height: 0;
-    padding: 4px 8px 12px;
-    overscroll-behavior: contain;
-  }
-  .app-menu-item {
-    width: 100%;
-    min-height: var(--ctl-h);
-    display: flex;
-    gap: 10px;
-    align-items: center;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    text-align: left;
-    padding: 6px 12px;
-  }
-  .app-menu-item span {
-    flex: 1;
-  }
-  .visually-hidden {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    clip-path: inset(50%);
-    overflow: hidden;
-    white-space: nowrap;
-  }
-  [aria-selected='true'] {
-    color: var(--accent-text);
-  }
-  .is-key-active {
-    box-shadow: inset 3px 0 var(--accent);
-    background: var(--bg-hover);
-  }
+p {
+  margin: 6px 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+p button {
+  @include ctl-button;
+}
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
 }
