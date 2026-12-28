@@ -1,4 +1,14 @@
 @use '../../../styles/layers';
+@mixin chart-tile {
+  border: 1px solid var(--bg-surface);
+  border-radius: 4px;
+  background: var(--chart-set);
+  box-shadow: inset 0 0 0 1px var(--chart-set-border);
+  @media (forced-colors: active) {
+    border-color: CanvasText;
+  }
+}
+
 @mixin chart-mark {
   .chart-action {
     cursor: pointer;
@@ -23,7 +33,7 @@
     }
   }
   :host:has(.chart-selected) {
-    .chart-action:not(.chart-selected) {
+    :is(.chart-action, .type-tile):not(.chart-selected) {
       &.set-tile {
         background: var(--bg-raised);
       }

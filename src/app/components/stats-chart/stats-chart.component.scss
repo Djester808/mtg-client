@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
 @use 'chart-mark' as *;
 
 @include chart-mark;
@@ -380,5 +381,63 @@ $sc-stagger: 45ms;
   .sc-vbar-fill {
     animation: none;
     transition: none;
+  }
+}
+
+.type-grid {
+  display: grid;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  gap: 4px;
+  // Measure one intrinsic track before distributing the remaining space.
+  grid-auto-columns: max-content;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--tile-width)), 1fr));
+  grid-auto-rows: 1fr;
+}
+.type-tile {
+  @include ctl-frame;
+  position: relative;
+  display: flex;
+  font: inherit;
+  gap: 4px;
+  align-items: center;
+  padding: 4px var(--space-2);
+  line-height: 1.35;
+  &.chart-selected,
+  &.chart-action:focus-visible {
+    background: var(--accent-20);
+    border-color: var(--accent);
+  }
+  @include can-hover {
+    &.chart-action:hover:not(:disabled):not([aria-disabled='true']) {
+      background: var(--accent-20);
+      border-color: var(--accent);
+    }
+  }
+  i {
+    flex: none;
+    width: 1em;
+    text-align: center;
+    font-size: 1.25em;
+  }
+  span {
+    width: max-content;
+    white-space: nowrap;
+  }
+  strong {
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+  }
+  // Stacked, the count stays under its name.
+  .stacked & {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    row-gap: 0;
+    i {
+      grid-row: span 2;
+    }
+    strong {
+      grid-column: 2;
+    }
   }
 }

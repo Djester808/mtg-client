@@ -38,11 +38,15 @@ article {
       // Both lists reserve the same column for the longest label (Uncommon).
       --rank-label-width: 7em;
     }
-    &:has(> h4 + app-split-bar + h4, > h4 + app-stats-chart + h4) {
+    &:has(> h4 + app-split-bar + h4, > h4 + app-stats-chart + h4, > h4 + app-pie-chart + h4) {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
       align-content: start;
       column-gap: 1rem;
+      &:has(> app-pie-chart) {
+        grid-template-columns: minmax(0, max-content) minmax(0, max-content) minmax(0, 1fr);
+        column-gap: 40px;
+      }
       > * {
         grid-column: 1 / -1;
       }
@@ -52,12 +56,14 @@ article {
           margin-top: 0;
         }
         > app-split-bar,
+        > app-pie-chart,
         > app-stats-chart {
           grid-area: 3 / auto;
         }
       }
     }
     gap: 6px;
+
     &:has(> app-insight-table + app-insight-table) {
       flex-flow: row wrap;
       align-content: start;
@@ -121,7 +127,7 @@ p {
 }
 app-pie-chart,
 app-collection-value-chart,
-article:not(.pair) app-stats-chart {
+article:not(.pair) app-stats-chart:not(:has(.type-grid)) {
   flex: 1 0 auto;
 }
 app-stats-chart {
@@ -154,6 +160,12 @@ button {
 app-stats-chart.added ::ng-deep .columns {
   max-height: 320px;
 }
+// Without Colors the mana curve is wide enough to leave a third of its card empty.
+@container sc-chart (min-width: 720px) {
+  [data-section='manaCurve'] app-stats-chart ::ng-deep .columns {
+    justify-content: space-around;
+  }
+}
 // With prices hidden, Cards added gets the whole row. Measure the chart itself.
 @container sc-chart (min-width: 960px) {
   .hidden-value ~ article app-stats-chart.added ::ng-deep .columns {
@@ -171,6 +183,53 @@ app-stats-chart.added ::ng-deep .columns {
     .highlight,
     .pair {
       flex-basis: 48%;
+    }
+  }
+}
+
+// Give two Movers columns room for the picture and the change.
+.collection-insights:has([data-section='movers'] app-top-cards) {
+  .value-over-time,
+  [data-section='movers'] {
+    flex-basis: max(48%, 42em);
+    align-self: flex-start;
+  }
+  // Side by side, the plot grows to the row. The cap keeps a long list at enlarged
+  // text from dictating its height.
+  @container panel (min-width: 960px) {
+    .value-over-time {
+      align-self: stretch;
+      max-height: 34em;
+    }
+  }
+}
+
+@container panel (min-width: 960px) {
+  .compact article.pair:has(app-pie-chart) {
+    flex-basis: 48%;
+  }
+}
+
+// Once there is room for both cards, spend extra width on the time axis
+// and set names. Keep the two art columns and paired keys close together.
+@container insights (min-width: 105em) {
+  .collection-insights:not(.compact) {
+    &:has(.value-over-time + [data-section='movers'] app-top-cards) {
+      [data-section='movers'] {
+        flex: 0 0 44em;
+        align-self: stretch;
+      }
+      .value-over-time {
+        flex-basis: 42em;
+      }
+    }
+    // The two bases fill one row (with its 16px gap), so without Colors the pair does not
+    // drop to a row of its own.
+    [data-section='sets'] + .pair:has(app-pie-chart) {
+      flex: 1 0 54em;
+    }
+    [data-section='sets']:has(+ .pair app-pie-chart) {
+      flex-basis: calc(100% - 54em - 17px);
     }
   }
 }

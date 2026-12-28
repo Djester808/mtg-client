@@ -35,6 +35,7 @@ function arcs(slices: PieSlice[], total: number) {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class PieChartComponent implements OnChanges {
+  @Input() breakdown?: string;
   @Input() unit = '';
   total = '';
   rows: ReturnType<typeof arcs> = [];
