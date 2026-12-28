@@ -485,6 +485,26 @@ describe('CardModalComponent', () => {
 
   // ---- legalFormats ----------------------------------------
 
+  it('shows Lightning Bolt as legal only in the 100-card Arena pool of the two Brawls', () => {
+    component.card = makeCard({
+      name: 'Lightning Bolt',
+      legalities: { standardbrawl: 'not_legal', brawl: 'legal' },
+    });
+    expect(component.legalFormats).toEqual([
+      { label: 'Brawl (Arena, 100 cards)', status: 'legal' },
+    ]);
+    expect(component.illegalFormats).toContain({ label: 'Brawl', status: 'not_legal' });
+  });
+
+  it('shows Brawl from standardbrawl even when the Arena legality is missing', () => {
+    component.card = makeCard({ legalities: { standardbrawl: 'legal' } });
+    expect(component.legalFormats).toEqual([{ label: 'Brawl', status: 'legal' }]);
+    expect(component.illegalFormats).toContain({
+      label: 'Brawl (Arena, 100 cards)',
+      status: 'not_legal',
+    });
+  });
+
   it('legalFormats includes legal formats', () => {
     component.card = makeCard({
       legalities: { modern: 'legal', legacy: 'legal', standard: 'not_legal' },
