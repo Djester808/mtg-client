@@ -32,8 +32,8 @@ const UNDETECTED = new Set(['Survived', 'NoCoverage']);
 const ANNOTATION_LIMIT = 50;
 // Leave room under GitHub's 65,536 characters for the workflow's run link.
 const SUMMARY_LIMIT = 60000;
-// Stryker.NET's own bookkeeping, not a reviewer's claim: a mutant outside the span, and a block
-// removal it skips because the statements inside the block are mutated already.
+// Filtered neighbours and already-covered blocks are bookkeeping. Stryker.NET also
+// filters whole nodes that start inside a changed hunk but extend beyond it.
 const STRYKER_FILTER = /mutate filter|block already covered filter/i;
 // How many lines above a mutant its comment may sit (the mutant's own line included).
 const COMMENT_REACH = 3;
@@ -74,10 +74,15 @@ function collectMutants(reports, changedFiles, applyEquivalents = true) {
       const lines = (file.source ?? '').split(/\r?\n/);
       sources[path] = lines;
       for (const m of file.mutants ?? []) {
-        if (m.status === 'Ignored' && STRYKER_FILTER.test(m.statusReason ?? '')) continue;
-        const line = m.location.start.line;
-        if (!inRanges(changedFiles[path], line)) continue;
         const { start, end } = m.location;
+        const line = start.line;
+        const hunk = changedFiles[path].find(([a, b]) => a <= line && line <= b);
+        if (!hunk) continue;
+        let status = m.status;
+        if (status === 'Ignored' && STRYKER_FILTER.test(m.statusReason)) {
+          if (!/^Removed by mutate filter\b/i.test(m.statusReason) || end.line <= hunk[1]) continue;
+          status = 'Crossing';
+        }
         const key = [
           path,
           m.mutatorName,
@@ -88,7 +93,7 @@ function collectMutants(reports, changedFiles, applyEquivalents = true) {
           end.column,
         ].join('|');
         const previous = byKey.get(key);
-        if (previous && DETECTED.has(previous.status)) continue;
+        if (previous && (DETECTED.has(previous.status) || status === 'Crossing')) continue;
         byKey.set(key, {
           path,
           line,
@@ -98,7 +103,7 @@ function collectMutants(reports, changedFiles, applyEquivalents = true) {
           mutator: m.mutatorName,
           replacement: m.replacement ?? '',
           original: (lines[line - 1] ?? '').trim(),
-          status: m.status,
+          status,
           reason: ignoreReason(m, lines),
         });
       }
@@ -220,8 +225,7 @@ function evaluate({
 
   const problems = [];
   if (runner === 'timeout') problems.push(`Stryker timeout after ${timeoutMinutes} minutes.`);
-  if (runner === 'failed')
-    problems.push('Stryker failed before it produced a report for a pass. See the job log.');
+  if (runner === 'failed') problems.push('A mutation job failed. See the job log.');
   if (missing.length || testedLines !== changed.lineCount || notRerun.length)
     problems.push(
       score === null
@@ -285,6 +289,7 @@ function evaluate({
     },
     undetected: mutants.filter((m) => UNDETECTED.has(m.status)),
     ignored: mutants.filter((m) => m.status === 'Ignored'),
+    crossing: mutants.filter((m) => m.status === 'Crossing'),
     problems,
   };
   return { ...result, ...toMarkdown(result, { changed, threshold, runner, maxLines }) };
@@ -347,6 +352,9 @@ function toMarkdown(result, { changed, threshold, runner, maxLines }) {
   };
   section('\n', result.problems, (problem) => '- ' + problem);
   section('\n### Not measured\n\n', result.missing, (span) => '- ' + code(span, Infinity));
+  section('\n### Crossed a change boundary (not run)\n\n', result.crossing, (m) =>
+    '- ' + code(`${m.path}:${m.line}-${m.endLine}`, Infinity),
+  );
   const table = (title, mutants, last) => {
     section(
       `\n### ${title} (${mutants.length})\n\n` +
