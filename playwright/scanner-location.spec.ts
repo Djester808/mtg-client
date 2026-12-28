@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { fonts, textScale } from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { settle } from './support/settle';
 import { noUnansweredApi, openRoute } from './support/open-route';
@@ -156,7 +157,7 @@ async function scanAndAdd(
 }
 
 for (const size of SIZES) {
-  for (const scale of [1, 2]) {
+  for (const scale of [1, 2] as const) {
     test(`files every scan ${size.width} px${scale > 1 ? ' at 200% text' : ''} into the session's location`, async ({
       page,
       context,
@@ -172,11 +173,7 @@ for (const size of SIZES) {
       const shutter = new Shutter();
       await answer(page, adds, shutter);
       const api = await openRoute(page, context, route);
-      if (scale > 1)
-        await page.evaluate(
-          (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-          scale,
-        );
+      if (scale > 1) await textScale(page, scale);
       const shot = (step: string) =>
         page.screenshot({ path: info.outputPath(`${size.width}-x${scale}-${step}.png`) });
       const open = () => page.getByRole('button', { name: 'Scan', exact: true }).click();
@@ -249,7 +246,7 @@ for (const size of SIZES) {
 // MtgEngine#543: on a wishlist the scanner says wishlist (button and status line), and has no
 // "Filing into" row. Measured at 320, 375 and 1280 px, with text at 200%.
 for (const size of [SIZES[0], SIZES[1], SIZES[3]]) {
-  for (const scale of [1, 2]) {
+  for (const scale of [1, 2] as const) {
     test(`names the wishlist on the add button and status at ${size.width} px${scale > 1 ? ' at 200% text' : ''}`, async ({
       page,
       context,
@@ -265,11 +262,7 @@ for (const size of [SIZES[0], SIZES[1], SIZES[3]]) {
       const shutter = new Shutter();
       await answer(page, adds, shutter, 'wishlist');
       const api = await openRoute(page, context, route);
-      if (scale > 1)
-        await page.evaluate(
-          (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-          scale,
-        );
+      if (scale > 1) await textScale(page, scale);
       await page.getByRole('button', { name: 'Scan', exact: true }).click();
       const scanner = page.getByRole('dialog', { name: 'Scan Card' });
       await expect(scanner.getByText('Filing into')).toHaveCount(0);
@@ -297,7 +290,7 @@ for (const size of [SIZES[0], SIZES[1], SIZES[3]]) {
 // no type drops under the 12 px floor. DejaVu Sans is CI's system font, about 18% wider than
 // Segoe UI. Each state is one capture, looked at by hand.
 for (const size of SIZES.slice(0, 3)) {
-  for (const scale of [1, 2]) {
+  for (const scale of [1, 2] as const) {
     test(`the review keeps every label whole at ${size.width} px${scale > 1 ? ' at 200% text' : ''} in DejaVu Sans`, async ({
       page,
       context,
@@ -308,11 +301,8 @@ for (const size of SIZES.slice(0, 3)) {
       const shutter = new Shutter();
       await answer(page, [], shutter);
       const api = await openRoute(page, context, route);
-      await page.evaluate((s) => {
-        document.documentElement.style.setProperty('--text-scale', String(s));
-        document.documentElement.style.setProperty('--font-body', "'DejaVu Sans'");
-        document.documentElement.style.setProperty('--font-display', "'DejaVu Sans'");
-      }, scale);
+      await fonts(page, 'dejavu');
+      await textScale(page, scale);
       await page.getByRole('button', { name: 'Scan', exact: true }).click();
       const scanner = page.getByRole('dialog', { name: 'Scan Card' });
       await scanner.getByRole('button', { name: 'Open Camera' }).click();
@@ -537,7 +527,7 @@ test('draws the camera frame in the accent and names each printing once', async 
 });
 
 for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
-  for (const scale of [1, 2]) {
+  for (const scale of [1, 2] as const) {
     test(`the review's printing strip fits and is tappable ${size.width} px${scale > 1 ? ' at 200% text' : ''}`, async ({
       page,
       context,
@@ -553,15 +543,8 @@ for (const size of [SIZES[0], SIZES[1], SIZES[2], SIZES[3]]) {
       await answer(page, [], shutter);
       await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: printingsWithArt }));
       await openRoute(page, context, route);
-      await page.evaluate(
-        ([s]) => {
-          const root = document.documentElement.style;
-          root.setProperty('--text-scale', String(s));
-          root.setProperty('--font-body', '"DejaVu Sans"');
-          root.setProperty('--font-display', '"DejaVu Sans"');
-        },
-        [scale],
-      );
+      await fonts(page, 'dejavu');
+      await textScale(page, scale);
       const shot = (step: string) =>
         page.screenshot({ path: info.outputPath(`${size.width}-x${scale}-${step}.png`) });
 

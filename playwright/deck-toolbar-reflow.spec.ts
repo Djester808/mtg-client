@@ -1,8 +1,8 @@
 import { expect, test, type Page, type TestInfo } from '@playwright/test';
+import { capture, fonts, sweep as sweepSettled, textScale, type TextScale } from './support/kit';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { capture, fonts, sweep as sweepSettled } from './support/kit';
-import { DEJAVU_200, setLook, type Look } from './support/look';
+import { DEJAVU_200, setLook } from './support/look';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -13,7 +13,7 @@ import { resize } from './support/sweep';
 // button sat over Stats and took its clicks. They must reflow instead, at every width from 320
 // to 1920, at both text sizes, in the system font and in DejaVu Sans (CI's font, about 18% wider
 // than Segoe UI). Every project runs it: touch styles differ from mouse ones.
-// CAPTURE_DIR, when set, also saves the row at 375 and 1280 in DejaVu Sans.
+// CAPTURE_DIR, when set, also saves the header and board row at 320, 375 and 1280 in DejaVu Sans.
 
 const DECK = '/deck/d0000000-0000-4000-8000-000000000103';
 const FORUM_POST = 'f0000000-0000-4000-8000-000000000001';
@@ -21,7 +21,7 @@ const FORUM_POST = 'f0000000-0000-4000-8000-000000000001';
 const WIDTHS = Array.from({ length: (1920 - 320) / 20 + 1 }, (_, i) => 320 + i * 20);
 /** `$bp-nav` in src/styles/_breakpoints.scss: below it the workspace is tap-sized (`$tap-min`). */
 const BP_NAV = 900;
-const SCALES = [1, 2];
+const SCALES = [1, 2] as const;
 /** '' leaves the app's own system stack in place. */
 const FONTS = ['', "'DejaVu Sans'"];
 
@@ -78,13 +78,13 @@ async function openPost(page: Page, context: Parameters<typeof openRoute>[1]): P
 }
 
 /**
- * Every font and text size at the current width, measured in one pass: a layout read forces a
+ * Both fonts at the current text size and width, measured in one pass: a layout read forces a
  * synchronous reflow, so each look is laid out before it is measured. Returns one line per
  * defect, prefixed with where it was seen.
  */
-function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string[]> {
+function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<string[]> {
   return page.evaluate(
-    async ({ looks, selector }) => {
+    async ({ fonts, scale, selector }) => {
       // One frame, so anything that answers a resize from script has run.
       await new Promise((r) => requestAnimationFrame(r));
       // The intro plays on every load and covers the whole page, so a reload mid-sweep (a dev
@@ -103,12 +103,11 @@ function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string
         if (button.left < bounds.left - 1 || button.right > bounds.right + 1)
           found.push(`${at}: ${name(el)} cannot scroll fully into view`);
       };
-      for (const { font, scale } of looks) {
+      for (const font of fonts) {
         for (const prop of ['--font-body', '--font-display']) {
           if (font) root.setProperty(prop, font);
           else root.removeProperty(prop);
         }
-        root.setProperty('--text-scale', String(scale));
         const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
         const els = Array.from(document.querySelectorAll<HTMLElement>(selector));
         const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
@@ -149,7 +148,7 @@ function sweepWidth(page: Page, looks: Look[], selector: string): Promise<string
       }
       return found;
     },
-    { looks, selector },
+    { fonts: FONTS, scale, selector },
   );
 }
 
@@ -158,12 +157,14 @@ async function sweep(page: Page, info: TestInfo, selector: string, count: number
   await expect(page.locator(selector)).toHaveCount(count);
   // Load DejaVu Sans once, so no frame below is measured in a fallback face.
   await setLook(page, DEJAVU_200);
-  const looks = FONTS.flatMap((font) => SCALES.map((scale) => ({ font, scale })));
   const height = info.project.use.viewport?.height ?? 800;
   const failures: string[] = [];
   for (const width of WIDTHS) {
     await resize(page, { width, height });
-    failures.push(...(await sweepWidth(page, looks, selector)));
+    for (const scale of SCALES) {
+      await textScale(page, scale);
+      failures.push(...(await sweepWidth(page, scale, selector)));
+    }
   }
   expect(failures).toEqual([]);
 }
@@ -186,12 +187,12 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
     for (const width of [320, 375, 1280])
       for (const scale of SCALES) {
         await resize(page, { width, height: info.project.use.viewport?.height ?? 800 });
-        await setLook(page, { font: DEJAVU_200.font, scale });
+        await textScale(page, scale);
         const name = `${dir}/${info.project.name}-${width}-${scale * 100}pct-dejavu`;
         await page
-          .locator(DECK_HOME)
-          .last()
-          .screenshot({ path: `${name}-row.png` });
+          .locator('app-deck-detail .detail-header')
+          .screenshot({ path: `${name}-header.png` });
+        await page.locator('app-deck-detail .board-row').screenshot({ path: `${name}-row.png` });
         // The whole screen too: the taller buttons must not push the pinned bands over the cards.
         await page.screenshot({ path: `${name}-page.png` });
       }
@@ -210,37 +211,38 @@ test('deck page: drawer buttons fit the control or the enlarged phone icon and l
   await setLook(page, DEJAVU_200);
   const touch = info.project.use.hasTouch === true;
   const height = info.project.use.viewport?.height ?? 800;
-  const looks = FONTS.flatMap((font) => SCALES.map((scale) => ({ font, scale })));
   const failures: string[] = [];
-  for (const width of WIDTHS) {
-    await resize(page, { width, height });
-    const expected = touch || width < BP_NAV ? 44 : 36;
-    const found = await page.evaluate(
-      async ({ looks, expected, home }) => {
-        await new Promise((r) => requestAnimationFrame(r));
-        const root = document.documentElement.style;
-        const out: string[] = [];
-        for (const { font, scale } of looks) {
-          for (const prop of ['--font-body', '--font-display']) {
-            if (font) root.setProperty(prop, font);
-            else root.removeProperty(prop);
+  for (const scale of SCALES) {
+    await textScale(page, scale);
+    for (const width of WIDTHS) {
+      await resize(page, { width, height });
+      const expected = touch || width < BP_NAV ? 44 : 36;
+      const found = await page.evaluate(
+        async ({ fonts, scale, expected, home }) => {
+          await new Promise((r) => requestAnimationFrame(r));
+          const root = document.documentElement.style;
+          const out: string[] = [];
+          for (const font of fonts) {
+            for (const prop of ['--font-body', '--font-display']) {
+              if (font) root.setProperty(prop, font);
+              else root.removeProperty(prop);
+            }
+            const buttons = Array.from(document.querySelectorAll<HTMLElement>(`${home} .tool-btn`));
+            for (const el of buttons) {
+              const h = el.getBoundingClientRect().height;
+              const target = innerWidth < 640 && scale === 2 ? 58 : expected;
+              if (Math.abs(h - target) > 0.5)
+                out.push(
+                  `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${target}`,
+                );
+            }
           }
-          root.setProperty('--text-scale', String(scale));
-          const buttons = Array.from(document.querySelectorAll<HTMLElement>(`${home} .tool-btn`));
-          for (const el of buttons) {
-            const h = el.getBoundingClientRect().height;
-            const target = innerWidth < 640 && scale === 2 ? 58 : expected;
-            if (Math.abs(h - target) > 0.5)
-              out.push(
-                `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${target}`,
-              );
-          }
-        }
-        return out;
-      },
-      { looks, expected, home: DECK_HOME },
-    );
-    failures.push(...found);
+          return out;
+        },
+        { fonts: FONTS, scale, expected, home: DECK_HOME },
+      );
+      failures.push(...found);
+    }
   }
   expect(failures).toEqual([]);
 });
@@ -273,81 +275,85 @@ async function sweepFit(
       .locator(`${selector} .board-tab-count`)
       .evaluateAll((els, text) => els.forEach((el) => (el.textContent = text)), `(${count})`);
   await setLook(page, DEJAVU_200);
-  const looks = FONTS.flatMap((font) => SCALES.map((scale) => ({ font, scale })));
   const height = info.project.use.viewport?.height ?? 800;
   const failures: string[] = [];
-  for (const width of WIDTHS) {
-    await resize(page, { width, height });
-    failures.push(
-      ...(await page.evaluate(
-        async ({ looks, selector }) => {
-          await new Promise((r) => requestAnimationFrame(r));
-          const root = document.documentElement.style;
-          const found: string[] = [];
-          // Only the compact deck switch may put the count below the name, and only
-          // when keeping both on one line would overrun the option.
-          const fitsLines = (tab: HTMLElement, lines: number) => {
-            if (lines === 1) return true;
-            if (lines !== 2 || !tab.closest('.board-row') || innerWidth >= 640) return false;
-            const style = getComputedStyle(tab);
-            const space =
-              tab.clientWidth -
-              parseFloat(style.paddingInlineStart) -
-              parseFloat(style.paddingInlineEnd);
-            const before = tab.style.whiteSpace;
-            tab.style.whiteSpace = 'nowrap';
-            const range = document.createRange();
-            range.selectNodeContents(tab);
-            const needed = range.getBoundingClientRect().width;
-            tab.style.whiteSpace = before;
-            return needed >= space - 1;
-          };
-          for (const { font, scale } of looks) {
-            for (const prop of ['--font-body', '--font-display']) {
-              if (font) root.setProperty(prop, font);
-              else root.removeProperty(prop);
-            }
-            root.setProperty('--text-scale', String(scale));
-            const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
-            const tabs = Array.from(document.querySelectorAll<HTMLElement>(selector));
-            const heights = new Set<number>();
-            for (const tab of tabs) {
-              const name = tab.title || tab.textContent!.trim();
-              // The lines the drawn text sits on: a text node the step hides (font size 0) has
-              // no width, so it draws nothing and cannot make a line.
-              const tops: number[] = [];
-              const walk = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
-              for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-                if (!n.textContent!.trim()) continue;
-                const range = document.createRange();
-                range.selectNodeContents(n);
-                for (const r of Array.from(range.getClientRects()))
-                  if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2))
-                    tops.push(r.top);
+  for (const scale of SCALES) {
+    await textScale(page, scale);
+    for (const width of WIDTHS) {
+      await resize(page, { width, height });
+      failures.push(
+        ...(await page.evaluate(
+          async ({ fonts, scale, selector }) => {
+            await new Promise((r) => requestAnimationFrame(r));
+            const root = document.documentElement.style;
+            const found: string[] = [];
+            // Only the compact deck switch may put the count below the name, and only
+            // when keeping both on one line would overrun the option.
+            const fitsLines = (tab: HTMLElement, lines: number) => {
+              if (lines === 1) return true;
+              if (lines !== 2 || !tab.closest('.board-row') || innerWidth >= 640) return false;
+              const style = getComputedStyle(tab);
+              const space =
+                tab.clientWidth -
+                parseFloat(style.paddingInlineStart) -
+                parseFloat(style.paddingInlineEnd);
+              const before = tab.style.whiteSpace;
+              tab.style.whiteSpace = 'nowrap';
+              const range = document.createRange();
+              range.selectNodeContents(tab);
+              const needed = range.getBoundingClientRect().width;
+              tab.style.whiteSpace = before;
+              return needed >= space - 1;
+            };
+            for (const font of fonts) {
+              for (const prop of ['--font-body', '--font-display']) {
+                if (font) root.setProperty(prop, font);
+                else root.removeProperty(prop);
               }
-              if (!fitsLines(tab, tops.length))
-                found.push(`${at}: ${name} is split over ${tops.length} lines`);
-              if (tab.scrollWidth > tab.clientWidth + 1 || tab.scrollHeight > tab.clientHeight + 1)
-                found.push(`${at}: ${name} is clipped`);
-              const box = tab.getBoundingClientRect();
-              const frame = tab.parentElement!.getBoundingClientRect();
-              if (
-                box.left < frame.left - 0.5 ||
-                box.right > frame.right + 0.5 ||
-                box.top < frame.top - 0.5 ||
-                box.bottom > frame.bottom + 0.5
-              )
-                found.push(`${at}: ${name} spills out of the switch`);
-              heights.add(Math.round(box.height));
+              const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
+              const tabs = Array.from(document.querySelectorAll<HTMLElement>(selector));
+              const heights = new Set<number>();
+              for (const tab of tabs) {
+                const name = tab.title || tab.textContent!.trim();
+                // The lines the drawn text sits on: a text node the step hides (font size 0) has
+                // no width, so it draws nothing and cannot make a line.
+                const tops: number[] = [];
+                const walk = document.createTreeWalker(tab, NodeFilter.SHOW_TEXT);
+                for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+                  if (!n.textContent!.trim()) continue;
+                  const range = document.createRange();
+                  range.selectNodeContents(n);
+                  for (const r of Array.from(range.getClientRects()))
+                    if (r.width > 0.5 && !tops.some((t) => Math.abs(t - r.top) < r.height / 2))
+                      tops.push(r.top);
+                }
+                if (!fitsLines(tab, tops.length))
+                  found.push(`${at}: ${name} is split over ${tops.length} lines`);
+                if (
+                  tab.scrollWidth > tab.clientWidth + 1 ||
+                  tab.scrollHeight > tab.clientHeight + 1
+                )
+                  found.push(`${at}: ${name} is clipped`);
+                const box = tab.getBoundingClientRect();
+                const frame = tab.parentElement!.getBoundingClientRect();
+                if (
+                  box.left < frame.left - 0.5 ||
+                  box.right > frame.right + 0.5 ||
+                  box.top < frame.top - 0.5 ||
+                  box.bottom > frame.bottom + 0.5
+                )
+                  found.push(`${at}: ${name} spills out of the switch`);
+                heights.add(Math.round(box.height));
+              }
+              if (heights.size > 1)
+                found.push(`${at}: the options are ${Array.from(heights).join(' and ')} px tall`);
             }
-            if (heights.size > 1)
-              found.push(`${at}: the options are ${Array.from(heights).join(' and ')} px tall`);
-          }
-          return found;
-        },
-        { looks, selector },
-      )),
-    );
+            return found;
+          },
+          { fonts: FONTS, scale, selector },
+        )),
+      );
+    }
   }
   expect(failures).toEqual([]);
 }
@@ -393,7 +399,7 @@ test('forum post: no board option splits its name from its count, 320-1920 px, 1
     for (const width of [320, 375, 1280])
       for (const scale of SCALES) {
         await resize(page, { width, height: info.project.use.viewport?.height ?? 800 });
-        await setLook(page, { font: DEJAVU_200.font, scale });
+        await textScale(page, scale);
         await page
           .locator('.board-tabs')
           .screenshot({ path: `${dir}/${info.project.name}-forum-${width}-${scale * 100}pct.png` });

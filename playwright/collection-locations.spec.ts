@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
+import { textScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 
 const fixture = (name: string) =>
@@ -45,7 +46,7 @@ test('filters by a saved location or No location and groups without merging boxe
   });
   if (info.project.name === 'se-375') {
     await page.setViewportSize({ width: 320, height: 568 });
-    await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '1.6'));
+    await textScale(page, 1.6);
   }
   const option = (name: string) => page.getByRole('option', { name, exact: true });
   const choose = async (name: string) => {

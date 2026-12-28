@@ -1,4 +1,5 @@
 import { expect, test, type Locator } from '@playwright/test';
+import { textScale } from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { openFirstCard } from './support/open-card-modal';
 import { resize } from './support/sweep';
@@ -25,11 +26,8 @@ for (const [width, height] of [
     await resize(page, { width, height });
     await openFirstCard(page, context, 'collection');
     const body = page.locator('.modal-body');
-    for (const scale of [1, 1.6]) {
-      await page.evaluate(
-        (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-        scale,
-      );
+    for (const scale of [1, 1.6] as const) {
+      await textScale(page, scale);
       await page.getByRole('tab', { name: 'Owned details' }).tap();
       await expect(body.locator('.modal-printings-section')).toHaveCount(1);
       // A lone printing pages nowhere: no arrows rather than two disabled ones.
@@ -71,11 +69,8 @@ for (const host of ['collection', 'deck']) {
       const last = buttons.last();
       const owned = host === 'collection';
       await expect(last).toHaveAccessibleName(owned ? /Owned details/i : /History/i);
-      for (const scale of [1, 1.6]) {
-        await page.evaluate(
-          (s) => document.documentElement.style.setProperty('--text-scale', String(s)),
-          scale,
-        );
+      for (const scale of [1, 1.6] as const) {
+        await textScale(page, scale);
         if (phone) {
           await last.tap();
           await expect(last).toHaveAttribute('aria-selected', 'true');

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, type BrowserContext, type Locator, type Page } from '@playwright/test';
+import { textScale } from './look';
 import type { ApiLedger } from './mock-api';
 import { openRoute } from './open-route';
 
@@ -14,7 +15,7 @@ const detail = readFileSync(join(__dirname, '..', 'fixtures', 'collection-detail
 export async function openAddCardsPanel(
   page: Page,
   context: BrowserContext,
-  type: { font: string | null; scale: string },
+  type: { font: string | null; scale: '1' | '2' },
 ): Promise<{ pane: Locator; api: ApiLedger }> {
   const json = (body: string) => ({ contentType: 'application/json', body });
   await page.route(`**/api/collections/${BINDER}/query`, (r) => r.fulfill(json(detail)));
@@ -31,13 +32,12 @@ export async function openAddCardsPanel(
     ready: '.card-wrap',
     signedIn: true,
   });
-  await page.evaluate(
-    ([font, scale]) => {
-      if (font) document.documentElement.style.setProperty('--font-body', font);
-      document.documentElement.style.setProperty('--text-scale', scale ?? '1');
-    },
-    [type.font, type.scale],
-  );
+  if (type.font)
+    await page.evaluate(
+      (font) => document.documentElement.style.setProperty('--font-body', font),
+      type.font,
+    );
+  await textScale(page, type.scale === '2' ? 2 : 1);
   await page.getByRole('button', { name: 'Add cards', exact: true }).click();
   const pane = page.locator('app-card-search-panel.is-open');
   await expect(pane.locator('.search-input')).toBeVisible();
