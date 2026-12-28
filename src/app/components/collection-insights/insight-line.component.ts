@@ -45,10 +45,8 @@ import { linePoints } from '../../services/collection-insights.service';
           <span class="dot"></span>
           <span
             class="count"
-            [class.skip]="
-              !$first && !$last && ($index < stride() || ($count - 1 - $index) % stride() !== 0)
-            "
-            [style.margin-bottom.px]="lift()[$index]"
+            [class.skip]="!countPositions()[$index]"
+            [style.translate]="countPositions()[$index]"
             [style.--x]="p.x / 100"
             >{{ p.count }}</span
           >
@@ -85,8 +83,7 @@ export class InsightLineComponent {
       .join(' '),
   );
   readonly active = openMark<string>();
-  readonly lift = signal<number[]>([]);
-  readonly stride = signal(1);
+  readonly countPositions = signal<(string | undefined)[]>([]);
   readonly axisStride = signal(1);
   private readonly plot = viewChild<ElementRef<HTMLElement>>('plot');
   constructor() {
@@ -111,28 +108,84 @@ export class InsightLineComponent {
       return Math.ceil((widest + inset + 4) / slot);
     };
 
-    // A clamped edge label can span more than one segment. Find the highest
-    // point under its width, leaving clearance for the stroke and nearby dots.
+    const stride = step('.axis');
+    this.axisStride.set(stride);
+    const occupied = Array.from(plot.querySelectorAll('.axis'))
+      .filter((_, i) => (n - 1 - i) % stride === 0)
+      .map((e) => e.getBoundingClientRect());
     const rect = plot.getBoundingClientRect();
-    const points = this.points();
-    const counts = Array.from(plot.querySelectorAll('.count'));
-    this.lift.set(
-      counts.map((count, i) => {
-        const box = count.getBoundingClientRect();
-        const left = ((box.left - rect.left - 4) * 100) / rect.width;
-        const right = ((box.right - rect.left + 4) * 100) / rect.width;
-        let high = points[i].y;
-        for (let j = 1; j < points.length; j++) {
-          const a = points[j - 1],
-            b = points[j];
-          if (b.x < left || a.x > right) continue;
-          const x = b.y < a.y ? Math.min(b.x, right) : Math.max(a.x, left);
-          high = Math.min(high, a.y + ((b.y - a.y) * (x - a.x)) / (b.x - a.x));
+    const dots = this.points().map((p) => ({
+      x: rect.left + (p.x * rect.width) / 100,
+      y: rect.top + (p.y * rect.height) / 100,
+    }));
+    const counts = plot.querySelectorAll('.count');
+    const positions: (string | undefined)[] = [];
+    // Reserve both endpoints before fitting optional labels, newest first.
+    const place = (i: number, edge: boolean) => {
+      const { width, height } = counts[i].getBoundingClientRect();
+      const { x, y } = dots[i];
+      // Match the horizontal clamp in .count, independent of the previous translate.
+      const start = Math.max(rect.left + 8, Math.min(x - width / 2, rect.right - 8 - width));
+      const tryAt = (dx: number, dy: number) => {
+        const box = new DOMRect(start + dx, y + dy - height - 10, width, height);
+        if (
+          occupied.some(
+            (r) =>
+              r.left < box.right + 2 &&
+              r.right > box.left - 2 &&
+              r.top < box.bottom + 2 &&
+              r.bottom > box.top - 2,
+          )
+        )
+          return false;
+        const distance = (p: (typeof dots)[number]) =>
+          Math.hypot(
+            Math.max(0, box.left - p.x, p.x - box.right),
+            Math.max(0, box.top - p.y, p.y - box.bottom),
+          );
+        if (dots.some((p, j) => j !== i && distance(p) <= distance(dots[i]) + 0.1)) return false;
+        // Clip each segment to the label width, allowing for the 2px stroke.
+        for (let j = 1; j < n; j++) {
+          const a = dots[j - 1],
+            b = dots[j];
+          const left = Math.max(a.x, box.left - 2),
+            right = Math.min(b.x, box.right + 2);
+          if (left > right) continue;
+          const at = (u: number) => a.y + ((b.y - a.y) * (u - a.x)) / (b.x - a.x);
+          if (
+            Math.min(at(left), at(right)) <= box.bottom + 2 &&
+            Math.max(at(left), at(right)) >= box.top - 2
+          )
+            return false;
         }
-        return Math.max(0, Math.ceil(((points[i].y - high) * rect.height) / 100) - 5);
-      }),
-    );
-    this.stride.set(step('.count'));
-    this.axisStride.set(step('.axis'));
+        occupied.push(box);
+        positions[i] = dx + 'px ' + dy + 'px';
+        return true;
+      };
+      if (tryAt(0, 0) || tryAt(0, height + 20) || !edge) return;
+      // Slide towards the outer margin while keeping the dot under the label.
+      const direction = i === 0 ? -1 : 1;
+      const room =
+        i === 0
+          ? Math.min(start - rect.left + 12, start + width - x)
+          : Math.min(rect.right + 12 - start - width, x - start);
+      for (let shift = 1; shift <= room; shift++) {
+        if (tryAt(direction * shift, 0) || tryAt(direction * shift, height + 20)) return;
+      }
+      // A steep end segment can leave space beside the dot only. Start level
+      // with it and keep the dot within the vertical span of the count.
+      for (const left of [x - 8 - width, x + 8]) {
+        if (left < rect.left - 12 || left + width > rect.right + 12) continue;
+        const middle = 10 + height / 2;
+        if (tryAt(left - start, middle)) return;
+        for (let shift = 1; shift <= height / 2; shift++) {
+          if (tryAt(left - start, middle - shift) || tryAt(left - start, middle + shift)) return;
+        }
+      }
+    };
+    if (n) place(0, true);
+    if (n > 1) place(n - 1, true);
+    for (let i = n - 2; i > 0; i--) place(i, false);
+    this.countPositions.set(positions);
   }
 }

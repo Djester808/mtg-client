@@ -855,7 +855,7 @@ describe('CollectionInsightsComponent', () => {
     const date = (back: number) => month(back).toISOString().slice(0, 7);
     const label = (back: number) =>
       month(back).toLocaleString('en-US', { month: 'short', timeZone: 'UTC' });
-    it('raises valley counts above both slopes and keeps the edge counts when thinning', async () => {
+    it('keeps counts against their own dots and hides crowded valleys', async () => {
       render([chart('Mana curve', ['0', '4', '7'])], 6);
       choose('Line');
       const plot = el().querySelector<HTMLElement>('app-insight-line .plot')!;
@@ -875,21 +875,59 @@ describe('CollectionInsightsComponent', () => {
       };
       const shown = () =>
         counts.flatMap((e, i) => (getComputedStyle(e).visibility === 'visible' ? [i] : []));
-      await resize(320);
-      expect(shown()).toEqual([0, 1, 2, 3, 4, 5, 6, 7]);
-      expect(counts.map((e) => getComputedStyle(e).marginBottom)).toEqual([
-        '0px',
-        '45px',
-        '0px',
-        '45px',
-        '0px',
-        '45px',
-        '45px',
-        '0px',
-      ]);
+      for (const width of [320, 240]) {
+        await resize(width);
+        expect(shown()).toEqual([0, 2, 4, 7]);
+        const dots = points().map((e) => e.querySelector('.dot')!.getBoundingClientRect());
+        const boxes = Array.from(plot.querySelectorAll('.axis,.count')).filter(
+          (e) => getComputedStyle(e).visibility === 'visible',
+        );
+        const card = plot.parentElement!.getBoundingClientRect();
+        for (const i of shown()) {
+          const r = counts[i].getBoundingClientRect();
+          const distance = (d: DOMRect) =>
+            Math.hypot(
+              Math.max(0, r.left - d.left - 4, d.left + 4 - r.right),
+              Math.max(0, r.top - d.top - 4, d.top + 4 - r.bottom),
+            );
+          expect(distance(dots[i])).toBe(10);
+          expect(distance(dots[i])).toBeLessThan(
+            Math.min(...dots.filter((_, j) => j !== i).map(distance)),
+          );
+          expect(
+            r.left >= card.left &&
+              r.right <= card.right &&
+              r.top >= card.top &&
+              r.bottom <= card.bottom,
+          ).toBeTrue();
+          for (const e of boxes) {
+            if (e === counts[i]) continue;
+            const b = e.getBoundingClientRect();
+            expect(
+              r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom,
+            ).toBeTrue();
+          }
+          for (let j = 1; j < dots.length; j++) {
+            const a = dots[j - 1],
+              b = dots[j];
+            const y = (x: number) =>
+              a.top + 4 + ((b.top - a.top) * (x - a.left - 4)) / (b.left - a.left);
+            const l = Math.max(r.left - 1, a.left + 4),
+              h = Math.min(r.right + 1, b.left + 4);
+            if (l <= h)
+              expect(
+                Math.min(y(l), y(h)) > r.bottom + 1 || Math.max(y(l), y(h)) < r.top - 1,
+              ).toBeTrue();
+          }
+        }
+      }
+      // The first point is on the baseline with a steep rise and no room below.
+      render([chart('Mana curve', ['1', '4', '7'])], 6);
+      counts[0].style.width = '40px';
       await resize(240);
-      expect(shown()).toEqual([0, 3, 5, 7]);
-      expect(getComputedStyle(counts[3]).marginBottom).toBe('62px');
+      const first = points()[0].querySelector('.dot')!.getBoundingClientRect();
+      expect(shown()).toContain(0);
+      expect(counts[0].getBoundingClientRect().left - first.right).toBe(4);
     });
     it('keeps the column names, lands and selected mana filter across Line and Table', () => {
       const filters = new CardFilters();

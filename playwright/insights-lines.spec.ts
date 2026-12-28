@@ -81,7 +81,10 @@ for (const copies of [1, 3, 12345]) {
       each: async ({ where, width, scale }) => {
         await noHorizontalScroll(page, where);
         await noCutText(page, 'app-insight-line', { where });
-        await noOverlappingText(page, 'app-insight-line', { where });
+        // Wait for ResizeObserver to apply the new scale before reading the labels.
+        await expect(async () => {
+          await noOverlappingText(page, 'app-insight-line', { where });
+        }).toPass({ timeout: 2000 });
         if (scale === 1) await noSmallText(page, 'app-insight-line', { where });
 
         await checkCardSpacing(where);
@@ -108,7 +111,20 @@ for (const copies of [1, 3, 12345]) {
               es.flatMap((e, i) => (getComputedStyle(e).visibility === 'visible' ? [i] : [])),
             );
           if (large && width === 320 && scale === 2) expect(shown.length).toBeLessThan(n);
-          if (width === 1280 && scale === 1) expect(shown.length).toBe(n);
+          if (width === 1280 && scale === 1) {
+            // In the tall, narrow card the two valleys touch the peak's slopes
+            // above and the axis below. In a full-width card they fit above.
+            const steep =
+              copies === 3 &&
+              i === 0 &&
+              (await line.locator('.plot').evaluate((e) => {
+                const half = e.querySelectorAll('.count')[1].getBoundingClientRect().width / 2;
+                return ((half + 2) * e.clientHeight) / (e.clientWidth / 8) >= 8;
+              }));
+            expect(shown).toEqual(
+              steep ? [0, 2, 4, 5, 6, 7] : Array.from({ length: n }, (_, j) => j),
+            );
+          }
 
           expect.soft(shown[0]).toBe(0);
           // ResizeObserver can update the count offsets after the viewport settles.
@@ -140,25 +156,54 @@ for (const copies of [1, 3, 12345]) {
             es.map((e) => {
               const r = e.getBoundingClientRect();
               const dot = e.querySelector('.dot')!.getBoundingClientRect();
-              const count = e.querySelector('.count')!.getBoundingClientRect();
+              const label = e.querySelector('.count')!;
+              const count =
+                getComputedStyle(label).visibility === 'visible'
+                  ? label.getBoundingClientRect()
+                  : null;
+              const card = e.closest('[data-section]')!.getBoundingClientRect();
               return {
                 left: r.left,
                 right: r.right,
                 width: r.width,
                 dot: dot.width,
-                gap: count.width ? dot.top - count.bottom : null,
+                x: dot.left + dot.width / 2,
+                y: dot.top + dot.height / 2,
+                count: count && {
+                  left: count.left,
+                  right: count.right,
+                  top: count.top,
+                  bottom: count.bottom,
+                },
+                inside:
+                  !count ||
+                  (count.left >= card.left &&
+                    count.right <= card.right &&
+                    count.top >= card.top &&
+                    count.bottom <= card.bottom),
               };
             }),
           );
-          for (const [j, m] of marks.entries()) {
+          marks.forEach((m, j) => {
             expect(m.width, where).toBeGreaterThanOrEqual(24);
             expect(m.dot).toBeGreaterThanOrEqual(8);
             if (j) expect(m.left + 0.05).toBeGreaterThanOrEqual(marks[j - 1].right);
-            if (m.gap != null) {
-              expect(m.gap).toBeGreaterThanOrEqual(4);
-              if (n === 1) expect(m.gap).toBeLessThanOrEqual(8);
+            const r = m.count;
+            if (r) {
+              const distance = ({ x, y }: typeof m) =>
+                Math.hypot(
+                  Math.max(0, r.left - x, x - r.right),
+                  Math.max(0, r.top - y, y - r.bottom),
+                );
+              const gap = distance(m) - m.dot / 2;
+              const note = where + ' count ' + j;
+              expect.soft(m.inside, note).toBe(true);
+              expect.soft(gap, note).toBeGreaterThanOrEqual(4);
+              expect.soft(gap, note).toBeLessThanOrEqual(8);
+              for (const other of marks)
+                if (other !== m) expect.soft(distance(m), note).toBeLessThan(distance(other));
             }
-          }
+          });
           if (n > 1) {
             await expect(line.locator('polyline')).toHaveCSS('stroke-width', '2px');
             if (info.project.name === 'forced-colors') {
