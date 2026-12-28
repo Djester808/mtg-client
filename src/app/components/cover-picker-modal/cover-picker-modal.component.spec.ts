@@ -1,6 +1,6 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
-import { of } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { CoverPickerModalComponent } from './cover-picker-modal.component';
 import { CardApiService } from '../../services/card-api.service';
 import { CardDto } from '../../models/card.models';
@@ -181,6 +181,41 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
   const ELVES = makeCardDto({ name: 'Llanowar Elves' });
   const FOREST = makeCardDto({ name: 'Forest', imageUriArtCrop: 'forest.jpg' });
   const SWAMP = makeCardDto({ name: 'Swamp', imageUriArtCrop: 'swamp.jpg' });
+
+  it('announces a failed search, retries the same name and only then reports an empty answer', fakeAsync(() => {
+    const ctx = make();
+    const el = search(ctx, [ELVES]);
+    const status = el.querySelector<HTMLElement>('[role="status"]')!;
+    const input = el.querySelector('input')!;
+    const retry = new Subject<CardDto[]>();
+    ctx.gameApi.searchCards.and.returnValues(
+      throwError(() => new Error('offline')),
+      retry,
+    );
+    input.value = ' forest ';
+    input.dispatchEvent(new Event('input'));
+    tick(350);
+    ctx.fixture.detectChanges();
+    expect(status.textContent!.trim()).toContain('Search failed.');
+    expect(status.textContent).not.toContain('No results');
+    expect(el.querySelector('[role="radio"]')).toBeNull();
+    const button = status.querySelector('button')!;
+    expect(button?.textContent?.trim()).toBe('Try again');
+    button.focus();
+    button.click();
+    tick(350);
+    ctx.fixture.detectChanges();
+    expect(document.activeElement).toBe(input);
+    expect(status.textContent!.trim()).toBe('Searching…');
+    expect(ctx.gameApi.searchCards.calls.allArgs().slice(1)).toEqual([
+      ['name:"forest"', 40],
+      ['name:"forest"', 40],
+    ]);
+    retry.next([]);
+    ctx.fixture.detectChanges();
+    expect(status.textContent!.trim()).toBe('No results found.');
+    expect(status.querySelector('button')).toBeNull();
+  }));
 
   it('checks the current cover among the results; the arrows choose without closing', fakeAsync(() => {
     const ctx = make('art.jpg');
