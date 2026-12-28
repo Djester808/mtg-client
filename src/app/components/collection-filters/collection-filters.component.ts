@@ -9,6 +9,7 @@ import {
   ElementRef,
   EventEmitter,
   HostListener,
+  Injector,
   Input,
   OnChanges,
   OnDestroy,
@@ -17,12 +18,15 @@ import {
   SimpleChanges,
   ViewChild,
   ViewChildren,
+  afterNextRender,
   inject,
   computed,
   effect,
   signal,
+  untracked,
 } from '@angular/core';
 import { BackEntry } from '../../shared/back-entry';
+import { IntroState } from '../../shared/intro-state';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { filterRows, FilterVariant } from './filter-rows';
@@ -121,6 +125,8 @@ export class CollectionFiltersComponent
   @ViewChildren(SelectMenuComponent) private menus!: QueryList<SelectMenuComponent>;
   /** Held on a phone or touch screen while the panel is open, for the system Back button. */
   private readonly entry = new BackEntry('filtersPanel');
+  private readonly intro = inject(IntroState).playing;
+  private readonly injector = inject(Injector);
   /** A mouse window narrowed while the panel is open turns it into a sheet. */
   private readonly narrowed = effect(() => {
     if (this.screen.isPhone() && this.expanded) this.takeEntry();
@@ -139,7 +145,8 @@ export class CollectionFiltersComponent
    */
   @HostListener('window:popstate')
   popped(): void {
-    if (this.entry.held === this.expanded) return;
+    // Under the intro the app is inert: openOnArrival looks again when it is gone.
+    if (this.intro() || this.entry.held === this.expanded) return;
     if (!this.expanded) return this.toggle();
     // A dropdown that is a sheet has an entry of its own. One that is a popover (a phone on
     // its side) has none: this Back is for it, and the panel takes its entry again.
@@ -151,12 +158,30 @@ export class CollectionFiltersComponent
 
   /** A reload, or coming back, can land on the panel's entry: open it, so Back has its work. */
   ngAfterViewInit(): void {
-    // After this check of the view, which opening would change under it.
-    queueMicrotask(() => {
-      // A view taken down again by now has no popover to show.
-      const shown = this.panel.nativeElement.isConnected;
-      if (shown && this.entry.waiting && !this.expanded) this.toggle();
-    });
+    // Once, when the intro is gone: the app is inert under it.
+    const arrival = effect(
+      () => {
+        if (this.intro()) return;
+        arrival.destroy();
+        // After the next render, which takes the app's inert off so Done can take focus; then
+        // out of the render, which opening would start again.
+        untracked(() =>
+          afterNextRender(() => queueMicrotask(() => this.openOnArrival()), {
+            injector: this.injector,
+          }),
+        );
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private openOnArrival(): void {
+    // A view taken down again by now has no popover to show.
+    if (!this.panel.nativeElement.isConnected || !this.entry.waiting || this.expanded) return;
+    // A reload with a dropdown open lands on its entry, above the panel's, and the dropdown
+    // does not come back: step off it, and popped() opens the panel.
+    if (history.state.dropdown !== undefined) return history.back();
+    this.toggle();
   }
 
   /** Where the finger on the scrim came down. */

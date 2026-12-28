@@ -5,6 +5,7 @@ import { signal } from '@angular/core';
 import { CardFilters } from '../../models/card-filters';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { CollectionFiltersComponent } from './collection-filters.component';
+import { IntroState } from '../../shared/intro-state';
 
 // The panel's history entry (MtgEngine#1014). The browser's history is faked here;
 // playwright/filters-back.spec.ts uses the real one.
@@ -167,6 +168,22 @@ describe('Collection filters and the Back button', () => {
     await rebuild();
     expect(expanded()).toBe('true');
     expect(pushed).not.toHaveBeenCalled();
+  });
+
+  it('waits for the intro to end before it opens on its entry', async () => {
+    land({ navigationId: 3 });
+    isTouch.set(true);
+    state = { ...held };
+    const intro = TestBed.inject(IntroState).playing;
+    intro.set(true);
+    await rebuild();
+    land({ ...held });
+    expect(expanded()).toBe('false');
+    intro.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(expanded()).toBe('true');
   });
 
   it('does not open once it has already left the page', async () => {

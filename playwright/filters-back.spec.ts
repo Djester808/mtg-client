@@ -137,6 +137,39 @@ test('after a reload with the panel open, no Back is dead', async ({ page }, inf
   await oneBackLeaves(page);
 });
 
+test('a reload left to play its intro opens the panel after it', async ({ page }, info) => {
+  test.skip(!holdsEntry(info), 'phones and touch screens');
+  await openBinder(page);
+  await open(page);
+  await page.reload();
+  const intro = page.locator('.brand-intro');
+  await expect(intro).toBeVisible({ timeout: 30_000 });
+  // Long enough for an open that did not wait, well inside the intro.
+  await page.waitForTimeout(1500);
+  await expect(intro).toBeVisible();
+  await expect(panel(page)).toBeHidden();
+  await expect(intro).toHaveCount(0, { timeout: 15_000 });
+  await expect(panel(page)).toBeVisible();
+  await expect(panel(page).locator('.done')).toBeFocused();
+  await page.goBack();
+  await closed(page);
+  await oneBackLeaves(page);
+});
+
+test('after a reload with a dropdown open, Done and Back each work once', async ({
+  page,
+}, info) => {
+  test.skip(!holdsEntry(info), 'phones and touch screens');
+  await openBinder(page);
+  await open(page);
+  await panel(page).locator('.set-filter-menu .asm-btn').click();
+  await reload(page);
+  await expect(panel(page)).toBeVisible();
+  await panel(page).locator('.done').click();
+  await closed(page);
+  await oneBackLeaves(page);
+});
+
 test('back to a page left by code with the panel open, no Back is dead', async ({ page }, info) => {
   test.skip(!holdsEntry(info), 'phones and touch screens');
   await openBinder(page);
@@ -204,6 +237,11 @@ test('turning the screen leaves no dead Back', async ({ page }, info) => {
   page.on('request', (r) => void (r.url().endsWith('/filter-choices') && asked++));
   const { width, height } = page.viewportSize()!;
   await resize(page, { width: height, height: width });
+  // A phone's page moves the whole bar, which closes the panel. A tablet's does not.
+  if (Math.min(width, height) >= 640) {
+    await expect(panel(page)).toBeVisible();
+    await page.goBack();
+  }
   await closed(page);
   await oneBackLeaves(page);
   // The bar's new panel did not open on the entry the old one was giving back.
