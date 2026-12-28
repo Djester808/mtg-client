@@ -199,6 +199,57 @@ for (const [commander, fromApi] of [
   );
 }
 
+// No focus() here: focusing scrolls a clipped box, which hides a button nobody can reach.
+test('the Rules retry button is on screen or a scroll away', async ({ page, context }, info) => {
+  const cases = {
+    'se-375': [
+      { width: 375, height: 667, scale: 2 },
+      { width: 320, height: 568, scale: 1.6 },
+    ],
+    'phone-landscape': [
+      { width: 667, height: 375, scale: 1 },
+      { width: 844, height: 390, scale: 1 },
+    ],
+  }[info.project.name];
+  test.skip(!cases, 'phone sizes only');
+  await fonts(page, 'dejavu');
+  await routeFixtures(page);
+  await page.route(
+    (url) => url.pathname === '/api/rules',
+    (route) => route.fulfill({ status: 429, json: { detail: wait } }),
+  );
+  await openRoute(page, context, {
+    id: 'rules',
+    path: '/kb',
+    ready: 'app-load-error',
+    signedIn: true,
+  });
+  const panel = page.locator('app-load-error');
+  const button = panel.locator('button');
+  for (const { width, height, scale } of cases!) {
+    await sweep(page, {
+      widths: [{ width, height }],
+      scales: [scale],
+      each: async ({ where }) => {
+        await panel.evaluate((el) => (el.scrollTop = 0));
+        await capture(page, 'rules-' + width + 'x' + height + '-' + scale);
+        // The top is never cut off by the centring.
+        const top = (await panel.boundingBox())!.y;
+        expect((await panel.locator('.empty-icon').boundingBox())!.y, where).toBeGreaterThanOrEqual(
+          top,
+        );
+        // Sideways at normal text, the button needs no scroll at all.
+        if (width === 667) await expect(button, where).toBeInViewport({ ratio: 1 });
+        // Not hover(): it scrolls the panel into view, as focus() does.
+        await page.mouse.move(width / 2, height - 24);
+        await page.mouse.wheel(0, 2000);
+        await expect(button, where).toBeInViewport({ ratio: 1 });
+        await capture(page, 'rules-' + width + 'x' + height + '-' + scale + '-end');
+      },
+    });
+  }
+});
+
 // The two failed pages the reviewer asked to see: the Rules index and the profile (MtgEngine#198).
 for (const [name, path, endpoint, status, heading, said] of [
   [

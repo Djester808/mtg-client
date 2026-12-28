@@ -354,7 +354,13 @@
   position: relative;
   z-index: layers.local(1);
   flex: 1;
-  justify-content: center;
+  // The page itself never scrolls, so on a short screen or at large text the panel does.
+  // `safe` keeps the icon reachable when the content is taller than the room.
+  min-height: 0;
+  overflow-y: auto;
+  justify-content: safe center;
+  // The shared panel's 80px would push the retry off a phone held sideways.
+  padding-block: 12px;
 }
 
 .kb-state {
