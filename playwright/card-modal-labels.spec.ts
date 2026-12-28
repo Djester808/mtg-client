@@ -265,15 +265,15 @@ for (const scale of [1, 2] as const) {
   });
 }
 
-// MtgEngine#563: Community's Retry is the shared button: sentence case, no tracking, the
+// MtgEngine#563: Community's Try again is the shared button: sentence case, no tracking, the
 // control label size, the control height; and it fetches again.
-test('Community Retry is the shared button and loads the usage again', async ({
+test('Community Try again is the shared button and loads the usage again', async ({
   page,
   context,
 }) => {
   await openFilled(page, context, 'failed');
   const modal = page.locator('.card-modal');
-  const retry = modal.locator('app-card-community').getByRole('button', { name: 'Retry' });
+  const retry = modal.locator('app-card-community').getByRole('button', { name: 'Try again' });
   await expect(retry).toBeVisible();
   const tabSize = await modal
     .getByRole('tab', { name: 'Details', exact: true })
