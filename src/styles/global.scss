@@ -7410,6 +7410,10 @@ app-deck-build app-card-search-panel.workspace-panel {
   .tools .search-flag-btn {
     font-family: inherit;
   }
+  // Apart, or `Aa` and `ab` read as one word at 200% text.
+  .tools app-search-toggles {
+    gap: 4px;
+  }
   > .search-wrap[hidden] {
     display: none;
   }
