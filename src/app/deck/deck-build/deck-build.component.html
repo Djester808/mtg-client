@@ -98,11 +98,13 @@
       </div>
       @if (!phone()) {
         <div class="context">
-          New cards go to <b>{{ boards[state.board()] }}</b
-          >.
-          @if (state.identity()) {
-            Cards outside your commander's colors are marked, not hidden.
-          }
+          <div>
+            New cards go to <b>{{ boards[state.board()] }}</b
+            >.
+            @if (state.identity()) {
+              Off-color cards are marked, not hidden.
+            }
+          </div>
           @if (state.missing().count) {
             <span
               >{{ state.missing().count }} not owned ·

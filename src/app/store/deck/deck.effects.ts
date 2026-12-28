@@ -177,7 +177,7 @@ export class DeckEffects {
       const { quantity, quantityFoil, quantityEtched } = changeCopy(current, -1);
       write =
         finishTotal(current) === 1
-          ? this.api.removeCard(deckId, current.id).pipe(map(() => null))
+          ? this.api.removeCard(deckId, current.id, current.cardDetails?.name).pipe(map(() => null))
           : this.api.updateCard(deckId, current.id, {
               quantity,
               quantityFoil,

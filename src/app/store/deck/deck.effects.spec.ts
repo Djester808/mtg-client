@@ -127,6 +127,74 @@ describe('DeckEffects Build queue', () => {
   describe('Undo during Build', () => {
     afterEach(() => clearAuth());
 
+    it('names the completed add and removal even when another press is queued', () => {
+      saveAuth('token', 'Owner');
+      const undo = TestBed.inject(CollectionUndoService);
+      const headers = {
+        'X-Compleat-Undo': '00000000-0000-4000-8000-000000000042',
+        'X-Compleat-Undo-Expires': new Date(Date.now() + 5000).toISOString(),
+        'X-Compleat-Undo-Collections': 'd',
+        'X-Compleat-Undo-Kind': 'add',
+      };
+      const swamp = {
+        ...row,
+        id: 's',
+        oracleId: 'swamp',
+        scryfallId: 'print',
+        cardDetails: makeCard({ name: 'Swamp', oracleId: 'swamp', cardId: 'swamp' }),
+      };
+      step(1, swamp);
+      step(-1);
+      const add = http.expectOne({ method: 'POST', url: cards });
+      expect(add.request.body).toEqual({
+        oracleId: 'swamp',
+        scryfallId: 'print',
+        language: 'fr',
+        board: 'main',
+        quantity: 1,
+      });
+      add.flush(swamp, { status: 201, statusText: 'Created', headers });
+      expect(undo.offer()?.label).toBe('Swamp added');
+      http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null, {
+        headers: {
+          ...headers,
+          'X-Compleat-Undo': '00000000-0000-4000-8000-000000000043',
+          'X-Compleat-Undo-Kind': 'remove',
+        },
+      });
+      expect(undo.offer()?.label).toBe('Island removed');
+    });
+
+    it('announces the saved count across finishes and uses the singular at one', () => {
+      const api = server(2);
+      const undo = TestBed.inject(CollectionUndoService);
+      step(-1);
+      api.minus();
+      expect(undo.offer()?.label).toBe('Island: 1 copy');
+      const mixed = { ...row, quantity: 2, quantityFoil: 1, quantityEtched: 1 };
+      store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [mixed] } }));
+      step(-1);
+      const edit = http.expectOne({ method: 'PUT', url: cards + '/r' });
+      expect(edit.request.body).toEqual({
+        quantity: 1,
+        quantityFoil: 1,
+        quantityEtched: 1,
+        seen: { board: 'main', quantity: 2, quantityFoil: 1, quantityEtched: 1 },
+      });
+      edit.flush(
+        { ...mixed, quantity: 1 },
+        {
+          headers: {
+            'X-Compleat-Undo': '00000000-0000-4000-8000-000000000044',
+            'X-Compleat-Undo-Expires': new Date(Date.now() + 5000).toISOString(),
+            'X-Compleat-Undo-Collections': 'd',
+            'X-Compleat-Undo-Kind': 'edit',
+          },
+        },
+      );
+      expect(undo.offer()?.label).toBe('Island: 3 copies');
+    });
+
     it('holds minus behind the restore read and leaves one of two copies', () => {
       const api = server(2);
       step(-1);

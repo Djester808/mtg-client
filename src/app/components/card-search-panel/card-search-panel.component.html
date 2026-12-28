@@ -523,7 +523,7 @@
   (closed)="closePreview()"
 >
   @if (workspace && breakpoints.isNavCollapsed()) {
-    <app-collection-undo title-action [localBanner]="true" />
+    <app-collection-undo modal-footer [localBanner]="true" />
   }
   <div extra class="modal-extra-wrap" *ngIf="workspace && commanderCard">
     <button

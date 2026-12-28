@@ -1,3 +1,4 @@
+import { finishTotal } from '../models/card-finishes';
 import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
@@ -266,7 +267,12 @@ export class DeckApiService {
       .post<CollectionCardDto>(`${this.base}/${deckId}/cards`, req, { observe: 'response' })
       .pipe(
         tap((response) =>
-          this.undo.accept(response.headers, owner, 'Card added to deck.', response.body?.id),
+          this.undo.accept(
+            response.headers,
+            owner,
+            (response.body?.cardDetails?.name ?? 'Card') + ' added',
+            response.body?.id,
+          ),
         ),
         map((response) => response.body!),
       );
@@ -283,17 +289,26 @@ export class DeckApiService {
         observe: 'response',
       })
       .pipe(
-        tap((r) => this.undo.accept(r.headers, owner, 'Deck count changed.', cardId)),
+        tap((r) => {
+          const count = finishTotal(r.body!);
+          const name = r.body!.cardDetails?.name ?? 'Card';
+          this.undo.accept(
+            r.headers,
+            owner,
+            name + ': ' + count + (count === 1 ? ' copy' : ' copies'),
+            cardId,
+          );
+        }),
         map((r) => r.body!),
       );
   }
 
-  removeCard(deckId: string, cardId: string): Observable<void> {
+  removeCard(deckId: string, cardId: string, name = 'Card'): Observable<void> {
     const owner = storedAuth('auth_username');
     return this.http
       .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, { observe: 'response' })
       .pipe(
-        tap((r) => this.undo.accept(r.headers, owner, 'Card removed from deck.', cardId)),
+        tap((r) => this.undo.accept(r.headers, owner, name + ' removed', cardId)),
         map(() => undefined),
       );
   }

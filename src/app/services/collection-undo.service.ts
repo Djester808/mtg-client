@@ -34,6 +34,7 @@ export class CollectionUndoService {
   readonly deckUndos = new Subject<{ deckId: string; restore: Observable<void> }>();
   readonly completed = new Subject<string[]>();
   private readonly additions = signal<CollectionUndoOffer[]>([]);
+  private waiting = false;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private noticeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly lastAdds = computed(() => {
@@ -47,7 +48,11 @@ export class CollectionUndoService {
     if (actions)
       sessionChanges(actions)
         .pipe(takeUntilDestroyed())
-        .subscribe(() => this.busy.set(false));
+        .subscribe(() => {
+          if (!this.waiting) return;
+          this.waiting = false;
+          this.busy.set(false);
+        });
   }
   accept(headers: HttpHeaders, owner: string | null, label?: string, deckRowId?: string): void {
     const token = headers.get('X-Compleat-Undo'),
@@ -119,6 +124,7 @@ export class CollectionUndoService {
     clearTimeout(this.timer);
     if (offer.deckRowId && this.deckUndos.observed) {
       const restore = defer(() => {
+        this.waiting = false;
         // A second edit can finish while Undo waits. Only its own row can
         // supersede this token: the server rejects an older after-image.
         const latest = this.offer();
@@ -131,6 +137,7 @@ export class CollectionUndoService {
             : offer;
         return this.restore(target, settled);
       });
+      this.waiting = true;
       this.deckUndos.next({ deckId: offer.collections[0], restore });
       return;
     }

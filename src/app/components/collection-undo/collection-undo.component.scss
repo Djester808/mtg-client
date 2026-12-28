@@ -36,6 +36,29 @@
     overflow-wrap: anywhere;
   }
 }
+// In Build's phone preview the body scrolls above this footer. At large text the
+// entire sheet scrolls, so pin it while its own height reserves room at the end.
+:host([modal-footer]) {
+  .collection-undo-banner,
+  .collection-undo-error {
+    position: sticky;
+    bottom: 0;
+    right: auto;
+    flex: none;
+    max-width: none;
+    justify-content: space-between;
+    padding: 8px 16px;
+    border: 0;
+    border-top: 1px solid var(--border-dim);
+    border-radius: 0;
+    box-shadow: none;
+    pointer-events: auto;
+    span {
+      max-height: 30dvh;
+    }
+  }
+}
+
 // The shared button, in sentence case like every other action (MtgEngine#418).
 button {
   @include ctl-button;

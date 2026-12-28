@@ -206,6 +206,21 @@ button:focus-visible {
       font-size: calc(12px * var(--text-scale, 1));
     }
   }
+  @include touch {
+    .steps {
+      gap: 8px;
+    }
+    .steps button {
+      border-color: transparent;
+      background: transparent;
+      &:active:not(:disabled) {
+        background: var(--ctl-hover);
+      }
+      @media (forced-colors: active) {
+        border-color: ButtonText;
+      }
+    }
+  }
   @include can-hover {
     --ctl-h: 28px;
     .steps {

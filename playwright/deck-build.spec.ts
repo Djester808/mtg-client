@@ -1091,3 +1091,126 @@ test('Build search has one frame round its field, switches and clear button', as
   for (let i = 1; i < ordered.length; i++)
     expect.soft(ordered[i].left).toBeGreaterThanOrEqual(ordered[i - 1].right);
 });
+
+test('Build keeps touch steps separate and lines up wrapped ownership', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'phone-landscape');
+  await resize(page, { width: 932, height: 430 });
+  await open(page, context, 100);
+  const steps = page.locator('.deck-list .compact .steps').first();
+  const minus = steps.locator('button').first();
+  const plus = steps.locator('button').last();
+  await expect(minus).toBeVisible();
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await settle(page);
+    const summary = page.locator('.context');
+    const missing = summary.locator('span');
+    const box = (await summary.boundingBox())!;
+    const line = (await missing.boundingBox())!;
+    expect.soft(line.y).toBeGreaterThan(box.y);
+    expect.soft(line.x).toBe(box.x);
+    const a = (await minus.boundingBox())!;
+    const b = (await plus.boundingBox())!;
+    expect.soft(b.x - a.x - a.width).toBe(8);
+    for (const button of [minus, plus]) {
+      const rect = (await button.boundingBox())!;
+      expect.soft(rect.width).toBeGreaterThanOrEqual(44);
+      expect.soft(rect.height).toBeGreaterThanOrEqual(44);
+      await expect.soft(button).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)', { timeout: 300 });
+      await expect.soft(button).toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)', { timeout: 300 });
+    }
+    await noHorizontalScroll(page, 'compact ' + scale);
+    await capture(page, 'compact-932-' + scale);
+  }
+  const center = (await plus.boundingBox())!;
+  await page.mouse.move(center.x + center.width / 2, center.y + center.height / 2);
+  await page.mouse.down();
+  await settle(plus);
+  await expect(plus).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+  await page.mouse.move(0, 0);
+  await page.mouse.up();
+  await settle(plus);
+  await minus.focus();
+  await page.keyboard.press('Tab');
+  await expect(plus).toBeFocused();
+  await expect(plus).toHaveCSS('outline-style', 'solid');
+  await page.emulateMedia({ forcedColors: 'active' });
+  await plus.blur();
+  await expect(minus).toHaveCSS('border-top-style', 'solid');
+  await expect(minus).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+  await capture(page, 'compact-932-forced');
+  await context.setOffline(true);
+  await expect(minus).toBeDisabled();
+  await expect(minus).toHaveCSS('opacity', '0.4');
+});
+
+for (const [width, height] of [
+  [375, 667],
+  [320, 568],
+]) {
+  test('Build preview keeps Remove clear of Undo at ' + width, async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    await resize(page, { width, height });
+    const { first, data } = await open(page, context, 1, false, 'modern');
+    const preview = page.locator('.card-modal');
+    await row(page).locator('.details').click();
+    await settle(preview);
+    const remove = preview.getByRole('button', { name: 'Remove', exact: true });
+    const banner = preview.locator('.collection-undo-banner');
+    await expect(remove).toBeEnabled();
+    await page.route('**/api/decks/' + data.id + '/cards', (route) => {
+      const request = route.request();
+      expect(request.method()).toBe('POST');
+      expect(request.postDataJSON()).toEqual({
+        oracleId: first.oracleId,
+        scryfallId: first.scryfallId,
+        quantity: 1,
+        board: 'main',
+      });
+      first.quantity++;
+      data.legality.cardCount++;
+      return route.fulfill({
+        json: first,
+        headers: {
+          'X-Compleat-Undo': '00000000-0000-4000-8000-000000000042',
+          'X-Compleat-Undo-Kind': 'add',
+          'X-Compleat-Undo-Collections': data.id,
+          'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
+        },
+      });
+    });
+    await preview.getByRole('button', { name: 'Add Another' }).click();
+    await expect(banner).toBeVisible();
+    await expect
+      .soft(preview.locator('.collection-undo-banner[role=status] span'))
+      .toHaveText(first.cardDetails['name'] + ' added', { timeout: 500 });
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      const name = preview.locator('.modal-name-row');
+      await name.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await settle(page);
+      const bar = (await banner.boundingBox())!;
+      const target = (await remove.boundingBox())!;
+      expect.soft(bar.x).toBe(0);
+      expect.soft(bar.width).toBe(width);
+      expect.soft(bar.y + bar.height).toBeCloseTo(height, 0);
+      expect.soft(target.y + target.height).toBeLessThanOrEqual(bar.y);
+      const title = (await name.boundingBox())!;
+      expect.soft(title.y + title.height).toBeLessThanOrEqual(bar.y);
+      expect
+        .soft(
+          await remove.evaluate((el) => {
+            const r = el.getBoundingClientRect();
+            return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+          }),
+        )
+        .toBe(true);
+      await expect(banner.getByRole('button')).toBeInViewport({ ratio: 1 });
+      await noCutText(page, '.card-modal .collection-undo-banner', { where: 'preview Undo' });
+      await capture(page, 'preview-' + width + '-' + scale);
+    }
+  });
+}
