@@ -1163,6 +1163,35 @@ describe('Shared dropdown', () => {
     });
   }
 
+  it("stays open when a host's lookup scrolls its box under the person typing", () => {
+    const { f, btn } = dropdown('Exact tag');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;top:40px;left:50px;height:120px;overflow:auto';
+    box.innerHTML = '<div style="height:400px"></div>';
+    box.firstElementChild!.appendChild(f.nativeElement);
+    document.body.appendChild(box);
+    try {
+      btn.click();
+      find().focus();
+      const scroll = () => {
+        const top = btn.getBoundingClientRect().top;
+        box.scrollTop += 30;
+        // The button has to move, or the test says nothing.
+        expect(btn.getBoundingClientRect().top).toBe(top - 30);
+        box.dispatchEvent(new Event('scroll'));
+        f.detectChanges();
+      };
+      scroll();
+      expect(document.querySelector('.asm-menu:not([data-leaving]) input')).not.toBeNull();
+      // Nobody is typing: a scroll closes it as before.
+      find().blur();
+      scroll();
+      expect(document.querySelector('.asm-menu:not([data-leaving]) input')).toBeNull();
+    } finally {
+      box.remove();
+    }
+  });
+
   it('matches a title or a label and picks only a single match on Enter', () => {
     const { f, c, btn } = dropdown();
     c.options[0] = { value: 's', label: 'SLD #589', title: 'Secret Lair' };

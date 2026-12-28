@@ -252,6 +252,7 @@ test('keeps the Finish name beside its buttons', async ({ page, context }) => {
   if (row.sameRow) expect(row.gap).toBeLessThanOrEqual(16);
   else expect(row.inset).toBe(0);
   if (page.viewportSize()!.width >= 1280) expect(row.sameRow).toBe(true);
+  await capture(page, 'finish-beside');
   // Larger text puts Finish on its own line, back in the column of the other rows.
   await textScale(page, 2);
   await settleLayout(page);

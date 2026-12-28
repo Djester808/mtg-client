@@ -565,6 +565,19 @@ describe('Collection filters in the binder', () => {
     });
   }
 
+  it('marks the Finish row as stacked only while it sits under Rarity', () => {
+    answer({ ...single, rarities: ['common', 'rare'], finish: ['nonfoil', 'foil'] });
+    const pair = query('.pair') as HTMLElement;
+    pair.style.cssText = 'display:flex;flex-direction:row;align-items:flex-start';
+    const finish = pair.children[1] as HTMLElement;
+    finish.style.cssText = 'position:relative;top:40px';
+    input('copies', 2);
+    expect(pair.classList).toContain('stacked');
+    finish.style.top = '0';
+    input('copies', 3);
+    expect(pair.classList).not.toContain('stacked');
+  });
+
   it('keeps the name Tag on its button for a typed tag that no suggestion holds', fakeAsync(() => {
     expand();
     click('.tag-field button');

@@ -103,13 +103,10 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     return this.disabled ? this.disabledReason : this.error;
   }
   filter(text: string) {
-    // A list above its button grows upward, so a host's rows going (a failed lookup) would
-    // carry the find field down under the person typing. Hold the height it has. Measured
-    // before the host hears of the text, because it may empty the rows at once.
-    const menu = this.movedMenu;
-    if (this.customFind && !this.sheet && menu?.style.top === 'auto') {
-      const panel = menu.querySelector('section')!;
-      // The computed height keeps the fraction that offsetHeight rounds away.
+    // A list above its button would carry the find field down when a host's rows go.
+    // Hold its height (computed, not the rounded offsetHeight) before the host hears.
+    if (this.customFind && !this.sheet && this.movedMenu?.style.top === 'auto') {
+      const panel = this.movedMenu.querySelector('section')!;
       panel.style.minHeight = getComputedStyle(panel).height;
     }
     this.query = text;
@@ -442,6 +439,9 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // A fixed menu is still anchored if the trigger hasn't moved since measurement. The page's
     // own scroll event targets the Document, not an Element, and arrives late the same way.
     const target = e.target;
+    // A host's own lookup can shrink its box, and scroll it, under the person typing.
+    const typing = this.movedMenu?.querySelector('input') === document.activeElement;
+    if (this.customFind && typing && !(target instanceof Document)) return;
     if (
       target instanceof Document ||
       (target instanceof Element && target.contains(this.host.nativeElement))

@@ -135,14 +135,10 @@ export function filterRows(
     const boxes = catalogs.locations;
     const location =
       binder && boxes
-        ? menu(
-            'location',
-            'Location',
-            locationOptions(choices, boxes),
-            boxes,
-            filters.location,
-            { missing: 'Location unavailable', legacy: true },
-          )
+        ? menu('location', 'Location', locationOptions(choices, boxes), boxes, filters.location, {
+            missing: 'Location unavailable',
+            legacy: true,
+          })
         : [];
     const languages = (catalogs.languages ?? []).map(({ code, name }) => ({
       value: code,
