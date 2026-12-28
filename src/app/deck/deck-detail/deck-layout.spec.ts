@@ -21,7 +21,7 @@ describe('groupPrice', () => {
   });
 
   it('says how many copies have no price', () => {
-    expect(groupPrice([row({ usd: 1.5 }, 1), row({}, 2)])).toBe('$1.50 · 2 without price');
+    expect(groupPrice([row({ usd: 1.5 }, 1), row({}, 2)])).toBe('$1.50 · 2 unpriced');
   });
 
   it('says no price, never $0, when none is known', () => {

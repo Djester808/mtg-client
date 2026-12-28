@@ -63,5 +63,5 @@ export function groupPrice(cards: readonly CollectionCardDto[]): string {
     }
   }
   if (!priced) return 'no price';
-  return usd.format(total) + (unpriced ? ` · ${unpriced} without price` : '');
+  return usd.format(total) + (unpriced ? ` · ${unpriced} unpriced` : '');
 }

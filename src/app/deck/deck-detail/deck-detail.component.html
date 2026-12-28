@@ -693,8 +693,10 @@
           >
             <div class="group-header">
               <span class="group-label">{{ group.label }}</span>
-              <span class="group-count">{{ group.totalCount }}</span>
-              <span class="group-price">· {{ groupPrice(group) }}</span>
+              <span class="group-meta">
+                <span class="group-count">{{ group.totalCount }}</span>
+                <span class="group-price">{{ groupPrice(group) }}</span>
+              </span>
             </div>
 
             <!-- ── List thumbnail view ── -->
@@ -1003,10 +1005,12 @@
                   >
                     <i class="bi bi-pencil" aria-hidden="true"></i>
                   </button>
-                  <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
-                  <span class="group-price" *ngIf="columnPrice(col, deck) as price"
-                    >· {{ price }}</span
-                  >
+                  <span class="group-meta">
+                    <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
+                    <span class="group-price" *ngIf="columnPrice(col, deck) as price">{{
+                      price
+                    }}</span>
+                  </span>
                   <button
                     type="button"
                     class="col-remove-btn"

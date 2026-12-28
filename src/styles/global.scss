@@ -4036,12 +4036,12 @@ app-deck-detail {
       @include ctl-wrap;
     }
     > .free-save-btn {
-      @include ctl-button(primary);
+      @include ctl-button-variant(primary);
     }
   }
 
-  // A phone keeps the board high: the tools alone, three to the row.
-  @include upto($bp-phone) {
+  // A phone, upright or on its side, keeps the board high: the tools alone, three to the row.
+  @mixin free-bar-compact {
     .free-bar {
       padding: 0;
       border: 0;
@@ -4063,8 +4063,33 @@ app-deck-detail {
       }
     }
   }
+  @include upto($bp-phone) {
+    @include free-bar-compact;
+  }
+  @include short-landscape {
+    @include free-bar-compact;
+  }
 
-  // A group's price sits with its number of cards.
+  // A column is narrow: its count and price take one line under its name, in every column
+  // alike, so the cards start at one height.
+  .free-col .group-meta {
+    flex: 1 0 100%;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  // A group's number of cards and its price, together at the heading's end; a narrow column
+  // puts them on a line of their own.
+  .group-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 0 8px;
+    min-width: 0;
+    margin-left: auto;
+  }
+
   .group-price {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-dim);
@@ -7012,12 +7037,8 @@ app-collection-detail .card-tile {
   // The board's gutter is the page's `--page-x` at every width (MtgEngine#599), so the
   // full-bleed bands bleed by exactly the phone gutter and nothing hangs past the screen.
 
-  // Free view's toolbar sits AFTER the filter bar in the DOM, so its Save / Reset /
-  // Display row rendered below the filter chips while list view keeps those controls
-  // above them — the two views read as different layouts. The area becomes a flex column
-  // purely so `order` can lift it up next to the board row, matching list and visual.
-  // Same rule one level up: the free view's Save / Reset are host additions, so they
-  // follow the filter bar rather than being lifted above it.
+  // The board is a flex column, so the board row and the bar keep their places above the
+  // cards, with Free arrange's tools under them.
   app-deck-detail .groups-area {
     display: flex;
     flex-direction: column;
@@ -7028,8 +7049,9 @@ app-collection-detail .card-tile {
     > app-card-grid-filters {
       order: 2;
     }
-    > .free-toolbar {
+    > .free-bar {
       order: 3;
+      flex: none;
     }
     > * {
       order: 4;
@@ -7114,29 +7136,6 @@ app-collection-detail .card-tile {
     }
   }
 
-  // Free view's Save Layout / Reset live in .free-toolbar, which is a SIBLING of the
-  // filter bar rather than projected into it — so a rule scoped inside .cgf-clusters
-  // never reached them, and they kept taking a second control row of their own. Both
-  // buttons already carry an icon, so the labels go and they join the line.
-  app-deck-detail .free-toolbar {
-    display: contents;
-
-    :is(.free-save-btn, .free-reset-btn) {
-      flex: 0 0 auto;
-      min-width: 26px;
-      width: 26px;
-      height: 24px;
-      min-height: 24px;
-      padding: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      font-size: 0;
-
-      i {
-        font-size: calc(12px * var(--text-scale, 1));
-      }
-    }
-  }
 
   app-deck-detail app-card-grid-filters.filter-bar {
     // Not sticky on phones. The component pins itself at --cgf-sticky-top: 74px — the
