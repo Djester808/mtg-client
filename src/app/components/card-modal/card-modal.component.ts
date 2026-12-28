@@ -45,8 +45,9 @@ import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
-import { FINISH_PRICE, ModalPricePipe } from './card-modal-price.pipe';
+import { FINISH_PRICE, ModalPricePipe, priceWhenAdded } from './card-modal-price.pipe';
 import { CardLens, lensOver } from './card-lens';
+import { placeKeeper } from './card-modal-place';
 import {
   clampSize,
   currentViewport,
@@ -303,23 +304,12 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     this.hideLens();
     this.box = refitBox(currentViewport(), this.userGeometry);
 
-    // Resize precedes the media query change. Keep the focused node before
-    // projection moves it, then wait for the new scroller to be laid out.
-    const host = this.host.nativeElement;
-    const active = host.ownerDocument.activeElement as HTMLElement | null;
-    const copy = active?.closest('[extra], [extra-top]') && host.contains(active) ? active : null;
+    const restore = placeKeeper(this.host.nativeElement);
     requestAnimationFrame(() => {
       const sideways = this.sideways();
-      if (sideways === this.wasSideways || !host.isConnected) return;
+      if (sideways === this.wasSideways) return;
       this.wasSideways = sideways;
-      if (copy?.isConnected) {
-        copy.focus({ preventScroll: true });
-        copy.scrollIntoView({ block: 'nearest' });
-      } else if (this.infoTab !== 'details') {
-        host
-          .querySelector('[role="tab"][aria-selected="true"]')
-          ?.scrollIntoView({ block: 'center' });
-      }
+      restore(this.infoTab !== 'details');
     });
   }
 
@@ -390,15 +380,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   priceFinish: CardFinish = 'nonfoil';
   readonly priceFinishes = CARD_FINISHES.map(({ value, label }) => ({ value, label }));
   get priceAtAdd(): number | null {
-    const entry = this.ownedEntry;
-    const details = entry?.finishData?.[this.priceFinish];
-    return details
-      ? details.priceAtAdd
-      : this.priceFinish === 'foil'
-        ? (entry?.priceUsdFoilAtAdd ?? null)
-        : this.priceFinish === 'etched'
-          ? (entry?.priceUsdEtchedAtAdd ?? null)
-          : (entry?.priceUsdAtAdd ?? null);
+    return priceWhenAdded(this.ownedEntry, this.priceFinish);
   }
   private deltaMemo: {
     entry: CollectionCardDto | null;

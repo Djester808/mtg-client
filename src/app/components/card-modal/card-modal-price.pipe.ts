@@ -1,9 +1,21 @@
 import { Pipe, PipeTransform } from '@angular/core';
 import { CARD_FINISHES, FinishCounts, finishQuantity } from '../../models/card-finishes';
-import { CardPricesDto } from '../../models/card.models';
+import { CardFinish, CardPricesDto, CollectionCardDto } from '../../models/card.models';
 
 /** Today's price field for each finish the Prices tab's Finish choice offers. */
 export const FINISH_PRICE = { nonfoil: 'usd', foil: 'usdFoil', etched: 'usdEtched' } as const;
+
+/** What this finish cost when the copy was added; null when nothing was recorded. */
+export function priceWhenAdded(entry: CollectionCardDto | null, finish: CardFinish): number | null {
+  const details = entry?.finishData?.[finish];
+  if (details) return details.priceAtAdd;
+  const field = {
+    nonfoil: 'priceUsdAtAdd',
+    foil: 'priceUsdFoilAtAdd',
+    etched: 'priceUsdEtchedAtAdd',
+  } as const;
+  return entry?.[field[finish]] ?? null;
+}
 
 /**
  * The header's price for the finishes held: the first of them with a price, else a dash on the
