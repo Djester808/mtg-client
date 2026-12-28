@@ -145,14 +145,34 @@ describe('ProfileEditComponent', () => {
   });
 
   it('toggles a pinned commander off when it is picked again', () => {
-    const fixture = load();
-    const page = fixture.componentInstance;
-
-    page.pinCommander('atraxa');
-    expect(page.favoriteCommanderOracleId).toBe('atraxa');
-
-    page.pinCommander('atraxa');
-    expect(page.favoriteCommanderOracleId).toBeNull();
+    const fixture = load(
+      makeMe({
+        topCommanders: [
+          {
+            oracleId: 'atraxa',
+            name: 'Atraxa',
+            imageUriArtCrop: null,
+            colorIdentity: [],
+            deckCount: 2,
+          },
+        ],
+      }),
+    );
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.pe-cmd');
+    expect(button.getAttribute('aria-pressed')).toBe('false');
+    button.focus();
+    for (const selected of [true, false]) {
+      button.click();
+      fixture.detectChanges();
+      expect(fixture.componentInstance.favoriteCommanderOracleId).toBe(selected ? 'atraxa' : null);
+      expect(button.getAttribute('aria-pressed')).toBe(String(selected));
+      expect(button.classList.contains('is-picked')).toBe(selected);
+      expect(document.activeElement).toBe(button);
+      const paint = getComputedStyle(button);
+      expect(paint.boxShadow).toBe('none');
+      expect(paint.backgroundColor === 'rgba(184, 0, 224, 0.12)').toBe(selected);
+      expect(paint.borderTopColor === 'rgb(184, 0, 224)').toBe(selected);
+    }
   });
 
   it('only offers commanders the user actually builds with', () => {

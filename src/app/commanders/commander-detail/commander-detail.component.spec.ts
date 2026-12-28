@@ -199,6 +199,9 @@ describe('CommanderDetailComponent card type and sort choices', () => {
       fixture.detectChanges();
       expect(radioStates(group)).withContext(name).toEqual(checkedAt(1, count));
     }
+    expect(
+      radios(radioGroup(host, 'Sort:')).map((option) => option.getAttribute('aria-label')),
+    ).toEqual(['% of decks', 'MV, mana value', 'A\u2013Z, by name']);
     expect(fixture.componentInstance.sortMode).toBe('mv');
     host.remove();
   });

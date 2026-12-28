@@ -126,6 +126,7 @@
           class="pe-cmd"
           *ngFor="let c of commanderChoices"
           [class.is-picked]="favoriteCommanderOracleId === c.oracleId"
+          [attr.aria-pressed]="favoriteCommanderOracleId === c.oracleId"
           (click)="pinCommander(c.oracleId)"
         >
           <span

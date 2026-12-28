@@ -64,6 +64,12 @@
   scrollbar-color: var(--border-dim) transparent;
 }
 
+// The tab panel passes the sidebar's column on, so its rows still stretch.
+#kb-panel {
+  display: flex;
+  flex-direction: column;
+}
+
 .back-btn,
 .kb-effective {
   font-size: calc(var(--type-min) * var(--text-scale, 1));

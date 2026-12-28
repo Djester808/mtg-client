@@ -206,6 +206,7 @@
             [attr.aria-checked]="sortMode === 'inclusion'"
             [attr.tabindex]="sortMode === 'inclusion' ? 0 : -1"
             title="Sort by inclusion %"
+            aria-label="% of decks"
             (click)="setSortMode('inclusion')"
           >
             %
@@ -218,6 +219,7 @@
             [attr.aria-checked]="sortMode === 'mv'"
             [attr.tabindex]="sortMode === 'mv' ? 0 : -1"
             title="Sort by mana value"
+            aria-label="MV, mana value"
             (click)="setSortMode('mv')"
           >
             MV
@@ -230,6 +232,7 @@
             [attr.aria-checked]="sortMode === 'name'"
             [attr.tabindex]="sortMode === 'name' ? 0 : -1"
             title="Sort alphabetically"
+            aria-label="A–Z, by name"
             (click)="setSortMode('name')"
           >
             A–Z

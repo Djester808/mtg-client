@@ -1008,3 +1008,32 @@ test('binder suggestions keep the field fill and single focus edge through Escap
     }
   }
 });
+
+test('Glossary width keeps Load more across the sidebar between its two gutters', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  const entries = Array.from({ length: 50 }, (_, i) => ({
+    term: `Term ${i + 1}`,
+    definition: 'Definition',
+  }));
+  await page.route('**/api/rules/glossary?*', (r) =>
+    r.fulfill({ json: { total: 739, page: 1, pageSize: 50, entries } }),
+  );
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'kb')!);
+  await page.getByText('Glossary', { exact: true }).click();
+  const more = page.locator('.kb-more');
+  await expect(more).toContainText('50 of 739');
+  for (const width of [375, 1280]) {
+    await resize(page, { width, height: width === 375 ? 667 : 800 });
+    await settleLayout(page);
+    await more.scrollIntoViewIfNeeded();
+    await capture(page, `glossary-${width}`, page.locator('.kb-sidebar'));
+    const [actual, available] = await more.evaluate((button) => [
+      button.getBoundingClientRect().width,
+      button.closest('.kb-sidebar')!.clientWidth - 32,
+    ]);
+    expect.soft(actual, `Load more at ${width}`).toBeCloseTo(available, 0);
+  }
+});
