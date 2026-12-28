@@ -69,6 +69,9 @@ export type GroupedTotals = (oracleId: string) => FinishCounts | null;
 export class CollectionCardModalComponent {
   /** The page's group totals: the modal's count badges show them for a grouped card. */
   @Input({ required: true }) groupedTotals!: GroupedTotals;
+  /** The dialog's original focus target was removed during a fold. */
+  @Output() returnToRow = new EventEmitter<string>();
+  private foldedOpener: string | null = null;
   @Output() move = new EventEmitter<CollectionCardDto>();
   /** A metadata save landed for this collection id. */
   @Output() saved = new EventEmitter<string>();
@@ -135,9 +138,22 @@ export class CollectionCardModalComponent {
         else if (action.type === CollectionActions.removeCardSuccess.type) {
           this.modalRows = this.modalRows.filter((r) => r.id !== action.cardId);
           this.removedIds = new Set([...this.removedIds].filter((id) => id !== action.cardId));
-        } else if (action.type === CollectionActions.updateCardSuccess.type)
-          this.modalRows = this.modalRows.map((r) => (r.id === action.card.id ? action.card : r));
-        else {
+        } else if (action.type === CollectionActions.updateCardSuccess.type) {
+          const { card, removedIds } = action;
+          if (removedIds?.length && this.selectedCard?.oracleId === card.oracleId) {
+            this.modalRows = [
+              ...this.modalRows.filter((r) => !removedIds.includes(r.id) && r.id !== card.id),
+              card,
+            ];
+            const lostOpener = removedIds.includes(this.selectedCard.id);
+            if (lostOpener || this.selectedCard.id === card.id) {
+              if (lostOpener) this.foldedOpener = card.id;
+              this.selectedCard = card;
+              this.modalViewScryfallId = card.scryfallId;
+              this.modalLanguage = card.language ?? 'en';
+            }
+          } else this.modalRows = this.modalRows.map((r) => (r.id === card.id ? card : r));
+        } else {
           this.pendingAdd = null;
           // Rows are read by the open card's oracle id, so another card's row is never shown.
           if (action.type === CollectionActions.addCardSuccess.type)
@@ -160,6 +176,7 @@ export class CollectionCardModalComponent {
 
   open(card: CollectionCardDto): void {
     this.selectedCard = card;
+    this.foldedOpener = null;
     this.modalRows = [card];
     this.pendingAdd = null;
     this.collection$.pipe(take(1)).subscribe((col) => {
@@ -175,6 +192,8 @@ export class CollectionCardModalComponent {
 
   close(): void {
     this.selectedCard = null;
+    if (this.foldedOpener) this.returnToRow.emit(this.foldedOpener);
+    this.foldedOpener = null;
     this.cdr.markForCheck();
     const removed = this.removedWhileOpen;
     this.removedWhileOpen = [];

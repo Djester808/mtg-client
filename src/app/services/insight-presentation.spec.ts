@@ -103,9 +103,13 @@ describe('Insights presentation', () => {
     );
     expect(model.charts.map((c) => c.title)).toEqual([
       'Movers since added',
+      'Mana curve',
       'Finish',
       'Most valuable',
+      'Cards added',
     ]);
+    expect(model.charts[1].points).toEqual([p('4')]);
+    expect(model.charts[4].points).toEqual([p('Dec'), p('Jan', 0)]);
   });
 
   it('handles one copy and unknown rarity, and restores a second answer independently', () => {

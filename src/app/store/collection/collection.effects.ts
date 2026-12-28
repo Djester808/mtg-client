@@ -15,11 +15,10 @@ import {
   map,
   mergeMap,
   of,
-  scan,
-  shareReplay,
   subscribeOn,
   switchMap,
   take,
+  takeUntil,
   takeWhile,
   timer,
   tap,
@@ -27,7 +26,7 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
-import { CollectionState } from './collection.reducer';
+import { collectionWriteClock, writesFor } from './collection-write';
 import {
   selectActiveCollection,
   selectCollectionError,
@@ -40,30 +39,6 @@ import { describeHttpError } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
-
-function writesFor(state: CollectionState, id: string) {
-  const total = (counts?: Record<string, number>) =>
-    (counts?.[id] ?? 0) + (counts?.[ALL_COLLECTIONS] ?? 0);
-  return { pending: total(state.pendingWrites), started: total(state.writeNumbers) };
-}
-
-interface WriteClock {
-  collection: CollectionState;
-  startedAt: Record<string, number>;
-}
-
-// Observe starts even before the first refresh. Only busy collections need a clock.
-function trackWrites(previous: WriteClock | undefined, collection: CollectionState): WriteClock {
-  const startedAt: Record<string, number> = {};
-  for (const id of Object.keys(collection.pendingWrites ?? {})) {
-    startedAt[id] =
-      // The reducer numbers every pending write at its start.
-      previous && previous.collection.writeNumbers?.[id] === collection.writeNumbers![id]
-        ? previous.startedAt[id]
-        : Date.now();
-  }
-  return { collection, startedAt };
-}
 
 /** The HTTP status of a failed load; 0 when the request never got a response. */
 const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
@@ -156,12 +131,7 @@ export class CollectionEffects {
     ),
   );
 
-  private readonly writeClock$ = this.store
-    .select((state) => state.collection)
-    .pipe(
-      scan<CollectionState, WriteClock, undefined>(trackWrites, undefined),
-      shareReplay({ bufferSize: 1, refCount: true }),
-    );
+  private readonly writeClock$ = collectionWriteClock(this.store);
 
   // Same fetch as loadCollection, but the reducer never blanks the current view.
   // Guarded so a resync for collection A that resolves after the user opened collection
@@ -209,6 +179,39 @@ export class CollectionEffects {
           ),
         ),
       ),
+      restartOnSessionChange(this.actions$),
+    ),
+  );
+
+  // Watch the stale page only while Insights is open. A write or a different page
+  // cancels the HTTP read before it can update even the ownership cache.
+  refreshInsights$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(CollectionActions.insightsVisibilityChanged),
+      switchMap(({ id, open }) => {
+        if (!open) return EMPTY;
+        return this.writeClock$.pipe(
+          map(({ collection }) => {
+            const active = collection.activeCollection;
+            return active?.id === id && active.fold?.stale && !writesFor(collection, id).pending
+              ? active.pageData
+              : null;
+          }),
+          distinctUntilChanged(),
+          switchMap((page) => {
+            if (!page) return EMPTY;
+            return this.api.getCollection(id).pipe(
+              filter((result) => result.id === id && !!result.pageData),
+              map(({ pageData }) =>
+                CollectionActions.refreshInsightsSuccess({ id, summary: pageData! }),
+              ),
+              // Reopening retries even if the stale page hasn't changed.
+              catchError(() => EMPTY),
+            );
+          }),
+          takeUntil(this.actions$.pipe(ofType(CollectionActions.leaveCollection))),
+        );
+      }),
       restartOnSessionChange(this.actions$),
     ),
   );
@@ -298,19 +301,20 @@ export class CollectionEffects {
     this.actions$.pipe(
       ofType(CollectionActions.updateCard),
       concatMap(({ collectionId, cardId, request }) =>
-        this.api.updateCard(collectionId, cardId, request).pipe(
-          map(({ summary, ...card }) =>
-            CollectionActions.updateCardSuccess({ collectionId, card, summary: summary ?? null }),
-          ),
-          catchError((err) =>
-            of(
-              CollectionActions.updateCardFailure({
-                collectionId,
-                cardId,
-                error: describeHttpError(err),
-              }),
-            ),
-          ),
+        this.store.select(selectActiveCollection).pipe(
+          take(1),
+          switchMap((active) => {
+            // concatMap can still have a second absolute edit queued for a row just absorbed.
+            // Retire its write without sending the old quantity to either row.
+            if (active?.id === collectionId && active.fold?.removedIds.includes(cardId))
+              return of(CollectionActions.writeFinished({ ids: [collectionId] }));
+            const update = this.api.updateCard(collectionId, cardId, request);
+            return update.pipe(map(CollectionActions.updateCardSuccess));
+          }),
+          catchError((err) => {
+            const error = describeHttpError(err);
+            return of(CollectionActions.updateCardFailure({ collectionId, cardId, error }));
+          }),
         ),
       ),
       restartOnSessionChange(this.actions$),
@@ -493,13 +497,17 @@ export class CollectionEffects {
         CollectionActions.updateCollectionMetaSuccess,
       ),
       withLatestFrom(this.store.select(selectActiveCollection)),
-      filter(
-        ([action, active]) =>
-          // The mutation summary has no count for the active query.
+      filter(([action, active]) => {
+        // Only the reducer saw the page before the fold and knows whether it had every row.
+        if (action.type === CollectionActions.updateCardSuccess.type && action.removedIds?.length)
+          return active?.id === action.collectionId && !active.fold?.local;
+        // The mutation summary has no count for the active query.
+        return (
           !summaryOf(action) ||
           (active?.pageData && this.api.hasActiveFilters(active.id)) ||
-          (!active?.cards.length && (active?.pageData?.total ?? 0) > 0),
-      ),
+          (!active?.cards.length && (active?.pageData?.total ?? 0) > 0)
+        );
+      }),
       filter(([, active]) => !!active?.pageData),
       map(([, active]) => CollectionActions.refreshCollection({ id: active!.id })),
     ),

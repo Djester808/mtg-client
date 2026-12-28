@@ -21,6 +21,8 @@ import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { CardModalComponent } from '../card-modal/card-modal.component';
+import { CollectionOwnershipService } from '../../services/collection-ownership.service';
+import { mountStyled, setPointer, styledFrame } from '../../testing/styled-frame';
 import { makeCard } from '../../testing/test-factories';
 import { CardDto, CollectionCardDto } from '../../models/card.models';
 import { PrintingDto } from '../../models/collection.models';
@@ -1245,6 +1247,107 @@ describe('CardSearchPanelComponent — set menu open', () => {
     expect(menu.style.maxHeight).toBe('140px');
     expect(menu.classList).toContain('is-up');
   }));
+});
+
+describe('Add Cards drawer results', () => {
+  function drawer() {
+    const { gameApi, printings } = makeSpies();
+    buildModule(gameApi, printings);
+    const fixture = TestBed.createComponent(CardSearchPanelComponent);
+    const panel = fixture.componentInstance;
+    panel.isOpen = true;
+    initComponent(fixture);
+    // A signed-in reader sees a line of ownership counts even for an unowned card.
+    spyOn(TestBed.inject(CollectionOwnershipService), 'count').and.returnValue({
+      normal: 0,
+      foil: 0,
+      etched: 0,
+    });
+    panel.results = makeCards(12);
+    panel.searched = true;
+    fixture.changeDetectorRef.detectChanges();
+    return { panel, host: fixture.nativeElement as HTMLElement };
+  }
+
+  it('opens the named drawer result from its keyboard button', fakeAsync(() => {
+    const { panel, host } = drawer();
+    const button = host.querySelector<HTMLButtonElement>('.result-row button[aria-label="Card 1"]');
+    expect(button).withContext('keyboard preview for the second result').not.toBeNull();
+    button?.click();
+    expect(panel.previewCard?.oracleId).toBe('oracle-1');
+  }));
+
+  for (const kind of ['mouse', 'touch'] as const) {
+    it(
+      'scrolls filters and rows together only in a short drawer with ' + kind,
+      fakeAsync(() => {
+        const { host } = drawer();
+        styledFrame(1280, 800).then((frame) => {
+          try {
+            setPointer(frame, kind);
+            const doc = frame.doc;
+            doc.documentElement.style.cssText =
+              '--font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"';
+            const pane = mountStyled(frame, 'app-card-search-panel', host.innerHTML);
+            pane.classList.add('is-open');
+            const list = pane.querySelector<HTMLElement>('.results-list')!;
+            const search = pane.querySelector('.search-input')!;
+            const filters = pane.querySelector('.panel-filters')!;
+            const rows = pane.querySelectorAll('.result-row');
+            const rect = (el: Element) => el.getBoundingClientRect();
+            pane.style.transition = 'none';
+            pane.style.height = '1000px';
+            expect(list.scrollHeight).toBeGreaterThan(list.clientHeight);
+            expect(pane.scrollHeight).toBe(pane.clientHeight);
+
+            if (kind === 'touch') {
+              pane.style.removeProperty('height');
+              frame.frame.style.width = '667px';
+              frame.frame.style.height = '375px';
+            } else {
+              pane.style.height = '320px';
+              pane.style.width = '420px';
+            }
+            for (const scale of [1, 2]) {
+              doc.documentElement.style.setProperty('--text-scale', String(scale));
+              doc.documentElement.toggleAttribute('data-large-text', scale === 2);
+              pane.scrollTop = 0;
+              const top = rect(filters).top;
+              rows[0].scrollIntoView({ block: 'start' });
+              expect(rect(filters).top).toBeLessThan(top);
+              expect(rect(search).top - rect(pane).top).toBeCloseTo(12, 1);
+              expect(rect(rows[0]).top).toBeGreaterThanOrEqual(rect(search).bottom);
+              expect(rect(rows[1]).bottom).toBeLessThanOrEqual(rect(pane).bottom);
+              expect(list.scrollHeight).toBe(list.clientHeight);
+            }
+
+            // Either side of the room two rows need: below it the drawer scrolls as one,
+            // above it the results keep their own scroll. Large text needs more room.
+            const body = pane.querySelector('.panel-body')!;
+            for (const [scale, room, asOne] of [
+              [1, 230, true],
+              [1, 280, false],
+              [2, 320, true],
+              [2, 380, false],
+            ] as const) {
+              doc.documentElement.style.setProperty('--text-scale', String(scale));
+              doc.documentElement.toggleAttribute('data-large-text', scale === 2);
+              pane.scrollTop = 0;
+              pane.style.height = '900px';
+              pane.style.height = 900 - rect(body).height + room + 'px';
+              expect(rect(body).height).toBeCloseTo(room, 0);
+              expect(list.scrollHeight === list.clientHeight)
+                .withContext(`${room}px of results at ${scale}x text`)
+                .toBe(asOne);
+            }
+          } finally {
+            frame.frame.remove();
+          }
+        });
+        tick();
+      }),
+    );
+  }
 });
 
 describe('Card search build results at narrow widths', () => {

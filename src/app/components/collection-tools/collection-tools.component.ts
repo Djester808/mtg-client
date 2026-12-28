@@ -26,6 +26,7 @@ import { Store } from '@ngrx/store';
 import { Subscription } from 'rxjs';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionImportComponent } from '../collection-import/collection-import.component';
+import { collectionValuation } from '../../models/collection-valuation';
 import { CollectionDetailDto } from '../../models/card.models';
 import {
   CollectionApiService,
@@ -204,20 +205,7 @@ export class CollectionToolsComponent {
     if (this.collection.pageData) return this.collection.pageData.valuation;
     if (this.last !== this.collection) {
       this.last = this.collection;
-      this.summary = { value: 0, priced: 0, copies: 0 };
-      for (const card of this.collection.cards) {
-        for (const [quantity, price] of [
-          [card.quantity, card.cardDetails?.prices?.usd],
-          [card.quantityFoil, card.cardDetails?.prices?.usdFoil],
-          [card.quantityEtched ?? 0, card.cardDetails?.prices?.usdEtched],
-        ]) {
-          this.summary.copies += quantity ?? 0;
-          if (price != null) {
-            this.summary.value += (quantity ?? 0) * price;
-            this.summary.priced += quantity ?? 0;
-          }
-        }
-      }
+      this.summary = collectionValuation(this.collection.cards);
     }
     return this.summary;
   }

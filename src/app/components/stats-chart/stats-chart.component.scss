@@ -282,7 +282,7 @@ $sc-stagger: 45ms;
 }
 .columns {
   flex: 1 0 auto;
-  min-height: calc(136px + 2.4 * var(--type-min) * var(--text-scale, 1));
+  min-height: $insight-height;
   // Leave a line above even the tallest count so its tip clears adjacent counts.
   padding: calc(4px + 1.2 * var(--type-min) * var(--text-scale, 1)) 0 0;
   align-items: stretch;

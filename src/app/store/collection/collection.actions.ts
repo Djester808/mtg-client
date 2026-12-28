@@ -39,6 +39,8 @@ export const CollectionActions = createActionGroup({
     'Leave Collection': props<{ id: string }>(),
     'Load Collection Success': props<{ collection: CollectionDetailDto }>(),
     'Load Collection Failure': props<LoadFailure & { id: string }>(),
+    'Insights Visibility Changed': props<{ id: string; open: boolean }>(),
+    'Refresh Insights Success': props<{ id: string; summary: CollectionSummary }>(),
 
     // Create
     'Create Collection': props<{ request: CreateCollectionRequest }>(),
@@ -92,6 +94,10 @@ export const CollectionActions = createActionGroup({
       request: UpdateCollectionCardRequest;
     }>(),
     'Update Card Success': props<{
+      /** Only a fold can answer with a different row than the one edited. */
+      cardId?: string;
+      removedIds?: string[];
+      reload?: boolean;
       collectionId: string;
       card: CollectionCardDto;
       summary: CollectionSummary | null;
