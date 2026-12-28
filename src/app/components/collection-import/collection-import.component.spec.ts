@@ -1450,4 +1450,141 @@ describe('Collection import sheet', () => {
       expect(text()).not.toContain('counted as');
     });
   });
+
+  describe('a binder that changed after the preview (#997)', () => {
+    const counts = (nonfoil: number) => ({ nonfoil, foil: 0, etched: 0 });
+    const read = (now: number) => {
+      const ring = { ...clb, name: 'Sol Ring', owned: counts(now) };
+      const choices = [clb, m11].map((p) => ({ ...p, owned: counts(now) }));
+      return preview({
+        rows: [
+          importRow({ line: 2, name: 'Sol Ring', match: ring, quantity: 3 }),
+          importRow({ line: 3, status: 'ambiguous', candidates: choices, quantity: 2 }),
+          importRow({ line: 4, status: 'unmatched', name: 'Lightnig Bolt', oracleId: null }),
+        ],
+      });
+    };
+    const commit = () => {
+      click('Import 5 cards');
+      return http.expectOne('/api/collections/c1/import');
+    };
+    const refuse = (detail = 'Preview the file again.') => {
+      commit().flush({ detail }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+    };
+    const previewAgain = () => {
+      click('Preview again');
+      return http.expectOne('/api/collections/c1/import/preview');
+    };
+    const sentSeen = () => {
+      const request = commit();
+      const lines = request.request.body.lines as { scryfallId: string; seen?: unknown }[];
+      const sent = lines.map((l) => [l.scryfallId, l.seen]);
+      request.flush({ created: 0, updated: 2, unchanged: 0, copies: 5 });
+      fixture.detectChanges();
+      return sent;
+    };
+
+    it('sends each line the counts the preview showed', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      expect(sentSeen()).toEqual([
+        ['clb', counts(4)],
+        ['m11', counts(4)],
+      ]);
+    });
+
+    it('offers to read the file again, keeps the choices, and sends the new counts', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      expect(text()).toContain('Preview the file again.');
+      expect(button('Import 5 cards')).toBeUndefined();
+
+      const request = previewAgain();
+      expect((request.request.body.get('file') as File).name).toBe('export.csv');
+      expect(button('Reading file…')?.getAttribute('aria-disabled')).toBe('true');
+      request.flush(read(6));
+      fixture.detectChanges();
+
+      expect(text()).not.toContain('Preview the file again.');
+      expect(text()).toContain('Counts updated. Check them, then import.');
+      expect(document.activeElement?.textContent?.trim()).toBe('Import 5 cards');
+      expect(sentSeen()).toEqual([
+        ['clb', counts(6)],
+        ['m11', counts(6)],
+      ]);
+    });
+
+    it('reads the counts of a fixed name again too', () => {
+      readFile('', read(4));
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      const owned = (quantity: number) => [
+        { id: 'x', scryfallId: 'p-m11', quantity, quantityFoil: 0 },
+      ];
+      http.expectOne('/api/collections/c1/rows').flush(owned(1));
+      http
+        .expectOne('/api/cards/bolt/printings')
+        .flush([{ scryfallId: 'p-m11', setCode: 'm11', setName: 'Magic 2011' }]);
+      fixture.detectChanges();
+      click('Import 4 cards');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush({ detail: 'Preview the file again.' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      previewAgain().flush(read(4));
+      const rows = http.expectOne('/api/collections/c1/rows');
+      expect(rows.request.body).toEqual(['bolt']);
+      rows.flush(owned(9));
+      fixture.detectChanges();
+
+      expect(sheet.choices().get(4)?.scryfallId).toBe('p-m11');
+      click('Import 4 cards');
+      const request = http.expectOne('/api/collections/c1/import');
+      expect(request.request.body.lines[1].seen).toEqual(counts(9));
+      request.flush({ created: 0, updated: 2, unchanged: 0, copies: 4 });
+    });
+
+    it('keeps the choices and the button when reading again fails', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush({}, { status: 500, statusText: 'Down' });
+      fixture.detectChanges();
+
+      expect(sheet.choices().get(3)?.scryfallId).toBe('m11');
+      expect(button('Preview again')).toBeDefined();
+      expect(fixture.nativeElement.querySelector('.import-error')).not.toBeNull();
+      previewAgain().flush(read(4));
+    });
+
+    it('keeps Import after another refusal', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse('You can have at most 50 locations.');
+      expect(button('Preview again')).toBeUndefined();
+      expect(button('Import 5 cards')).toBeDefined();
+    });
+
+    it('forgets the refusal when the reader goes back', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      click('Back');
+      expect(text()).not.toContain('Preview the file again.');
+      readFile('', read(4));
+      expect(button('Preview again')).toBeUndefined();
+    });
+  });
 });

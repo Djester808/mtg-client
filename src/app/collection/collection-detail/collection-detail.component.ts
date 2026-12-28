@@ -184,6 +184,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
     this.cdr.markForCheck();
   }
+  /** Reload in the move dialog: nothing was moved, so the selection stands. */
+  reloadAfterRefusedMove(): void {
+    this.moves.closeBulkMove();
+    this.refreshDetails(this.collectionId);
+  }
   /** A bulk edit's answer applies in place; Undo and an older API fetch the page again. */
   bulkChanged(id: string, changes: CollectionCardsChangedDto | null): void {
     if (changes)

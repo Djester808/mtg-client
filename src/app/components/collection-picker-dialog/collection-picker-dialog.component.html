@@ -147,6 +147,7 @@
           Cancel
         </button>
         <button
+          *ngIf="!stale; else reloading"
           type="button"
           class="picker-confirm"
           [attr.title]="bulk && selectedId ? actionLabel : null"
@@ -156,6 +157,12 @@
         >
           <span>{{ bulk && busy ? 'Moving…' : actionLabel }}</span>
         </button>
+        <!-- The page is out of date: read it again, and act on what it then shows. -->
+        <ng-template #reloading>
+          <button #reloadButton type="button" class="picker-confirm" (click)="reload.emit()">
+            <span>Reload</span>
+          </button>
+        </ng-template>
       </div>
     </div>
   </div>

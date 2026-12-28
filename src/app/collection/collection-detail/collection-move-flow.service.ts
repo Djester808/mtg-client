@@ -2,13 +2,17 @@ import { ChangeDetectorRef, DestroyRef, ElementRef, Injectable, inject } from '@
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
-import { Observable, filter, map, take } from 'rxjs';
+import { Observable, filter, map, take, withLatestFrom } from 'rxjs';
+import { seenCards } from '../../utils/seen-cards';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import { selectCollections } from '../../store/collection/collection.selectors';
+import {
+  selectActiveCollection,
+  selectCollections,
+} from '../../store/collection/collection.selectors';
 import { finishSplit, finishTotal } from '../../models/card-finishes';
 
 /** One instance per collection detail page, anchored to that page's tile grid. */
@@ -29,6 +33,8 @@ export class CollectionMoveFlow {
   moveCard: CollectionCardDto | null = null;
   moveError = '';
   moveBusy = false;
+  /** The bulk move was refused because the page is out of date: the dialog offers Reload. */
+  moveStale = false;
 
   /** Multi-select: tiles become checkable and the bulk bar appears. */
   selectMode = false;
@@ -190,6 +196,7 @@ export class CollectionMoveFlow {
   openBulkMove(): void {
     if (this.selectedIds.size === 0) return;
     this.moveError = '';
+    this.moveStale = false;
     this.bulkMoveOpen = true;
     this.cdr.markForCheck();
   }
@@ -209,7 +216,8 @@ export class CollectionMoveFlow {
     const ids = [...this.selectedIds];
     if (ids.length === 0 || this.moveBusy) return;
 
-    this.moveTargets$.pipe(take(1)).subscribe((targets) => {
+    const shown$ = this.store.select(selectActiveCollection);
+    this.moveTargets$.pipe(take(1), withLatestFrom(shown$)).subscribe(([targets, shown]) => {
       const target = targets.find((t) => t.id === targetId);
       if (!target) return;
 
@@ -222,6 +230,7 @@ export class CollectionMoveFlow {
       const collectionId = this.collectionId;
       this.moveBusy = true;
       this.moveError = '';
+      this.moveStale = false;
       this.cdr.markForCheck();
       this.actions
         .pipe(
@@ -234,6 +243,7 @@ export class CollectionMoveFlow {
           this.moveBusy = false;
           if (action.type === CollectionActions.moveCardsFailure.type) {
             this.moveError = action.error;
+            this.moveStale = !!action.stale;
             this.cdr.markForCheck();
             return;
           }
@@ -247,6 +257,7 @@ export class CollectionMoveFlow {
           cardIds: ids,
           targetCollectionId: target.id,
           targetName: target.name,
+          seen: seenCards(ids, shown?.cards ?? []),
         }),
       );
     });

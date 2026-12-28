@@ -25,7 +25,12 @@ import {
   takeUntil,
   timeout,
 } from 'rxjs';
-import { addOwnedCounts, copyComparisons, copyTotals } from '../../utils/import-counts';
+import {
+  addOwnedCounts,
+  copyComparisons,
+  copyTotals,
+  recountChoices,
+} from '../../utils/import-counts';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -40,6 +45,7 @@ import {
   CollectionImportRowDto,
   CollectionImportSource,
 } from '../../models/collection-import.models';
+import { CollectionCardDto } from '../../models/collection.models';
 import {
   IMPORT_PREVIEW_TIMEOUT_MS,
   ImportRefusal,
@@ -143,6 +149,10 @@ export class CollectionImportComponent {
   readonly step = computed(() => (this.result() ? 'done' : this.preview() ? 'preview' : 'choose'));
   /** Ready rows the reader left out after the server refused them. */
   readonly dropped = signal<ReadonlySet<number>>(new Set());
+  /** The binder changed under the preview: "Preview again" takes Import's place. */
+  readonly stale = signal(false);
+  /** The counts on screen are from a second read; the reader is told to check them. */
+  readonly recounted = signal(false);
   /** The rows the last commit was refused for. */
   readonly refused = signal<ImportRefusal | null>(null);
   readonly refusedWord = computed(() => {
@@ -256,6 +266,8 @@ export class CollectionImportComponent {
     this.endRead();
     this.preview.set(null);
     this.refused.set(null);
+    this.stale.set(false);
+    this.recounted.set(false);
     this.error.set('');
   }
 
@@ -430,6 +442,7 @@ export class CollectionImportComponent {
     this.busy.set(true);
     this.error.set('');
     this.refused.set(null);
+    this.recounted.set(false);
     this.api
       .importCards(this.collectionId, lines, `Imported cards into ${this.collectionName}.`)
       .subscribe({
@@ -452,12 +465,76 @@ export class CollectionImportComponent {
           const refused = importRefusal(message, this.rows(), this.choices());
           if (!refused) {
             this.error.set(message);
+            // The API asks for a fresh preview: the button for it takes Import's place.
+            if (message.endsWith('Preview the file again.')) {
+              this.stale.set(true);
+              this.cdr.detectChanges();
+              this.host.nativeElement
+                .querySelector<HTMLElement>('.import-actions .import-primary')
+                ?.focus({ preventScroll: true });
+            }
             return;
           }
           this.refused.set(refused);
           this.focusNextRefused();
         },
       });
+  }
+
+  /**
+   * Reads the same file again after the binder changed under the preview, for its new counts.
+   * The reader's choices, fixed names, left-out rows and place in the list all stay.
+   */
+  previewAgain() {
+    const file = this.file();
+    if (!file || this.busy() || this.reading()) return;
+    this.reading.set(true);
+    this.readSub = this.api
+      .previewImport(this.collectionId, file, this.source || null)
+      .pipe(
+        timeout({ first: IMPORT_PREVIEW_TIMEOUT_MS }),
+        switchMap((preview) => {
+          // A fixed name's printings are not in the preview: their counts are looked up again.
+          const fixed = new Set(
+            [...this.fixes().values()].flatMap((fix) => fix.candidates.map((c) => c.oracleId)),
+          );
+          const rows = fixed.size
+            ? this.api
+                .lookupRows(this.collectionId, [...fixed])
+                .pipe(timeout(IMPORT_PREVIEW_TIMEOUT_MS))
+            : of([]);
+          return rows.pipe(map((cards) => ({ preview: withReaderWords(preview), cards })));
+        }),
+      )
+      .subscribe({
+        next: ({ preview, cards }) => {
+          this.readSub = null;
+          this.reading.set(false);
+          this.recount(preview, cards);
+        },
+        error: (e) => {
+          this.readSub = null;
+          this.reading.set(false);
+          this.error.set(previewErrorText(e));
+        },
+      });
+  }
+
+  private recount(preview: CollectionImportPreviewDto, cards: CollectionCardDto[]) {
+    const { fixes, choices } = recountChoices(preview.rows, this.fixes(), this.choices(), cards);
+    this.fixes.set(fixes);
+    this.choices.set(choices);
+    this.preview.set(preview);
+    this.stale.set(false);
+    this.error.set('');
+    this.recounted.set(true);
+    this.cdr.detectChanges();
+    // Without moving the list: the reader goes on from where they were.
+    const host = this.host.nativeElement;
+    (
+      host.querySelector<HTMLElement>('.import-actions .import-primary:not(:disabled)') ??
+      host.querySelector<HTMLElement>('[data-step-focus]')
+    )?.focus({ preventScroll: true });
   }
 
   undo() {

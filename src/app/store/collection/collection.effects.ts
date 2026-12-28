@@ -36,6 +36,7 @@ import { CollectionApiService } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { isStaleSelection } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
@@ -379,11 +380,11 @@ export class CollectionEffects {
   moveCards$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCards),
-      concatMap(({ collectionId, cardIds, targetCollectionId, targetName }) =>
+      concatMap(({ collectionId, cardIds, targetCollectionId, targetName, seen }) =>
         this.api
           .moveCards(
             collectionId,
-            { targetCollectionId, cardIds },
+            { targetCollectionId, cardIds, ...(seen && { seen }) },
             `Moved ${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'} to ${targetName}`,
           )
           .pipe(
@@ -401,6 +402,7 @@ export class CollectionEffects {
                   collectionId,
                   targetCollectionId,
                   error: describeHttpError(err),
+                  ...(isStaleSelection(err) ? { stale: true } : {}),
                 }),
               ),
             ),
@@ -464,7 +466,8 @@ export class CollectionEffects {
     ),
   );
 
-  // A failed card mutation leaves the optimistic state wrong — re-fetch the truth.
+  // A failed card mutation leaves the state wrong: re-fetch. A stale refusal waits for Reload, so
+  // a second try never sends counts read behind the dialog (MtgEngine#997).
   resyncAfterCardFailure$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
@@ -475,6 +478,7 @@ export class CollectionEffects {
         CollectionActions.moveCardsFailure,
         CollectionActions.mergeCollectionsFailure,
       ),
+      filter((action) => !('stale' in action && action.stale)),
       map(({ collectionId }) => CollectionActions.refreshCollection({ id: collectionId })),
     ),
   );

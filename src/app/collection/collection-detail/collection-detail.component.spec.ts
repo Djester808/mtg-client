@@ -741,7 +741,14 @@ describe('Collection selection on the visible page', () => {
       'Remove 1 card?',
     );
     (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
-    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null);
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null, [
+      {
+        board: 'main',
+        quantity: bolt.quantity,
+        quantityFoil: bolt.quantityFoil,
+        quantityEtched: 0,
+      },
+    ]);
   });
 
   // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
@@ -989,6 +996,14 @@ describe('CollectionDetailComponent — move into a new collection', () => {
         targetCollectionId: 'col-2',
         targetName: 'Trades',
         cardIds: ['card-1'],
+        seen: [
+          {
+            board: 'main',
+            quantity: activeCollection.cards[0].quantity,
+            quantityFoil: activeCollection.cards[0].quantityFoil,
+            quantityEtched: 0,
+          },
+        ],
       }),
     );
     expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
