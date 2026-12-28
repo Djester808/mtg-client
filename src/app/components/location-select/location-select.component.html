@@ -8,6 +8,7 @@
   customFind="Find or create a location"
   [busy]="saving()"
   [suspended]="managing()"
+  (suspendedBack)="backFromManager()"
   (opened)="open()"
   (dismissed)="cancelCreate()"
   (searched)="edit($event)"

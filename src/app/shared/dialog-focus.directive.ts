@@ -32,6 +32,7 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
 
   private readonly document = inject(DOCUMENT);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
+  private ancestor: HTMLElement | null = null;
   private previous: HTMLElement | null = null;
   private leave?: () => void;
   // Only static modal panels opt in by default. The floating card has its own
@@ -50,6 +51,8 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     // A control marked [autofocus] is where the dialog's task starts (the Name field of a
     // create form); otherwise the first control.
     const host = this.host.nativeElement;
+    // A backdrop press can focus the page. Angular detaches the dialog before destroy.
+    this.ancestor = host.parentElement?.closest<HTMLElement>('[tabindex]') ?? null;
     const preferred = host.hasAttribute('autofocus')
       ? host
       : host.querySelector<HTMLElement>('[autofocus]');
@@ -87,7 +90,9 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     if (
       target?.isConnected &&
       target !== active &&
-      (active === this.document.body || this.host.nativeElement.contains(active))
+      (active === this.document.body ||
+        active === this.ancestor ||
+        this.host.nativeElement.contains(active))
     )
       target.focus({ preventScroll: true });
     this.leave?.();

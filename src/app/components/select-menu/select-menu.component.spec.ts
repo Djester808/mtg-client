@@ -854,8 +854,192 @@ describe('Shared dropdown', () => {
     return spyOn(history, 'back');
   }
 
-  it('lets a one-line loading menu grow up to the available space above', () => {
+  for (const initial of ['loading', 'empty', 'custom']) {
+    it('reserves room for eight rows and Find above an initially ' + initial + ' list', () => {
+      const { f, c, btn } = dropdown(initial === 'custom' ? 'Location' : '');
+      c.loading = initial === 'loading';
+      if (!c.loading) c.options = initial === 'custom' ? c.options.slice(0, 1) : [];
+      const below = initial === 'custom' ? 125 : 80;
+      btn.style.cssText = 'position:fixed;bottom:' + below + 'px;left:50px';
+      // Give the safe box an 800px height even in Karma's short CI window.
+      const style = document.body.style;
+      const previous = style.getPropertyValue('--safe-top');
+      style.setProperty('--safe-top', 'calc(100vh - 800px)');
+      try {
+        btn.click();
+      } finally {
+        style.setProperty('--safe-top', previous);
+      }
+      const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      const foot = btn.getBoundingClientRect().top - 6;
+      expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(foot, 0);
+      f.componentRef.setInput('loading', false);
+      f.componentRef.setInput('options', new FormHostComponent().options);
+      f.detectChanges();
+      const list = menu.querySelector<HTMLElement>('.choices')!;
+      expect(list.children.length).toBe(11);
+      expect(list.clientHeight).toBe(parseFloat(getComputedStyle(list).maxHeight));
+      expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(foot, 0);
+    });
+  }
+
+  it('spends a sheet backdrop click before it reaches an outer panel', () => {
+    sheetHistory();
+    const { c, btn } = dropdown();
+    btn.click();
+    const outside = jasmine.createSpy();
+    document.addEventListener('click', outside);
+    try {
+      document.querySelector<HTMLElement>('.asm-menu.sheet:not([data-leaving])')!.click();
+      expect(c.open).toBeFalse();
+      expect(document.activeElement).toBe(btn);
+      expect(outside).not.toHaveBeenCalled();
+    } finally {
+      document.removeEventListener('click', outside);
+    }
+  });
+
+  it('waits for Back before the empty action navigates', fakeAsync(() => {
+    const back = sheetHistory();
+    const { c, btn } = dropdown();
+    c.options = [];
+    c.emptyAction = 'Add';
+    const action = jasmine.createSpy();
+    c.action.subscribe(action);
+    btn.click();
+    document
+      .querySelector<HTMLButtonElement>('.asm-menu:not([data-leaving]) .app-menu-empty button')!
+      .click();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(c.open).toBeFalse();
+    expect(document.activeElement).toBe(btn);
+    tick(0);
+    expect(action).not.toHaveBeenCalled();
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    expect(action).not.toHaveBeenCalled();
+    tick(0);
+    expect(action).toHaveBeenCalledTimes(1);
+    tick(500);
+    expect(action).toHaveBeenCalledTimes(1);
+  }));
+
+  it('ignores pinch zoom but counts the keyboard at normal scale', () => {
+    sheetHistory();
+    const viewport = window.visualViewport!;
+    spyOnProperty(viewport, 'height').and.returnValue(innerHeight - 240);
+    spyOnProperty(viewport, 'offsetTop').and.returnValue(10);
+    const scale = spyOnProperty(viewport, 'scale').and.returnValue(1);
+    const { c, btn } = dropdown();
+    btn.click();
+    expect(c.keyboardInset).toBe(230);
+    scale.and.returnValue(1.01);
+    viewport.dispatchEvent(new Event('resize'));
+    expect(c.keyboardInset).toBe(0);
+  });
+
+  it('keeps Find through height-only touch resizes at 640px and closes on rotation or mouse resize', () => {
+    const width = spyOnProperty(window, 'innerWidth').and.returnValue(640);
+    const height = spyOnProperty(window, 'innerHeight').and.returnValue(800);
+    for (const [isTouch, focused] of [
+      [true, true],
+      [false, true],
+      [true, false],
+    ]) {
+      touch.set(isTouch);
+      const { c, btn, f } = dropdown();
+      width.and.returnValue(640);
+      height.and.returnValue(800);
+      btn.click();
+      if (focused) find().focus();
+      height.and.returnValue(500);
+      c.onResize();
+      expect(c.open).toBe(isTouch && focused);
+      if (isTouch && focused) {
+        expect(document.activeElement).toBe(find());
+        width.and.returnValue(800);
+        c.onResize();
+        expect(c.open).toBeFalse();
+        expect(document.activeElement).toBe(btn);
+      }
+      f.destroy();
+    }
+  });
+
+  for (const [side, top] of [
+    ['below', 60],
+    ['above', 300],
+  ] as const) {
+    it(
+      'moves a touch list opened ' + side + ' back above a keyboard that resizes the window',
+      () => {
+        touch.set(true);
+        const { f, c, btn } = dropdown();
+        btn.style.cssText = 'position:fixed;left:50px;top:' + top + 'px';
+        const style = document.body.style;
+        const previous = [
+          style.getPropertyValue('--safe-top'),
+          style.getPropertyValue('--safe-bottom'),
+        ];
+        // An 800px safe box whatever Karma's window is; the keyboard then takes its foot.
+        style.setProperty('--safe-top', 'calc(100vh - 800px)');
+        if (side === 'above') style.setProperty('--safe-bottom', 'calc(100vh - 420px)');
+        try {
+          btn.click();
+          const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+          const box = () => menu.getBoundingClientRect();
+          expect(menu.style.top === 'auto').toBe(side === 'above');
+          find().focus();
+          style.setProperty('--safe-top', '0px');
+          style.setProperty('--safe-bottom', 'calc(100vh - 260px)');
+          c.onResize();
+          expect(c.open).toBeTrue();
+          expect(document.activeElement).toBe(find());
+          expect(box().top).toBeGreaterThanOrEqual(7.5);
+          expect(box().bottom).toBeLessThanOrEqual(252.5);
+        } finally {
+          style.setProperty('--safe-top', previous[0]);
+          style.setProperty('--safe-bottom', previous[1]);
+          f.destroy();
+        }
+      },
+    );
+  }
+
+  for (const sibling of [true, false]) {
+    it(
+      'returns focus after an outside press on a ' + (sibling ? 'sibling' : 'parent') + ' overlay',
+      () => {
+        const { f, c, btn } = dropdown();
+        const dialog = document.createElement('div');
+        dialog.setAttribute('aria-modal', 'true');
+        const overlay = document.createElement('div');
+        const close = jasmine.createSpy();
+        overlay.onclick = close;
+        document.body.append(overlay);
+        (sibling ? document.body : overlay).append(dialog);
+        dialog.append(f.nativeElement);
+        try {
+          btn.focus();
+          btn.click();
+          find().blur();
+          const press = new MouseEvent('click', { bubbles: true, cancelable: true });
+          overlay.dispatchEvent(press);
+          expect(press.defaultPrevented).toBeTrue();
+          expect(c.open).toBeFalse();
+          expect(close).not.toHaveBeenCalled();
+          expect(document.activeElement).toBe(btn);
+        } finally {
+          document.body.append(f.nativeElement);
+          dialog.remove();
+          overlay.remove();
+        }
+      },
+    );
+  }
+
+  it('keeps the width of the loaded list when Find narrows the results', async () => {
     const { f, c, btn } = dropdown();
+    c.options[0].label = 'The Lost Caverns of Ixalan - Collector Edition';
     c.loading = true;
     btn.style.cssText = 'position:fixed;bottom:0;left:50px';
     btn.click();
@@ -866,6 +1050,19 @@ describe('Shared dropdown', () => {
     f.detectChanges();
     expect(menu.offsetHeight).toBeGreaterThan(height + 72);
     expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(btn.getBoundingClientRect().top - 6, 0);
+    await new Promise<void>((resolve) => {
+      const observer = new ResizeObserver(() => {
+        observer.disconnect();
+        resolve();
+      });
+      observer.observe(menu);
+    });
+    const width = menu.offsetWidth;
+    find().value = 'Set 10';
+    find().dispatchEvent(new Event('input'));
+    f.detectChanges();
+    expect(menu.querySelectorAll('[role=option]').length).toBe(1);
+    expect(menu.offsetWidth).toBe(width);
   });
 
   it('matches a title or a label and picks only a single match on Enter', () => {

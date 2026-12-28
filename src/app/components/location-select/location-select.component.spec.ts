@@ -1,7 +1,9 @@
-import { REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
+import { LocationManagerComponent } from '../location-manager/location-manager.component';
+import { By, REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
@@ -160,10 +162,13 @@ describe('LocationSelectComponent at the 200-location cap', () => {
     fixture.detectChanges();
   }
 
+  const phone = signal(false);
   beforeEach(() => {
+    phone.set(false);
     TestBed.configureTestingModule({
       imports: [LocationSelectComponent],
       providers: [
+        { provide: BreakpointsService, useValue: { isPhone: phone, isTouch: phone } },
         provideHttpClient(),
         provideHttpClientTesting(),
         provideStore({ auth: authReducer }),
@@ -176,6 +181,54 @@ describe('LocationSelectComponent at the 200-location cap', () => {
   afterEach(() => {
     fixture.destroy();
     http.verify();
+  });
+
+  it('drops the last filter before the next opening measures the list', () => {
+    refuseCreate(full);
+    expect(fixture.componentInstance.rows().length).toBe(1);
+    fixture.componentInstance.close();
+    fixture.detectChanges();
+    expect(fixture.componentInstance.query()).toBe('');
+    expect(fixture.componentInstance.rows().length).toBe(201);
+  });
+
+  it('takes one Back for the manager and one for the location sheet', () => {
+    const menu = fixture.componentInstance;
+    let state = {};
+    spyOn(history, 'pushState').and.callFake((value) => (state = value));
+    spyOnProperty(history, 'state').and.callFake(() => state);
+    const back = spyOn(history, 'back');
+    phone.set(true);
+    refuseCreate(full);
+    const sheet = state;
+    manageButton()!.click();
+    fixture.detectChanges();
+    expect(menu.managing()).toBeTrue();
+    const manager: LocationManagerComponent = fixture.debugElement.query(
+      By.directive(LocationManagerComponent),
+    ).componentInstance;
+    manager.pending.set({ ...full[0], cards: 1 });
+    fixture.detectChanges();
+    expect(document.querySelector('app-confirm-dialog [role=alertdialog]')).not.toBeNull();
+    state = {};
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    fixture.detectChanges();
+    expect(document.querySelector('app-confirm-dialog [role=alertdialog]')).toBeNull();
+    expect(menu.managing()).toBeTrue();
+    expect(state).toEqual(sheet);
+    state = {};
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    fixture.detectChanges();
+    expect(menu.managing()).toBeFalse();
+    expect(menu.menu?.open).toBeTrue();
+    expect(document.activeElement).toBe(search());
+    expect(state).toEqual(sheet);
+    state = {};
+    window.dispatchEvent(new PopStateEvent('popstate', { state }));
+    fixture.detectChanges();
+    expect(menu.menu?.open).toBeFalse();
+    expect(document.activeElement).toBe(fixture.nativeElement.querySelector('button.place'));
+    expect(back).not.toHaveBeenCalled();
   });
 
   it('offers Manage locations with the cap message, and opens the manager from it', () => {

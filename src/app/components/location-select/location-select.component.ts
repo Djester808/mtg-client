@@ -41,6 +41,7 @@ export class LocationSelectComponent implements OnInit {
   private readonly destroy = inject(DestroyRef);
   private readonly dismissed = new Subject<void>();
   @ViewChild(SelectMenuComponent) menu?: SelectMenuComponent;
+  @ViewChild(LocationManagerComponent) private manager?: LocationManagerComponent;
   readonly offline = inject(OfflineNoticeService).offline;
   readonly reason = NEEDS_CONNECTION;
   /** Undefined is no choice yet: a language move leaves it to the destination rule. */
@@ -111,7 +112,6 @@ export class LocationSelectComponent implements OnInit {
     this.locations.load(
       !!this.value && !this.locations.list()?.some((item) => item.id === this.value),
     );
-    this.edit('');
   }
 
   close() {
@@ -119,6 +119,8 @@ export class LocationSelectComponent implements OnInit {
   }
 
   cancelCreate() {
+    // Reset before the next opening measures the choices.
+    this.edit('');
     this.dismissed.next();
     this.saving.set(false);
   }
@@ -155,6 +157,11 @@ export class LocationSelectComponent implements OnInit {
     this.managing.set(true);
   }
   readonly manageReturn = signal<string | null>(null);
+
+  backFromManager() {
+    if (this.manager?.pending()) this.manager.cancelDelete();
+    else this.manager?.escape();
+  }
 
   /** Back from the manager: a refusal it may have resolved is stale, so the next try is fresh. */
   endManage() {

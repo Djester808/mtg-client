@@ -1,8 +1,11 @@
+import deck from './fixtures/deck-detail.json';
 import { type Locator } from '@playwright/test';
 import {
   test,
   expect,
   openScreen,
+  routeFixtures,
+  openRoute,
   openDialog,
   capture,
   settle,
@@ -204,17 +207,23 @@ test('Find keeps its opening room above the trigger or the phone keyboard', asyn
     value: String(i),
     title: i ? undefined : 'Secret Lair',
   }));
-  await seed(btn, { options, value: '0', ariaLabel: 'Printing' });
+  await seed(btn, { options, loading: !phone, value: '0', ariaLabel: 'Printing' });
   if (!phone) {
-    // Leave room for a filtered row below, but not for the full list.
+    // Leave room for Loading below, but not for the full list.
     await btn.evaluate((el) => {
       const box = el.getBoundingClientRect();
-      (el as HTMLElement).style.transform =
-        'translateY(' + (innerHeight - 125 - box.bottom) + 'px)';
+      (el as HTMLElement).style.transform = 'translateY(' + (innerHeight - 80 - box.bottom) + 'px)';
     });
   }
   await btn.evaluate((el) => (el as HTMLElement).click());
   await settle(page);
+  if (!phone) {
+    await expect(menu.getByText('Loading…')).toBeVisible();
+    await seed(btn, { loading: false });
+    await settle(page);
+    await expect(rows).toHaveCount(15);
+    await capture(page, 'loaded-printings');
+  }
   const opening = (await menu.boundingBox())!;
   const anchor = (await btn.boundingBox())!;
   if (!phone) expect(opening.y + opening.height).toBeCloseTo(anchor.y - 6, 0);
@@ -260,4 +269,149 @@ test('Find keeps its opening room above the trigger or the phone keyboard', asyn
   await expect(rows).toHaveText(['SLD #589']);
   await input.press('Enter');
   await expect(menu).toHaveCount(0);
+});
+
+test('a keyboard that shrinks a wide touch window keeps the list on screen', async ({
+  page,
+  context,
+}, info) => {
+  const { width, height } = page.viewportSize()!;
+  test.skip(!info.project.use.hasTouch || width < 640 || height < 800, 'Tall wide touch screens');
+  await openScreen(page, context, 'binder');
+  const view = await openDialog(page, 'View');
+  const btn = view.locator('.asm-btn').first();
+  const options = Array.from({ length: 15 }, (_, i) => ({ label: 'Set ' + i, value: String(i) }));
+  await seed(btn, { options, value: '0', ariaLabel: 'Set' });
+  await btn.tap();
+  const menu = page.locator('.asm-menu:not([data-leaving]) section');
+  await menu.locator('input').tap();
+  await page.setViewportSize({ width, height: 420 });
+  await settle(page);
+  await capture(page, 'keyboard-resize');
+  await expect(menu.locator('input')).toBeFocused();
+  const box = (await menu.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(420);
+});
+
+async function pressBackdrop(overlay: Locator) {
+  const page = overlay.page();
+  await settle(page);
+  const point = await overlay.evaluate((el) => {
+    const r = el.getBoundingClientRect();
+    for (const [x, y] of [
+      [r.left + 4, r.top + 4],
+      [r.left + 4, r.top + r.height / 2],
+      [r.right - 4, r.bottom - 4],
+    ]) {
+      if (document.elementFromPoint(x, y) === el) return { x, y };
+    }
+    throw new Error('No exposed backdrop');
+  });
+  await page.mouse.click(point.x, point.y);
+}
+
+test('page dialog backdrop returns focus to New Collection after a real press', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binders');
+  const opener = page.getByRole('button', { name: /New Collection/ }).first();
+  await opener.focus();
+  const dialog = await openDialog(page, 'New Collection');
+  await pressBackdrop(page.locator('.modal-overlay'));
+  await expect(dialog).toBeHidden();
+  await expect(opener).toBeFocused();
+});
+
+test('phone Back closes the location manager before the sheet and keeps the binder route', async ({
+  page,
+  context,
+}) => {
+  test.skip(page.viewportSize()!.width >= 640);
+  await openScreen(page, context, 'binder');
+  const url = page.url();
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  await page.getByRole('tab', { name: 'Set location' }).click();
+  const picker = page.locator('.bulk-panel app-location-select');
+  const btn = picker.locator('.asm-btn');
+  await btn.click();
+  const search = page.getByRole('combobox', { name: 'Find or create a location' });
+  await expect(search).toBeVisible();
+  // Enter the same manager as the cap refusal without creating 200 locations.
+  await picker.evaluate((el) => {
+    const ng = (
+      window as unknown as {
+        ng: { getComponent(e: Element): { manage(): void }; applyChanges(c: object): void };
+      }
+    ).ng;
+    const picker = ng.getComponent(el);
+    picker.manage();
+    ng.applyChanges(picker);
+  });
+  const manager = page.getByRole('dialog', { name: 'Manage locations' });
+  await expect(manager).toBeVisible();
+  await page.goBack();
+  await expect(manager).toBeHidden();
+  await expect(search).toBeFocused();
+  await page.goBack();
+  await expect(btn).toBeFocused();
+  await expect(search).toBeHidden();
+  await expect(page).toHaveURL(url);
+});
+
+for (const host of ['Import cards', 'Card modal', 'Scanner'] as const) {
+  test(
+    host + ' backdrop spends one press on the dropdown and keeps focus inside',
+    async ({ page, context }, info) => {
+      test.skip(!!info.project.use.hasTouch, 'Mouse backdrop outside a desktop list');
+      await openScreen(page, context, 'binder');
+      if (host === 'Scanner') await page.getByRole('button', { name: 'Scan', exact: true }).click();
+      const dialog =
+        host === 'Scanner' ? page.locator('.scanner-modal') : await openDialog(page, host);
+      if (host === 'Card modal') await dialog.getByRole('tab', { name: /Prices/ }).click();
+      const btn = dialog.locator('.asm-btn:visible').first();
+      await btn.click();
+      const menu = page.locator('.asm-menu:not([data-leaving])');
+      await expect(menu).toBeVisible();
+      const backdrop =
+        host === 'Scanner'
+          ? '.scanner-overlay'
+          : host === 'Card modal'
+            ? '.modal-overlay'
+            : '.import-backdrop';
+      await pressBackdrop(page.locator(backdrop));
+      await expect(menu).toHaveCount(0);
+      await settle(page);
+      await expect(dialog).toBeVisible();
+      await expect(btn).toBeFocused();
+      await page.keyboard.press('Tab');
+      expect(await dialog.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      await page.keyboard.press('Escape');
+      await expect(dialog).toBeHidden();
+    },
+  );
+}
+
+test('Group by backdrop leaves the deck controls open', async ({ page, context }) => {
+  test.skip(page.viewportSize()!.width >= 640);
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: '.tool-btn',
+    signedIn: true,
+  });
+  const trigger = page.locator('.cgf-menu-btn');
+  await trigger.tap();
+  const group = page.locator('.cgf-clusters .asm-btn[aria-label^="Group by:"]');
+  await group.tap();
+  const sheet = page.locator('.asm-menu.sheet:not([data-leaving])');
+  await settle(page);
+  await sheet.tap({ position: { x: 8, y: 8 } });
+  await expect(sheet).toHaveCount(0);
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  await expect(group).toBeFocused();
 });

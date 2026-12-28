@@ -32,7 +32,7 @@
   [class.place-overlay]="customFind"
   [class.sheet]="sheet"
   [style.--keyboard-inset]="keyboardInset + 'px'"
-  (click)="dismiss()"
+  (click)="$event.stopPropagation(); dismiss()"
   (keydown)="onKeydown($event)"
 >
   <section
@@ -125,7 +125,7 @@
       <button
         *ngIf="emptyAction && !query && !loading && !failed"
         type="button"
-        (click)="dismiss(); action.emit()"
+        (click)="runEmptyAction()"
       >
         {{ emptyAction }}
       </button>

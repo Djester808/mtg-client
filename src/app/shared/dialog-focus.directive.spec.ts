@@ -21,6 +21,26 @@ class AutofocusDialogHostComponent {}
 })
 class EmptyDialogHostComponent {}
 describe('DialogFocusDirective', () => {
+  it('restores the opener after a backdrop press focuses the former page ancestor', () => {
+    const page = document.createElement('main');
+    page.tabIndex = -1;
+    const opener = document.createElement('button');
+    document.body.append(page);
+    page.append(opener);
+    try {
+      opener.focus();
+      const f = TestBed.createComponent(DialogHostComponent);
+      page.append(f.nativeElement);
+      f.detectChanges();
+      page.focus();
+      f.nativeElement.remove();
+      f.destroy();
+      expect(document.activeElement).toBe(opener);
+    } finally {
+      page.remove();
+    }
+  });
+
   it('keeps focus on a field the user moved to before the dialog closed', () => {
     const opener = document.createElement('button');
     const next = document.createElement('input');
