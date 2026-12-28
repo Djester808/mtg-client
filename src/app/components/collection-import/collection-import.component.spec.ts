@@ -2,7 +2,10 @@ import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionImportComponent, READY_ROWS_SHOWN } from './collection-import.component';
-import { CollectionImportPreviewDto } from '../../models/collection-import.models';
+import {
+  CollectionImportPreviewDto,
+  CollectionImportRowDto,
+} from '../../models/collection-import.models';
 import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { NO_OWNER_FIELDS, importPrinting, importRow } from '../../utils/collection-import.spec';
@@ -132,7 +135,7 @@ describe('Collection import sheet', () => {
     const req = http.expectOne((r) => r.url.endsWith('/import/preview'));
     expect(req.request.params.get('source')).toBe('text');
     expect((req.request.body.get('file') as File).name).toBe('cards.txt');
-    const reason = 'Finish not given; counted as nonfoil.';
+    const reason = 'Finish not given; counted as regular.';
     req.flush({
       source: 'text',
       rows: [{ ...importRow({ match: m11, reason, quantity: 6 }), finishAssumed: true }],
@@ -142,7 +145,7 @@ describe('Collection import sheet', () => {
     expect(text()).toContain('Import replaces the count for each listed finish.');
     expect(text()).toContain('Other finishes stay the same.');
     expect(fixture.nativeElement.querySelector('.import-ready').textContent).toContain(reason);
-    expect(text()).toContain('1 ready row defaults to regular.');
+    expect(text()).toContain('1 ready row with no finish counts as regular.');
   });
 
   it('counts implicit finishes past the 100-row limit and only for kept rows', () => {
@@ -158,13 +161,13 @@ describe('Collection import sheet', () => {
     readFile('', preview({ rows: [...rows, open, invalid] }));
     const summary = () =>
       fixture.nativeElement.querySelector('.import-summary').innerText.replace(/\s+/g, ' ');
-    expect(summary()).toContain('1 ready row defaults to regular.');
+    expect(summary()).toContain('1 ready row with no finish counts as regular.');
     sheet.choose(open, m11.scryfallId);
     fixture.detectChanges();
-    expect(summary()).toContain('2 ready rows default to regular.');
+    expect(summary()).toContain('2 ready rows with no finish count as regular.');
     sheet.skip(open);
     fixture.detectChanges();
-    expect(summary()).toContain('1 ready row defaults to regular.');
+    expect(summary()).toContain('1 ready row with no finish counts as regular.');
   });
 
   it('lets the header name the source when the user does not', () => {
@@ -1140,5 +1143,173 @@ describe('Collection import sheet', () => {
     click('Undo import');
     http.expectOne('/api/collections/undo/tok').flush(null);
     expect(focused().textContent).toContain('The import was undone.');
+  });
+
+  describe('finishes (MtgEngine#998)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const summary = () => el().querySelector('.import-summary')!.textContent!.replace(/\s+/g, ' ');
+    const given = (line: number, finish: 'nonfoil' | 'foil' | 'etched', assumed = true) => ({
+      ...importRow({ line, finish, match: importPrinting('p' + line, 'clb', String(line)) }),
+      finishAssumed: assumed,
+    });
+    const only = (rows: ReturnType<typeof importRow>[]) =>
+      readFile('', preview({ source: 'text', rows }));
+    const printing = (id: string, setCode: string, finishes: string[]) => ({
+      scryfallId: id,
+      setCode,
+      setName: setCode.toUpperCase() + ' set',
+      collectorNumber: '1',
+      finishes,
+    });
+    const unmatched = (over: Partial<CollectionImportRowDto> = {}) =>
+      importRow({
+        line: 4,
+        status: 'unmatched',
+        name: 'Lightnig Bolt',
+        reason: 'No card has this name.',
+        oracleId: null,
+        ...over,
+      });
+    const findBolt = (printings: ReturnType<typeof printing>[]) => {
+      click('Fix name');
+      click('Find card');
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      http.expectOne('/api/cards/bolt/printings').flush(printings);
+      fixture.detectChanges();
+    };
+    const offered = () => (sheet.options().get(4) ?? []).map((o) => o.label);
+
+    it('names every assumed finish with its number', () => {
+      only([given(2, 'nonfoil'), given(3, 'nonfoil'), given(4, 'foil'), given(5, 'etched')]);
+      expect(summary()).toContain(
+        'Ready rows with no finish count as: 2 regular, 1 foil, 1 etched.',
+      );
+    });
+
+    it('names a single assumed finish, and says nothing for stated finishes', () => {
+      only([given(2, 'foil'), given(3, 'foil'), given(4, 'nonfoil', false)]);
+      expect(summary()).toContain('2 ready rows with no finish count as foil.');
+      expect(summary()).not.toContain('regular');
+    });
+
+    it('says regular where the server says nonfoil', () => {
+      only([
+        importRow({
+          line: 2,
+          status: 'invalid',
+          reason: "This printing doesn't come in nonfoil.",
+        }),
+      ]);
+      expect(text()).toContain("This printing doesn't come in regular.");
+      expect(text()).not.toContain('nonfoil');
+    });
+
+    it('leaves out Fix name printings that lack the stated finish', () => {
+      only([unmatched({ finish: 'foil' })]);
+      findBolt([printing('a', 'aaa', ['nonfoil']), printing('b', 'bbb', ['nonfoil', 'foil'])]);
+      expect(offered()).toEqual(['BBB #1 · BBB set']);
+      // The only other printing was left out, so nothing is picked for the reader.
+      expect(sheet.choices().has(4)).toBeFalse();
+    });
+
+    it('says so when no printing comes in the stated finish', () => {
+      only([unmatched({ finish: 'etched' })]);
+      findBolt([printing('a', 'aaa', ['nonfoil']), printing('b', 'bbb', ['foil'])]);
+      expect(offered()).toEqual([]);
+      expect(text()).toContain(
+        'No printing of this card comes in etched. Change the finish in the file and import it again.',
+      );
+    });
+
+    it('counts a picked foil-only printing as foil when the file gave no finish', () => {
+      only([{ ...unmatched(), finishAssumed: true }]);
+      findBolt([printing('a', 'aaa', ['foil']), printing('b', 'bbb', ['nonfoil', 'foil'])]);
+      expect(offered()).toEqual(['AAA #1 · AAA set · counts as foil', 'BBB #1 · BBB set']);
+
+      sheet.choose(sheet.notFound()[0], 'a');
+      fixture.detectChanges();
+      expect(text()).toContain('Matched to Lightning Bolt. Finish not given; counted as foil.');
+      expect(text()).toContain('Line 4 · 1× foil');
+      expect(summary()).toContain('1 ready row with no finish counts as foil.');
+      click('Import 1 card');
+      const commit = http.expectOne('/api/collections/c1/import');
+      expect(commit.request.body.lines[0].finish).toBe('foil');
+      commit.flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
+    });
+
+    const refuse = (detail: string) => {
+      click(
+        Array.from(el().querySelectorAll('.import-actions button'))
+          .map((b) => b.textContent!.trim())
+          .find((label) => label.startsWith('Import '))!,
+      );
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush({ detail }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+    };
+    const row = (line: number) => el().querySelector<HTMLElement>('[data-line="' + line + '"]')!;
+
+    it('takes the reader to a refused ready row, and leaves it out on request', () => {
+      const rows = [given(2, 'nonfoil'), given(3, 'nonfoil')];
+      rows[1].match = { ...rows[1].match!, name: 'Sol Ring', setCode: 'pfdn' };
+      only(rows);
+      refuse("Sol Ring (PFDN 3) doesn't come in nonfoil.");
+
+      expect(document.activeElement).toBe(row(3));
+      expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain(
+        "This printing doesn't come in regular. Leave this row out, or correct the file and import it again.",
+      );
+      expect(row(2).textContent).not.toContain("doesn't come in");
+      expect(el().querySelector('.import-error')!.textContent!.trim()).toBe(
+        'Nothing was imported. See line 3.',
+      );
+
+      row(3).querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(row(3)).toBeNull();
+      expect(el().querySelector('.import-error')).toBeNull();
+      expect(summary()).toContain('1 row is left out.');
+      click('Import 1 card');
+      const commit = http.expectOne('/api/collections/c1/import');
+      expect(commit.request.body.lines.map((l: { scryfallId: string }) => l.scryfallId)).toEqual([
+        'p2',
+      ]);
+      commit.flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
+    });
+
+    it('draws a refused ready row that lies past the first hundred', () => {
+      const rows = Array.from({ length: 300 }, (_, i) => given(i + 2, 'nonfoil'));
+      only(rows);
+      expect(row(250)).toBeNull();
+      refuse("Lightning Bolt (CLB 250) doesn't come in nonfoil.");
+      expect(document.activeElement).toBe(row(250));
+    });
+
+    it('tells the reader to choose again for a refused picked printing', () => {
+      const pick = importRow({
+        line: 7,
+        status: 'ambiguous',
+        reason: 'Choose which printing.',
+        candidates: [clb, m11],
+        finish: 'foil',
+      });
+      only([pick]);
+      sheet.choose(pick, 'm11');
+      fixture.detectChanges();
+      refuse("Lightning Bolt (M11 149) doesn't come in foil.");
+
+      expect(document.activeElement).toBe(row(7));
+      expect(row(7).textContent!.replace(/\s+/g, ' ')).toContain(
+        "This printing doesn't come in foil. Choose another printing, or skip it.",
+      );
+      sheet.skip(pick);
+      fixture.detectChanges();
+      expect(row(7).textContent).not.toContain("doesn't come in");
+      expect(el().querySelector('.import-error')).toBeNull();
+    });
   });
 });

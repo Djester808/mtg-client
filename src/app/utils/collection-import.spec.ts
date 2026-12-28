@@ -150,9 +150,10 @@ describe('collection import rows', () => {
   });
 
   it('counts ready rows and their copies, rows needing a printing, rows not found, and bad rows', () => {
+    const assumed = { nonfoil: 0, foil: 0, etched: 0 };
     expect(importTally(rows, new Map())).toEqual({
       ready: 1,
-      assumed: 0,
+      assumed,
       copies: 4,
       open: 1,
       notFound: 1,
@@ -160,7 +161,7 @@ describe('collection import rows', () => {
     });
     expect(importTally(rows, new Map([[3, m11]]))).toEqual({
       ready: 2,
-      assumed: 0,
+      assumed,
       copies: 6,
       open: 0,
       notFound: 1,
@@ -168,7 +169,7 @@ describe('collection import rows', () => {
     });
     expect(importTally(rows, new Map([[4, m11]]))).toEqual({
       ready: 2,
-      assumed: 0,
+      assumed,
       copies: 7,
       open: 1,
       notFound: 0,
@@ -190,7 +191,8 @@ describe('collection import rows', () => {
   });
 
   it('words each unresolved count in the words of its own section', () => {
-    const tally = { ready: 0, assumed: 0, copies: 0, open: 0, notFound: 0, invalid: 0 };
+    const assumed = { nonfoil: 0, foil: 0, etched: 0 };
+    const tally = { ready: 0, assumed, copies: 0, open: 0, notFound: 0, invalid: 0 };
     expect(importSkipNote(tally)).toBe('');
     expect(importSkipNote({ ...tally, open: 1, notFound: 1 })).toBe(
       '1 row needs a printing. 1 card was not found. Both are skipped until you choose or fix them.',
@@ -220,7 +222,8 @@ describe('collection import rows', () => {
       collectorNumber: '161',
       imageUriSmall: 'small.jpg',
     } as PrintingDto;
-    expect(importCandidates('Lightning Bolt', 'o1', [printing])).toEqual([
+    const row = { finish: 'foil' as const };
+    expect(importCandidates('Lightning Bolt', 'o1', [printing], row)).toEqual([
       {
         scryfallId: 'p1',
         oracleId: 'o1',

@@ -6,7 +6,7 @@ import {
   CollectionImportPrintingDto,
   CollectionImportRowDto,
 } from '../models/collection-import.models';
-import { ImportChoices, chosenPrinting } from './collection-import';
+import { ImportChoices, chosenPrinting, lineFinish } from './collection-import';
 
 /** Only manual corrections need a lookup. A failed lookup is different from an empty binder. */
 export function addOwnedCounts(
@@ -79,7 +79,8 @@ export function copyComparisons(rows: readonly CollectionImportRowDto[], choices
     }
     group.current ??= printing.owned;
     const { incoming } = group;
-    incoming[row.finish] = (incoming[row.finish] ?? 0) + row.quantity;
+    const finish = lineFinish(row, printing);
+    incoming[finish] = (incoming[finish] ?? 0) + row.quantity;
   }
   return Array.from(groups.values(), ({ name, meta, current, incoming }) => {
     const exceeded = Object.values(incoming).some((n) => n > 9999);

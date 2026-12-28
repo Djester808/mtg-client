@@ -159,6 +159,13 @@ describe('describeHttpError', () => {
     );
   });
 
+  it('says regular where the server’s detail says nonfoil (MtgEngine#998)', () => {
+    const detail = "Sol Ring (PFDN 1) doesn't come in nonfoil.";
+    expect(describeHttpError(failure(400, { detail }))).toBe(
+      "Sol Ring (PFDN 1) doesn't come in regular.",
+    );
+  });
+
   it('falls back to a plain sentence for anything that is not an HTTP failure', () => {
     expect(describeHttpError(new Error('stack detail'))).toBe('Something went wrong');
   });

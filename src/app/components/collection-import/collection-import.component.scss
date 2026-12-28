@@ -196,6 +196,17 @@ app-select-menu {
   background: var(--bg-raised);
   border: 1px solid var(--border-dim);
   border-radius: 8px;
+  scroll-margin-block: 8px;
+
+  // The row a commit was refused for. It takes focus by script, so the ring is drawn here too.
+  &.is-refused {
+    border-color: var(--danger-text);
+  }
+
+  &:focus {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
 }
 
 .import-row-text {
@@ -240,8 +251,15 @@ app-select-menu {
   }
 }
 
+.import-fix {
+  flex-wrap: wrap;
+}
+
+// The name stays readable at large text: the button drops under the field instead of
+// squeezing it (MtgEngine#998).
 .import-fix .import-field {
   margin-top: 0;
+  flex-basis: 20ch;
 }
 
 .import-row-error,
