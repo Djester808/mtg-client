@@ -1,8 +1,9 @@
 import { CollectionUndoService } from '../../services/collection-undo.service';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import {
   ApplicationRef,
   ChangeDetectorRef,
+  EnvironmentProviders,
   ErrorHandler,
   NO_ERRORS_SCHEMA,
   Provider,
@@ -10,13 +11,17 @@ import {
   signal,
 } from '@angular/core';
 import { By } from '@angular/platform-browser';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, provideRouter } from '@angular/router';
+import { provideStore, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { HttpResponse } from '@angular/common/http';
+import { HttpResponse, provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
+import { deckReducer } from '../../store/deck/deck.reducer';
+import { forumReducer } from '../../store/forum/forum.reducer';
 import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
@@ -87,7 +92,7 @@ function breakpoints(isShortLandscape: Signal<boolean>): Provider {
   };
 }
 
-async function setup(extraProviders: Provider[] = []) {
+async function configure(providers: (Provider | EnvironmentProviders)[]) {
   const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
   printings.cached.and.returnValue(null);
   printings.has.and.returnValue(false);
@@ -96,9 +101,11 @@ async function setup(extraProviders: Provider[] = []) {
   const gameApi = jasmine.createSpyObj<CardApiService>('CardApiService', [
     'searchCards',
     'getSets',
+    'getCardRulings',
   ]);
   gameApi.searchCards.and.returnValue(of([]));
   gameApi.getSets.and.returnValue(of([]));
+  gameApi.getCardRulings.and.returnValue(of([]));
 
   const deckApi = jasmine.createSpyObj('DeckApiService', [
     'getDecks',
@@ -134,19 +141,27 @@ async function setup(extraProviders: Provider[] = []) {
         provide: CollectionUndoService,
         useValue: { offer: signal(null), notice: signal(''), error: signal('') },
       },
-      provideMockStore({ initialState: INITIAL_STATE }),
+      provideHttpClient(),
+      provideHttpClientTesting(),
       { provide: PrintingsService, useValue: printings },
       { provide: CardApiService, useValue: gameApi },
       { provide: DeckApiService, useValue: deckApi },
       { provide: PreferencesApiService, useValue: preferencesApi },
       { provide: CollectionApiService, useValue: collectionApi },
-      { provide: Router, useValue: { navigate: jasmine.createSpy() } },
+      provideRouter([]),
       { provide: ActivatedRoute, useValue: { snapshot: { paramMap: { get: () => 'deck-1' } } } },
-      ...extraProviders,
+      ...providers,
     ],
   }).compileComponents();
 
-  const fixture = TestBed.createComponent(DeckDetailComponent);
+  return TestBed.createComponent(DeckDetailComponent);
+}
+
+async function setup(extraProviders: Provider[] = []) {
+  const fixture = await configure([
+    provideMockStore({ initialState: INITIAL_STATE }),
+    ...extraProviders,
+  ]);
   const component = fixture.componentInstance;
   const store = TestBed.inject(MockStore);
   spyOn(store, 'dispatch');
@@ -2312,6 +2327,7 @@ describe('DeckDetailComponent — Delete key', () => {
     component.viewMode = 'list';
     component.selectedCardSlots = new Map([['col-1/0', 'c1']]);
     component.onDocumentKeyDown(press('Delete'));
+    expect(component.selectedCardSlots.get('col-1/0')).toBe('c1');
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
@@ -4507,6 +4523,100 @@ describe('DeckDetailComponent — Build toggle', () => {
   });
 });
 
+describe('DeckDetailComponent — Commander board controls', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  async function commanderBoard() {
+    const { component, fixture, store } = await setup([breakpoints(signal(false))]);
+    spyOnProperty(component, 'isPhone').and.returnValue(true);
+    const activeDeck = makeDeck([makeDeckCard({ cardDetails: makeCard() })], 'commander');
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+    fixture.detectChanges();
+    return { component, fixture, root: fixture.nativeElement as HTMLElement, activeDeck };
+  }
+
+  it('lets a filter chip take a tap over Add Cards in each layout', async () => {
+    const { component, fixture, root, activeDeck } = await commanderBoard();
+    const frame = await styledFrame(375, 667);
+    const { doc } = frame;
+    try {
+      doc.documentElement.style.setProperty('--font-body', 'DejaVu Sans');
+      doc.documentElement.style.setProperty('--font-display', 'DejaVu Sans');
+      for (const mode of ['visual', 'list', 'free'] as const) {
+        component.setViewMode(mode, activeDeck);
+        fixture.detectChanges();
+        root
+          .querySelector<HTMLButtonElement>('.filter-bar .fx-toggle[aria-expanded=false]')
+          ?.click();
+        fixture.detectChanges();
+        const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
+        const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
+        const area = host.querySelector<HTMLElement>('.groups-area')!;
+        const add = host.querySelector('.vbar-add-btn')!.getBoundingClientRect();
+        // Reproduce the 207px of room measured on the SE, independent of Karma's viewport.
+        panel.style.setProperty('--cgf-menu-room', '207px');
+        panel.classList.add('is-open', 'opens-up');
+        for (const animation of doc.getAnimations()) animation.cancel();
+        const chip = Array.from(panel.querySelectorAll('.chip-row button')).find((button) => {
+          const box = button.getBoundingClientRect();
+          const x = box.left + box.width / 2;
+          return box.width && x > add.left && x < add.right;
+        })!;
+        expect(chip).withContext(mode).toBeDefined();
+        const box = chip.getBoundingClientRect();
+        panel.scrollTop += box.top + box.height / 2 - (add.top + add.height / 2);
+        const target = chip.getBoundingClientRect();
+        const x = target.left + target.width / 2;
+        const y = target.top + target.height / 2;
+        expect(y).withContext(mode).toBeGreaterThan(add.top);
+        expect(y).withContext(mode).toBeLessThan(add.bottom);
+        const hit = doc.elementFromPoint(x, y);
+        expect(chip.contains(hit))
+          .withContext(mode + ' hit ' + hit?.className)
+          .toBeTrue();
+
+        // A menu opened below can also cross the checks as the board scrolls.
+        panel.classList.remove('opens-up');
+        host.querySelector<HTMLElement>('.groups-list')!.style.minHeight = '1000px';
+        area.scrollTop = chip.getBoundingClientRect().top - add.top;
+        const scrolled = chip.getBoundingClientRect();
+        const after = doc.elementFromPoint(x, scrolled.top + scrolled.height / 2);
+        expect(chip.contains(after))
+          .withContext(mode + ' scrolled hit ' + after?.className)
+          .toBeTrue();
+        host.remove();
+      }
+    } finally {
+      frame.frame.remove();
+    }
+  });
+
+  it('keeps the phone tool strip the same width when Add Cards opens', async () => {
+    const { root, fixture } = await commanderBoard();
+    const frame = await styledFrame(375, 667);
+    try {
+      // Emulate the phone's overlay scrollbar in desktop Chrome.
+      const style = frame.doc.createElement('style');
+      style.textContent = 'app-deck-detail .groups-area { scrollbar-width: none; }';
+      frame.doc.head.appendChild(style);
+      const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
+      const width = () =>
+        host.querySelector('.board-row .vbar-panel-btns')!.getBoundingClientRect().width;
+      expect(width()).toBe(343);
+      root.querySelector<HTMLButtonElement>('.vbar-add-btn')!.click();
+      fixture.detectChanges();
+      host.innerHTML = root.innerHTML;
+      expect(host.querySelector('.groups-area.is-panel-open')).not.toBeNull();
+      expect(width()).toBe(343);
+    } finally {
+      frame.frame.remove();
+    }
+  });
+});
+
 // ── board switch and drawer buttons on a short landscape screen (MtgEngine#555) ──────────
 
 describe('DeckDetailComponent — board tools on a short landscape screen', () => {
@@ -5175,6 +5285,205 @@ describe('Free arrange — board and filter changes', () => {
     expect(ids()).toEqual([left, right, []]);
   });
 
+  it('Delete reconciles once after removing Bolt and one Island, leaving both Islands in place', async () => {
+    const columns = [
+      { id: 'L', label: 'Left', cardIds: ['Sol'] },
+      { id: 'M', label: 'Middle', cardIds: ['Bolt'] },
+      { id: 'R', label: 'Right', cardIds: ['Island', 'Island', 'Island'] },
+    ];
+    localStorage.setItem(savedKey, JSON.stringify(columns));
+    const fixture = await configure([provideStore({ deck: deckReducer, forum: forumReducer })]);
+    fixture.detectChanges();
+    const c = fixture.componentInstance;
+    const store = TestBed.inject(Store);
+    store.dispatch(
+      DeckActions.loadDeckSuccess({
+        deck: makeDeck([row('Sol'), row('Bolt'), row('Island', 'main', 3)]),
+      }),
+    );
+    fixture.detectChanges();
+    expect(c.freeColumns).toEqual(columns);
+    const sync = spyOn(c, 'syncFreeColumns' as never).and.callThrough();
+    c.selectedCardSlots.set('M/0', 'Bolt');
+    c.selectedCardSlots.set('R/1', 'Island');
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight' }));
+    expect(c.freeColumns).toEqual(columns);
+    expect(sync).not.toHaveBeenCalled();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+    fixture.detectChanges();
+    expect(c.currentDeck?.cards.map((card) => [card.id, card.quantity])).toEqual([
+      ['Sol', 1],
+      ['Island', 2],
+    ]);
+    expect(c.freeColumns.map((col) => col.cardIds)).toEqual([['Sol'], [], ['Island', 'Island']]);
+    expect(sync).toHaveBeenCalledTimes(1);
+    store.dispatch(DeckActions.removeCard({ deckId: 'deck-1', cardId: 'Sol' }));
+    expect(c.freeColumns.map((col) => col.cardIds)).toEqual([[], [], ['Island', 'Island']]);
+  });
+
+  for (const [name, openDialog] of [
+    ['Reset Layout', (c: DeckDetailComponent) => c.resetFreeLayout(deck)],
+    ['Group by', (c: DeckDetailComponent) => c.setSortMode('type', deck)],
+    ['Unsaved Layout', (c: DeckDetailComponent) => c.setViewMode('list')],
+    ['Remove column', (c: DeckDetailComponent) => c.removeColumn('R')],
+    ['Publish', (c: DeckDetailComponent) => c.openPublishModal()],
+    ['Add Cards preview', (c: DeckDetailComponent) => c.searchPanel!.openPreview(makeCard())],
+  ] as const) {
+    it(name + ' keeps Delete and Backspace away from selected cards', async () => {
+      const { c, fixture, store, ids } = await open();
+      c.freeLayoutDirty = true;
+      c.selectedCardSlots.set('L/1', 'a');
+      openDialog(c);
+      fixture.detectChanges();
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"], [role="alertdialog"]')!;
+      expect(dialog).not.toBeNull();
+      for (const key of ['Delete', 'Backspace']) {
+        const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+        dialog.querySelector('button')!.dispatchEvent(event);
+        expect(event.defaultPrevented).toBeFalse();
+        expect(c.selectedCardSlots.get('L/1')).toBe('a');
+        expect(ids()).toEqual([left, right, []]);
+        expect(store.dispatch).not.toHaveBeenCalled();
+      }
+    });
+  }
+
+  for (const leaving of [false, true]) {
+    it(
+      'keeps edits and allows retry after a failed ' + (leaving ? 'Save and leave' : 'Save Layout'),
+      async () => {
+        const { c, fixture, root } = await open();
+        if (leaving) c.addFreeColumn();
+        c.layoutSaved = true;
+        if (leaving) c.setViewMode('list');
+        fixture.detectChanges();
+        const error = spyOn(TestBed.inject(ToastService), 'error');
+        const write = spyOn(Storage.prototype, 'setItem').and.throwError('storage unavailable');
+        const save = () => (leaving ? c.unsavedSave() : c.saveLayoutExplicit());
+        const button = root.querySelector<HTMLButtonElement>('.free-save-btn')!;
+        expect(button.textContent?.trim()).toBe('Saved');
+        const app = TestBed.inject(ApplicationRef);
+        app.attachView(fixture.componentRef.hostView);
+        try {
+          app.tick();
+          expect(save).not.toThrow();
+          app.tick();
+          expect(button.textContent?.trim()).toBe('Save Layout');
+          expect(button.classList.contains('is-saved')).toBeFalse();
+        } finally {
+          app.detachView(fixture.componentRef.hostView);
+        }
+        expect(error).toHaveBeenCalledOnceWith(
+          'Could not save layout. Allow site storage or free up space and try again.',
+        );
+        expect(c.freeLayoutDirty).toBeTrue();
+        expect(c.layoutSaved).toBeFalse();
+        expect(c.viewMode).toBe('free');
+        expect(c.showUnsavedLayoutModal).toBe(leaving);
+        expect(localStorage.getItem(savedKey)).toBe(JSON.stringify(layout));
+        write.and.callThrough();
+        save();
+        expect(localStorage.getItem(savedKey)).toBe(JSON.stringify(c.freeColumns));
+        expect(c.freeLayoutDirty).toBeFalse();
+        expect(c.layoutSaved).toBeTrue();
+        expect(c.showUnsavedLayoutModal).toBeFalse();
+        expect(c.viewMode).toBe(leaving ? 'list' : 'free');
+      },
+    );
+  }
+
+  it('ignores selection keys from a column that has disappeared', async () => {
+    const { c, store, ids } = await open();
+    c.selectedCardSlots.set('gone/1', 'b');
+    c.selectedCardSlots.set('L/3', 'a');
+    // RxJS reports subscription errors on the next turn. Catch a stale lookup in this spec.
+    fakeAsync(() => {
+      c.onDocumentKeyDown(new KeyboardEvent('keydown', { key: 'Backspace' }));
+      tick();
+    })();
+    expect(ids()).toEqual([['stale', 'a', 's', 'x'], right, []]);
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.updateCard({
+        deckId: deck.id,
+        cardId: 'a',
+        request: { quantity: 1, quantityFoil: 0 },
+      }),
+    );
+  });
+
+  it('skips filtering an empty selection when the board changes', async () => {
+    const { c } = await open();
+    const filter = spyOn(c, 'filteredCards').and.callThrough();
+    c.changeBoard('side');
+    expect(filter).not.toHaveBeenCalled();
+  });
+
+  it('reuses visible copies with stable identities across hidden slots until the filter changes', async () => {
+    const { c, filter } = await open();
+    const col = c.freeColumns[0];
+    const copies = c.getCardsForColumn(col, deck);
+    expect(copies.map(({ key, trackId }) => [key, trackId])).toEqual([
+      ['L/1', 'a/0'],
+      ['L/3', 'a/1'],
+    ]);
+    expect(c.getCardsForColumn(col, deck)).toBe(copies);
+    expect(c['trackColumn'](2, col)).toBe('L');
+    filter('island');
+    expect(c.getCardsForColumn(col, deck).map((slot) => slot.trackId)).toEqual(['x/0']);
+  });
+
+  it('ignores another deck and a loading placeholder when restoring saved columns', async () => {
+    const { c, store, ids } = await open();
+    const other = makeDeck([row('new')]);
+    c['syncFreeColumns']({ ...other, id: 'deck-2' });
+    expect(ids()).toEqual([left, right, []]);
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, loading: true } });
+    c['syncFreeColumns'](other);
+    expect(ids()).toEqual([left, right, []]);
+    expect(c.freeLayoutDirty).toBeFalse();
+  });
+
+  it('trims only surplus copies and marks the layout unsaved even without additions', async () => {
+    const { c, store, ids } = await open();
+    expect(c.freeLayoutDirty).toBeFalse();
+    store.setState(state({ ...deck, cards: deck.cards.filter((card) => card.id !== 'a') }));
+    expect(ids()).toEqual([['stale', 's', 'x'], right, []]);
+    expect(c.freeLayoutDirty).toBeTrue();
+  });
+
+  it('creates a first column when there are copies to sync into an empty layout', async () => {
+    const { component: c } = await setup();
+    c['syncFreeColumns'](makeDeck([row('a', 'main', 2)]));
+    expect(c.freeColumns.map((col) => [col.label, ...col.cardIds])).toEqual([
+      ['New Column', 'a', 'a'],
+    ]);
+  });
+
+  it('renders column removal and restores menu focus without scrolling if the opener disappears', async () => {
+    const { c, fixture, root } = await open();
+    const menu = root.querySelector<HTMLElement>('.cgf-menu-btn')!;
+    menu.style.setProperty('display', 'flex', 'important');
+    const focus = spyOn(menu, 'focus').and.callThrough();
+    const app = TestBed.inject(ApplicationRef);
+    app.attachView(fixture.componentRef.hostView);
+    try {
+      app.tick();
+      c.removeColumn('R');
+      app.tick();
+      const dialog = document.querySelector('[role=alertdialog]');
+      expect(dialog?.contains(document.activeElement)).toBeTrue();
+      const scroll = window.scrollY;
+      c['cancelColumnRemoval']();
+      app.tick();
+      expect(document.querySelector('[role=alertdialog]')).toBeNull();
+      expect(document.activeElement).toBe(menu);
+      expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+      expect(window.scrollY).toBe(scroll);
+    } finally {
+      app.detachView(fixture.componentRef.hostView);
+    }
+  });
+
   it('Delete checks visibility again, splices exact copies and shifts flips past hidden slots', async () => {
     const { c, ids, store } = await open();
     c.selectedCardSlots.set('L/4', 'x');
@@ -5543,8 +5852,10 @@ describe('Free arrange — board and filter changes', () => {
     ]);
     expect(c.freeLayoutDirty).toBeFalse();
     c.activeBoard = 'maybe';
+    c.selectedCardSlots.set(c.freeColumns[0].id + '/3', 'm');
     c.setSortMode('type', mixed);
     c.confirmSortReset();
+    expect(c.selectedCardSlots.size).toBe(0);
     expect(groups()).toEqual([
       ['Creatures', 'a', 'a', 'b', 'm'],
       ['Instants', 's'],

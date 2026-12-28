@@ -21,8 +21,8 @@ const layout = [
 
 for (const [mode, card, limit] of [
   ['free', '.free-card', 400],
-  ['list', '.list-drag-row', 574],
-  ['visual', '.visual-card', 573],
+  ['list', '.list-drag-row', 400],
+  ['visual', '.visual-card', 400],
 ] as const) {
   test(`Phone ${mode} leaves room for cards below the board and tools`, async ({
     page,

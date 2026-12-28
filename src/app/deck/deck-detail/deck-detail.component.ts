@@ -69,6 +69,7 @@ import { DeckStatsService, DeckStats } from '../deck-stats.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
+import { ToastService } from '../../services/toast.service';
 import {
   buildTypeLine,
   colorIdentityViolations as identityViolations,
@@ -309,6 +310,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   showPublishModal = false;
   private readonly publicationDrafts = inject(OwnerDraftsService);
+  private readonly toast = inject(ToastService);
   private publicationText = '';
   get publishDescription(): string {
     return this.publicationText;
@@ -586,7 +588,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       .subscribe((deck) => {
         if (deck?.id !== this.deckId) return;
         for (const card of deck.cards) this.knownCardIds.add(card.id);
-        if (this.viewMode !== 'free') return;
+        if (this.viewMode !== 'free' || this.deletingSelection) return;
         if (this.freeColumns.length) this.syncFreeColumns(deck);
         else this.enterFreeMode(deck);
         this.pruneSelection(deck);
@@ -738,7 +740,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   unsavedSave(): void {
-    this.saveFreeLayout();
+    if (!this.saveFreeLayout()) return;
     this.freeLayoutDirty = false;
     this.layoutSaved = true;
     this.showUnsavedLayoutModal = false;
@@ -843,6 +845,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   // Preserve unknown ids from older saves, but retire cards seen and then removed in any view.
   private readonly knownCardIds = new Set<string>();
+  private deletingSelection = false;
 
   private syncFreeColumns(deck: DeckDetailDto): void {
     if (deck.id !== this.deckId || this.deckLoading()) return;
@@ -884,12 +887,21 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     }
   }
 
-  saveFreeLayout(): void {
-    localStorage.setItem(`deck-free-${this.deckId}`, JSON.stringify(this.freeColumns));
+  saveFreeLayout(): boolean {
+    try {
+      localStorage.setItem(`deck-free-${this.deckId}`, JSON.stringify(this.freeColumns));
+      return true;
+    } catch {
+      this.freeLayoutDirty = true;
+      this.layoutSaved = false;
+      this.toast.error('Could not save layout. Allow site storage or free up space and try again.');
+      this.cdr.markForCheck();
+      return false;
+    }
   }
 
   saveLayoutExplicit(): void {
-    this.saveFreeLayout();
+    if (!this.saveFreeLayout()) return;
     this.freeLayoutDirty = false;
     this.layoutSaved = true;
     this.cdr.markForCheck();
@@ -1009,13 +1021,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   onDocumentKeyDown(event: KeyboardEvent): void {
     const tag = (event.target as HTMLElement | null)?.tagName?.toLowerCase() ?? '';
     if (tag === 'input' || tag === 'textarea' || tag === 'select') return;
-    if (this.viewMode !== 'free' || this.pendingRemoval) return;
+    if (this.viewMode !== 'free') return;
+    if (event.key !== 'Escape' && event.key !== 'Delete' && event.key !== 'Backspace') return;
+    // Confirmations render under body, and the Add Cards preview is a non-modal dialog.
+    const doc = this.host.nativeElement.ownerDocument;
+    if (doc.querySelector('[role="dialog"], [role="alertdialog"]')) return;
     if (event.key === 'Escape') {
       // A drawer that closed on this Escape used it (onDrawerKeydown).
       if (!event.defaultPrevented) this.clearFreeColSelection();
       return;
     }
-    if (event.key !== 'Delete' && event.key !== 'Backspace') return;
     if (this.selectedCardSlots.size === 0) return;
     event.preventDefault();
     this.deleteSelectedCards();
@@ -1039,11 +1054,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
       }
       splices.sort((a, b) => b.idx - a.idx);
       for (const { col, idx } of splices) this.removeFreeSlot(col, idx);
+      const actions = [];
       for (const [cardId, count] of removals) {
         const card = deck.cards.find((c) => c.id === cardId);
         if (!card) continue;
         if (this.cardCount(card) - count <= 0) {
-          this.store.dispatch(DeckActions.removeCard({ deckId: this.deckId, cardId }));
+          actions.push(DeckActions.removeCard({ deckId: this.deckId, cardId }));
         } else {
           const newQty = Math.max(0, card.quantity - count);
           const newFoil = Math.max(0, card.quantityFoil - Math.max(0, count - card.quantity));
@@ -1051,7 +1067,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
             0,
             (card.quantityEtched ?? 0) - Math.max(0, count - card.quantity - card.quantityFoil),
           );
-          this.store.dispatch(
+          actions.push(
             DeckActions.updateCard({
               deckId: this.deckId,
               cardId,
@@ -1065,6 +1081,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         }
       }
       this.selectedCardSlots = new Map();
+      // Every selected slot is already gone. Intermediate optimistic counts would put
+      // copies back into the first column while their own actions are still pending.
+      this.deletingSelection = true;
+      try {
+        for (const action of actions) this.store.dispatch(action);
+      } finally {
+        this.deletingSelection = false;
+      }
+      if (this.currentDeck && this.currentDeck !== deck) this.syncFreeColumns(this.currentDeck);
       this.freeLayoutDirty = true;
       this.cdr.markForCheck();
     });
