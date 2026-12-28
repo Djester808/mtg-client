@@ -727,12 +727,95 @@ describe('CardModalComponent', () => {
     component.viewedScryfallId = 's1';
   }
 
+  const titlePrice = () => {
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('.modal-price')?.textContent.trim();
+  };
+
+  it('shows a dash and no delta on selecting an unpriced printing', () => {
+    short.set(true);
+    component.card = makeCard({ prices: prices(5) });
+    component.ownedEntry = owned();
+    component.printings = [makePrinting({ scryfallId: 's2', prices: null })];
+    expect(titlePrice()).toBe('$5.00');
+    component.viewedScryfallId = 's2';
+    expect(titlePrice()).toBe('—No price');
+    expect(component.priceDelta).toBeNull();
+    component.infoTab = 'prices';
+    expect(titlePrice()).toBe('—No price');
+    const now = fixture.nativeElement.querySelector('.owned-row--missing');
+    expect(now.textContent).toContain('Price now');
+    expect(now.textContent).toContain('—');
+  });
+
+  it('quotes an owned finish, and dashes it rather than borrowing another price', () => {
+    short.set(true);
+    for (const [quantity, quantityFoil, quantityEtched, usdFoil, expected] of [
+      [0, 1, 0, 3, 'Foil $3.00'],
+      [0, 0, 1, 3, 'Etched $4.00'],
+      [0, 1, 1, 0, 'Foil $0.00'],
+      [0, 1, 1, null, 'Etched $4.00'],
+      [0, 1, 0, null, 'Foil —No price'],
+      [1, 1, 1, 3, '$2.00'],
+      [0, 0, 0, 3, '$2.00'],
+    ] as const) {
+      component.ownedEntry = owned({ quantity, quantityFoil, quantityEtched });
+      component.card = makeCard({ prices: { ...prices(2, usdFoil), usdEtched: 4 } });
+      expect(titlePrice()).withContext(expected).toBe(expected);
+    }
+    component.ownedEntry = owned({ quantity: 1, quantityFoil: 0 });
+    component.card = makeCard({ prices: prices(null, 3) });
+    expect(titlePrice()).toBe('—No price');
+    component.ownedEntry = null;
+    expect(titlePrice()).toBe('Foil $3.00');
+  });
+
+  it('reads the deck row finishes only for the printing that row holds', () => {
+    short.set(true);
+    component.card = makeCard({ prices: prices(2, 3) });
+    component.countRow = { quantity: 0, quantityFoil: 1 };
+    component.primaryScryfallId = 's1';
+    component.viewedScryfallId = 's1';
+    expect(titlePrice()).toBe('Foil $3.00');
+    component.viewedScryfallId = 's2';
+    expect(titlePrice()).toBe('$2.00');
+  });
+
+  it('brings the selected tab back only when the layout changes', fakeAsync(() => {
+    component.infoTab = 'rulings';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const tab = fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]');
+    const scroll = spyOn(tab, 'scrollIntoView');
+    component.onWindowResize();
+    short.set(true);
+    fixture.detectChanges();
+    tick(16);
+    expect(scroll).toHaveBeenCalledOnceWith({ block: 'center' });
+    component.onWindowResize();
+    fixture.detectChanges();
+    tick(16);
+    expect(scroll).toHaveBeenCalledTimes(1);
+    component.onWindowResize();
+    short.set(false);
+    fixture.detectChanges();
+    tick(16);
+    expect(scroll).toHaveBeenCalledTimes(2);
+  }));
+
+  it('skips the wrapping title in the sideways tab order only', () => {
+    Object.assign(component.breakpoints, { isNavCollapsed: signal(true) });
+    short.set(true);
+    const title = fixture.nativeElement.querySelector('.modal-drag-name');
+    fixture.detectChanges();
+    expect(title.tabIndex).toBe(-1);
+    touch.set(false);
+    fixture.detectChanges();
+    expect(title.tabIndex).toBe(0);
+  });
+
   it('shows the viewed price only on a short landscape touch screen, including a zero price', () => {
-    const titlePrice = () => {
-      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
-      fixture.detectChanges();
-      return fixture.nativeElement.querySelector('.modal-price')?.textContent.trim();
-    };
     withCurrentUsd(1.55);
     expect(titlePrice()).toBeUndefined();
     short.set(true);
@@ -749,7 +832,7 @@ describe('CardModalComponent', () => {
     ];
     expect(titlePrice()).toBe('Etched $9.00');
     component.printings = [makePrinting({ scryfallId: 's1', prices: prices(null) })];
-    expect(titlePrice()).toBeUndefined();
+    expect(titlePrice()).toBe('—No price');
   });
 
   it('priceDelta reports a gain when the price has risen since the card was added', () => {

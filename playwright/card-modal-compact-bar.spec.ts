@@ -78,7 +78,7 @@ async function scrollArtTo(page: Page, shown: number) {
 /** The Tab stops inside the dialog from its first focusable, as a reader names them. */
 async function tabOrder(page: Page, stops: number) {
   const order: string[] = [];
-  await page.locator('.modal-drag-name').focus();
+  await sheet(page).locator('.modal-drag :is([tabindex="0"], button:enabled)').first().focus();
   for (let i = 0; i < stops; i++) {
     order.push(
       await page.evaluate(() => {
@@ -141,7 +141,16 @@ test.describe('card modal compact title bar on the sheet', () => {
     page,
     context,
   }) => {
-    await open(page, context, 2);
+    // A short title leaves part of the full-width scan beside the tabs in
+    // landscape. Exercise the compact bar with enough content to clear it.
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      cardDetails: {
+        ...row.cardDetails,
+        name: 'The Ultimate Nightmare of Wizards of the Coast Customer Service',
+      },
+    }));
+    await look(page, 2);
     await page.locator('.modal-info-tabs').evaluate((e) => e.scrollIntoView({ block: 'start' }));
     await barIn(page);
     const shown = await box(bar(page));
@@ -164,6 +173,9 @@ test.describe('card modal compact title bar on the sheet', () => {
     await expect(
       page.locator('.modal-compact :is(a, button, input, select, textarea, [tabindex])'),
     ).toHaveCount(0);
+    const title = page.locator('.modal-drag-name');
+    const sideways = await sheet(page).evaluate((el) => el.classList.contains('is-sideways'));
+    expect(await title.evaluate((el) => el.tabIndex)).toBe(sideways ? -1 : 0);
     const hidden = await tabOrder(page, 14);
 
     await scrollArtTo(page, -1);
@@ -457,3 +469,17 @@ for (const added of [true, false]) {
     }
   });
 }
+
+test('deck action labels grow with double text outside landscape', async ({
+  page,
+  context,
+  viewport,
+}) => {
+  test.skip(![375, 1280].includes(viewport!.width));
+  await openFirstCard(page, context, 'deck');
+  await look(page, 2);
+  await settleAnimations(page);
+  const label = page.locator('.card-modal .modal-btn-label').first();
+  await expect(label).toHaveText('Add Another');
+  expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+});

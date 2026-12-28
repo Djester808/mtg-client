@@ -1192,13 +1192,51 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
     min-width: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding-block: 8px 18px;
+    padding: 8px 16px 18px;
     gap: 8px;
+  }
+
+  .modal-info-col > .modal-printings-section {
+    margin-inline: -16px;
+  }
+
+  // The two padded edges leave 12px between words, even with Rulings (12).
+  .modal-info-tabs {
+    column-gap: 0;
+  }
+
+  .modal-info-tab {
+    padding-inline: 6px;
+  }
+
+  .modal-side-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    &:empty {
+      display: none;
+    }
+  }
+}
+
+// Keep the price beside the name. Leave the wrapping large-text header alone.
+html:not([data-large-text]) :host .card-modal.is-sideways {
+  .modal-drag-name {
+    flex: 0 1 auto;
+  }
+
+  .modal-added-chip {
+    margin-inline: auto 0;
+  }
+
+  .modal-added-chip + .modal-title-actions {
+    margin-left: 0;
   }
 }
 
 // With bigger type the full title and the controls can each need several
-// rows. Keep the sheet's single scroll and compact bar, with a small scan.
+// rows. Keep the sheet's single scroll and compact bar, sizing the scan by width.
 html[data-large-text] :host .card-modal.is-sideways {
   overflow-y: auto;
   scroll-padding-top: $compact-bar-h;
@@ -1207,26 +1245,23 @@ html[data-large-text] :host .card-modal.is-sideways {
     display: block;
   }
 
-  .modal-body,
-  .modal-art-col,
-  .modal-info-col {
+  .modal-body {
     flex: none;
     overflow: visible;
   }
 
-  .modal-body {
-    flex-direction: column;
+  .modal-info-col {
+    overflow: visible;
   }
 
   .modal-art-col {
-    align-items: center;
-    max-width: none;
+    align-self: flex-start;
+    overflow: visible;
   }
 
   .modal-art {
     container-type: normal;
     flex: none;
-    width: 24dvh;
   }
 
   .modal-card-img {

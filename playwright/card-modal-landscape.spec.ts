@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
 import {
   capture,
+  openRoute,
+  settle,
   expect,
   fonts,
   noCutText,
@@ -14,6 +16,8 @@ import {
 import { openSerraAngel } from './support/serra-angel';
 import { openFirstCard } from './support/open-card-modal';
 import {
+  ORACLE,
+  signetCard,
   BINDER,
   ROW,
   NONE,
@@ -22,6 +26,8 @@ import {
   OLD_FRAME,
   type Server,
 } from './support/arcane-signet';
+
+import deck from './fixtures/deck-detail.json';
 
 // MtgEngine#939. A narrow mouse window still uses the desktop geometry tests.
 const sizes = [
@@ -52,7 +58,7 @@ async function beside(page: Page) {
   return art;
 }
 
-for (const scale of [1, 2] as const) {
+for (const scale of [1, 1.25, 2] as const) {
   test(
     'the scan fits and copy controls are reachable at ' + scale * 100 + '% text',
     async ({ page, context }) => {
@@ -68,6 +74,7 @@ for (const scale of [1, 2] as const) {
           m.querySelectorAll('.modal-info-col,.modal-body').forEach((el) => (el.scrollTop = 0));
         });
         const where = size.width + 'x' + size.height + '-' + scale * 100;
+        await settleLayout(page);
         await capture(page, 'card-landscape-' + where);
         await noHorizontalScroll(page, where);
         await noCutText(page, '.card-modal', { where });
@@ -101,7 +108,15 @@ for (const scale of [1, 2] as const) {
           expect(await img.boundingBox()).toEqual(art);
           expect((await modal.locator('.modal-info-tabs').boundingBox())!.y).toBeLessThan(0);
         } else {
-          expect((await img.boundingBox())!.height).toBeLessThan(size.height / 2);
+          const art = (await img.boundingBox())!;
+          const name = (await modal.locator('.modal-card-name').boundingBox())!;
+          const first = modal.locator('.fc-inc');
+          // Same column as at 100%, less the divider and the two 8px scan margins.
+          const column = Math.min(size.width * 0.34, size.height * 0.66);
+          expect.soft(art.width, where).toBeCloseTo(column - 17, 1);
+          expect.soft(art.x + art.width, where).toBeLessThanOrEqual(name.x);
+          expect.soft((await first.boundingBox())!.y, where).toBeLessThan(art.y + art.height);
+          if (scale === 1.25) await expect.soft(first).toBeInViewport({ ratio: 1, timeout: 500 });
         }
         await expect(modal.locator('.modal-price')).toHaveText('$0.22');
         const controls = modal.locator('button:visible, input:visible, a[href]:visible');
@@ -242,6 +257,197 @@ test('the deck puts both copy actions beside the scan', async ({ page, context }
     await expect(button).toBeInViewport({ ratio: 1 });
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   }
-  await textScale(page, 2);
+  const [add, remove] = await buttons.evaluateAll((els) =>
+    els.map((e) => e.getBoundingClientRect().top),
+  );
+  expect.soft(remove).toEqual(add);
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await noCutText(page, '.card-modal');
+    await expect(buttons).toHaveText(['Add Another', 'Remove']);
+    for (const label of await buttons.locator('.modal-btn-label').all()) {
+      await expect(label).toHaveCSS('opacity', '1');
+      expect(await label.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
+    }
+  }
+  // The words still fit at 200% until the safe edges narrow the column.
+  await page.evaluate(() => {
+    for (const edge of ['left', 'right'])
+      document.documentElement.style.setProperty('--safe-' + edge, '44px');
+  });
+  await settleLayout(page);
   await noCutText(page, '.card-modal');
+  expect((await buttons.last().boundingBox())!.y).toBeGreaterThan(
+    (await buttons.first().boundingBox())!.y,
+  );
 });
+
+test('the binder lines up Language and fits all five tabs with a ruling count', async ({
+  page,
+  context,
+}) => {
+  await resize(page, sizes[0]);
+  await page.route('**/api/cards/*/rulings', (route) =>
+    route.fulfill({
+      json: Array.from({ length: 12 }, (_, i) => ({
+        source: 'wotc',
+        publishedAt: '2025-12-01',
+        comment: 'Ruling ' + i,
+      })),
+    }),
+  );
+  await openSerraAngel(page, context);
+  const tabs = page.locator('.modal-info-tab');
+  await expect(tabs).toHaveText(['Details', 'Rulings (12)', 'Prices', 'History', 'Owned details']);
+  const language = page.getByText('Language', { exact: true }).last();
+  expect
+    .soft((await language.boundingBox())!.x)
+    .toBeCloseTo((await page.locator('.modal-card-name').boundingBox())!.x, 0);
+  expect.soft((await tabs.last().boundingBox())!.y).toEqual((await tabs.first().boundingBox())!.y);
+  await expect(tabs.last()).toBeInViewport({ ratio: 1, timeout: 1000 });
+});
+
+test('price follows the actual title text inside both safe edges', async ({ page, context }) => {
+  await resize(page, sizes[3]);
+  await openSerraAngel(page, context);
+  for (const inset of [0, 44]) {
+    const distances = await page.locator('.modal-drag').evaluate((bar, px) => {
+      for (const side of ['left', 'right'])
+        document.documentElement.style.setProperty('--safe-' + side, px + 'px');
+      const range = document.createRange();
+      range.selectNodeContents(bar.querySelector('.modal-drag-name')!);
+      const chip = bar.querySelector('.modal-added-chip')!.getBoundingClientRect();
+      return [
+        bar.querySelector('.modal-price')!.getBoundingClientRect().left -
+          range.getBoundingClientRect().right,
+        bar.querySelector('.modal-title-actions')!.getBoundingClientRect().left - chip.right,
+      ];
+    }, inset);
+    for (const gap of distances) {
+      expect.soft(gap).toBeGreaterThanOrEqual(6);
+      expect.soft(gap).toBeLessThanOrEqual(20);
+    }
+    await noCutText(page, '.modal-drag');
+  }
+});
+
+test('rotation keeps the focused copy control and the selected reading tab in view', async ({
+  page,
+  context,
+}) => {
+  await resize(page, portrait);
+  await openSerraAngel(page, context);
+  const inc = page.locator('.card-modal .fc-inc');
+  await inc.focus();
+  for (const size of [sizes[0], portrait]) {
+    await resize(page, size);
+    await settleLayout(page);
+    await expect.soft(inc).toBeFocused({ timeout: 600 });
+    await expect.soft(inc).toBeInViewport({ ratio: 1, timeout: 600 });
+  }
+  const tab = page.getByRole('tab', { name: 'Rulings' });
+  await tab.tap();
+  for (const size of [sizes[0], portrait]) {
+    await resize(page, size);
+    await settleLayout(page);
+    await expect.soft(tab).toBeInViewport({ ratio: 1, timeout: 600 });
+    await expect
+      .soft(page.locator('.modal-rulings-empty'))
+      .toBeInViewport({ ratio: 1, timeout: 600 });
+  }
+});
+
+for (const host of ['suggestions', 'add']) {
+  test(
+    host + ' preview keeps a full-size touch action from portrait to landscape',
+    async ({ page, context }) => {
+      await resize(page, portrait);
+
+      const card = { ...signetCard(), cardId: ORACLE };
+      const commanderOracleId = deck.cards[0].oracleId;
+      await page.route('**/api/decks/' + deck.id, (r) =>
+        r.fulfill({ json: { ...deck, format: 'commander', commanderOracleId } }),
+      );
+      const search = '(name:"Arcane Signet" or o:"Arcane Signet")';
+      await page.route('**/api/cards/search*', (r) =>
+        r.fulfill({
+          json: new URL(r.request().url()).searchParams.get('q') === search ? [card] : [],
+        }),
+      );
+      await page.route('**/api/cards/sets', (r) => r.fulfill({ json: [] }));
+      await page.route('**/api/cards/' + ORACLE + '/printings', (r) =>
+        r.fulfill({ json: [OLD_FRAME] }),
+      );
+      await page.route('**/api/decks/suggestions/stream', (r) =>
+        r.request().postDataJSON().commanderOracleId === commanderOracleId
+          ? r.fulfill({
+              contentType: 'text/event-stream',
+              body:
+                'event: final\ndata: ' +
+                JSON.stringify({
+                  latestSet: [
+                    {
+                      card,
+                      name: 'Arcane Signet',
+                      score: 82,
+                      reason: 'Ramp',
+                      scryfallId: OLD_FRAME.scryfallId,
+                    },
+                  ],
+                  topSynergy: [],
+                  gameChangers: [],
+                }) +
+                '\n\n',
+            })
+          : r.fulfill({ status: 400 }),
+      );
+      await openRoute(page, context, {
+        id: 'deck-detail',
+        path: '/deck/' + deck.id,
+        ready: '.vbar-add-btn',
+        signedIn: true,
+      });
+      if (host === 'add') {
+        if (!(await page.locator('app-card-search-panel.is-open').isVisible()))
+          await page.locator('.vbar-add-btn').first().click();
+        const query = page.waitForRequest(
+          (req) =>
+            req.url().includes('/api/cards/search') &&
+            new URL(req.url()).searchParams.get('q') === search,
+        );
+        await page.locator('app-card-search-panel.is-open .search-input').fill('Arcane Signet');
+        await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+        await page.locator('.result-art').first().click({ timeout: 10000 });
+        expect((await query).method()).toBe('GET');
+      } else {
+        const stream = page.waitForRequest('**/api/decks/suggestions/stream');
+        await page.locator('.tool-btn--suggest:visible').first().click({ timeout: 10000 });
+        await page.locator('.sugg-generate-btn').click();
+        const request = await stream;
+        expect(request.method()).toBe('POST');
+        expect(request.postDataJSON().commanderOracleId).toBe(commanderOracleId);
+        await page.locator('.sugg-card').first().click({ timeout: 10000 });
+      }
+      await page.locator('.card-modal').waitFor();
+      await settle(page);
+      const btn = page.locator(
+        '.card-modal ' + (host === 'add' ? '.modal-action-btn' : '.sugg-modal-add-btn'),
+      );
+      expect.soft((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await resize(page, sizes[0]);
+      await settleLayout(page);
+      await beside(page);
+      await expect(btn).toBeInViewport({ ratio: 1 });
+      const row = (await page.locator('.modal-name-row').boundingBox())!;
+      expect.soft((await btn.boundingBox())!.width).toBeCloseTo(row.width, 0);
+      for (const scale of [1, 2] as const) {
+        await textScale(page, scale);
+        await noHorizontalScroll(page, host);
+        await noCutText(page, '.card-modal');
+        await btn.scrollIntoViewIfNeeded();
+        await expect(btn).toBeInViewport({ ratio: 1 });
+        expect((await btn.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      }
+    },
+  );
+}

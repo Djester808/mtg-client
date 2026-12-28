@@ -253,19 +253,35 @@
 
   .modal-btn-label {
     display: inline-block;
-    max-width: 120px;
+    max-width: calc(120px * var(--text-scale, 1));
     overflow: hidden;
     opacity: 1;
     transition:
       max-width 0.25s ease,
       opacity 0.2s ease;
     white-space: nowrap;
+  }
 
-    // A sideways phone's column has the room, and at 200% text the label needs it.
-    @include short-landscape {
-      @include touch {
-        max-width: none;
-      }
+  // Sideways slots share one row while both labels fit. With no size
+  // containment the words determine when to wrap, and stay visible.
+  .card-modal .modal-side-actions > .modal-extra-wrap,
+  .card-modal .modal-side-actions > .modal-counter {
+    flex: 1 0 auto;
+    width: auto;
+    max-width: 100%;
+    container-type: normal;
+    padding: 0;
+    border: none;
+    background: none;
+  }
+
+  .card-modal .modal-side-actions > .sugg-modal-extra {
+    width: 100%;
+    padding: 0;
+
+    .sugg-modal-add-btn {
+      width: 100%;
+      justify-content: center;
     }
   }
 

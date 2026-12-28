@@ -1057,10 +1057,8 @@
     border-color: rgba(248, 113, 113, 0.5);
   }
 
-  @include short-landscape {
-    @include touch {
-      min-height: $tap-min;
-    }
+  @include touch {
+    min-height: $tap-min;
   }
 }
 

@@ -44,6 +44,7 @@ import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
+import { FINISH_PRICE, ModalPricePipe } from './card-modal-price.pipe';
 import { CardLens, lensOver } from './card-lens';
 import {
   clampSize,
@@ -55,9 +56,6 @@ import {
 } from './card-modal-geometry';
 
 let nextTitleId = 0;
-
-/** Today's price field for each finish the Prices tab's Finish choice offers. */
-const FINISH_PRICE = { nonfoil: 'usd', foil: 'usdFoil', etched: 'usdEtched' } as const;
 
 type InfoTab = 'details' | 'rulings' | 'prices' | 'history' | 'extra';
 type InfoTabItem = { key: InfoTab; label: string };
@@ -82,6 +80,7 @@ export interface PriceDelta {
     CommonModule,
     ManaCostComponent,
     OracleSymbolsPipe,
+    ModalPricePipe,
     CardHistoryPanelComponent,
     CardPricesPanelComponent,
     CardPrintingsComponent,
@@ -102,7 +101,7 @@ export interface PriceDelta {
 export class CardModalComponent implements OnChanges, OnDestroy {
   /** The title bar's card name labels the dialog. */
   readonly titleId = `card-modal-title-${nextTitleId++}`;
-  /** `$bp-nav`: below it the title pans, so it takes focus (see the template). */
+  /** `$bp-nav`: below it the portrait title pans, so it takes focus (see the template). */
   readonly breakpoints = inject(BreakpointsService);
   /** Only a sideways phone projects the copy controls into the scrolling info column. */
   readonly sideways = computed(
@@ -292,7 +291,28 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   onWindowResize(): void {
     this.hideLens();
     this.box = refitBox(currentViewport(), this.userGeometry);
+
+    // Resize precedes the media query change. Keep the focused node before
+    // projection moves it, then wait for the new scroller to be laid out.
+    const host = this.host.nativeElement;
+    const active = host.ownerDocument.activeElement as HTMLElement | null;
+    const copy = active?.closest('[extra], [extra-top]') && host.contains(active) ? active : null;
+    requestAnimationFrame(() => {
+      const sideways = this.sideways();
+      if (sideways === this.wasSideways || !host.isConnected) return;
+      this.wasSideways = sideways;
+      if (copy?.isConnected) {
+        copy.focus({ preventScroll: true });
+        copy.scrollIntoView({ block: 'nearest' });
+      } else if (this.infoTab !== 'details') {
+        host
+          .querySelector('[role="tab"][aria-selected="true"]')
+          ?.scrollIntoView({ block: 'center' });
+      }
+    });
   }
+
+  private wasSideways = this.sideways();
 
   // ---- Derived card data ----------------------------------------------
 
@@ -340,9 +360,18 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     return value;
   }
 
-  /** Prices for the printing being viewed; falls back to the base card's printing. */
+  /** Use the base card only when no printing is selected. A null price belongs to that printing. */
   get currentPrices(): CardPricesDto | null {
-    return this.currentPrinting?.prices ?? this.card?.prices ?? null;
+    return (this.currentPrinting ?? this.card)?.prices ?? null;
+  }
+
+  /**
+   * The copies whose finish the header quotes: the viewed entry's, else the host's count row
+   * while the printing it was opened on is the one on screen (a deck passes no entry).
+   */
+  get heldCopies(): FinishCounts | null {
+    const onRow = this.viewedScryfallId === this.primaryScryfallId;
+    return this.ownedEntry ?? (onRow ? this.countRow : null);
   }
 
   // ---- Price movement since the card was added -------------------------

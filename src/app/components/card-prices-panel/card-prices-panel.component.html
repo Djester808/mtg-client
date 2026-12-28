@@ -1,3 +1,13 @@
+<!-- A printing with no price says so with a dash; the list below is other printings. -->
+<ng-container *ngIf="!currentPrices && pricedPrintings.length">
+  <div class="prices-header">
+    This printing<ng-container *ngIf="viewedSetLabel as label"> — {{ label }}</ng-container>
+  </div>
+  <div class="prices-missing">
+    <span aria-hidden="true">—</span><span class="sr-only">No price</span>
+  </div>
+</ng-container>
+
 <ng-container *ngIf="currentPrices as pr">
   <div class="prices-header">
     This printing<ng-container *ngIf="viewedSetLabel as label"> — {{ label }}</ng-container>
