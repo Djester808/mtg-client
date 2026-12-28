@@ -134,7 +134,7 @@ interface TextMeasure {
 /**
  * Every line of visible text in `scope`, measured as drawn (MtgEngine#604). Text is cut when a
  * line runs past the scope's box or the screen (a sheet clips it at its edge), when a box between
- * it and the scope clips it (an ellipsis, or `overflow: hidden` on a box narrower than its
+ * it and the scope clips it (an ellipsis, a line clamp, or a box too small for its
  * content), or, for a one-line text field, when its value or placeholder is wider than the field.
  *
  * Not cut: an ellipsis the design allows, marked `data-may-truncate` on the clipping box or on a
@@ -184,9 +184,12 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
       // The innermost clipping box whose ellipsis the design allows (MtgEngine#687): it draws an
       // ellipsis and is marked. A `title` tooltip is no such mark.
       const allowedEllipsis = (el: HTMLElement, clips: HTMLElement[]) =>
-        clips.find(
-          (clip) => getComputedStyle(clip).textOverflow === 'ellipsis' && marked(el, clip),
-        );
+        clips.find((clip) => {
+          const s = getComputedStyle(clip);
+          return (
+            (s.textOverflow === 'ellipsis' || s.webkitLineClamp !== 'none') && marked(el, clip)
+          );
+        });
       /** A box's content area across, where a line it clips has to stay. */
       const innerOf = (a: HTMLElement) => {
         const from = a.getBoundingClientRect().left + a.clientLeft;
@@ -218,11 +221,16 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
             (escaping === 'fixed' && holdsFixed(s))
           )
             escaping = '';
-          if (!escaping && s.overflowX !== 'visible') clips.push(a);
+          if (!escaping && (s.overflowX !== 'visible' || s.overflowY !== 'visible')) clips.push(a);
           if (s.position === 'absolute' || s.position === 'fixed') escaping = s.position;
         }
         return clips;
       };
+
+      // A reader can scroll to lines outside a scrollport. Only a marked clamp may hide them.
+      const clipsVertically = (style: CSSStyleDeclaration, allowed: boolean) =>
+        (style.overflowY === 'hidden' || style.overflowY === 'clip') &&
+        !(allowed && style.webkitLineClamp !== 'none');
 
       const measureNode = (node: Text, index: number) => {
         const text = short(node.textContent ?? '');
@@ -232,20 +240,37 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
         const label = name(node.parentElement!);
         const clips = clipsOf(node.parentElement!);
         const allowed = allowedEllipsis(node.parentElement!, clips);
+        const em = parseFloat(getComputedStyle(node.parentElement!).fontSize);
         for (const r of Array.from(range.getClientRects()).filter((x) => x.width > 0.5)) {
+          // A glyph's box is a little taller than its font size, so it overhangs a tight line
+          // box that hides nothing: only more than that past an edge is a cut.
+          const overhang = Math.max(0, r.height - em) / 2 + 0.5;
           // Only what is drawn can overlap: the part of a line a clipping box hides (past an
           // ellipsis) is not on screen, so it is cut to the box before the lines are paired. The
-          // box is taken as drawn (its border box on screen), so a scaled or turned box clips
-          // where it is painted, and a border is kept in: the check errs towards an overlap.
+          // horizontal check keeps the border, erring towards an overlap. Vertically, measure
+          // against the inside edges so a thick border cannot hide a clipped line.
           const drawn = { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
           for (const a of clips) {
             const c = a.getBoundingClientRect();
-            drawn.left = Math.max(drawn.left, c.left);
-            drawn.right = Math.min(drawn.right, c.right);
-            // `overflow-x: clip` may leave the other axis visible.
-            if (getComputedStyle(a).overflowY === 'visible') continue;
-            drawn.top = Math.max(drawn.top, c.top);
-            drawn.bottom = Math.min(drawn.bottom, c.bottom);
+            const style = getComputedStyle(a);
+            if (style.overflowX !== 'visible') {
+              drawn.left = Math.max(drawn.left, c.left);
+              drawn.right = Math.min(drawn.right, c.right);
+            }
+            if (style.overflowY === 'visible') continue;
+            // Only the part inside a scroller or allowed clamp can reach an outer clip.
+            const top = c.top + a.clientTop;
+            const bottom = top + a.clientHeight;
+            if (
+              clipsVertically(style, a === allowed) &&
+              drawn.bottom > drawn.top &&
+              (drawn.top < top - overhang || drawn.bottom > bottom + overhang)
+            )
+              cut.add(
+                `${label} "${text}" cut by ${name(a)}\t"${text}" cut by ${name(a)} vertically`,
+              );
+            drawn.top = Math.max(drawn.top, top);
+            drawn.bottom = Math.min(drawn.bottom, bottom);
           }
           if (drawn.right - drawn.left > 0.5 && drawn.bottom - drawn.top > 0.5)
             lines.push({ node: index, name: label, text, ...drawn, height: r.height });
@@ -262,6 +287,7 @@ function measureText(page: Page, scope: string, skip: string[] = []): Promise<Te
               `${label} "${text}" past edge\t"${text}" ${Math.round(seen.left)}..${Math.round(seen.right)} runs past the edge`,
             );
           for (const a of clips) {
+            if (getComputedStyle(a).overflowX === 'visible') continue;
             const inner = innerOf(a);
             if (outside(seen, inner.from, inner.to))
               cut.add(

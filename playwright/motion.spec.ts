@@ -1,5 +1,13 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
-import { capture, openDialog, openRoute, openScreen, routeFixtures, settle } from './support/kit';
+import {
+  capture,
+  openDialog,
+  openRoute,
+  openScreen,
+  routeFixtures,
+  settle,
+  textScale,
+} from './support/kit';
 import { DECK } from './support/deck-layout-dialogs';
 import { FORUM_POST, forumPost } from './support/forum-post';
 
@@ -98,7 +106,7 @@ test('the page scrolls and Home works during a dialog exit', async ({ page, cont
   await page.setViewportSize({ width: 320, height: 667 });
   await page.emulateMedia({ forcedColors: 'active' });
   await openScreen(page, context, 'decks');
-  await page.evaluate(() => document.documentElement.style.setProperty('--text-scale', '2'));
+  await textScale(page, 2);
   await page.locator('.list-header .create-btn').click();
   await expect(page.getByRole('dialog')).toBeVisible();
   await settle(page);

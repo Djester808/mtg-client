@@ -357,6 +357,19 @@ test.describe('helpers', () => {
     expect(await read()).toEqual({ body: before.body, large: false });
   });
 
+  test('textScale can freeze a transition halfway for overlap measurements', async ({ page }) => {
+    await page.setContent(`
+      <style>p { font-size: calc(16px * var(--text-scale, 1)); transition: font-size 1s linear; }</style>
+      <p>Changing size</p>`);
+    const label = page.locator('p');
+    await expect(label).toHaveCSS('font-size', '16px');
+    await textScale(page, 2, 'midpoint');
+    await expect(label).toHaveCSS('font-size', '24px');
+    expect(await label.evaluate((el) => el.getAnimations().map((a) => a.playState))).toEqual([
+      'paused',
+    ]);
+  });
+
   test('settle waits for a slow finite animation and not for an endless one', async ({ page }) => {
     await page.setContent(`
       <div id="once" style="width: 10px; height: 10px"></div>
@@ -572,6 +585,48 @@ test.describe('helpers', () => {
     expect(failure, 'a control that fits is not listed').not.toContain('Fits');
     await page.setContent('<main><button>Fits</button></main>');
     await noClippedControls(page, 'main');
+  });
+
+  test('noCutText names a clamped paragraph and allows only a marked preview', async ({ page }) => {
+    await page.setContent(`
+      <main>
+        <style>p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+          overflow: hidden; line-height: 24px; }</style>
+        <p class="summary">First<br>Second<br>Hidden ending</p>
+        <!-- may-truncate: The full description opens from the preview. -->
+        <p data-may-truncate>Preview<br>Second<br>More details</p>
+      </main>`);
+    await expect(noCutText(page, 'main')).rejects.toThrow(/Hidden ending\W+ cut by p.summary/);
+    await page.locator('.summary').evaluate((el) => el.remove());
+    await noCutText(page, 'main');
+  });
+
+  test('noCutText distinguishes vertical clipping from scrollable lines', async ({ page }) => {
+    for (const overflow of ['auto', 'scroll', 'hidden', 'clip']) {
+      await page.setContent(`
+        <main>
+          <div style="height: 24px; line-height: 24px; overflow-y: ${overflow}">
+            <span style="position: relative; top: -24px">Above</span><br>Below
+          </div>
+        </main>`);
+      if (overflow === 'auto' || overflow === 'scroll') {
+        await noCutText(page, 'main');
+      } else {
+        await expect(noCutText(page, 'main')).rejects.toThrow(/Above\W+ cut by div/);
+        await expect(noCutText(page, 'main')).rejects.toThrow(/Below\W+ cut by div/);
+      }
+    }
+  });
+
+  test('noCutText names a half-hidden line and passes a tight line box', async ({ page }) => {
+    await page.setContent(`
+      <main style="font: 16px/24px sans-serif">
+        <div style="height: 36px; overflow: hidden">Whole<br>Halved</div>
+        <p style="line-height: 1; overflow: hidden">Tight gypsy</p>
+      </main>`);
+    expect(await findCutText(page, 'main')).toEqual([
+      expect.stringMatching(/Halved\W+ cut by div/),
+    ]);
   });
 
   test('noCutText names text past the edge, under an ellipsis and too wide for its field, and passes an ellipsis marked allowed, hidden text, wrapping and textless fields and what it is told to skip', async ({
