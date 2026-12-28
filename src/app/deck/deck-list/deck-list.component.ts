@@ -236,7 +236,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.deleteTarget = deck;
     this.deleteMessage = describeDeletion(
       'deck',
-      deck.cardCount,
+      deck.cardCount + (deck.sideboardCount ?? 0) + (deck.maybeboardCount ?? 0),
       deck.isPublished ? 'its forum post and every comment on it' : undefined,
     );
     this.cdr.markForCheck();

@@ -149,6 +149,24 @@ function niceStep(range: number, targetTicks: number): number {
   return stepped * magnitude;
 }
 
+function buildPriceTicks(
+  axisMin: number,
+  axisMax: number,
+  step: number,
+  collection: boolean,
+): { ticks: number[]; labels: string[] } {
+  const ticks: number[] = [];
+  for (let v = axisMin; v <= axisMax + step / 2; v += step) ticks.push(v);
+  const digits = collection && ticks.some((v) => Math.round(v * 100) % 100 !== 0) ? 2 : 0;
+  const labels = ticks.map((v) =>
+    collection
+      ? '$' +
+        v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })
+      : formatUsd(v),
+  );
+  return { ticks, labels };
+}
+
 /**
  * `usdLabel` names the primary series: "Non-foil" for a printing, "Value" when the
  * collection value chart plots its daily totals through the same `usd` slot.
@@ -210,16 +228,11 @@ export function buildPriceChart(
   const axisMax = Math.ceil(max / step) * step;
   const span = axisMax - axisMin || 1;
   const fontPx = LABEL_PX * textScale;
+  const { ticks, labels } = buildPriceTicks(axisMin, axisMax, step, collection);
   // The collection's latest value is above the plot. Give that right gutter back
   // to the line, and leave a separate line below the last tick for the dates.
-  const tickLabel = (value: number) =>
-    collection
-      ? '$' + value.toLocaleString('en-US', { maximumFractionDigits: 2 })
-      : formatUsd(value);
   if (collection) {
-    let longest = 0;
-    for (let v = axisMin; v <= axisMax + step / 2; v += step)
-      longest = Math.max(longest, tickLabel(v).length);
+    const longest = Math.max(...labels.map((label) => label.length));
     plot.x = Math.ceil(longest * LABEL_EM_PER_CHAR * fontPx) + 8;
     plot.y = fontPx;
     plot.w = WIDTH - plot.x - 8;
@@ -296,10 +309,7 @@ export function buildPriceChart(
     buildSeries('usdEtched', 'Etched', SERIES_ETCHED_COLOR, false),
   ].filter((s): s is ChartSeries => s !== null);
 
-  const yTicks: AxisTick[] = [];
-  for (let v = axisMin; v <= axisMax + step / 2; v += step) {
-    yTicks.push({ pos: yAt(v), label: tickLabel(v) });
-  }
+  const yTicks: AxisTick[] = ticks.map((v, i) => ({ pos: yAt(v), label: labels[i] }));
 
   // First / middle / last — enough to orient. The middle label goes when the plot is too
   // narrow to hold three without them touching.
