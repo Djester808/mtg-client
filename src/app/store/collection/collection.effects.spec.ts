@@ -572,14 +572,142 @@ describe('CollectionEffects — one request per card change', () => {
       totalRows: 198,
     };
     const answer = { ...page(99), pageData: { ...page().pageData, ...fresh } };
+    const repin = () => {
+      const request = { quantity: 3, quantityFoil: 0, scryfallId: 'p' };
+      actions.next(CollectionActions.updateCard({ collectionId: id, cardId: 'a', request }));
+    };
+
     const foldOnSecondPage = (total = 200) => {
       load({
         ...beforeFold,
         pageData: { ...beforeFold.pageData, page: 2, total, totalRows: total },
       });
-      plus();
+      repin();
       fold();
     };
+
+    it('counts zero-priced foils and keeps unrelated rows, collections and surviving sets', () => {
+      const set = { value: 'neo', label: 'NEO' };
+      const foil = {
+        ...source,
+        quantity: 0,
+        quantityEtched: 0,
+        quantityFoil: 1,
+        cardDetails: null,
+      };
+      const printing = {
+        ...target,
+        quantityFoil: 0,
+        cardDetails: { setCode: 'NEO', prices: { usd: 0.29, usdFoil: 0 } },
+      };
+      const other = { ...row, id: 'c', oracleId: 'other', cardDetails: null };
+      load({
+        ...beforeFold,
+        cards: [foil, other, printing],
+        pageData: {
+          ...beforeFold.pageData,
+          total: 3,
+          totalRows: 3,
+          matchingCopies: 3,
+          valuation: { copies: 3, priced: 1, value: 0.29 },
+          setOptions: [set],
+        },
+      });
+      const untouched = { id: 'other', cardCount: 8 };
+      actions.next(CollectionActions.loadCollectionsSuccess({ collections: [untouched as never] }));
+      const request = { quantity: 0, quantityFoil: 2, scryfallId: 'p' };
+      actions.next(CollectionActions.updateCard({ collectionId: id, cardId: 'a', request }));
+      const put = write();
+      expect(put.request.method).toBe('PUT');
+      expect(put.request.body).toEqual(request);
+      const result = { ...printing, quantityFoil: 2 };
+      put.flush({ ...result, removedIds: ['a'] });
+      expect(active().cards).toEqual([other as never, result as never]);
+      expect(active().pageData!.setOptions).toEqual([set]);
+      expect(active().pageData!.valuation).toEqual({ copies: 4, priced: 3, value: 0.29 });
+      expect(current!.collections.map((c) => [c.id, c.cardCount])).toEqual([['other', 8]]);
+    });
+
+    it('keeps the fold local on an older page without set options', () => {
+      const pageData = { ...beforeFold.pageData, setOptions: undefined };
+      load({ ...beforeFold, pageData });
+      repin();
+      fold();
+      expect(active().pageData!.totalRows).toBe(1);
+      expect(active().pageData!.setOptions).toBeUndefined();
+    });
+
+    describe('folds across collection and session changes', () => {
+      it('ignores an Insights open event for a different collection', () => {
+        foldOnSecondPage();
+        actions.next(CollectionActions.insightsVisibilityChanged({ id: 'other', open: true }));
+        expect(pageQueries()).toHaveSize(0);
+      });
+
+      for (const leave of [CollectionActions.leaveCollection({ id }), AuthActions.logout()]) {
+        it('forgets the open Insights panel after ' + leave.type + ' even on the same id', () => {
+          foldOnSecondPage();
+          insights(true);
+          const pending = read();
+          actions.next(leave);
+          expect(pending.cancelled).toBeTrue();
+          foldOnSecondPage();
+          expect(pageQueries()).toHaveSize(0);
+        });
+      }
+
+      // Defensive cases: neither response is a usable summary for this query.
+      for (const [reason, response] of [
+        ['another collection', { ...answer, id: 'other' }],
+        ['a detail without page data', { id, cards: [] }],
+      ] as const) {
+        it('keeps Insights stale when the read returns ' + reason, () => {
+          foldOnSecondPage();
+          const request = { ...base, page: 2 };
+          TestBed.inject(CollectionQueryState).set(id, request);
+          const previous = active();
+          insights(true);
+          const query = read();
+          expect(query.request.method).toBe('POST');
+          expect(query.request.body).toEqual(request);
+          query.flush(response);
+          expect(
+            out.filter((a) => a.type === CollectionActions.refreshInsightsSuccess.type),
+          ).toEqual([]);
+          expect(active()).toBe(previous);
+        });
+      }
+
+      for (const next of ['changing collections', 'leaving the page']) {
+        it('finishes a queued edit without a reload when a fold arrives after ' + next, () => {
+          load(beforeFold);
+          repin();
+          plus('b');
+          if (next === 'changing collections') load({ ...page(), id: 'other' });
+          else actions.next(CollectionActions.leaveCollection({ id }));
+          fold();
+          const queued = write('b');
+          expect(queued.request.method).toBe('PUT');
+          expect(queued.request.body).toEqual({ quantity: 2, quantityFoil: 0 });
+          queued.flush({ ...folded, quantity: 2, quantityFoil: 0, summary });
+          expect(current!.pendingWrites).toEqual({});
+          expect(pageQueries()).toHaveSize(0);
+        });
+      }
+
+      it('does not retire a write in another binder just because this binder absorbed its id', () => {
+        load(beforeFold);
+        repin();
+        const request = { quantity: 1, quantityFoil: 0 };
+        actions.next(CollectionActions.updateCard({ collectionId: 'other', cardId: 'a', request }));
+        fold();
+        const queued = http.expectOne({ method: 'PUT', url: '/api/collections/other/cards/a' });
+        expect(queued.request.body).toEqual(request);
+        queued.flush(null, { status: 404, statusText: 'Not Found' });
+        expect(current!.pendingWrites).toEqual({});
+        expect(rows()).toEqual([['b', 4]]);
+      });
+    });
 
     it('reloads once to fill the gap when just one row follows the page before a fold', () => {
       insights(true);
@@ -726,6 +854,7 @@ describe('CollectionEffects — one request per card change', () => {
           },
         );
         expect(rows()).toEqual([['b', 5]]);
+        expect(active().pageData!.total).toBe(1);
         expect(active().pageData!.totalRows).toBe(1);
         expect(active().pageData!.matchingCopies).toBe(7);
         expect(active().pageData!.setOptions).toEqual([allSets]);
