@@ -24,6 +24,9 @@
 // ---- Background ------------------------------------------
 
 .list-bg {
+  // The orbs extend outside the list. Keep them out of the shell's scroll range
+  // when the browser brings a tile into view.
+  overflow: clip;
   position: absolute;
   inset: 0;
   pointer-events: none;
