@@ -523,11 +523,7 @@
   }
 
   &.active {
-    background: rgba(184, 0, 224, 0.15);
-    border-color: rgba(184, 0, 224, 0.4);
-    color: var(--accent-text);
-
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 }
 
@@ -569,11 +565,7 @@
     border-color: rgba(255, 255, 255, 0.18);
   }
   &.active {
-    background: rgba(184, 0, 224, 0.12);
-    border-color: rgba(184, 0, 224, 0.35);
-    color: var(--accent-text);
-
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 }
 

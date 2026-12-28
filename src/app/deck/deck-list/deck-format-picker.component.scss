@@ -27,12 +27,6 @@
   }
 
   &[aria-checked='true'] {
-    background: rgba(124, 58, 237, 0.18);
-    border-color: rgba(167, 139, 250, 0.6);
-    color: #a78bfa;
-
-    // Forced colours replace the tint, the edge and the accent text, so the checked format
-    // looked like the other; it takes the system selection pair (MtgEngine#567, #648).
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 }

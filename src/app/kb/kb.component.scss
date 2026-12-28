@@ -135,11 +135,7 @@
     }
 
     &.active {
-      background: rgba(184, 0, 224, 0.1);
-      border-color: var(--gold);
-      color: var(--accent-text);
-
-      @include ctl-chosen-forced;
+      @include ctl-on-kept;
     }
 
     &:focus-visible {

@@ -378,11 +378,8 @@ app-card-grid-filters.cgf-covering .cgf-group {
   &:hover {
     color: var(--accent-text);
   }
-  // --accent-text, not the accent itself: #b800e0 as 9 px text on the tint reads at about 3:1.
   &.is-active {
-    background: var(--accent-tint);
-    color: var(--accent-text);
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 }
 

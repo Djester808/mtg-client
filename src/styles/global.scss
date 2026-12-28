@@ -1432,9 +1432,7 @@ main.app-content:has(app-card-grid-filters.cgf-covering) {
     color: var(--accent-text);
   }
   &.is-active {
-    background: rgba(167, 139, 250, 0.15);
-    color: #a78bfa;
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 }
 
@@ -3661,9 +3659,7 @@ app-deck-detail {
       color: var(--accent-text);
     }
     &.is-active {
-      background: rgba(184, 0, 224, 0.15);
-      color: var(--accent-text);
-      @include ctl-chosen-forced;
+      @include ctl-on-kept;
     }
   }
 
