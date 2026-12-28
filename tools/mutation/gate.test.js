@@ -204,24 +204,56 @@ const lines = config.mutate.flatMap((span) => {
   const [first, last] = [from, to].map((n) => Number(n.split(':')[0]));
   return Array.from({ length: last - first + 1 }, (_, i) => first + i);
 });
+if (config.coverageAnalysis === 'all' && lines.includes(Number(process.env.FAKE_STALL_ON)))
+  setInterval(() => {}, 60000);
 const plugin = config.appendPlugins?.map(p => require(p).strykerPlugins[0])[0];
-const mutants = lines.filter(line => {
-  if (!plugin || !config.ignorers.includes(plugin.name)) return true;
+const source = fs.readFileSync('src/app/a/x.ts', 'utf8');
+const text = source.split('\\n');
+const ignored = line => {
+  if (!plugin || !config.ignorers.includes(plugin.name)) return;
   const node = { loc: { start: { line } } };
   const hub = { file: { opts: { filename: 'src/app/a/x.ts' } } };
-  return !plugin.value.shouldIgnore({ hub, node });
+  return plugin.value.shouldIgnore({ hub, node });
+};
+const mutants = lines.filter(line => {
+  const row = text[line - 1];
+  if (row === ' a + b,' || row === '); a + b;') return true;
+  return !ignored(line) && !row.startsWith('this.') && row !== ');';
 }).map((line) => {
+  if (text[line - 1].includes('a + b') && text[line - 1] !== 'a + b;') {
+    const column = text[line - 1].indexOf('a + b') + 1;
+    const statusReason = ignored(line);
+    return { mutatorName: 'ArithmeticOperator', replacement: 'a - b',
+      status: statusReason ? 'Ignored' : 'Killed', statusReason,
+      location: { start: { line, column }, end: { line, column: column + 5 } } };
+  }
+  if (text[line - 1] === 'a + b;')
+    return { mutatorName: 'ArithmeticOperator', replacement: 'a - b', status: 'Survived',
+      location: { start: { line, column: 1 }, end: { line, column: 6 } } };
   const pass1 = config.coverageAnalysis === 'perTest';
   const skipped = pass1 && line === 2 && config.ignoreStatic === true;
-  const status = process.env.FAKE_SURVIVE && line % 5 === 0 ? 'Survived' :
+  const status = pass1 && line <= Number(process.env.FAKE_RERUN_COUNT) ? 'NoCoverage' :
+    process.env.FAKE_SURVIVE && line % 5 === 0 ? 'Survived' :
     pass1 && line === 3 ? 'NoCoverage' : skipped ? 'Ignored' : 'Killed';
   const statusReason = skipped ? 'Static mutant (and "ignoreStatic" was enabled)' : undefined;
   return { id: String(line), mutatorName: 'ArithmeticOperator', replacement: line + ' * 2',
     location: { start: { line, column: 1 }, end: { line: process.env.FAKE_CROSS_CUT && line % 40 === 0 && lines.includes(line + 1) ? line + 1 : line, column: 5 } }, status, statusReason };
 });
 fs.appendFileSync('tested.jsonl',JSON.stringify(mutants.map(m=>m.location.start.line))+'\\n');
+// A live child suppresses the statement removal. At a cut the child is still
+// in the raw report, but ignored, so Stryker keeps the removal too.
+for (const line of lines) {
+  if (ignored(line) || !text[line - 1].startsWith('this.')) continue;
+  const nested = text[line - 1] === 'this.total.set(';
+  const end = line + (nested ? 2 : 1);
+  if (!lines.includes(end)) continue;
+  const reason = ignored(line + 1);
+  if (!nested || reason) mutants.push({ mutatorName: 'CallExpression', replacement: ';',
+    status: config.coverageAnalysis === 'perTest' && line !== 80 ? 'Survived' : 'Killed',
+    location: { start: { line, column: 1 }, end: { line: end, column: 3 } } });
+}
 fs.writeFileSync(config.jsonReporter.fileName, JSON.stringify({ schemaVersion: '1',
-  thresholds: { high: 80, low: 60 }, files: { 'src/app/a/x.ts': { language: 'typescript', source: '', mutants } } }));
+  thresholds: { high: 80, low: 60 }, files: { 'src/app/a/x.ts': { language: 'typescript', source, mutants } } }));
 `;
 
 /** A throwaway repository with the gate in it, one committed source file, then an edit to it. */
@@ -628,7 +660,7 @@ test('first pass balances at most three batches without leaving a batch under 40
   }
 });
 
-test('400 lines take three starts per shard and one combined rerun for each shard with survivors', (t) => {
+test('400 lines take three starts per shard and two balanced reruns for more than 20 survivors', (t) => {
   const { root, shard, merge } = matrixFixture(t, 400);
   for (const id of [1, 2, 3]) {
     const run = shard(id, { FAKE_SURVIVE: '1' });
@@ -638,13 +670,14 @@ test('400 lines take three starts per shard and one combined rerun for each shar
   const tested = readLog(root, 'tested.jsonl');
   for (const [i, first, sizes] of [
     [0, 1, [45, 45, 44]],
-    [4, 135, [45, 44, 44]],
-    [8, 268, [45, 44, 44]],
+    [5, 135, [45, 44, 44]],
+    [10, 268, [45, 44, 44]],
   ]) {
     assert.deepEqual(
-      calls.slice(i, i + 4).map((c) => c.coverageAnalysis),
-      ['perTest', 'perTest', 'perTest', 'all'],
+      calls.slice(i, i + 5).map((c) => c.coverageAnalysis),
+      ['perTest', 'perTest', 'perTest', 'all', 'all'],
     );
+    assert.ok(Math.abs(tested[i + 3].length - tested[i + 4].length) <= 1);
     const batches = tested.slice(i, i + 3);
     assert.deepEqual(
       batches.map((lines) => lines.length),
@@ -653,11 +686,11 @@ test('400 lines take three starts per shard and one combined rerun for each shar
     const lines = Array.from({ length: sizes[0] + sizes[1] + sizes[2] }, (_, j) => first + j);
     assert.deepEqual(batches.flat(), lines);
     assert.deepEqual(
-      tested[i + 3],
+      tested[i + 3].concat(tested[i + 4]),
       lines.filter((n) => n === 2 || n === 3 || n % 5 === 0),
     );
   }
-  assert.equal(calls.length, 12);
+  assert.equal(calls.length, 15);
   const result = merge();
   assert.equal(result.status, 0, result.stdout);
   assert.match(result.stdout, /400 of 400 changed lines tested.*400 of 400 known mutants tested/);
@@ -682,6 +715,25 @@ test('a shared rerun keeps whole spans across batch cuts and leaves the next sha
   assert.ok(calls[2].mutate.includes('src/app/a/x.ts:40:0-41:4'));
   assert.ok(calls[2].mutate.includes('src/app/a/x.ts:80:0-81:4'));
   assert.equal(tested[2].at(-1), 80);
+});
+
+test('a call removal caused by a cut is neither required in pass 2 nor scored at a shard border', (t) => {
+  const { root, shard, merge } = matrixFixture(t, 240);
+  const lines = Array(240).fill('x();');
+  for (const line of [40, 80]) lines.splice(line - 1, 3, 'this.total.set(', ' a + b,', ');');
+  // The addition starts after the closing column. This removal must still run.
+  lines.splice(119, 2, 'this.reset(', '); a + b;');
+  fs.writeFileSync(path.join(root, 'src/app/a/x.ts'), lines.join('\n') + '\n');
+  for (const id of [1, 2, 3]) assert.equal(shard(id).status, 0);
+  const result = merge();
+  assert.equal(result.status, 0, result.stdout);
+  assert.match(result.stdout, /240 of 240 changed lines tested, 236 of 236 known mutants tested/);
+  assert.deepEqual(
+    readLog(root, 'stryker-calls.json')
+      .filter((c) => c.coverageAnalysis === 'all')
+      .map((c) => c.mutate),
+    [['src/app/a/x.ts:2:0-2:4', 'src/app/a/x.ts:3:0-3:4'], ['src/app/a/x.ts:120:0-121:2']],
+  );
 });
 
 test('the matrix and merge agree above 400 lines, even with no artifacts', (t) => {
@@ -761,6 +813,57 @@ test('a complete merge scores mutants together, passes at 80% and fails just abo
   assert.match(failed.stdout, /below the 80.01% threshold/);
 });
 
+test('merge rejects an artifact from a different base or line plan', (t) => {
+  const { root, shard, merge } = matrixFixture(t, 30);
+  for (const id of [1, 2]) assert.equal(shard(id).status, 0);
+  const file = path.join(root, 'parts/mutation-shard-1/result.json');
+  const part = JSON.parse(fs.readFileSync(file, 'utf8'));
+  for (const mismatch of [{ base: 'stale' }, { files: { 'src/app/a/x.ts': [[1, 14]] } }]) {
+    fs.writeFileSync(file, JSON.stringify({ ...part, ...mismatch }));
+    const result = merge();
+    assert.equal(result.status, 1, result.stdout);
+    assert.match(result.stdout, /15 of 30 changed lines tested, 15 of 15 known mutants tested/);
+    assert.match(result.stdout, /Shard 1 missing: src\/app\/a\/x\.ts:1-15/);
+  }
+});
+
+test('merge fails on a failed matrix even when every artifact reports success', (t) => {
+  const { shard, merge } = matrixFixture(t, 30);
+  for (const id of [1, 2]) assert.equal(shard(id).status, 0);
+  assert.equal(merge({ SHARD_RESULT: 'success' }).status, 0);
+  const result = merge({ SHARD_RESULT: 'failure' });
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /30 of 30 changed lines tested, 30 of 30 known mutants tested/);
+  assert.match(result.stdout, /Stryker failed before it produced a report/);
+});
+
+test('merge applies a last-line equivalent once after rerunning both matches in the next shard', (t) => {
+  const { root, shard, merge } = matrixFixture(t, 25);
+  const source =
+    'x();\n'.repeat(12) +
+    '// mutation-gate equivalent `a - b`: b is zero\n' +
+    'a + b;\na + b;\n' +
+    'x();\n'.repeat(10);
+  fs.writeFileSync(path.join(root, 'src/app/a/x.ts'), source);
+  for (const id of [1, 2]) assert.equal(shard(id).status, 0);
+  const result = merge();
+  assert.equal(result.status, 0, result.stdout);
+  assert.deepEqual(readLog(root, 'tested.jsonl').at(-1), [14, 15]);
+  assert.match(result.stdout, /25 of 25 changed lines tested, 24 of 25 known mutants tested/);
+  assert.match(result.stdout, /23 killed, 0 timed out, 1 survived, 0 no coverage; 1 excused/);
+  assert.match(result.stdout, /x\.ts:14`.*equivalent: b is zero/);
+  assert.match(result.stdout, /x\.ts:15`.*Survived/);
+
+  // A comment must never hide a missed rerun, even if the score would pass.
+  const file = path.join(root, 'parts/mutation-shard-2/result.json');
+  const part = JSON.parse(fs.readFileSync(file, 'utf8'));
+  part.passes[0][1].files['src/app/a/x.ts'].mutants.shift();
+  fs.writeFileSync(file, JSON.stringify(part));
+  const missed = merge();
+  assert.equal(missed.status, 1, missed.stdout);
+  assert.match(missed.stdout, /Pass 2 did not run 1 mutant.*x\.ts:14:1/);
+});
+
 test('a missing shard leaves the other shard scored and names the full gap', (t) => {
   const { shard, merge } = matrixFixture(t, 30);
   assert.equal(shard(2).status, 0);
@@ -793,6 +896,32 @@ for (const [flag, reason] of [
     assert.doesNotMatch(result.stdout, /nothing was measured/i);
   });
 }
+
+test('20 reruns share one start and a timeout at 21 keeps the finished half', (t) => {
+  const { root, shard, merge } = matrixFixture(t, 63);
+  assert.equal(shard(1, { FAKE_RERUN_COUNT: '20' }).status, 0);
+  assert.deepEqual(
+    readLog(root, 'tested.jsonl').map((lines) => lines.length),
+    [21, 20],
+  );
+  const partial = shard(1, {
+    FAKE_RERUN_COUNT: '21',
+    FAKE_STALL_ON: '21',
+    MUTATION_TIMEOUT_MIN: '0.2',
+  });
+  assert.equal(partial.status, 1);
+  for (const id of [2, 3]) assert.equal(shard(id).status, 0);
+  const result = merge();
+  assert.equal(result.status, 1, result.stdout);
+  assert.match(result.stdout, /Stryker timeout/);
+  assert.match(result.stdout, /53 of 63 changed lines tested, 63 of 63 known mutants tested/);
+  assert.match(result.stdout, /53 killed, 0 timed out, 0 survived, 10 no coverage/);
+  assert.deepEqual(
+    [...result.stdout.matchAll(/Pass 2: src\/app\/a\/x\.ts:(\d+):1-/g)].map((m) => Number(m[1])),
+    [12, 13, 14, 15, 16, 17, 18, 19, 20, 21],
+  );
+  assert.doesNotMatch(result.stdout, /fault in tools/);
+});
 
 test('a failed combined rerun names pending spans from both completed batches', (t) => {
   const { shard, merge } = matrixFixture(t, 240);

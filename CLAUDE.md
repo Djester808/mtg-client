@@ -626,15 +626,17 @@ MtgEngine#172 (they passed on the base because the API's deny-by-default auth re
     lines, up to three in parallel to leave room for required visual checks. Each shard shares
     `MUTATION_TIMEOUT_MIN` (30 minutes) across both passes. Pass 1 balances the shard into
     at most three batches of at least 40 lines each. A smaller shard runs as one batch.
-    Pass 2 runs once per shard if it has survivors or skipped static mutants. Each start
-    costs about two minutes. If time runs out, finished batches count and the report lists
-    the untouched lines and pending reruns. For 400 lines, the largest shard has 134 lines
-    (45, 45, 44). At 10 single-test mutants per line and 100 per minute, pass 1 takes about
-    19.4 minutes including starts. Five static mutants in pass 2 add about 5 to 7 minutes
-    including its start. More survivors or a denser change can still exhaust the budget.
-    Above `MUTATION_MAX_LINES` (400) it suggests splitting the pull request and runs as usual.
+    On GitHub Actions, 118 changed lines across three shards took 3:52 to 4:29 per shard
+    in pass 1. Reruns dominated the time at about 34 seconds per mutant. Pass 2 took
+    19:48 for 36 mutants, 12:51 for 17 and 16:21 for 25. These measurements used one
+    rerun batch per shard. We have no timing evidence above 118 lines.
+    Pass 2 now splits more than 20 distinct survivor or skipped static spans into two
+    balanced batches. The extra start costs about two minutes. If time runs out, the gate
+    fails, counts finished batches from both passes and lists untouched lines and pending
+    reruns. Above `MUTATION_MAX_LINES` (400) it suggests splitting the pull request and
+    runs as usual.
   - **One score for the whole change.** The PR comment gives lines fully tested, mutants scored
-    out of those known, missing spans first and then survivors and excuses. It stops at whole
+    out of those known, problems, missing spans, survivors and excuses. It stops at whole
     rows within 60,000 characters and says how many rows it omitted. The `mutation-report`
     artifact includes every row in `full.md`. A line waiting for pass 2 is incomplete even
     though its pass 1 results count. The check fails below `MUTATION_THRESHOLD` (80%), if

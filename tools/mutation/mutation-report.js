@@ -1,7 +1,7 @@
 // Turns Stryker's JSON report(s) into the mutation gate's verdict and its PR comment.
 //
-// Kept identical in MtgEngine and mtg-client (tools/mutation/). Stryker.NET and StrykerJS
-// both write the mutation-testing-elements schema, so one reader serves both.
+// The API copy follows in MtgEngine#355. Stryker.NET and StrykerJS both write
+// the mutation-testing-elements schema, so one reader serves both.
 //
 // The score counts only mutants that start on a line the change added or edited:
 //   score = (Killed + Timeout) / (Killed + Timeout + Survived + NoCoverage)
@@ -345,8 +345,8 @@ function toMarkdown(result, { changed, threshold, runner, maxLines }) {
   const section = (heading, items, format) => {
     items.forEach((item, i) => rows.push((i === 0 ? heading : '') + format(item) + '\n'));
   };
-  section('\n### Not measured\n\n', result.missing, (span) => '- ' + code(span, Infinity));
   section('\n', result.problems, (problem) => '- ' + problem);
+  section('\n### Not measured\n\n', result.missing, (span) => '- ' + code(span, Infinity));
   const table = (title, mutants, last) => {
     section(
       `\n### ${title} (${mutants.length})\n\n` +

@@ -222,7 +222,7 @@ function notRerun(pass1, pass2, changedFiles, split) {
   const key = (m) =>
     [m.path, m.mutator, m.replacement, m.line, m.column, m.endLine, m.endColumn].join('|');
   const ran = new Set(
-    collectMutants([pass2], changedFiles, false)
+    collectMutants(pass2, changedFiles, false)
       .filter((m) => ['Survived', 'NoCoverage', 'Killed', 'Timeout'].includes(m.status))
       .map(key),
   );
@@ -301,7 +301,7 @@ function score() {
   let missed = [];
   if (fs.existsSync(pass2)) {
     reports.push(readJson(pass2));
-    missed = notRerun(reports[0], reports[1], changed.files);
+    missed = notRerun(reports[0], reports.slice(1), changed.files);
   } else {
     const again = survivorLines(reports[0], changed.files);
     pending = Object.keys(again).length > 0;
@@ -389,6 +389,19 @@ function firstPass(files, changed) {
   return { spans, cut: range[1] === last ? undefined : { file, last } };
 }
 
+// Keep each distinct span together. One extra start (~2 minutes) buys a
+// checkpoint halfway through a long rerun without making small shards slower.
+function rerunBatches(files) {
+  const spans = Object.entries(files).flatMap(([file, ranges]) => ranges.map((r) => [file, r]));
+  if (spans.length <= 20) return [files];
+  const halves = [{}, {}];
+  spans.forEach(([file, range], i) => {
+    const half = halves[i < spans.length / 2 ? 0 : 1];
+    (half[file] ||= []).push(range);
+  });
+  return halves;
+}
+
 function runShard(files, changed, id) {
   const part = { base: changed.base, files, runner: 'ok', passes: [] };
   const planned = batches(files);
@@ -399,19 +412,21 @@ function runShard(files, changed, id) {
     const name = `${id}-${i}-${PASS1}`;
     part.runner = runStryker(name, spans, 'perTest', cut);
     if (part.runner !== 'ok') return part;
-    const first = scoped(readJson(path.join(out, name + '.json')), batch);
+    const first = scoped(readJson(path.join(out, name + '.json')), batch, cut);
     part.passes.push([first]);
     for (const [file, ranges] of Object.entries(survivorLines(first, batch, split)))
       (again[file] ||= []).push(...ranges);
   }
 
-  // Only the shard boundary matters now. Keep each batch's pair of reports for merge.
-  if (Object.keys(again).length) {
-    const name = `${id}-${PASS2}`;
-    part.runner = runStryker(name, again, 'all', firstPass(files, changed).cut);
+  // Only the shard boundary matters now. Keep each finished rerun even if the next times out.
+  if (!Object.keys(again).length) return part;
+  const { cut } = firstPass(files, changed);
+  for (const [i, rerun] of rerunBatches(again).entries()) {
+    const name = `${id}-${i}-${PASS2}`;
+    part.runner = runStryker(name, rerun, 'all', cut);
     if (part.runner !== 'ok') return part;
     const second = readJson(path.join(out, name + '.json'));
-    planned.forEach((batch, i) => part.passes[i].push(scoped(second, batch)));
+    planned.forEach((batch, j) => part.passes[j].push(scoped(second, batch, cut)));
   }
   return part;
 }
@@ -430,14 +445,33 @@ function readPart(folder, id) {
   return fs.existsSync(file) ? readJson(file) : null;
 }
 
+// Stryker suppresses CallExpression when it has a live child. A cut hides
+// that child from its filter. Check the raw rows before discarding them,
+// including on reruns where a larger span can select the same call again.
+function cutCall(m, mutants, last) {
+  const { end } = m.location;
+  if (m.mutatorName !== 'CallExpression' || end.line <= last) return false;
+  return mutants.some(
+    ({ location, statusReason }) =>
+      location.start.line > last &&
+      statusReason === 'Outside the batch (mutate filter)' &&
+      (location.end.line < end.line ||
+        (location.end.line === end.line && location.end.column <= end.column)),
+  );
+}
+
 // A later shard must never fill in a missing shard's results, even if a nested
 // mutant or an ignore from a neighbouring range appears in its Stryker report.
-function scoped(report, batch) {
+function scoped(report, batch, cut) {
   const files = {};
   for (const [name, file] of Object.entries(report.files)) {
     const source = matchChanged(name, Object.keys(batch));
     if (!source) continue;
-    const mutants = file.mutants.filter((m) => inRanges(batch[source], m.location.start.line));
+    const mutants = file.mutants.filter(
+      (m) =>
+        inRanges(batch[source], m.location.start.line) &&
+        (source !== cut?.file || !cutCall(m, file.mutants, cut.last)),
+    );
     files[source] = { source: file.source, mutants };
   }
   return { files };
@@ -473,17 +507,17 @@ function measure(part, files, changed, id) {
       for (const [file, ranges] of Object.entries(batch)) (remainder[file] ||= []).push(...ranges);
       continue;
     }
-    const [first, second] = passes;
-    const pending = notRerun(first, second || { files: {} }, batch, split);
-    if (second) missed.push(...pending);
+    const [first, ...reruns] = passes;
+    const pending = notRerun(first, reruns, batch, split);
+    // An unfinished rerun leaves pending work, not evidence of a bad span.
+    if (part.runner === 'ok') missed.push(...pending);
     missing.push(...pending.map(pendingSpan));
     testedLines += countLines(batch) - pendingLines(pending);
     // A skipped static mutant waiting for pass 2 is known, never an excuse.
     for (const file of Object.values(first.files))
       for (const m of file.mutants)
         if (m.status === 'Ignored' && STATIC_SKIPPED.test(m.statusReason)) m.status = 'Pending';
-    reports.push(first);
-    if (second) reports.push(second);
+    reports.push(...passes);
   }
   for (const file of Object.keys(remainder)) remainder[file] = mergeRanges(remainder[file]);
   missing.push(...mutateSpecs(remainder));

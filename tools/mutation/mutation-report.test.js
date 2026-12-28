@@ -1,4 +1,4 @@
-// Kept identical in MtgEngine and mtg-client (tools/mutation/).
+// The API copy follows in MtgEngine#355.
 //
 //   node --test tools/mutation/
 
@@ -584,7 +584,8 @@ describe('PR summary', () => {
     assert.ok(over.markdown.length <= 60000);
     assert.equal(over.fullMarkdown.length, 60001);
     assert.equal(exact.markdown, exact.fullMarkdown);
-    assert.match(over.markdown, /### Not measured\n\n- `first`\n\n2 rows omitted/);
+    assert.match(over.markdown, /incomplete and nothing was measured\.[\s\S]*### Not measured/);
+    assert.match(over.markdown, /### Not measured\n\n- `first`\n\n1 row omitted/);
     assert.doesNotMatch(over.markdown, /lastx/);
     assert.match(over.markdown, /`mutation-report`/);
   });
@@ -594,11 +595,14 @@ describe('PR summary', () => {
     const result = run({ missing, testedLines: 1, reports: [report([mutant(2, 'Survived')])] });
     assert.ok(result.markdown.length <= 60000);
     assert.match(result.markdown, /## Mutation gate: FAIL[\s\S]*1 of 2 changed lines tested/);
-    assert.match(result.markdown, /1 survived[\s\S]*### Not measured/);
+    assert.match(
+      result.markdown,
+      /partly measured[\s\S]*below the 80% threshold[\s\S]*### Not measured/,
+    );
     const shown = result.markdown.match(/^- `src\/.+?`$/gm);
     assert.ok(shown.length > 0 && shown.length < missing.length);
     assert.equal(shown.at(-1), '- `' + missing[shown.length - 1] + '`');
-    assert.ok(result.markdown.includes(1003 - shown.length + ' rows omitted'));
+    assert.ok(result.markdown.includes(1001 - shown.length + ' rows omitted'));
     assert.match(result.fullMarkdown, /\.ts:999`[\s\S]*\| Survived \|/);
   });
 });
