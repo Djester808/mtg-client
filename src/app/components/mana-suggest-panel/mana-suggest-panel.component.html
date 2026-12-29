@@ -10,6 +10,9 @@
   </button>
 </div>
 
+<!-- What the host puts under the header: the deck page's Stats and Mana switch. -->
+<ng-content></ng-content>
+
 <div class="mana-body flex-1 overflow-y-auto py-1 pb-4" style="scrollbar-width: thin">
   <!-- Empty state -->
   <div
@@ -138,7 +141,7 @@
       <div class="mana-meta-row flex justify-between items-center">
         <span
           class="mana-meta-label text-[length:calc(12px*var(--text-scale,1))] text-parchment-faint"
-          >Avg. CMC (non-land)</span
+          >Avg. mana value (non-land)</span
         >
         <span
           class="mana-meta-val text-[length:calc(13px*var(--text-scale,1))] font-semibold text-parchment-muted"

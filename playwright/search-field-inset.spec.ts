@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { fonts, textScale, type TextScale } from './support/kit';
 import { openAddCardsPanel } from './support/add-cards-panel';
+import { DECK_READY } from './support/deck-page';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
 import { ROUTES } from './routes';
@@ -74,7 +75,7 @@ const HOSTS: Host[] = [
       await openRoute(page, context, {
         id: 'deck-detail',
         path: `/deck/${DETAIL_DECK}`,
-        ready: '.tool-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
     },

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { BrowserContext, Page } from '@playwright/test';
+import { DECK_READY, openDeckDrawer, type DeckDrawerName } from './support/deck-page';
 import {
   capture,
   expect,
@@ -75,7 +76,7 @@ function commanderDeck(tags: string[] = []) {
 
 interface Drawer {
   name: string;
-  button: string;
+  opens: DeckDrawerName;
   host: string;
   /** What the drawer shows once it has settled. */
   ready: string;
@@ -86,7 +87,7 @@ interface Drawer {
 const DRAWERS: Drawer[] = [
   {
     name: 'mana',
-    button: '.tool-btn--mana',
+    opens: 'mana',
     host: 'app-mana-suggest-panel',
     // The land advice arrives after the drawer's debounce; measure the drawer with it.
     ready: '.mana-land-suggestion-name',
@@ -94,7 +95,7 @@ const DRAWERS: Drawer[] = [
   },
   {
     name: 'suggestions',
-    button: '.tool-btn--suggest',
+    opens: 'suggest',
     host: 'app-deck-suggestions-panel',
     ready: '.sugg-cmdr-name',
     body: '.sugg-results',
@@ -143,11 +144,11 @@ async function openDrawer(
   await openRoute(page, context, {
     id: 'deck-drawer-bodies',
     path: `/deck/${DECK}`,
-    ready: drawer.button,
+    ready: DECK_READY,
     signedIn: true,
   });
   await fonts(page, 'dejavu');
-  await page.locator(drawer.button).first().click();
+  await openDeckDrawer(page, drawer.opens);
   // The suite holds Date.now still, and the Mana drawer's debounceTime(1200) reschedules until
   // the clock passes its due time. One fixed step past it lets the timer that is already running
   // emit; the clock then stays still again, so nothing else on the page moves on.

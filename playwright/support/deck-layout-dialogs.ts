@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test';
+import { openDeckView, pickDeckLayout } from './deck-view';
 import { settle } from './settle';
 
 /** A deck with cards, from `routeFixtures`: the page the layout dialogs open on. */
@@ -12,30 +13,20 @@ export type LayoutDialog = 'Reset Layout?' | 'Unsaved Layout';
  * list view asks to save it (Unsaved Layout).
  */
 export async function openUnsavedDialog(page: Page, which: LayoutDialog): Promise<Locator> {
-  const reveal = async (control: Locator) => {
-    // Below the bar's breakpoint the controls fold into the sliders panel.
-    if (!(await control.isVisible())) await page.locator('.cgf-menu-btn').click();
-    await expect(control).toBeVisible();
-  };
-  const free = page.getByTitle('Free arrange');
-  await reveal(free);
-  await free.click();
+  await pickDeckLayout(page, 'Free arrange');
   await settle(page);
-  const groupBy = page.locator('app-select-menu.sort-select-menu button').first();
-  await reveal(groupBy);
-  await groupBy.click();
+  const view = await openDeckView(page);
+  await view.getByRole('combobox', { name: /^Group by/ }).click();
   await expect(page.locator('.asm-menu')).toBeVisible();
   await page.getByRole('option', { name: 'Type', exact: true }).click();
   let dialog = page.getByRole('alertdialog', { name: 'Reset Layout?' });
   await expect(dialog).toBeVisible();
   if (which === 'Unsaved Layout') {
-    await dialog.getByRole('button', { name: 'Reset & Sort' }).click();
-    const list = page.getByTitle('List view');
+    await dialog.getByRole('button', { name: 'Reset & Group' }).click();
     await expect(dialog).toHaveCount(0);
-    // The dialog hands focus back as it closes; let it, or it takes focus off List view.
+    // The dialog hands focus back as it closes; let it, or it takes focus off the layout.
     await settle(page);
-    await reveal(list);
-    await list.click();
+    await pickDeckLayout(page, 'List');
     dialog = page.getByRole('alertdialog', { name: 'Unsaved Layout' });
     await expect(dialog).toBeVisible();
   }

@@ -32,7 +32,7 @@ import {
   selectCollectionError,
   selectCollections,
 } from './collection.selectors';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
@@ -545,9 +545,9 @@ export class CollectionEffects {
         withLatestFrom(this.store.select(selectCollections)),
         tap(([action, collections]) => {
           if (action.type === CollectionActions.refreshCollectionFailure.type) {
-            // The filter bar explains a refused query; the selection bar may already say the rest.
-            if (!action.queryNotice && !this.api.saysFailedRefresh?.(action.id))
-              this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
+            // The page may word it already: its filter bar a refused query, its selection bar others.
+            if (!(this.api.saysFailedRefresh?.(action) ?? action.queryNotice))
+              this.toast.error(STALE_TOAST);
             // The detail page loads the list too, for its pickers. A failure there is not the
             // page's own, and the toast would sit over the page's error panel.
           } else if (collections.length > 0 && this.onListPage()) {

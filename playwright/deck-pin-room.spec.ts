@@ -23,7 +23,7 @@ async function openDeck(page: Page, context: BrowserContext, width: number, heig
   await openRoute(page, context, {
     id: 'deck',
     path: DECK,
-    ready: '.cgf-menu-btn',
+    ready: '.view-trigger',
     signedIn: true,
   });
 }
@@ -77,11 +77,12 @@ for (const font of ['system', 'dejavu'] as const)
         const filters = (await page.locator('.filters-trigger').count())
           ? ['.filters-trigger']
           : [];
-        for (const selector of ['.cgf-menu-btn', ...filters]) {
+        for (const selector of ['.view-trigger', ...filters]) {
           await expect(await wheelTo(page, selector)).toBeInViewport({ ratio: 0.99 });
         }
         await capture(page, `pin-room-${width}x${height}-${scale}-${font}`);
-        await wheelTo(page, '.visual-card', false);
+        // The last of a stack: the next card lies over the centre of each one before it.
+        await wheelTo(page, '.visual-stack .visual-card:last-child', false);
       });
 
 test('a screen with room keeps the board switch and the bar pinned', async ({
@@ -95,5 +96,5 @@ test('a screen with room keeps the board switch and the bar pinned', async ({
   await page.mouse.wheel(0, 600);
   await settle(page);
   await expect(page.getByRole('radiogroup', { name: 'Board' })).toBeInViewport({ ratio: 1 });
-  await expect(page.locator('.cgf-menu-btn')).toBeInViewport({ ratio: 1 });
+  await expect(page.locator('.view-trigger')).toBeInViewport({ ratio: 1 });
 });

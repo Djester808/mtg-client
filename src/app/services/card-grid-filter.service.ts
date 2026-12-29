@@ -2,7 +2,7 @@ import { ownedPattern } from '../utils/owned-query';
 import { escapeRegExp } from '../utils/regex.utils';
 import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType, ManaColor } from '../models/card.models';
-import { CardFilterState } from '../models/card-filters';
+import { CardFilterState, SortBy, SortDir } from '../models/card-filters';
 import { CARD_FINISHES, FinishCounts, finishQuantity, finishTotal } from '../models/card-finishes';
 import { CardFinish } from '../models/collection.models';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
@@ -172,6 +172,52 @@ export function bucket(
   return out;
 }
 
+/** One card's value under a sort; null is unknown. */
+function sortValue(c: CollectionCardDto, sort: SortBy): number | string | null {
+  switch (sort) {
+    case 'cmc':
+      return mv(c);
+    case 'quantity':
+      return finishTotal(c);
+    case 'added':
+      return c.addedAt;
+    case 'set':
+      return c.cardDetails?.setCode ?? null;
+    case 'rarity':
+      return RARITY_ORDER.indexOf(c.cardDetails?.rarity ?? '');
+    case 'price':
+      return unitPrice(c);
+    default:
+      return name(c);
+  }
+}
+
+/** The order of two cards under a sort: unknown values last either way, ties by name. */
+export function compareCards(sort: SortBy, sortDir: SortDir) {
+  const dir = sortDir === 'asc' ? 1 : -1;
+  return (a: CollectionCardDto, b: CollectionCardDto): number => {
+    if (sort !== 'name') {
+      const x = sortValue(a, sort),
+        y = sortValue(b, sort);
+      if (x === null || y === null) return x === y ? byName(a, b) : x === null ? 1 : -1;
+      const d =
+        typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y));
+      if (d !== 0) return d * dir;
+    }
+    return byName(a, b) * dir;
+  };
+}
+
+/** Each section's cards in the sort's order; the sections keep theirs. */
+export function sortSections(
+  sections: CardSection[],
+  sort: SortBy,
+  sortDir: SortDir,
+): CardSection[] {
+  const compare = compareCards(sort, sortDir);
+  return sections.map((s) => ({ ...s, cards: [...s.cards].sort(compare) }));
+}
+
 /**
  * Filtering, sorting, same-card folding and section grouping for any grid of
  * `CollectionCardDto` — the collection grid and the deck grid both render one.
@@ -310,40 +356,7 @@ export class CardGridFilterService {
     const m = this.applyMemo;
     if (m && m.cards === cards && m.key === key) return m.value;
 
-    const dir = s.sortDir === 'asc' ? 1 : -1;
-    const value = cards
-      .filter((c) => this.matches(c, s))
-      .sort((a, b) => {
-        if (s.sort !== 'name') {
-          const values = (c: CollectionCardDto): number | string | null => {
-            switch (s.sort) {
-              case 'cmc':
-                return mv(c);
-              case 'quantity':
-                return finishTotal(c);
-              case 'added':
-                return c.addedAt;
-              case 'set':
-                return c.cardDetails?.setCode ?? null;
-              case 'rarity':
-                return RARITY_ORDER.indexOf(c.cardDetails?.rarity ?? '');
-              case 'price':
-                return unitPrice(c);
-              default:
-                return name(c);
-            }
-          };
-          const x = values(a),
-            y = values(b);
-          if (x === null || y === null) return x === y ? byName(a, b) : x === null ? 1 : -1;
-          const d =
-            typeof x === 'number' && typeof y === 'number'
-              ? x - y
-              : String(x).localeCompare(String(y));
-          if (d !== 0) return d * dir;
-        }
-        return byName(a, b) * dir;
-      });
+    const value = cards.filter((c) => this.matches(c, s)).sort(compareCards(s.sort, s.sortDir));
 
     this.applyMemo = { cards, key, value };
     return value;

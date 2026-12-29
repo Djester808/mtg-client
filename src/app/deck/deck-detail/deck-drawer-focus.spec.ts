@@ -10,16 +10,15 @@ import {
 describe('deck drawer focus', () => {
   let host: HTMLElement;
 
-  /** A page with the five drawer buttons, the five drawers (each with a close button) and a heading. */
+  /** A page with the drawer buttons, the drawers (each with a close button) and a heading. */
   beforeEach(() => {
     host = document.body.appendChild(document.createElement('div'));
     host.innerHTML = `
       <h1>My deck</h1>
-      <button class="tool-btn" title="Stats">Stats</button>
-      <button class="tool-btn tool-btn--cmdr" title="Commander">Commander</button>
-      <button class="tool-btn tool-btn--mana" title="Mana analysis">Mana</button>
-      <button class="tool-btn tool-btn--suggest" title="Card suggestions">Suggest</button>
-      <button class="tool-btn tool-btn--refine" title="Refine deck">Refine</button>
+      <button class="deck-insights-btn" title="Insights">Insights</button>
+      <button class="deck-more-btn" title="More">More</button>
+      <button class="deck-status-btn" title="Status">Legal</button>
+      <button class="tool-btn--cmdr" title="Commander">Commander</button>
       <button id="outside">Outside</button>
       <aside class="side-panel"><button class="close">x</button></aside>
       <div class="mana-panel-wrap"><button class="close">x</button></div>
@@ -38,7 +37,7 @@ describe('deck drawer focus', () => {
     return event;
   };
 
-  const ALL: DeckDrawer[] = ['stats', 'commander', 'mana', 'suggest', 'refine'];
+  const ALL: DeckDrawer[] = ['stats', 'commander', 'notes', 'rules', 'mana', 'suggest', 'refine'];
 
   describe('returnFocusFromDrawer', () => {
     // Read by the title the user sees, not through DECK_DRAWERS: a test that looked the opener up
@@ -49,46 +48,52 @@ describe('deck drawer focus', () => {
         return (document.activeElement as HTMLElement).title;
       });
       expect(openers).toEqual([
-        'Stats',
+        'Insights',
         'Commander',
-        'Mana analysis',
-        'Card suggestions',
-        'Refine deck',
+        'More',
+        'Status',
+        'Insights',
+        'More',
+        'More',
       ]);
     });
 
     it('goes to the first drawer button that can take focus when the opener cannot', () => {
-      q<HTMLButtonElement>('.tool-btn--mana').disabled = true;
+      q<HTMLButtonElement>('.deck-insights-btn').disabled = true;
       returnFocusFromDrawer(host, 'mana');
-      expect(document.activeElement).toBe(q('.tool-btn[title="Stats"]'));
+      expect(document.activeElement).toBe(q('.deck-more-btn'));
     });
 
     it('skips a button the screen does not draw', () => {
-      q('.tool-btn--suggest').style.display = 'none';
+      q('.deck-more-btn').style.display = 'none';
       returnFocusFromDrawer(host, 'suggest');
-      expect(document.activeElement).toBe(q('.tool-btn[title="Stats"]'));
+      expect(document.activeElement).toBe(q('.deck-insights-btn'));
     });
 
     it('takes the opener that is drawn when the page holds two (the rail and the board row)', () => {
       const hidden = document.createElement('div');
       hidden.style.display = 'none';
-      hidden.appendChild(q('.tool-btn--refine').cloneNode(true));
+      hidden.appendChild(q('.deck-more-btn').cloneNode(true));
       host.insertBefore(hidden, host.firstChild);
       returnFocusFromDrawer(host, 'refine');
-      const [first, second] = Array.from(host.querySelectorAll('.tool-btn--refine'));
+      const [first, second] = Array.from(host.querySelectorAll('.deck-more-btn'));
       expect(document.activeElement).toBe(second);
       expect(document.activeElement).not.toBe(first);
     });
 
     it('ends on the page heading when no drawer button can take focus', () => {
-      host.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((b) => (b.disabled = true));
+      host
+        .querySelectorAll<HTMLButtonElement>('.deck-insights-btn, .deck-more-btn')
+        .forEach((b) => (b.disabled = true));
       returnFocusFromDrawer(host, 'stats');
       expect(document.activeElement).toBe(q('h1'));
       expect(q('h1').getAttribute('tabindex')).toBe('-1');
     });
 
     it('keeps a tabindex the heading already has', () => {
-      host.querySelectorAll<HTMLButtonElement>('.tool-btn').forEach((b) => (b.disabled = true));
+      host
+        .querySelectorAll<HTMLButtonElement>('.deck-insights-btn, .deck-more-btn')
+        .forEach((b) => (b.disabled = true));
       q('h1').setAttribute('tabindex', '0');
       returnFocusFromDrawer(host, 'stats');
       expect(q('h1').getAttribute('tabindex')).toBe('0');

@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
+import { pickDeckLayout, viewTrigger } from './support/deck-view';
 import {
   capture,
   expect,
@@ -139,17 +140,15 @@ test('View still holds grouping and layout, and a filter holds across them', asy
   const { search } = parts(page);
   await search.fill('spell');
   await search.press('Escape');
-  const view = page.getByRole('button', { name: 'View', exact: true });
+  const view = viewTrigger(page);
   await view.press('Enter');
   await expect(view).toHaveAttribute('aria-expanded', 'true');
-  // Opened from the keyboard, the menu takes focus.
-  await expect(page.locator('.cgf-clusters :focus')).toHaveCount(1);
+  // Opened from the keyboard, the panel takes focus.
+  await expect(page.locator('.view-panel :focus')).toHaveCount(1);
   await capture(page, 'deck-view-menu');
   await page.keyboard.press('Escape');
   await expect(view).toBeFocused();
-  await view.click();
-  await page.getByTitle('Free arrange').click();
-  await page.keyboard.press('Escape');
+  await pickDeckLayout(page, 'Free arrange');
   await expect(page.locator('.free-card')).toHaveCount(4);
   await expect(search).toHaveValue('spell');
   await capture(page, 'deck-free-filtered');

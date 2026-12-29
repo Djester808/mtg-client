@@ -4,6 +4,7 @@ const { By, until } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { armAiBuildReplay, paceAiBuildReplay } = require('./helpers/ai-build-replay');
 const { baseUrl, username, password } = require('./config');
+const { openDeckTool } = require('./helpers/deck-tools');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const say = (m) => console.log('  ' + m);
 
@@ -68,8 +69,7 @@ const say = (m) => console.log('  ' + m);
   await d.get(baseUrl + '/deck/f212e621-78ff-4952-8032-31fbd221199d');
   await d.wait(until.elementLocated(By.css('.groups-area')), 30000);
   await sleep(2000);
-  await d.executeScript(
-    "const b=Array.from(document.querySelectorAll('.tool-btn')).filter(x=>/refine/i.test(x.textContent))[0]; if(b) b.click();");
+  await openDeckTool(d, 'refine');
   await sleep(1800);
   await d.executeScript(
     "const b=Array.from(document.querySelectorAll('.rf-btn')).filter(x=>/suggest/i.test(x.textContent))[0]; if(b) b.click();");

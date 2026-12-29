@@ -13,6 +13,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { DECK_READY } from './support/deck-page';
 import binder from './fixtures/collection-detail.json';
 
 for (const width of [375, 320, 1280]) {
@@ -174,7 +175,7 @@ for (const scale of [1, 2] as const) {
     await openRoute(page, context, {
       id: 'deck',
       path: '/deck/' + deck.id,
-      ready: '.tool-btn',
+      ready: DECK_READY,
       signedIn: true,
     });
     await textScale(page, scale);

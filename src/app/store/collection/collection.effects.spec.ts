@@ -42,7 +42,7 @@ describe('CollectionEffects — load failures', () => {
   let api: jasmine.SpyObj<{
     getCollections: () => unknown;
     getCollection: () => unknown;
-    saysFailedRefresh: (id: string) => boolean;
+    saysFailedRefresh: (failure: { id: string; queryNotice: string | null }) => boolean;
   }>;
   let toast: { error: jasmine.Spy; show: jasmine.Spy };
   let state: BehaviorSubject<StoreShape>;
@@ -80,9 +80,9 @@ describe('CollectionEffects — load failures', () => {
 
   afterEach(() => sub?.unsubscribe());
 
-  it('leaves out the toast for a failed refresh the selection bar says', () => {
+  it('leaves out the toast for a failed refresh the page says', () => {
     sub = effects.notifyLoadFailure$.subscribe();
-    api.saysFailedRefresh.and.callFake((id) => id === 'col-1');
+    api.saysFailedRefresh.and.callFake(({ id }) => id === 'col-1');
     actions.next(
       CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
     );
@@ -91,6 +91,15 @@ describe('CollectionEffects — load failures', () => {
       CollectionActions.refreshCollectionFailure({ id: 'col-9', status: 500, queryNotice: null }),
     );
     expect(toast.error).toHaveBeenCalledTimes(1);
+    // A 429 with no filter bar to word it is toasted too.
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-9',
+        status: 429,
+        queryNotice: 'Wait 3 seconds.',
+      }),
+    );
+    expect(toast.error).toHaveBeenCalledTimes(2);
   });
 
   it('stops watching collection state when the refresh effect is torn down', () => {

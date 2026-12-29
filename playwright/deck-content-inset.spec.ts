@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
+import { DECK_READY } from './support/deck-page';
 import {
   capture,
   expect,
@@ -47,7 +48,7 @@ async function openDeck(page: Page, context: BrowserContext, view: (typeof VIEWS
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   if (view.text) {
@@ -70,6 +71,8 @@ interface Edges {
   /** Is the header a rail beside the cards rather than a band above them? */
   rail: boolean;
   blocks: Record<string, number | null>;
+  /** Is the filter control beside the board tabs, on their row? */
+  beside: boolean;
   /** Inside the bands: the first group heading's label and the first row's first column. */
   label: number | null;
   lead: number | null;
@@ -105,11 +108,21 @@ function measure(page: Page, view: (typeof VIEWS)[number]): Promise<Edges> {
     const filter = controls.length
       ? Math.min(...controls.map((el) => el.getBoundingClientRect().left))
       : null;
+    // Where the board tabs and the filter control share one toolbar row (MtgEngine#847), only
+    // the tabs start that row, so only they answer to the gutter.
+    const tabs = q('.board-row .board-tabs')?.getBoundingClientRect();
+    const beside =
+      !!tabs &&
+      controls.some((el) => {
+        const b = el.getBoundingClientRect();
+        return b.left >= tabs.right && b.top < tabs.bottom && b.bottom > tabs.top;
+      });
     const blocks: Record<string, number | null> = {
       'board tabs': left(q('.board-row .board-tabs')),
       'filter control': filter,
       'first group heading': left(q('.group-header')),
-      'first row': left(q(`:is(${rowSel})`)),
+      // A list row's fill reaches out past its thumbnail, so its content starts the block.
+      'first row': left(q(leadSel ?? `:is(${rowSel})`)),
     };
     const box = rail ? area : header;
     const pageX = parseFloat(getComputedStyle(box).getPropertyValue('--page-x'));
@@ -119,6 +132,7 @@ function measure(page: Page, view: (typeof VIEWS)[number]): Promise<Edges> {
       pageX,
       rail,
       blocks,
+      beside,
       label: left(q('.group-header .group-label')),
       lead: leadSel ? left(q(leadSel)) : null,
     };
@@ -140,6 +154,7 @@ for (const view of VIEWS) {
         const edges = await measure(page, view);
         expect(edges.pageX, `--page-x at ${where}`).toBeGreaterThan(0);
         const off = Object.entries(edges.blocks)
+          .filter(([name]) => !(edges.beside && name === 'filter control'))
           .filter(([, x]) => x !== null && Math.abs(x - edges.gutter) > 1)
           .map(([name, x]) => `${name} at x=${x!.toFixed(1)}`);
         // Soft, so one run reports every size and text step that is off.

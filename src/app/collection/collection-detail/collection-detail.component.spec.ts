@@ -4695,7 +4695,15 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
   });
 
   /** Whether the toast for a failed re-read is held back, as the effect asks. */
-  const barSays = (id = 'col-1') => TestBed.inject(CollectionQueryState).barSaysFailure?.(id);
+  const barSays = (id = 'col-1', refused = false) =>
+    TestBed.inject(CollectionQueryState).pageSaysFailure?.(id, refused);
+
+  it('leaves a refused query to the filter bar, and toasts it in Build where there is none', async () => {
+    await open([first]);
+    expect(barSays('col-1', true)).toBeTrue();
+    page.toggleSwapMode();
+    expect(barSays('col-1', true)).toBeFalse();
+  });
   function failRead() {
     actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
     actions.next(
@@ -4715,7 +4723,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(barSays()).toBeFalse();
     expect(document.querySelector('.stale-rows')).not.toBeNull();
     fixture.destroy();
-    expect(TestBed.inject(CollectionQueryState).barSaysFailure).toBeNull();
+    expect(TestBed.inject(CollectionQueryState).pageSaysFailure).toBeNull();
   });
 
   for (const [where, go] of [
@@ -4738,5 +4746,6 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     click('.select-done');
     await new Promise((done) => setTimeout(done));
     expect(scroll.calls.mostRecent()?.object).toBe(document.querySelector('.stale-rows')!);
+    expect(scroll.calls.mostRecent()?.args).toEqual([{ block: 'start' }]);
   });
 });

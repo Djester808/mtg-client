@@ -54,7 +54,9 @@ import {
   CollectionCardsChangedDto,
   PrintingDto,
 } from '../../models/card.models';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
+import { ToastService } from '../../services/toast.service';
+import { drawStaleLine } from './stale-line-place';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { SetIconComponent } from '../../components/set-icon/set-icon.component';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -180,14 +182,17 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     )
       return;
     const barSaidFailure = this.selectionHold === 'failed';
-    this.moves.toggleSelectMode();
-    this.selectToggle?.nativeElement.focus();
-    // The line takes over from the bar, perhaps off screen. Draw it first: its height decides
-    // the scroll, and its foot holds Try again.
-    if (barSaidFailure) {
+    const close = () => {
+      this.moves.toggleSelectMode();
+      this.selectToggle?.nativeElement.focus({ preventScroll: barSaidFailure });
+    };
+    if (!barSaidFailure || !this.results) return close();
+    // The line takes over from the bar, perhaps off screen.
+    const seen = drawStaleLine(this.results.nativeElement, () => {
+      close();
       this.cdr.detectChanges();
-      this.host.nativeElement.querySelector('.stale-rows')?.scrollIntoView({ block: 'end' });
-    }
+    });
+    if (!seen) this.toast.error(STALE_TOAST);
   }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
@@ -442,6 +447,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** The View control, which opens Build; focus returns to its trigger when Build closes. */
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly toast = inject(ToastService);
 
   /**
    * On a short landscape screen the filter bar (search, Filters, View, Select) renders in the
@@ -608,12 +614,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
     this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
-    // The bar is a toast's worth where it is; anywhere else the toast says it (MtgEngine#1046).
-    this.queries.barSaysFailure = (id) =>
-      id === this.collectionId &&
-      this.moves.selectMode &&
-      !this.swapMode &&
-      this.selectionHold !== '';
+    // The filter bar words a refused query and the selection bar a failed list. Build shows
+    // neither, so the toast says it there, as it does anywhere else (MtgEngine#1046).
+    this.queries.pageSaysFailure = (id, refused) => {
+      if (id !== this.collectionId) return refused;
+      return !this.swapMode && (refused || (this.moves.selectMode && this.selectionHold !== ''));
+    };
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -637,7 +643,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.queries.barSaysFailure = null;
+    this.queries.pageSaysFailure = null;
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();

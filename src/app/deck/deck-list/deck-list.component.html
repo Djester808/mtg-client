@@ -258,27 +258,10 @@
                     ><span class="card-count">Deleting&hellip;</span></ng-template
                   >
                   @if (deck.priceUsd != null) {
-                    <span
-                      class="deck-price"
-                      role="group"
-                      [title]="
-                        deck.unpricedCount
-                          ? deck.unpricedCount +
-                            (deck.unpricedCount === 1 ? ' card' : ' cards') +
-                            ' without a price'
-                          : ''
-                      "
-                      [attr.aria-label]="
-                        deck.unpricedCount
-                          ? (deck.priceUsd | currency) +
-                            ', ' +
-                            deck.unpricedCount +
-                            (deck.unpricedCount === 1 ? ' card' : ' cards') +
-                            ' without a price'
-                          : null
-                      "
-                      >{{ deck.priceUsd | currency }}{{ deck.unpricedCount ? '+' : '' }}</span
-                    >
+                    <app-deck-price
+                      [value]="deck.priceUsd"
+                      [unpriced]="deck.unpricedCount"
+                    ></app-deck-price>
                   }
                 </div>
                 @if (

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
+import { DECK_READY, openDeckDrawer, type DeckDrawerName } from './support/deck-page';
 import { fonts, textScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
@@ -128,19 +129,19 @@ const HOSTS: Host[] = [
     },
   },
   // The deck page's drawers (MtgEngine#584): all wear drawer-title, so all owe it the floor.
-  deckDrawer('stats drawer', '.tool-btn[title="Stats"]', 'side-panel'),
-  deckDrawer('commander drawer', '.tool-btn--cmdr', 'side-panel'),
-  deckDrawer('mana drawer', '.tool-btn--mana', 'mana'),
-  deckDrawer('suggestions drawer', '.tool-btn--suggest', 'sugg'),
-  deckDrawer('refine drawer', '.tool-btn--refine', 'rf'),
-  deckDrawer('add cards drawer', '.vbar-add-btn', 'panel'),
+  deckDrawer('stats drawer', 'stats', 'side-panel'),
+  deckDrawer('commander drawer', 'commander', 'side-panel'),
+  deckDrawer('mana drawer', 'mana', 'mana'),
+  deckDrawer('suggestions drawer', 'suggest', 'sugg'),
+  deckDrawer('refine drawer', 'refine', 'rf'),
+  deckDrawer('add cards drawer', 'add', 'panel'),
 ];
 
 /**
- * A drawer opened from the deck page's toolbar. `prefix` names its header, title and close
+ * A drawer opened from the deck page's header. `prefix` names its header, title and close
  * (`.<prefix>-header`, `-title`, `-close`).
  */
-function deckDrawer(name: string, button: string, prefix: string): Host {
+function deckDrawer(name: string, drawer: DeckDrawerName, prefix: string): Host {
   return {
     name,
     header: `.${prefix}-header`,
@@ -154,10 +155,10 @@ function deckDrawer(name: string, button: string, prefix: string): Host {
       const api = await openRoute(page, context, {
         id: 'deck-drawer',
         path: `/deck/${DECK}`,
-        ready: '.tool-btn--cmdr',
+        ready: DECK_READY,
         signedIn: true,
       });
-      await page.locator(button).first().click();
+      await openDeckDrawer(page, drawer);
       await expect(page.locator(`.${prefix}-title:visible`).first()).toBeVisible();
       return api;
     },

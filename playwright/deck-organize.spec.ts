@@ -736,7 +736,7 @@ async function checkToolbar(page: Page, where: string) {
 }
 
 async function checkPhoneRows(page: Page) {
-  await expect(page.locator('[data-deck-id=d2] .deck-facts > span')).toHaveText([
+  await expect(page.locator('[data-deck-id=d2] .deck-facts > :is(span, .deck-price)')).toHaveText([
     'Commander',
     '100 cards',
     '$641.10',
@@ -840,7 +840,7 @@ test('rows, grid and last right-hand menu fit at both text sizes', async ({
         for (const segment of await segments.all()) {
           await expect(segment).toHaveCSS('padding-inline', '12px');
         }
-        await expect(cards.first().locator('.deck-facts > span')).toHaveText([
+        await expect(cards.first().locator('.deck-facts > :is(span, .deck-price)')).toHaveText([
           'Commander',
           '95 cards',
           '$377.35+',
