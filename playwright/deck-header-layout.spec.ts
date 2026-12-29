@@ -317,20 +317,30 @@ function toolbar(page: Page) {
   });
 }
 
-test('at 1280 x 800 the first card starts near the mock-up and Format aligns with Back', async ({
+test('at 1280 x 800 the first card starts near the mock-up and Format stays with the actions', async ({
   page,
   context,
 }) => {
   await openDeck(page, context, 1280, 800, 100);
   await byType(page, 'Stacks');
   const b = await boxes(page);
-  expect(b.card!.top).toBeLessThan(300);
-  const gap = await page.evaluate(
-    () =>
-      document.querySelector('.format-btn')!.getBoundingClientRect().top -
-      document.querySelector('.detail-header .back-btn')!.getBoundingClientRect().top,
-  );
-  expect(gap).toBeCloseTo(0, 0);
+  // The mock-up's place and the 8 px more the headings stand under the tools (MtgEngine#1098).
+  expect(b.card!.top).toBeLessThan(310);
+  const at = await page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const format = box('.format-btn');
+    const back = box('.detail-header .back-btn');
+    return {
+      // Format, status, Commander and the actions share one line.
+      line: format.top - box('.header-add-btn').top,
+      // On the title's line, or on a line of their own from the header's left edge.
+      own: format.top > back.bottom,
+      top: format.top - back.top,
+      left: format.left - back.left,
+    };
+  });
+  expect(at.line).toBeCloseTo(0, 0);
+  expect(at.own ? at.left : at.top).toBeCloseTo(0, 0);
 });
 
 for (const layout of ['Stacks', 'Grid'] as const) {

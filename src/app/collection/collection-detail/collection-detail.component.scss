@@ -52,6 +52,11 @@
   .detail-header .back-btn {
     min-width: var(--ctl-h);
     padding: 0;
+
+    // Outranks `ctl-wrap`'s first-line rule: there is no label beside this arrow.
+    > .bi {
+      align-self: center;
+    }
   }
 
   .back-word {

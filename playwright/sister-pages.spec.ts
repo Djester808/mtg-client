@@ -106,6 +106,8 @@ async function measure(page: Page, deck: boolean, list = false) {
         left: style(header).paddingLeft,
         right: style(header).paddingRight,
         back: control(header + ' .back-btn'),
+        // The arrow sits where the other page's sits in its button.
+        arrow: Math.round(box(header + ' .back-btn i').top - box(header + ' .back-btn').top),
         add: control(
           list ? '.list-header .create-btn' : deck ? '.header-add-btn' : '.detail-header .add-btn',
         ),
@@ -322,7 +324,9 @@ for (const [project, views] of Object.entries(sizes))
         .toBeGreaterThan((await tiles.first().boundingBox())!.x);
       await handle.dblclick();
       await expect(col).not.toHaveClass(/has-fixed-width/);
-      // A small widening leaves room for one card: the column stays a stack.
+      // A small widening leaves room for one card: the column stays a stack. The hover waits
+      // for the reset column to come to rest.
+      await handle.hover({ position: { x: 3, y: 10 } });
       const small = (await handle.boundingBox())!;
       await page.mouse.move(small.x + 3, small.y + 10);
       await page.mouse.down();
