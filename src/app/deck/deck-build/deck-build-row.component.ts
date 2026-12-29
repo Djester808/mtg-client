@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,6 +8,7 @@ import {
   input,
   output,
   computed,
+  viewChild,
 } from '@angular/core';
 import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
@@ -19,7 +21,13 @@ import { finishTotal } from '../../models/card-finishes';
 @Component({
   selector: 'app-deck-build-row',
   standalone: true,
-  imports: [NgTemplateOutlet, ManaCostComponent, CurrencyPipe, NeedsConnectionDirective],
+  imports: [
+    TileArtComponent,
+    NgTemplateOutlet,
+    ManaCostComponent,
+    CurrencyPipe,
+    NeedsConnectionDirective,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './deck-build-row.component.html',
   styleUrl: './deck-build-row.component.scss',
@@ -28,6 +36,9 @@ export class DeckBuildRowComponent {
   readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly card = input.required<CardDto | null>();
   readonly row = input<CollectionCardDto>();
+  readonly picture = viewChild(TileArtComponent);
+  readonly failed = computed(() => this.picture()?.failed());
+  readonly board = input('Main');
   readonly search = input(false);
   readonly tile = input(false);
   readonly compact = input(false);

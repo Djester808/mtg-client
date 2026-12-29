@@ -1,3 +1,27 @@
-// Styles for this component live in src/styles/global.scss, nested under
+@use '../../../styles/filter-rows';
+@use '../../../styles/controls' as *;
+
+.build-facets {
+  font: 600 calc(13px * var(--text-scale, 1))/1.35 var(--font-body);
+  app-color-mode {
+    grid-column: 2;
+    margin-top: 4px;
+    min-width: 0;
+  }
+  .sort-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .sort-options button {
+    @include ctl-button;
+  }
+  .set-choice {
+    justify-self: start;
+    align-self: start;
+    max-width: 100%;
+  }
+}
+// Remaining styles for this component live in src/styles/global.scss, nested under
 // `app-card-search-panel`. They were moved there to get under the per-component CSS budget;
 // the host-element nesting keeps them scoped to this component.

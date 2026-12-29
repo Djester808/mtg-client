@@ -2,6 +2,24 @@
 export function storedAuth(key: 'auth_token' | 'auth_username'): string | null {
   return sessionStorage.getItem(key) ?? localStorage.getItem(key);
 }
+/**
+ * The account id the token names, for keys that are per account; null for no token, or
+ * blocked or unreadable storage.
+ */
+export function ownerOf(read: () => string | null): string | null {
+  try {
+    const token = read();
+    if (!token) return null;
+    const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const owner =
+      claims.sub ??
+      claims.nameid ??
+      claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
+    return typeof owner === 'string' && owner.length <= 100 ? owner : null;
+  } catch {
+    return null;
+  }
+}
 export function rememberSession(): boolean {
   return sessionStorage.getItem('auth_session_only') !== 'true';
 }

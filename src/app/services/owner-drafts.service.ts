@@ -1,6 +1,6 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
-import { storedAuth } from './auth-storage';
+import { ownerOf, storedAuth } from './auth-storage';
 @Injectable({ providedIn: 'root' })
 export class OwnerDraftsService {
   readonly saved = signal(true);
@@ -14,23 +14,15 @@ export class OwnerDraftsService {
       ?.select((state: { auth?: { token: string | null } } | undefined) => state?.auth)
       .subscribe((auth) => (this.page = auth));
   }
+  /** The account this page shows, whatever another tab stored since. */
+  owner(): string | null {
+    // With no session state at all (a test of one part), the stored token is all there is.
+    return ownerOf(() => (this.page ? this.page.token : storedAuth('auth_token')));
+  }
   /** Where a draft of this page's account is kept; null when nobody is signed in. */
   key(scope: string, id: string): string | null {
-    try {
-      // With no session state at all (a test of one part), the stored token is all there is.
-      const token = this.page ? this.page.token : storedAuth('auth_token');
-      if (!token) return null;
-      const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-      const owner =
-        claims.sub ??
-        claims.nameid ??
-        claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
-      return typeof owner === 'string' && owner.length <= 100
-        ? 'compleat.draft.v1.' + owner + '.' + scope + '.' + id
-        : null;
-    } catch {
-      return null;
-    }
+    const owner = this.owner();
+    return owner === null ? null : 'compleat.draft.v1.' + owner + '.' + scope + '.' + id;
   }
   read<T>(scope: string, id: string, valid: (value: unknown) => value is T): T | null {
     const key = this.key(scope, id);

@@ -108,19 +108,11 @@
 }
 
 .row-card-img {
+  aspect-ratio: 488/680;
+  position: relative;
   display: block;
   width: 100%;
   @include card-corners;
-}
-
-.row-card-placeholder {
-  @include card-surface;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: calc(32px * var(--text-scale, 1));
-  color: var(--text-dim);
-  background: var(--bg-raised);
 }
 
 @keyframes side-row-in {
@@ -152,8 +144,7 @@
 .row-art {
   position: absolute;
   inset: 0;
-  background-size: cover;
-  background-position: center 25%;
+  --tile-position: center 25%;
   opacity: 0.55;
   transition: opacity 0.15s;
 }
@@ -232,6 +223,11 @@
   @include tile-ctrl-btn;
   width: 20px;
   height: 20px;
+
+  &:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
 }
 
 .row-inc {

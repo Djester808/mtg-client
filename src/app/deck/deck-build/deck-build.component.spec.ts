@@ -119,34 +119,53 @@ describe('DeckBuildComponent', () => {
     expect(document.activeElement).toBe(host.querySelector('.tools input'));
   });
 
-  it('keeps the Set list and Filters at their scroll positions while moving focus', () => {
-    fixture.detectChanges();
+  // Twelve sets, so the shared menu shows its Find box.
+  function openSets() {
+    build.panel.allSets = Array.from({ length: 12 }, (_, i) => ({
+      code: 's' + (i + 10),
+      name: 'Set number ' + i,
+      cardCount: 1,
+    })) as never;
     click('.filters');
+    click('.sheet .set-choice .asm-btn');
+    return document.querySelector<HTMLElement>('.asm-menu')!;
+  }
+
+  it('keeps Filters at its scroll position when Back closes the Set list', () => {
+    fixture.detectChanges();
+    const menu = openSets();
     const sheet = host.querySelector<HTMLElement>('.sheet')!;
-    const trigger = host.querySelector<HTMLElement>('.set-trigger')!;
-    const style = document.createElement('style');
-    style.textContent =
-      '.set-dropdown { max-height:60px !important; overflow:auto !important; } .set-dropdown input { margin-top:160px !important; }';
-    document.head.append(style);
-    try {
-      click('.set-trigger');
-      const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
-      expect(document.activeElement).toBe(menu.querySelector('input'));
-      expect(menu.scrollHeight).toBeGreaterThan(menu.clientHeight);
-      expect(menu.scrollTop).toBe(0);
-      sheet.style.cssText = 'height:60px;overflow:auto';
-      sheet.scrollTop = 0;
-      expect(trigger.getBoundingClientRect().top).toBeGreaterThan(
-        sheet.getBoundingClientRect().bottom,
-      );
-      entry = {};
-      window.dispatchEvent(new PopStateEvent('popstate'));
-      fixture.detectChanges();
-      expect(document.activeElement).toBe(trigger);
-      expect(sheet.scrollTop).toBe(0);
-    } finally {
-      style.remove();
-    }
+    const trigger = host.querySelector<HTMLElement>('.sheet .set-choice .asm-btn')!;
+    expect(menu).not.toBeNull();
+    sheet.style.cssText = 'max-height:60px;height:60px;overflow:auto';
+    sheet.scrollTop = 0;
+    expect(trigger.getBoundingClientRect().top).toBeGreaterThan(
+      sheet.getBoundingClientRect().bottom,
+    );
+    entry = {};
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger);
+    expect(sheet.scrollTop).toBe(0);
+  });
+
+  it('finds a set by its code', async () => {
+    fixture.detectChanges();
+    const menu = openSets();
+    const find = menu.querySelector('input')!;
+    find.value = 's17';
+    find.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    const options = Array.from(menu.querySelectorAll('[role=option]'));
+    expect(options.map((o) => o.textContent!.replace(/\s+/g, ' ').trim())).toEqual([
+      jasmine.stringContaining('S17 · Set number 7'),
+    ]);
+    (options[0] as HTMLElement).click();
+    // On a phone the menu steps back out of its own History entry before it reports the choice.
+    window.dispatchEvent(new PopStateEvent('popstate', { state: { deckBuild: true } }));
+    await new Promise((done) => setTimeout(done, 10));
+    fixture.detectChanges();
+    expect(host.querySelector('.sheet .set-choice .asm-label')?.textContent?.trim()).toBe('S17');
   });
 
   it('tracks the visual viewport inset until Build is destroyed', () => {
@@ -499,20 +518,16 @@ describe('DeckBuildComponent', () => {
     expect(area.classList.contains('typing')).toBeFalse();
   });
 
-  it('opens the Set list with its search focused where the browser has no popover', () => {
+  it('opens the Set list where the browser has no popover', () => {
     const show = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'showPopover')!;
-    // Older phones have no popover. The list then stays a plain box inside the sheet.
+    // Older phones have no popover. The list then stays a plain box.
     Object.defineProperty(HTMLElement.prototype, 'showPopover', {
       configurable: true,
       value: undefined,
     });
     try {
       fixture.detectChanges();
-      click('.filters');
-      click('.set-trigger');
-      const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
-      expect(menu.getBoundingClientRect().height).toBeGreaterThan(0);
-      expect(document.activeElement).toBe(menu.querySelector('input'));
+      expect(openSets().getBoundingClientRect().height).toBeGreaterThan(0);
     } finally {
       Object.defineProperty(HTMLElement.prototype, 'showPopover', show);
     }
@@ -712,7 +727,7 @@ describe('DeckBuildComponent', () => {
       expect(asked()).toBe('name');
       expect(active()).toBe('Name');
       expect(host.querySelector('.filters')!.getAttribute('aria-label')).toBe('Filters, active');
-      tap('CMC');
+      tap('Mana value');
       expect(asked()).toBe('cmc');
       build.panel.searchText.setValue('Is');
       expect(asked()).toBe('cmc');
@@ -721,8 +736,10 @@ describe('DeckBuildComponent', () => {
       expect(host.querySelector('.filters')!.getAttribute('aria-label')).toBe('Filters');
       tap('Name');
       expect(asked()).toBe('name');
-      host.querySelector<HTMLButtonElement>('.clear-btn')!.click();
-      fixture.detectChanges();
+      // Clear all sits in the sheet's head, as in the binder's panel, and leaves focus on Done.
+      click('.sheet header .clear');
+      expect(document.activeElement?.textContent?.trim()).toBe('Done');
+      expect(host.querySelector('.sheet header .clear')).toBeNull();
       expect(asked()).toBe('popular');
       expect(active()).toBe('Popular');
     }));
@@ -768,15 +785,101 @@ describe('DeckBuildComponent', () => {
     }));
   });
 
-  it('says how to reach a card outside the list only when the deck has a format', () => {
+  it('names the default card pool, typed and filtered results and destination board', fakeAsync(() => {
+    const heading = () => {
+      fixture.detectChanges();
+      return host.querySelector('.results h2')?.textContent?.trim();
+    };
+    expect(heading()).toBe('Popular cards');
+    fixture.componentRef.setInput('deck', commanderDeck('commander', []));
+    expect(heading()).toBe('Popular in your colors');
+    click('.filters');
+    click('[data-chips="types"] button');
+    expect(heading()).toBe('Results');
+    click('[data-chips="types"] button');
+    click('.sheet header button');
+    const field = host.querySelector<HTMLInputElement>('.tools input')!;
+    field.value = 'Is';
+    field.dispatchEvent(new Event('input'));
+    expect(heading()).toBe('Results');
+    searchPage().flush([card]);
+    for (const board of ['main', 'side', 'maybe'] as const) {
+      build.state.board.set(board);
+      fixture.detectChanges();
+      expect(
+        host.querySelector('.results .steps button:last-child')?.getAttribute('aria-label'),
+      ).toBe('Add one Island to ' + build.boards[board]);
+    }
+    expect(host.textContent).not.toContain('New cards go');
+  }));
+
+  it('puts all six desktop orders in Sort and sends the selected field and direction', fakeAsync(() => {
     phone.set(false);
     fixture.detectChanges();
-    const said = () =>
-      host.querySelector('.context > div')!.textContent!.replace(/\s+/g, ' ').trim();
-    expect(said()).toBe('New cards go to Main. Type a name to find any card.');
-    fixture.componentRef.setInput('deck', { ...deck, format: null });
+    searchPage();
+    const menu = host.querySelector('.tools app-select-menu');
+    expect(menu?.textContent?.trim()).toBe('Sort: Popular');
+    if (!menu) return;
+    click('.tools .asm-btn');
+    const options = Array.from(document.querySelectorAll<HTMLElement>('.asm-menu [role=option]'));
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Popular',
+      'Least popular',
+      'Name (A-Z)',
+      'Name (Z-A)',
+      'Mana value (low first)',
+      'Mana value (high first)',
+    ]);
+    options[5].click();
     fixture.detectChanges();
-    expect(said()).toBe('New cards go to Main.');
+    const params = searchPage().request.params;
+    expect(params.get('sortBy')).toBe('cmc');
+    expect(params.get('sortDir')).toBe('desc');
+    expect(document.activeElement).toBe(menu.querySelector('button'));
+    click('.filters');
+    expect(host.querySelector('[data-chips=sort]')).toBeNull();
+    expect(host.querySelector('.sheet')?.textContent).toContain('Mana value');
+    flush();
+  }));
+
+  it('labels the match switches Search in the phone Filters and keeps them out of the desktop one', () => {
+    const group = () => host.querySelector('.sheet [role=group][aria-label=Search]');
+    fixture.detectChanges();
+    click('.filters');
+    expect(group()?.querySelector(':scope > span')?.textContent).toBe('Search');
+    // The binder's worded switches, not the signs.
+    const switches = Array.from(group()!.querySelectorAll<HTMLButtonElement>('[role=switch]'));
+    expect(switches.map((s) => s.textContent!.trim())).toEqual([
+      'Match case',
+      'Whole word',
+      'Regular expression',
+    ]);
+    switches[0].click();
+    fixture.detectChanges();
+    expect(build.panel.matchCase).toBeTrue();
+    expect(switches[0].getAttribute('aria-checked')).toBe('true');
+    click('.sheet header .done');
+    phone.set(false);
+    fixture.detectChanges();
+    click('.filters');
+    expect(group()).toBeNull();
+  });
+
+  it('shows a single missing card under the boards until it is owned', () => {
+    phone.set(false);
+    fixture.componentRef.setInput('owned', new Set(['other']));
+    fixture.componentRef.setInput('deck', {
+      ...deck,
+      cards: [{ ...row, cardDetails: { ...card, prices: { usd: 1 } } }],
+    });
+    fixture.detectChanges();
+    const summary = () => host.querySelector('app-board-switch + .context');
+    expect(summary()?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '1 card not owned $1.00 to buy',
+    );
+    fixture.componentRef.setInput('owned', new Set([row.oracleId]));
+    fixture.detectChanges();
+    expect(summary()).toBeNull();
   });
 
   it('leaves a deck with no format unfiltered', fakeAsync(() => {
@@ -835,6 +938,7 @@ describe('DeckBuildComponent', () => {
     expect(document.activeElement).toBe(minus);
     expect(host.querySelector('.results .price')?.textContent).toBe('$2.25');
     expect(host.querySelector('.results img')?.getAttribute('src')).toBe('a.jpg');
+    host.querySelector('.results img')!.dispatchEvent(new Event('load'));
   }));
 
   it('uses deck search only in the phone Deck tab and clears hidden text', () => {
@@ -921,9 +1025,9 @@ describe('DeckBuildComponent', () => {
       ],
     });
     fixture.detectChanges();
-    expect(host.querySelector('.context span')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      '5 not owned · $2.50 + 3 unpriced',
-    );
+    expect(
+      host.querySelector('app-board-switch + .context')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('5 cards not owned $2.50 to buy, 3 without a price');
   });
 
   it('marks active filters and explains empty results without filtering the desktop deck', fakeAsync(() => {
@@ -941,49 +1045,50 @@ describe('DeckBuildComponent', () => {
     expect(host.querySelector('.rules')?.getAttribute('aria-label')).toBe('1 broken rule');
   }));
 
-  it('positions the Set list above Filters in the top layer and dismisses it before the sheet', () => {
+  it('picks a set in the shared select menu, and Escape closes that list before the sheet', () => {
     fixture.detectChanges();
     click('.filters');
-    const trigger = host.querySelector<HTMLElement>('.set-trigger')!;
-    spyOn(trigger, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 200, 150, 44));
-    spyOn(host.querySelector('.sheet')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 100, 375, 500),
-    );
-    spyOn(host.querySelector('.shade')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 0, 375, 667),
-    );
-    click('.set-trigger');
-    const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
-    expect(menu.matches(':popover-open')).toBeTrue();
-    expect(menu.popover).toBe('manual');
-    expect(menu.style.top).toBe('calc(100% - 415px)');
-    expect(document.activeElement).toBe(menu.querySelector('input'));
-    // Leave 8 px below the trigger and another 8 px above the viewport floor.
-    expect(menu.style.maxHeight).toBe('407px');
-    expect(build.panel.setDropUp).toBeFalse();
-    for (const open of [true, false]) {
-      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      fixture.detectChanges();
-      expect(build.panel.setDropOpen).toBeFalse();
-      expect(!!build.sheet()).toBe(open);
-      expect(closes).toBe(0);
-    }
+    const trigger = () => host.querySelector<HTMLButtonElement>('.sheet .set-choice .asm-btn')!;
+    expect(trigger().textContent?.trim()).toBe('All sets');
+    build.panel.allSets = [{ code: 'm21', name: 'Core Set 2021', cardCount: 25 } as never];
+    trigger().click();
+    fixture.detectChanges();
+    trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(build.sheet()).toBe('Filters');
+    build.panel.chooseSet('m21');
+    fixture.detectChanges();
+    expect(build.panel.activeSet).toBe('m21');
+    expect(trigger().textContent?.trim()).toBe('M21');
   });
 
-  it('leaves 8 px above the Set list when it opens upward in a short window', () => {
+  it('counts a sort or a pressed switch as a changed filter on a phone only, and names the list by its order', () => {
     fixture.detectChanges();
-    click('.filters');
-    spyOn(host.querySelector('.set-trigger')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 260, 150, 44),
-    );
-    spyOn(host.querySelector('.shade')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 0, 667, 375),
-    );
-    click('.set-trigger');
-    const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
-    expect(menu.classList.contains('is-up')).toBeTrue();
-    expect(menu.style.maxHeight).toBe('244px');
-    expect(menu.style.bottom).toBe('calc(100% - 252px)');
+    const heading = () => host.querySelector('.results h2')!.textContent!.trim();
+    const label = () => host.querySelector('.tools .filters')!.getAttribute('aria-label');
+    const popular = heading();
+    for (const [change, renamed] of [
+      [() => build.panel.chooseOrder('name-asc'), 'Cards'],
+      [() => build.panel.toggleMatchCase(), popular],
+    ] as const) {
+      phone.set(false);
+      change();
+      fixture.detectChanges();
+      expect(label()).toBe('Filters');
+      expect(heading()).toBe(renamed);
+      click('.filters');
+      expect(host.querySelector('.sheet header .clear')).toBeNull();
+      click('.sheet header .done');
+      phone.set(true);
+      fixture.detectChanges();
+      expect(label()).toBe('Filters, active');
+      expect(heading()).toBe(renamed);
+      click('.filters');
+      click('.sheet header .clear');
+      expect(label()).toBe('Filters');
+      click('.sheet header .done');
+    }
   });
 
   it('returns focus to Filters when its sheet closes', () => {
@@ -1010,10 +1115,9 @@ describe('DeckBuildComponent', () => {
     expect(document.activeElement).toBe(host.querySelector('.asm-btn'));
     expect(closes).toBe(0);
     click('.filters');
-    click('.set-trigger');
+    click('.sheet .set-choice .asm-btn');
     back();
-    expect(host.querySelector('.set-dropdown')).toBeNull();
-    expect(document.activeElement).toBe(host.querySelector('.set-trigger'));
+    expect(host.querySelector('.set-choice .asm-btn')?.getAttribute('aria-expanded')).toBe('false');
     expect(build.sheet()).toBe('Filters');
     back();
     expect(build.sheet()).toBeNull();

@@ -29,13 +29,18 @@
   overflow-wrap: anywhere;
   min-height: 60px;
 }
-img {
+app-tile-art {
   grid-column: 1;
   grid-row: 1/4;
   width: 44px;
   height: 60px;
   border-radius: 4px;
-  object-fit: cover;
+  position: relative;
+  background: var(--bg-raised);
+  &.no-cover {
+    display: grid;
+    place-items: center;
+  }
 }
 .text {
   display: contents;
@@ -46,7 +51,7 @@ img {
     display: flex;
     gap: 8px;
   }
-  img {
+  app-tile-art {
     flex: none;
   }
   .text {
@@ -85,7 +90,10 @@ app-mana-cost {
   color: var(--danger-text);
 }
 .unowned {
-  color: var(--warning-yellow);
+  color: var(--text-secondary);
+}
+.quantity {
+  display: contents;
 }
 .steps {
   display: flex;
@@ -134,20 +142,41 @@ button:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     width: 100%;
   }
-  img,
-  .row-name {
+  app-tile-art {
     grid-area: 1/1;
     width: 100%;
     height: auto;
     aspect-ratio: 5/7;
+    position: relative;
     border-radius: var(--ctl-radius);
+    &.no-cover {
+      display: block;
+      text-align: left;
+      box-shadow: inset 0 0 0 1px var(--border-subtle);
+    }
   }
   .row-name {
-    display: grid;
-    place-items: center;
-  }
-  img:not([hidden]) + .text .row-name {
     display: none;
+  }
+  .quantity {
+    display: flex;
+    align-items: center;
+    background: var(--bg-raised);
+    box-shadow: inset 0 0 0 1px var(--ctl-border);
+    border-radius: var(--ctl-radius);
+    gap: 0;
+    button {
+      background: transparent;
+      border-color: transparent;
+      @include can-hover {
+        &:hover:not(:disabled) {
+          background: var(--ctl-hover);
+        }
+      }
+    }
+    @media (forced-colors: active) {
+      outline: 1px solid ButtonText;
+    }
   }
   .details,
   > .warning {

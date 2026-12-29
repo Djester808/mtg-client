@@ -208,6 +208,30 @@ for (const [project, views] of Object.entries(sizes))
       });
       await pickDeckLayout(page, 'Stacks');
       await photo('stacks');
+      // A tablet keeps one gutter: the header's edges are the board's (MtgEngine#1098).
+      const gutter = width >= 640 && width < 900;
+      const edges = async (selectors: string[]) => {
+        const lefts: number[] = [];
+        for (const selector of selectors)
+          lefts.push(Math.round((await page.locator(selector).first().boundingBox())!.x));
+        const add = (await page
+          .locator('.header-add-btn, .detail-header .add-btn')
+          .first()
+          .boundingBox())!;
+        return [...lefts, Math.round(width - add.x - add.width)];
+      };
+      if (gutter)
+        expect
+          .soft(
+            await edges([
+              '.back-btn',
+              'app-board-switch',
+              'app-binder-search',
+              '.cmc-group app-card-tile',
+            ]),
+            'deck edges',
+          )
+          .toEqual([32, 32, 32, 32, 32]);
       if (width >= 1280) {
         // The headings stand as far under the tools as a binder's cards do.
         const tools = (await page.locator('.cgf-row').boundingBox())!;
@@ -339,6 +363,14 @@ for (const [project, views] of Object.entries(sizes))
       await handle.dblclick();
       await openScreen(page, context, 'binder');
       await photo('binder');
+      if (gutter)
+        expect
+          .soft(
+            // The count tab hangs half off the card's corner: it is the tile's left edge.
+            await edges(['.back-btn', 'app-binder-search', '.detail-body .tile-count']),
+            'binder edges',
+          )
+          .toEqual([32, 32, 32, 32]);
       const collection = await measure(page, false);
       if (width >= 1280) expect.soft(deck).toEqual(collection);
       else {

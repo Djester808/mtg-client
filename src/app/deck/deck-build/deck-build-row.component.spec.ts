@@ -43,7 +43,7 @@ describe('DeckBuildRowComponent', () => {
     fixture.componentInstance.step.subscribe((delta) => events.push(delta));
     fixture.componentInstance.preview.subscribe(() => events.push('preview'));
     button('[aria-label="Remove one Island"]').click();
-    button('[aria-label="Add one Island"]').click();
+    button('[aria-label="Add one Island to Main"]').click();
     button('.details').click();
     expect(events).toEqual([-1, 1, 'preview']);
   });
@@ -85,6 +85,17 @@ describe('DeckBuildRowComponent', () => {
     expect(host.querySelector('img,.steps b,.price')).toBeNull();
   });
 
+  it('adds no line to a list row when its picture fails, and still says so', () => {
+    const { host, fixture, button } = render({ search: true });
+    const words = () => host.querySelector('.text')!.textContent!.replace(/\s+/g, ' ').trim();
+    const before = words();
+    host.querySelector('img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(words()).toBe(before);
+    expect(button('.details').getAttribute('aria-description')).toContain("Picture didn't load");
+    expect(host.querySelector('app-tile-art b')).toBeNull();
+  });
+
   it('disables an unknown preview and offers only plus at zero', () => {
     const { host, button } = render({ card: null });
     expect(button('.details').disabled).toBeTrue();
@@ -93,6 +104,6 @@ describe('DeckBuildRowComponent', () => {
     expect(host.querySelector('.badges,img,.steps b')).toBeNull();
     expect(
       Array.from(host.querySelectorAll('.steps button'), (b) => b.getAttribute('aria-label')),
-    ).toEqual(['Add one Unknown card']);
+    ).toEqual(['Add one Unknown card to Main']);
   });
 });

@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -12,6 +13,7 @@ import { CollectionCardDto } from '../../models/card.models';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { FinishPipe } from '../../pipes/finish.pipe';
 import { finishTotal } from '../../models/card-finishes';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 
 /**
  * Compact Arena-style list of the cards a deck or collection holds, used as the
@@ -25,7 +27,13 @@ import { finishTotal } from '../../models/card-finishes';
 @Component({
   selector: 'app-card-side-list',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent, FinishPipe],
+  imports: [
+    TileArtComponent,
+    CommonModule,
+    ManaCostComponent,
+    FinishPipe,
+    NeedsConnectionDirective,
+  ],
   templateUrl: './card-side-list.component.html',
   styleUrls: ['./card-side-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -20,6 +20,11 @@ export class CollectionPageService {
   /** A new page was asked for and has not arrived: the rows shown answer an older query. */
   private behind = false;
   /**
+   * The rows shown are the saved copy of the plain page, standing in for a filtered read that
+   * failed (#1081): they answer no filter or search. Only a page that was read ends this.
+   */
+  unfiltered = false;
+  /**
    * Why the rows shown cannot stand for a whole card, or ''. An edit in place rebuilds the
    * page data, which ends `pending`; only a page that was read ends this.
    */
@@ -48,6 +53,13 @@ export class CollectionPageService {
     if (this.timer) return;
     this.behind = false;
     this.failed = false;
+    this.unfiltered = false;
+  }
+  /** The saved plain copy went on screen for the filtered read that failed for `reason`. */
+  showSaved(reason?: string): void {
+    this.behind = true;
+    this.failed = reason || true;
+    this.unfiltered = true;
   }
   retry(): void {
     this.schedule();
@@ -55,14 +67,16 @@ export class CollectionPageService {
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   constructor(private queries: CollectionQueryState) {}
-  bind(id: string, refresh: () => void): void {
+  /** `asked` is the query the first load sends, when it carries kept filters (#1081). */
+  bind(id: string, refresh: () => void, asked?: CollectionPageRequest): void {
     this.destroy();
-    this.key = '';
+    this.key = asked ? JSON.stringify(asked) : '';
     this.index = 0;
     this.total = 0;
     this.acceptedPage = undefined;
     this.id = id;
     this.queries.reset();
+    if (asked) this.queries.set(id, asked);
     this.refresh = refresh;
   }
   get pages(): number {
@@ -119,6 +133,7 @@ export class CollectionPageService {
     this.pending = false;
     this.failed = false;
     this.behind = false;
+    this.unfiltered = false;
     this.refresh = null;
     this.queries.reset();
   }

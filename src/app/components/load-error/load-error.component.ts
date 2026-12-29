@@ -117,6 +117,9 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
   /** The action is in flight. */
   @Input() busy = false;
   @Output() action = new EventEmitter<void>();
+  /** A second way out, drawn beside the action when it has a label. */
+  @Input() secondLabel = '';
+  @Output() second = new EventEmitter<void>();
 
   press(): void {
     if (this.busy || this.held()) return;

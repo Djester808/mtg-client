@@ -87,7 +87,9 @@ describe('CardTileComponent — keyboard open', () => {
     expect(label()).toBeUndefined();
     image()?.dispatchEvent(new Event('error'));
     fixture.detectChanges();
-    expect(label()).toContain('◈');
+    expect(label()).toContain("Picture didn't load");
+    // The picture is hidden from screen readers, so the tile says it outside the picture too.
+    expect(el.querySelector('.ct-art > .sr-only')?.textContent).toBe("Picture didn't load");
     expect(art.classList.contains('no-cover')).toBeTrue();
     expect(label()).toContain('Delver of Secrets');
     expect(image()).toBeNull();

@@ -76,7 +76,9 @@ describe('CardSideListComponent', () => {
 
     fixture.nativeElement.querySelector('.side-list-row').click();
     fixture.detectChanges();
-    expect(fixture.nativeElement.querySelector('.row-card-preview')).toBeTruthy();
+    expect(
+      fixture.nativeElement.querySelector('.row-card-preview app-tile-art')?.textContent,
+    ).toContain('Krenko, Mob Boss');
     expect(opened.length).toBe(0);
 
     // A later, unhurried click plays the exit animation, then removes the preview.
