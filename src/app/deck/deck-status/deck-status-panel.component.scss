@@ -139,6 +139,10 @@ p.status-note {
   &.is-bad i {
     color: var(--danger-text);
   }
+
+  &.is-open i {
+    color: var(--text-secondary);
+  }
 }
 
 .status-legend {

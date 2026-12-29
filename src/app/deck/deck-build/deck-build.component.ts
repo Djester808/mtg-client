@@ -33,6 +33,7 @@ import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
 import { DeckBuildService } from './deck-build.service';
 import { DeckBuildRowComponent } from './deck-build-row.component';
+import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
 
 @Component({
   selector: 'app-deck-build',
@@ -50,6 +51,7 @@ import { DeckBuildRowComponent } from './deck-build-row.component';
     TabKeysDirective,
     DeckBuildRowComponent,
     CollectionUndoComponent,
+    DeckCheckAnnouncerComponent,
   ],
   providers: [DeckBuildService],
   templateUrl: './deck-build.component.html',
