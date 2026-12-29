@@ -447,7 +447,10 @@ for (const { step, width, scale, shown } of STEPS)
       },
       { text: shown },
     );
-    expect(state.thumb).toEqual(state.on);
+    // On a phone the fill stands 3 px in from the target's top and bottom (MtgEngine#848).
+    const inset = width < 600 ? 3 : 0;
+    const [x, y, w, h] = state.on;
+    expect(state.thumb).toEqual([x, y + inset, w, h - 2 * inset]);
     expect(state.nameText).toBe('Sideboard');
     expect(Math.abs(state.seen - nameWidth)).toBeLessThan(1);
     await expect(page.getByRole('radiogroup', { name: 'Board' }).getByRole('radio')).toHaveText([

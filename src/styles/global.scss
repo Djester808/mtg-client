@@ -3445,6 +3445,11 @@ app-deck-detail {
     overflow-wrap: anywhere;
   }
 
+  // In List a row's fill keeps its inset, so the heading above insets the same (MtgEngine#599).
+  .groups-list:not(.is-visual, .is-free) .group-header {
+    padding-inline: var(--space-2);
+  }
+
   .card-list {
     display: flex;
     flex-direction: column;

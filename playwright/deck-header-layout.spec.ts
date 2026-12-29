@@ -405,3 +405,35 @@ test('at 200% text a phone keeps headings whole and Free arrange shows a card', 
     expect(name, `column name lines at ${scale}x`).toBeLessThan(2);
   }
 });
+
+for (const [width, height] of [
+  [1280, 800],
+  [375, 667],
+]) {
+  test(`the header keeps the page chrome, a rule over the board, at ${width} px`, async ({
+    page,
+    context,
+  }) => {
+    await openDeck(page, context, width, height);
+    const header = page.locator('.detail-header');
+    await expect(header).toHaveCSS('border-bottom-style', 'solid');
+    await expect(header).toHaveCSS('border-bottom-width', '1px');
+  });
+}
+
+test('a phone board switch keeps the chosen board inside its frame', async ({ page, context }) => {
+  await openDeck(page, context, 375, 667);
+  await settle(page);
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  const frame = await box('.deck-board .board-tabs');
+  const thumb = await box('.deck-board .ctl-seg-thumb');
+  const tab = await box('.deck-board .board-tab');
+  // 1 px of frame and 2 px of fill show around the chosen board, as the mock-up draws it.
+  expect(thumb.x - frame.x).toBeCloseTo(3, 0);
+  expect(thumb.y - frame.y).toBeCloseTo(3, 0);
+  expect(frame.y + frame.height - (thumb.y + thumb.height)).toBeCloseTo(3, 0);
+  // The thumb is still under its own words, and the target keeps the control height.
+  expect(thumb.x).toBeCloseTo(tab.x, 0);
+  expect(thumb.width).toBeCloseTo(tab.width, 0);
+  expect(tab.height).toBeGreaterThanOrEqual(ctlHeight(true, 375));
+});

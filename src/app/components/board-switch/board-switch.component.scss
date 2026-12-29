@@ -110,15 +110,16 @@ $stack-row: 17ch;
 
     .board-tabs {
       width: 100%;
-      // Put the frame inside the targets so the entire switch is one tap high.
-      padding: 0;
+      // Put the frame inside the targets so the entire switch is one tap high. The chosen
+      // board's fill stands 3 px in from the edge, as the approved mock-up draws it.
+      padding: 0 3px;
       border: 0;
       outline: 1px solid var(--ctl-border);
       outline-offset: -1px;
 
       > .ctl-seg-thumb {
-        inset: 0 auto 0 0;
-        width: calc(100% / var(--seg-count));
+        inset: 3px auto 3px 3px;
+        width: calc((100% - 6px) / var(--seg-count));
       }
 
       > .board-tab {
@@ -137,7 +138,7 @@ $stack-row: 17ch;
     :host(#{$host}) .board-tabs {
       @include ctl-segmented-stacked;
       > .ctl-seg-thumb {
-        inset: 0 0 auto;
+        inset: 0 3px auto;
         height: calc(100% / var(--seg-count));
       }
     }

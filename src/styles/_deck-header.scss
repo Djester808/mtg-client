@@ -6,15 +6,18 @@
 /// its side rail, title and More, then format, status, count and price, then Insights and Add
 /// cards. Spacing is the approved mock-up's. Included under `app-deck-detail` in global.scss.
 @mixin deck-header {
+  // The shared page chrome (rule, fill, stacking over the board), laid out as lines.
   .detail-header {
-    display: flex;
+    @include detail-header;
     flex-direction: column;
-    flex-shrink: 0;
+    flex-wrap: nowrap;
     align-items: stretch;
     gap: 8px;
     padding: 14px var(--page-x);
 
     @include upto($bp-phone) {
+      flex-wrap: nowrap;
+      gap: 8px;
       padding-block: 12px;
     }
   }

@@ -993,7 +993,8 @@
         > * {
           flex-shrink: 0;
         }
-        > .free-bar {
+        // An empty board has no card to make room for: the tools stay above its Add cards.
+        &:not(:has(> .empty-state)) > .free-bar {
           order: 10;
         }
         .free-col:not(.has-fixed-width):not(.is-text-style) {
