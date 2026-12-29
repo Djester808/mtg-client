@@ -92,12 +92,13 @@ const INITIAL_STATE = {
 function breakpoints(
   isShortLandscape: Signal<boolean>,
   isPhone: Signal<boolean> = signal(false),
+  isNavCollapsed: Signal<boolean> = signal(false),
 ): Provider {
   return {
     provide: BreakpointsService,
     useValue: {
       isPhone,
-      isNavCollapsed: () => false,
+      isNavCollapsed,
       isShortViewport: () => false,
       isTouch: () => false,
       isShortLandscape,
@@ -1305,6 +1306,14 @@ describe('DeckDetailComponent — side panel', () => {
     component.showSidePanel = false;
     component.openSidePanel('stats');
     expect(component.showSidePanel).toBeTrue();
+  });
+
+  it('asks for the deck check again from "Try again" (MtgEngine#1024)', async () => {
+    const { component } = await setup();
+    component.recheck();
+    expect(TestBed.inject(MockStore).dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.recheckLegality({ deckId: 'deck-1' }),
+    );
   });
 
   it('closeDrawer closes the panel', async () => {
@@ -4514,6 +4523,30 @@ describe('DeckDetailComponent — Build toggle', () => {
     expect(toggles().length).toBe(0);
     expect(errors).not.toHaveBeenCalled();
   });
+});
+
+// ── one voice for the deck check (MtgEngine#1024) ────────────────────────────────────────
+
+describe('DeckDetailComponent — who says the deck check', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  for (const phone of [true, false]) {
+    const who = phone ? 'leaves it to Build, a dialog over the page' : 'says it beside Build';
+    it(`${who} (${phone ? 'phone' : 'wide'})`, async () => {
+      localStorage.removeItem('deck-swap-mode');
+      const { fixture } = await setup([breakpoints(signal(false), signal(phone), signal(phone))]);
+      const voices = () =>
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll('app-deck-check-announcer'),
+        ).filter((el) => !el.closest('app-deck-build')).length;
+      expect(voices()).toBe(1);
+      fixture.componentInstance.swapMode = true;
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      expect(voices()).toBe(phone ? 0 : 1);
+      localStorage.removeItem('deck-swap-mode');
+    });
+  }
 });
 
 // ── board switch and drawer buttons on a short landscape screen (MtgEngine#555) ──────────

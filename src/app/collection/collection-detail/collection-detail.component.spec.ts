@@ -4,7 +4,7 @@ import { finishQuantity, finishTotal } from '../../models/card-finishes';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
@@ -2471,7 +2471,8 @@ describe('CollectionDetailComponent — location view', () => {
   });
   it('keeps boxes distinct offline and refreshes names on re-entry after reconnect', () => {
     let offline = true;
-    TestBed.overrideProvider(OfflineNoticeService, { useValue: { offline: () => offline } });
+    const notice = { offline: () => offline, answered: signal(false), release: () => undefined };
+    TestBed.overrideProvider(OfflineNoticeService, { useValue: notice });
     const col = makeCollection(cards);
     show(TestBed.inject(MockStore), col);
     const page = TestBed.createComponent(CollectionDetailComponent).componentInstance;
@@ -5070,23 +5071,32 @@ describe('CollectionDetailComponent — kept filters', () => {
   const clearButton = (el: HTMLElement) =>
     el.querySelector<HTMLButtonElement>('app-load-error .le-second');
 
+  const notice = () => TestBed.inject(OfflineNoticeService);
+  /** What a page that arrives tells the component. */
+  const arrived = () =>
+    actions.next(CollectionActions.loadCollectionSuccess({ collection: plain() }));
+
   /** A first read with kept filters that failed, with the plain page saved on this device. */
-  function failedOpen(status: number, message?: string) {
+  function failedOpen(status: number, cutOff = true, saved = plain()) {
     keep((f) => f.toggleType('Land'));
-    stubs.collectionApi.savedFirstPage.and.returnValue(of(plain()));
+    stubs.collectionApi.savedFirstPage.and.returnValue(of(saved));
     const opened = open();
     dispatch.calls.reset();
-    actions.next(CollectionActions.loadCollectionFailure({ id: 'col-1', status, message }));
+    // As the store does, a dispatched page reaches the component before the dispatch returns.
+    dispatch.and.callFake(((action: Action) => {
+      if (action.type === CollectionActions.loadCollectionSuccess.type) actions.next(action);
+    }) as never);
+    if (cutOff) notice().serverUnreachable();
+    actions.next(CollectionActions.loadCollectionFailure({ id: 'col-1', status }));
     return opened;
   }
 
-  for (const [name, status, message] of [
-    ['offline or too slow', 0, ''],
-    ['429', 429, 'Too many requests. Try again in 37 seconds.'],
-    ['500', 500, 'The server had a fault. Try again in a moment.'],
+  for (const [name, status] of [
+    ['no connection', 0],
+    ['a proxy in front of a stopped server', 502],
   ] as const) {
-    it(`shows the saved plain page, said to be unfiltered, after a failure: ${name}`, () => {
-      const { fixture, page } = failedOpen(status, message);
+    it(`shows the saved plain page, said to be unfiltered, with ${name}`, () => {
+      const { fixture, page } = failedOpen(status);
       expect(dispatch.calls.allArgs()).toEqual([
         [CollectionActions.loadCollectionSuccess({ collection: plain() })],
       ]);
@@ -5097,7 +5107,6 @@ describe('CollectionDetailComponent — kept filters', () => {
       expect(line.querySelector('.empty-sub')!.textContent!.trim()).toContain(
         'Showing your saved copy, without your filters, search or sort.',
       );
-      expect(line.textContent).toContain(message);
       expect(line.querySelector('.le-action')!.textContent!.trim()).toBe('Try again');
       expect(clearButton(el)!.textContent!.trim()).toBe('Clear filters');
       // The choices are kept: only the reader takes them off.
@@ -5106,8 +5115,124 @@ describe('CollectionDetailComponent — kept filters', () => {
     });
   }
 
+  for (const [name, status, cutOff] of [
+    ['429', 429, false],
+    ['500', 500, false],
+    ['a timeout while the server answers', 0, false],
+    ['429 with the line still up', 429, true],
+  ] as const) {
+    it(`shows no saved copy after ${name}: the error offers Try again and Clear filters`, () => {
+      const { fixture } = failedOpen(status, cutOff);
+      expect(stubs.collectionApi.savedFirstPage).not.toHaveBeenCalled();
+      expect(dispatch.calls.allArgs()).toEqual([]);
+      store.setState({
+        collection: {
+          ...INITIAL_STATE.collection,
+          activeCollection: null,
+          detailError: { id: 'col-1', status },
+        },
+      });
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('app-load-error .le-action')!.textContent!.trim()).toBe('Try again');
+      expect(clearButton(el)!.textContent!.trim()).toBe('Clear filters');
+    });
+  }
+
+  it('keeps changes off on a saved copy until a page is really read', fakeAsync(() => {
+    const { fixture, page } = failedOpen(0);
+    show(store, plain());
+    dispatch.calls.reset();
+    // Something else is answered: the server is back, but these rows are still the old ones.
+    notice().reachedServer();
+    expect(page.offline()).toBeTrue();
+    fixture.detectChanges();
+    tick();
+    // So the page is read again by itself.
+    expect(refresh()).toBe(1);
+    expect(page.offline()).toBeTrue();
+    notice().reachedServer();
+    arrived();
+    expect(page.offline()).toBeFalse();
+    fixture.destroy();
+    flush();
+  }));
+
+  it('keeps changes off on a saved copy of the plain page, with nothing kept', () => {
+    const { page } = open();
+    notice().serverUnreachable();
+    arrived();
+    notice().reachedServer();
+    expect(page.offline()).toBeTrue();
+  });
+
+  it('takes the hold off when the binder is left, and no more than that', () => {
+    const first = failedOpen(0);
+    first.fixture.destroy();
+    expect(notice().offline()).withContext('nothing answered yet').toBeTrue();
+    notice().reachedServer();
+    expect(notice().offline()).toBeFalse();
+
+    const second = failedOpen(0);
+    notice().reachedServer();
+    second.fixture.destroy();
+    expect(notice().offline()).toBeFalse();
+  });
+
+  it('says in Build that the list is a saved copy, with its steppers off', fakeAsync(() => {
+    stubs.preferencesApi.cached.and.returnValue({ collectionSwapMode: true });
+    stubs.preferencesApi.load.and.returnValue(of({ collectionSwapMode: true }));
+    const { fixture } = open();
+    const el = fixture.nativeElement as HTMLElement;
+    notice().serverUnreachable();
+    show(store, plain());
+    arrived();
+    fixture.detectChanges();
+    expect(el.querySelector('.side-saved')!.textContent!.trim()).toBe(
+      'Saved copy. Changes won’t save.',
+    );
+    expect(el.querySelector<HTMLButtonElement>('.row-inc')!.disabled).toBeTrue();
+    expect(el.querySelector<HTMLButtonElement>('.row-dec')!.disabled).toBeTrue();
+    notice().reachedServer();
+    arrived();
+    fixture.detectChanges();
+    expect(el.querySelector('.side-saved')).toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('.row-inc')!.disabled).toBeFalse();
+    fixture.destroy();
+    flush();
+  }));
+
+  it('takes the filters off from a saved copy of an empty binder, which has no filter bar', () => {
+    const empty = pagedCollection();
+    const { fixture, page } = failedOpen(0, true, empty);
+    show(store, empty);
+    fixture.detectChanges();
+    expect(page.gridFilters).toBeUndefined();
+    dispatch.calls.reset();
+    clearButton(fixture.nativeElement)!.click();
+    expect(page.filters.types.size).toBe(0);
+    expect(dispatch.calls.allArgs()).toContain([CollectionActions.loadCollection({ id: 'col-1' })]);
+    fixture.destroy();
+  });
+
+  it('says it dropped filters the server refused, and keeps the sort', async () => {
+    keep((f) => {
+      f.query = '(';
+      f.sort = 'cmc';
+      f.sortDir = 'desc';
+    });
+    const { page } = open();
+    dispatch.calls.reset();
+    failed(400);
+    expect(page.filters.query).toBe('');
+    expect([kept().sort, kept().sortDir]).toEqual(['cmc', 'desc']);
+    expect(page.filters.sort).toBe('cmc');
+    const shown = await firstValueFrom(TestBed.inject(ToastService).toasts$);
+    expect(shown.map((t) => t.message)).toEqual(['Your filters didn’t work and were cleared.']);
+  });
+
   it('goes on saying so after a failed Try again, and stops once a page is read', fakeAsync(() => {
-    const { fixture, page } = failedOpen(500);
+    const { fixture, page } = failedOpen(0);
     show(store, plain());
     tick(180);
     page.paging.retry();
@@ -5116,7 +5241,7 @@ describe('CollectionDetailComponent — kept filters', () => {
       CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
     );
     expect(page.staleMessage).toContain('without your filters');
-    actions.next(CollectionActions.loadCollectionSuccess({ collection: plain() }));
+    arrived();
     expect(page.savedUnfiltered).toBeFalse();
     fixture.destroy();
   }));
@@ -5159,7 +5284,8 @@ describe('CollectionDetailComponent — kept filters', () => {
     sessionStorage.removeItem(Object.keys(sessionStorage).find((k) => k.includes('.binder.'))!);
     open();
     stubs.collectionApi.savedFirstPage.calls.reset();
-    failed(500);
+    notice().serverUnreachable();
+    failed(0);
     // The first page is still listening: it alone asks.
     expect(stubs.collectionApi.savedFirstPage).toHaveBeenCalledTimes(1);
   });

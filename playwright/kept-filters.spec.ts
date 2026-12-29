@@ -1,9 +1,19 @@
 import type { Page, Request, Route } from '@playwright/test';
 import {
+  BINDER,
+  ROW,
+  serve,
+  servePrintings,
+  signetRow,
+  type Server,
+} from './support/arcane-signet';
+import {
   capture,
   expect,
   noHorizontalScroll,
+  openRoute,
   openScreen,
+  routeFixtures,
   settleLayout,
   test,
   textScale,
@@ -193,28 +203,116 @@ async function captureFailure(page: Page, name: string): Promise<void> {
   await textScale(page, 1);
 }
 
-for (const [name, fail] of Object.entries(failures)) {
-  test(`a failed filtered read shows the saved copy, said to be unfiltered: ${name}`, async ({
-    page,
-  }) => {
-    await openBinder(page);
-    const all = await page.locator('.card-wrap').count();
-    await failFiltered(page, fail);
-    await choose(page);
+/** Every API request fails from here on, as with no connection. Undone by the result. */
+async function disconnect(page: Page): Promise<() => Promise<void>> {
+  const none = (r: Route) => r.abort('internetdisconnected');
+  await page.route('**/api/**', none);
+  return () => page.unroute('**/api/**', none);
+}
 
-    await reload(page, '.card-wrap');
+/** Arcane Signet's binder, opened once so its plain page is saved, then searched. */
+async function openSignet(page: Page): Promise<Server> {
+  const server: Server = {
+    rows: [signetRow({ quantity: 1, quantityFoil: 0, quantityEtched: 0 })],
+    writes: [],
+  };
+  await routeFixtures(page);
+  await servePrintings(page);
+  await serve(page, server);
+  await openRoute(page, page.context(), {
+    id: 'collection-detail',
+    path: `/collection/${BINDER}`,
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  await page.waitForLoadState('networkidle');
+  // The search fails here, so this device keeps no copy of the filtered page.
+  await failFiltered(page, failures['500']);
+  const asked = page.waitForResponse(
+    (r) => isQuery(r.request()) && !!(r.request().postDataJSON() as { query?: string }).query,
+  );
+  await search(page).fill('sig');
+  await asked;
+  await page.unroute('**/api/collections/*/query');
+  return server;
+}
 
-    const line = page.locator('app-load-error.stale-rows');
-    await expect(line).toContainText('Showing your saved copy, without your filters, search');
-    await expect(page.locator('.card-wrap')).toHaveCount(all);
-    await expect(tokens(page), 'the choices are kept').toHaveCount(2);
-    await expect(line.getByRole('button', { name: 'Try again' })).toBeVisible();
-    await captureFailure(page, `saved-copy-${name}`);
+const tile = (page: Page) => page.locator(`.card-wrap[data-card-id="${ROW}"] .card-tile`);
+const step = (page: Page, sign: 'inc' | 'dec') => tile(page).locator(`.card-bottom .fc-${sign}`);
 
-    await line.getByRole('button', { name: 'Clear filters' }).click();
-    await expect(tokens(page)).toHaveCount(0);
+/** Another device made it four copies: + must send five, never the saved count and one. */
+async function addsToTheServersCount(page: Page, server: Server): Promise<void> {
+  await expect(step(page, 'inc')).toBeEnabled();
+  await step(page, 'inc').dispatchEvent('click');
+  await expect.poll(() => server.writes.map((w) => w.body?.['quantity'])).toEqual([5]);
+}
+
+test('with no connection the saved copy is shown, and nothing can change it', async ({ page }) => {
+  const server = await openSignet(page);
+  Object.assign(server.rows[0], { quantity: 4 });
+  const connect = await disconnect(page);
+
+  await reload(page, '.card-wrap');
+
+  const line = page.locator('app-load-error.stale-rows');
+  await expect(line).toContainText('Showing your saved copy, without your filters, search');
+  await expect(search(page), 'the search is kept').toHaveValue('sig');
+  await expect(step(page, 'inc')).toBeDisabled();
+  await expect(step(page, 'dec')).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Select', exact: true })).toBeDisabled();
+  await step(page, 'inc').dispatchEvent('click');
+  await tile(page).locator('.card-open').press('Enter');
+  const window = page.locator('app-card-modal');
+  await expect(window.locator('.fc-inc').first()).toBeDisabled();
+  await expect(window.locator('.modal-title-btn:enabled'), 'no way to move it').toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(window).toHaveCount(0);
+  await captureFailure(page, 'saved-copy-offline');
+  expect(server.writes, 'nothing is sent from the saved rows').toEqual([]);
+
+  await connect();
+  await line.getByRole('button', { name: 'Try again' }).click();
+  await expect(line).toHaveCount(0);
+  await addsToTheServersCount(page, server);
+});
+
+for (const name of ['429', '500'] as const) {
+  test(`a ${name} shows the error, not the saved copy`, async ({ page }) => {
+    const server = await openSignet(page);
+    Object.assign(server.rows[0], { quantity: 4 });
+    await failFiltered(page, failures[name]);
+
+    await reload(page, 'app-load-error');
+
+    const panel = page.locator('app-load-error');
+    await expect(panel).toContainText("This collection didn't load");
+    await expect(page.locator('.card-wrap, .fc-inc'), 'no saved rows to change').toHaveCount(0);
+    await expect(panel.getByRole('button', { name: 'Clear filters' })).toBeVisible();
+    await captureFailure(page, `failed-${name}`);
+    expect(server.writes).toEqual([]);
+
+    await page.unroute('**/api/collections/*/query');
+    await panel.getByRole('button', { name: 'Try again' }).click();
+    await addsToTheServersCount(page, server);
   });
 }
+
+test('Build with no connection says the list is a saved copy', async ({ page }) => {
+  await openSignet(page);
+  await page.evaluate(() => {
+    const key = Object.keys(localStorage).find((k) => k.startsWith('pref.display.'))!;
+    const saved = JSON.parse(localStorage.getItem(key) ?? '{}') as Record<string, unknown>;
+    localStorage.setItem(key, JSON.stringify({ ...saved, collectionSwapMode: true }));
+  });
+  await disconnect(page);
+
+  await reload(page, 'app-card-side-list .side-list-row');
+
+  await expect(page.locator('.side-saved')).toHaveText('Saved copy. Changes won’t save.');
+  await expect(page.locator('.row-inc').first()).toBeDisabled();
+  await expect(page.locator('.row-dec').first()).toBeDisabled();
+  await capture(page, 'build-saved-copy');
+});
 
 test('with nothing saved, the error offers Clear filters, which reads the binder', async ({
   page,

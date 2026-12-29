@@ -4,8 +4,12 @@ export function storedAuth(key: 'auth_token' | 'auth_username'): string | null {
 }
 /** The signed-in account's id as its token names it, for keys that are per account. */
 export function storedOwner(): string | null {
+  return ownerOf(() => storedAuth('auth_token'));
+}
+/** The account id the token names; null for no token, or blocked or unreadable storage. */
+export function ownerOf(read: () => string | null): string | null {
   try {
-    const token = storedAuth('auth_token');
+    const token = read();
     if (!token) return null;
     const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
     const owner =

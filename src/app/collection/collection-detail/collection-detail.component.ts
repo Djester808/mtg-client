@@ -12,7 +12,7 @@ import { BreakpointsService } from '../../shared/breakpoints.service';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { isTouchTap } from '../../shared/touch-tap';
 import { computed, inject, Signal } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { toObservable, toSignal } from '@angular/core/rxjs-interop';
 import { CollectionSetMenuService } from './collection-set-menu.service';
 import { CollectionToolsComponent } from '../../components/collection-tools/collection-tools.component';
 import { CollectionInsightsComponent } from '../../components/collection-insights/collection-insights.component';
@@ -385,7 +385,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** Sections for the grid, memoized by the service on (cards identity, mode). */
   readonly paging = inject(CollectionPageService);
-  readonly offline = inject(OfflineNoticeService).offline;
+  private readonly notice = inject(OfflineNoticeService);
+  readonly offline = this.notice.offline;
   readonly queries = inject(CollectionQueryState);
   private readonly breakpoints = inject(BreakpointsService);
   private readonly copies = inject(CollectionCopiesService);
@@ -531,10 +532,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    */
   @ViewChild(CardGridFiltersComponent) gridFilters?: CardGridFiltersComponent;
 
-  /** The empty result's way back: the bar's own Clear all, so both stay one behaviour. */
+  /** The way back to all the cards: the bar's own Clear all, so both stay one behaviour. */
   clearFilters(): void {
-    // mutation-gate equivalent `this.gridFilters.clearToSearch`: the empty result and its Clear filters render only with the bar.
-    this.gridFilters?.clearToSearch();
+    if (this.gridFilters) this.gridFilters.clearToSearch();
+    // A saved copy of an empty binder draws no bar.
+    else this.clearKeptAndReload();
   }
 
   constructor(
@@ -602,13 +604,25 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
   }
 
+  /** Rows handed over while the server cannot be reached are a saved copy: changes stay off. */
+  private holdWhileSaved(): void {
+    if (this.notice.cutOff()) this.notice.hold();
+    else this.notice.release();
+  }
+
+  get savedRows(): boolean {
+    return this.notice.holding();
+  }
+
   /**
-   * The first read with kept choices failed (offline, too slow, 429 or a server fault). The
-   * plain page saved from an earlier open goes on screen, said to be without the choices.
+   * The first read with kept choices could not reach the server. The plain page saved from an
+   * earlier open goes on screen, said to be without the choices. A 429 or a server fault
+   * stays an error: the server is there, and old counts must not be offered for editing.
    */
   private savedInstead(id: string, status: number, message?: string): Observable<unknown> {
-    const failed = status === 0 || status === 429 || status >= 500;
-    if (id !== this.collectionId || !this.askedKept || !failed) return EMPTY;
+    // Past 500: a proxy standing in for a stopped server.
+    const cutOff = (status === 0 || status > 500) && this.notice.cutOff();
+    if (id !== this.collectionId || !this.askedKept || !cutOff) return EMPTY;
     return this.collectionApi.savedFirstPage(id).pipe(
       tap((collection) => {
         if (!collection) return;
@@ -657,8 +671,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    */
   private dropRefused(id: string, status: number): void {
     if (id !== this.collectionId || status !== 400 || !this.filters.hasAny) return;
-    this.filters.clear();
+    this.filters.clearFilters();
     keepFilters('binder', id, this.filters);
+    this.toast.show('Your filters didn’t work and were cleared.');
     this.askedKept = false;
     this.bindPaging();
     this.store.dispatch(CollectionActions.loadCollection({ id }));
@@ -744,8 +759,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         const read = action.type === CollectionActions.loadCollectionSuccess.type;
         if ((read ? action.collection.id : action.id) !== this.collectionId) return;
         if (action.type === CollectionActions.refreshCollection.type) this.paging.begin();
-        else if (read) this.paging.loaded();
-        else this.paging.fail('message' in action ? action.message : undefined);
+        else if (read) {
+          this.holdWhileSaved();
+          this.paging.loaded();
+        } else this.paging.fail('message' in action ? action.message : undefined);
         this.closeHeldWindows();
         this.cdr.markForCheck();
       });
@@ -762,6 +779,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         takeUntil(this.destroy$),
       )
       .subscribe();
+    // The server is back but the rows are still the saved ones: read them again.
+    toObservable(this.notice.answered, { injector: this.injector })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((answered) => {
+        if (answered && this.notice.holding())
+          this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId }));
+      });
     const asked = this.restoreKept();
     this.askedKept = !!asked;
     this.bindPaging(asked);
@@ -804,6 +828,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   ngOnDestroy(): void {
     this.queries.pageSaysFailure = null;
     this.paging.destroy();
+    this.notice.release();
     this.destroy$.next();
     this.destroy$.complete();
     this.store.dispatch(CollectionActions.leaveCollection({ id: this.collectionId }));

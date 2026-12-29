@@ -442,6 +442,7 @@
           <span class="side-list-count">
             {{ totalCopies() | number }} {{ totalCopies() === 1 ? 'card' : 'cards' }}
           </span>
+          <p class="side-saved" role="status" *ngIf="savedRows">Saved copy. Changes won’t save.</p>
         </div>
       </app-card-side-list>
     </ng-container>

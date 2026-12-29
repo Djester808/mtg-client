@@ -24,6 +24,7 @@ import { CopyLanguagePickerComponent } from '../../components/copy-language-pick
 import { CollectionMetadataComponent } from '../../components/collection-metadata/collection-metadata.component';
 import { Actions, ofType } from '@ngrx/effects';
 import { CollectionCopiesService } from './collection-copies.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { FinishCounts, finishTotal, withFinishQuantity } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import {
@@ -61,6 +62,7 @@ export type GroupedTotals = (oracleId: string) => FinishCounts | null;
     CopyLanguagePickerComponent,
     CollectionMetadataComponent,
     FinishCounterComponent,
+    NeedsConnectionDirective,
   ],
   templateUrl: './collection-card-modal.component.html',
   styleUrls: ['./collection-card-modal.component.scss'],
