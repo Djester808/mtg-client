@@ -199,8 +199,13 @@ test('Free arrange filters all three boards and saves full slots across List and
   await reload();
   await expect(page.locator('.list-drag-row').first()).toBeVisible();
   await layoutTo('Free arrange');
+  // The search is kept over a reload (MtgEngine#1081), so the Island stays hidden.
+  await expect(search).toHaveValue('forest');
+  await expect(counts).toHaveText(['0', '2']);
+  await query('');
   await expect(counts).toHaveText(['1', '2']);
   await reload();
+  await expect(search).toHaveValue('');
   await expect(counts).toHaveText(['1', '2']);
   expect(await read()).toEqual(saved);
 
