@@ -529,6 +529,31 @@ describe('deck legality check: the "Breaks a rule" list', () => {
     expect(ids({ ...modern, legalityCheck: 'failed', legalityError: 'e' })).toEqual(['c1']);
   });
 
+  const tooMany = verdict({
+    isLegal: false,
+    cards: [{ oracleId: 'o1', name: 'x', copies: 5, issues: ['TooManyCopies'], outsideColors: [] }],
+  });
+
+  it('lists the cards the server rules out in another format, as the header counts them', () => {
+    const modern = detail({
+      format: 'modern',
+      commanderOracleId: null,
+      cards: [card, { ...card, id: 'm1', board: 'maybe' }],
+      legality: tooMany,
+    });
+    expect(ids(modern)).toEqual(['c1']);
+    view.board = 'maybe';
+    expect(ids(modern)).toEqual([]);
+  });
+
+  it('says a broken rule that has no card to list, in the drawer’s words', () => {
+    const short = verdict({ isLegal: false, issues: ['DeckSize'], cardCount: 60, minCards: 75 });
+    const modern = detail({ format: 'modern', commanderOracleId: null, legality: short });
+    expect(ids(modern)).toEqual([]);
+    expect(view.ruleNotes(modern)).toEqual(['Card count: 60 cards. Modern needs at least 75.']);
+    expect(view.ruleNotes({ ...modern, legality: verdict() })).toEqual([]);
+  });
+
   it('keeps its last list while checking, and drops it for another format or a failure', () => {
     expect(ids(bad)).toEqual(['c1']);
     const pending = { ...bad, ...unjudged(bad) };

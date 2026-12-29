@@ -405,17 +405,10 @@
         class="empty-state"
         *ngIf="(loading$ | async) === false && filteredCards(deck).length === 0"
       >
-        @if (
-          !filters.breaksRule || deck.format !== 'commander' || deck.legalityCheck !== 'failed'
-        ) {
+        @if (!filters.breaksRule || deck.legalityCheck !== 'failed') {
           <div class="empty-icon"><i class="bi bi-collection"></i></div>
         }
-        @if (
-          filters.breaksRule &&
-          deck.format === 'commander' &&
-          deck.legalityCheck &&
-          boardCards(deck).length
-        ) {
+        @if (filters.breaksRule && deck.legalityCheck && boardCards(deck).length) {
           <!-- "No card here breaks a rule" is a result, and nobody has one (#1024). -->
           @if (deck.legalityCheck === 'failed') {
             <app-load-error
@@ -437,7 +430,11 @@
               Show cards that include {{ colors }}
             </button>
           } @else {
-            <p class="empty-sub">{{ filters.filterHint }}</p>
+            @for (note of view.ruleNotes(deck); track $index) {
+              <p class="empty-sub">{{ note }}</p>
+            } @empty {
+              <p class="empty-sub">{{ filters.filterHint }}</p>
+            }
           }
           <button type="button" class="empty-action" (click)="gridFilters.clearToSearch()">
             Clear all filters

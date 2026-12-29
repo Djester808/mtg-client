@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { HostChoices } from '../../components/collection-filters/collection-filters.component';
-import { CardFilters } from '../../models/card-filters';
+import { CardFilters, NO_BROKEN_CARD_HINT } from '../../models/card-filters';
+import { deckStatus, judgedRows } from '../deck-status/deck-status';
 import { CollectionCardDto } from '../../models/card.models';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
@@ -91,10 +92,26 @@ export class DeckViewState {
       ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
       for (const card of deck.cards)
         if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
+      // Outside Commander the card data does not know every rule (copies, restricted, colours),
+      // so the server's cards are listed too. A Commander deck's are marked above.
+      if (deck.format !== 'commander')
+        for (const { oracleId } of deck.legality?.cards ?? [])
+          for (const card of judgedRows(deck, oracleId)) ids.add(card.id);
       this.judged = { key, ids };
     }
     this.brokenMemo = { deck, ids };
     return ids;
+  }
+
+  /**
+   * What stands in for "No card here breaks a rule." when the deck breaks one all the same, or
+   * was not fully checked: the drawer's own words.
+   */
+  ruleNotes(deck: DeckDetailDto): string[] {
+    if (this.filters.filterHint !== NO_BROKEN_CARD_HINT) return [];
+    const status = deckStatus(deck);
+    if (status?.state === 'fix') return status.problems.map((p) => `${p.title}: ${p.note}`);
+    return status?.state === 'unchecked' ? [status.uncheckedNote] : [];
   }
 
   private countMemo?: { cards: CollectionCardDto[]; copies: number };

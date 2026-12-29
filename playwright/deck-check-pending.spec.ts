@@ -290,13 +290,19 @@ test('"Breaks a rule" never says no card breaks one before the check ends', asyn
       },
     });
 
-  // Outside Commander the list is read off the card data, so nothing is waited for.
+  // A new format whose card data rules nothing out has no list until the server answers.
   await page.locator('.format-btn').click();
   await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).click();
   const toModern = await saves.next();
-  await expect(empty.locator('.empty-title')).toHaveText('No cards match these filters');
-  await toModern.fulfill({ json: { ...answer, format: 'modern', legality: judged() } });
-  await expect(status(page)).toHaveText('Legal');
+  await expect(empty.locator('.empty-title')).toHaveText('Checking the deck…');
+  // A rule with no card to list: the empty list says it, not that no card breaks one.
+  const short = judged({ isLegal: false, issues: ['DeckSize'], minCards: 75 });
+  await toModern.fulfill({ json: { ...answer, format: 'modern', legality: short } });
+  await expect(status(page)).toHaveText('1 to fix');
+  await expect(empty.locator('.empty-sub')).toHaveText(
+    'Card count: 60 cards. Modern needs at least 75.',
+  );
+  await shoot('no-card');
 
   // Back in Commander there is no last list until the server answers.
   await toCommander(page);

@@ -13,6 +13,7 @@ import { makeCard } from '../../testing/test-factories';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckBuildComponent } from './deck-build.component';
+import { DeckCheckVoice } from '../deck-status/deck-check-voice.service';
 import { ManaColor } from '../../models/enums';
 
 describe('DeckBuildComponent', () => {
@@ -60,6 +61,8 @@ describe('DeckBuildComponent', () => {
         provideHttpClientTesting(),
         provideNoopAnimations(),
         provideMockActions(() => NEVER),
+        // The deck page's, which Build sits in.
+        DeckCheckVoice,
         provideMockStore({
           initialState: { auth: { username: 'test' }, deck: { activeDeck: deck }, collection: {} },
         }),

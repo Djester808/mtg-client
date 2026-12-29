@@ -12,6 +12,7 @@ import {
   DeckStatusPanelComponent,
 } from '../deck-status/deck-status-panel.component';
 import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
+import { DeckCheckVoice } from '../deck-status/deck-check-voice.service';
 import {
   DeckInsightsTabsComponent,
   InsightsTab,
@@ -237,7 +238,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [DeckViewState],
+  providers: [DeckViewState, DeckCheckVoice],
 })
 export class DeckDetailComponent implements OnInit, OnDestroy {
   /** The open board, its filters and what follows from them. */
