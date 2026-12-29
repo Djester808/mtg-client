@@ -162,10 +162,15 @@ export class CollectionViewComponent implements OnChanges {
       .focus({ preventScroll: true });
   }
 
-  /** A resized window or a turned iPad moves the button, and the panel with it. */
+  /**
+   * A resized window or a turned iPad moves the button, and the panel with it. A frame later:
+   * across the short-screen height the toolbar changes after the event.
+   */
   @HostListener('window:resize')
   follow(): void {
-    if (this.expanded) this.place();
+    requestAnimationFrame(() => {
+      if (this.expanded) this.place();
+    });
   }
 
   /** A phone's sheet ignores all of it: it fills the screen. */

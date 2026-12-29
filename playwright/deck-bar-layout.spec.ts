@@ -261,16 +261,22 @@ test('the Filters panel stays with its button as cards disappear', async ({
 // A picked colour adds "Includes / Only / Exactly" and Clear all. A panel only as wide as two
 // chips then grew to the left, and a second click at the same point picked the next colour
 // (MtgEngine#1083).
-for (const where of ['binder', 'one-page binder', 'deck'] as const)
+for (const [where, cards, face] of [
+  ['binder', 12345, 'system'],
+  ['binder', 300, 'dejavu'],
+  ['one-page binder', 2, 'system'],
+  ['deck', 100, 'system'],
+] as const)
   for (const width of [744, 900, 1280])
     for (const scale of [1, 2] as const)
-      test(`a second click takes a chip off again, ${where} at ${width}px, ${scale * 100}%`, async ({
+      test(`a second click takes a chip off again, ${where} of ${cards} in ${face} at ${width}px, ${scale * 100}%`, async ({
         page,
         context,
       }, info) => {
         test.skip(info.project.name !== 'desktop-1280');
+        if (face === 'dejavu') await fonts(page, face);
         if (where === 'deck') await open(page, context, width, 800);
-        else await openFewChoices(page, context, width, 800, where === 'binder' ? 300 : 2);
+        else await openFewChoices(page, context, width, 800, cards);
         await textScale(page, scale);
         await settle(page);
         await page.locator('.filters-trigger:visible').first().click();
@@ -407,6 +413,63 @@ for (const [name, button, panel] of [
       const at = (await page.locator(button).boundingBox())!;
       expect
         .soft((await page.locator(panel).boundingBox())!.y, `${width}x${height}: panel top`)
+        .toBeCloseTo(at.y + at.height + 8, 0);
+    }
+  });
+
+// The first pick brings "Clear all" and "N of N cards" into the head. They wrapped to a line
+// more, and every choice under it dropped, on the phone sheet too (MtgEngine#1083).
+for (const where of ['binder', 'deck'] as const)
+  for (const width of [320, 375, 744, 1280])
+    for (const scale of [1, 2] as const)
+      test(`a pick leaves the first row where it was, ${where} at ${width}px, ${scale * 100}%`, async ({
+        page,
+        context,
+      }, info) => {
+        test.skip(info.project.name !== 'desktop-1280');
+        await fonts(page, 'dejavu');
+        if (where === 'deck') await open(page, context, width, 800);
+        // Six digits at the narrowest width: the count takes a line more there.
+        else await openFewChoices(page, context, width, 800, width === 320 ? 123456 : 12345);
+        await textScale(page, scale);
+        await settle(page);
+        await page.locator('.filters-trigger:visible').first().click();
+        const panel = page.getByRole('dialog', { name: 'Filters' });
+        const chip = panel.locator('[data-chips="colors"] button').first();
+        await chip.scrollIntoViewIfNeeded();
+        await settle(page);
+        const place = async () => ({
+          head: Math.round((await panel.locator('header').boundingBox())!.height),
+          row: (await chip.boundingBox())!.y,
+        });
+        const before = await place();
+        await chip.click();
+        await expect(panel.locator('header .clear')).toBeVisible();
+        await settle(page);
+        const after = await place();
+        expect.soft(after.head, 'head height').toBe(before.head);
+        expect.soft(Math.abs(after.row - before.row), 'first row moved').toBeLessThanOrEqual(3);
+      });
+
+// Across 540 px of height the toolbar changes after the resize event, and the panel was placed
+// under where its button had been.
+for (const [name, button, panel] of [
+  ['Filters', '.filters-trigger', '.binder-panel'],
+  ['View', '.view-trigger', '.view-panel'],
+] as const)
+  test(`${name}'s panel follows its button across the short-screen height`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await open(page, context, 1024, 544);
+    await page.locator(button).click();
+    for (const height of [540, 544]) {
+      await resize(page, { width: 1024, height });
+      await settle(page);
+      const at = (await page.locator(button).boundingBox())!;
+      expect
+        .soft((await page.locator(panel).boundingBox())!.y, `1024x${height}: panel top`)
         .toBeCloseTo(at.y + at.height + 8, 0);
     }
   });

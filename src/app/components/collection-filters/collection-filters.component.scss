@@ -212,40 +212,71 @@ header {
     align-items: baseline;
   }
 }
-@include upto($bp-phone) {
-  :host-context([data-large-text]) header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 6px;
-    padding-top: 6px;
-    .heading {
-      display: contents;
-    }
-    .heading span {
-      grid-row: 2;
-      line-height: 1.15;
-      font-size: calc(var(--type-min) * var(--text-scale, 1));
-    }
-    button {
-      justify-self: end;
-    }
-    .done {
-      grid-area: 1 / 2;
-    }
-    .clear {
-      font-size: 1em;
-      padding-inline: 0;
-    }
-    &:not(:has(.clear)) .heading span {
-      grid-column: 1 / -1;
-    }
-  }
-}
 header button.clear {
   background: none;
   border-color: transparent;
   color: var(--accent-text);
   padding-inline: var(--ctl-pad-x-tight);
+}
+// Where one row may not hold it all, the head has a fixed make-up, so that a pick changes
+// nothing above the choices: the count and Clear all have their row before the first pick.
+@mixin two-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  // The second row is as high as Clear all, or two lines of the count, from the start.
+  grid-template-rows: auto minmax(max(var(--ctl-h), 2.3em), auto);
+  gap: 2px 6px;
+  padding-top: 6px;
+  .heading {
+    display: contents;
+  }
+  .heading span {
+    grid-row: 2;
+    line-height: 1.15;
+  }
+  button {
+    justify-self: end;
+  }
+  .done {
+    grid-area: 1 / 2;
+  }
+  button.clear {
+    grid-area: 2 / 2;
+    white-space: nowrap;
+    font-size: 1em;
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+  &:not(:has(.clear)) .heading span {
+    grid-column: 1 / -1;
+  }
+}
+:host-context([data-large-text]) header {
+  @include two-row-head;
+}
+@include upto(360px) {
+  header {
+    @include two-row-head;
+  }
+  // Six-digit counts take three lines here at large text.
+  :host-context([data-large-text]) header.long-count {
+    grid-template-rows: auto minmax(max(var(--ctl-h), 3.45em), auto);
+  }
+}
+@include upto($bp-phone) {
+  :host-context([data-large-text]) header {
+    .heading span {
+      font-size: calc(var(--type-min) * var(--text-scale, 1));
+    }
+    // A phone's width goes to the count: with a padded Clear all it took a third line.
+    button.clear {
+      padding-inline: 0;
+    }
+  }
+  // The sheet stands on the bottom edge, so anything a pick adds would raise every choice.
+  .binder-panel:not([hidden]):has(app-filter-chips) {
+    height: var(--limit);
+    align-content: start;
+  }
 }
 .heading span,
 small,

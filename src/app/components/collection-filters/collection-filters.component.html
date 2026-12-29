@@ -67,7 +67,7 @@
   (pointerdown)="choices.hold()"
   (keydown)="choices.hold()"
 >
-  <header (keydown.shift.tab)="backFromHeader($event)">
+  <header [class.long-count]="copies >= 100000" (keydown.shift.tab)="backFromHeader($event)">
     <div class="heading">
       <strong>Filters</strong>
       <span role="status">

@@ -236,11 +236,15 @@ describe('Collection View controls', () => {
     expect(panel().offsetHeight).toBe(innerHeight - 56);
     rect.and.returnValue(new DOMRect(0, 24, 100, 36));
     resized();
+    // A frame later, when the toolbar has settled.
+    expect(top()).toBe('48px');
+    await frames();
     expect(top()).toBe('68px');
     // Closed: a resize moves nothing.
     click('.view-trigger');
     rect.and.returnValue(new DOMRect(0, 4, 100, 36));
     resized();
+    await frames();
     expect(top()).toBe('68px');
   });
 

@@ -346,13 +346,18 @@ export class CollectionFiltersComponent
     this.done.nativeElement.focus({ preventScroll: true });
   }
 
-  /** A resized window or a turned iPad moves the button, and the panel with it. */
+  /**
+   * A resized window or a turned iPad moves the button, and the panel with it. A frame later:
+   * across the short-screen height the toolbar changes after the event.
+   */
   @HostListener('window:resize')
   follow(): void {
-    if (!this.expanded) return;
-    this.left = this.fieldLeft();
-    this.cdr.detectChanges();
-    this.place();
+    requestAnimationFrame(() => {
+      if (!this.expanded) return;
+      this.left = this.fieldLeft();
+      this.cdr.detectChanges();
+      this.place();
+    });
   }
 
   private fieldLeft(): number {
