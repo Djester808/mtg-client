@@ -2964,6 +2964,19 @@ describe('DeckDetailComponent — Commander format', () => {
 describe('DeckDetailComponent — eligibleCommanders', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('says the card stayed when the second commander was refused after the add', async () => {
+    const { component, store } = await setup();
+    component.currentDeck = { ...makeDeck(), commanderOracleId: 'first', format: 'commander' };
+    const row = makeDeckCard({ id: 'new', oracleId: 'partner' });
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(of(row));
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    component.choosePartner(makeCard({ oracleId: 'partner', name: 'Zed' }));
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+    expect(toast).toHaveBeenCalledOnceWith(
+      'Zed was added to the deck, but not made second commander: Server broke',
+    );
+  });
+
   it('accepts a marked Vehicle drop and explains a refused planeswalker drop', async () => {
     const fixture = await configure([provideStore({ deck: deckReducer, forum: forumReducer })]);
     fixture.detectChanges();

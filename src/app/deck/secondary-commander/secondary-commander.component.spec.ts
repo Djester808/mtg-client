@@ -82,7 +82,7 @@ describe('SecondaryCommanderComponent', () => {
     const cards = Array.from({ length: 20 }, (_, i) =>
       makeCard({ oracleId: String(i), name: i ? 'A ' + i : 'Zed' }),
     );
-    expect(root.textContent).toContain('Loading');
+    expect(root.textContent).toContain('Loading partners…');
     request().flush({ canPair: true, total: 21, cards });
     fixture.detectChanges();
     const names = () =>
@@ -122,6 +122,32 @@ describe('SecondaryCommanderComponent', () => {
     expect(root.textContent).toContain('No partners found');
     tick();
   }));
+
+  it('stops hunting for a deck match after two more reads and shows the list', () => {
+    const { root, fixture, request } = open();
+    fixture.componentRef.setInput('deck', {
+      ...fixture.componentInstance.deck,
+      cards: [fixture.componentInstance.deck.cards[0], card('no-partner')],
+    });
+    fixture.detectChanges();
+    const page = (from: number, size: number) => ({
+      canPair: true,
+      total: 1000,
+      cards: Array.from({ length: size }, (_, i) => makeCard({ oracleId: 'p' + (from + i) })),
+    });
+    request().flush(page(0, 20));
+    const http = TestBed.inject(HttpTestingController);
+    const next = (offset: number) =>
+      http.expectOne(
+        (req) =>
+          req.params.get('offset') === String(offset) && req.params.get('limit') === '60',
+      );
+    next(20).flush(page(20, 60));
+    next(80).flush(page(80, 60));
+    http.expectNone((req) => req.url.endsWith('/partners'));
+    fixture.detectChanges();
+    expect(root.querySelectorAll('.partner-row').length).toBeGreaterThan(0);
+  });
 
   it('explains why Brawl has no second search', () => {
     const { root, fixture, request } = open('brawl');

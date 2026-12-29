@@ -37,10 +37,10 @@ export class CommandersApiService {
     return this.http.get<CommanderSummary[]>(`${this.base}/search`, { params });
   }
 
-  partners(oracleId: string, format: string, q: string, offset: number) {
+  partners(oracleId: string, format: string, q: string, offset: number, limit: number) {
     return this.http.get<{ canPair: boolean; total: number; cards: CardDto[] }>(
       this.base + '/' + oracleId + '/partners',
-      { params: { format, q: q.trim(), limit: 20, offset } },
+      { params: { format, q: q.trim(), limit, offset } },
     );
   }
 

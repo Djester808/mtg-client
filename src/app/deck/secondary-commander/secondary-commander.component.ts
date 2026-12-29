@@ -123,7 +123,7 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
           />
         } @else if (loading) {
           <div role="status">
-            <span class="sr-only">Loading partners?</span>
+            <span class="sr-only">Loading partners…</span>
             @if (canPair === undefined) {
               <div class="field-placeholder"></div>
             }
@@ -177,6 +177,8 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   private readonly injector = inject(Injector);
   private readonly phone = inject(BreakpointsService).isPhone;
   private focusAfterLoad = 0;
+  /** Extra reads left to find the deck's own cards before the first list is drawn. */
+  private hunt = 2;
   private buffered: CardDto[] = [];
   private visible = 8;
   get limit() {
@@ -249,6 +251,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
     this.partners = [];
     this.buffered = [];
     this.focusAfterLoad = 0;
+    this.hunt = 2;
     this.more = false;
     this.failure = null;
     this.loading = true;
@@ -273,7 +276,14 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
     this.loading = true;
     const { commanderOracleId, format } = this.deck;
     this.request = this.api
-      .partners(commanderOracleId!, format!, this.query, this.buffered.length)
+      // The hunt reads the server's largest page: three requests cover every partner kind.
+      .partners(
+        commanderOracleId!,
+        format!,
+        this.query,
+        this.buffered.length,
+        this.hunt < 2 && !this.partners.length ? 60 : 20,
+      )
       .subscribe({
         next: (page) => {
           this.loading = false;
@@ -282,15 +292,19 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
           const previous = this.focusAfterLoad;
           this.buffered.push(...page.cards);
           this.more = page.cards.length > 0 && this.buffered.length < page.total;
-          // The API alone decides legality. Finish reading a possible in-deck match
-          // before displaying the list so a later page cannot reorder it under focus.
+          // The API alone decides legality. Look a little further for a possible in-deck
+          // match before drawing the list, so a later page cannot reorder it under focus.
+          // Most legendary cards are no partner, so the hunt has an end.
           if (
             this.more &&
+            this.hunt > 0 &&
             [...this.main].some((id) => !this.buffered.some((p) => p.oracleId === id))
           ) {
+            this.hunt--;
             this.load();
             return;
           }
+          this.hunt = 0;
           this.orderPartners();
           this.focusAfterLoad = 0;
           if (previous) this.focus('.partner-list button:nth-child(' + (previous + 1) + ')');

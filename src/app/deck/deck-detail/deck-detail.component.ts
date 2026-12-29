@@ -3795,7 +3795,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
             this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
             this.currentDeck?.format === deck.format
           )
-            this.setSecondaryCommander(card.oracleId);
+            this.designateAdded(card);
           this.cdr.markForCheck();
         },
         error: (err) => {
@@ -3806,6 +3806,24 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           this.cdr.markForCheck();
         },
       });
+  }
+
+  /** A refusal here leaves a card the reader did not add by hand, so it says so. */
+  private designateAdded(card: CardDto): void {
+    this.sendSave(
+      (ticket) =>
+        DeckActions.updateDeckMeta({
+          id: this.deckId,
+          secondaryCommanderOracleId: card.oracleId,
+          ticket,
+        }),
+      (error, gone) => {
+        if (error && !gone)
+          this.toast.error(
+            card.name + ' was added to the deck, but not made second commander: ' + error,
+          );
+      },
+    );
   }
 
   private inMain(deck: DeckDetailDto | null, oracleId: string) {
