@@ -771,6 +771,7 @@ app-card-grid-filters.cgf-covering .cgf-group {
 
 .comment-edit-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -815,17 +816,30 @@ app-card-grid-filters.cgf-covering .cgf-group {
   letter-spacing: 0.06em;
   cursor: pointer;
   transition: background 0.15s;
+  // The spinner and its word stay on one line, at the control height.
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--ctl-h);
+  white-space: nowrap;
   // The primary's hover fill, darker: the lighter #ca33e9 it used put the white label under 4.5:1.
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--accent-hover);
   }
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true']:not([aria-busy='true']) {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+  // Busy is held, not off: it keeps its full colour (global.scss).
+  &[aria-busy='true'] {
+    cursor: progress;
   }
 }
 
 .comment-cancel-btn {
+  min-height: var(--ctl-h);
   padding: 8px 14px;
   background: transparent;
   border: 1px solid var(--ctl-border);
@@ -834,7 +848,7 @@ app-card-grid-filters.cgf-covering .cgf-group {
   font-size: calc(12px * var(--text-scale, 1));
   cursor: pointer;
   transition: all 0.15s;
-  &:hover {
+  &:hover:not([aria-disabled='true']) {
     border-color: var(--ctl-border-hover);
     color: var(--text-primary);
   }

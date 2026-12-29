@@ -286,14 +286,24 @@
               No comments yet. Be the first!
             </div>
 
-            <div class="comment" *ngFor="let c of post.comments; trackBy: trackComment">
+            <div
+              class="comment"
+              *ngFor="let c of post.comments; trackBy: trackComment"
+              [attr.data-comment]="c.id"
+            >
               <div class="comment-header">
                 <a class="comment-author author-link" [routerLink]="['/u', c.authorUsername]">{{
                   c.authorUsername
                 }}</a>
                 <span class="comment-time">{{ timeAgo(c.createdAt) }}</span>
                 <div class="comment-actions" *ngIf="(username$ | async) === c.authorUsername">
-                  <button class="comment-action-btn" (click)="startEdit(c)">Edit</button>
+                  <button
+                    class="comment-action-btn"
+                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                    (click)="startEdit(c)"
+                  >
+                    Edit
+                  </button>
                   <button
                     class="comment-action-btn danger"
                     (click)="askDeleteComment(post.id, c.id)"
@@ -322,10 +332,25 @@
                   rows="3"
                 ></textarea>
                 <div class="comment-edit-actions">
-                  <button class="comment-submit-btn" (click)="submitEdit(post.id, c.id)">
-                    Save
+                  <button
+                    class="comment-submit-btn"
+                    [attr.aria-busy]="savingEdit() ? 'true' : null"
+                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                    (click)="submitEdit(post.id, c.id)"
+                  >
+                    @if (savingEdit()) {
+                      <span class="copy-spinner" aria-hidden="true"></span> Saving…
+                    } @else {
+                      Save
+                    }
                   </button>
-                  <button class="comment-cancel-btn" (click)="cancelEdit()">Cancel</button>
+                  <button
+                    class="comment-cancel-btn"
+                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                    (click)="savingEdit() || cancelEdit()"
+                  >
+                    Cancel
+                  </button>
                 </div>
               </div>
             </div>
@@ -359,12 +384,20 @@
               rows="3"
             >
             </textarea>
+            <!-- aria-disabled, not disabled: a disabled button drops the focus it holds. -->
             <button
               class="comment-submit-btn"
-              [disabled]="!commentDraft.trim()"
+              [attr.aria-busy]="sending.comments.includes(post.id) ? 'true' : null"
+              [attr.aria-disabled]="
+                !commentDraft.trim() || sending.comments.includes(post.id) ? 'true' : null
+              "
               (click)="submitComment(post.id)"
             >
-              Post Comment
+              @if (sending.comments.includes(post.id)) {
+                <span class="copy-spinner" aria-hidden="true"></span> Posting…
+              } @else {
+                Post Comment
+              }
             </button>
           </div>
 

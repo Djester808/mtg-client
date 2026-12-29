@@ -1,6 +1,7 @@
 import { createReducer, on } from '@ngrx/store';
 import { ForumPostSummary, ForumPostDetail } from '../../models/forum.models';
 import { ForumActions } from './forum.actions';
+import { AuthActions } from '../auth/auth.actions';
 
 export interface ForumState {
   posts: ForumPostSummary[];
@@ -16,6 +17,10 @@ export interface ForumState {
   commentsOffset: number;
   moreComments: boolean;
   commentsLoading: boolean;
+  /** Posts with a new comment on its way, one entry per request, oldest first. */
+  commentsSending: string[];
+  /** Comments with an edit on its way, one entry per request, oldest first. */
+  editsSending: string[];
 }
 
 const initialState: ForumState = {
@@ -30,10 +35,37 @@ const initialState: ForumState = {
   commentsOffset: 0,
   moreComments: false,
   commentsLoading: false,
+  commentsSending: [],
+  editsSending: [],
 };
 
 export const forumReducer = createReducer(
   initialState,
+
+  // The effects send with `concatMap`, so answers arrive in the order the requests were made
+  // and each one ends the oldest entry: a failure does not say which request it was.
+  on(ForumActions.addComment, (state, { postId }) => ({
+    ...state,
+    commentsSending: [...state.commentsSending, postId],
+  })),
+  on(ForumActions.addCommentSuccess, ForumActions.addCommentFailure, (state) =>
+    state.commentsSending.length
+      ? { ...state, commentsSending: state.commentsSending.slice(1) }
+      : state,
+  ),
+  on(ForumActions.updateComment, (state, { commentId }) => ({
+    ...state,
+    editsSending: [...state.editsSending, commentId],
+  })),
+  on(ForumActions.updateCommentSuccess, ForumActions.updateCommentFailure, (state) =>
+    state.editsSending.length ? { ...state, editsSending: state.editsSending.slice(1) } : state,
+  ),
+  // A change of session cancels the requests (ForumEffects), so no answer is coming.
+  on(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess, (state) => ({
+    ...state,
+    commentsSending: [],
+    editsSending: [],
+  })),
 
   on(ForumActions.loadPosts, ForumActions.loadMorePosts, (state, action) => ({
     ...state,
