@@ -11,6 +11,7 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import { colorIdentityViolations, isUnowned } from '../../utils/card.utils';
 import { colorSelectionToken } from '../../utils/color-filter';
 import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
+import { deckStatus } from '../deck-status/deck-status';
 
 const reason: Record<CardLegalityIssue, string> = {
   ColorIdentity: 'Off color',
@@ -77,6 +78,7 @@ export class DeckBuildService {
   );
   /** Whether the server's verdict is being asked for, or could not be had. */
   readonly check = computed(() => this.deck().legalityCheck);
+  readonly status = computed(() => deckStatus(this.deck()));
   private shown = 0;
   /** How many rules were broken at the last verdict, so their button can keep its place. */
   readonly rulesShown = computed(() => {

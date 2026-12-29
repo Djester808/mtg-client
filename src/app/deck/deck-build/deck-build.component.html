@@ -41,6 +41,10 @@
     [attr.aria-modal]="phone() ? true : null"
     (keydown.escape)="escape($event)"
   >
+    <!-- A phone's Build is a dialog, so the page behind is not heard: it says the check here. -->
+    @if (phone()) {
+      <app-deck-check-announcer [deckId]="state.deck().id" [status]="state.status()" />
+    }
     <header class="build-head">
       @if (phone()) {
         <div class="summary">

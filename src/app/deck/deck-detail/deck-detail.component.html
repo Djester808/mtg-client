@@ -134,10 +134,12 @@
           ></i>
           {{ s.label }}
         </button>
-        <app-deck-check-announcer
-          [deckId]="deck.id"
-          [status]="status(deck)"
-        ></app-deck-check-announcer>
+        @if (!buildSpeaks) {
+          <app-deck-check-announcer
+            [deckId]="deck.id"
+            [status]="status(deck)"
+          ></app-deck-check-announcer>
+        }
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
@@ -403,10 +405,17 @@
         class="empty-state"
         *ngIf="(loading$ | async) === false && filteredCards(deck).length === 0"
       >
-        @if (!filters.breaksRule || deck.legalityCheck !== 'failed') {
+        @if (
+          !filters.breaksRule || deck.format !== 'commander' || deck.legalityCheck !== 'failed'
+        ) {
           <div class="empty-icon"><i class="bi bi-collection"></i></div>
         }
-        @if (filters.breaksRule && deck.legalityCheck && boardCards(deck).length) {
+        @if (
+          filters.breaksRule &&
+          deck.format === 'commander' &&
+          deck.legalityCheck &&
+          boardCards(deck).length
+        ) {
           <!-- "No card here breaks a rule" is a result, and nobody has one (#1024). -->
           @if (deck.legalityCheck === 'failed') {
             <app-load-error

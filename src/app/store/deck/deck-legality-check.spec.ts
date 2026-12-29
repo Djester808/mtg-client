@@ -386,13 +386,17 @@ describe('deck legality check: the request', () => {
   it('says the check failed when no answer comes', fakeAsync(() => {
     api.getDeckLegality.and.returnValue(new Subject<DeckLegalityDto>());
     actions$.next(DeckActions.recheckLegality({ deckId: 'd' }));
-    tick(30_000);
-    expect(received).toEqual([
-      DeckActions.refreshLegalityFailure({
-        deckId: 'd',
-        error: 'The server took too long. Try again in a moment.',
-      }),
-    ]);
+    tick(19_999);
+    expect(received).withContext('just before 20 seconds').toEqual([]);
+    tick(2);
+    expect(received)
+      .withContext('just after 20 seconds')
+      .toEqual([
+        DeckActions.refreshLegalityFailure({
+          deckId: 'd',
+          error: 'The server took too long. Try again in a moment.',
+        }),
+      ]);
   }));
 });
 
@@ -510,6 +514,19 @@ describe('deck legality check: the "Breaks a rule" list', () => {
     TestBed.configureTestingModule({ providers: [DeckViewState] });
     view = TestBed.inject(DeckViewState);
     view.filters.breaksRule = true;
+  });
+
+  it('keeps listing what the card data rules out in another format, checked or not', () => {
+    // Outside Commander the list needs no server, so a failed check takes nothing from it.
+    const cardDetails = makeCard({ legalities: { modern: 'banned' } });
+    const modern = detail({
+      format: 'modern',
+      commanderOracleId: null,
+      cards: [{ ...card, cardDetails }],
+      legality: null,
+    });
+    expect(ids({ ...modern, legalityCheck: 'pending' })).toEqual(['c1']);
+    expect(ids({ ...modern, legalityCheck: 'failed', legalityError: 'e' })).toEqual(['c1']);
   });
 
   it('keeps its last list while checking, and drops it for another format or a failure', () => {

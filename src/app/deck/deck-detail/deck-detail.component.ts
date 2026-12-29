@@ -286,6 +286,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.isPhone || this.toolsInRail;
   }
 
+  /** Build over the whole screen says the deck check itself, so the page does not say it too. */
+  get buildSpeaks(): boolean {
+    return this.swapMode && this.breakpoints.isNavCollapsed();
+  }
+
   // ---- Header, status and More (MtgEngine#848) -----------------
   // Each answer is kept per deck object: a new object on every check would change a child's
   // input, or a list's identity, during change detection.

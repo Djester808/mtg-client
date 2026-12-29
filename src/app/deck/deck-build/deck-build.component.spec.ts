@@ -180,6 +180,16 @@ describe('DeckBuildComponent', () => {
     flush();
   }));
 
+  it('says the deck check inside Build on a phone, where the page behind is not heard', () => {
+    fixture.detectChanges();
+    const voices = () => host.querySelectorAll('.workspace app-deck-check-announcer').length;
+    expect(voices()).toBe(1);
+    // Beside Build on a wide screen the page says it, once.
+    phone.set(false);
+    fixture.detectChanges();
+    expect(voices()).toBe(0);
+  });
+
   function commanderDeck(format: string, colors: ManaColor[]): DeckDetailDto {
     const commander = {
       ...row,

@@ -76,14 +76,15 @@ export class DeckViewState {
   private judged?: { key: string; ids: Set<string> };
 
   /**
-   * Cards the page marks as against a rule of the deck's format. While the deck is checked the
-   * last list of the same format stands; after a failed check there is none (#1024).
+   * Cards the page marks as against a rule of the deck's format. A Commander list is the server's:
+   * while the deck is checked the last one stands, and after a failed check there is none. Other
+   * formats are read off the card data, so no check holds their list back (#1024).
    */
   private broken(deck: DeckDetailDto): Set<string> {
     if (this.brokenMemo?.deck === deck) return this.brokenMemo.ids;
     const key = `${deck.id} ${deck.format}`;
     let ids: Set<string>;
-    if (deck.legalityCheck) {
+    if (deck.legalityCheck && deck.format === 'commander') {
       const last = deck.legalityCheck === 'pending' && this.judged?.key === key;
       ids = last ? this.judged!.ids : new Set();
     } else {

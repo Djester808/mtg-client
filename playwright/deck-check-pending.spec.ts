@@ -269,7 +269,7 @@ test('"Breaks a rule" never says no card breaks one before the check ends', asyn
     minCards: 100,
     maxCards: 100,
   });
-  const { saves, checks } = await open(page, context, verdict, 'commander');
+  const { answer, saves, checks } = await open(page, context, verdict, 'commander');
   await page.getByRole('button', { name: /^Filters/ }).click();
   const filters = page.getByRole('dialog', { name: 'Filters' });
   await filters.getByRole('switch', { name: 'Only cards that break a rule' }).click();
@@ -290,13 +290,20 @@ test('"Breaks a rule" never says no card breaks one before the check ends', asyn
       },
     });
 
-  // A new format has no last list.
+  // Outside Commander the list is read off the card data, so nothing is waited for.
   await page.locator('.format-btn').click();
   await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).click();
+  const toModern = await saves.next();
+  await expect(empty.locator('.empty-title')).toHaveText('No cards match these filters');
+  await toModern.fulfill({ json: { ...answer, format: 'modern', legality: judged() } });
+  await expect(status(page)).toHaveText('Legal');
+
+  // Back in Commander there is no last list until the server answers.
+  await toCommander(page);
   const save = await saves.next();
   await expect(empty.locator('.empty-title')).toHaveText('Checking the deck…');
   await shoot('checking');
-  await save.fulfill({ status: 500, json: {} });
+  await save.fulfill({ json: { ...answer, format: 'commander', legality: verdict } });
   await expect(empty).toHaveCount(0);
 
   // The same format keeps its list until the check fails.
@@ -351,8 +358,11 @@ test('Build says a failed check and offers it again', async ({ page, context }, 
     return [getComputedStyle(el).color, warning];
   });
   expect(inks[0]).toBe(inks[1]);
-  if (info.project.name === 'se-375')
-    await expect(page.locator('app-deck-build .name [aria-live]')).toHaveText('59 cards');
+  // One voice for the check: Build's on a phone, where it is a dialog, and the page's otherwise.
+  const phone = info.project.name === 'se-375';
+  await expect(page.locator('app-deck-check-announcer')).toHaveCount(1);
+  await expect(page.locator('app-deck-build app-deck-check-announcer')).toHaveCount(phone ? 1 : 0);
+  if (phone) await expect(page.locator('app-deck-build .name [aria-live]')).toHaveText('59 cards');
   await capture(page, 'build-failed');
   await failed.click();
   const sheet = page.getByRole('dialog', { name: 'Rules' });
