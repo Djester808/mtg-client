@@ -108,6 +108,7 @@ export class DeckBuildService {
       for (const issue of card.issues) lines.push(card.name + ' · ' + reason[issue]);
     if (!deck.legality)
       for (const card of this.legality.formatViolations(deck))
+        // mutation-gate equivalent `card.cardDetails.name`: formatViolations only returns rows with a truthy cardDetails.legalities entry.
         lines.push(card.cardDetails?.name + ' · Not legal');
     return lines;
   });
