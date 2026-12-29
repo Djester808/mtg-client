@@ -301,9 +301,12 @@ that keep a run from hitting the import rate limit.
   suite on one runner took about 51 CPU-minutes (27 minutes with two workers) and hit the 30-minute
   limit. A new project in `playwright.config.ts` also needs a line in the shard matrix in
   `.github/workflows/ci.yml`; `visual` fails until it has one, and fails if a split project is
-  missing a half. Split a project the same way when its shard passes about 14 minutes of its
-  20-minute limit: add the second `include` entry, never raise the timeout. The HTML report is the
-  `playwright-report` artifact, merged from the shards' blobs.
+  missing a half. Split a project the same way when its shard passes about 14 minutes: add the
+  second `include` entry. The 45-minute limit is headroom for a slow install, not room for a
+  slow suite. The HTML report is the `playwright-report` artifact, merged from the shards' blobs.
+- **A draft pull request runs `build-test` only** (MtgEngine#1044). The shards and the mutation
+  gate start when it is marked ready. On a draft no check called `visual` exists, so the required
+  check reads "Expected"; `tools/ci-workflows.test.js` holds that.
 - **New endpoint on a snapshotted route?** Add its answer to the table in
   `playwright/support/mock-api.ts`, shaped from the DTO in `src/app/models`.
 
