@@ -11,6 +11,7 @@ export type DeckDrawer =
   | 'commander'
   | 'notes'
   | 'rules'
+  | 'tags'
   | 'mana'
   | 'suggest'
   | 'refine'
@@ -26,6 +27,7 @@ const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; openers: strin
   commander: { region: '.side-panel', openers: ['.tool-btn--cmdr', MORE] },
   notes: { region: '.side-panel', openers: [MORE] },
   rules: { region: '.side-panel', openers: ['.deck-status-btn'] },
+  tags: { region: '.side-panel', openers: [MORE] },
   mana: { region: '.mana-panel-wrap', openers: [INSIGHTS] },
   suggest: { region: '.suggestions-panel-wrap', openers: [MORE] },
   refine: { region: '.refine-panel-wrap', openers: [MORE] },

@@ -99,10 +99,12 @@ $stack-row: 17ch;
   overflow-clip-margin: 4px;
 }
 
-// Only the deck's main switch trades the suffix for room above the cards. Give it its
-// own container name so the forum and Build reflow steps above remain independent.
-@include upto($bp-phone) {
-  :host(.deck-board) {
+// Only the deck's main switch trades the suffix for room above the cards: on a phone, and in
+// the rail of a phone held sideways (.in-rail), where a stacked switch fell below the screen
+// (MtgEngine#848). Give it its own container name so the forum and Build reflow steps above
+// remain independent.
+@mixin one-row-deck-switch($host...) {
+  :host(#{$host}) {
     container-name: deck-phone;
     --ctl-font-size: var(--type-min);
 
@@ -132,12 +134,24 @@ $stack-row: 17ch;
 
   // At the largest text step even "Maybe" alone can outgrow a third of a 320px phone.
   @container deck-phone (width < 19ch) {
-    :host(.deck-board) .board-tabs {
+    :host(#{$host}) .board-tabs {
       @include ctl-segmented-stacked;
       > .ctl-seg-thumb {
         inset: 0 0 auto;
         height: calc(100% / var(--seg-count));
       }
     }
+  }
+}
+
+@include upto($bp-phone) {
+  @include one-row-deck-switch('.deck-board');
+}
+
+@include short-landscape {
+  @include one-row-deck-switch('.deck-board.in-rail');
+  // The rail is narrower than a phone: the options give up side padding to keep one line.
+  :host(.deck-board.in-rail) .board-tab {
+    padding-inline: 4px;
   }
 }

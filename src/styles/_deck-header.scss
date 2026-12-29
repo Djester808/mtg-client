@@ -2,31 +2,41 @@
 @use 'controls' as *;
 @use 'detail-page' as *;
 
-/// The top of the deck page (MtgEngine#848): two short lines on a wide screen; on a phone
-/// title and More, format and status, count and price, then Insights and Add Cards.
-/// Included under `app-deck-detail` in global.scss.
+/// The top of the deck page (MtgEngine#848): two short lines on a wide screen; on a phone or
+/// its side rail, title and More, then format, status, count and price, then Insights and Add
+/// cards. Spacing is the approved mock-up's. Included under `app-deck-detail` in global.scss.
 @mixin deck-header {
   .detail-header {
+    display: flex;
     flex-direction: column;
     flex-shrink: 0;
     align-items: stretch;
     gap: 8px;
-    padding: 12px var(--page-x);
+    padding: 14px var(--page-x);
 
     @include upto($bp-phone) {
-      padding-block: 8px;
+      padding-block: 12px;
+    }
+  }
 
-      // A narrow and short window (split screen, zoom): the header scrolls in its own box
-      // so it never pushes the board off the screen.
-      @include short {
-        max-height: 55%;
-        overflow-y: auto;
-      }
+  // A narrow and short window (split screen, zoom) has no room to hold the header above a
+  // scrolling board: the whole page scrolls instead. Build keeps its own split.
+  @include short {
+    @include upto($bp-phone) {
+      &:has(> .detail-shell:not(.deck-building)) {
+        height: auto;
+        min-height: 100%;
+        overflow: visible;
 
-      // At large text the four lines wrap: close them up so the board keeps its room.
-      html[data-large-text] & {
-        gap: 4px;
-        padding-block: 4px;
+        > .detail-shell.detail-shell {
+          height: auto;
+          min-height: 100%;
+          overflow: visible;
+
+          > .detail-body {
+            flex: none;
+          }
+        }
       }
     }
   }
@@ -39,10 +49,24 @@
     min-width: 0;
   }
 
-  .deck-line-break {
-    flex-basis: 100%;
-    // The break takes no line of its own: give back the gap above or below it.
-    margin-top: -8px;
+  // 10 px under the title line.
+  .deck-line--facts {
+    margin-top: 2px;
+
+    @include upto($bp-phone) {
+      gap: 6px;
+
+      .deck-btn {
+        padding-inline: 10px;
+      }
+    }
+  }
+
+  .deck-totals {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
   }
 
   // Every button of the header is the one outlined control.
@@ -86,27 +110,22 @@
     color: var(--value-up);
   }
 
-  .header-add-btn {
-    min-height: var(--ctl-h);
-    padding: 4px 12px;
-    @include ctl-filled-forced(4px, 12px);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    column-gap: var(--ctl-icon-gap);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+  // The way out and the main action are the binder header's controls (collection-detail):
+  // the shared button in sentence case, Add cards filled, a label wrapping in its cell.
+  .detail-header :is(.back-btn, .header-add-btn) {
+    @include ctl-button;
+    @include ctl-wrap;
+    min-width: var(--ctl-h);
   }
 
-  .back-btn {
-    @include back-btn(var(--gold), var(--type-min));
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--ctl-icon-gap);
-    min-width: var(--ctl-h);
-    min-height: var(--ctl-h);
-    border-radius: var(--ctl-radius);
-    padding-block: 0;
+  .detail-header .header-add-btn {
+    @include ctl-button-variant(primary);
+  }
+
+  // The empty board's button says the same words the same way.
+  .detail-body .add-btn-primary {
+    text-transform: none;
+    letter-spacing: normal;
   }
 
   .deck-cover {
@@ -141,6 +160,11 @@
     display: flex;
     align-items: center;
     gap: 8px;
+
+    // Back, cover, name and More share one line at 320 px.
+    @include upto($bp-phone) {
+      flex-basis: 6rem;
+    }
   }
 
   .header-name {
@@ -157,10 +181,10 @@
 
   .deck-count {
     font-size: calc(13px * var(--text-scale, 1));
-    color: var(--text-secondary);
+    color: var(--text-primary);
     white-space: nowrap;
 
-    &.is-wrong {
+    &.is-over {
       color: var(--danger-text);
     }
   }

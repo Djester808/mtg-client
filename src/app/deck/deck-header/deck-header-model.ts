@@ -12,10 +12,14 @@ export function deckPrice(deck: DeckDetailDto): { value: number; unpriced: numbe
   return priced ? { value, unpriced: copies - priced } : null;
 }
 
-/** The More menu (MtgEngine#848). A phone has no room for Commander, Publish and Rename. */
+/**
+ * The More menu (MtgEngine#848). A phone has no room for Commander, Publish, Rename and the
+ * tags.
+ */
 export function deckMoreItems(deck: DeckDetailDto, phone: boolean): TileMenuItem[] {
   const items: TileMenuItem[] = [];
   if (phone) {
+    const tags = deck.tags?.length ?? 0;
     if (deck.format === 'commander') {
       items.push({ id: 'commander', label: 'Commander', icon: 'bi-person-badge', offlineOk: true });
     }
@@ -24,6 +28,13 @@ export function deckMoreItems(deck: DeckDetailDto, phone: boolean): TileMenuItem
         ? { id: 'published', label: 'Published', icon: 'bi-check2-circle', offlineOk: true }
         : { id: 'publish', label: 'Publish', icon: 'bi-share' },
       { id: 'rename', label: 'Rename', icon: 'bi-pencil' },
+      {
+        id: 'tags',
+        label: 'Tags',
+        icon: 'bi-tags',
+        value: tags ? `${tags}` : undefined,
+        offlineOk: true,
+      },
     );
   }
   items.push(

@@ -465,17 +465,16 @@
 
     app-deck-detail {
       .detail-header {
-        padding: 8px var(--page-x);
-
-        // On the narrowest phones "Add Cards" keeps its full name and "Close" is the wider word.
+        // On the narrowest phones "Add cards" keeps its full name and "Close" is the wider word.
         @include upto(360px) {
           .header-add-btn .ctl-toggle-label::before {
             content: 'Close';
           }
         }
       }
+      // Side by side while each label fits half the line; at large text each takes a line.
       .deck-line--actions > * {
-        flex: 1 1 0;
+        flex: 1 1 7.5em;
       }
       .board-row {
         z-index: layers.local(1);
@@ -959,8 +958,10 @@
     }
     @include from($bp-wide) {
       display: grid;
-      grid-template-columns: minmax(0, 1fr) max-content;
-      // At large text the drawer buttons otherwise leave just 257px for Arrange at 1280.
+      // The board switch measures itself, so `max-content` gave it no width once the drawer
+      // buttons left its row (MtgEngine#848). 28rem holds the three full names.
+      grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
+      // A wider switch at large text otherwise leaves too little for Arrange at 1280.
       html[data-large-text] & {
         grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
       }
@@ -1029,7 +1030,8 @@
       }
 
       > app-card-grid-filters.filter-bar {
-        padding-block: 0 8px;
+        // 8 px clear of the board switch above, as the mock-up draws them (MtgEngine#848).
+        padding-block: 8px;
 
         // At rest the first card must stay within 456px of the top of a phone.
         &:has(.filter-tokens) {

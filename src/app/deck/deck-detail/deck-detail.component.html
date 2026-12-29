@@ -17,11 +17,13 @@
       <div class="deck-line deck-line--title">
         <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
           <i class="bi bi-arrow-left" aria-hidden="true"></i>
-          <span class="back-word" *ngIf="!isPhone">Decks</span>
+          <span class="back-word" *ngIf="!compactHeader">Decks</span>
         </button>
+        <!-- The rail has no room for it beside the name; More keeps Deck cover. -->
         <button
           type="button"
           class="deck-cover"
+          *ngIf="!toolsInRail"
           appNeedsConnection
           [class.no-cover]="!deck.coverUri"
           [style.backgroundImage]="deck.coverUri ? 'url(' + deck.coverUri + ')' : 'none'"
@@ -44,7 +46,7 @@
             type="button"
             class="rename-btn"
             appNeedsConnection
-            *ngIf="!isPhone"
+            *ngIf="!compactHeader"
             (click)="startRename(deck)"
             title="Rename deck"
             aria-label="Rename deck"
@@ -65,7 +67,7 @@
           />
         </div>
 
-        <ng-container *ngIf="!isPhone">
+        <ng-container *ngIf="!compactHeader">
           <ng-container
             *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
           ></ng-container>
@@ -75,17 +77,17 @@
           type="button"
           class="deck-btn deck-more-btn"
           aria-haspopup="menu"
-          [attr.aria-label]="isPhone ? 'More' : null"
+          [attr.aria-label]="compactHeader ? 'More' : null"
           [attr.aria-expanded]="moreAnchor !== null"
           [attr.aria-controls]="moreAnchor ? 'deck-more-menu' : null"
           (click)="toggleMore(moreBtn)"
         >
-          <i class="bi bi-three-dots" aria-hidden="true" *ngIf="isPhone; else moreWord"></i>
+          <i class="bi bi-three-dots" aria-hidden="true" *ngIf="compactHeader; else moreWord"></i>
           <ng-template #moreWord
             >More <i class="bi bi-chevron-down" aria-hidden="true"></i
           ></ng-template>
         </button>
-        <ng-container *ngIf="!isPhone">
+        <ng-container *ngIf="!compactHeader">
           <button
             type="button"
             class="deck-btn publish-btn"
@@ -134,7 +136,7 @@
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
-          *ngIf="!isPhone && deck.format === 'commander'"
+          *ngIf="!compactHeader && deck.format === 'commander'"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
           [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
@@ -143,70 +145,30 @@
           <i class="bi bi-person-badge" aria-hidden="true"></i>
           <span class="deck-cmdr-name">{{ commanderName(deck) ?? 'Choose commander' }}</span>
         </button>
-        <span class="deck-line-break" *ngIf="isPhone"></span>
-        <span class="deck-count" [class.is-wrong]="deckSize(deck, totalCount(deck)).wrong">
-          {{ countText(deck) }}
-          <span class="deck-count-noun" *ngIf="!isPhone">{{
-            totalCount(deck) === 1 ? 'card' : 'cards'
-          }}</span>
-          <span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
-            >, wrong deck size</span
-          >
+        <!-- Count and price wrap as one, never one without the other. -->
+        <span class="deck-totals">
+          <span class="deck-count" [class.is-over]="countOver(deck)">
+            {{ countText(deck) }}
+            <span class="deck-count-noun" *ngIf="!compactHeader">{{
+              totalCount(deck) === 1 ? 'card' : 'cards'
+            }}</span>
+            <span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
+              >, wrong deck size</span
+            >
+          </span>
+          <app-deck-price
+            *ngIf="price(deck) as p"
+            [value]="p.value"
+            [unpriced]="p.unpriced"
+          ></app-deck-price>
         </span>
-        <app-deck-price
-          *ngIf="price(deck) as p"
-          [value]="p.value"
-          [unpriced]="p.unpriced"
-        ></app-deck-price>
 
-        <!-- Deck tags -->
-        <div class="deck-tags-row" role="group" aria-label="Tags">
-          <span class="deck-tag" *ngFor="let t of deck.tags ?? []">
-            {{ t
-            }}<button
-              type="button"
-              class="deck-tag-remove"
-              appNeedsConnection
-              (click)="removeTag(deck, t)"
-              title="Remove tag"
-              [attr.aria-label]="'Remove tag ' + t"
-            >
-              <i class="bi bi-x" aria-hidden="true"></i>
-            </button>
-          </span>
-          <span class="tag-input-wrap">
-            <input
-              class="deck-tag-input"
-              appNeedsConnection
-              aria-label="Add a tag"
-              [(ngModel)]="tagDraft"
-              placeholder="+ tag"
-              autocomplete="off"
-              (focus)="tagSuggOpen = true"
-              (input)="tagSuggOpen = true"
-              (blur)="closeTagSuggSoon()"
-              (keydown.escape)="tagSuggOpen = false"
-              (keydown.enter)="commitTagInput(deck); $event.preventDefault()"
-              (keydown.comma)="commitTagInput(deck); $event.preventDefault()"
-            />
-            <!-- Custom suggestion menu: the native datalist popup cannot be styled. -->
-            <div
-              class="app-menu tag-sugg-menu"
-              *ngIf="tagSuggOpen && tagSuggestions(deck).length > 0"
-            >
-              <button
-                class="app-menu-item"
-                *ngFor="let t of tagSuggestions(deck)"
-                (mousedown)="pickDeckTag(t, deck); $event.preventDefault()"
-              >
-                {{ t }}
-              </button>
-            </div>
-          </span>
-        </div>
+        <ng-container *ngIf="!compactHeader">
+          <ng-container *ngTemplateOutlet="deckTags; context: { $implicit: deck }"></ng-container>
+        </ng-container>
       </div>
 
-      <div class="deck-line deck-line--actions" *ngIf="isPhone">
+      <div class="deck-line deck-line--actions" *ngIf="compactHeader">
         <ng-container
           *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
         ></ng-container>
@@ -592,7 +554,7 @@
         } @else {
           <p class="empty-title">No cards yet</p>
           <p class="empty-sub" *ngIf="activeBoard === 'main'">
-            Click "Add Cards" to search and add cards to your deck.
+            Click "Add cards" to search and add cards to your deck.
           </p>
           <p class="empty-sub" *ngIf="activeBoard === 'side'">
             Switch to the Sideboard tab in the search panel to add cards here.
@@ -606,7 +568,7 @@
             [attr.aria-expanded]="showSearchPanel"
             (click)="toggleSearchPanel()"
           >
-            + Add Cards
+            + Add cards
           </button>
         }
       </div>
@@ -1144,6 +1106,9 @@
               (openCard)="openCard($event)"
             />
           </ng-container>
+          <div class="cp-panel cp-panel--tags" *ngIf="sideTab === 'tags'">
+            <ng-container *ngTemplateOutlet="deckTags; context: { $implicit: deck }"></ng-container>
+          </div>
           <div class="cp-panel cp-panel--notes" *ngIf="sideTab === 'notes'">
             <ng-container
               *ngTemplateOutlet="deckNotes; context: { captioned: false }"
@@ -1725,7 +1690,7 @@
 <ng-template #headerAdd let-deck>
   <button
     type="button"
-    class="add-btn header-add-btn"
+    class="header-add-btn"
     *ngIf="!swapMode"
     appNeedsConnection
     [keepOnOffline]="showSearchPanel"
@@ -1733,7 +1698,7 @@
     [attr.aria-expanded]="showSearchPanel"
     (click)="toggleSearchPanel()"
   >
-    <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
+    <span class="ctl-toggle-label with-icon" data-reserve="Add cards">
       <span>
         <i
           class="bi"
@@ -1742,7 +1707,7 @@
           aria-hidden="true"
         ></i>
         <span>{{
-          showSearchPanel ? 'Close' : commanderSearchMode ? 'Add Commander' : 'Add Cards'
+          showSearchPanel ? 'Close' : commanderSearchMode ? 'Add commander' : 'Add cards'
         }}</span>
       </span>
     </span>
@@ -1818,6 +1783,51 @@
   </div>
 </ng-template>
 
+<!-- The deck's tags: on the header's second line, or in the drawer More opens (compactHeader). -->
+<ng-template #deckTags let-deck>
+  <div class="deck-tags-row" role="group" aria-label="Tags">
+    <span class="deck-tag" *ngFor="let t of deck.tags ?? []">
+      {{ t
+      }}<button
+        type="button"
+        class="deck-tag-remove"
+        appNeedsConnection
+        (click)="removeTag(deck, t)"
+        title="Remove tag"
+        [attr.aria-label]="'Remove tag ' + t"
+      >
+        <i class="bi bi-x" aria-hidden="true"></i>
+      </button>
+    </span>
+    <span class="tag-input-wrap">
+      <input
+        class="deck-tag-input"
+        appNeedsConnection
+        aria-label="Add a tag"
+        [(ngModel)]="tagDraft"
+        placeholder="+ tag"
+        autocomplete="off"
+        (focus)="tagSuggOpen = true"
+        (input)="tagSuggOpen = true"
+        (blur)="closeTagSuggSoon()"
+        (keydown.escape)="tagSuggOpen = false"
+        (keydown.enter)="commitTagInput(deck); $event.preventDefault()"
+        (keydown.comma)="commitTagInput(deck); $event.preventDefault()"
+      />
+      <!-- Custom suggestion menu: the native datalist popup cannot be styled. -->
+      <div class="app-menu tag-sugg-menu" *ngIf="tagSuggOpen && tagSuggestions(deck).length > 0">
+        <button
+          class="app-menu-item"
+          *ngFor="let t of tagSuggestions(deck)"
+          (mousedown)="pickDeckTag(t, deck); $event.preventDefault()"
+        >
+          {{ t }}
+        </button>
+      </div>
+    </span>
+  </div>
+</ng-template>
+
 <!-- The deck's notes, in the Commander drawer or alone. -->
 <ng-template #deckNotes let-captioned="captioned">
   <div class="cp-notes">
@@ -1839,6 +1849,7 @@
 <ng-template #boardTools let-deck>
   <app-board-switch
     class="deck-board"
+    [class.in-rail]="toolsInRail"
     [boards]="allBoards"
     [counts]="boardCounts(deck)"
     [active]="activeBoard"

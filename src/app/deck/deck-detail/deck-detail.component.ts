@@ -126,10 +126,12 @@ import { finishTotal } from '../../models/card-finishes';
 export type ViewMode = 'list' | 'visual' | 'free';
 
 /** What the side drawer holds. */
-type SideTab = 'stats' | 'commander' | 'notes' | 'rules';
+type SideTab = 'stats' | 'commander' | 'notes' | 'rules' | 'tags';
+
+const SIDE_TABS: readonly DeckDrawer[] = ['stats', 'commander', 'notes', 'rules', 'tags'];
 
 function isSideTab(drawer: DeckDrawer): boolean {
-  return drawer === 'stats' || drawer === 'commander' || drawer === 'notes' || drawer === 'rules';
+  return SIDE_TABS.includes(drawer);
 }
 
 export interface FreeColumn {
@@ -240,13 +242,23 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (this.sideTab === 'stats') return 'Insights';
     if (this.sideTab === 'commander') return 'Commander';
     if (this.sideTab === 'notes') return 'Notes';
+    if (this.sideTab === 'tags') return 'Tags';
     return `${formatName(this.currentDeck?.format ?? null)} rules`;
   }
 
   get drawerIcon(): string {
     if (this.sideTab === 'stats') return 'bi-bar-chart-line';
     if (this.sideTab === 'commander') return 'bi-person-badge';
+    if (this.sideTab === 'tags') return 'bi-tags';
     return this.sideTab === 'notes' ? 'bi-journal-text' : 'bi-list-check';
+  }
+
+  /**
+   * The narrow header: a phone, and the rail of a phone held sideways. Commander, Publish,
+   * Rename and the tags move to More, and Insights and Add cards take a line of their own.
+   */
+  get compactHeader(): boolean {
+    return this.isPhone || this.toolsInRail;
   }
 
   // ---- Header, status and More (MtgEngine#848) -----------------
@@ -285,7 +297,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
-    const phone = this.isPhone;
+    const phone = this.compactHeader;
     if (this.moreMemo?.deck !== deck || this.moreMemo.phone !== phone) {
       this.moreMemo = { deck, phone, items: deckMoreItems(deck, phone) };
     }
@@ -298,7 +310,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   pickMore(id: string, deck: DeckDetailDto): void {
     this.moreAnchor = null;
-    if (id === 'commander' || id === 'notes') this.openSidePanel(id);
+    if (id === 'commander' || id === 'notes' || id === 'tags') this.openSidePanel(id);
     else if (id === 'suggest') this.toggleSuggestionsPanel();
     else if (id === 'refine') this.toggleRefinePanel();
     else if (id === 'export') this.openExport(deck);
@@ -384,6 +396,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
     return this.legality.deckSize(deck, total);
+  }
+
+  /** Only too many cards turns the count red: a short deck is the status button's to say. */
+  countOver(deck: DeckDetailDto): boolean {
+    const max = deck.legality?.maxCards;
+    return max != null && this.totalCount(deck) > max;
   }
 
   /** The header's count: "95/100" where the format has one size, else the count alone. */

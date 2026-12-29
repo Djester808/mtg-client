@@ -1,0 +1,193 @@
+import type { BrowserContext, Page } from '@playwright/test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { DECK } from './support/deck-layout-dialogs';
+import {
+  expect,
+  fonts,
+  openRoute,
+  resize,
+  routeFixtures,
+  settle,
+  test,
+  textScale,
+} from './support/kit';
+
+// The deck header as the approved mock-up draws it (MtgEngine#848): 10 px between its two
+// lines, sentence-case buttons, quiet tags, a short phone header, the board switch on the first
+// screen of a phone held sideways, and a page that scrolls when a window is narrow and short.
+
+async function openDeck(page: Page, context: BrowserContext, width: number, height: number) {
+  await resize(page, { width, height });
+  await routeFixtures(page);
+  await page.route(/\/api\/decks\/[^/]+$/, (r) => {
+    const deck = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'deck-detail.json'), 'utf8'));
+    // A Commander deck short of its hundred, with two tags.
+    return r.fulfill({
+      json: {
+        ...deck,
+        format: 'commander',
+        tags: ['graveyard', 'sacrifice'],
+        legality: {
+          isLegal: false,
+          issues: ['DeckSize', 'NoCommander'],
+          cards: [],
+          minCards: 100,
+          maxCards: 100,
+        },
+      },
+    });
+  });
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.detail-header .deck-status-btn',
+    signedIn: true,
+  });
+  await fonts(page, 'dejavu');
+}
+
+/** The drawn boxes of the header's lines and what follows them. */
+function boxes(page: Page) {
+  return page.evaluate(() => {
+    const box = (selector: string) => {
+      const r = document.querySelector(selector)?.getBoundingClientRect();
+      return r && r.height ? { top: r.top, bottom: r.bottom, height: r.height } : null;
+    };
+    return {
+      title: box('.deck-line--title')!,
+      facts: box('.deck-line--facts')!,
+      actions: box('.deck-line--actions'),
+      format: box('.format-btn')!,
+      count: box('.deck-count')!,
+      seg: box('.deck-board .board-tabs')!,
+      search: box('app-card-grid-filters.filter-bar input')!,
+      card: box('.groups-area .visual-card'),
+    };
+  });
+}
+
+for (const [width, height] of [
+  [1280, 800],
+  [375, 667],
+]) {
+  test(`the header's lines keep the mock-up's gaps at ${width} px`, async ({ page, context }) => {
+    await openDeck(page, context, width, height);
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      await settle(page);
+      const b = await boxes(page);
+      // The mock-up's gaps: 10 px between the first two lines, 8 px above the phone's actions.
+      expect(b.facts.top - b.title.bottom, `lines 1 and 2 at ${scale}x`).toBeCloseTo(10, 0);
+      if (width < 640)
+        expect(b.actions!.top - b.facts.bottom, `actions at ${scale}x`).toBeCloseTo(8, 0);
+      expect(b.search.top - b.seg.bottom, `board switch and search at ${scale}x`).toBeGreaterThan(
+        7.5,
+      );
+    }
+  });
+}
+
+test('the header buttons read in sentence case, and tags and a short count stay quiet', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 1280, 800);
+  const look = await page.evaluate(() => {
+    const style = (selector: string) => getComputedStyle(document.querySelector(selector)!);
+    const probe = document.createElement('span');
+    document.body.append(probe);
+    const token = (name: string) => {
+      probe.style.color = `var(${name})`;
+      return getComputedStyle(probe).color;
+    };
+    return {
+      back: style('.detail-header .back-btn').textTransform,
+      add: style('.header-add-btn').textTransform,
+      addText: document.querySelector('.header-add-btn')!.textContent!.trim(),
+      count: style('.deck-count').color,
+      tag: style('.deck-tag').color,
+      tagFill: style('.deck-tag').backgroundColor,
+      tagEdge: style('.deck-tag').borderTopColor,
+      ink: token('--text-primary'),
+      quiet: token('--text-secondary'),
+      edge: token('--border-subtle'),
+    };
+  });
+  expect(look.back).toBe('none');
+  expect(look.add).toBe('none');
+  expect(look.addText).toBe('Add cards');
+  // The fixture deck is short of cards: red is the status button's alone.
+  expect(look.count).toBe(look.ink);
+  expect(look.tag).toBe(look.quiet);
+  expect(look.tagFill).toBe('rgba(0, 0, 0, 0)');
+  expect(look.tagEdge).toBe(look.edge);
+});
+
+test('a phone header is short: count beside Format, tags in More, a card above the fold', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 375, 667);
+  const b = await boxes(page);
+  expect(b.count.top).toBeGreaterThan(b.format.top);
+  expect(b.count.bottom).toBeLessThan(b.format.bottom);
+  await expect(page.locator('.detail-header .deck-tags-row')).toHaveCount(0);
+  // The mock-up's first card is at 534 px; ours has no column price line above it.
+  expect(b.card!.top).toBeLessThan(480);
+
+  await page.getByRole('button', { name: 'More', exact: true }).click();
+  await page.getByRole('menuitem', { name: /^Tags/ }).click();
+  const drawer = page.locator('.side-panel.is-open');
+  await expect(drawer.getByRole('button', { name: 'Remove tag graveyard' })).toBeVisible();
+  await expect(drawer.getByRole('textbox', { name: 'Add a tag' })).toBeVisible();
+});
+
+test('the narrowest phone keeps More on the title line', async ({ page, context }) => {
+  await openDeck(page, context, 320, 568);
+  const tops = await page.evaluate(() =>
+    ['.detail-header .back-btn', '.detail-header .deck-more-btn'].map(
+      (selector) => document.querySelector(selector)!.getBoundingClientRect().top,
+    ),
+  );
+  expect(tops[1]).toBeCloseTo(tops[0], 0);
+});
+
+test('a phone held sideways shows the whole board switch on its first screen', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 667, 375);
+  await settle(page);
+  const b = await boxes(page);
+  expect(b.seg.bottom).toBeLessThanOrEqual(375);
+});
+
+test('a narrow and short window scrolls the page, with no scroller of the header', async ({
+  page,
+  context,
+}) => {
+  test.setTimeout(90_000);
+  await openDeck(page, context, 320, 375);
+  for (const scale of [1, 2] as const) {
+    for (const width of [320, 360, 400]) {
+      await resize(page, { width, height: 375 });
+      await textScale(page, scale);
+      await settle(page);
+      const got = await page.evaluate(() => {
+        const header = document.querySelector('.detail-header')!;
+        const main = document.querySelector('main.app-content')!;
+        const seg = document.querySelector('.deck-board .board-tabs')!.getBoundingClientRect();
+        return {
+          scroller: getComputedStyle(header).overflowY,
+          under: header.getBoundingClientRect().bottom - seg.top,
+          scrolls: main.scrollHeight - main.clientHeight,
+        };
+      });
+      const where = `${width} px at ${scale}x`;
+      expect(got.scroller, where).toBe('visible');
+      expect(got.under, `header over the board switch, ${where}`).toBeLessThanOrEqual(0);
+      expect(got.scrolls, where).toBeGreaterThan(0);
+    }
+  }
+});

@@ -164,6 +164,9 @@ async function configure(providers: (Provider | EnvironmentProviders)[]) {
 async function setup(extraProviders: Provider[] = []) {
   const fixture = await configure([
     provideMockStore({ initialState: INITIAL_STATE }),
+    // Karma's window is low, which reads as a phone held sideways: a test that wants the rail
+    // or a phone says so.
+    breakpoints(signal(false)),
     ...extraProviders,
   ]);
   const component = fixture.componentInstance;
@@ -4380,7 +4383,7 @@ describe('DeckDetailComponent — the phone header', () => {
   it('on a phone, Format leads and Insights and Add Cards take the last line', async () => {
     const { el, order } = await render(true);
     expect(order()).toEqual(['back-btn', 'format-btn', 'deck-insights-btn', 'header-add-btn']);
-    expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add Cards');
+    expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add cards');
   });
 
   it('on a wider screen the actions are on the title line, above Format', async () => {
@@ -4783,7 +4786,7 @@ describe('Free arrange — board and filter changes', () => {
     const root = fixture.nativeElement as HTMLElement;
     expect(root.querySelectorAll('.free-col')).toHaveSize(0);
     const hints = [
-      'Click "Add Cards" to search and add cards to your deck.',
+      'Click "Add cards" to search and add cards to your deck.',
       'Switch to the Sideboard tab in the search panel to add cards here.',
       'Switch to the Maybeboard tab in the search panel to add cards here.',
     ];
@@ -5860,6 +5863,54 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(component.showManaSuggestPanel).toBeTrue();
     expect(component.showSidePanel).toBeFalse();
   });
+
+  for (const phone of [false, true]) {
+    it(`${phone ? 'a phone keeps the tags in More, and the drawer edits them' : 'a wide screen keeps the tags on the second line'}`, async () => {
+      const { el, click, store, fixture } = await page(
+        legalDeck({ tags: ['graveyard', 'sacrifice'] }),
+        phone,
+      );
+      expect(el.querySelectorAll('.detail-header .deck-tag').length).toBe(phone ? 0 : 2);
+      click('.deck-more-btn');
+      const rows = Array.from(document.querySelectorAll<HTMLElement>('.tile-menu .menu-item'));
+      const tags = rows.find((r) => r.textContent!.includes('Tags'));
+      if (!phone) {
+        expect(tags).toBeUndefined();
+        return;
+      }
+      expect(tags!.textContent!.replace(/\s+/g, '')).toBe('Tags2');
+      tags!.click();
+      fixture.detectChanges();
+      const drawer = el.querySelector<HTMLElement>('.side-panel.is-open')!;
+      expect(drawer.querySelector('#side-panel-title')!.textContent!.trim()).toBe('Tags');
+      expect(drawer.querySelector('[aria-label="Add a tag"]')).not.toBeNull();
+      (store.dispatch as jasmine.Spy).calls.reset();
+      drawer.querySelector<HTMLButtonElement>('[aria-label="Remove tag graveyard"]')!.click();
+      expect(store.dispatch).toHaveBeenCalled();
+    });
+  }
+
+  for (const [max, over] of [
+    [1, true],
+    [2, false],
+    [100, false],
+  ] as const) {
+    it(`turns the count of 2 cards red only past the most allowed (${max})`, async () => {
+      const { el } = await page(
+        legalDeck({
+          legality: {
+            isLegal: false,
+            cardCount: 2,
+            issues: [],
+            cards: [],
+            minCards: 1,
+            maxCards: max,
+          },
+        }),
+      );
+      expect(el.querySelector('.deck-count')!.classList.contains('is-over')).toBe(over);
+    });
+  }
 
   it('shows the count against the format size and the price of the main board', async () => {
     const { text } = await page(legalDeck());

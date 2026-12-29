@@ -241,7 +241,12 @@ async function sweepFit(
             // when keeping both on one line would overrun the option.
             const fitsLines = (tab: HTMLElement, lines: number) => {
               if (lines === 1) return true;
-              if (lines !== 2 || !tab.closest('.board-row') || innerWidth >= 640) return false;
+              // Compact is the phone's board row, or the rail of a phone held sideways, where
+              // the switch is one row too so it stays on the first screen (MtgEngine#848).
+              const compact =
+                !!tab.closest('.deck-board.in-rail') ||
+                (!!tab.closest('.board-row') && innerWidth < 640);
+              if (lines !== 2 || !compact) return false;
               const style = getComputedStyle(tab);
               const space =
                 tab.clientWidth -
