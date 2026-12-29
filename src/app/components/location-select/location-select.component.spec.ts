@@ -452,7 +452,7 @@ describe('LocationSelectComponent trigger', () => {
     expect(trigger().title).toBe('No location');
   });
 
-  it('says the host\'s words while no choice is made yet', () => {
+  it("says the host's words while no choice is made yet", () => {
     fixture.componentRef.setInput('value', undefined);
     fixture.detectChanges();
     expect(trigger().textContent!.trim()).toBe('Keep destination location');
