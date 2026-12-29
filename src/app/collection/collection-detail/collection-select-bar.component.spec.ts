@@ -61,4 +61,23 @@ describe('CollectionSelectBarComponent — the reason they are off', () => {
       expect(bar.querySelector(button)!.getAttribute('title')).toBe('Off: the list did not load');
     pass(600);
   }));
+
+  it('gives the reason after the sentence and holds Try again for a named wait', fakeAsync(() => {
+    let retries = 0;
+    fixture.componentInstance.retry.subscribe(() => retries++);
+    fixture.componentRef.setInput('failed', 'Too many requests. Try again in 2 seconds.');
+    hold('failed');
+    const retry = () => bar.querySelector<HTMLButtonElement>('.select-retry')!;
+    expect(said()).toBe(
+      'Move and Edit are off. The list did not load. Too many requests. Try again in 2 seconds.',
+    );
+    expect(retry().getAttribute('aria-disabled')).toBe('true');
+    retry().click();
+    expect(retries).toBe(0);
+    pass(2000);
+    expect(said()).toContain('You can try again now.');
+    expect(retry().getAttribute('aria-disabled')).toBeNull();
+    retry().click();
+    expect(retries).toBe(1);
+  }));
 });

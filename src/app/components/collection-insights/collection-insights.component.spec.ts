@@ -1136,6 +1136,46 @@ describe('CollectionInsightsComponent', () => {
     expect(retry).toHaveBeenCalledTimes(1);
     expect(document.activeElement).toBe(el().querySelector('[aria-label="Clear chart selection"]'));
   });
+  it('says the server’s wait by the count and holds Try again for it (MtgEngine#982)', () => {
+    jasmine.clock().install();
+    const filters = new CardFilters();
+    filters.toggleColor('U');
+    fixture.componentRef.setInput('actions', { filters });
+    fixture.componentRef.setInput('failed', 'Too many requests. Try again in 37 seconds.');
+    const retry = jasmine.createSpy();
+    fixture.componentInstance.retry.subscribe(retry);
+    render([chart('Mana curve', ['1'])]);
+    const strip = el().querySelector('.chart-strip')!;
+    expect(strip.textContent).toContain('Too many requests. Try again in 37 seconds.');
+    const button = strip.querySelector<HTMLButtonElement>('span button')!;
+    button.click();
+    expect(retry).not.toHaveBeenCalled();
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
+    fixture.detectChanges();
+    button.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
+  it('holds the card lookup’s Retry for the wait, then says it can be pressed', () => {
+    jasmine.clock().install();
+    const retry = jasmine.createSpy();
+    fixture.componentRef.setInput('lookup', {
+      title: 'Mana curve',
+      message: 'Could not load card. Too many requests. Try again in 37 seconds.',
+      retry,
+    });
+    render([chart('Mana curve', ['1'])]);
+    const line = () => el().querySelector('.lookup')!;
+    line().querySelector('button')!.click();
+    expect(retry).not.toHaveBeenCalled();
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
+    fixture.detectChanges();
+    expect(line().textContent).toContain('You can try again now.');
+    line().querySelector('button')!.click();
+    expect(retry).toHaveBeenCalledTimes(1);
+  });
   describe('line views', () => {
     const points = () =>
       Array.from(el().querySelectorAll<HTMLElement>('app-insight-line [tabindex]'));

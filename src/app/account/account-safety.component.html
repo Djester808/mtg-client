@@ -5,12 +5,18 @@
     your decks. Nobody is told when you block, hide or report.
   </p>
 
-  <p role="status" *ngIf="loading()">Loading…</p>
-  <p class="safety-error" role="alert" *ngIf="error()">
-    {{ error() }} <button type="button" (click)="load()">Try again</button>
-  </p>
+  <p role="status" *ngIf="loading() && loadReason() === null">Loading…</p>
+  <app-load-error
+    inline
+    *ngIf="loadReason() !== null"
+    heading="Hidden and blocked didn't load"
+    [message]="loadReason() ?? ''"
+    [busy]="loading()"
+    (action)="load(true)"
+  />
+  <p class="safety-error" role="alert" *ngIf="error()">{{ error() }}</p>
 
-  <ng-container *ngIf="!loading()">
+  <ng-container *ngIf="!loading() && loadReason() === null">
     <h3 tabindex="-1" data-safety-heading="blocked">Blocked players</h3>
     <p class="safety-empty" *ngIf="!blocks().length">You haven't blocked anyone.</p>
     <article class="safety-row" *ngFor="let user of blocks(); trackBy: trackBlock">

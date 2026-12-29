@@ -16,6 +16,8 @@ import { SearchInputComponent } from '../../components/search-input/search-input
 import { matchesColorSelection } from '../../utils/color-filter';
 import { COLOR_CHIPS } from '../../components/filter-chips/filter-chip-sets';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 
 @Component({
   selector: 'app-commander-list',
@@ -27,6 +29,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
     ManaCostPipe,
     SearchInputComponent,
     TabKeysDirective,
+    LoadErrorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './commander-list.component.html',
@@ -72,10 +75,11 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     this.loadCommanders();
   }
 
-  loadCommanders(): void {
+  loadCommanders(retrying = false): void {
     this.request?.unsubscribe();
     this.loading = true;
-    this.error = null;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.error = null;
     this.cdr.markForCheck();
 
     const q = this.searchQuery.trim();
@@ -90,12 +94,13 @@ export class CommanderListComponent implements OnInit, OnDestroy {
     this.request = source$.subscribe({
       next: (data) => {
         this.commanders = data;
+        this.error = null;
         this.loading = false;
         this.answered = true;
         this.cdr.markForCheck();
       },
-      error: () => {
-        this.error = 'Failed to load commanders.';
+      error: (err) => {
+        this.error = loadFailure(err).message;
         this.loading = false;
         this.cdr.markForCheck();
       },

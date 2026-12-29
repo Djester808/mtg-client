@@ -335,14 +335,18 @@ describe('CardModalComponent', () => {
       ),
       of([]),
     );
+    jasmine.clock().install();
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'bolt' }));
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     host.querySelectorAll<HTMLButtonElement>('.modal-info-tabs [role=tab]')[1].click();
     fixture.detectChanges();
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
+    fixture.detectChanges();
     expect(host.textContent).toContain("Rulings didn't load");
     expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
-      'Too many requests. Try again in 37 seconds.',
+      'Too many requests. You can try again now.',
     );
     expect(host.textContent).not.toContain('No rulings');
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();

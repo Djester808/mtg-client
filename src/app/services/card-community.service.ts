@@ -2,28 +2,34 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, forkJoin, of } from 'rxjs';
 import { catchError, map, shareReplay } from 'rxjs/operators';
 import { ExploreApiService, ExploreEntry, ExplorePage } from './explore-api.service';
+import { loadFailure } from '../utils/http-error.utils';
 export interface CardCommunity {
   global: ExplorePage | null;
   context: ExploreEntry | null;
   contextRequested: boolean;
   commanders: ExploreEntry[];
   failed: boolean;
+  /** Why the first page that failed did, for the message; '' when nothing failed. */
+  reason: string;
 }
+/** A page that did not load, kept apart from a page that is simply not there. */
+interface PageFailure {
+  reason: string;
+}
+type PageRead = ExplorePage | PageFailure;
+const isFailure = (page: PageRead | null): page is PageFailure => !!page && 'reason' in page;
 @Injectable({ providedIn: 'root' })
 export class CardCommunityService {
   private readonly api = inject(ExploreApiService);
-  private readonly cache = new Map<
-    string,
-    { expires: number; value: Observable<ExplorePage | null> }
-  >();
-  private page(id: string, kind: string): Observable<ExplorePage | null> {
+  private readonly cache = new Map<string, { expires: number; value: Observable<PageRead> }>();
+  private page(id: string, kind: string): Observable<PageRead> {
     const key = kind + '|' + id,
       cached = this.cache.get(key);
     if (cached && cached.expires > Date.now()) return cached.value;
-    const request: Observable<ExplorePage | null> = this.api.page(id, kind).pipe(
-      catchError(() => {
+    const request: Observable<PageRead> = this.api.page(id, kind).pipe(
+      catchError((err) => {
         if (this.cache.get(key)?.value === request) this.cache.delete(key);
-        return of(null);
+        return of({ reason: loadFailure(err).message });
       }),
       shareReplay({ bufferSize: 1, refCount: true }),
     );
@@ -40,7 +46,10 @@ export class CardCommunityService {
       global: this.page(card, 'card'),
       leader: commander ? this.page(commander, 'commander') : of(null),
     }).pipe(
-      map(({ global, leader }) => {
+      map((read) => {
+        const global = isFailure(read.global) ? null : read.global;
+        const leader = isFailure(read.leader) ? null : read.leader;
+        const reason = [read.global, read.leader].find(isFailure)?.reason ?? '';
         const commanders = new Map<string, ExploreEntry>();
         for (const entry of [
           ...(global?.commanders ?? []),
@@ -58,6 +67,7 @@ export class CardCommunityService {
             .sort((a, b) => (b.decks ?? -1) - (a.decks ?? -1))
             .slice(0, 8),
           failed: !global || (!!commander && !leader),
+          reason,
         };
       }),
     );

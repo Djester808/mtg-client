@@ -182,16 +182,16 @@ describe('CollectionValueChartComponent', () => {
   it('reports a failed load and retries it on request', () => {
     expectDays(90).flush('boom', { status: 500, statusText: 'Server Error' });
     fixture.detectChanges();
-    const alert = el().querySelector('[role="alert"]');
-    expect(alert?.textContent).toContain('Value history could not be loaded.');
+    const panel = el().querySelector('app-load-error');
+    expect(panel?.textContent).toContain("Value history didn't load");
 
-    const retry = alert!.querySelector('button')!;
+    const retry = panel!.querySelector('button')!;
     expect(retry.innerText).toBe('Try again');
     expect(getComputedStyle(retry).borderStyle).toBe('solid');
     retry.click();
     expectDays(90).flush(rows);
     fixture.detectChanges();
-    expect(el().querySelector('[role="alert"]')).toBeNull();
+    expect(el().querySelector('app-load-error')).toBeNull();
     expect(el().querySelector('.recorded-value')?.textContent?.trim()).toBe('$131.60');
   });
 

@@ -13,11 +13,14 @@
       (valueChange)="selectFinish($event)"
     />
   </div>
-  <p class="cm-error cm-load-error" role="alert" *ngIf="error()">
-    <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-    <span class="cm-error-text">{{ error() }}</span>
-    <button type="button" class="cm-retry" (click)="load()">Try again</button>
-  </p>
+  <app-load-error
+    inline
+    *ngIf="error()"
+    heading="Card details didn't load"
+    [message]="error()"
+    [busy]="busy()"
+    (action)="load(true)"
+  />
   <!-- Keep the browser's cent-step check alongside Angular's range validators. -->
   <form *ngIf="loaded()" #details="ngForm" (ngSubmit)="save()">
     <div class="cm-field cm-language">

@@ -108,6 +108,8 @@ describe('HomeComponent — search flags', () => {
           'Too many requests. Try again in 37 seconds.',
         );
         expect(host.textContent).toContain(sets ? "Sets didn't load" : "Search didn't work");
+        tick(37000); // Try again is held for the wait.
+        fixture.detectChanges();
         host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
         tick(400);
         fixture.detectChanges();
@@ -143,6 +145,8 @@ describe('HomeComponent — search flags', () => {
       'Too many requests. Try again in 37 seconds.',
     );
     expect(fixture.nativeElement.textContent).toContain("More cards didn't load");
+    tick(37000);
+    fixture.detectChanges();
     fixture.nativeElement.querySelector('app-load-error button').click();
     fixture.detectChanges();
     expect(searchSpy.calls.argsFor(2)).toEqual(searchSpy.calls.argsFor(1));
