@@ -101,44 +101,11 @@ describe('Deck Detail — card modal opens on click', () => {
       const comp = ng.getComponent(el);
       comp.importName = arguments[0];
       comp.importText = arguments[1];
-      comp.importTab  = 'text';
       ng.applyChanges(comp);
       comp.submitImport();
     `, TEST_DECK_NAME, TEST_DECK_TEXT);
 
-    // Wait for importState === 'done' or 'error'
-    await driver.wait(async () => {
-      return driver.executeScript(`
-        try {
-          const comp = ng.getComponent(document.querySelector('app-deck-list'));
-          return comp && (comp.importState === 'done' || comp.importState === 'error');
-        } catch(e) { return false; }
-      `);
-    }, 30000, 'Import did not complete');
-
-    // Fail fast on import error
-    const importError = await driver.executeScript(`
-      try {
-        const comp = ng.getComponent(document.querySelector('app-deck-list'));
-        return comp.importState === 'error' ? (comp.importError || 'unknown error') : null;
-      } catch(e) { return null; }
-    `);
-    if (importError) throw new Error('[setup] Import failed: ' + importError);
-
-    // Read the new deck ID from the component
-    testDeckId = await driver.executeScript(`
-      try {
-        const el = document.querySelector('app-deck-list');
-        const comp = ng.getComponent(el);
-        return comp && comp.importResult && comp.importResult.deck ? comp.importResult.deck.id : null;
-      } catch(e) { return null; }
-    `);
-    console.log('[setup] imported deck id:', testDeckId);
-
-    if (!testDeckId) {
-      console.warn('[setup] could not read deck id — aborting');
-      return;
-    }
+    testDeckId = await deckListPage.importedDeckId();
 
     // Navigate directly to the deck
     await driver.get(`http://localhost:4200/deck/${testDeckId}`);

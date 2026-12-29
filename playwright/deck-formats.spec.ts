@@ -208,8 +208,9 @@ test('the deck page and the list dialogs offer the same formats', async ({ page,
   ] as const) {
     await page.getByRole('button', { name: opener }).first().click();
     const open = page.getByRole('dialog', { name: dialog });
-    await formatButton(open, 'No format').click();
-    await expect(page.getByRole('option')).toHaveText(['No format', ...FORMATS]);
+    const first = opener === 'Import' ? 'From the list' : 'No format';
+    await formatButton(open, first).click();
+    await expect(page.getByRole('option')).toHaveText([first, ...FORMATS]);
     await settle(page);
     await capture(page, `dialog-${opener.replace(' ', '-')}`);
     // Escape closes the list first, then the dialog.
@@ -487,7 +488,8 @@ for (const [name, opener] of [
         await capture(page, `closed-${shot}`);
         await button.click();
         const options = page.getByRole('option');
-        await expect(options, where).toHaveText(['No format', ...FORMATS]);
+        const first = name === 'Import Deck' ? 'From the list' : 'No format';
+        await expect(options, where).toHaveText([first, ...FORMATS]);
         await settle(page);
         await capture(page, `open-${shot}`);
         const panel = (await page.locator('.asm-menu section').boundingBox())!;
@@ -515,7 +517,7 @@ for (const [name, opener] of [
         await expect(button).toHaveAccessibleName('Format: Pauper');
         await expect(button).toBeFocused();
         // The longest names are whole on the button: a line may break between words only.
-        for (const label of ['No format', 'Commander', 'Oathbreaker']) {
+        for (const label of [first, 'Commander', 'Oathbreaker']) {
           await button.click();
           await page.getByRole('option', { name: label, exact: true }).click();
           await expect(button).toHaveAccessibleName(`Format: ${label}`);

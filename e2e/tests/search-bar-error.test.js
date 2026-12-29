@@ -87,7 +87,6 @@ describe('Search-bar error popup — diagnostic', () => {
       const comp = ng.getComponent(document.querySelector('app-deck-list'));
       comp.importName   = arguments[0];
       comp.importText   = arguments[1];
-      comp.importTab    = 'text';
       comp.importFormat = 'commander';
       ng.applyChanges(comp);
       comp.submitImport();
@@ -96,27 +95,7 @@ describe('Search-bar error popup — diagnostic', () => {
       DECK_TEXT,
     );
 
-    await driver.wait(
-      () =>
-        driver.executeScript(`
-      try {
-        const comp = ng.getComponent(document.querySelector('app-deck-list'));
-        return comp && (comp.importState === 'done' || comp.importState === 'error');
-      } catch(e) { return false; }
-    `),
-      30_000,
-      'import did not complete',
-    );
-
-    testDeckId = await driver.executeScript(`
-      try {
-        const comp = ng.getComponent(document.querySelector('app-deck-list'));
-        return comp && comp.importResult && comp.importResult.deck
-          ? comp.importResult.deck.id : null;
-      } catch(e) { return null; }
-    `);
-    console.log('[setup] testDeckId:', testDeckId);
-    if (!testDeckId) throw new Error('Import failed — no deck id');
+    testDeckId = await deckListPage.importedDeckId();
 
     // ── Navigate to deck ─────────────────────────────────────────────────
     await driver.get(`http://localhost:4200/deck/${testDeckId}`);

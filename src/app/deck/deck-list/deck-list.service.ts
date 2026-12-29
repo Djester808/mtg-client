@@ -15,7 +15,8 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import { sessionChanges } from '../../store/session-boundary';
 import { ToastService } from '../../services/toast.service';
 import { selectDeckLoading, selectDecks } from '../../store/deck/deck.selectors';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { IMPORT_TOO_LARGE } from '../../utils/collection-import';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 
 const sorts = [
   { value: 'edited', label: 'Last edited' },
@@ -285,6 +286,8 @@ export class DeckListService {
       .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         next: (result) => {
+          if (!result.deck.name?.trim())
+            result = { ...result, deck: { ...result.deck, name: request.name || 'Imported Deck' } };
           if (this.destroyed) {
             // Say so, or the reader imports the same list again.
             this.savedLate();
@@ -297,7 +300,11 @@ export class DeckListService {
           done(result);
         },
         error: (err) => {
-          const message = describeHttpError(err, 'Import failed.');
+          const message =
+            loadFailure(err).message ||
+            (err.status === 413
+              ? IMPORT_TOO_LARGE
+              : describeHttpError(err, 'Check the deck list and try again.'));
           if (this.destroyed) this.toast.error(message);
           else failed(message);
         },

@@ -38,6 +38,21 @@ class DeckListPage extends BasePage {
     await cards[0].click();
   }
 
+  // A clean import goes straight to the deck. With issues, the dialog holds its id.
+  async importedDeckId() {
+    return this.driver.wait(async () => {
+      const url = await this.driver.getCurrentUrl();
+      const match = url.match(/\/deck\/([0-9a-f-]{36})/);
+      if (match) return match[1];
+      return this.driver.executeScript(`
+        const el = document.querySelector('app-deck-list');
+        const comp = el && ng.getComponent(el);
+        if (comp?.importState === 'error') throw new Error(comp.importError);
+        return comp?.importResult?.deck.id || null;
+      `);
+    }, 30000, 'Import did not complete');
+  }
+
   async createCommanderDeck(name) {
     await this.openCreateModal();
     // Wait for form content to be fully rendered before interacting

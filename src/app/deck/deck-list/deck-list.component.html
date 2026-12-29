@@ -553,218 +553,182 @@
   </div>
 
   <!-- Import modal -->
-  <div
-    class="modal-overlay"
-    *ngIf="showImportModal"
-    (click)="importState !== 'loading' && closeImportModal()"
-  >
+  <div class="modal-overlay" *ngIf="showImportModal" (click)="closeImportModal()">
     <div
       class="modal import-modal"
       role="dialog"
       aria-modal="true"
       aria-labelledby="import-deck-title"
       appDialogFocus
+      returnFocusTo=".list-header button.import-btn"
       (click)="$event.stopPropagation()"
-      (keydown.escape)="importState !== 'loading' && closeImportModal()"
+      (keydown.escape)="closeImportModal()"
     >
-      <!-- Header -->
       <div class="modal-header">
         <h2 id="import-deck-title">Import Deck</h2>
         <button
           type="button"
           class="modal-close-btn"
           aria-label="Close"
-          [disabled]="importState === 'loading'"
           (click)="closeImportModal()"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
 
-      <!-- ── Idle / loading: show form ── -->
-      <div
-        class="modal-body"
-        *ngIf="importState === 'idle' || importState === 'loading'"
-        [attr.aria-busy]="importState === 'loading'"
-      >
-        <!-- Deck name -->
-        <div class="form-field">
-          <label class="form-label" for="import-deck-name"
-            >Deck Name <span class="form-hint">(optional — auto-detected from URL)</span></label
-          >
-          <input
-            id="import-deck-name"
-            class="form-input"
-            type="text"
-            [(ngModel)]="importName"
-            placeholder="My Deck"
-            [disabled]="importState === 'loading'"
-          />
-        </div>
-
-        <!-- Tabs: the shared tab keyboard model (arrows move and select). -->
-        <div class="import-tabs" role="tablist" aria-label="Import from" appTabKeys>
-          <button
-            type="button"
-            role="tab"
-            id="import-tab-text"
-            class="import-tab"
-            aria-controls="import-panel"
-            [class.is-active]="importTab === 'text'"
-            [attr.aria-selected]="importTab === 'text'"
-            [attr.tabindex]="importTab === 'text' ? 0 : -1"
-            (click)="importTab = 'text'"
-            [disabled]="importState === 'loading'"
-          >
-            Paste List
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="import-tab-url"
-            class="import-tab"
-            aria-controls="import-panel"
-            [class.is-active]="importTab === 'url'"
-            [attr.aria-selected]="importTab === 'url'"
-            [attr.tabindex]="importTab === 'url' ? 0 : -1"
-            (click)="importTab = 'url'"
-            [disabled]="importState === 'loading'"
-          >
-            From URL
-          </button>
-        </div>
-
+      @if (review && importResult) {
         <div
-          id="import-panel"
-          role="tabpanel"
-          [attr.aria-labelledby]="importTab === 'text' ? 'import-tab-text' : 'import-tab-url'"
+          class="modal-body import-review"
+          tabindex="0"
+          role="region"
+          aria-label="Import details"
         >
-          <!-- Text tab -->
-          <div class="form-field" *ngIf="importTab === 'text'">
-            <label class="form-label" for="import-deck-text">Deck List</label>
-            <textarea
-              id="import-deck-text"
-              class="import-textarea"
-              [(ngModel)]="importText"
-              placeholder="4 Lightning Bolt&#10;4 Counterspell&#10;1 Sol Ring&#10;&#10;// Paste any standard deck list format"
-              [disabled]="importState === 'loading'"
-            ></textarea>
+          <!-- The focused button describes the outcome too. Some readers miss a new status region. -->
+          <div role="status" id="import-result-summary">
+            <strong>{{ importResult.deck.name }}</strong>
+            <div>{{ review.summary }}</div>
           </div>
-
-          <!-- URL tab -->
-          <div class="form-field" *ngIf="importTab === 'url'">
-            <label class="form-label" for="import-deck-url">Deck URL</label>
-            <input
-              id="import-deck-url"
-              class="form-input"
-              type="url"
-              [(ngModel)]="importUrl"
-              placeholder="https://…"
-              aria-describedby="import-deck-url-hint"
-              [disabled]="importState === 'loading'"
-            />
-            <span class="form-hint" id="import-deck-url-hint" style="margin-top: 6px"
-              >Supports Moxfield and Archidekt links.</span
-            >
-          </div>
+          @for (group of review.groups; track group.heading) {
+            <section>
+              <h3>{{ group.heading }}</h3>
+              <ul>
+                @for (row of group.rows; track row.line) {
+                  <li [attr.data-line]="row.line">
+                    <span class="line-number">Line {{ row.line }}</span>
+                    <div>
+                      <strong>{{ row.text }}</strong>
+                      @for (message of row.messages; track message) {
+                        <div>{{ message }}</div>
+                      }
+                    </div>
+                  </li>
+                }
+              </ul>
+            </section>
+          }
         </div>
-
-        <!-- Format -->
-        <div class="form-field">
-          <span class="form-label">
-            Format <span class="form-hint">(optional — auto-detected)</span>
-          </span>
-          <app-deck-format-picker
-            [value]="importFormat"
-            [disabled]="importState === 'loading'"
-            (valueChange)="importFormat = $event"
-          ></app-deck-format-picker>
-        </div>
-
         <div class="modal-actions">
           <button
             type="button"
-            class="cancel-btn"
-            (click)="closeImportModal()"
-            [disabled]="importState === 'loading'"
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
             class="submit-btn"
-            (click)="submitImport()"
-            [disabled]="
-              importState === 'loading' ||
-              (importTab === 'text' && !importText.trim()) ||
-              (importTab === 'url' && !importUrl.trim())
-            "
-          >
-            {{ importState === 'loading' ? 'Importing…' : 'Import' }}
-          </button>
-        </div>
-      </div>
-
-      <!-- ── Done: show result ── -->
-      <div class="modal-body" *ngIf="importState === 'done' && importResult">
-        <div class="import-result-ok" role="status">
-          <span class="import-result-icon"
-            ><i class="bi bi-check-circle-fill" aria-hidden="true"></i
-          ></span>
-          <!-- Also the description of Open Deck, which takes focus: a status region that
-               arrives with its text is not read out by every screen reader. -->
-          <div id="import-result-summary">
-            <div class="import-result-title">{{ importResult.deck.name }}</div>
-            <div class="import-result-sub">
-              {{ importResult.cardsResolved }} of {{ importResult.cardsTotal }} cards imported
-            </div>
-          </div>
-        </div>
-        <div class="import-unresolved" *ngIf="importResult.unresolvedCards.length > 0">
-          <div class="import-unresolved-label">
-            Not found ({{ importResult.unresolvedCards.length }}):
-          </div>
-          <ul class="import-unresolved-list">
-            <li *ngFor="let c of importResult.unresolvedCards">{{ c }}</li>
-          </ul>
-        </div>
-        <div class="modal-actions">
-          <button type="button" class="cancel-btn" (click)="closeImportModal()">Close</button>
-          <button
-            type="button"
-            class="submit-btn"
-            data-import-outcome-focus
             aria-describedby="import-result-summary"
             (click)="goToImportedDeck()"
           >
-            Open Deck →
+            Open deck
           </button>
         </div>
-      </div>
-
-      <!-- ── Error ── -->
-      <div class="modal-body" *ngIf="importState === 'error'">
-        <div class="import-result-error" role="alert">
-          <span class="import-result-icon"
-            ><i class="bi bi-x-circle-fill" aria-hidden="true"></i
-          ></span>
-          <div>
-            <div class="import-result-title">Import failed</div>
-            <div class="import-result-sub">{{ importError }}</div>
+      } @else {
+        <div
+          class="modal-body"
+          [attr.aria-busy]="importState === 'loading'"
+          (dragover)="$event.preventDefault()"
+          (drop)="dropImport($event)"
+        >
+          @if (importError || fileError) {
+            <div role="alert">
+              <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
+              <div>
+                <strong>{{ fileError ? 'File not selected' : 'Import failed' }}</strong>
+                <div>{{ fileError || importError }}</div>
+              </div>
+            </div>
+          }
+          @if (importFile) {
+            <div class="file-row">
+              <div>
+                <div class="form-label">Selected file</div>
+                <strong>{{ importFile.name }}</strong>
+                @if (importText.trim()) {
+                  <div class="form-hint">Remove the file to use your pasted list.</div>
+                }
+              </div>
+              <button
+                type="button"
+                class="remove-file"
+                (click)="removeImportFile()"
+                [disabled]="importState === 'loading'"
+              >
+                Remove file
+              </button>
+            </div>
+          } @else {
+            <div class="form-field import-source">
+              <div class="file-row">
+                <label class="form-label" for="import-deck-text">Deck list</label>
+                <input
+                  hidden
+                  type="file"
+                  accept=".txt,.csv,.dek"
+                  #picker
+                  (change)="pickImport(picker.files); picker.value = ''"
+                  [disabled]="importState === 'loading'"
+                />
+                <button
+                  type="button"
+                  class="choose-file"
+                  [disabled]="importState === 'loading'"
+                  (click)="picker.click()"
+                  aria-describedby="file-hint"
+                >
+                  <i aria-hidden="true" class="bi bi-paperclip"></i>Choose a file
+                </button>
+              </div>
+              <textarea
+                id="import-deck-text"
+                autofocus
+                class="import-textarea"
+                [(ngModel)]="importText"
+                (ngModelChange)="fileError = ''"
+                placeholder="4 Lightning Bolt&#10;4 Counterspell&#10;1 Sol Ring"
+                [disabled]="importState === 'loading'"
+              ></textarea>
+              <span id="file-hint" class="form-hint"
+                >Paste a list or drop a .txt, .csv or .dek file up to 2 MB.</span
+              >
+            </div>
+          }
+          <div class="import-settings">
+            <div class="form-field">
+              <label class="form-label" for="import-deck-name">Deck name</label>
+              <input
+                id="import-deck-name"
+                class="import-name"
+                type="text"
+                [(ngModel)]="importName"
+                aria-describedby="import-name-hint"
+                maxlength="200"
+                [disabled]="importState === 'loading'"
+              />
+              <span class="form-hint" id="import-name-hint"
+                >Leave blank to use the name in the list.</span
+              >
+            </div>
+            <div class="form-field">
+              <span class="form-label">Format</span>
+              <app-deck-format-picker
+                emptyLabel="From the list"
+                [value]="importFormat"
+                [disabled]="importState === 'loading'"
+                (valueChange)="importFormat = $event"
+              ></app-deck-format-picker>
+            </div>
           </div>
         </div>
         <div class="modal-actions">
+          <button type="button" class="cancel-btn" (click)="closeImportModal()">
+            {{ importState === 'loading' ? 'Close' : 'Cancel' }}
+          </button>
           <button
             type="button"
-            class="cancel-btn"
-            data-import-outcome-focus
-            (click)="backToImportForm()"
+            class="submit-btn"
+            aria-live="polite"
+            (click)="submitImport()"
+            [disabled]="importState === 'loading' || (!importFile && !importText.trim())"
           >
-            ← Back
+            {{ importState === 'loading' ? 'Importing…' : importError ? 'Try again' : 'Import' }}
           </button>
-          <button type="button" class="cancel-btn" (click)="closeImportModal()">Close</button>
         </div>
-      </div>
+      }
     </div>
   </div>
 

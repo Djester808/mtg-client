@@ -1,0 +1,288 @@
+import {
+  test,
+  expect,
+  openScreen,
+  openDialog,
+  capture,
+  settle,
+  textScale,
+  resize,
+  noHorizontalScroll,
+  noSmallText,
+  findHorizontalScroll,
+  ctlHeight,
+} from './support/kit';
+import type { Locator } from '@playwright/test';
+import deck from './fixtures/deck-detail.json';
+const endpoint = '**/api/decks/import';
+const cases = [
+  [
+    'printingFallback',
+    'Added, but changed',
+    'The requested printing was unavailable.',
+    '1 Sol Ring (ZZZ) 1',
+  ],
+  [
+    'extraCommander',
+    'Added, but changed',
+    'The deck already has two commanders, so this card went into the main deck.',
+    '1 Krenko, Mob Boss *CMDR*',
+  ],
+  [
+    'commanderNotAllowed',
+    'Added, but changed',
+    'This format has no commanders, so this card went into the main deck.',
+    '1 Atraxa, Praetors’ Voice *CMDR*',
+  ],
+  [
+    'sideboardGuess',
+    'Added, but changed',
+    'We treated the second group of cards as the sideboard.',
+    '1 Negate (M20) 69',
+  ],
+  [
+    'companion',
+    'Not added',
+    'Decks do not have a companion slot yet.',
+    '1 Kaheera, the Orphanguard',
+  ],
+  ['quantity', 'Not added', 'The number of copies must be between 1 and 99.', '100 Forest'],
+  [
+    'finish',
+    'Not added',
+    'This printing does not come in the requested finish.',
+    '1 Black Lotus *F*',
+  ],
+  ['board', 'Not added', 'We could not identify the board in this row.', 'Island,1,Reserves'],
+  ['unmatched', 'Not added', 'We could not find a matching card.', '1 Lightning Blot'],
+  ['invalid', 'Not added', 'We could not read this card entry.', '4 ???'],
+  ['other', 'Check in deck', 'Check this line against the imported deck.', '1 Plains'],
+];
+const issues = cases.map(([reason, , , text], i) => ({ reason, text, line: i + 1 }));
+issues.push({ reason: 'unmatched', line: 12, text: '1 Goblin Guidee' });
+const list = issues.map((i) => i.text).join('\n');
+const file = {
+  name: 'Faeries.txt',
+  mimeType: 'text/plain',
+  buffer: Buffer.from('4 Island\n1 Counterspell'),
+};
+const result = {
+  deck,
+  cardsResolved: deck.cards.length,
+  cardsTotal: deck.cards.length,
+  unresolvedCards: [],
+  issues: [],
+};
+const mixed = {
+  ...result,
+  issues,
+  cardsResolved: 5,
+  cardsTotal: 12,
+  unresolvedCards: issues
+    .filter((i) => cases.find(([key]) => key === i.reason)?.[1] === 'Not added')
+    .map((i) => i.text),
+};
+const submit = (modal: Locator) => modal.locator('.submit-btn');
+const picker = (modal: Locator) => modal.locator('input[type=file]');
+test.beforeEach(async ({ page, context }) => {
+  await openScreen(page, context, 'decks');
+});
+test('keyboard paste omits a blank name and default format and opens the new deck', async ({
+  page,
+}) => {
+  await page.route(endpoint, (r) => r.fulfill({ json: result }));
+  const opener = page.locator('button.import-btn').first();
+  await opener.focus();
+  await page.keyboard.press('Enter');
+  const modal = page.locator('.import-modal');
+  await expect(modal.locator('textarea')).toBeFocused();
+  await page.keyboard.type('4 Island');
+  await page.keyboard.press('Tab');
+  await expect(modal.locator('#import-deck-name')).toBeFocused();
+  await page.keyboard.type('   ');
+  await page.keyboard.press('Escape');
+  await expect(opener).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(modal.locator('textarea')).toHaveValue('4 Island');
+  for (let i = 0; i < 4; i++) await page.keyboard.press('Tab');
+  await expect(submit(modal)).toBeFocused();
+  const request = page.waitForRequest(endpoint);
+  await page.keyboard.press('Enter');
+  expect((await request).postDataJSON()).toEqual({ text: '4 Island' });
+  await expect(page).toHaveURL(new RegExp('/deck/' + deck.id + '$'));
+});
+test('a dropped file replaces the paste until removed and sends one file with both overrides', async ({
+  page,
+}) => {
+  const modal = await openDialog(page, 'Import Deck');
+  await modal.locator('textarea').fill('1 Forest');
+  await picker(modal).setInputFiles(file);
+  await expect(modal.locator('textarea')).toHaveCount(0);
+  await modal.getByRole('button', { name: 'Remove file' }).click();
+  await expect(modal.locator('textarea')).toBeFocused();
+  await expect(modal.locator('textarea')).toHaveValue('1 Forest');
+  const transfer = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.items.add(new File(['4 Island'], 'Blue.txt'));
+    return data;
+  });
+  await modal.locator('textarea').dispatchEvent('drop', { dataTransfer: transfer });
+  await expect(modal.getByText('Blue.txt', { exact: true })).toBeVisible();
+  await modal.locator('#import-deck-name').fill(' A & B ');
+  await modal.getByRole('combobox').click();
+  await page.getByRole('option', { name: 'Pauper' }).click();
+  const upload = '**/api/decks/import/file*';
+  await page.route(upload, (r) => r.fulfill({ json: result }));
+  const sent = page.waitForRequest(upload);
+  await submit(modal).click();
+  const req = await sent;
+  expect(req.method()).toBe('POST');
+  expect(new URL(req.url()).search).toBe('?name=A%20%26%20B&format=pauper');
+  expect(req.headers()['content-type']).toContain('multipart/form-data');
+  expect(req.postDataBuffer()?.toString()).toContain('name="file"; filename="Blue.txt"');
+  await expect(page).toHaveURL(new RegExp('/deck/' + deck.id + '$'));
+});
+test('refused files explain the limit before sending', async ({ page }) => {
+  const modal = await openDialog(page, 'Import Deck');
+  await picker(modal).setInputFiles({ ...file, name: 'bad.pdf' });
+  await expect(modal.getByRole('alert')).toContainText('Choose a TXT, CSV or DEK file.');
+  await picker(modal).setInputFiles({ ...file, buffer: Buffer.alloc(2097153) });
+  await expect(modal.getByRole('alert')).toContainText('larger than 2 MB');
+  await expect(submit(modal)).toBeDisabled();
+});
+test('each issue names its line and consequence before Open deck', async ({ page }) => {
+  const modal = await openDialog(page, 'Import Deck');
+  await page.route(endpoint, (r) => r.fulfill({ json: mixed }));
+  await modal.locator('textarea').fill(list);
+  await submit(modal).click();
+  await expect(modal.getByRole('status')).toContainText('16 cards added. 12 lines need a look.');
+  for (const [i, [, heading, why, text]] of cases.entries()) {
+    const row = modal
+      .locator('section')
+      .filter({ has: page.getByRole('heading', { name: heading }) })
+      .getByRole('listitem')
+      .filter({ hasText: text });
+    await expect(row).toContainText('Line ' + (i + 1));
+    await expect(row).toContainText(why);
+  }
+  await expect(submit(modal)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page).toHaveURL(new RegExp('/deck/' + deck.id + '$'));
+});
+test('300 lines scroll inside the dialog with Open deck in view', async ({ page }) => {
+  const modal = await openDialog(page, 'Import Deck');
+  const many = Array.from({ length: 300 }, (_, i) => ({
+    line: i + 1,
+    reason: 'unmatched',
+    text: '1 ' + 'a'.repeat(145) + i,
+  }));
+  await page.route(endpoint, (r) =>
+    r.fulfill({
+      json: {
+        ...result,
+        deck: { ...deck, cards: [] },
+        cardsResolved: 0,
+        cardsTotal: 300,
+        issues: many,
+        unresolvedCards: many.map((i) => i.text),
+      },
+    }),
+  );
+  await modal.locator('textarea').fill(many.map((i) => i.text).join('\n'));
+  await submit(modal).click();
+  await expect(modal.getByRole('status')).toContainText('0 cards added. 300 lines need a look.');
+  await expect(modal.getByRole('listitem')).toHaveCount(300);
+  await expect(submit(modal)).toBeInViewport({ ratio: 1 });
+  await modal.getByRole('listitem').last().scrollIntoViewIfNeeded();
+  await expect(modal.getByText('Line 300', { exact: true })).toBeInViewport();
+  await expect(submit(modal)).toBeInViewport({ ratio: 1 });
+  await expect(modal.getByRole('status')).not.toBeInViewport();
+});
+
+for (const [status, why] of [
+  [0, 'Cannot reach the server. Check your connection.'],
+  [400, 'The list has no card lines.'],
+  [408, 'The server took too long. Try again in a moment.'],
+  [413, 'The file is larger than 2 MB. Split it and import each part.'],
+  [429, 'Too many requests. Try again in 17 seconds.'],
+  [500, 'The server had a fault. Try again in a moment.'],
+] as const) {
+  test('failure ' + status + ' keeps the draft and retries it', async ({ page }) => {
+    const modal = await openDialog(page, 'Import Deck');
+    const useFile = status === 413 || status === 408;
+    const url = useFile ? endpoint + '/file*' : endpoint;
+    const text = status === 400 ? '// comment' : '4 Island';
+    if (useFile) await picker(modal).setInputFiles(file);
+    else await modal.locator('textarea').fill(text);
+    await modal.locator('#import-deck-name').fill('Blue');
+    await modal.getByRole('combobox').click();
+    await page.getByRole('option', { name: 'Modern' }).click();
+    let attempts = 0;
+    await page.route(url, (r) => {
+      attempts++;
+      if (status === 0) return r.abort();
+      return r.fulfill({
+        status,
+        headers: { 'Retry-After': '17' },
+        json: { status, detail: status === 400 ? why : '' },
+      });
+    });
+    await submit(modal).click();
+    await expect(modal.getByRole('alert')).toContainText(why);
+    await expect(modal.locator('#import-deck-name')).toHaveValue('Blue');
+    await expect(modal.getByRole('combobox')).toHaveAccessibleName('Format: Modern');
+    if (useFile) await expect(modal.getByText(file.name)).toBeVisible();
+    else await expect(modal.locator('textarea')).toHaveValue(text);
+    await modal.getByRole('button', { name: 'Try again' }).click();
+    await expect.poll(() => attempts).toBe(2);
+  });
+}
+test('the form and twelve mixed issues keep the primary action visible at both text sizes', async ({
+  page,
+}, info) => {
+  test.setTimeout(90000);
+  const touch = !!info.project.use.hasTouch;
+  for (const [width, height] of touch
+    ? [
+        [375, 667],
+        [667, 375],
+        [320, 568],
+      ]
+    : [[1280, 800]]) {
+    await resize(page, { width, height });
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      const modal = await openDialog(page, 'Import Deck');
+      const shot = async (state: string) => {
+        const where = width + 'x' + height + '-' + scale * 100 + '-' + state;
+        await settle(modal);
+        await capture(page, where);
+        await expect(submit(modal), where).toBeInViewport({ ratio: 1 });
+        await noHorizontalScroll(page, where);
+        expect(await findHorizontalScroll(page, '.import-modal'), where).toEqual([]);
+        if (scale === 1) await noSmallText(page, '.import-modal', { where });
+      };
+      await shot('empty');
+      const choose = modal.getByRole('button', { name: 'Choose a file' });
+      if (scale === 1)
+        expect((await choose.boundingBox())!.height).toBeCloseTo(ctlHeight(touch, width), 0);
+      await modal.locator('textarea').fill(list);
+      await shot('pasted');
+      await picker(modal).setInputFiles(file);
+      await shot('file');
+      await modal.getByRole('button', { name: 'Remove file' }).click();
+      await page.route(endpoint, (r) => r.fulfill({ json: mixed }), { times: 1 });
+      await page.route(endpoint, (r) => r.fulfill({ status: 500, json: { status: 500 } }), {
+        times: 1,
+      });
+      await submit(modal).click();
+      await expect(modal.getByRole('alert')).toBeVisible();
+      await shot('failure');
+      await submit(modal).click();
+      await expect(modal.getByRole('listitem')).toHaveCount(12);
+      await shot('issues');
+      await page.keyboard.press('Escape');
+      await expect(modal).toHaveCount(0);
+    }
+  }
+});

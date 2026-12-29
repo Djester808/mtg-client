@@ -7,13 +7,13 @@ import { provideHttpClient } from '@angular/common/http';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DeckListComponent } from './deck-list.component';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
+import { DeckDto } from '../../services/deck-api.service';
 import { EffectsRunner, provideEffects } from '@ngrx/effects';
 import { provideStore, Store } from '@ngrx/store';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
 import { DeckEffects } from '../../store/deck/deck.effects';
-import { firstValueFrom, NEVER, of, throwError } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { settleLayout } from '../../testing/layout-settle';
 import { ToastService } from '../../services/toast.service';
@@ -662,71 +662,6 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('a failed import moves focus to the way back, and Back returns it to the list field', async () => {
-    const { el, fixture, component } = await withDecks();
-    spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(
-      throwError(() => new Error('boom')),
-    );
-    component.openImportModal();
-    fixture.detectChanges();
-    component.importText = '1 Llanowar Elves';
-    component.submitImport();
-
-    const alert = el.querySelector<HTMLElement>('.import-modal [role="alert"]')!;
-    expect(alert.querySelector('.import-result-title')!.textContent!.trim()).toBe('Import failed');
-    // A failure with nothing to say for itself still says something.
-    expect(alert.querySelector('.import-result-sub')!.textContent!.trim()).toBe('Import failed.');
-    expect(document.activeElement!.textContent!.trim()).toBe('← Back');
-    // The alert reads the error out; Back must not read it a second time.
-    expect(document.activeElement!.hasAttribute('aria-describedby')).toBeFalse();
-
-    (document.activeElement as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(component.importState).toBe('idle');
-    expect(document.activeElement).toBe(el.querySelector('.import-textarea'));
-  });
-
-  it('a finished import announces the deck and puts focus on Open Deck', async () => {
-    const { el, fixture, component, store } = await withDecks();
-    spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(
-      of({
-        deck: { ...makeDeck({ id: 'deck-9', name: 'Imported' }), tags: [], notes: null, cards: [] },
-        cardsResolved: 1,
-        cardsTotal: 1,
-        unresolvedCards: [],
-      } as unknown as ImportDeckResult),
-    );
-    component.openImportModal();
-    fixture.detectChanges();
-    component.importText = '1 Llanowar Elves';
-    component.submitImport();
-
-    expect(el.querySelector('.import-modal [role="status"]')!.textContent).toContain('Imported');
-    // The new deck joins the list behind the dialog.
-    expect(store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
-    const focused = document.activeElement as HTMLElement;
-    expect(focused.textContent).toContain('Open Deck');
-    // A status region that arrives with its text is not read by every screen reader, so the
-    // focused button carries the outcome as its description too.
-    const summary = el.querySelector('#' + focused.getAttribute('aria-describedby'))!;
-    expect(summary.textContent).toContain('1 of 1 cards imported');
-  });
-
-  it('the import source tabs are a tab list that arrow keys move through', async () => {
-    const { el, fixture, component } = await withDecks();
-    component.openImportModal();
-    fixture.detectChanges();
-    const tabs = Array.from(el.querySelectorAll<HTMLElement>('.import-modal [role="tab"]'));
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-    tabs[0].focus();
-    key(tabs[0], 'ArrowRight');
-    fixture.detectChanges();
-    expect(component.importTab).toBe('url');
-    expect(document.activeElement).toBe(tabs[1]);
-    expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0']);
-    expect(el.querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')).toBe(tabs[1].id);
-  });
-
   // Enter or Escape in the rename field also blurs it (focus goes back to the menu button),
   // and the blur must not save the draft a second time — or, after Escape, at all.
   it('Escape in the rename field cancels without the blur that follows saving the draft', async () => {
@@ -1078,13 +1013,17 @@ for (const phone of [false, true]) {
       );
     });
 
-    it('Import Deck: the chosen format is the one the import sends', async () => {
+    it('Import Deck offers detection before all nine formats and accepts a keyboard choice', async () => {
       const ctx = await open((c) => c.openImportModal());
-      const importDeck = spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(NEVER);
+      expect(ctx.button().getAttribute('aria-label')).toBe('Format: From the list');
+      ctx.button().click();
+      ctx.fixture.detectChanges();
+      expect(texts()).toEqual(['From the list', ...FORMAT_ROWS.slice(1)]);
+      expect(checked()).toEqual(['From the list']);
+      ctx.button().click();
+      await closed();
       await chooseByKeyboard(ctx, 6);
-      ctx.component.importText = '1 Sol Ring';
-      ctx.component.submitImport();
-      expect(importDeck.calls.mostRecent().args[0].format).toBe('modern');
+      expect(ctx.component.importFormat).toBe('modern');
     });
 
     it('Set Format: opens on the deck format and Save writes "No format" as null', async () => {
@@ -1287,7 +1226,7 @@ describe('Deck list organisation', () => {
       providers: [
         provideStore({ deck: deckReducer }),
         provideEffects(DeckEffects),
-        provideRouter([]),
+        provideRouter([{ path: 'deck/:id', children: [] }]),
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -1432,7 +1371,7 @@ describe('Deck list organisation', () => {
         t.component.submitImport();
         const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
         expect(req.request.serializeBody()).toBe(
-          JSON.stringify({ name: 'Forests', text: '1 Forest', format: null }),
+          JSON.stringify({ name: 'Forests', text: '1 Forest' }),
         );
         t.fixture.destroy();
         expect(req.cancelled).toBeFalse();
@@ -2238,6 +2177,205 @@ describe('Deck list organisation', () => {
     t.draw();
     expect(t.ids()).toBe('anbc');
   });
+
+  async function importing() {
+    const t = await live(mixed);
+    t.click('.list-header button.import-btn');
+    const query = (s: string) => t.el.querySelector<HTMLElement>('.import-modal ' + s)!;
+    const fill = (s: string, value: string) => {
+      const input = query(s) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      t.draw();
+    };
+    const pick = (file: File) => {
+      const input = query('input[type=file]') as HTMLInputElement;
+      const files = new DataTransfer();
+      files.items.add(file);
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+      t.draw();
+    };
+    return { ...t, query, fill, pick };
+  }
+  const endpoint = '/api/decks/import';
+  const answer = {
+    deck: { ...detail, name: ' ', cards: [{ quantity: 2, quantityFoil: 1, quantityEtched: 1 }] },
+    cardsResolved: 1,
+    cardsTotal: 1,
+    unresolvedCards: [],
+    issues: [],
+  };
+  it('keeps the pasted draft on Escape and sends the list once with no overrides', async () => {
+    const t = await importing();
+    t.fill('textarea', '  4 Forest');
+    t.fill('#import-deck-name', '  ');
+    t.query('textarea').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    t.draw();
+    expect(document.activeElement).toBe(t.el.querySelector('button.import-btn'));
+    t.click('button.import-btn');
+    await t.fixture.whenStable();
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('  4 Forest');
+    t.click('.import-modal .submit-btn');
+    t.component.submitImport();
+    t.draw();
+    expect(t.query('.submit-btn').textContent!.trim()).toBe('Importing…');
+    const req = t.http.expectOne(endpoint);
+    expect(req.request.body).toEqual({ text: '  4 Forest' });
+    t.click('.import-modal .modal-close-btn');
+    expect(t.el.querySelector('.import-modal')).toBeNull();
+    req.flush(answer);
+    t.get().flush(mixed);
+    await t.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/');
+    expect(await t.toast()).toContain(
+      jasmine.objectContaining({ message: 'Imported “Imported Deck”.' }),
+    );
+    t.click('button.import-btn');
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('');
+  });
+  it('opens a clean import immediately and submits both overrides', async () => {
+    const t = await importing();
+    t.component.importFormat = 'modern';
+    t.fill('#import-deck-name', '  Trees ');
+    t.fill('textarea', '4 Forest');
+    t.click('.import-modal .submit-btn');
+    const req = t.http.expectOne(endpoint);
+    expect(req.request.body).toEqual({ name: 'Trees', format: 'modern', text: '4 Forest' });
+    req.flush({ ...answer, deck: { ...answer.deck, name: 'Trees' } });
+    t.get().flush(mixed);
+    await t.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/deck/' + detail.id);
+  });
+  it('refuses oversized or unsupported files, accepts exactly 2 MB and restores the paste on removal', async () => {
+    const t = await importing();
+    t.fill('textarea', '4 Forest');
+    t.pick(new File(['bad'], 'deck.pdf'));
+    expect(t.query('[role=alert]').textContent).toContain('Choose a TXT, CSV or DEK file.');
+    t.pick(new File([new Uint8Array(2097153)], 'big.txt'));
+    expect(t.query('[role=alert]').textContent).toContain('larger than 2 MB');
+    t.pick(new File([new Uint8Array(2097152)], 'ok.DEK'));
+    expect(t.query('[role=alert]')).toBeNull();
+    expect(t.query('textarea')).toBeNull();
+    expect(document.activeElement).toBe(t.query('.remove-file'));
+    t.click('.remove-file');
+    await t.fixture.whenStable();
+    expect(document.activeElement).toBe(t.query('textarea'));
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('4 Forest');
+    t.http.verify();
+  });
+  for (const [status, message] of [
+    [0, 'Cannot reach the server. Check your connection.'],
+    [400, 'The list has no card lines.'],
+    [408, 'The server took too long. Try again in a moment.'],
+    [413, 'The file is larger than 2 MB. Split it and import each part.'],
+    [429, 'Too many requests. Try again in 17 seconds.'],
+    [500, 'The server had a fault. Try again in a moment.'],
+  ] as const) {
+    it('keeps the file and retries the exact upload after ' + status, async () => {
+      const t = await importing();
+      const file = new File(['4 Forest'], 'trees.txt');
+      t.pick(file);
+      t.fill('#import-deck-name', 'Trees');
+      t.component.importFormat = 'pauper';
+      const post = () =>
+        t.http.expectOne({ method: 'POST', url: endpoint + '/file?name=Trees&format=pauper' });
+      t.click('.import-modal .submit-btn');
+      const req = post();
+      if (status === 0) req.error(new ProgressEvent('error'));
+      else
+        req.flush(
+          { detail: status === 400 ? message : '' },
+          { status, statusText: 'Failed', headers: { 'Retry-After': '17' } },
+        );
+      expect(t.query('[role=alert]').textContent).toContain(message);
+      expect(document.activeElement).toBe(t.query('.submit-btn'));
+      expect(t.query('.submit-btn').textContent!.trim()).toBe('Try again');
+      t.click('.import-modal .submit-btn');
+      const retry = post();
+      expect(retry.request.body.get('file')).toBe(file);
+      retry.flush({
+        ...answer,
+        issues: [{ reason: 'printingFallback', line: 1, text: '4 Forest' }],
+      });
+      t.get().flush(mixed);
+      expect(t.query('#import-result-summary').textContent).toContain(
+        '4 cards added. 1 line needs a look.',
+      );
+    });
+  }
+  it('counts all finishes and distinct lines, separates changed cards and explains every reason', async () => {
+    const t = await importing();
+    const cases = [
+      [
+        'printingFallback',
+        'Added, but changed',
+        'The requested printing was unavailable.',
+        '1 Sol Ring (ZZZ) 1',
+      ],
+      [
+        'extraCommander',
+        'Added, but changed',
+        'The deck already has two commanders, so this card went into the main deck.',
+        '1 Krenko, Mob Boss *CMDR*',
+      ],
+      [
+        'commanderNotAllowed',
+        'Added, but changed',
+        'This format has no commanders, so this card went into the main deck.',
+        '1 Atraxa, Praetors’ Voice *CMDR*',
+      ],
+      [
+        'sideboardGuess',
+        'Added, but changed',
+        'We treated the second group of cards as the sideboard.',
+        '1 Negate (M20) 69',
+      ],
+      [
+        'companion',
+        'Not added',
+        'Decks do not have a companion slot yet.',
+        '1 Kaheera, the Orphanguard',
+      ],
+      ['quantity', 'Not added', 'The number of copies must be between 1 and 99.', '100 Forest'],
+      [
+        'finish',
+        'Not added',
+        'This printing does not come in the requested finish.',
+        '1 Black Lotus *F*',
+      ],
+      ['board', 'Not added', 'We could not identify the board in this row.', 'Island,1,Reserves'],
+      ['unmatched', 'Not added', 'We could not find a matching card.', '1 Lightning Blot'],
+      ['invalid', 'Not added', 'We could not read this card entry.', '4 ???'],
+      ['other', 'Check in deck', 'Check this line against the imported deck.', '1 Plains'],
+    ];
+    const issues = cases.map(([reason, , , text], i) => ({ reason, text, line: i + 1 }));
+    t.fill('textarea', issues.map((i) => i.text).join('\n'));
+    t.click('.import-modal .submit-btn');
+    t.http
+      .expectOne(endpoint)
+      .flush({ ...answer, issues: [{ ...issues[6], reason: 'printingFallback' }, ...issues] });
+    t.get().flush(mixed);
+    const summary = t.query('#import-result-summary');
+    expect(summary.textContent).toContain('Imported Deck');
+    expect(summary.textContent).toContain('4 cards added. 11 lines need a look.');
+    expect(document.activeElement).toBe(t.query('.submit-btn'));
+    expect(document.activeElement!.getAttribute('aria-describedby')).toBe(summary.id);
+    cases.forEach(([, heading, why, text], i) => {
+      const row = t.query('[data-line="' + (i + 1) + '"]');
+      expect(row.closest('section')!.querySelector('h3')!.textContent).toBe(heading);
+      expect(row.textContent).toContain('Line ' + (i + 1));
+      expect(row.textContent).toContain(text);
+      expect(row.textContent).toContain(why);
+    });
+    expect(t.query('[data-line="7"]').textContent).toContain('requested printing was unavailable');
+    expect(t.el.querySelectorAll('[data-line]').length).toBe(11);
+    t.click('.import-modal .submit-btn');
+    await t.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/deck/' + detail.id);
+  });
   it('reveals an imported deck in All despite the search and folder', async () => {
     const t = await live(mixed, 'f');
     t.component.list.query.set('missing');
@@ -2246,9 +2384,7 @@ describe('Deck list organisation', () => {
     t.component.importText = '1 Forest';
     t.component.submitImport();
     const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
-    expect(req.request.serializeBody()).toBe(
-      JSON.stringify({ name: 'Imported Deck', text: '1 Forest', format: null }),
-    );
+    expect(req.request.serializeBody()).toBe(JSON.stringify({ text: '1 Forest' }));
     const deck = { ...detail, id: 'i', name: 'Imported Deck', folderId: null, format: null };
     req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
     t.get().flush([deck, ...mixed]);

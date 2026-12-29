@@ -181,7 +181,7 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     'Delete binder': [4, 2],
     'New Collection': [5, 3],
     'New Deck': [6, 4],
-    'Import Deck': [10, 7],
+    'Import Deck': [9, 6],
   };
 }
 

@@ -456,6 +456,8 @@
 // were the two styles left in the header beside 36 px buttons on a desktop. One rule, not one
 // include per class, keeps the sheet inside its budget.
 .back-btn,
+.choose-file,
+.remove-file,
 .cancel-btn,
 .submit-btn,
 .import-btn,
@@ -505,167 +507,153 @@ a.import-btn {
 // ---- Import modal ----------------------------------------
 
 .import-modal {
-  width: min(520px, 92vw);
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  font-size: calc(14px * var(--text-scale, 1));
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+  @include from($bp-phone) {
+    width: min(35rem, 94%, 760px);
+    max-height: min(88dvh, 100%);
+    height: auto;
+    border-radius: 14px;
+  }
+  @include short-landscape {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    max-height: 100%;
+    // On a phone held sideways, put the settings beside the list while both fit.
+    .modal-body:has(.import-source) {
+      flex-flow: row wrap;
+      align-content: flex-start;
+      [role='alert'] {
+        flex-basis: 100%;
+      }
+      .import-source,
+      .import-settings {
+        flex: 1 1 26ch;
+        min-width: 0;
+      }
+    }
+  }
+  .modal-body {
+    flex: 1 1 auto;
+  }
+  @include upto($bp-phone) {
+    // Leave room for the Format picker's narrow treatment on a 320 px phone.
+    .modal-body,
+    .modal-header,
+    .modal-actions {
+      padding-inline: 20px;
+    }
+  }
+  .modal-actions {
+    flex: none;
+    padding: 12px 18px;
+  }
+  .form-field {
+    min-width: 0;
+    gap: 6px;
+  }
+  .form-hint {
+    font-size: calc(13px * var(--text-scale, 1));
+    color: var(--text-secondary);
+    line-height: 1.4;
+  }
+  [role='alert'] {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    color: var(--danger-text);
+  }
+  @include short {
+    .modal-header,
+    .modal-actions {
+      padding-block: 4px;
+    }
+    .modal-body {
+      padding-block: 8px;
+    }
+  }
 }
 
-.import-tabs {
+.file-row,
+.import-settings {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-dim);
-  border-radius: 8px;
-  padding: 3px;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
 }
-
-.import-tab {
-  @include dialog-action-btn;
-  flex: 1 1 0;
-  min-width: fit-content;
-  padding: 7px 12px;
-  background: none;
-  border: none;
-  color: var(--text-dim);
-
-  &:hover:not(:disabled, .is-active) {
-    color: var(--text-secondary);
-  }
-
-  &.is-active {
-    @include ctl-on-kept;
-  }
-
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
+.file-row:has(.remove-file) {
+  justify-content: flex-start;
+  gap: 12px;
+}
+.import-settings {
+  align-items: start;
+  gap: 16px;
+  .form-field {
+    flex: 1 1 17ch;
+    &:first-child {
+      flex-basis: 26ch;
+    }
   }
 }
-
+.import-source {
+  flex: 1 0 auto;
+}
+.import-name,
 .import-textarea {
-  @include filter-input;
-
-  background: var(--bg-raised);
-
-  font-size: calc(13px * var(--text-scale, 1));
-  line-height: 1.6;
-  padding: 10px 14px;
-
-  min-height: 180px;
-  resize: vertical;
-
-  box-sizing: border-box;
-
-  &::placeholder {
-    color: var(--text-dim);
+  @include ctl-field;
+  width: 100%;
+}
+// Keep the name field level with the picker when its text needs extra height.
+.import-name {
+  min-height: calc(1.25em + 10px);
+}
+.import-textarea {
+  flex: 1 0 auto;
+  padding-block: 8px;
+  height: clamp(104px, 24dvh, 184px);
+  line-height: 1.4;
+  resize: none;
+}
+.import-review {
+  line-height: 1.45;
+  h3,
+  ul {
+    margin: 0;
+    padding: 0;
   }
-  &:focus {
-    border-color: rgba(167, 139, 250, 0.5);
+  h3 {
+    font-size: 1em;
   }
-  &:disabled {
-    opacity: 0.5;
-    cursor: not-allowed;
+  ul {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    list-style: none;
+    column-gap: 12px;
   }
-}
-
-.form-hint {
-  font-family: var(--font-body);
-  font-size: calc(12px * var(--text-scale, 1));
-  color: var(--text-dim);
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
-
-// ---- Import result states --------------------------------
-
-.import-result-ok,
-.import-result-error {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 16px;
-  border-radius: 10px;
-}
-
-.import-result-ok {
-  background: rgba(52, 211, 153, 0.08);
-  border: 1px solid rgba(52, 211, 153, 0.25);
-}
-
-.import-result-error {
-  background: rgba(226, 80, 80, 0.08);
-  border: 1px solid rgba(226, 80, 80, 0.25);
-}
-
-.import-result-icon {
-  font-size: calc(22px * var(--text-scale, 1));
-  line-height: 1;
-  flex-shrink: 0;
-
-  .import-result-ok & {
-    color: #34d399;
-  }
-  .import-result-error & {
-    color: #e25050;
-  }
-}
-
-.import-result-title {
-  font-family: var(--font-display);
-  font-size: calc(14px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.04em;
-  color: var(--text-primary);
-  margin-bottom: 4px;
-}
-
-.import-result-sub {
-  font-family: var(--font-body);
-  font-size: calc(13px * var(--text-scale, 1));
-  color: var(--text-secondary);
-}
-
-.import-unresolved {
-  background: var(--bg-raised);
-  border: 1px solid var(--border-dim);
-  border-radius: 8px;
-  padding: 12px 16px;
-}
-
-.import-unresolved-label {
-  font-family: var(--font-display);
-  font-size: calc(11px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  margin-bottom: 8px;
-}
-
-.import-unresolved-list {
-  margin: 0;
-  padding: 0 0 0 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  max-height: 140px;
-  overflow-y: auto;
-
   li {
-    font-family: var(--font-body);
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: subgrid;
+    border-bottom: 1px solid var(--border-dim);
+    padding-block: 10px;
     font-size: calc(13px * var(--text-scale, 1));
     color: var(--text-secondary);
   }
-
-  &::-webkit-scrollbar {
-    width: 4px;
+  strong {
+    color: var(--text-primary);
   }
-  &::-webkit-scrollbar-track {
-    background: transparent;
+  .line-number {
+    font-variant-numeric: tabular-nums;
   }
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-subtle);
-    border-radius: 2px;
+  &:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
   }
 }
 
