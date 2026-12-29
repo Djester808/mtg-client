@@ -456,6 +456,11 @@
   @include ctl-field;
   width: 100%;
 }
+// The shared height is the least for a rename: large text is taller, and must not be cut.
+.rename-input {
+  height: auto;
+  min-height: var(--ctl-h);
+}
 // ---- Create modal ----------------------------------------
 
 // The shared dialog overlay: above the navigation bar (z-index 100 left the top 52 px of a tall

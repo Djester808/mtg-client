@@ -8,6 +8,7 @@ import { CollectionListComponent } from './collection-list.component';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDto } from '../../models/card.models';
 import { settleLayout } from '../../testing/layout-settle';
+import { answerSave } from '../../testing/answer-save';
 
 function makeCol(overrides: Partial<CollectionDto> = {}): CollectionDto {
   return {
@@ -132,13 +133,16 @@ describe('CollectionListComponent — inline rename', () => {
     component.renameDraft = 'New Name';
     component.commitRename(col);
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.updateCollectionMeta({
-        id: 'col-1',
-        name: 'New Name',
-        description: 'desc',
-        coverUri: 'cover.jpg',
-      }),
+      jasmine.objectContaining(
+        CollectionActions.updateCollectionMeta({
+          id: 'col-1',
+          name: 'New Name',
+          description: 'desc',
+          coverUri: 'cover.jpg',
+        }),
+      ),
     );
+    answerSave(store.dispatch as jasmine.Spy);
     expect(component.renamingColId).toBeNull();
   });
 
@@ -168,12 +172,14 @@ describe('CollectionListComponent — inline rename', () => {
     component.renameDraft = '  New Name  ';
     component.commitRename(col);
     expect(store.dispatch).toHaveBeenCalledOnceWith(
-      CollectionActions.updateCollectionMeta({
-        id: 'col-1',
-        name: 'New Name',
-        description: 'desc',
-        coverUri: null,
-      }),
+      jasmine.objectContaining(
+        CollectionActions.updateCollectionMeta({
+          id: 'col-1',
+          name: 'New Name',
+          description: 'desc',
+          coverUri: null,
+        }),
+      ),
     );
   });
 
@@ -210,6 +216,8 @@ describe('CollectionListComponent — focus after an inline rename', () => {
         // A list sorted by name moves the renamed tile.
         cols = reorder ? [...renamed].sort((a, b) => a.name.localeCompare(b.name)) : renamed;
         show();
+        // The server accepts it at once.
+        answerSave(store.dispatch as jasmine.Spy);
       },
     );
     const menuButton = (name: string): HTMLButtonElement =>
@@ -302,16 +310,21 @@ describe('CollectionListComponent — focus after an inline rename', () => {
   });
 
   it('removes the rename field at once when the rename ends, without waiting for the next change detection', async () => {
-    const { el, component, type } = await renaming();
+    const { el, component, type, store } = await renaming();
     type('New Name');
     component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }));
+    answerSave(store.dispatch as jasmine.Spy);
     expect(el.querySelector('.rename-input')).toBeNull();
   });
 
   it('removes the rename field on the next change detection when focus is sent elsewhere', async () => {
-    const { el, fixture, component, type } = await renaming();
+    const { el, fixture, component, type, store } = await renaming();
     type('New Name');
+    // Focus is on another control when the answer comes.
+    el.querySelector<HTMLElement>('.rename-input')!.blur();
+    el.querySelector<HTMLElement>('.create-btn')!.focus();
     component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }), false);
+    answerSave(store.dispatch as jasmine.Spy);
     fixture.detectChanges();
     expect(el.querySelector('.rename-input')).toBeNull();
   });
@@ -466,10 +479,13 @@ describe('CollectionListComponent — delete and create', () => {
     component.createForm.setValue({ name: '  My Deck  ', description: 'notes' });
     component.submitCreate();
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.createCollection({
-        request: { name: 'My Deck', description: 'notes' },
-      }),
+      jasmine.objectContaining(
+        CollectionActions.createCollection({
+          request: { name: 'My Deck', description: 'notes' },
+        }),
+      ),
     );
+    answerSave(store.dispatch as jasmine.Spy);
     expect(component.showCreateForm).toBeFalse();
   });
 

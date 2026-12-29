@@ -10,7 +10,7 @@
     <button class="back-btn" (click)="goHome()">← Home</button>
     <div class="header-title">
       <span class="header-mark">✦</span>
-      <h1>My Collections</h1>
+      <h1 tabindex="-1">My Collections</h1>
     </div>
     <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
       + New Collection
@@ -78,11 +78,20 @@
               class="rename-input"
               aria-label="Collection name"
               [(ngModel)]="renameDraft"
+              [readonly]="rename.busy"
+              [attr.aria-invalid]="rename.error ? true : null"
+              [attr.aria-describedby]="rename.error ? 'col-rename-error' : null"
               (click)="$event.stopPropagation()"
               (keydown.enter)="$event.preventDefault(); commitRename(col)"
               (keydown.escape)="cancelRename()"
-              (blur)="commitRename(col, $event.relatedTarget === null)"
+              (blur)="commitRename(col, $event.relatedTarget === null, true)"
               autofocus
+            />
+            <app-save-status
+              *ngIf="renamingColId === col.id"
+              errorId="col-rename-error"
+              [busyText]="rename.busy ? 'Saving…' : ''"
+              [error]="rename.error"
             />
             <p class="col-desc" *ngIf="col.description && renamingColId !== col.id">
               {{ col.description }}
@@ -144,12 +153,18 @@
           type="button"
           class="modal-close-btn"
           aria-label="Close"
+          [disabled]="create.busy && !create.slow"
           (click)="closeCreateForm()"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <form [formGroup]="createForm" (ngSubmit)="submitCreate()" class="modal-body">
+      <form
+        [formGroup]="createForm"
+        (ngSubmit)="submitCreate()"
+        class="modal-body"
+        [attr.aria-busy]="create.busy"
+      >
         <div class="form-field">
           <label class="form-label" for="create-collection-name">Name</label>
           <input
@@ -158,6 +173,7 @@
             type="text"
             formControlName="name"
             placeholder="e.g. Modern"
+            [readonly]="create.busy"
             autofocus
           />
         </div>
@@ -171,11 +187,30 @@
             formControlName="description"
             placeholder="What's in this collection?"
             rows="3"
+            [readonly]="create.busy"
           ></textarea>
         </div>
+        <app-save-status
+          [error]="create.error"
+          [busyText]="create.busy && create.slow ? 'Still saving. You can close this window.' : ''"
+        />
         <div class="modal-actions">
-          <button type="button" class="cancel-btn" (click)="closeCreateForm()">Cancel</button>
-          <button type="submit" class="submit-btn" [disabled]="createForm.invalid">Create</button>
+          <button
+            type="button"
+            class="cancel-btn"
+            [disabled]="create.busy && !create.slow"
+            (click)="closeCreateForm()"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="submit-btn"
+            [disabled]="createForm.invalid"
+            [attr.aria-disabled]="create.busy || null"
+          >
+            {{ create.busy ? 'Creating…' : 'Create' }}
+          </button>
         </div>
       </form>
     </div>

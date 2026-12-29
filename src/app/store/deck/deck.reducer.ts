@@ -344,7 +344,9 @@ export const deckReducer = createReducer(
 
   // Optimistic: apply only the fields the patch carries; the server's reply settles the rest
   // (it also drops the partner commander off the commander format).
-  on(DeckActions.updateDeckMeta, (state, { type: _type, ...edit }) => optimisticMeta(state, edit)),
+  on(DeckActions.updateDeckMeta, (state, { type: _type, ticket: _ticket, ...edit }) =>
+    optimisticMeta(state, edit),
+  ),
   on(DeckActions.updateDeckMetaSuccess, (state, { deck }) => settleMeta(state, deck)),
   on(DeckActions.updateDeckMetaFailure, (state) => settleMeta(state)),
 
