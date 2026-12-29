@@ -387,10 +387,14 @@
               : 'Nothing to import. Go back and pick another file.'
           }}
         </p>
+        <p class="import-footnote" role="status" *ngIf="recounted() && !footerError()">
+          Counts updated. Check them, then import.
+        </p>
         <button type="button" class="import-secondary" (click)="back()" [disabled]="busy()">
           Back
         </button>
         <button
+          *ngIf="!stale(); else readAgain"
           type="button"
           class="import-primary"
           (click)="commit()"
@@ -402,6 +406,17 @@
               : 'Import ' + tally().copies + (tally().copies === 1 ? ' card' : ' cards')
           }}
         </button>
+        <!-- aria-disabled while reading, as Preview import: a disabled button drops focus. -->
+        <ng-template #readAgain>
+          <button
+            type="button"
+            class="import-primary"
+            (click)="previewAgain()"
+            [attr.aria-disabled]="reading() || null"
+          >
+            {{ reading() ? 'Reading file…' : 'Preview again' }}
+          </button>
+        </ng-template>
       </ng-container>
       <ng-container *ngSwitchCase="'done'">
         <button

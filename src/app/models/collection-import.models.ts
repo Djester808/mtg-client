@@ -87,6 +87,8 @@ export interface CollectionImportLine extends CollectionImportOwnerFields {
   finish: CollectionImportFinish;
   quantity: number;
   condition: string | null;
+  /** The printing's `owned` counts as previewed; the API refuses the import if they moved. */
+  seen?: CollectionImportCounts;
 }
 
 /** The import sets counts, so a second run of the same file reports every row unchanged. */

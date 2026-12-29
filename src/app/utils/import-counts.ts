@@ -33,6 +33,33 @@ export function addOwnedCounts(
   });
 }
 
+/**
+ * Puts a second preview's counts under the choices already made. A fixed name's printings are not
+ * in the preview, so theirs come from `cards`, the rows as they are now.
+ */
+export function recountChoices<T extends { candidates: CollectionImportPrintingDto[] }>(
+  rows: readonly CollectionImportRowDto[],
+  fixes: ReadonlyMap<number, T>,
+  choices: ImportChoices,
+  cards: CollectionCardDto[],
+) {
+  const byLine = new Map(rows.map((row) => [row.line, row]));
+  const nextFixes = new Map(fixes);
+  for (const [line, fix] of nextFixes) {
+    const row = byLine.get(line);
+    if (row)
+      nextFixes.set(line, { ...fix, candidates: addOwnedCounts(fix.candidates, row, cards) });
+  }
+  const nextChoices = new Map<number, CollectionImportPrintingDto>();
+  for (const [line, chosen] of choices) {
+    const previewed = byLine.get(line)?.candidates;
+    const candidates = previewed?.length ? previewed : (nextFixes.get(line)?.candidates ?? []);
+    const printing = candidates.find((c) => c.scryfallId === chosen.scryfallId);
+    if (printing) nextChoices.set(line, printing);
+  }
+  return { fixes: nextFixes, choices: nextChoices };
+}
+
 interface Group {
   name: string;
   meta: string;

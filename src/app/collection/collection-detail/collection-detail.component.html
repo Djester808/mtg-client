@@ -479,6 +479,8 @@
     confirmLabel="Move"
     emptyText="You need another collection to move these cards to."
     (confirmed)="moves.confirmBulkMove($event.targetId)"
+    [stale]="moves.moveStale"
+    (reload)="reloadAfterRefusedMove()"
     (closed)="moves.closeBulkMove()"
   ></app-collection-picker-dialog>
 
@@ -506,6 +508,7 @@
   [selectedIds]="moves.selectedIds"
   [cards]="toolsCollection.cards"
   (applied)="moves.clearSelection()"
+  (reload)="refreshDetails(toolsCollection.id)"
   (closed)="bulkDetailsOpen = false"
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />

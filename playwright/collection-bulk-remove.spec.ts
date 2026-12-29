@@ -163,6 +163,13 @@ test('confirming Remove sends one remove and the undo banner offers it back', as
       tag: null,
       condition: null,
       locationId: null,
+      // What the grid showed of each card (MtgEngine#997).
+      seen: binder.cards.map(() => ({
+        board: 'main',
+        quantity: 1,
+        quantityFoil: 0,
+        quantityEtched: 0,
+      })),
     },
   ]);
   const banner = page.locator('.collection-undo-banner');
