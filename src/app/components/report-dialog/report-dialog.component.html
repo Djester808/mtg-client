@@ -20,7 +20,7 @@
           back.</ng-container
         >
       </p>
-      <fieldset class="report-reasons" [disabled]="sending">
+      <fieldset class="report-reasons" [attr.aria-disabled]="sending || null">
         <legend>Why are you reporting it?</legend>
         <label class="report-reason" *ngFor="let r of reasons">
           <input
@@ -29,6 +29,7 @@
             [attr.name]="radioName"
             [value]="r.value"
             [(ngModel)]="reason"
+            (click)="hold($event)"
           />
           <span class="report-reason-text">
             <span class="report-reason-label">{{ r.label }}</span>
@@ -44,16 +45,26 @@
         rows="3"
         [maxLength]="noteMax"
         [(ngModel)]="note"
-        [disabled]="sending"
+        [readOnly]="sending"
         [attr.aria-describedby]="noteId + '-count'"
       ></textarea>
       <p class="report-count" [id]="noteId + '-count'">{{ note.length }} / {{ noteMax }}</p>
-      <p class="report-error" role="alert" *ngIf="error">{{ error }}</p>
+      <p class="report-error" role="alert" #failure *ngIf="error">{{ error }}</p>
       <div class="report-actions">
-        <button type="button" class="report-cancel" [disabled]="sending" (click)="cancelled.emit()">
+        <button
+          type="button"
+          class="report-cancel"
+          [attr.aria-disabled]="sending || null"
+          (click)="sending || cancelled.emit()"
+        >
           Cancel
         </button>
-        <button type="submit" class="report-send" [disabled]="!reason || sending">
+        <button
+          type="submit"
+          class="report-send"
+          [disabled]="!reason"
+          [attr.aria-disabled]="sending || null"
+        >
           {{ sending ? 'Sending…' : 'Send report' }}
         </button>
       </div>

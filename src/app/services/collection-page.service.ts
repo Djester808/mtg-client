@@ -12,16 +12,42 @@ export class CollectionPageService {
   private refresh: (() => void) | null = null;
   /** Includes the debounce, when the old page still belongs to the previous selection. */
   pending = false;
-  failed = false;
+  /**
+   * False, or why the page asked for was not read: the reason when one is known, else true.
+   * Only reading a page, or asking again, ends it.
+   */
+  failed: boolean | string = false;
+  /** A new page was asked for and has not arrived: the rows shown answer an older query. */
+  private behind = false;
+  /**
+   * Why the rows shown cannot stand for a whole card, or ''. An edit in place rebuilds the
+   * page data, which ends `pending`; only a page that was read ends this.
+   */
+  get hold(): '' | 'loading' | 'failed' {
+    if (!this.behind) return '';
+    return this.failed ? 'failed' : 'loading';
+  }
+  /** Counts the requests begun, so a wait measured from the last one can start again. */
+  requests = 0;
   begin(): void {
+    this.requests++;
     this.failed = false;
     this.pending = true;
+    this.behind = true;
   }
-  fail(): void {
+  fail(message?: string): void {
     // A failure from the old request cannot settle a newer debounced selection.
     if (this.timer) return;
     this.pending = false;
-    this.failed = true;
+    this.failed = message || true;
+    // The cards on screen are still the last page read: name that one.
+    this.index = (this.acceptedPage?.page ?? 1) - 1;
+  }
+  /** The page asked for was read. An older one, under a newer debounce, does not count. */
+  loaded(): void {
+    if (this.timer) return;
+    this.behind = false;
+    this.failed = false;
   }
   retry(): void {
     this.schedule();
@@ -69,7 +95,6 @@ export class CollectionPageService {
       this.acceptedPage = collection.pageData;
       if (!this.timer) {
         this.pending = false;
-        this.failed = false;
         this.index = collection.pageData.page - 1;
       }
     }
@@ -93,6 +118,7 @@ export class CollectionPageService {
     this.timer = null;
     this.pending = false;
     this.failed = false;
+    this.behind = false;
     this.refresh = null;
     this.queries.reset();
   }

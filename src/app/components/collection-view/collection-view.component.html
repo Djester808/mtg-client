@@ -8,15 +8,11 @@
   [attr.aria-expanded]="expanded"
   (click)="toggle()"
 >
-  <i
-    class="bi"
-    [class.bi-list]="layout === 'list'"
-    [class.bi-grid]="layout === 'visual'"
-    aria-hidden="true"
-  ></i
-  ><span
-    ><span class="layout-word">{{ layoutWord }} · </span>{{ order }}</span
-  >
+  <i class="bi" [ngClass]="icon" aria-hidden="true"></i
+  ><span [class.full-words]="phoneWord"
+    ><span class="layout-word" *ngIf="order">{{ layoutWord }} · </span
+    >{{ order || layoutWord }}</span
+  ><span class="phone-word" *ngIf="phoneWord">{{ phoneWord }}</span>
 </button>
 <section #panel class="view-panel" popover="manual" role="dialog" aria-label="View">
   <header>
@@ -28,35 +24,28 @@
     <div class="layout-line">
       <div
         #layoutGroup
-        class="display-toggle"
+        [class]="layouts.length > 2 ? 'layout-grid' : 'display-toggle'"
         role="radiogroup"
         aria-label="Layout"
         appTabKeys
-        [style.--seg-index]="layout === 'list' ? 0 : 1"
+        [style.--seg-index]="layoutIndex"
       >
-        <span class="ctl-seg-thumb" aria-hidden="true"></span>
+        <span class="ctl-seg-thumb" *ngIf="layouts.length <= 2" aria-hidden="true"></span>
         <button
           type="button"
           role="radio"
-          [attr.aria-checked]="layout === 'list'"
-          [attr.tabindex]="layout === 'list' ? 0 : -1"
-          (click)="layoutChange.emit('list')"
+          *ngFor="let option of layouts"
+          [attr.aria-checked]="layout === option.value"
+          [attr.tabindex]="layout === option.value ? 0 : -1"
+          (click)="layoutChange.emit(option.value)"
         >
-          List
-        </button>
-        <button
-          type="button"
-          role="radio"
-          [attr.aria-checked]="layout === 'visual'"
-          [attr.tabindex]="layout === 'visual' ? 0 : -1"
-          (click)="layoutChange.emit('visual')"
-        >
-          Grid
+          <i class="bi" *ngIf="layouts.length > 2" [ngClass]="option.icon" aria-hidden="true"></i>
+          {{ option.label }}
         </button>
       </div>
       <app-build-toggle [active]="building" (toggled)="close(false); build.emit()" />
     </div>
-    <small>Build opens card search beside the binder.</small>
+    <small>{{ buildHint }}</small>
   </div>
   <div>
     Group by
@@ -69,29 +58,31 @@
     ></app-select-menu>
   </div>
   <div>
-    Sort by
+    <span class="sort-label">{{
+      sortInGroups && group !== 'none' ? 'Sort inside each group' : 'Sort by'
+    }}</span>
     <div class="sort-line">
       <app-select-menu
         class="sort-select-menu ctl-select-menu"
         ariaLabel="Sort by"
         [value]="sort"
         [options]="sorts"
-        [disabled]="group !== 'none'"
+        [disabled]="sortReason !== null"
         (valueChange)="sortChange.emit($any($event))"
       ></app-select-menu>
       <button
         type="button"
         class="direction"
-        [title]="group !== 'none' ? 'Groups set their own order' : 'Reverse the sort'"
-        [disabled]="group !== 'none'"
-        [attr.aria-disabled]="group !== 'none'"
+        [title]="sortReason ?? 'Reverse the sort'"
+        [disabled]="sortReason !== null"
+        [attr.aria-disabled]="sortReason !== null"
         [attr.aria-label]="'Sort direction: ' + (direction === 'asc' ? 'ascending' : 'descending')"
         (click)="reverse.emit()"
       >
         <i class="bi bi-arrow-up" [class.down]="direction === 'desc'" aria-hidden="true"></i>
       </button>
     </div>
-    <small *ngIf="group !== 'none'">Groups set their own order</small>
+    <small *ngIf="sortReason">{{ sortReason }}</small>
   </div>
   <div>
     Show
@@ -148,7 +139,7 @@
         [disabled]="zoom <= 0.5"
         (click)="zoomChange.emit(zoom - 0.25)"
       >
-        −
+        <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
       </button>
       <input
         #size
@@ -169,11 +160,11 @@
         [disabled]="zoom >= 2"
         (click)="zoomChange.emit(zoom + 0.25)"
       >
-        +
+        <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
       </button>
     </div>
   </div>
-  <div>
+  <div *ngIf="showMerge">
     <button
       type="button"
       class="ctl-switch"
@@ -193,6 +184,6 @@
   </div>
   <footer>
     <button type="button" (click)="resetView.emit()">Reset view</button>
-    <small>Your account remembers layout, grouping, card size and Build mode</small>
+    <small>{{ footer }}</small>
   </footer>
 </section>

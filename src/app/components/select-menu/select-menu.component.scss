@@ -43,6 +43,10 @@
     overflow-wrap: var(--asm-label-wrap, anywhere);
     text-align: start;
   }
+  .asm-prefix {
+    flex: none;
+    color: var(--text-secondary);
+  }
   .is-placeholder {
     color: var(--text-dim);
   }
@@ -139,10 +143,20 @@ small {
     grid-auto-rows: max-content;
     overflow: auto;
     overscroll-behavior: contain;
-    max-height: calc(8 * var(--ctl-h));
+    // Eight rows and half of a ninth, which says the list goes on without greying a whole row,
+    // and the two lines below, which take no room of their own.
+    max-height: calc(8.5 * var(--ctl-h) + 2px);
+    margin-block: -1px;
+    // A list cut in height says which way it goes on (MtgEngine#1018).
+    @include scroll-edge-fade-y(24px);
     // The active choice wears the ring; a second one around the list says nothing more.
     &:focus-visible:has(.is-key-active) {
       outline: none;
+    }
+    // The fade would cut away the list's own ring, so a focused list draws it unfaded.
+    &:focus-visible:not(:has(.is-key-active)) {
+      outline-offset: -2px;
+      mask-image: none;
     }
   }
   .app-menu-item {

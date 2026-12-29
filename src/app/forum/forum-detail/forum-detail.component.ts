@@ -39,6 +39,7 @@ import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardOpenDirective } from '../../shared/card-open.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { timeAgo as relativeTime } from '../../utils/time';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -51,9 +52,9 @@ import {
   BoardKey,
   BoardSwitchComponent,
 } from '../../components/board-switch/board-switch.component';
+import { DECK_GROUP_OPTIONS, deckSections } from '../../deck/deck-detail/deck-layout';
 import {
   AvailableFacets,
-  CARD_GROUP_OPTIONS,
   CardGridFilterService,
   CardGroupMode,
   CardSection,
@@ -77,6 +78,7 @@ import {
     BoardSwitchComponent,
     ConfirmDialogComponent,
     CardOpenDirective,
+    TabKeysDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
@@ -127,7 +129,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
    * The Group By list the other two grids offer, minus "Month added": a published deck does
    * not carry when its author acquired each card, so that grouping has nothing to group on.
    */
-  readonly sortOptions = CARD_GROUP_OPTIONS.filter((o) => o.value !== 'month');
+  readonly sortOptions = DECK_GROUP_OPTIONS.filter((o) => o.value !== 'month');
 
   private destroy$ = new Subject<void>();
 
@@ -264,7 +266,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   }
 
   getGroups(post: ForumPostDetail): CardSection[] {
-    return this.gridFilter.sections(this.filteredCards(post), this.sortMode);
+    return deckSections(this.gridFilter.sections(this.filteredCards(post), this.sortMode));
   }
 
   /** Sets represented in this deck, for the bar's Set picker. */

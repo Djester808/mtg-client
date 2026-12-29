@@ -9,6 +9,59 @@ import { ToastService } from '../../services/toast.service';
 import { ForumActions } from './forum.actions';
 import { ForumEffects } from './forum.effects';
 
+describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', () => {
+  const cases: [number, unknown, string][] = [
+    [500, null, 'Something went wrong'],
+    [0, new ProgressEvent('error'), 'Cannot reach the server'],
+    [
+      429,
+      { detail: 'Too many requests. Try again in 37 seconds.' },
+      'Too many requests. Try again in 37 seconds.',
+    ],
+    [404, null, 'Not found'],
+  ];
+
+  const effects = (status: number, body: unknown) => {
+    const error = new HttpErrorResponse({ status, error: body, url: '/api/forum' });
+    const actions = new Subject<Action>();
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        ForumEffects,
+        provideMockStore(),
+        provideMockActions(() => actions),
+        {
+          provide: ForumApiService,
+          useValue: {
+            publishDeck: () => throwError(() => error),
+            addComment: () => throwError(() => error),
+          },
+        },
+        { provide: ToastService, useValue: {} },
+      ],
+    });
+    return { actions, effects: TestBed.inject(ForumEffects) };
+  };
+
+  for (const [status, body, said] of cases) {
+    it(`says why a publish failed with ${status}, not the request's own text`, () => {
+      const { actions, effects: under } = effects(status, body);
+      const seen: Action[] = [];
+      under.publishDeck$.subscribe((a) => seen.push(a));
+      actions.next(ForumActions.publishDeck({ deckId: 'd1', description: '' }));
+      expect(seen).toEqual([ForumActions.publishDeckFailure({ error: said })]);
+    });
+
+    it(`says why a comment failed with ${status}, not the request's own text`, () => {
+      const { actions, effects: under } = effects(status, body);
+      const seen: Action[] = [];
+      under.addComment$.subscribe((a) => seen.push(a));
+      actions.next(ForumActions.addComment({ postId: 'p1', content: 'x' }));
+      expect(seen).toEqual([ForumActions.addCommentFailure({ error: said })]);
+    });
+  }
+});
+
 describe('ForumEffects — a post that did not load', () => {
   it('carries the wait from a 429 into the failure', (done) => {
     const error = new HttpErrorResponse({

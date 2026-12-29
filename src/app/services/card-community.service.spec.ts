@@ -76,7 +76,7 @@ describe('Embedded card community', () => {
     http.expectOne((r) => r.url === '/api/explore/commanders/leader').flush(page([entry('card')]));
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('25% synergy');
-    expect(f.nativeElement.textContent).toContain('could not be loaded');
+    expect(f.nativeElement.textContent).toContain("Community usage didn't load");
     f.componentInstance.retry();
     http.expectOne((r) => r.url === '/api/explore/cards/card').flush(page([], false));
     http.expectOne((r) => r.url === '/api/explore/commanders/leader').flush(page([], false));

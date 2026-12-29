@@ -33,6 +33,8 @@ function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
 }
 
 describe('CardModalComponent', () => {
+  const short = signal(false);
+  const touch = signal(true);
   let component: CardModalComponent;
   let fixture: ComponentFixture<CardModalComponent>;
 
@@ -65,6 +67,9 @@ describe('CardModalComponent', () => {
       ],
     }).compileComponents();
 
+    short.set(false);
+    touch.set(true);
+    Object.assign(TestBed.inject(BreakpointsService), { isShortLandscape: short, isTouch: touch });
     fixture = TestBed.createComponent(CardModalComponent);
     component = fixture.componentInstance;
     component.card = makeCard();
@@ -330,14 +335,18 @@ describe('CardModalComponent', () => {
       ),
       of([]),
     );
+    jasmine.clock().install();
     fixture.componentRef.setInput('card', makeCard({ oracleId: 'bolt' }));
     fixture.detectChanges();
     const host: HTMLElement = fixture.nativeElement;
     host.querySelectorAll<HTMLButtonElement>('.modal-info-tabs [role=tab]')[1].click();
     fixture.detectChanges();
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
+    fixture.detectChanges();
     expect(host.textContent).toContain("Rulings didn't load");
     expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
-      'Too many requests. Try again in 37 seconds.',
+      'Too many requests. You can try again now.',
     );
     expect(host.textContent).not.toContain('No rulings');
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
@@ -750,6 +759,316 @@ describe('CardModalComponent', () => {
     component.viewedScryfallId = 's1';
   }
 
+  const titlePrice = () => {
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    return fixture.nativeElement.querySelector('.modal-price')?.textContent.trim();
+  };
+
+  it('shows a dash and no delta on selecting an unpriced printing', () => {
+    short.set(true);
+    component.card = makeCard({ prices: prices(5) });
+    component.ownedEntry = owned({ scryfallId: 's2' });
+    component.printings = [makePrinting({ scryfallId: 's2', prices: null })];
+    expect(titlePrice()).toBe('$5.00');
+    component.viewedScryfallId = 's2';
+    expect(titlePrice()).toBe('—No price');
+    expect(component.priceDelta).toBeNull();
+    component.infoTab = 'prices';
+    expect(titlePrice()).toBe('—No price');
+    const now = fixture.nativeElement.querySelector('.owned-row--missing');
+    expect(now.textContent).toContain('Price now');
+    expect(now.textContent).toContain('—');
+  });
+
+  it('quotes an owned finish, and dashes it rather than borrowing another price', () => {
+    short.set(true);
+    component.viewedScryfallId = 's1';
+    for (const [quantity, quantityFoil, quantityEtched, usdFoil, expected] of [
+      [0, 1, 0, 3, 'Foil $3.00'],
+      [0, 0, 1, 3, 'Etched $4.00'],
+      [0, 1, 1, 0, 'Foil $0.00'],
+      [0, 1, 1, null, 'Etched $4.00'],
+      [0, 1, 0, null, 'Foil —No price'],
+      [1, 1, 1, 3, '$2.00'],
+      [0, 0, 0, 3, '$2.00'],
+    ] as const) {
+      component.ownedEntry = owned({ quantity, quantityFoil, quantityEtched });
+      component.card = makeCard({ prices: { ...prices(2, usdFoil), usdEtched: 4 } });
+      expect(titlePrice()).withContext(expected).toBe(expected);
+    }
+    component.ownedEntry = owned({ quantity: 1, quantityFoil: 0 });
+    component.card = makeCard({ prices: prices(null, 3) });
+    expect(titlePrice()).toBe('—No price');
+    component.ownedEntry = null;
+    expect(titlePrice()).toBe('Foil $3.00');
+  });
+
+  it('keeps deck copies and their acquisition price with their own printing', () => {
+    short.set(true);
+    component.infoTab = 'prices';
+    component.primaryScryfallId = 's1';
+    const regular = makePrinting({ scryfallId: 'regular', prices: prices(2) });
+    const foil = makePrinting({ scryfallId: 'foil', prices: prices(null, 7) });
+    const both = makePrinting({ scryfallId: 's1', prices: prices(2, 7) });
+    component.printings = [both, regular, foil];
+    for (const [quantity, quantityFoil, other, here, there] of [
+      [1, 0, foil, '$2.00', 'Foil $7.00'],
+      [0, 1, regular, 'Foil $7.00', '$2.00'],
+    ] as const) {
+      const row = owned({ quantity, quantityFoil, priceUsdAtAdd: 1, priceUsdFoilAtAdd: 3 });
+      component.ownedEntry = row;
+      component.countRow = row;
+      component.selectPrinting(both);
+      expect(titlePrice()).toBe(here);
+      expect(component.priceDelta?.diff).toBe(quantity ? 1 : 4);
+      component.selectPrinting(other);
+      expect(titlePrice()).toBe(there);
+      expect(component.priceAtAdd).toBeNull();
+      expect(component.priceDelta).toBeNull();
+      expect(fixture.nativeElement.querySelector('.modal-owned-box')).toBeNull();
+      expect(
+        fixture.nativeElement
+          .querySelector('.price-row.is-viewed .price-row-usd')
+          .textContent.trim(),
+      ).toBe(quantity ? '—' : '$2.00');
+    }
+  });
+
+  it('does not compare two printings even when they have identical prices', () => {
+    component.ownedEntry = owned();
+    const same = prices(3);
+    component.printings = ['s1', 's2'].map((scryfallId) =>
+      makePrinting({ scryfallId, prices: same }),
+    );
+    component.viewedScryfallId = 's1';
+    expect(component.priceDelta?.diff).toBe(1);
+    component.viewedScryfallId = 's2';
+    expect(component.priceDelta).toBeNull();
+    component.viewedScryfallId = 's1';
+    expect(component.priceDelta?.diff).toBe(1);
+  });
+
+  it('opens Prices on the first held finish even when another finish is cheaper or priced', () => {
+    component.infoTab = 'prices';
+    component.viewedScryfallId = 's1';
+    component.card = makeCard({ prices: { ...prices(1), usdEtched: 4 } });
+    for (const [quantity, quantityFoil, quantityEtched, label] of [
+      [0, 1, 0, 'Foil'],
+      [0, 0, 1, 'Etched'],
+      [0, 1, 1, 'Foil'],
+      [1, 1, 1, 'Regular'],
+    ] as const) {
+      component.ownedEntry = owned({ quantity, quantityFoil, quantityEtched });
+      titlePrice();
+      expect(
+        fixture.nativeElement
+          .querySelector('[aria-label^="Price finish:"]')
+          .getAttribute('aria-label'),
+      ).toBe('Price finish: ' + label);
+    }
+  });
+
+  it('uses the first priced finish without copies and keeps an explicit choice only where offered', () => {
+    component.ownedEntry = owned({ quantity: 0 });
+    const foil = makePrinting({
+      scryfallId: 's1',
+      finishes: ['foil', 'etched'],
+      prices: { ...prices(null, 0), usdEtched: 5 },
+    });
+    const etched = makePrinting({
+      scryfallId: 's2',
+      finishes: ['etched'],
+      prices: { ...prices(null), usdEtched: 4 },
+    });
+    const both = makePrinting({
+      scryfallId: 's3',
+      finishes: ['nonfoil', 'foil'],
+      prices: prices(2, 3),
+    });
+    component.printings = [foil, etched, both];
+    component.selectPrinting(foil);
+    expect(component.priceFinish).toBe('foil');
+    component.selectPrinting(etched);
+    expect(component.priceFinish).toBe('etched');
+    component.selectPrinting(both);
+    expect(component.priceFinish).toBe('nonfoil');
+    component.priceFinish = 'foil';
+    component.selectPrinting(foil);
+    expect(component.priceFinish).toBe('foil');
+    component.selectPrinting(both);
+    expect(component.priceFinish).toBe('foil');
+    component.selectPrinting(etched);
+    expect(component.priceFinish).toBe('etched');
+  });
+
+  const finishMenu = (): string[] => {
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const trigger = fixture.nativeElement.querySelector('[aria-label^="Price finish:"]');
+    // One finish is plain text, not a menu (MtgEngine#1012).
+    if (!trigger)
+      return [fixture.nativeElement.querySelector('.owned-row .owned-value').textContent.trim()];
+    trigger.click();
+    fixture.detectChanges();
+    const options = Array.from(document.querySelectorAll('[role="option"]')).map((o) =>
+      o.textContent!.trim(),
+    );
+    trigger.click();
+    fixture.detectChanges();
+    return options;
+  };
+
+  it('offers in the finish menu the finishes of the viewed printing and any held of it', () => {
+    component.infoTab = 'prices';
+    component.viewedScryfallId = 's1';
+    for (const [finishes, quantityFoil, quantityEtched, expected] of [
+      [['nonfoil'], 0, 0, ['Regular']],
+      [['foil'], 0, 0, ['Foil']],
+      [['nonfoil'], 1, 0, ['Regular', 'Foil']],
+      [['nonfoil'], 0, 1, ['Regular', 'Etched']],
+      [undefined, 0, 0, ['Regular', 'Foil', 'Etched']],
+    ] as const) {
+      component.printings = [
+        makePrinting({ scryfallId: 's1', finishes: finishes && [...finishes] }),
+      ];
+      component.ownedEntry = owned({ quantity: 0, quantityFoil, quantityEtched });
+      expect(finishMenu())
+        .withContext(`${finishes} ${quantityFoil}`)
+        .toEqual([...expected]);
+    }
+  });
+
+  it('counts a deck row with no printing for the default printing only', () => {
+    component.infoTab = 'prices';
+    component.unpinnedIsDefault = true;
+    component.card = makeCard({ setCode: 'm3c', collectorNumber: '283', prices: prices(3) });
+    component.ownedEntry = owned({ scryfallId: null, priceUsdAtAdd: 1 });
+    component.printings = [
+      makePrinting({
+        scryfallId: 'default',
+        setCode: 'm3c',
+        collectorNumber: '283',
+        prices: prices(3),
+      }),
+      makePrinting({
+        scryfallId: 'number',
+        setCode: 'm3c',
+        collectorNumber: '1',
+        prices: prices(9),
+      }),
+      makePrinting({
+        scryfallId: 'set',
+        setCode: 'sld',
+        collectorNumber: '283',
+        finishes: ['foil'],
+        prices: prices(null, 7),
+      }),
+    ];
+    // Before the printings land the card's own prices are the default's.
+    component.viewedScryfallId = null;
+    expect(component.priceDelta?.diff).toBe(2);
+    component.viewedScryfallId = 'default';
+    expect(component.priceDelta?.diff).toBe(2);
+    for (const other of ['number', 'set', 'not-listed']) {
+      component.viewedScryfallId = other;
+      expect(component.priceDelta).withContext(other).toBeNull();
+      expect(component.priceAtAdd).withContext(other).toBeNull();
+    }
+    // Priced by its own first finish, not by the finish held of the default printing.
+    component.viewedScryfallId = 'set';
+    expect(component.priceFinish).toBe('foil');
+  });
+
+  it('counts a binder row with no printing for whichever is viewed', () => {
+    component.ownedEntry = owned({ scryfallId: null, priceUsdAtAdd: 1 });
+    withCurrentUsd(3);
+    component.card = makeCard({ setCode: 'm3c', collectorNumber: '283' });
+    expect(component.priceDelta?.diff).toBe(2);
+  });
+
+  it('centres the reading tab only in its scroller and only on a layout change', fakeAsync(() => {
+    component.infoTab = 'rulings';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const tab = fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]');
+    const info = fixture.nativeElement.querySelector('.modal-info-col');
+    const body = fixture.nativeElement.querySelector('.modal-body');
+    const scroll = spyOn(tab, 'scrollIntoView');
+    spyOn(tab, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 300, 80, 40));
+    for (const el of [info, body]) {
+      spyOn(el, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 50, 320, 200));
+      Object.defineProperty(el, 'scrollTop', { writable: true, value: 0 });
+    }
+    function resize(sideways: boolean) {
+      component.onWindowResize();
+      short.set(sideways);
+      info.style.overflowY = sideways ? 'auto' : 'visible';
+      body.style.overflowY = sideways ? 'hidden' : 'auto';
+      fixture.detectChanges();
+      tick(16);
+    }
+    resize(true);
+    expect([info.scrollTop, body.scrollTop]).toEqual([170, 0]);
+    resize(true);
+    expect(info.scrollTop).toBe(170);
+    resize(false);
+    expect([info.scrollTop, body.scrollTop]).toEqual([170, 170]);
+    expect(scroll).not.toHaveBeenCalled();
+  }));
+
+  it('leaves the columns where they are on a layout change while Details is up', fakeAsync(() => {
+    fixture.detectChanges();
+    const tab = fixture.nativeElement.querySelector('[role="tab"][aria-selected="true"]');
+    const info = fixture.nativeElement.querySelector('.modal-info-col');
+    spyOn(tab, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 300, 80, 40));
+    spyOn(info, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 50, 320, 200));
+    Object.defineProperty(info, 'scrollTop', { writable: true, value: 0 });
+    component.onWindowResize();
+    short.set(true);
+    info.style.overflowY = 'auto';
+    fixture.detectChanges();
+    tick(16);
+    expect(info.scrollTop).toBe(0);
+  }));
+
+  it('has no prices without a card or a printing', () => {
+    component.card = null;
+    component.printings = [];
+    expect(component.currentPrices).toBeNull();
+  });
+
+  it('skips the wrapping title in the sideways tab order only', () => {
+    Object.assign(component.breakpoints, { isNavCollapsed: signal(true) });
+    short.set(true);
+    const title = fixture.nativeElement.querySelector('.modal-drag-name');
+    fixture.detectChanges();
+    expect(title.tabIndex).toBe(-1);
+    touch.set(false);
+    fixture.detectChanges();
+    expect(title.tabIndex).toBe(0);
+  });
+
+  it('shows the viewed price only on a short landscape touch screen, including a zero price', () => {
+    withCurrentUsd(1.55);
+    expect(titlePrice()).toBeUndefined();
+    short.set(true);
+    expect(titlePrice()).toBe('$1.55');
+    touch.set(false);
+    expect(titlePrice()).toBeUndefined();
+    touch.set(true);
+    withCurrentUsd(0);
+    expect(titlePrice()).toBe('$0.00');
+    component.printings = [makePrinting({ scryfallId: 's1', prices: prices(null, 4) })];
+    expect(titlePrice()).toBe('Foil $4.00');
+    component.printings = [
+      makePrinting({ scryfallId: 's1', prices: { ...prices(null), usdEtched: 9 } }),
+    ];
+    expect(titlePrice()).toBe('Etched $9.00');
+    component.printings = [makePrinting({ scryfallId: 's1', prices: prices(null) })];
+    expect(titlePrice()).toBe('—No price');
+  });
+
   it('priceDelta reports a gain when the price has risen since the card was added', () => {
     component.ownedEntry = owned({ priceUsdAtAdd: 2 });
     withCurrentUsd(3);
@@ -783,6 +1102,7 @@ describe('CardModalComponent', () => {
   it('names each price finish by its registry label', () => {
     component.ownedEntry = owned({ priceUsdAtAdd: 1 });
     component.infoTab = 'prices';
+    component.viewedScryfallId = 's1';
     const finishName = (finish: 'nonfoil' | 'foil' | 'etched') => {
       component.priceFinish = finish;
       fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
@@ -796,6 +1116,19 @@ describe('CardModalComponent', () => {
       'Price finish: Foil',
       'Price finish: Etched',
     ]);
+  });
+
+  // MtgEngine#1012: a choice of one is not a dropdown.
+  it('shows the finish of a one-finish printing as plain text', () => {
+    component.ownedEntry = owned({ priceUsdAtAdd: 1, quantity: 0, quantityFoil: 1 });
+    component.infoTab = 'prices';
+    component.printings = [makePrinting({ scryfallId: 's1', finishes: ['foil'] })];
+    component.viewedScryfallId = 's1';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const box: HTMLElement = fixture.nativeElement.querySelector('.modal-owned-box');
+    expect(box.querySelector('[aria-label^="Price finish"]')).toBeNull();
+    expect(box.querySelector('.owned-row .owned-value')?.textContent?.trim()).toBe('Foil');
   });
 
   it('priceDelta reports a loss when the price has fallen', () => {
@@ -903,23 +1236,92 @@ describe('CardModalComponent', () => {
     const fresh = TestBed.createComponent(CardModalComponent);
     fresh.componentInstance.card = makeCard();
     fresh.detectChanges();
-    expect(fresh.nativeElement.querySelector('.card-modal').classList).not.toContain('is-hero-out');
+    expect(fresh.nativeElement.querySelector('.card-modal').classList).not.toContain(
+      'is-title-out',
+    );
     fresh.destroy();
   });
 
-  it('marks the sheet hero-out while its art column is out of view, and clears it on return', () => {
-    const artCol = fixture.debugElement.query(By.directive(InViewDirective));
-    expect(artCol.nativeElement.classList).toContain('modal-art-col');
-    const inView = artCol.injector.get(InViewDirective).inViewChange;
+  // MtgEngine#1013: the bar takes over from the title bar's name, not from the art.
+  it('marks the sheet title-out while its title name is out of view, and clears it on return', () => {
+    const name = fixture.debugElement.query(By.directive(InViewDirective));
+    expect(name.nativeElement.classList).toContain('modal-drag-name');
+    const inView = name.injector.get(InViewDirective).inViewChange;
     const sheet: HTMLElement = fixture.nativeElement.querySelector('.card-modal');
 
     inView.emit(false);
     fixture.detectChanges();
-    expect(sheet.classList).toContain('is-hero-out');
+    expect(sheet.classList).toContain('is-title-out');
 
     inView.emit(true);
     fixture.detectChanges();
-    expect(sheet.classList).not.toContain('is-hero-out');
+    expect(sheet.classList).not.toContain('is-title-out');
+  });
+
+  it('hands focus to the title bar when the bar holding it goes away', () => {
+    const inView = fixture.debugElement
+      .query(By.directive(InViewDirective))
+      .injector.get(InViewDirective).inViewChange;
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    inView.emit(false);
+    fixture.detectChanges();
+    const barClose = root.ownerDocument.querySelector<HTMLElement>('.modal-compact-close')!;
+    barClose.style.cssText = 'visibility: visible; display: block';
+    (barClose.closest('.modal-compact') as HTMLElement).style.display = 'block';
+    barClose.focus();
+    expect(document.activeElement).toBe(barClose);
+
+    inView.emit(true);
+    expect(document.activeElement).toBe(root.ownerDocument.querySelector('.modal-close-btn'));
+    // Left in the page it would push another spec's scroller out of the window.
+    root.remove();
+  });
+
+  /** The window in the page with the compact bar drawn, and the title name's in-view output. */
+  function drawnBar() {
+    const inView = fixture.debugElement
+      .query(By.directive(InViewDirective))
+      .injector.get(InViewDirective).inViewChange;
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    fixture.detectChanges();
+    const find = (selector: string) => root.ownerDocument.querySelector<HTMLElement>(selector)!;
+    find('.modal-compact').style.display = 'block';
+    return { inView, root, titleClose: find('.modal-close-btn'), find };
+  }
+
+  it('hands focus to the bar, without scrolling, when the title bar holding it leaves', () => {
+    const { inView, root, titleClose, find } = drawnBar();
+    const barClose = find('.modal-compact-close');
+    const focus = spyOn(barClose, 'focus').and.callThrough();
+    titleClose.focus();
+
+    inView.emit(false);
+
+    expect(document.activeElement).toBe(barClose);
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    root.remove();
+  });
+
+  it('leaves focus where it is when the control holding it does not go away', () => {
+    const { inView, root, find } = drawnBar();
+    const outside = document.body.appendChild(document.createElement('input'));
+    const focus = spyOn(find('.modal-compact-close'), 'focus');
+    outside.focus();
+
+    inView.emit(false);
+
+    expect(document.activeElement).toBe(outside);
+    expect(focus).not.toHaveBeenCalled();
+    outside.remove();
+    root.remove();
+  });
+
+  it('closes from the compact bar', () => {
+    const closed = spyOn(component, 'close');
+    (document.querySelector('.modal-compact-close') as HTMLButtonElement).click();
+    expect(closed).toHaveBeenCalled();
   });
 });
 
@@ -942,7 +1344,10 @@ describe('CardModalComponent — dialog semantics', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CardApiService, useValue: cardApi },
-        { provide: BreakpointsService, useValue: { isNavCollapsed: navCollapsed } },
+        {
+          provide: BreakpointsService,
+          useValue: { isNavCollapsed: navCollapsed, isShortLandscape: signal(false) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(CardModalComponent);
@@ -1151,7 +1556,10 @@ describe('CardModalComponent info tabs', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         { provide: CardApiService, useValue: cardApi },
-        { provide: BreakpointsService, useValue: { isNavCollapsed: navCollapsed } },
+        {
+          provide: BreakpointsService,
+          useValue: { isNavCollapsed: navCollapsed, isShortLandscape: signal(false) },
+        },
       ],
     });
     const fixture = TestBed.createComponent(CardModalComponent);

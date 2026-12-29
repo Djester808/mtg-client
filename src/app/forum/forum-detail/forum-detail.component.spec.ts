@@ -1,3 +1,4 @@
+import { expectRadioCycle } from '../../testing/radio-cycle.spec';
 import { forumReducer } from '../../store/forum/forum.reducer';
 import { DeckApiService } from '../../services/deck-api.service';
 import { Router } from '@angular/router';
@@ -726,6 +727,20 @@ describe('Forum detail public rows', () => {
     const { component } = await setup();
     expect(component.sortOptions.some((o) => o.value === 'month')).toBeFalse();
     expect(component.sortOptions.some((o) => o.value === 'type')).toBeTrue();
+  });
+
+  it('cycles through the published deck layouts', async () => {
+    const { fixture, component } = await setup();
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      forum: { ...INITIAL_STATE.forum, activePost: makePost() },
+    });
+    component.viewMode = 'list';
+    fixture.detectChanges();
+    // Below $bp-wide the clusters are in a menu, and nothing hidden takes focus.
+    fixture.nativeElement.querySelector('.cgf-menu-btn').click();
+    fixture.detectChanges();
+    expectRadioCycle(fixture, 'Layout', 3);
   });
 
   it('renders public rows through the shared grid without owner fields', async () => {

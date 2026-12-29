@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   Input,
   OnChanges,
   OnDestroy,
@@ -13,6 +14,8 @@ import { Subscription } from 'rxjs';
 import { CardHistoryEntryDto, CardHistoryEventType } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
 import { absoluteTime, timeAgo } from '../../utils/time';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /** One entry plus everything the template needs, computed once instead of per binding. */
 export interface HistoryRow {
@@ -39,7 +42,7 @@ export interface HistoryRow {
 @Component({
   selector: 'app-card-history-panel',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, LoadErrorComponent],
   templateUrl: './card-history-panel.component.html',
   styleUrls: ['./card-history-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -58,6 +61,7 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   entries: CardHistoryEntryDto[] = [];
   loading = false;
   failed = false;
+  failureReason = '';
 
   /**
    * How long to wait after a change before refetching. The host's store updates
@@ -74,6 +78,7 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   constructor(
     private gameApi: CardApiService,
     private cdr: ChangeDetectorRef,
+    readonly host: ElementRef<HTMLElement>,
   ) {}
 
   ngOnInit(): void {
@@ -210,13 +215,13 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   // ---- Loading ---------------------------------------------------------
 
   retry(): void {
-    this.load();
+    this.load(true);
   }
 
   // Deliberately uncached. A per-oracle cache bought nothing — the panel is behind an
   // *ngIf and is destroyed every time the tab is left, so it started empty on each mount
   // anyway — while making a change made with the tab open show a stale list.
-  private load(): void {
+  private load(retrying = false): void {
     const oracleId = this.oracleId;
     if (!oracleId) {
       this.entries = [];
@@ -226,17 +231,20 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
     // Supersede any in-flight request; the newest answer is the one that wins.
     this.sub?.unsubscribe();
     this.loading = true;
-    this.failed = false;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed = false;
     this.sub = this.gameApi.getCardHistory(oracleId).subscribe({
       next: (entries) => {
+        this.failed = false;
         this.entries = entries;
         this.loading = false;
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err) => {
         this.entries = [];
         this.loading = false;
         this.failed = true;
+        this.failureReason = loadFailure(err).message;
         this.cdr.markForCheck();
       },
     });

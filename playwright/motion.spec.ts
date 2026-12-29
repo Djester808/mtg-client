@@ -4,11 +4,14 @@ import {
   openDialog,
   openRoute,
   openScreen,
+  resize,
   routeFixtures,
   settle,
   textScale,
 } from './support/kit';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 import { FORUM_POST, forumPost } from './support/forum-post';
 
 for (const menu of [false, true]) {
@@ -119,7 +122,7 @@ test('the page scrolls and Home works during a dialog exit', async ({ page, cont
       if (!copy) return;
       observer.disconnect();
       const list = document.querySelector<HTMLElement>('.list-content')!;
-      const home = document.querySelector<HTMLElement>('.list-header .back-btn')!;
+      const home = document.querySelector<HTMLElement>('.nav-logo')!;
       const box = home.getBoundingClientRect();
       const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
       list.scrollTop = 0;
@@ -230,19 +233,19 @@ async function checkMenuInteraction(page: Page, trigger: Locator, host: string, 
       const fading = document
         .querySelector('.asm-menu[data-leaving=menu], .asm-menu[data-leaving=sheet] > [data-panel]')
         ?.getAnimations()[0]?.playState;
-      const title = button.querySelector<HTMLElement>('.asm-label')!.innerText.trim();
       if (!choose) (button as HTMLElement).click();
       await new Promise(requestAnimationFrame);
       return {
         label,
         fading,
-        title,
         copies: document.querySelectorAll('.asm-menu[data-leaving]').length,
         menus: document.querySelectorAll('.asm-menu:not([data-leaving])').length,
       };
     }, host === 'choose');
     expect(result.fading).toBe(reduced ? undefined : 'running');
-    if (host === 'choose') expect(result.title).toBe(result.label);
+    // Awaited: on a slow runner the button can still show the old name a frame after the click.
+    if (host === 'choose')
+      await expect(trigger.locator('.asm-label')).toHaveText(result.label, { useInnerText: true });
     else expect(result.copies).toBe(0);
     expect(result.menus).toBe(host === 'choose' ? 0 : 1);
     return true;
@@ -287,11 +290,10 @@ for (const [host, selector, panel] of [
       await openRoute(page, context, {
         id: 'deck',
         path: DECK,
-        ready: '.tool-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
-      if (['select', 'route'].includes(host) && !(await page.locator(selector).isVisible()))
-        await page.locator('.cgf-menu-btn').click();
+      if (['select', 'route'].includes(host)) await openDeckView(page);
     } else if (['view', 'choose', 'reopen'].includes(host)) {
       await openScreen(page, context, 'binder');
       await page.getByRole('button', { name: /^View:/ }).click();
@@ -320,7 +322,7 @@ for (const [host, selector, panel] of [
     await settle(page);
     if (['account', 'format'].includes(host)) {
       const { width, height } = page.viewportSize()!;
-      await page.setViewportSize({ width: width - 32, height });
+      await resize(page, { width: width - 32, height });
       await settle(page);
     }
     const navbarLayer = ['account', 'instant'].includes(host)
@@ -359,7 +361,12 @@ for (const [host, selector, panel] of [
           pointer: getComputedStyle(copy).pointerEvents,
           inert: copy.inert,
           hidden: copy.ariaHidden,
-          sameParent: parent?.matches('[popover]') ? copy.parentElement === parent : null,
+          // On the deck page the copy rides in a host element of the page's, for its styles.
+          sameParent: parent?.matches('[popover]')
+            ? (copy.parentElement!.matches('app-deck-detail')
+                ? copy.parentElement!.parentElement
+                : copy.parentElement) === parent
+            : null,
           navbarLayer: copy.matches('.account-dropdown') ? getComputedStyle(copy).zIndex : null,
         });
         animation?.play();
@@ -381,7 +388,7 @@ for (const [host, selector, panel] of [
             pointer: 'none',
             inert: true,
             hidden: 'true',
-            sameParent: host === 'view' ? true : null,
+            sameParent: ['view', 'select'].includes(host) ? true : null,
             navbarLayer,
           },
     );

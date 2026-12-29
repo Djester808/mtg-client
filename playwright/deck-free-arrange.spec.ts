@@ -1,5 +1,7 @@
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY, openInsights } from './support/deck-page';
+import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import {
   capture,
   expect,
@@ -57,27 +59,21 @@ for (const [width, height, scale] of [
       await openRoute(page, context, {
         id: 'deck',
         path: DECK,
-        ready: '.tool-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
-      if (width === 1366) await expect(page.locator('.validation-bar')).toBeVisible();
+      if (width === 1366) await expect(page.locator('.deck-status-btn')).toBeVisible();
       await textScale(page, scale);
-      const menu = page.locator('.cgf-menu-btn');
-      const free = page.getByTitle('Free arrange');
-      if (!(await free.isVisible())) await menu.click();
-      await free.click();
+      await pickDeckLayout(page, 'Free arrange');
       await settle(page);
       const board = page.locator('.groups-list.is-free');
       await expect(board).toBeVisible();
       if (width === 1240) {
-        await page.locator('.tool-btn[title="Stats"]:visible').first().click();
+        await openInsights(page);
         await expect(page.locator('.side-panel-close:visible')).toBeVisible();
         await settle(page);
       }
       const cols = board.locator('.free-col');
-      const group = page.locator('app-select-menu.sort-select-menu button').first();
-      if (!(await group.isVisible())) await menu.click();
-      await settle(page);
       await page
         .locator('.free-save-btn')
         .evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
@@ -88,20 +84,16 @@ for (const [width, height, scale] of [
           const rect = area.getBoundingClientRect();
           const inset = parseFloat(getComputedStyle(area).paddingLeft);
           const controls = area.querySelectorAll<HTMLElement>(
-            ':is(.board-row,.filter-bar) :is(button,input,select,.cgf-label,.sort-label,.zoom-label)',
+            ':is(.board-row,.filter-bar,.free-bar) :is(button,input,select)',
           );
           return Array.from(controls)
             .filter((el) => el.offsetWidth && el.checkVisibility())
             .map((el) => {
-              const strip = el.closest('.board-row .vbar-panel-btns');
-              if (strip && strip.scrollWidth > strip.clientWidth)
-                el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
-              const bounds = strip?.getBoundingClientRect() ?? rect;
               const r = el.getBoundingClientRect();
               return {
                 name: el.title || el.innerText || el.className,
-                left: r.left - Math.max(rect.left + inset, bounds.left),
-                right: Math.min(rect.left + area.clientWidth - inset, bounds.right) - r.right,
+                left: r.left - (rect.left + inset),
+                right: rect.left + area.clientWidth - inset - r.right,
                 clipped:
                   el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
               };
@@ -109,26 +101,11 @@ for (const [width, height, scale] of [
         });
       const controls = await positions();
       expect(controls.map((c) => c.name)).toEqual(
-        expect.arrayContaining([
-          'List view',
-          'Visual view',
-          'Free arrange',
-          'Full card',
-          'Half card',
-          'Zoom out',
-          'Zoom in',
-        ]),
+        expect.arrayContaining(['Free arrange', 'Column', 'Start again', 'Save']),
       );
-      await expect(page.locator('.layout-line app-build-toggle button')).toBeVisible();
       expect.soft(controls.filter((c) => c.left < -1 || c.right < -1 || c.clipped)).toEqual([]);
-      await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save Layout');
-      await expect(page.locator('.free-reset-btn')).toHaveAccessibleName('Reset');
-      if (width < 1000) {
-        for (const button of await page.locator('.free-save-btn,.free-reset-btn').all()) {
-          await expect.soft(button).toHaveCSS('font-size', '0px', { timeout: 500 });
-          await expect(button.locator('i')).toBeVisible();
-        }
-      }
+      await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save');
+      await expect(page.locator('.free-reset-btn')).toHaveAccessibleName('Start again');
       expect.soft(await page.locator('.detail-body').evaluate((b) => b.scrollLeft)).toBe(0);
       await expect(cols).toHaveCount(2);
       if (width < 1000) {
@@ -143,21 +120,13 @@ for (const [width, height, scale] of [
           )
           .toBe(true);
       }
-      if (width === 1240) {
-        for (const btn of await page.locator('.free-save-btn,.free-reset-btn').all())
-          expect
-            .soft(await btn.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)))
-            .toBeGreaterThan(0);
-        await expect
-          .soft(page.locator('.free-save-btn'))
-          .toHaveAttribute('title', 'Save Layout', { timeout: 500 });
-      }
-      const arrange = page.locator('.free-toolbar');
+      const arrange = page.locator('.free-bar');
       expect.soft(await arrange.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
-      await group.click();
+      const view = await openDeckView(page);
+      await view.getByRole('combobox', { name: /^Group by/ }).click();
       await expect(page.locator('.asm-menu')).toBeVisible();
       await page.keyboard.press('Escape');
-      if ((await group.isVisible()) && (await menu.isVisible())) await menu.click();
+      await closeDeckView(page);
       await settle(page);
       if (scale === 1 && width !== 1920) {
         await cols.evaluateAll((items) =>
@@ -217,9 +186,14 @@ for (const [width, height, scale] of [
         const count = await target.locator('.free-card').count();
         const a = (await source.boundingBox())!;
         const b = (await target.boundingBox())!;
-        await page.mouse.move(a.x + a.width / 2, a.y + 8);
+        // Press where the card is on screen: at large text the next column only peeks in.
+        const onScreen = page.viewportSize()!.width - 40;
+        await page.mouse.move(Math.min(a.x + a.width / 2, onScreen), a.y + 8);
         await page.mouse.down();
-        await page.mouse.move(b.x + b.width / 2, a.y + 8, { steps: 8 });
+        // Release on screen too. Near the board's edge it pans, and a column's middle out there
+        // ends on the empty strip beside the last column, so the drop depended on the pace.
+        const release = Math.max(40, Math.min(b.x + b.width / 2, onScreen));
+        await page.mouse.move(release, a.y + 8, { steps: 8 });
         await page.mouse.up();
         await expect(target.locator('.free-card')).toHaveCount(count + 1);
         await settle(page);
@@ -242,7 +216,8 @@ for (const [width, height, scale] of [
               .soft(bounds.height, String(viewport.width))
               .toBeGreaterThanOrEqual((await area.evaluate((el) => el.clientHeight)) / 2);
             await expect(board).toBeInViewport({ ratio: 0.99 });
-            expect.soft(bounds.y + bounds.height).toBeCloseTo(viewport.height, 0);
+            // Within 1 px: scrollTop stops on whole pixels, and large-text heights above do not.
+            expect.soft(Math.abs(bounds.y + bounds.height - viewport.height)).toBeLessThan(1);
           }
         }
         const toolbar = await page.locator('.filter-bar').boundingBox();
@@ -257,14 +232,16 @@ for (const [width, height, scale] of [
           }),
         );
         const box = (await board.boundingBox())!;
-        expect.soft(box.y + box.height).toBeCloseTo(height, 0);
+        // Within 1 px, for the same whole-pixel scroll as above.
+        expect.soft(Math.abs(box.y + box.height - height)).toBeLessThan(1);
         expect(await board.evaluate((b) => b.scrollWidth - b.clientWidth)).toBeGreaterThan(100);
         await board.evaluate((b) => b.scrollTo(100, 100));
         await settle(page);
         expect.soft(await board.evaluate((b) => [b.scrollLeft, b.scrollTop])).toEqual([100, 100]);
         expect.soft(await page.locator('.filter-bar').boundingBox()).toEqual(toolbar);
         await board.evaluate((b) => b.scrollTo(0, 0));
-        await page.mouse.move(box.x + 8, box.y + box.height / 2);
+        // Empty board stands beside a card: 4 px of column padding, its edge and the drop line.
+        await page.mouse.move(box.x + 3, box.y + box.height / 2);
         await page.mouse.down();
         await page.mouse.move(box.x + 150, box.y + box.height - 6, { steps: 6 });
         await expect
@@ -275,6 +252,11 @@ for (const [width, height, scale] of [
         await expect(cols.last().locator('.is-selected-card')).toHaveCount(0);
         expect(await page.locator('.filter-bar').boundingBox()).toEqual(toolbar);
       } else {
+        // Two columns fit beside each other now that Add Column is not in the board
+        // (MtgEngine#847): widen them, so there is something to pan.
+        await cols.evaluateAll((items) =>
+          items.forEach((item) => ((item as HTMLElement).style.minWidth = '65%')),
+        );
         // On a short screen the toolbar scrolls away vertically to reveal the board.
         await board.evaluate((b) => b.scrollIntoView({ block: 'start', inline: 'nearest' }));
         await settle(page);
@@ -288,7 +270,7 @@ for (const [width, height, scale] of [
         // back so both columns are visible for the return drag.
         const box = (await board.boundingBox())!;
         const header = (await cols.first().locator('.free-col-header').boundingBox())!;
-        await page.mouse.move(box.x + 8, header.y + 4);
+        await page.mouse.move(box.x + 3, header.y + 4);
         await page.mouse.down();
         await page.mouse.move(box.x + box.width - 5, header.y + 18, { steps: 6 });
         await expect.poll(() => board.evaluate((b) => b.scrollLeft)).toBeGreaterThan(40);
@@ -305,7 +287,8 @@ for (const [width, height, scale] of [
         await settle(page);
         const h = (await cols.last().locator('.free-col-header').boundingBox())!;
         const c = (await cols.last().boundingBox())!;
-        await page.mouse.move(c.x - 6, h.y + 4);
+        // In the column's own left padding: the left neighbour's resize handle covers the edge.
+        await page.mouse.move(c.x + 2, h.y + 4);
         await page.mouse.down();
         await page.mouse.move(c.x + 60, h.y + 18, { steps: 5 });
         await page.mouse.up();

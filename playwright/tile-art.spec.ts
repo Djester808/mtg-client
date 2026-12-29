@@ -4,6 +4,7 @@ import { expect, test } from '@playwright/test';
 import { textScale } from './support/kit';
 import { ROUTES } from './routes';
 import { openRoute } from './support/open-route';
+import { closeDeckView, openDeckView } from './support/deck-view';
 
 for (const id of ['collection', 'deck'] as const) {
   test(`unavailable ${id} art leaves the cover and cards identifiable`, async ({
@@ -17,7 +18,7 @@ for (const id of ['collection', 'deck'] as const) {
     if (!collection) {
       const deck = JSON.parse(readFileSync(join(__dirname, 'fixtures/deck-detail.json'), 'utf8'));
       deck.cards[0].cardDetails.name = longName;
-      await page.route('**/api/decks/*', (route) => route.fulfill({ json: deck }));
+      await page.route(/\/api\/decks\/[a-f0-9-]+$/, (route) => route.fulfill({ json: deck }));
     }
     await page.route('https://cards.scryfall.io/**', (route) => {
       blocked.push(route.request().url());
@@ -51,10 +52,12 @@ for (const id of ['collection', 'deck'] as const) {
       await view.getByRole('button', { name: 'Done' }).click();
       await expect(view).toBeHidden();
     } else {
-      const toggle = page.locator('button:has(i.bi-sliders)').first();
-      await toggle.click();
-      await page.locator('button[title="Name only"]:visible').first().click();
-      await toggle.click();
+      const view = await openDeckView(page);
+      await view
+        .getByRole('radiogroup', { name: 'Show' })
+        .getByRole('radio', { name: 'Name', exact: true })
+        .click();
+      await closeDeckView(page);
     }
     await textScale(page, 1.6);
     await expect

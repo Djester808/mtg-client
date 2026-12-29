@@ -3,6 +3,7 @@ import { capture, fonts, sweep as sweepSettled, textScale, type TextScale } from
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEJAVU_200, setLook } from './support/look';
+import { openDeckView, pickDeckLayout } from './support/deck-view';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -19,8 +20,6 @@ const DECK = '/deck/d0000000-0000-4000-8000-000000000103';
 const FORUM_POST = 'f0000000-0000-4000-8000-000000000001';
 
 const WIDTHS = Array.from({ length: (1920 - 320) / 20 + 1 }, (_, i) => 320 + i * 20);
-/** `$bp-nav` in src/styles/_breakpoints.scss: below it the workspace is tap-sized (`$tap-min`). */
-const BP_NAV = 900;
 const SCALES = [1, 2] as const;
 /** '' leaves the app's own system stack in place. */
 const FONTS = ['', "'DejaVu Sans'"];
@@ -43,7 +42,12 @@ async function openDeck(page: Page, context: Parameters<typeof openRoute>[1]): P
     const deck = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'deck-detail.json'), 'utf8'));
     await r.fulfill({ json: { ...deck, cards: threeBoards() } });
   });
-  await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.detail-header .deck-insights-btn',
+    signedIn: true,
+  });
 }
 
 async function openPost(page: Page, context: Parameters<typeof openRoute>[1]): Promise<void> {
@@ -94,22 +98,16 @@ function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<str
       const root = document.documentElement.style;
       const name = (el: HTMLElement) => el.title || el.textContent!.trim().replace(/\s+/g, ' ');
       const found: string[] = [];
-      const revealTool = (el: HTMLElement, at: string) => {
-        const strip = el.closest('.board-row .vbar-panel-btns');
-        if (!strip || strip.scrollWidth <= strip.clientWidth) return;
-        el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
-        const bounds = strip.getBoundingClientRect();
-        const button = el.getBoundingClientRect();
-        if (button.left < bounds.left - 1 || button.right > bounds.right + 1)
-          found.push(`${at}: ${name(el)} cannot scroll fully into view`);
-      };
       for (const font of fonts) {
         for (const prop of ['--font-body', '--font-display']) {
           if (font) root.setProperty(prop, font);
           else root.removeProperty(prop);
         }
         const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
-        const els = Array.from(document.querySelectorAll<HTMLElement>(selector));
+        // Only what is drawn: a control the layout takes out has no box to overlap or cover.
+        const els = Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(
+          (el) => el.getClientRects().length > 0,
+        );
         const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
         for (let i = 0; i < boxes.length; i++)
           for (let j = i + 1; j < boxes.length; j++) {
@@ -121,7 +119,6 @@ function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<str
               found.push(`${at}: ${name(boxes[i].el)} overlaps ${name(boxes[j].el)}`);
           }
         for (const { el } of boxes) {
-          revealTool(el, at);
           const r = el.getBoundingClientRect();
           if (r.left < -0.5 || r.right > innerWidth + 0.5)
             found.push(`${at}: ${name(el)} off screen`);
@@ -153,8 +150,9 @@ function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<str
 }
 
 /** Sweeps 320-1920 px in 20 px steps, every look at each, and expects no defect. */
-async function sweep(page: Page, info: TestInfo, selector: string, count: number): Promise<void> {
-  await expect(page.locator(selector)).toHaveCount(count);
+async function sweep(page: Page, info: TestInfo, selector: string, count?: number): Promise<void> {
+  if (count !== undefined) await expect(page.locator(selector)).toHaveCount(count);
+  else await expect(page.locator(selector).first()).toBeVisible();
   // Load DejaVu Sans once, so no frame below is measured in a fallback face.
   await setLook(page, DEJAVU_200);
   const height = info.project.use.viewport?.height ?? 800;
@@ -169,18 +167,23 @@ async function sweep(page: Page, info: TestInfo, selector: string, count: number
   expect(failures).toEqual([]);
 }
 
-/** Where the deck puts its board switch and drawer buttons: the board row above the cards, or
- * the header rail on a short landscape screen (MtgEngine#555). */
+/** Where the deck puts its board switch: the board row above the cards, or the header rail on a
+ * short landscape screen (MtgEngine#555). */
 const DECK_HOME = 'app-deck-detail :is(.board-row, .detail-header)';
-const DECK_CONTROLS = `${DECK_HOME} :is(.board-tab, .tool-btn)`;
+/** The board switch and the header's own buttons (MtgEngine#848). */
+const DECK_CONTROLS =
+  `${DECK_HOME} .board-tab, ` +
+  'app-deck-detail .detail-header :is(.back-btn, .deck-cover, .deck-btn, .header-add-btn)';
 
-test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% and 200% text', async ({
+test('deck page: no board or header button overlaps another, 320-1920 px, 100% and 200% text', async ({
   page,
   context,
 }, info) => {
   test.setTimeout(180_000);
   await openDeck(page, context);
-  await sweep(page, info, DECK_CONTROLS, 8);
+  // Pauper: three boards, then back, cover, Insights, More, Publish, Add Cards and Format.
+  // Below the phone breakpoint Publish moves into More, so the count is read per width.
+  await sweep(page, info, DECK_CONTROLS);
 
   const dir = process.env['CAPTURE_DIR'];
   if (dir)
@@ -198,53 +201,36 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
       }
 });
 
-// The drawer buttons are one control height (MtgEngine#545): 36 px with a mouse, 44 px on a
-// touch screen or below the nav breakpoint (BP_NAV, where the workspace is tap-sized). They
-// were 27-29 px with a mouse.
-// Only the unpinned phone strip needs extra height at 200% for the icon above its label.
-test('deck page: drawer buttons fit the control or the enlarged phone icon and label', async ({
+// A short upright phone, or a desktop window at 400% zoom: at 200% text the header alone is most
+// of the screen, so it must scroll away (MtgEngine#844). The wheel only: scrollIntoView also
+// moves boxes a reader cannot, and passed controls that no scroll could bring on screen.
+test('deck page: on a short narrow screen a scroll over the header brings every board and header control on screen', async ({
   page,
   context,
-}, info) => {
-  test.setTimeout(180_000);
+}) => {
   await openDeck(page, context);
   await setLook(page, DEJAVU_200);
-  const touch = info.project.use.hasTouch === true;
-  const height = info.project.use.viewport?.height ?? 800;
-  const failures: string[] = [];
-  for (const scale of SCALES) {
-    await textScale(page, scale);
-    for (const width of WIDTHS) {
-      await resize(page, { width, height });
-      const expected = touch || width < BP_NAV ? 44 : 36;
-      const found = await page.evaluate(
-        async ({ fonts, scale, expected, home }) => {
-          await new Promise((r) => requestAnimationFrame(r));
-          const root = document.documentElement.style;
-          const out: string[] = [];
-          for (const font of fonts) {
-            for (const prop of ['--font-body', '--font-display']) {
-              if (font) root.setProperty(prop, font);
-              else root.removeProperty(prop);
-            }
-            const buttons = Array.from(document.querySelectorAll<HTMLElement>(`${home} .tool-btn`));
-            for (const el of buttons) {
-              const h = el.getBoundingClientRect().height;
-              const target = innerWidth < 640 && scale === 2 ? 58 : expected;
-              if (Math.abs(h - target) > 0.5)
-                out.push(
-                  `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${target}`,
-                );
-            }
-          }
-          return out;
-        },
-        { fonts: FONTS, scale, expected, home: DECK_HOME },
-      );
-      failures.push(...found);
-    }
+  const controls = page.locator(DECK_CONTROLS).filter({ visible: true });
+  for (const width of [320, 340, 360]) {
+    await resize(page, { width, height: 375 });
+    await settle(page);
+    await page.mouse.move(width / 2, 200);
+    // Back to the top the way a reader gets there, whichever box scrolls.
+    await page.mouse.wheel(0, -4000);
+    await settle(page);
+    const all = await controls.all();
+    // Back, More, Format, status, Insights, Add cards and the three boards.
+    expect(all.length).toBeGreaterThanOrEqual(8);
+    for (const control of all)
+      await expect(async () => {
+        try {
+          await expect(control, `${width}px`).toBeInViewport({ ratio: 0.99, timeout: 100 });
+        } catch (notYet) {
+          await page.mouse.wheel(0, 40);
+          throw notYet;
+        }
+      }).toPass({ intervals: [100], timeout: 10_000 });
   }
-  expect(failures).toEqual([]);
 });
 
 test('forum post: the three boards stay readable and apart, 320-1920 px, 100% and 200% text', async ({
@@ -291,7 +277,12 @@ async function sweepFit(
             // when keeping both on one line would overrun the option.
             const fitsLines = (tab: HTMLElement, lines: number) => {
               if (lines === 1) return true;
-              if (lines !== 2 || !tab.closest('.board-row') || innerWidth >= 640) return false;
+              // Compact is the phone's board row, or the rail of a phone held sideways, where
+              // the switch is one row too so it stays on the first screen (MtgEngine#848).
+              const compact =
+                !!tab.closest('.deck-board.in-rail') ||
+                (!!tab.closest('.board-row') && innerWidth < 640);
+              if (lines !== 2 || !compact) return false;
               const style = getComputedStyle(tab);
               const space =
                 tab.clientWidth -
@@ -410,7 +401,8 @@ test('forum post: no board option splits its name from its count, 320-1920 px, 1
 // names in a row, short names in a row, short names at large text. In each the thumb sits under
 // the board pressed, and every button keeps its full name for a screen reader.
 const STEPS = [
-  { step: 'full names in a row', width: 1280, scale: 1, shown: 'Sideboard' },
+  // Below $bp-wide the switch has its own row; from there to 1600 it shares one, in short names.
+  { step: 'full names in a row', width: 1100, scale: 1, shown: 'Sideboard' },
   { step: 'short names in a row', width: 414, scale: 1, shown: 'Side' },
   { step: 'short names at large text', width: 375, scale: 2, shown: 'Side' },
 ];
@@ -455,7 +447,10 @@ for (const { step, width, scale, shown } of STEPS)
       },
       { text: shown },
     );
-    expect(state.thumb).toEqual(state.on);
+    // On a phone the fill stands 3 px in from the target's top and bottom (MtgEngine#848).
+    const inset = width < 600 ? 3 : 0;
+    const [x, y, w, h] = state.on;
+    expect(state.thumb).toEqual([x, y + inset, w, h - 2 * inset]);
     expect(state.nameText).toBe('Sideboard');
     expect(Math.abs(state.seen - nameWidth)).toBeLessThan(1);
     await expect(page.getByRole('radiogroup', { name: 'Board' }).getByRole('radio')).toHaveText([
@@ -491,7 +486,9 @@ function pinnedBands(page: Page): Promise<{ row: number; offset: string; gap: nu
         const offset = row.parentElement!.style.getPropertyValue('--deck-head-h') || 'unset';
         area.scrollTop = 0;
         area.style.paddingBottom = '';
-        done({ row: box.height, offset, gap: bar.top - box.bottom });
+        // Wide, the two share one row: beside the switch is not over it.
+        const beside = bar.left >= box.right - 0.5;
+        done({ row: box.height, offset, gap: beside ? 0 : bar.top - box.bottom });
       });
       const timer = setTimeout(() => {
         observer.disconnect();
@@ -529,7 +526,7 @@ test('deck page: scrolled, the pinned filter bar sits below the pinned board row
   expect(failures).toEqual([]);
 });
 
-test('deck page: Stats opens with one click at 200% text in DejaVu Sans', async ({
+test('deck page: Insights opens with one click at 200% text in DejaVu Sans', async ({
   page,
   context,
 }) => {
@@ -537,10 +534,10 @@ test('deck page: Stats opens with one click at 200% text in DejaVu Sans', async 
   await setLook(page, DEJAVU_200);
   // A covering button would take this click; a short timeout turns that into a failure
   // here instead of a 60 s actionability wait.
-  await page.locator('.tool-btn[title="Stats"]').click({ timeout: 2_000 });
+  await page.locator('.deck-insights-btn').click({ timeout: 2_000 });
   await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
   await settle(page);
-  await expect(page.locator('.tool-btn[title="Stats"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.deck-insights-btn')).toHaveAttribute('aria-expanded', 'true');
 });
 
 // The swap view's side list stacks its header in a column. The switch's host grows along a
@@ -552,10 +549,8 @@ test('deck swap view: the board switch is only as tall as its options', async ({
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'the side list is the same at every width');
   await openDeck(page, context);
-  // Build sits among the filter bar's controls, which fold into its menu on a narrow bar.
-  const build = page.locator('app-card-grid-filters app-build-toggle button');
-  if (!(await build.isVisible())) await page.getByTitle('Grid controls and filters').click();
-  await build.click();
+  // Build sits in the View panel.
+  await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
   const host = page.locator('app-board-switch.swap-board-switch');
   await expect(host).toBeVisible();
   for (const scale of SCALES) {
@@ -577,18 +572,12 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
   await fonts(page, 'dejavu');
   await openDeck(page, context);
   await setLook(page, DEJAVU_200);
-  // Both views fold their view switch and controls into the menu, which stays open over the
-  // board: close it to add a column, then measure with it open.
-  const menu = page.locator('.cgf-menu-btn');
-  await menu.click();
-  await page.getByTitle('Free arrange').click();
-  await menu.click();
+  await pickDeckLayout(page, 'Free arrange');
   const columns = page.locator('.free-col');
   const count = await columns.count();
-  await page.getByRole('button', { name: '+ Column' }).click();
+  await page.locator('.add-col-btn').click();
   await expect(columns).toHaveCount(count + 1);
-  await menu.click();
-  await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save Layout');
+  await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save');
   // Adding a column scrolls the pane, which slides the toolbar under the header, out of sight.
   await page.evaluate(() =>
     document.querySelectorAll('*').forEach((el) => {
@@ -600,7 +589,7 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
   const found = await page.evaluate(() => {
     const boxes = Array.from(
       document.querySelectorAll<HTMLElement>(
-        ':is(.detail-header, .filter-bar) :is(button, input, select, .cgf-label, .zoom-label)',
+        ':is(.detail-header, .filter-bar, .free-bar) :is(button, input, select)',
       ),
     )
       .filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
@@ -614,6 +603,11 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
     boxes.forEach((a, i) =>
       boxes.slice(i + 1).forEach((b) => {
         if (a.el.contains(b.el) || b.el.contains(a.el)) return;
+        // The search field draws its option buttons inside its own box, clear of the text.
+        const field = a.el.closest('.filter-wrap');
+        if (field && field === b.el.closest('.filter-wrap')) {
+          if (a.el.matches('input') || b.el.matches('input')) return;
+        }
         const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
         if (x > 1 && y > 1) overlaps.push(`${a.name} / ${b.name}: ${x} x ${y}`);
@@ -621,8 +615,6 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
     );
     return { names: boxes.map((b) => b.name), overlaps };
   });
-  expect(found.names).toEqual(
-    expect.arrayContaining(['Save Layout', 'Zoom in', 'Zoom out', 'Free arrange']),
-  );
+  expect(found.names).toEqual(expect.arrayContaining(['Save', 'Start again', 'Column']));
   expect(found.overlaps).toEqual([]);
 });

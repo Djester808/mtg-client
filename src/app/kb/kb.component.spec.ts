@@ -119,6 +119,7 @@ describe('KbComponent', () => {
     flushIndex();
     component.onSearch('flying');
     const first = http.expectOne((r) => r.url === '/api/rules/search');
+    jasmine.clock().install();
     first.flush(
       { detail: 'Too many requests. Try again in 37 seconds.' },
       { status: 429, statusText: 'Too Many Requests' },
@@ -130,6 +131,8 @@ describe('KbComponent', () => {
     expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
       'Too many requests. Try again in 37 seconds.',
     );
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     http.expectOne(first.request.urlWithParams).flush({ hits: [], total: 0 });
     fixture.detectChanges();
@@ -453,6 +456,61 @@ describe('KbComponent', () => {
     });
   });
 
+  describe('which list and entry are on', () => {
+    beforeEach(() => {
+      setup();
+      flushIndex();
+    });
+
+    const tabs = (): HTMLElement[] =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll(
+          '[role="tablist"][aria-label="Reference list"] [role="tab"]',
+        ),
+      );
+
+    it('selects one tab, which names the list below it', () => {
+      tabs()[1].click();
+      fixture.detectChanges();
+
+      expect(tabs().map((t) => t.getAttribute('aria-selected'))).toEqual([
+        'false',
+        'true',
+        'false',
+      ]);
+      expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1]);
+      const panel = fixture.nativeElement.querySelector('[role="tabpanel"]');
+      expect(panel.getAttribute('aria-labelledby')).toBe(tabs()[1].id);
+    });
+
+    it('marks only the open entry as current', () => {
+      const current = (): string[] =>
+        Array.from<HTMLElement>(
+          fixture.nativeElement.querySelectorAll('[aria-current="true"]'),
+        ).map((row) => row.querySelector('.item-label')!.textContent!.trim());
+      expect(current()).toEqual([]);
+
+      component.selectGroup(509);
+      http.expectOne('/api/rules/groups/509').flush(makeGroup());
+      fixture.detectChanges();
+      expect(current()).toEqual(['509. Declare Blockers Step']);
+
+      component.setTab('keywords');
+      component.selectKeyword('Flying');
+      http.expectOne('/api/rules/keywords/Flying').flush(makeKeyword());
+      fixture.detectChanges();
+      expect(current()).toEqual(['Flying']);
+
+      component.setTab('glossary');
+      http
+        .expectOne((r) => r.url === '/api/rules/glossary')
+        .flush({ total: 1, page: 1, pageSize: 100, entries: [{ term: 'Ward', definition: 'x' }] });
+      component.selectGlossaryEntry(component.glossary[0]);
+      fixture.detectChanges();
+      expect(current()).toEqual(['Ward']);
+    });
+  });
+
   // ---- The link every card's rules text points at ------------------
 
   describe('deep links', () => {
@@ -531,7 +589,11 @@ describe('KbComponent recovery and back', () => {
   });
 
   it('keeps the panel and its button, busy, while the index is retried', () => {
+    jasmine.clock().install();
     const { el, fixture, http } = failedIndex();
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
+    fixture.detectChanges();
     const button = () => el.querySelector<HTMLButtonElement>('app-load-error button')!;
     const first = button();
     first.click();

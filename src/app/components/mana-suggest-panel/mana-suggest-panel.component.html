@@ -10,6 +10,9 @@
   </button>
 </div>
 
+<!-- What the host puts under the header: the deck page's Stats and Mana switch. -->
+<ng-content></ng-content>
+
 <div class="mana-body flex-1 overflow-y-auto py-1 pb-4" style="scrollbar-width: thin">
   <!-- Empty state -->
   <div
@@ -138,7 +141,7 @@
       <div class="mana-meta-row flex justify-between items-center">
         <span
           class="mana-meta-label text-[length:calc(12px*var(--text-scale,1))] text-parchment-faint"
-          >Avg. CMC (non-land)</span
+          >Avg. mana value (non-land)</span
         >
         <span
           class="mana-meta-val text-[length:calc(13px*var(--text-scale,1))] font-semibold text-parchment-muted"
@@ -149,7 +152,7 @@
 
     <!-- AI Insight (auto) -->
     <div class="mana-section px-4 pt-3 pb-3">
-      <div class="mana-ai-header">
+      <div #aiHeader class="mana-ai-header">
         <i class="bi bi-stars text-[#a78bfa] text-[length:calc(11px*var(--text-scale,1))]"></i>
         <span>AI Insight</span>
         <i
@@ -167,9 +170,15 @@
       </ng-container>
 
       <!-- Error -->
-      <p class="mana-ai-error" *ngIf="fineTuneState === 'error'" role="alert">
-        Could not load AI insight.
-      </p>
+      <app-load-error
+        inline
+        *ngIf="fineTuneState === 'error'"
+        heading="AI insight didn't load"
+        [message]="failureReason"
+        [busy]="retrying"
+        [focusTarget]="aiHeader"
+        (action)="retry()"
+      />
 
       <!-- Results -->
       <ng-container *ngIf="fineTuneState === 'done' && fineTuneResult">

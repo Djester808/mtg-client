@@ -1,16 +1,24 @@
 <section aria-labelledby="account-safety-heading">
-  <h2 id="account-safety-heading">Hidden and blocked</h2>
+  <h2 #heading id="account-safety-heading">Hidden and blocked</h2>
   <p class="safety-lead">
     Blocked players' decks and comments don't appear for you in the forum, and they can't comment on
-    your decks. Nobody is told when you block, hide or report.
+    your decks. Their comments leave your decks for everyone until you unblock them. Nobody is told
+    when you block, hide or report.
   </p>
 
-  <p role="status" *ngIf="loading()">Loading…</p>
-  <p class="safety-error" role="alert" *ngIf="error()">
-    {{ error() }} <button type="button" (click)="load()">Try again</button>
-  </p>
+  <p role="status" *ngIf="loading() && loadReason() === null">Loading…</p>
+  <app-load-error
+    inline
+    *ngIf="loadReason() !== null"
+    heading="Hidden and blocked didn't load"
+    [message]="loadReason() ?? ''"
+    [busy]="loading()"
+    [focusTarget]="heading"
+    (action)="load(true)"
+  />
+  <p class="safety-error" role="alert" *ngIf="error()">{{ error() }}</p>
 
-  <ng-container *ngIf="!loading()">
+  <ng-container *ngIf="!loading() && loadReason() === null">
     <h3 tabindex="-1" data-safety-heading="blocked">Blocked players</h3>
     <p class="safety-empty" *ngIf="!blocks().length">You haven't blocked anyone.</p>
     <article class="safety-row" *ngFor="let user of blocks(); trackBy: trackBlock">

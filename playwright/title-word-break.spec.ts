@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { ROUTES } from './routes';
+import { DECK_READY } from './support/deck-page';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import {
   expect,
@@ -41,8 +42,8 @@ const HOSTS = [
   {
     name: 'binder',
     title: 'app-collection-detail .header-name',
-    /** The title's size at 100% text, as before #550: no name is made smaller than this. */
-    full: (width: number) => (width < 900 ? 17 : 22),
+    /** The title's size at 100% text (MtgEngine#1022): no name is made smaller than this. */
+    full: (width: number) => (width < 900 ? 18 : 19),
     api: '**/api/collections/*/query',
     body: (name: string) => ({ ...fixture('collection-detail'), name }),
     route: {
@@ -60,7 +61,7 @@ const HOSTS = [
     route: {
       id: 'deck-detail',
       path: '/deck/d0000000-0000-4000-8000-000000000103',
-      ready: '.tool-btn',
+      ready: DECK_READY,
     },
   },
   {
@@ -178,9 +179,9 @@ test('list headings keep every word on screen at large text', async ({ page, con
     await openRoute(page, context, ROUTES.find((route) => route.id === id)!);
     await fonts(page, 'dejavu');
     const title = '.list-header h1';
-    await expect(page.locator(title)).toHaveText(
-      id === 'collection' ? 'My Collections' : 'My Decks',
-    );
+    // The Decks page has its own header (#870): the short word, 20 px at 100% text.
+    const [name, size] = id === 'collection' ? ['My Collections', 22] : ['Decks', 20];
+    await expect(page.locator(title)).toHaveText(name as string);
     await sweep(page, {
       widths: [320, 375, { width: 1280, height: 800 }],
       height: 667,
@@ -190,7 +191,7 @@ test('list headings keep every word on screen at large text', async ({ page, con
         await capture(page, id + '-' + width + '-' + scale * 100);
         const m = await brokenWords(page, title);
         expect.soft([...m.broken, ...m.tooWide], at).toEqual([]);
-        if (scale === 1) expect.soft(m.fontSize, at).toBe(22);
+        if (scale === 1) expect.soft(m.fontSize, at).toBe(size);
         else expect.soft(m.fontSize, at).toBeGreaterThan(BODY_PX * scale);
         const bounds = await page.locator(title).evaluate((heading) => {
           const range = document.createRange();

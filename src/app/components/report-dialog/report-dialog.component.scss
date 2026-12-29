@@ -110,8 +110,9 @@
   border-radius: 8px;
   background: var(--bg-raised);
   color: var(--text-primary);
-  // 16px keeps iOS from zooming the page when the field takes focus.
-  font: 16px var(--font-body);
+  font-family: var(--font-body);
+  // Never under 16px, which keeps iOS from zooming the page when the field takes focus.
+  font-size: max(16px, 16px * var(--text-scale, 1));
 
   &:focus-visible {
     outline: 2px solid var(--focus);
@@ -119,21 +120,36 @@
   }
 }
 
+// Frozen while the report is on its way (`hold`): the look `disabled` gave these.
+.report-reasons[aria-disabled='true'] .report-reason {
+  cursor: default;
+
+  input {
+    opacity: 0.4;
+  }
+}
+
+.report-note:read-only {
+  opacity: 0.6;
+}
+
 .report-count {
   margin: 4px 0 0;
   text-align: right;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
 .report-error {
-  margin: 10px 0 0;
-  color: #ff8a5b;
+  margin: var(--space-2) 0 0;
+  color: var(--danger-text);
   font-size: calc(13px * var(--text-scale, 1));
 }
 
 .report-actions {
   @include dialog-actions-pair;
+  // Scrolled to with a failure: the body's own foot stays under it, so the focus ring is whole.
+  scroll-margin-bottom: 18px;
 }
 
 .report-cancel {

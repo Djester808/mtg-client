@@ -8,6 +8,7 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 import baseline from '../tools/baselines/fields.json';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
+import { openDeckDrawer, pickMore } from './support/deck-page';
 import {
   COMMANDER_ROUTE,
   ctlHeight,
@@ -305,6 +306,14 @@ for (const screen of SCREENS) {
     await openRoute(page, context, screen);
     const { found, seen } = await measure(page, page.locator('body'), info);
     expect(seen, 'controls on ' + screen.id).toBeGreaterThan(0);
+    // A phone keeps the deck's tag field in More.
+    if (screen.id === 'deck-detail' && page.viewportSize()!.width < 640) {
+      await pickMore(page, 'Tags');
+      await settle(page);
+      const tags = await measure(page, page.locator('.cp-panel--tags'), info);
+      expect(tags.seen, 'controls in Tags').toBeGreaterThan(0);
+      found.push(...tags.found);
+    }
     check(info, screen.id, found);
   });
 }
@@ -339,8 +348,8 @@ for (const [screen, names] of Object.entries(DIALOGS)) {
 
 // Fields behind a button on their screen.
 for (const panel of [
-  { screen: 'add-cards', open: 'button:has-text("Add cards")', scope: 'app-card-search-panel' },
-  { screen: 'deck-suggest', open: '.tool-btn--suggest', scope: 'app-deck-suggestions-panel' },
+  { screen: 'add-cards', scope: 'app-card-search-panel' },
+  { screen: 'deck-suggest', scope: 'app-deck-suggestions-panel' },
 ]) {
   test('fields and lists follow the rules on ' + panel.screen, async ({ page, context }, info) => {
     await fonts(page, 'dejavu');
@@ -355,7 +364,10 @@ for (const panel of [
       );
       await openRoute(page, context, SCREENS.find((s) => s.id === 'deck-detail')!);
     }
-    await page.locator(panel.open).first().click();
+    // The binder has its own button; the deck keeps Suggest in More.
+    if (panel.screen === 'add-cards')
+      await page.locator('button:has-text("Add cards")').first().click();
+    else await openDeckDrawer(page, 'suggest');
     await settle(page);
     const { found, seen } = await measure(page, page.locator(panel.scope), info);
     expect(seen, 'controls on ' + panel.screen).toBeGreaterThan(0);

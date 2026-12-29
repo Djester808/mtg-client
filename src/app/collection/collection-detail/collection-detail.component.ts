@@ -54,7 +54,9 @@ import {
   CollectionCardsChangedDto,
   PrintingDto,
 } from '../../models/card.models';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
+import { ToastService } from '../../services/toast.service';
+import { drawStaleLine } from './stale-line-place';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { SetIconComponent } from '../../components/set-icon/set-icon.component';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -62,8 +64,10 @@ import { CollectionViewComponent } from '../../components/collection-view/collec
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { CountTabComponent } from '../../components/count-tab/count-tab.component';
 import { FinishCounts, finishTotal } from '../../models/card-finishes';
+import { leftOutFinishes } from '../../utils/seen-cards';
 import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
+import { loadFailure } from '../../utils/http-error.utils';
 import { PrintingsService } from '../../services/printings.service';
 import {
   AvailableFacets,
@@ -177,12 +181,92 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       SelectMenuComponent.isAnyOpen()
     )
       return;
-    this.moves.toggleSelectMode();
-    this.selectToggle?.nativeElement.focus();
+    const barSaidFailure = this.selectionHold === 'failed';
+    const close = () => {
+      this.moves.toggleSelectMode();
+      this.selectToggle?.nativeElement.focus({ preventScroll: barSaidFailure });
+    };
+    if (!barSaidFailure || !this.results) return close();
+    // The line takes over from the bar, perhaps off screen.
+    const seen = drawStaleLine(this.results.nativeElement, () => {
+      close();
+      this.cdr.detectChanges();
+    });
+    if (!seen) this.toast.error(STALE_TOAST);
   }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
     this.cdr.markForCheck();
+  }
+  /**
+   * The selection bar's windows. Opening and closing each takes the selected tiles whole: a row
+   * that arrived behind a window is left out of that window, and in once it has closed.
+   */
+  openBulkEdit(col: CollectionDetailDto): void {
+    if (this.selectionHold) return;
+    this.moves.completeTiles(this.filteredCards(col));
+    this.bulkDetailsOpen = true;
+  }
+  /**
+   * Why Move to… and Edit… are off, or ''. With printings merged a tile stands for every row
+   * of its card, and only the page asked for says which rows those are (MtgEngine#1033).
+   */
+  get selectionHold(): '' | 'loading' | 'failed' {
+    return this.groupSameCard ? this.paging.hold : '';
+  }
+  @ViewChild(CollectionBulkToolsComponent) private bulkTools?: CollectionBulkToolsComponent;
+  /**
+   * A window already open counted rows that no longer stand for the whole card. One that is
+   * sending, or showing why it was refused, stays so the refusal is read.
+   */
+  private closeHeldWindows(): void {
+    if (!this.selectionHold) return;
+    if (!this.bulkTools?.busy() && !this.bulkTools?.error()) this.bulkDetailsOpen = false;
+    if (!this.moves.moveError) this.moves.closeBulkMove();
+  }
+  closeBulkEdit(col: CollectionDetailDto): void {
+    this.bulkDetailsOpen = false;
+    this.moves.completeTiles(this.filteredCards(col));
+  }
+  openBulkMove(col: CollectionDetailDto): void {
+    if (this.selectionHold) return;
+    this.moves.completeTiles(this.filteredCards(col));
+    this.moves.openBulkMove();
+  }
+  closeBulkMove(): void {
+    this.moves.closeBulkMove();
+    const col = this.collection();
+    if (col && !this.moves.bulkMoveOpen) this.moves.completeTiles(this.filteredCards(col));
+  }
+  /** The selection bar counts tiles, as they are seen: a merged tile is one. */
+  selectedTiles(col: CollectionDetailDto): number {
+    return this.filteredCards(col).filter((card) => this.moves.isSelected(card)).length;
+  }
+  /** A merged tile whose rows a filter may split: the ones it hides are not acted on. */
+  get mayHideCopies(): boolean {
+    return this.groupSameCard && this.filters.splitsPrintings;
+  }
+  /** What the line above cards that answer an older search says, with the reason when known. */
+  get staleMessage(): string {
+    const why = this.paging.failed;
+    return 'Showing what was last loaded.' + (typeof why === 'string' ? ` ${why}` : '');
+  }
+  /** The move window's line: a move takes whole rows, past what the filters show. */
+  get moveWindowLead(): string {
+    const lead = 'Choose where these copies go.';
+    const out = leftOutFinishes(
+      this.moves.selectedIds,
+      this.collection()?.cards ?? [],
+      this.filters,
+    );
+    if (!out) return this.mayHideCopies ? `${lead} Copies hidden by filters stay here.` : lead;
+    const takes = `${lead} Every copy moves, including ${out} copies your filters leave out.`;
+    return this.mayHideCopies ? `${takes} Other printings hidden by filters stay here.` : takes;
+  }
+  /** Reload in the move dialog: nothing was moved, so the selection stands. */
+  reloadAfterRefusedMove(): void {
+    this.moves.closeBulkMove();
+    this.refreshDetails(this.collectionId);
   }
   /** A bulk edit's answer applies in place; Undo and an older API fetch the page again. */
   bulkChanged(id: string, changes: CollectionCardsChangedDto | null): void {
@@ -298,7 +382,16 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
     );
-    if (this.moves.selectedIds.size) this.moves.retainVisible(this.filteredCards(col));
+    this.closeHeldWindows();
+    if (!this.moves.selectedIds.size) return;
+    const view = this.gridView(col);
+    this.moves.retainVisible(view.matching);
+    // An open window keeps the rows it counted.
+    if (!this.bulkDetailsOpen && !this.moves.bulkMoveOpen)
+      this.moves.completeTiles(view.rows, (tile) => view.members.get(tile.oracleId) ?? [tile]);
+    // Move to… and Edit… are about to go off: focus returned to one moves on to Done (#997).
+    if (!this.moves.selectedIds.size && document.activeElement?.matches('.select-bar button'))
+      this.host.nativeElement.querySelector<HTMLElement>('.select-done')?.focus();
   }
 
   setZoom(value: number): void {
@@ -354,6 +447,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** The View control, which opens Build; focus returns to its trigger when Build closes. */
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly toast = inject(ToastService);
 
   /**
    * On a short landscape screen the filter bar (search, Filters, View, Select) renders in the
@@ -494,13 +588,20 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.events
       .pipe(
-        ofType(CollectionActions.refreshCollection, CollectionActions.refreshCollectionFailure),
+        ofType(
+          CollectionActions.refreshCollection,
+          CollectionActions.refreshCollectionFailure,
+          CollectionActions.loadCollectionSuccess,
+        ),
         takeUntil(this.destroy$),
       )
-      .subscribe(({ id, type }) => {
-        if (id !== this.collectionId) return;
-        if (type === CollectionActions.refreshCollection.type) this.paging.begin();
-        else this.paging.fail();
+      .subscribe((action) => {
+        const read = action.type === CollectionActions.loadCollectionSuccess.type;
+        if ((read ? action.collection.id : action.id) !== this.collectionId) return;
+        if (action.type === CollectionActions.refreshCollection.type) this.paging.begin();
+        else if (read) this.paging.loaded();
+        else this.paging.fail('message' in action ? action.message : undefined);
+        this.closeHeldWindows();
         this.cdr.markForCheck();
       });
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
@@ -511,6 +612,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     );
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
     this.moves.bind(this.collectionId, () => this.closeCard());
+    this.moves.merged = () => this.groupSameCard;
+    this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
+    // The filter bar words a refused query and the selection bar a failed list. Build shows
+    // neither, so the toast says it there, as it does anywhere else (MtgEngine#1046).
+    this.queries.pageSaysFailure = (id, refused) => {
+      if (id !== this.collectionId) return refused;
+      return !this.swapMode && (refused || (this.moves.selectMode && this.selectionHold !== ''));
+    };
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -534,6 +643,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.queries.pageSaysFailure = null;
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();
@@ -825,10 +935,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
           }
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
           this.lookup = {
             title,
-            message: 'Could not load card',
+            message: ['Could not load card', loadFailure(err).message].filter(Boolean).join('. '),
             retry: () => this.lookupCard(point, button, title),
           };
           this.cdr.markForCheck();
@@ -900,6 +1010,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * the filter and the grouping on their inputs.
    */
   private gridView(collection: CollectionDetailDto): {
+    matching: CollectionCardDto[];
     rows: CollectionCardDto[];
     members: ReadonlyMap<string, CollectionCardDto[]>;
   } {
@@ -907,8 +1018,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       ? collection.cards
       : this.filterRules.apply(collection.cards, this.filters.toState());
     return this.groupSameCard
-      ? this.filterRules.group(matching, this.groupChoice)
-      : { rows: matching, members: NO_MEMBERS };
+      ? { matching, ...this.filterRules.group(matching, this.groupChoice) }
+      : { matching, rows: matching, members: NO_MEMBERS };
   }
 
   // ---- Grouping the same card across sets --------------------------

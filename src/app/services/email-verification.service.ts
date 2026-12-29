@@ -4,6 +4,7 @@ import { Store } from '@ngrx/store';
 import { distinctUntilChanged, map, switchMap, tap } from 'rxjs';
 import { AccountApiService, AccountDetails } from './account-api.service';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
+import { loadFailure } from '../utils/http-error.utils';
 
 export type EmailVerificationStatus = 'unknown' | 'verified' | 'unverified';
 
@@ -36,11 +37,25 @@ export class EmailVerificationService {
   /** The last read failed; the status stays unknown, which shows nothing rather than a wrong state. */
   readonly loadFailed = signal(false);
 
+  /** Why it failed, for the message. */
+  readonly loadReason = signal('');
+
+  /** A read is out. A failure stays until the answer, so its panel and focus stay. */
+  readonly loading = signal(false);
+
   refresh() {
-    this.loadFailed.set(false);
+    this.loading.set(true);
     this.api.get().subscribe({
-      next: (account) => this.account.set(account),
-      error: () => this.loadFailed.set(true),
+      next: (account) => {
+        this.account.set(account);
+        this.loadFailed.set(false);
+        this.loading.set(false);
+      },
+      error: (err) => {
+        this.loadReason.set(loadFailure(err).message);
+        this.loadFailed.set(true);
+        this.loading.set(false);
+      },
     });
   }
 
@@ -62,6 +77,7 @@ export class EmailVerificationService {
 
   private clear() {
     this.account.set(null);
+    this.loadFailed.set(false);
     this.bannerDismissed.set(false);
   }
 }

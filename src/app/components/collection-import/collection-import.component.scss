@@ -185,6 +185,11 @@ app-select-menu {
     flex-direction: column;
     gap: 6px;
   }
+
+  // While the import is sent the rows take no press, and they look it (MtgEngine#1048).
+  ul[inert] {
+    opacity: 0.45;
+  }
 }
 
 .import-row {
@@ -196,6 +201,18 @@ app-select-menu {
   background: var(--bg-raised);
   border: 1px solid var(--border-dim);
   border-radius: 8px;
+  scroll-margin-block: 8px;
+
+  // The row a commit was refused for. It takes focus by script, so the ring is drawn here too.
+  &.is-refused {
+    border-color: var(--danger-text);
+  }
+
+  &.is-refused:focus,
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
 }
 
 .import-row-text {
@@ -229,19 +246,31 @@ app-select-menu {
 .import-row-actions,
 .import-fix {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 8px;
   flex: 1 1 240px;
   min-width: 0;
 
+  // Wrap between the set code and collector number, never inside either (MtgEngine#998).
   app-select-menu {
     flex: 0 1 auto;
     max-width: var(--asm-button-max);
+    --asm-label-min-width: min-content;
+    --asm-label-wrap: break-word;
   }
 }
 
+// One button: it takes its own width, so the card's name gets the rest of the row.
+.import-ready .import-row-actions {
+  flex: 0 0 auto;
+}
+
+// The name stays readable at large text: the button drops under the field instead of
+// squeezing it (MtgEngine#998).
 .import-fix .import-field {
   margin-top: 0;
+  flex-basis: 16ch;
 }
 
 .import-row-error,
@@ -315,6 +344,53 @@ app-select-menu {
     flex-basis: 100%;
     margin: 0;
   }
+
+  // The sentence about the refused rows and its button, on one line where both fit.
+  .import-notice {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+
+    > p {
+      flex: 999 1 16em;
+    }
+
+    // With a mouse's width the button is as wide as its words, at the end of the row.
+    > .import-bulk {
+      flex: 0 0 auto;
+    }
+
+    // On a phone it is as wide as Back and Import under it, and never wider than the row.
+    @include upto($bp-phone) {
+      > .import-bulk {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      // At large text 320 px has no room for the label and the full side padding.
+      :host-context([data-large-text]) & > .import-bulk {
+        padding-inline: var(--ctl-pad-x-tight);
+      }
+    }
+
+    // A short screen has no height for a row of its own: the button shares Back and
+    // Import's row, and the rows keep the room.
+    @include short {
+      display: contents;
+
+      > p {
+        flex-basis: 100%;
+      }
+
+      // As wide as its words, like Back beside it.
+      > .import-bulk {
+        flex: 0 0 auto;
+      }
+    }
+  }
 }
 
 // Cancel, Back, Undo and the row actions share the secondary button. Only the current
@@ -322,6 +398,13 @@ app-select-menu {
 .import-secondary {
   @include ctl-button;
   white-space: normal;
+
+  // The bulk button while the import is sent, and "Find card" while it looks: they keep
+  // focus, so they are aria-disabled.
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: progress;
+  }
 }
 
 .import-primary {
@@ -364,7 +447,55 @@ app-select-menu {
       flex: 1;
       min-width: fit-content;
     }
+
+    // At large text, "Import 502 cards" fits one line of 320 px only with the tight padding.
+    :host-context([data-large-text]) & > .import-primary {
+      padding-inline: var(--ctl-pad-x-tight);
+    }
   }
+}
+
+// At large text "Import 502 cards" can take a row of its own beside the bulk button on a short
+// screen, or break in two on the narrowest phone (MtgEngine#1070). Only there is the noun hidden
+// from sight, so the button keeps its full name. The widths are the footer's, by the digits in the
+// count, in rem so they follow the text size; measured in DejaVu Sans.
+@mixin noun-unseen($primary) {
+  :host-context([data-large-text]) #{$primary} .import-noun {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+$beside-bulk: '.import-actions:has(.import-bulk) .import-primary';
+
+@include short {
+  .import-actions {
+    container-type: inline-size;
+  }
+
+  @container (max-width: 17.5rem) {
+    @include noun-unseen('#{$beside-bulk}[data-digits="1"]');
+  }
+
+  @container (max-width: 18.5rem) {
+    @include noun-unseen('#{$beside-bulk}[data-digits="2"]');
+  }
+
+  @container (max-width: 20rem) {
+    // One `:not` each: Angular's style scoping splits a selector at a comma.
+    @include noun-unseen('#{$beside-bulk}:not([data-digits="1"]):not([data-digits="2"])');
+  }
+}
+
+// With tight padding, below, only a count of four digits still breaks on the narrowest phones.
+@include upto(360px) {
+  @include noun-unseen(
+    '.import-primary:not([data-digits="1"]):not([data-digits="2"]):not([data-digits="3"])'
+  );
 }
 
 @media (prefers-reduced-motion: reduce) {

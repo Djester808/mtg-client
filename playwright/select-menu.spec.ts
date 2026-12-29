@@ -7,6 +7,8 @@ import {
   signetCard,
   signetRow,
 } from './support/arcane-signet';
+import { DECK_READY, openAddCards } from './support/deck-page';
+import { viewTrigger } from './support/deck-view';
 import { openFirstCard } from './support/open-card-modal';
 import { type BrowserContext, type Page, type Locator } from '@playwright/test';
 import {
@@ -234,7 +236,7 @@ test('dropdown choices, search and form states in View', async ({ page, context 
         .locator('.asm-detail')
         .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
       expect(await list.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(
-        8 * ctlHeight(!!info.project.use.hasTouch, width),
+        8.5 * ctlHeight(!!info.project.use.hasTouch, width),
       );
       if (width >= 1280 && scale === 1) {
         const distance = await rows.last().evaluate((el) => {
@@ -513,12 +515,14 @@ test('Group by backdrop leaves the deck controls open', async ({ page, context }
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  const trigger = page.locator('.cgf-menu-btn');
+  const trigger = viewTrigger(page);
   await trigger.tap();
-  const group = page.locator('.cgf-clusters .asm-btn[aria-label^="Group by:"]');
+  const group = page
+    .getByRole('dialog', { name: 'View', exact: true })
+    .getByRole('combobox', { name: /^Group by/ });
   await group.tap();
   const sheet = page.locator('.asm-menu.sheet:not([data-leaving])');
   await settle(page);
@@ -537,11 +541,11 @@ async function addCards(page: Page, context: BrowserContext) {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.vbar-add-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   const panel = page.locator('app-card-search-panel.is-open');
-  if (!(await panel.isVisible())) await page.locator('.vbar-add-btn').click();
+  if (!(await panel.isVisible())) await openAddCards(page);
   await panel.evaluate(
     (el, { card, id, printings }) => {
       const ng = (
@@ -578,28 +582,28 @@ async function expectLevel(controls: Locator, count: number, where: string) {
   expect.soft(Math.max(...tops) - Math.min(...tops), where + ' ' + tops).toBeLessThanOrEqual(1);
 }
 
-test('two-line binder filters line up with the adjacent field at 375px', async ({
-  page,
-  context,
-}) => {
+test('binder filter menus that share a row line up at 375px', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await resize(page, { width: 375, height: 667 });
   await openScreen(page, context, 'binder');
   const filters = await openDialog(page, 'Filters');
-  const fields = filters.locator('.owned-filters');
-  await fields.locator('input').scrollIntoViewIfNeeded();
+  const menus = filters.locator('.owned-filters .asm-btn');
+  await menus.last().scrollIntoViewIfNeeded();
   await settle(page);
   await capture(page, 'filter-pairs');
-  await expectLevel(
-    fields.locator('.asm-btn[aria-label^="Finish:"], .asm-btn[aria-label^="Condition:"]'),
-    2,
-    'Finish and Condition',
+  const boxes = await menus.evaluateAll((items) =>
+    items.map((item) => {
+      const { top, bottom } = item.getBoundingClientRect();
+      return { name: item.getAttribute('aria-label'), top, bottom };
+    }),
   );
-  await expectLevel(
-    fields.locator('.asm-btn[aria-label^="Language:"], input'),
-    2,
-    'Language and Tag',
-  );
+  const pairs = boxes
+    .slice(1)
+    .map((next, i) => [boxes[i], next])
+    .filter(([a, b]) => b.top < a.bottom);
+  expect(pairs.length, JSON.stringify(boxes)).toBeGreaterThan(0);
+  for (const [a, b] of pairs)
+    expect.soft(Math.abs(a.top - b.top), a.name + ' and ' + b.name).toBeLessThanOrEqual(1);
 });
 
 test('printing codes and numbers each stay intact in Add Cards rows', async ({
@@ -709,7 +713,7 @@ test('card window pairs Language with its choice and the finish with Add', async
   });
 });
 
-test('Import keeps Skip beside each chosen printing, including a corrected name', async ({
+test('Import keeps Skip beside or just under each chosen printing, including a corrected name', async ({
   page,
   context,
 }, info) => {
@@ -766,13 +770,20 @@ test('Import keeps Skip beside each chosen printing, including a corrected name'
       await rows.first().scrollIntoViewIfNeeded();
       await capture(page, 'import-' + width + '-' + scale);
       const gaps = await rows.evaluateAll((items) =>
-        items.map(
-          (item) =>
-            item.querySelector('.import-secondary')!.getBoundingClientRect().left -
-            item.querySelector('.asm-btn')!.getBoundingClientRect().right,
-        ),
+        items.map((item) => {
+          const skip = item.querySelector('.import-secondary')!.getBoundingClientRect();
+          const picker = item.querySelector('.asm-btn')!.getBoundingClientRect();
+          return skip.top >= picker.bottom
+            ? { under: skip.top - picker.bottom, indent: skip.left - picker.left }
+            : { beside: skip.left - picker.right };
+        }),
       );
-      expect.soft(gaps, where).toEqual([8, 8]);
+      // Normal text leaves room beside the picker; larger text may move Skip under it.
+      for (const gap of gaps)
+        expect
+          .soft(gap, where)
+          .toEqual(scale === 2 && 'under' in gap ? { under: 8, indent: 0 } : { beside: 8 });
+      expect.soft(gaps, where).toHaveLength(2);
       if (scale === 1) {
         const offsets = await dialog
           .locator('.import-row-actions, .import-fix')

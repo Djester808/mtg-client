@@ -11,7 +11,7 @@
     <header class="kws-header">
       <div class="kws-heading">
         <span class="kws-eyebrow" *ngIf="keyword">{{ keyword.category }}</span>
-        <h2 class="kws-title">{{ keyword?.name || loadingName }}</h2>
+        <h2 #title class="kws-title">{{ shownName }}</h2>
       </div>
       <button type="button" class="kws-close" (click)="close()" aria-label="Close">
         <i class="bi bi-x"></i>
@@ -19,8 +19,16 @@
     </header>
 
     <div class="kws-body">
-      <p class="kws-note" *ngIf="loadingName">Loading…</p>
-      <p class="kws-note" *ngIf="failed">That keyword could not be loaded.</p>
+      <p class="kws-note" *ngIf="loadingName && !failed">Loading…</p>
+      <app-load-error
+        inline
+        *ngIf="failed"
+        heading="That keyword didn't load"
+        [message]="failureReason"
+        [busy]="!!loadingName"
+        [focusTarget]="title"
+        (action)="retry()"
+      />
 
       <ng-container *ngIf="keyword as kw">
         <p class="kws-definition">{{ kw.definition }}</p>

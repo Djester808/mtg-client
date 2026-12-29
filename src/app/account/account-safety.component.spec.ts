@@ -70,6 +70,14 @@ describe('AccountSafetyComponent (MtgEngine#139)', () => {
     expect(links).toEqual(['/u/alice', '/u/mallory', '/forum/p-1', '/forum/p-2']);
   });
 
+  it('says a block takes their comments off your decks for everyone (MtgEngine#994)', () => {
+    load([], []);
+    expect(el.querySelector('.safety-lead')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      "Blocked players' decks and comments don't appear for you in the forum, and they can't comment on your decks. " +
+        'Their comments leave your decks for everyone until you unblock them. Nobody is told when you block, hide or report.',
+    );
+  });
+
   it('says so when nothing is blocked or hidden', () => {
     load([], []);
     expect(el.textContent).toContain("You haven't blocked anyone.");
@@ -178,9 +186,10 @@ describe('AccountSafetyComponent (MtgEngine#139)', () => {
     http.expectOne('/api/safety/blocks').flush(null, { status: 500, statusText: 'Server Error' });
     expect(hidden.cancelled).toBeTrue();
     fixture.detectChanges();
-    const alert = el.querySelector('[role=alert]')!;
-    expect(alert.textContent).toContain('could not be loaded');
-    alert.querySelector('button')!.click();
+    const panel = el.querySelector('app-load-error')!;
+    expect(panel.textContent).toContain("Hidden and blocked didn't load");
+    expect(panel.textContent).toContain('The server had a fault. Try again in a moment.');
+    panel.querySelector('button')!.click();
     load();
     expect(rows().length).toBe(4);
   });

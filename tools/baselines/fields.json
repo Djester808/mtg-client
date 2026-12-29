@@ -19,6 +19,9 @@
     "suggestions-1",
     "suggestions-8"
   ],
+  "moved": {
+    "source|src/app/deck/deck-detail/deck-detail.component.html|input aria-label=Deck name": "source|src/app/deck/deck-detail/deck-detail.component.html|input class=rename-input"
+  },
   "source": {
     "src/app/account/account-recovery.component.ts": {
       "input name=email": 1,
@@ -46,9 +49,6 @@
       "input aria-label=Collection name": 1,
       "input id=create-collection-name": 1
     },
-    "src/app/commanders/commander-detail/commander-detail.component.html": {
-      "input placeholder=Search decks…": 1
-    },
     "src/app/components/account-identity/account-identity.component.html": {
       "input name=username": 1,
       "input name=password": 1
@@ -62,10 +62,6 @@
     "src/app/components/collection-bulk-tools/collection-bulk-tools.component.html": {
       "datalist id=bulk-tags": 1,
       "select name=condition": 1
-    },
-    "src/app/components/collection-filters/collection-filters.component.html": {
-      "input placeholder=Exact tag": 1,
-      "datalist id=binder-tag-choices": 1
     },
     "src/app/components/collection-import/collection-import.component.html": {
       "input [ngmodel]=fix.name": 1
@@ -83,16 +79,12 @@
     "src/app/components/email-verification/email-verification.component.html": {
       "input name=code": 1
     },
-    "src/app/components/search-input/search-input.component.ts": {
-      "input [attr.aria-label]=ariaLabel": 1
-    },
     "src/app/deck/deck-detail/deck-detail.component.html": {
-      "input class=rename-input": 1,
+      "input aria-label=Deck name": 1,
       "input aria-label=Add a tag": 1,
       "input class=col-label-input": 1
     },
     "src/app/deck/deck-list/deck-list.component.html": {
-      "input aria-label=Deck name": 1,
       "input id=create-deck-name": 1,
       "input id=import-deck-name": 1,
       "input id=import-deck-url": 1
@@ -211,20 +203,12 @@
         "select kind: one-border-in-use"
       ],
       "commanders": ["input Search all commanders…: one-border-in-use"],
-      "commander-detail": [
-        "input Search decks…: border-contrast",
-        "input Search decks…: height",
-        "input Search decks…: one-border-in-use"
-      ],
       "deck-detail": [
         "input Add a tag: border-contrast",
         "input Add a tag: list-not-field-width in its list",
         "input Add a tag: one-border-in-use",
         "input Add a tag: opens-on-click",
-        "input Add a tag: row-height in its list",
-        "input Search cards in this deck: one-border-in-use",
-        "input Search cards in this deck: opens-on-click",
-        "input Search cards in this deck: row-height in its list"
+        "input Add a tag: row-height in its list"
       ],
       "add-cards": [
         "input Search cards: opens-on-click",
@@ -329,23 +313,12 @@
         "select kind: one-border-in-use"
       ],
       "commanders": ["input Search all commanders…: one-border-in-use"],
-      "commander-detail": [
-        "input Search decks…: border-contrast",
-        "input Search decks…: height",
-        "input Search decks…: one-border-in-use"
-      ],
       "deck-detail": [
         "input Add a tag: border-contrast",
         "input Add a tag: list-width in its list",
         "input Add a tag: one-border-in-use",
         "input Add a tag: opens-on-click",
-        "input Add a tag: row-height in its list",
-        "input Search cards in this deck: height",
-        "input Search cards in this deck: list-too-wide in its list",
-        "input Search cards in this deck: list-width in its list",
-        "input Search cards in this deck: one-border-in-use",
-        "input Search cards in this deck: opens-on-click",
-        "input Search cards in this deck: row-height in its list"
+        "input Add a tag: row-height in its list"
       ],
       "add-cards": [
         "input Search cards: list-too-wide in its list",

@@ -13,6 +13,8 @@ import { CollectionValuePointDto, PricePointDto } from '../../models/collection.
 import { CollectionApiService } from '../../services/collection-api.service';
 import { PriceHistoryChartComponent } from '../price-history-chart/price-history-chart.component';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /**
  * A collection's total value over the last 30, 90 or 365 days, drawn by the same
@@ -22,7 +24,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 @Component({
   selector: 'app-collection-value-chart',
   standalone: true,
-  imports: [CommonModule, PriceHistoryChartComponent, TabKeysDirective],
+  imports: [CommonModule, PriceHistoryChartComponent, TabKeysDirective, LoadErrorComponent],
   templateUrl: './collection-value-chart.component.html',
   styleUrls: ['./collection-value-chart.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -51,6 +53,7 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
   loading = false;
   // mutation-gate equivalent `true`: ngOnChanges runs load() before the first render, and load() clears failed first.
   failed = false;
+  failureReason = '';
 
   /** Keyed by `${collectionId}:${days}`, so going back to a loaded range is instant. */
   private readonly cache = new Map<string, PricePointDto[]>();
@@ -80,6 +83,7 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
 
   private display(points: PricePointDto[]) {
     this.points = points;
+    this.failed = false;
     const cents = (point: PricePointDto) => Math.round((point.usd ?? 0) * 100);
     this.change =
       points.length < 2 ? 0 : (cents(points[points.length - 1]) - cents(points[0])) / 100;
@@ -91,10 +95,11 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
     this.loading = false;
   }
 
-  load(): void {
+  load(retrying = false): void {
     const key = `${this.collectionId}:${this.rangeDays}`;
     this.sub?.unsubscribe();
-    this.failed = false;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed = false;
     const cached = this.cache.get(key);
     if (cached) {
       this.display(cached);
@@ -108,7 +113,8 @@ export class CollectionValueChartComponent implements OnChanges, OnDestroy {
         this.cache.set(key, this.points);
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err) => {
+        this.failureReason = loadFailure(err).message;
         // mutation-gate equivalent `["Stryker was here"]`: a list with no priced day builds the same empty chart as [], and the chart is hidden while failed.
         this.points = [];
         // mutation-gate equivalent `true`: the chart is hidden while failed, and every way out (retry, another range) calls load(), which sets loading again.

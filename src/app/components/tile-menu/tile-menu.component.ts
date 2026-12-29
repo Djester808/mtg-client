@@ -18,7 +18,7 @@ import {
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { placeMenu, PlaceMenuOptions } from '../../shared/menu-placement';
-import { safeAreaBox } from '../../shared/shell-metrics';
+import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
@@ -53,6 +53,8 @@ export interface TileMenuItem {
   opens?: boolean;
   /** Text only: the row says what it says and cannot be picked. */
   plain?: boolean;
+  /** The row works with no server, so it stays on while the rest are off. */
+  offlineOk?: boolean;
 }
 
 /**
@@ -114,9 +116,9 @@ export interface TileMenuItem {
           [attr.data-id]="item.id"
           [attr.aria-label]="item.name"
           [attr.aria-checked]="item.checked"
-          [attr.aria-disabled]="offline() || item.plain || null"
-          [attr.aria-describedby]="offline() ? needsConnectionId : null"
-          [attr.title]="offline() ? needsConnection : item.title"
+          [attr.aria-disabled]="(offline() && !item.offlineOk) || item.plain || null"
+          [attr.aria-describedby]="offline() && !item.offlineOk ? needsConnectionId : null"
+          [attr.title]="offline() && !item.offlineOk ? needsConnection : item.title"
           (click)="choose(item)"
         >
           <i *ngIf="item.icon" class="bi" [class]="item.icon" aria-hidden="true"></i
@@ -147,6 +149,8 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
   /** The menu's accessible name, e.g. "Options for Goblin Avalanche". */
   @Input({ required: true }) label!: string;
   @Input({ required: true }) items!: readonly TileMenuItem[];
+  /** A tall list menu must scroll below the fixed navigation on a short screen. */
+  @Input() belowNav = false;
   /** A narrow bar supplies its own count controls for each radio row. */
   @Input() stepper: TemplateRef<{ $implicit: string }> | null = null;
   /** An item was chosen; focus is already back on the trigger. */
@@ -206,6 +210,7 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     this.placedAt = { top: anchorBox.top, left: anchorBox.left };
     const anchor = this.bar?.getBoundingClientRect() ?? anchorBox;
     const safe = safeAreaBox(document);
+    if (this.belowNav) safe.top = Math.max(safe.top, navBarBottom(document));
     // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
     const options: PlaceMenuOptions = this.bar
       ? { align: 'start', gap: BAR_GAP, prefer: 'above' }
@@ -222,17 +227,31 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     // The finishes share two columns. If they don't fit, every stepper goes below its label.
     if (this.stepper && el.scrollWidth > el.clientWidth) el.classList.add('stack-steps');
 
-    const at = placeMenu(anchor, { width, height: el.offsetHeight }, safe, options);
-    el.style.top = `${at.top}px`;
-    el.style.maxHeight = `${at.maxHeight}px`;
+    const height = el.offsetHeight;
+    const at = placeMenu(anchor, { width, height }, safe, options);
+    const limit = height > at.maxHeight ? this.scrollHintHeight(el, at.maxHeight) : at.maxHeight;
+    el.style.top = `${at.bottom === null ? at.top : at.bottom - limit}px`;
+    el.style.maxHeight = `${limit}px`;
     // It grows from the trigger's corner, whichever side of the trigger it opened on.
     const side = this.bar ? 'left' : 'right';
     el.style.transformOrigin = `${at.bottom === null ? 'top' : 'bottom'} ${side}`;
   }
 
+  /** Leave half a row in sight as a scroll cue. Layout offsets ignore the entry animation. */
+  private scrollHintHeight(menu: HTMLElement, room: number): number {
+    const rows = menu.querySelectorAll<HTMLElement>(':scope > .menu-item, :scope > .menu-row');
+    const borders = menu.offsetHeight - menu.clientHeight;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const row = rows[i];
+      const middle = borders + row.offsetTop + row.offsetHeight / 2;
+      if (middle <= room) return middle;
+    }
+    return room;
+  }
+
   choose(item: TileMenuItem): void {
     // An item that cannot work does nothing: the menu stays open on the reason.
-    if (this.offline() || item.plain) return;
+    if ((this.offline() && !item.offlineOk) || item.plain) return;
     this.focusTrigger();
     this.pick.emit(item.id);
   }

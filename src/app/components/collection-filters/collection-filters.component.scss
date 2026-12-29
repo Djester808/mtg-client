@@ -5,7 +5,7 @@
 :host {
   display: contents;
 }
-button:not(.ctl-switch, .search-mode) {
+button:not(.ctl-switch, .search-mode, [role='radio']) {
   @include ctl-button;
   gap: 6px;
 }
@@ -109,112 +109,310 @@ button:not(.ctl-switch, .search-mode) {
 }
 
 .binder-panel:not([hidden]) {
+  @include ctl-list;
   @include ctl-popover-motion;
-  box-sizing: border-box;
   position: fixed;
-  inset: auto;
+  inset: auto 0 0;
   margin: 0;
   z-index: layers.$z-binder-panel;
-  // --top is set by place(): under the trigger, lifted when the panel would run off the
-  // bottom. Sized by the viewport, so it scrolls inside itself only when it is taller than
-  // the screen (MtgEngine#406: the Tag field was cut off at 640-780 px with room to spare).
-  top: var(--top);
-  // 670 px: two rows of three fields and both seven-chip rows (MtgEngine#407). The right
-  // offset stops where the panel would run off the left edge (its width plus 8 px).
-  right: clamp(8px, var(--anchor), max(8px, 100vw - 678px));
-  width: min(670px, 100vw - 16px);
-  max-height: calc(100dvh - 16px);
+  width: 100%;
+  --limit: 88dvh;
+  max-height: var(--limit);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  gap: 12px;
-  padding: 16px;
-  border: 1px solid var(--ctl-border);
-  // The View popover's frame: the bar's two popovers wear one look (MtgEngine#502).
-  border-radius: var(--ctl-radius);
-  box-shadow: var(--ctl-popover-shadow);
-  background: var(--bg-surface);
+  gap: 10px;
+  padding: 0 16px max(16px, env(safe-area-inset-bottom));
+  border-radius: var(--ctl-popover-radius) var(--ctl-popover-radius) 0 0;
   color: var(--text-primary);
   font: 600 calc(13px * var(--text-scale, 1))/1.35 var(--font-body);
   overflow: auto;
+  overflow-wrap: anywhere;
   overscroll-behavior: contain;
-  transform-origin: top right;
+  scrollbar-width: thin;
+  scroll-padding-block: calc(2 * var(--ctl-h) + 2em) 12px;
+  transform-origin: bottom;
+
+  // Focusable only so that a press on its text keeps focus inside it. It is not a control.
+  &:focus {
+    outline: none;
+  }
+
+  // A large binder reserves ten rows until the first answer, then gives back at most
+  // one. A small one takes only what it needs. No ceiling: the full form after a failure,
+  // or enlarged text, must never scroll while the screen has room.
+  &.first-open {
+    --row: calc(var(--ctl-h) + 1.35em + 14px);
+    --reserve: calc(10 * var(--row));
+    @include from($bp-phone) {
+      --row: calc(var(--ctl-h) + 10px);
+    }
+    align-content: start;
+    --step: calc(var(--ctl-h) + 10px);
+    min-height: min(var(--limit), var(--reserve) - var(--step));
+    &.waiting {
+      height: var(--reserve);
+      grid-template-rows: auto 1fr auto;
+      .choices-status {
+        justify-content: center;
+      }
+    }
+  }
+
+  @include from($bp-phone) {
+    inset: var(--top, 8px) auto auto;
+    left: clamp(8px, var(--anchor), max(8px, 100vw - var(--panel-width, 616px) - 8px));
+    min-width: 360px;
+    width: max-content;
+    max-width: min(616px, 100vw - 16px);
+    --limit: calc(100dvh - 16px);
+    border-radius: var(--ctl-popover-radius);
+    transform-origin: top left;
+  }
 }
 header,
-footer {
+.heading,
+.facet,
+.colors,
+.pair,
+.owned-filters {
   display: flex;
-  gap: 8px;
-  align-items: center;
   flex-wrap: wrap;
-}
-header,
-footer {
-  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
 }
 header {
-  font-size: 1.25em;
+  align-items: center;
+  position: sticky;
+  top: 0;
+  z-index: layers.local(2);
+  padding: 12px 0 2px;
+  background: var(--bg-surface);
 }
-// Duplicates only shares the footer with Clear and the count (MtgEngine#407): the switch and
-// its hint on the left, the actions on the right, wrapping under it when the row is short.
-// Clear and the count wrap as one group, so the count never sits alone on a line.
-footer {
+.heading {
+  flex: 1 1 8ch;
+  flex-direction: column;
+  gap: 2px;
+  strong {
+    font-size: 1.25em;
+  }
+  @include from($bp-phone) {
+    flex-direction: row;
+    gap: 4px 10px;
+    align-items: baseline;
+  }
+}
+@include upto($bp-phone) {
+  :host-context([data-large-text]) header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 6px;
+    padding-top: 6px;
+    .heading {
+      display: contents;
+    }
+    .heading span {
+      grid-row: 2;
+      line-height: 1.15;
+      font-size: calc(var(--type-min) * var(--text-scale, 1));
+    }
+    button {
+      justify-self: end;
+    }
+    .done {
+      grid-area: 1 / 2;
+    }
+    .clear {
+      font-size: 1em;
+      padding-inline: 0;
+    }
+    &:not(:has(.clear)) .heading span {
+      grid-column: 1 / -1;
+    }
+  }
+}
+header button.clear {
+  background: none;
+  border-color: transparent;
+  color: var(--accent-text);
+  padding-inline: var(--ctl-pad-x-tight);
+}
+.heading span,
+small,
+.same {
+  color: var(--text-secondary);
+  font-size: 1em;
+  font-weight: 400;
+}
+.choices-status {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-height: var(--ctl-h);
+}
+.heading b {
+  color: var(--text-primary);
+}
+.same {
+  contain: inline-size;
   border-top: 1px solid var(--ctl-border);
-  padding-top: 12px;
-  column-gap: 12px;
+  padding-top: 10px;
 }
-.duplicates {
-  margin-inline-end: auto;
+.facets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  &:empty {
+    display: none;
+  }
 }
-.footer-actions {
+.facet {
+  flex-direction: column;
+  // A wrapping column sizes its rows at their narrowest, where the color modes stack, and
+  // keeps that height after they stretch: blank space above and below them.
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: 100%;
+  > span,
+  .color-line > span {
+    color: var(--text-secondary);
+  }
+}
+.pair {
+  gap: 10px 16px;
+  flex-direction: column;
+}
+.colors,
+.owned-filters {
+  align-items: flex-start;
+  gap: 6px;
+}
+.color-line {
+  @include upto($bp-phone) {
+    width: 100%;
+  }
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+app-color-mode {
+  width: 100%;
+}
+.owned-field,
+.owned-filters app-select-menu {
+  max-width: min(100%, max(240px, 18em));
+  min-width: 0;
+}
+.owned-field app-select-menu {
+  max-width: 100%;
+}
+// A failed location list takes its own row: beside the button its words wrapped around it.
+.location-field:has(.location-problem) {
+  flex-basis: 100%;
+  max-width: 100%;
+}
+.location-problem {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px 12px;
-}
-footer [role='status'],
-small {
-  color: var(--text-secondary);
-  font-size: 0.95em;
-  font-weight: 400;
-}
-small {
-  display: block;
-}
-.facets,
-.owned-filters {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.facets > div,
-.owned-filters > *:not(datalist) {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
   gap: 6px;
-  scroll-margin-block: 6px;
 }
-// Location takes a column like the other five fields, so they fill even rows in reading
-// order: two of three on the desktop panel, two of two on a phone, one at 320 px or at large
-// text (MtgEngine#407). A row of Location alone left Tag alone on the last phone row.
-.owned-filters {
-  .location-field {
-    overflow-wrap: anywhere;
-  }
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(140px, 10em)), 1fr));
-  align-items: end;
+button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+// The dropdown's 240 px cap grows with the text too: at 200% it broke "Language" in two.
+.owned-filters app-select-menu {
+  --asm-button-max: max(240px, 18em);
 }
 @include from($bp-phone) {
-  .owned-filters {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, max(180px, 12em)), 1fr));
+  .facet {
+    display: grid;
+    --label: max(96px, 7.3em);
+    grid-template-columns: var(--label) minmax(0, 1fr);
+    align-items: start;
+    gap: 0;
+    > span {
+      display: flex;
+      align-items: center;
+      min-height: var(--ctl-h);
+    }
   }
-}
-.owned-field input {
-  width: 100%;
-  min-width: 0;
+  .pair {
+    flex-direction: row;
+  }
+  // Beside Rarity, the Finish name is as wide as its word, next to its own buttons.
+  .pair .facet + .facet {
+    grid-template-columns: auto minmax(0, max-content);
+    column-gap: 12px;
+  }
+  // On a line of its own (`alignPair`) it takes the other rows' column again.
+  .pair.stacked {
+    flex-direction: column;
+    .facet + .facet {
+      grid-template-columns: var(--label) minmax(0, 1fr);
+      column-gap: 0;
+    }
+  }
+  .color-line {
+    display: flex;
+    align-items: center;
+    position: relative;
+    > span {
+      position: absolute;
+      right: 100%;
+      width: var(--label);
+    }
+  }
+  .colors {
+    grid-column: 2;
+    align-items: center;
+    // A column gap also counts the full-width note in the intrinsic width.
+    gap: 4px 0;
+    &:has(app-color-mode) .color-line {
+      margin-right: 12px;
+    }
+    app-color-mode {
+      display: contents;
+    }
+    // Seven full mouse targets and the matching modes share one line. Use part of
+    // the panel's right inset, leaving room for the focus ring.
+    @include can-hover {
+      &.all-colors:has(app-color-mode) {
+        margin-right: -10px;
+        :host-context([data-large-text]) & {
+          margin-right: 0;
+        }
+        .color-line {
+          margin-right: 4px;
+        }
+      }
+    }
+    // Keep the shared stacking query available when enlarged labels need it.
+    :host-context([data-large-text]) & app-color-mode {
+      display: block;
+    }
+  }
 }
 .ctl-switch {
   @include ctl-switch;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+// "In your collection", a deck's filter: the shared segmented control.
+.owned-choice {
+  @include ctl-segmented;
+  width: 100%;
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+}
+.rule-switch {
+  justify-self: start;
+  text-align: start;
 }
 // Only the chips pan. Keep Clear all beside the last chip when they fit (MtgEngine#716).
 .filter-tokens {
@@ -223,6 +421,18 @@ small {
   gap: 8px;
   min-width: 0;
   align-items: flex-start;
+}
+// The open panel lies over this row and repeats what is in it, with a Clear all of its own.
+// Whatever it did not cover showed cut off (MtgEngine#1014). The row keeps its room, so the
+// page does not move. A phone's sheet dims the whole page instead.
+@include from($bp-phone) {
+  .binder-panel:not([hidden]) ~ .filter-tokens {
+    visibility: hidden;
+  }
+  // A touch screen's popover keeps its undimmed page (the sheet's shade is in global.scss).
+  .filter-scrim {
+    background: transparent;
+  }
 }
 // In a narrow bar the shared chip insets leave room for two lines inside a touch target.
 // At large text Clear all can break between words so a pasted search stays readable.
@@ -296,37 +506,27 @@ small {
   text-align: start;
   line-height: 1.2;
 }
-.phone-options {
+.phone-options:not(.build) {
   display: none;
 }
+@include short-landscape {
+  .phone-options .ctl-switch {
+    font-size: calc(13px * var(--text-scale, 1));
+  }
+}
+.phone-options.build {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 @include binder-modes-in-filters {
-  .phone-options {
-    display: grid;
+  .phone-options:not(.build) {
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
   }
 }
 @include upto($bp-phone) {
-  .binder-panel:not([hidden]) {
-    inset: 0;
-    width: 100%;
-    height: 100dvh;
-    max-height: 100dvh;
-    border: 0;
-    border-radius: 0;
-    padding: 0 16px max(16px, env(safe-area-inset-bottom));
-    scroll-padding-block: 76px 12px;
-  }
-  header {
-    position: sticky;
-    top: 0;
-    z-index: layers.local(2);
-    padding: 12px 0;
-    background: var(--bg-surface);
-    font-size: 1.4em;
-  }
-  .facets {
-    grid-template-columns: 1fr;
-  }
   // The tight inset Select and View wear here, through its token: the shared button rule at the
   // top reads `--ctl-pad-x`, and a `padding-inline` of its own lost to that rule's specificity
   // (MtgEngine#674). No `gap`: the icon, word and badge sit in `.filters-face`, which has its own.
@@ -334,4 +534,34 @@ small {
     --ctl-pad-x: var(--ctl-pad-x-tight);
     justify-self: stretch;
   }
+}
+
+// Lives inside the Tag list, which is drawn outside this component's box.
+.tag-status {
+  margin: 0;
+  padding: 0 12px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  &:not(:empty) {
+    padding-block: 8px;
+  }
+}
+// The message wraps inside the list and never widens it: a list against the screen's edge
+// would move sideways under the reader's typing.
+.tag-state {
+  width: 0;
+  min-width: 100%;
+}
+// With no suggestions the message takes the room the rows left, so a list that keeps its
+// height over a failed lookup is not a blank box under one line.
+.tag-state.alone {
+  flex: 1 0 auto;
+  display: flex;
+  // Retry sits beside the message: a short list has no room to stack them, and a box
+  // that grew would carry the find field with it.
+  flex-wrap: wrap;
+  align-items: center;
+  align-content: center;
+  justify-content: center;
+  text-align: center;
 }

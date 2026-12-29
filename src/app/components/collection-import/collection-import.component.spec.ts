@@ -2,7 +2,10 @@ import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionImportComponent, READY_ROWS_SHOWN } from './collection-import.component';
-import { CollectionImportPreviewDto } from '../../models/collection-import.models';
+import {
+  CollectionImportPreviewDto,
+  CollectionImportRowDto,
+} from '../../models/collection-import.models';
 import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { NO_OWNER_FIELDS, importPrinting, importRow } from '../../utils/collection-import.spec';
@@ -132,17 +135,16 @@ describe('Collection import sheet', () => {
     const req = http.expectOne((r) => r.url.endsWith('/import/preview'));
     expect(req.request.params.get('source')).toBe('text');
     expect((req.request.body.get('file') as File).name).toBe('cards.txt');
-    const reason = 'Finish not given; counted as nonfoil.';
+    const reason = 'Finish not given; counted as regular.';
     req.flush({
       source: 'text',
       rows: [{ ...importRow({ match: m11, reason, quantity: 6 }), finishAssumed: true }],
     });
     fixture.detectChanges();
     expect(text()).toContain('Text list.');
-    expect(text()).toContain('Import replaces the count for each listed finish.');
-    expect(text()).toContain('Other finishes stay the same.');
+    expect(text()).toContain('Import replaces the count of each listed finish.');
     expect(fixture.nativeElement.querySelector('.import-ready').textContent).toContain(reason);
-    expect(text()).toContain('1 ready row defaults to regular.');
+    expect(text()).toContain('No finish given: 1 regular.');
   });
 
   it('counts implicit finishes past the 100-row limit and only for kept rows', () => {
@@ -158,13 +160,13 @@ describe('Collection import sheet', () => {
     readFile('', preview({ rows: [...rows, open, invalid] }));
     const summary = () =>
       fixture.nativeElement.querySelector('.import-summary').innerText.replace(/\s+/g, ' ');
-    expect(summary()).toContain('1 ready row defaults to regular.');
+    expect(summary()).toContain('No finish given: 1 regular.');
     sheet.choose(open, m11.scryfallId);
     fixture.detectChanges();
-    expect(summary()).toContain('2 ready rows default to regular.');
+    expect(summary()).toContain('No finish given: 2 regular.');
     sheet.skip(open);
     fixture.detectChanges();
-    expect(summary()).toContain('1 ready row defaults to regular.');
+    expect(summary()).toContain('No finish given: 1 regular.');
   });
 
   it('lets the header name the source when the user does not', () => {
@@ -175,12 +177,8 @@ describe('Collection import sheet', () => {
     readFile();
 
     expect(text()).toContain('Moxfield export.');
-    expect(text()).toContain('1 row is ready (3 cards).');
-    expect(text()).toContain(
-      '1 row needs a printing. 1 card was not found. Both are skipped until you choose or fix them.',
-    );
-    expect(text()).not.toContain('2 rows need a printing');
-    expect(text()).toContain('1 bad row is skipped.');
+    expect(text()).toContain('1 row ready (3 cards).');
+    expect(text()).toContain('Skipped: 1 needs a printing, 1 not found, 1 bad.');
     expect(text()).toContain('Line 3 · 2× foil');
     expect(text()).toContain('Lightnig Bolt');
     expect(text()).toContain('The finish is not normal, foil or etched.');
@@ -310,7 +308,7 @@ describe('Collection import sheet', () => {
     sheet.imported.subscribe(() => imported++);
     readFile();
     click('Import 3 cards');
-    expect(button('Importing…')?.disabled).toBeTrue();
+    expect(button('Importing…')?.getAttribute('aria-disabled')).toBe('true');
     http
       .expectOne('/api/collections/c1/import')
       .flush({ detail: 'The collection is full.' }, { status: 409, statusText: 'Conflict' });
@@ -568,14 +566,14 @@ describe('Collection import sheet', () => {
     );
     expect(counts()).toContain('Now · 9 copies (4 regular, 2 foil, 3 etched)');
     expect(counts()).toContain('After · 6 copies (1 regular, 2 foil, 3 etched)');
-    expect(text()).not.toContain('It is skipped unless you fix it.');
+    expect(text()).not.toContain('Fix it, or it is skipped.');
     expect(text()).toContain('Matched to Lightning Bolt');
     sheet.choose(sheet.notFound()[0], 'clb');
     fixture.detectChanges();
     expect(counts()).toContain('Now · 0 copies');
     sheet.skip(sheet.notFound()[0]);
     fixture.detectChanges();
-    expect(text()).toContain('It is skipped unless you fix it.');
+    expect(text()).toContain('Fix it, or it is skipped.');
   });
 
   it('keeps corrections usable when counts are unavailable and cancels old requests on Back', () => {
@@ -599,7 +597,7 @@ describe('Collection import sheet', () => {
     click('Fix name');
     sheet.rename(sheet.notFound()[0], name);
     click('Find card');
-    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(button('Finding…')?.getAttribute('aria-disabled')).toBe('true');
     sheet.find(sheet.notFound()[0]);
     http
       .expectOne((r) => r.url === '/api/cards/by-name')
@@ -610,7 +608,7 @@ describe('Collection import sheet', () => {
     expect(lookup.request.body).toEqual(['bolt']);
     if (rows) lookup.flush(rows);
     else lookup.flush({}, { status: 503, statusText: 'Unavailable' });
-    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(button('Finding…')?.getAttribute('aria-disabled')).toBe('true');
     expect(sheet.fixes().get(4)?.candidates).toEqual([]);
     http
       .expectOne('/api/cards/bolt/printings')
@@ -732,7 +730,7 @@ describe('Collection import sheet', () => {
     readFile();
     sheet.choose(sheet.toChoose()[0], 'm11');
     fixture.detectChanges();
-    expect(text()).toContain('2 rows are ready (5 cards).');
+    expect(text()).toContain('2 rows ready (5 cards).');
 
     click('Import 5 cards');
     const commit = http.expectOne('/api/collections/c1/import');
@@ -847,7 +845,7 @@ describe('Collection import sheet', () => {
     fixture.detectChanges();
 
     expect(sheet.choices().get(4)?.scryfallId).toBe('p-m11');
-    expect(text()).toContain('2 rows are ready (4 cards).');
+    expect(text()).toContain('2 rows ready (4 cards).');
     click('Skip');
     expect(sheet.choices().has(4)).toBeFalse();
   });
@@ -1140,5 +1138,1375 @@ describe('Collection import sheet', () => {
     click('Undo import');
     http.expectOne('/api/collections/undo/tok').flush(null);
     expect(focused().textContent).toContain('The import was undone.');
+  });
+
+  describe('finishes (MtgEngine#998)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const summary = () => el().querySelector('.import-summary')!.textContent!.replace(/\s+/g, ' ');
+    const given = (line: number, finish: 'nonfoil' | 'foil' | 'etched', assumed = true) => ({
+      ...importRow({ line, finish, match: importPrinting('p' + line, 'clb', String(line)) }),
+      finishAssumed: assumed,
+    });
+    const only = (rows: ReturnType<typeof importRow>[]) =>
+      readFile('', preview({ source: 'text', rows }));
+    const printing = (id: string, setCode: string, finishes: string[]) => ({
+      scryfallId: id,
+      setCode,
+      setName: setCode.toUpperCase() + ' set',
+      collectorNumber: '1',
+      finishes,
+    });
+    const unmatched = (over: Partial<CollectionImportRowDto> = {}) =>
+      importRow({
+        line: 4,
+        status: 'unmatched',
+        name: 'Lightnig Bolt',
+        reason: 'No card has this name.',
+        oracleId: null,
+        ...over,
+      });
+    const findBolt = (printings: ReturnType<typeof printing>[]) => {
+      click('Fix name');
+      click('Find card');
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      http.expectOne('/api/cards/bolt/printings').flush(printings);
+      fixture.detectChanges();
+    };
+    const offered = () => (sheet.options().get(4) ?? []).map((o) => o.label);
+
+    it('names every assumed finish with its number', () => {
+      only([given(2, 'nonfoil'), given(3, 'nonfoil'), given(4, 'foil'), given(5, 'etched')]);
+      expect(summary()).toContain('No finish given: 2 regular, 1 foil, 1 etched.');
+    });
+
+    it('names a single assumed finish, and says nothing for stated finishes', () => {
+      only([given(2, 'foil'), given(3, 'foil'), given(4, 'nonfoil', false)]);
+      expect(summary()).toContain('No finish given: 2 foil.');
+      expect(summary()).not.toContain('regular');
+    });
+
+    it('says regular where the server says nonfoil', () => {
+      only([
+        importRow({
+          line: 2,
+          status: 'invalid',
+          reason: "This printing doesn't come in nonfoil.",
+        }),
+      ]);
+      expect(text()).toContain("This printing doesn't come in regular.");
+      expect(text()).not.toContain('nonfoil');
+    });
+
+    it('leaves out Fix name printings that lack the stated finish', () => {
+      only([unmatched({ finish: 'foil' })]);
+      findBolt([printing('a', 'aaa', ['nonfoil']), printing('b', 'bbb', ['nonfoil', 'foil'])]);
+      expect(offered()).toEqual(['BBB #1 · BBB set']);
+      // The only other printing was left out, so nothing is picked for the reader.
+      expect(sheet.choices().has(4)).toBeFalse();
+    });
+
+    it('says so when no printing comes in the stated finish', () => {
+      only([unmatched({ finish: 'etched' })]);
+      findBolt([printing('a', 'aaa', ['nonfoil']), printing('b', 'bbb', ['foil'])]);
+      expect(offered()).toEqual([]);
+      expect(text()).toContain(
+        'No printing of this card comes in etched. Change the finish in the file and import it again.',
+      );
+    });
+
+    it('counts a picked foil-only printing as foil when the file gave no finish', () => {
+      only([{ ...unmatched(), finishAssumed: true }]);
+      findBolt([printing('a', 'aaa', ['foil']), printing('b', 'bbb', ['nonfoil', 'foil'])]);
+      expect(offered()).toEqual(['AAA #1 · AAA set · counts as foil', 'BBB #1 · BBB set']);
+
+      sheet.choose(sheet.notFound()[0], 'a');
+      fixture.detectChanges();
+      expect(text()).toContain('Matched to Lightning Bolt. Finish not given; counted as foil.');
+      expect(text()).toContain('Line 4 · 1× foil');
+      expect(summary()).toContain('No finish given: 1 foil.');
+      expect(counts()).toContain('After · 1 copy (1 foil)');
+      click('Import 1 card');
+      const commit = http.expectOne('/api/collections/c1/import');
+      expect(commit.request.body.lines[0].finish).toBe('foil');
+      commit.flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
+    });
+
+    const refuse = (detail: string) => {
+      click(
+        Array.from(el().querySelectorAll('.import-actions button'))
+          .map((b) => b.textContent!.trim())
+          .find((label) => label.startsWith('Import '))!,
+      );
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush({ detail }, { status: 400, statusText: 'Bad Request' });
+      fixture.detectChanges();
+    };
+    const row = (line: number) => el().querySelector<HTMLElement>('[data-line="' + line + '"]')!;
+
+    it('takes the reader to a refused ready row, and leaves it out on request', () => {
+      const rows = [given(2, 'nonfoil'), given(3, 'nonfoil')];
+      rows[1].match = { ...rows[1].match!, name: 'Sol Ring', setCode: 'pfdn' };
+      only(rows);
+      refuse("Sol Ring (PFDN 3) doesn't come in nonfoil.");
+
+      expect(document.activeElement).toBe(row(3));
+      expect(row(3).textContent!.replace(/\s+/g, ' ')).toContain(
+        "Doesn't come in regular. Leave it out, or fix the file.",
+      );
+      expect(row(2).textContent).not.toContain("Doesn't come in");
+      expect(footer()).toBe('Nothing imported. See line 3.');
+
+      row(3).querySelector('button')!.click();
+      fixture.detectChanges();
+      expect(row(3)).toBeNull();
+      expect(el().querySelector('.import-error')).toBeNull();
+      expect(summary()).toContain('Skipped: 1 left out.');
+      click('Import 1 card');
+      const commit = http.expectOne('/api/collections/c1/import');
+      expect(commit.request.body.lines.map((l: { scryfallId: string }) => l.scryfallId)).toEqual([
+        'p2',
+      ]);
+      commit.flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
+    });
+
+    it('draws a refused ready row that lies past the first hundred', () => {
+      const rows = Array.from({ length: 300 }, (_, i) => given(i + 2, 'nonfoil'));
+      only(rows);
+      expect(row(250)).toBeNull();
+      refuse("Lightning Bolt (CLB 250) doesn't come in nonfoil.");
+      expect(document.activeElement).toBe(row(250));
+    });
+
+    it('tells the reader to choose again for a refused picked printing', () => {
+      const pick = importRow({
+        line: 7,
+        status: 'ambiguous',
+        reason: 'Choose which printing.',
+        candidates: [clb, m11],
+        finish: 'foil',
+      });
+      only([pick]);
+      sheet.choose(pick, 'm11');
+      fixture.detectChanges();
+      refuse("Lightning Bolt (M11 149) doesn't come in foil.");
+
+      expect(document.activeElement).toBe(row(7));
+      expect(row(7).textContent!.replace(/\s+/g, ' ')).toContain(
+        "Doesn't come in foil. Choose another printing or skip it.",
+      );
+      sheet.skip(pick);
+      fixture.detectChanges();
+      expect(row(7).textContent).not.toContain("Doesn't come in");
+      expect(el().querySelector('.import-error')).toBeNull();
+    });
+
+    const footer = () =>
+      el().querySelector('.import-error')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const flushDom = () => fixture.detectChanges();
+    const leave = (line: number) => {
+      row(line).querySelector('button')!.click();
+      flushDom();
+    };
+    /** Ready rows of one regular printing, so one refusal names them all. */
+    const sameRegular = (lines: number[]) =>
+      lines.map((line) => ({ ...given(line, 'nonfoil'), match: importPrinting('p', 'clb', '7') }));
+    const refuseSame = () => refuse("Lightning Bolt (CLB 7) doesn't come in nonfoil.");
+
+    it('follows the refused rows that are left after each Leave out', () => {
+      only([...sameRegular([2, 4, 5]), given(3, 'foil')]);
+      refuseSame();
+      expect(document.activeElement).toBe(row(2));
+      expect(footer()).toBe('Nothing imported. 3 rows need a change, from line 2.');
+
+      leave(2);
+      expect(document.activeElement).toBe(row(4));
+      expect(footer()).toBe('Nothing imported. 2 rows need a change, from line 4.');
+      leave(4);
+      expect(document.activeElement).toBe(row(5));
+      expect(footer()).toBe('Nothing imported. See line 5.');
+      leave(5);
+      expect(document.activeElement!.classList).toContain('import-summary');
+      expect(footer()).toBeNull();
+    });
+
+    it('keeps the footer to one short line when 300 rows are refused', () => {
+      only(sameRegular(Array.from({ length: 300 }, (_, i) => i + 2)));
+      refuseSame();
+      expect(footer()).toBe('Nothing imported. 300 rows need a change, from line 2.');
+    });
+
+    it('marks only the refused finish of a printing', () => {
+      const [regular] = sameRegular([2]);
+      only([regular, { ...regular, line: 3, finish: 'foil' }]);
+      refuseSame();
+      expect(footer()).toBe('Nothing imported. See line 2.');
+      expect(row(3).textContent).not.toContain("Doesn't come in");
+    });
+
+    it('does not say a refused row is counted as the finish it does not come in', () => {
+      only(
+        sameRegular([2, 3]).map((r) => ({ ...r, reason: 'Finish not given; counted as regular.' })),
+      );
+      expect(row(2).textContent).toContain('counted as regular');
+      refuseSame();
+      expect(row(2).textContent).not.toContain('counted as');
+      leave(2);
+      expect(row(3).textContent).not.toContain('counted as');
+    });
+
+    const picks = () =>
+      [7, 8, 9].map((line) =>
+        importRow({
+          line,
+          status: 'ambiguous',
+          reason: 'Choose which printing. Finish not given; counted as foil.',
+          candidates: [clb, m11],
+          finish: 'foil',
+        }),
+      );
+    const refusePicks = (lines = [7, 8, 9]) => {
+      const rows = picks();
+      only([...rows, { ...rows[0], line: 10 }]);
+      for (const r of sheet.toChoose()) sheet.choose(r, r.line === 10 ? 'clb' : 'm11');
+      flushDom();
+      refuse("Lightning Bolt (M11 149) doesn't come in foil.");
+      expect(footer()).toBe(`Nothing imported. ${lines.length} rows need a change, from line 7.`);
+    };
+    const open = (line: number) => sheet.toChoose().find((r) => r.line === line)!;
+    const marked = () =>
+      Array.from(el().querySelectorAll('.is-refused')).map((r) =>
+        Number(r.getAttribute('data-line')),
+      );
+
+    it('keeps the other marks when a refused row is skipped, and goes to the next', () => {
+      refusePicks();
+      expect(row(7).textContent).not.toContain('counted as');
+
+      sheet.skip(open(8));
+      flushDom();
+      expect(marked()).toEqual([7, 9]);
+      expect(document.activeElement).toBe(row(7));
+      expect(footer()).toBe('Nothing imported. 2 rows need a change, from line 7.');
+
+      sheet.skip(open(9));
+      flushDom();
+      expect(document.activeElement).toBe(row(7));
+      expect(footer()).toBe('Nothing imported. See line 7.');
+      sheet.skip(open(7));
+      flushDom();
+      expect(document.activeElement!.classList).toContain('import-summary');
+      expect(footer()).toBeNull();
+    });
+
+    it('keeps the other marks when a refused row gets another printing, and goes to the next', () => {
+      refusePicks();
+
+      sheet.choose(open(7), 'clb');
+      flushDom();
+      expect(marked()).toEqual([8, 9]);
+      expect(document.activeElement).toBe(row(8));
+      expect(footer()).toBe('Nothing imported. 2 rows need a change, from line 8.');
+      sheet.choose(open(8), 'clb');
+      flushDom();
+      expect(document.activeElement).toBe(row(9));
+      expect(footer()).toBe('Nothing imported. See line 9.');
+      sheet.choose(open(9), 'clb');
+      flushDom();
+      expect(document.activeElement!.classList).toContain('import-summary');
+    });
+
+    it('stays on a row that was not refused when it is skipped, with the marks kept', () => {
+      refusePicks();
+      sheet.skip(open(10));
+      flushDom();
+      expect(marked()).toEqual([7, 8, 9]);
+      expect(document.activeElement).toBe(row(10));
+      expect(footer()).toBe('Nothing imported. 3 rows need a change, from line 7.');
+    });
+
+    it('asks for another file when the only row is left out', () => {
+      only(sameRegular([2]));
+      refuseSame();
+      leave(2);
+      expect(text()).toContain('Nothing to import. Go back and pick another file.');
+      expect(text()).not.toContain('Choose a printing for a row');
+    });
+
+    it('leaves the parts that are zero out of the summary', () => {
+      only([importRow({ line: 2, status: 'invalid', reason: 'The line names no card.' })]);
+      expect(summary().trim()).toBe('Text list. Skipped: 1 bad.');
+      expect(text()).toContain('Nothing to import. Go back and pick another file.');
+    });
+
+    it('says nothing about a finish for a card it did not find', () => {
+      only([
+        { ...unmatched(), reason: 'No card has this name. Finish not given; counted as regular.' },
+      ]);
+      expect(text()).toContain('No card has this name. Fix it, or it is skipped.');
+      expect(text()).not.toContain('counted as');
+    });
+
+    describe('refused lines the API lists (MtgEngine#1023)', () => {
+      type Finish = 'nonfoil' | 'foil' | 'etched';
+      /** The answer as AiExceptionHandler writes it: the sentence, the lines and their total. */
+      const refusedBody = (indexes: number[], count = indexes.length) => ({
+        title: 'Invalid request',
+        status: 400,
+        detail:
+          count === 1
+            ? "Wastes (CMM 1056) doesn't come in nonfoil."
+            : `${count} lines can't be imported. First: Wastes (CMM 1056) doesn't come in nonfoil.`,
+        refusedLines: indexes.map((index) => ({
+          index,
+          scryfallId: 'p' + index,
+          finish: 'nonfoil',
+          finishes: ['foil'],
+        })),
+        refusedLineCount: count,
+      });
+      const press = () =>
+        click(
+          Array.from(el().querySelectorAll('.import-actions button'))
+            .map((b) => b.textContent!.trim())
+            .find((label) => label.startsWith('Import '))!,
+        );
+      const answer = (body: unknown, status = 400) => {
+        press();
+        const request = http.expectOne('/api/collections/c1/import');
+        request.flush(body as object, { status, statusText: 'x' });
+        fixture.detectChanges();
+        return request.request.body.lines as { scryfallId: string }[];
+      };
+      const marks = () =>
+        Array.from(el().querySelectorAll('.is-refused'))
+          .map((r) => Number(r.getAttribute('data-line')))
+          .sort((a, b) => a - b);
+      const why = (line: number) =>
+        row(line).querySelector('.import-row-error')!.textContent!.trim();
+      const rowsOf = (finishes: Finish[]) => finishes.map((f, i) => given(i + 1, f));
+
+      it('marks every refused line, each with its own finish, and opens their group', () => {
+        const finishes: Finish[] = Array(12).fill('nonfoil');
+        finishes[4] = 'etched';
+        finishes[7] = 'foil';
+        only(rowsOf(finishes));
+        const group = el().querySelector<HTMLDetailsElement>('.import-ready')!;
+        expect(group.open).toBeFalse();
+
+        answer(refusedBody([2, 4, 7]));
+
+        expect(marks()).toEqual([3, 5, 8]);
+        expect([3, 5, 8].map(why)).toEqual([
+          "Doesn't come in regular. Leave it out, or fix the file.",
+          "Doesn't come in etched. Leave it out, or fix the file.",
+          "Doesn't come in foil. Leave it out, or fix the file.",
+        ]);
+        expect(footer()).toBe('Nothing imported. 3 rows need a change, from line 3.');
+        expect(document.activeElement).toBe(row(3));
+        expect(group.open).toBeTrue();
+      });
+
+      // MtgEngine#1070: the API names why each line is refused.
+      it('words each line by its reason, and keeps it through Leave out and Undo', () => {
+        const pick = importRow({ line: 4, status: 'ambiguous', candidates: [clb, m11] });
+        only([given(1, 'foil'), given(2, 'nonfoil'), given(3, 'etched'), pick]);
+        sheet.choose(pick, 'm11');
+        flushDom();
+        const body = refusedBody([0, 1, 2, 3]);
+        const reasons = ['tags', 'finish', undefined, 'tags'];
+        body.refusedLines = body.refusedLines.map((l, i) => ({ ...l, reason: reasons[i] }));
+        answer(body);
+
+        const tags = 'Your copy has over 20 tags, too many for a new finish.';
+        const said = [
+          `${tags} Leave it out, or remove some tags first.`,
+          "Doesn't come in regular. Leave it out, or fix the file.",
+          "Doesn't come in etched. Leave it out, or fix the file.",
+        ];
+        expect([1, 2, 3].map(why)).toEqual(said);
+        expect(why(4)).toBe(`${tags} Choose another printing or skip it.`);
+
+        click('Leave out 4');
+        click('Undo');
+        expect([1, 2, 3].map(why)).toEqual(said);
+      });
+
+      it('does not blame the finish for a reason it does not know', () => {
+        const pick = importRow({ line: 2, status: 'ambiguous', candidates: [clb, m11] });
+        only([given(1, 'foil'), pick]);
+        sheet.choose(pick, 'm11');
+        flushDom();
+        const body = refusedBody([0, 1]);
+        body.refusedLines = body.refusedLines.map((l) => ({ ...l, reason: 'locked' }));
+        answer(body);
+
+        const refused = 'The import did not accept this row.';
+        expect(why(1)).toBe(`${refused} Leave it out, or fix the file.`);
+        expect(why(2)).toBe(`${refused} Choose another printing or skip it.`);
+      });
+
+      it('reads an index as the place in the sent lines, past skipped, bad and left out rows', () => {
+        only([
+          importRow({ line: 1, status: 'ambiguous', candidates: [clb, m11] }),
+          importRow({ line: 2, status: 'invalid', match: clb }),
+          given(3, 'nonfoil'),
+          given(4, 'nonfoil'),
+          given(5, 'nonfoil'),
+          given(6, 'nonfoil'),
+        ]);
+        answer(refusedBody([1, 3]));
+        expect(marks()).toEqual([4, 6]);
+
+        leave(4);
+        expect(marks()).toEqual([6]);
+        const sent = answer(refusedBody([1]));
+        expect(sent.map((l) => l.scryfallId)).toEqual(['p3', 'p5', 'p6']);
+        expect(marks()).toEqual([5]);
+        expect(footer()).toBe('Nothing imported. See line 5.');
+        expect(document.activeElement).toBe(row(5));
+      });
+
+      it('counts every refused line when the API lists only the first 500', () => {
+        const rows = Array.from({ length: 501 }, (_, i) => given(i + 1, 'nonfoil'));
+        only(rows);
+        answer(
+          refusedBody(
+            Array.from({ length: 500 }, (_, i) => i),
+            501,
+          ),
+        );
+        expect(marks().length).toBe(500);
+        expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
+      });
+
+      it('counts down the marked rows, then says how many more there are', () => {
+        only([given(1, 'nonfoil'), given(2, 'nonfoil'), given(3, 'nonfoil')]);
+        answer(refusedBody([0, 1], 4));
+        expect(footer()).toBe('Nothing imported. 2 of 4 rows marked.');
+        leave(1);
+        expect(footer()).toBe('Nothing imported. 1 of 3 rows marked.');
+        leave(2);
+        expect(footer()).toBe(
+          'Nothing imported. 2 more rows need a change. Import again to see them.',
+        );
+        expect(document.activeElement!.classList).toContain('import-summary');
+        // The next Import is a new answer: the old total goes with it.
+        press();
+        expect(footer()).toBeNull();
+        http
+          .expectOne('/api/collections/c1/import')
+          .flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
+      });
+
+      it('words one unmarked line in the singular', () => {
+        only([given(1, 'nonfoil'), given(2, 'nonfoil')]);
+        answer(refusedBody([0], 2));
+        leave(1);
+        expect(footer()).toBe(
+          'Nothing imported. 1 more row needs a change. Import again to see it.',
+        );
+      });
+
+      it('takes the mark off a row the reader chooses again, and keeps the rest', () => {
+        const pick = (line: number) =>
+          importRow({
+            line,
+            status: 'ambiguous',
+            reason: 'Choose which printing.',
+            candidates: [clb, m11],
+            finish: 'foil',
+          });
+        only([pick(7), pick(8)]);
+        for (const r of sheet.toChoose()) sheet.choose(r, 'm11');
+        flushDom();
+        answer(refusedBody([0, 1]));
+        expect(marks()).toEqual([7, 8]);
+        expect(why(7)).toBe("Doesn't come in foil. Choose another printing or skip it.");
+
+        sheet.choose(sheet.toChoose()[0], 'clb');
+        flushDom();
+        expect(marks()).toEqual([8]);
+        expect(document.activeElement).toBe(row(8));
+      });
+
+      it('marks the right rows again after "Preview again"', () => {
+        const rows = [1, 2, 3].map((line) => given(line, 'nonfoil'));
+        only(rows);
+        answer(refusedBody([0]));
+        leave(1);
+        answer({ detail: 'Preview the file again.' }, 409);
+        click('Preview again');
+        http
+          .expectOne('/api/collections/c1/import/preview')
+          .flush(preview({ source: 'text', rows }));
+        fixture.detectChanges();
+        expect(marks()).toEqual([]);
+
+        answer(refusedBody([1]));
+        expect(marks()).toEqual([3]);
+      });
+
+      // Odd or empty fields: the sentence is all there is, so it is read as before.
+      const odd: [string, object][] = [
+        ['not a list', { refusedLines: 'x', refusedLineCount: 3 }],
+        ['an empty list', { refusedLines: [], refusedLineCount: 0 }],
+        ['a null entry', { refusedLines: [null] }],
+        ['an index that names no line', { refusedLines: [{ index: 9 }, { index: -1 }] }],
+        ['an index that is not a number', { refusedLines: [{ index: 'length' }, { index: '0' }] }],
+        ['no index', { refusedLines: [{}] }],
+      ];
+      for (const [name, fields] of odd) {
+        it(`shows the server's sentence and marks nothing for ${name}`, () => {
+          only([given(1, 'nonfoil')]);
+          answer({ detail: 'Something the client cannot read.', ...fields });
+          expect(marks()).toEqual([]);
+          expect(footer()).toBe('Something the client cannot read.');
+        });
+      }
+
+      it('falls back to the sentence when no listed line can be read', () => {
+        only([{ ...given(1, 'nonfoil'), match: importPrinting('p', 'cmm', '1056') }]);
+        answer({ ...refusedBody([]), refusedLines: [{ index: 'x' }] });
+        expect(marks()).toEqual([1]);
+      });
+
+      it('takes no total from a count that is not a whole number or is too small', () => {
+        only([given(1, 'nonfoil'), given(2, 'nonfoil')]);
+        answer({ ...refusedBody([0]), refusedLineCount: 'many' });
+        expect(footer()).toBe('Nothing imported. See line 1.');
+        answer({ ...refusedBody([0, 1]), refusedLineCount: 1 });
+        expect(footer()).toBe('Nothing imported. 2 rows need a change, from line 1.');
+      });
+
+      it('keeps the sheet when the answer has no body', () => {
+        only([given(1, 'nonfoil')]);
+        answer(null, 500);
+        expect(marks()).toEqual([]);
+        expect(footer()).toBe('The import could not be saved. Please try again.');
+      });
+    });
+  });
+
+  describe('a binder that changed after the preview (#997)', () => {
+    const counts = (nonfoil: number) => ({ nonfoil, foil: 0, etched: 0 });
+    const read = (now: number) => {
+      const ring = { ...clb, name: 'Sol Ring', owned: counts(now) };
+      const choices = [clb, m11].map((p) => ({ ...p, owned: counts(now) }));
+      return preview({
+        rows: [
+          importRow({ line: 2, name: 'Sol Ring', match: ring, quantity: 3 }),
+          importRow({ line: 3, status: 'ambiguous', candidates: choices, quantity: 2 }),
+          importRow({ line: 4, status: 'unmatched', name: 'Lightnig Bolt', oracleId: null }),
+        ],
+      });
+    };
+    const commit = () => {
+      click('Import 5 cards');
+      return http.expectOne('/api/collections/c1/import');
+    };
+    const refuse = (detail = 'Preview the file again.') => {
+      commit().flush({ detail }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+    };
+    const previewAgain = () => {
+      click('Preview again');
+      return http.expectOne('/api/collections/c1/import/preview');
+    };
+    const sentSeen = () => {
+      const request = commit();
+      const lines = request.request.body.lines as { scryfallId: string; seen?: unknown }[];
+      const sent = lines.map((l) => [l.scryfallId, l.seen]);
+      request.flush({ created: 0, updated: 2, unchanged: 0, copies: 5 });
+      fixture.detectChanges();
+      return sent;
+    };
+
+    it('sends each line the counts the preview showed', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      expect(sentSeen()).toEqual([
+        ['clb', counts(4)],
+        ['m11', counts(4)],
+      ]);
+    });
+
+    it('offers to read the file again, keeps the choices, and sends the new counts', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      expect(text()).toContain('Preview the file again.');
+      expect(button('Import 5 cards')).toBeUndefined();
+
+      const request = previewAgain();
+      expect((request.request.body.get('file') as File).name).toBe('export.csv');
+      expect(button('Reading file…')?.getAttribute('aria-disabled')).toBe('true');
+      request.flush(read(6));
+      fixture.detectChanges();
+
+      expect(text()).not.toContain('Preview the file again.');
+      expect(text()).toContain('Counts updated. Check them, then import.');
+      expect(document.activeElement?.textContent?.trim()).toBe('Import 5 cards');
+      expect(sentSeen()).toEqual([
+        ['clb', counts(6)],
+        ['m11', counts(6)],
+      ]);
+    });
+
+    it('reads the counts of a fixed name again too', () => {
+      readFile('', read(4));
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      const owned = (quantity: number) => [
+        { id: 'x', scryfallId: 'p-m11', quantity, quantityFoil: 0 },
+      ];
+      http.expectOne('/api/collections/c1/rows').flush(owned(1));
+      http
+        .expectOne('/api/cards/bolt/printings')
+        .flush([{ scryfallId: 'p-m11', setCode: 'm11', setName: 'Magic 2011' }]);
+      fixture.detectChanges();
+      click('Import 4 cards');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush({ detail: 'Preview the file again.' }, { status: 409, statusText: 'Conflict' });
+      fixture.detectChanges();
+
+      previewAgain().flush(read(4));
+      const rows = http.expectOne('/api/collections/c1/rows');
+      expect(rows.request.body).toEqual(['bolt']);
+      rows.flush(owned(9));
+      fixture.detectChanges();
+
+      expect(sheet.choices().get(4)?.scryfallId).toBe('p-m11');
+      click('Import 4 cards');
+      const request = http.expectOne('/api/collections/c1/import');
+      expect(request.request.body.lines[1].seen).toEqual(counts(9));
+      request.flush({ created: 0, updated: 2, unchanged: 0, copies: 4 });
+    });
+
+    it('keeps the choices and the button when reading again fails', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush({}, { status: 500, statusText: 'Down' });
+      fixture.detectChanges();
+
+      expect(sheet.choices().get(3)?.scryfallId).toBe('m11');
+      expect(button('Preview again')).toBeDefined();
+      expect(fixture.nativeElement.querySelector('.import-error')).not.toBeNull();
+      previewAgain().flush(read(4));
+    });
+
+    it('drops the old refusal while the file is read again', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      const request = previewAgain();
+      expect(fixture.nativeElement.querySelector('.import-error')).toBeNull();
+      request.flush(read(4));
+    });
+
+    it('asks for the counts of more than 100 fixed names in groups of 100', () => {
+      readFile('', read(4));
+      const candidates = Array.from({ length: 101 }, (_, i) => ({ ...clb, oracleId: 'o' + i }));
+      sheet.fixes.set(new Map([[4, { name: 'x', busy: false, error: '', candidates }]]));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(read(4));
+      const asked = http.match('/api/collections/c1/rows');
+      expect(asked.map((r) => r.request.body.length)).toEqual([100, 1]);
+      asked.forEach((r) => r.flush([]));
+      fixture.detectChanges();
+      expect(text()).toContain('Counts updated.');
+    });
+
+    it('keeps Import after another refusal', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse('You can have at most 50 locations.');
+      expect(button('Preview again')).toBeUndefined();
+      expect(button('Import 5 cards')).toBeDefined();
+    });
+
+    it('forgets the refusal when the reader goes back', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      click('Back');
+      expect(text()).not.toContain('Preview the file again.');
+      readFile('', read(4));
+      expect(button('Preview again')).toBeUndefined();
+    });
+
+    const el = () => fixture.nativeElement as HTMLElement;
+    /** The preview with the new counts on screen, after a refused commit. */
+    const reread = (first = read(4), second = read(4)) => {
+      readFile('', first);
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(second);
+      fixture.detectChanges();
+    };
+
+    it('says the counts were updated only until the next Import or Back', () => {
+      readFile('', read(4));
+      expect(text()).not.toContain('Counts updated.');
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(read(4));
+      fixture.detectChanges();
+      expect(text()).toContain('Counts updated.');
+      const next = commit();
+      fixture.detectChanges();
+      expect(text()).not.toContain('Counts updated.');
+      next.flush({ detail: 'No.' }, { status: 400, statusText: 'Bad' });
+      fixture.detectChanges();
+
+      sheet.recounted.set(true);
+      click('Back');
+      readFile('', read(4));
+      expect(text()).not.toContain('Counts updated.');
+    });
+
+    it('drops the updated-counts note while the file is read once more', () => {
+      reread();
+      refuse();
+      const request = previewAgain();
+      expect(sheet.recounted()).toBeFalse();
+      request.flush(read(4));
+    });
+
+    it('asks for a new preview only when the message ends by asking for one', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse('Preview the file again. Or not.');
+      expect(button('Preview again')).toBeUndefined();
+      refuse('The counts changed. Preview the file again.');
+      expect(button('Preview again')).toBeDefined();
+    });
+
+    it('focuses Preview again without moving the list', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      const focus = spyOn(HTMLElement.prototype, 'focus').and.callThrough();
+      refuse();
+      expect(document.activeElement?.textContent?.trim()).toBe('Preview again');
+      expect(focus.calls.mostRecent().args).toEqual([{ preventScroll: true }]);
+
+      previewAgain().flush(read(4));
+      fixture.detectChanges();
+      expect(document.activeElement?.textContent?.trim()).toBe('Import 5 cards');
+      expect(focus.calls.mostRecent().args).toEqual([{ preventScroll: true }]);
+    });
+
+    it('focuses the summary after a new read that leaves Import off', () => {
+      const none = preview({ rows: [importRow({ line: 9, status: 'invalid' })] });
+      reread(read(4), none);
+      expect(document.activeElement).toBe(el().querySelector('[data-step-focus]'));
+    });
+
+    it('takes the new counts of a fixed name’s printings', () => {
+      readFile('', read(4));
+      const fix = { name: 'x', busy: false, error: '', candidates: [{ ...clb, owned: counts(1) }] };
+      sheet.fixes.set(new Map([[4, fix]]));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(read(4));
+      http
+        .expectOne('/api/collections/c1/rows')
+        .flush([{ id: 'x', scryfallId: 'clb', quantity: 7, quantityFoil: 0 }]);
+      fixture.detectChanges();
+      expect(sheet.fixes().get(4)!.candidates[0].owned).toEqual(counts(7));
+    });
+
+    it('reads once while a read runs, with no file, or while an import saves', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      const first = previewAgain();
+      sheet.previewAgain();
+      http.expectNone('/api/collections/c1/import/preview');
+      first.flush(read(4));
+      expect(sheet.reading()).toBeFalse();
+
+      const saving = commit();
+      sheet.previewAgain();
+      http.expectNone('/api/collections/c1/import/preview');
+      saving.flush({ detail: 'Preview the file again.' }, { status: 409, statusText: 'Conflict' });
+
+      sheet.file.set(null);
+      sheet.previewAgain();
+      http.expectNone('/api/collections/c1/import/preview');
+    });
+
+    it('sends the chosen source again, and no source when the file names it', () => {
+      sheet.source = 'moxfield';
+      readFile('moxfield', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      click('Preview again');
+      const named = http.expectOne((r) => r.url === '/api/collections/c1/import/preview');
+      expect(named.request.params.get('source')).toBe('moxfield');
+      named.flush(read(4));
+      fixture.detectChanges();
+      refuse();
+      sheet.source = '';
+      const found = previewAgain();
+      expect(found.request.params.has('source')).toBeFalse();
+      found.flush(read(4));
+    });
+  });
+
+  describe('a row the reader settles or leaves (MtgEngine#1023)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const open = (line: number) => importRow({ line, status: 'ambiguous', candidates: [clb, m11] });
+
+    it('keeps focus on a skipped row that was never refused, without moving the list', () => {
+      readFile('', preview({ rows: [open(3)] }));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      const focus = spyOn(HTMLElement.prototype, 'focus').and.callThrough();
+      sheet.skip(sheet.toChoose()[0]);
+      expect(document.activeElement).toBe(el().querySelector('[data-line="3"]'));
+      expect(focus.calls.mostRecent().args).toEqual([{ preventScroll: true }]);
+      // The Skip button left the screen with the choice.
+      expect(el().querySelector('[data-line="3"] button.import-secondary')).toBeNull();
+    });
+
+    it('scrolls a refused row, its reason and its buttons into view', () => {
+      readFile(
+        '',
+        preview({ rows: [importRow({ line: 2, match: importPrinting('p', 'clb', '7') })] }),
+      );
+      const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
+      click('Import 1 card');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush({ detail: 'x', refusedLines: [{ index: 0 }] }, { status: 400, statusText: 'Bad' });
+      const row = el().querySelector<HTMLElement>('[data-line="2"]')!;
+      expect(scroll.calls.allArgs()).toEqual([
+        [{ block: 'center' }],
+        [{ block: 'nearest' }],
+        [{ block: 'nearest' }],
+      ]);
+      expect(scroll.calls.all().map((c) => c.object)).toEqual([
+        row,
+        row.querySelector('.import-row-error')!,
+        row.querySelector('.import-row-actions')!,
+      ]);
+    });
+
+    it('forgets the left-out rows and the marks when another file is previewed', () => {
+      const rows = [1, 2].map((line) => importRow({ line, match: clb }));
+      readFile('', preview({ rows }));
+      click('Import 2 cards');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush(
+          { detail: 'x', refusedLines: [{ index: 0 }, { index: 1 }] },
+          { status: 400, statusText: 'Bad' },
+        );
+      fixture.detectChanges();
+      el().querySelector<HTMLElement>('[data-line="1"] button')!.click();
+      fixture.detectChanges();
+      click('Back');
+      expect(el().querySelector('.import-error')).toBeNull();
+      readFile('', preview({ rows }));
+      expect(el().querySelectorAll('[data-line]').length).toBe(2);
+      expect(el().querySelector('.is-refused')).toBeNull();
+    });
+  });
+
+  describe('while the import is being sent (MtgEngine#1023)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const counts = (nonfoil: number) => ({ nonfoil, foil: 0, etched: 0 });
+    const old = { ...clb, owned: counts(1) };
+    const core = { ...m11, owned: counts(7) };
+    const rows = () => [
+      importRow({ line: 1, match: { ...importPrinting('p1', 'lea', '1'), owned: counts(0) } }),
+      importRow({ line: 2, status: 'ambiguous', candidates: [old, core] }),
+    ];
+    const send = () => {
+      click('Import 2 cards');
+      return http.expectOne('/api/collections/c1/import');
+    };
+    const ready = () => {
+      readFile('', preview({ rows: rows() }));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+    };
+    const saved = { copies: 2, created: 2, updated: 0, unchanged: 0 };
+    const refusal = (refusedLines: unknown[], refusedLineCount = refusedLines.length) => ({
+      detail: "Sol Ring (LEA 1) doesn't come in regular.",
+      refusedLines,
+      refusedLineCount,
+    });
+    const refuse = (body: object) => ({ body, status: { status: 400, statusText: 'Bad' } });
+    const marks = () =>
+      Array.from(el().querySelectorAll('.is-refused')).map((r) => r.getAttribute('data-line'));
+    const footer = () => el().querySelector('.import-error')?.textContent?.trim();
+
+    it('turns the row controls off until the answer is in', () => {
+      ready();
+      const skip = () => button('Skip')!;
+      const request = send();
+      fixture.detectChanges();
+      skip().focus();
+      expect(document.activeElement).not.toBe(skip());
+
+      const { body, status } = refuse({ detail: 'Broke.' });
+      request.flush(body, status);
+      fixture.detectChanges();
+      skip().focus();
+      expect(document.activeElement).toBe(skip());
+    });
+
+    it('changes, skips and leaves out nothing, and counts what was sent after a success', () => {
+      ready();
+      const before = sheet.totals();
+      const request = send();
+
+      sheet.choose(sheet.toChoose()[0], 'clb');
+      sheet.skip(sheet.toChoose()[0]);
+      sheet.leaveOut(rows()[0]);
+
+      expect(sheet.choices().get(2)?.scryfallId).toBe('m11');
+      expect(sheet.dropped().size).toBe(0);
+      request.flush(saved);
+      fixture.detectChanges();
+      expect(before).not.toBeNull();
+      expect(sheet.totals()).toEqual(before);
+    });
+
+    it('waits for a running lookup before it imports, so its answer is in what is sent', () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+
+      expect(button('Import 3 cards')!.disabled).toBeTrue();
+      sheet.commit();
+      http.expectNone('/api/collections/c1/import');
+
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      fixture.detectChanges();
+      click('Import 4 cards');
+      const request = http.expectOne('/api/collections/c1/import');
+      expect(request.request.body.lines.length).toBe(2);
+      request.flush(saved);
+    });
+
+    it('starts no lookup during a send', () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Import 3 cards');
+
+      sheet.find(sheet.notFound()[0]);
+
+      http.expectNone((r) => r.url === '/api/cards/by-name');
+      http.expectOne('/api/collections/c1/import').flush(saved);
+    });
+
+    it('gives up a lookup that never answers, so Import is not held for good', fakeAsync(() => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      const lookup = http.expectOne((r) => r.url === '/api/cards/by-name');
+
+      tick(IMPORT_PREVIEW_TIMEOUT_MS);
+      fixture.detectChanges();
+
+      expect(lookup.cancelled).toBeTrue();
+      expect(button('Import 3 cards')!.disabled).toBeFalse();
+      flush();
+    }));
+
+    // The handlers refuse changes during a send; these set the state behind them.
+    const changes: [string, () => void][] = [
+      ['another printing', () => sheet.choices.set(new Map([[2, old]]))],
+      ['another finish', () => sheet.choices.set(new Map([[2, { ...core, finish: 'etched' }]]))],
+      ['skipped', () => sheet.choices.set(new Map())],
+    ];
+    for (const [what, change] of changes) {
+      it(`leaves a listed row unmarked when it is now ${what}`, () => {
+        ready();
+        const request = send();
+        change();
+        const { body, status } = refuse(refusal([{ index: 0 }, { index: 1 }]));
+        request.flush(body, status);
+        fixture.detectChanges();
+
+        expect(marks()).toEqual(['1']);
+        expect(footer()).toBe('Nothing imported. See line 1.');
+      });
+    }
+
+    it('shows the sentence, and marks nothing, when no listed row is still as sent', () => {
+      ready();
+      const request = send();
+      sheet.choices.set(new Map());
+      const { body, status } = refuse(refusal([{ index: 1 }]));
+      request.flush(body, status);
+      fixture.detectChanges();
+
+      expect(marks()).toEqual([]);
+      expect(footer()).toBe("Sol Ring (LEA 1) doesn't come in regular.");
+    });
+
+    it('keeps an unreadable entry in the total', () => {
+      ready();
+      const request = send();
+      const { body, status } = refuse(refusal([{ index: 0 }, {}, null]));
+      request.flush(body, status);
+      fixture.detectChanges();
+
+      expect(footer()).toBe('Nothing imported. 1 of 3 rows marked.');
+    });
+  });
+
+  describe('leaving out every refused row (MtgEngine#1048)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const ready = (line: number) =>
+      importRow({
+        line,
+        finish: 'nonfoil',
+        match: importPrinting('p' + line, 'clb', String(line)),
+      });
+    const footer = () =>
+      el().querySelector('.import-error')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const said = () => el().querySelector('.import-actions [role=status]')!.textContent!.trim();
+    const bulk = () => el().querySelector<HTMLButtonElement>('.import-bulk');
+    const marks = () =>
+      Array.from(el().querySelectorAll('.is-refused'))
+        .map((r) => Number(r.getAttribute('data-line')))
+        .sort((a, b) => a - b);
+    const press = () => {
+      bulk()!.focus();
+      bulk()!.click();
+      fixture.detectChanges();
+    };
+    const send = () => {
+      el().querySelector<HTMLButtonElement>('.import-actions .import-primary')!.click();
+      fixture.detectChanges();
+      return http.expectOne('/api/collections/c1/import');
+    };
+    const ids = (request: ReturnType<typeof send>) =>
+      request.request.body.lines.map((l: { scryfallId: string }) => l.scryfallId);
+    /** Refuses the request's lines at these places, as the API lists them. */
+    const refuse = (indexes: number[], count = indexes.length) => {
+      send().flush(
+        {
+          detail: `${count} lines can't be imported.`,
+          refusedLines: indexes.map((index) => ({ index })),
+          refusedLineCount: count,
+        },
+        { status: 400, statusText: 'Bad' },
+      );
+      fixture.detectChanges();
+    };
+    const saved = { created: 1, updated: 0, unchanged: 0, copies: 1 };
+
+    it('leaves out 6 marked rows and no other, and Undo gives back exactly those', () => {
+      const picked = importRow({ line: 10, status: 'ambiguous', candidates: [clb, m11] });
+      readFile(
+        '',
+        preview({ rows: [...Array.from({ length: 9 }, (_, i) => ready(i + 1)), picked] }),
+      );
+      sheet.choose(picked, 'clb');
+      fixture.detectChanges();
+      expect(bulk()).toBeNull();
+      refuse([2, 3, 4, 5, 6, 7, 8, 9]);
+      // One left out by hand, one fixed: neither is part of the step.
+      sheet.leaveOut(ready(3));
+      sheet.choose(picked, 'm11');
+      fixture.detectChanges();
+      expect(marks()).toEqual([4, 5, 6, 7, 8, 9]);
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 6');
+
+      const button = bulk()!;
+      press();
+
+      expect(marks()).toEqual([]);
+      expect([...sheet.dropped()].sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+      expect(footer()).toBeNull();
+      expect(said()).toBe('Left out 6 rows.');
+      expect(bulk()).toBe(button);
+      expect(document.activeElement).toBe(button);
+      expect(button.textContent!.trim()).toBe('Undo');
+      http.expectNone('/api/collections/c1/import');
+
+      press();
+
+      expect(marks()).toEqual([4, 5, 6, 7, 8, 9]);
+      expect([...sheet.dropped()]).toEqual([3]);
+      expect(footer()).toBe('Nothing imported. 6 rows need a change, from line 4.');
+      expect(said()).toBe('');
+      expect(document.activeElement).toBe(button);
+      expect(button.textContent!.trim()).toBe('Leave out 6');
+
+      press();
+      const request = send();
+      expect(ids(request)).toEqual(['p1', 'p2', 'm11']);
+      request.flush(saved);
+    });
+
+    it('offers the button for one marked row too, so no row has to be touched', () => {
+      readFile('', preview({ rows: [ready(1), ready(2)] }));
+      expect(bulk()).toBeNull();
+      refuse([1]);
+      expect(marks()).toEqual([2]);
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 1 row');
+      press();
+      expect(said()).toBe('Left out 1 row.');
+    });
+
+    it('says more may follow when 501 rows are refused, and leaves out the 500 marked', () => {
+      readFile('', preview({ rows: Array.from({ length: 502 }, (_, i) => ready(i + 1)) }));
+      refuse(
+        Array.from({ length: 500 }, (_, i) => i + 1),
+        501,
+      );
+      expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 500');
+
+      press();
+
+      expect(said()).toBe('Left out 500 rows. More may follow.');
+      expect(footer()).toBeNull();
+      expect(sheet.dropped().size).toBe(500);
+      const request = send();
+      expect(ids(request)).toEqual(['p1', 'p502']);
+      request.flush(
+        { detail: 'x', refusedLines: [{ index: 1 }], refusedLineCount: 1 },
+        { status: 400, statusText: 'Bad' },
+      );
+      fixture.detectChanges();
+      // A new refusal ends the earlier step.
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 1 row');
+      expect(said()).toBe('');
+      expect(footer()).toBe('Nothing imported. See line 502.');
+    });
+
+    it('gives back the 500 rows and the count of the unlisted one on Undo', () => {
+      readFile('', preview({ rows: Array.from({ length: 502 }, (_, i) => ready(i + 1)) }));
+      refuse(
+        Array.from({ length: 500 }, (_, i) => i + 1),
+        501,
+      );
+      press();
+      press();
+      expect(sheet.dropped().size).toBe(0);
+      expect(marks().length).toBe(500);
+      expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
+    });
+
+    it('keeps Undo through a try that could not be saved, and holds it while one is sent', () => {
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      refuse([1, 2]);
+      press();
+      const request = send();
+      expect(bulk()!.getAttribute('aria-disabled')).toBe('true');
+      press();
+      expect(sheet.dropped().size).toBe(2);
+      request.flush({ detail: 'Broke.' }, { status: 500, statusText: 'x' });
+      fixture.detectChanges();
+      expect(footer()).toBe('Broke.');
+      expect(bulk()!.hasAttribute('aria-disabled')).toBeFalse();
+      press();
+      expect(marks()).toEqual([2, 3]);
+      expect(sheet.dropped().size).toBe(0);
+    });
+
+    it('forgets the step when the reader goes back', () => {
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      refuse([1, 2]);
+      press();
+      click('Back');
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      expect(bulk()).toBeNull();
+      expect(said()).toBe('');
+    });
+
+    it('keeps Import focusable while it sends, and focused after a failure', () => {
+      readFile('', preview({ rows: [ready(1)] }));
+      const primary = el().querySelector<HTMLButtonElement>('.import-actions .import-primary')!;
+      primary.focus();
+      const request = send();
+      expect(primary.disabled).toBeFalse();
+      expect(primary.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(primary);
+      request.flush({ detail: 'Broke.' }, { status: 500, statusText: 'x' });
+      fixture.detectChanges();
+      expect(primary.hasAttribute('aria-disabled')).toBeFalse();
+      expect(document.activeElement).toBe(primary);
+    });
+
+    const undoHeaders = {
+      'X-Compleat-Undo': 'tok',
+      'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+      'X-Compleat-Undo-Collections': 'c1',
+      'X-Compleat-Undo-Kind': 'import',
+    };
+    for (const [what, headers] of [
+      ['with no Undo offered', {}],
+      ['that offers "Undo import"', undoHeaders],
+    ] as const) {
+      it(`drops the step on the done screen after an import ${what}`, () => {
+        readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+        refuse([1, 2]);
+        press();
+        const totals = sheet.totals();
+        send().flush(saved, { headers });
+        fixture.detectChanges();
+
+        expect(sheet.step()).toBe('done');
+        expect(!!button('Undo import')).toBe('X-Compleat-Undo' in headers);
+        expect(bulk()).toBeNull();
+        expect(said()).toBe('');
+        expect(sheet.totals()).toEqual(totals);
+      });
+    }
+
+    it('has only the footer status speak for a press, and the summary again after a row', () => {
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      const summary = () => el().querySelector('.import-summary')!;
+      expect(summary().getAttribute('role')).toBe('status');
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+      refuse([1, 2]);
+      press();
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      press();
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      sheet.leaveOut(ready(2));
+      fixture.detectChanges();
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+    });
+
+    // Looking again drops the row's picked printing, so the summary's count changes with it.
+    it('speaks the count that Find card changes after "Leave out" (MtgEngine#1070)', () => {
+      const lost = importRow({ line: 4, status: 'unmatched', candidates: [clb, m11] });
+      readFile('', preview({ rows: [ready(1), ready(2), lost] }));
+      sheet.choose(lost, 'm11');
+      fixture.detectChanges();
+      refuse([0]);
+      press();
+      const summary = () => el().querySelector('.import-summary')!;
+      const before = summary().textContent!.trim();
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      click('Fix name');
+      click('Find card');
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush(null, { status: 404, statusText: 'x' });
+      fixture.detectChanges();
+      expect(summary().textContent!.trim()).not.toBe(before);
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+    });
+
+    it('keeps focus on Find card while it looks', () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      fixture.detectChanges();
+      const find = button('Find card')!;
+      find.focus();
+      find.click();
+      fixture.detectChanges();
+      expect(find.disabled).toBeFalse();
+      expect(find.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(find);
+      const input = el().querySelector<HTMLInputElement>('.import-fix input')!;
+      expect(input.disabled).toBeFalse();
+      expect(input.readOnly).toBeTrue();
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush(null, { status: 404, statusText: 'x' });
+      fixture.detectChanges();
+      expect(find.hasAttribute('aria-disabled')).toBeFalse();
+      expect(input.readOnly).toBeFalse();
+    });
+
+    const lookUp = () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      return http.expectOne((r) => r.url === '/api/cards/by-name');
+    };
+    const card = { oracleId: 'bolt', name: 'Lightning Bolt' };
+
+    it('says in the footer why Import waits during a lookup', () => {
+      const name = lookUp();
+      expect(said()).toBe('Looking up a card name. Import waits for it.');
+      expect(el().querySelector('.import-actions')!.textContent).toContain('Import waits for it.');
+      name.flush(null, { status: 404, statusText: 'x' });
+      fixture.detectChanges();
+      expect(said()).toBe('');
+    });
+
+    it('offers the printings without counts when only the copy counts hang', fakeAsync(() => {
+      lookUp().flush(card);
+      const counts = http.expectOne('/api/collections/c1/rows');
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      tick(IMPORT_PREVIEW_TIMEOUT_MS);
+      fixture.detectChanges();
+
+      expect(counts.cancelled).toBeTrue();
+      expect(sheet.options().get(4)?.length).toBe(1);
+      expect(text()).not.toContain("Couldn't look up that name");
+      flush();
+    }));
+
+    it('limits the name and the printings apart, not together', fakeAsync(() => {
+      const name = lookUp();
+      tick(IMPORT_PREVIEW_TIMEOUT_MS - 1000);
+      name.flush(card);
+      tick(IMPORT_PREVIEW_TIMEOUT_MS - 1000);
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      fixture.detectChanges();
+
+      expect(sheet.options().get(4)?.length).toBe(1);
+      flush();
+    }));
+
+    it('gives up when the printings never answer', fakeAsync(() => {
+      lookUp().flush(card);
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      // The printings service shares its request, so giving up does not cancel it.
+      http.expectOne('/api/cards/bolt/printings');
+      tick(IMPORT_PREVIEW_TIMEOUT_MS);
+      fixture.detectChanges();
+
+      expect(text()).toContain("Couldn't look up that name");
+      flush();
+    }));
   });
 });

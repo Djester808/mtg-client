@@ -3,7 +3,7 @@ import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
-import { sseErrorMessage, streamFailure } from '../utils/sse';
+import { sseErrorMessage, streamBroke, streamFailure } from '../utils/sse';
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Store } from '@ngrx/store';
@@ -20,7 +20,20 @@ import {
 } from '../models/card.models';
 import { ManaColor } from '../models/enums';
 
+export interface DeckFolder {
+  id: string;
+  name: string;
+}
+
 export interface DeckDto {
+  folderId?: string | null;
+  commanderName?: string | null;
+  secondaryCommanderName?: string | null;
+  priceUsd?: number | null;
+  unpricedCount?: number;
+  brokenRuleCount?: number | null;
+  /** Carried by both list rows and detail responses. */
+  legalityComplete?: boolean;
   id: string;
   name: string;
   coverUri: string | null;
@@ -60,17 +73,25 @@ export interface DeckLegalityCardDto {
   issues: CardLegalityIssue[];
   /** Colours outside the commanders' combined identity, WUBRG order; empty unless ColorIdentity. */
   outsideColors: ManaColor[];
+  /** Copies allowed, for TooManyCopies or Restricted; absent from an older server. */
+  limit?: number | null;
 }
 
 /** The server's format verdict; the client renders it and never re-derives the rules. */
 export interface DeckLegalityDto {
+  isComplete?: boolean;
+  unreadCopies?: number;
   isLegal: boolean;
   cardCount: number;
   issues: DeckLegalityIssue[];
   cards: DeckLegalityCardDto[];
+  /** The main board's bounds in this format; null when unlimited or unchecked. */
+  minCards?: number | null;
+  maxCards?: number | null;
 }
 
 export interface DeckDetailDto {
+  folderId?: string | null;
   id: string;
   name: string;
   coverUri: string | null;
@@ -83,11 +104,12 @@ export interface DeckDetailDto {
   createdAt: string;
   updatedAt: string;
   cards: CollectionCardDto[];
-  /** Absent when the server has no verdict for this format. */
+  /** Absent for an unsupported or unset format. */
   legality?: DeckLegalityDto | null;
 }
 
 export interface CreateDeckRequest {
+  folderId?: string | null;
   name: string;
   coverUri?: string | null;
   format?: string | null;
@@ -101,6 +123,7 @@ export interface CreateDeckRequest {
  * server drops the partner commander when the format is not commander.
  */
 export interface UpdateDeckRequest {
+  folderId?: string | null;
   name?: string;
   coverUri?: string | null;
   format?: string | null;
@@ -226,6 +249,30 @@ export class DeckApiService {
 
   getDecks(): Observable<DeckDto[]> {
     return this.http.get<DeckDto[]>(this.base);
+  }
+
+  deckFolders() {
+    return this.http.get<DeckFolder[]>(this.base + '/folders');
+  }
+  saveFolder(name: string, id: string) {
+    return id
+      ? this.http.put<DeckFolder>(this.base + '/folders/' + id, { name })
+      : this.http.post<DeckFolder>(this.base + '/folders', { name });
+  }
+  deleteFolder(id: string) {
+    return this.http.delete<void>(this.base + '/folders/' + id);
+  }
+  orderFolders(folderIds: string[]) {
+    return this.http.put<void>(this.base + '/folders/order', { folderIds });
+  }
+  orderDecks(deckIds: string[], seen: string[], folderId: string | null) {
+    return this.http.put<void>(this.base + '/order', { deckIds, seen, folderId });
+  }
+  duplicateDeck(id: string) {
+    return this.http.post<Pick<DeckDto, 'id' | 'name' | 'folderId'>>(
+      this.base + '/' + id + '/duplicate',
+      {},
+    );
   }
 
   getDeck(id: string): Observable<DeckDetailDto> {
@@ -446,7 +493,7 @@ export class DeckApiService {
             this.zone.run(() => subscriber.complete());
             return;
           }
-          emit({ type: 'error', message: (err as Error)?.message ?? 'Stream failed' });
+          emit({ type: 'error', message: streamBroke(err, 'Stream failed') });
           this.zone.run(() => subscriber.complete());
         }
       })();

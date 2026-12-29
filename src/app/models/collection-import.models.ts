@@ -37,6 +37,11 @@ export type CollectionImportCounts = Record<CollectionImportFinish, number>;
 export interface CollectionImportPrintingDto {
   /** Present on exact matches and candidates from the selected collection's preview. */
   owned?: CollectionImportCounts | null;
+  /**
+   * Set by the client on a "Fix name" candidate when the file gave no finish: the finish this
+   * printing is counted as. The server's candidates all have the row's own finish.
+   */
+  finish?: CollectionImportFinish;
   scryfallId: string;
   oracleId: string;
   name: string;
@@ -82,6 +87,8 @@ export interface CollectionImportLine extends CollectionImportOwnerFields {
   finish: CollectionImportFinish;
   quantity: number;
   condition: string | null;
+  /** The printing's `owned` counts as previewed; the API refuses the import if they moved. */
+  seen?: CollectionImportCounts;
 }
 
 /** The import sets counts, so a second run of the same file reports every row unchanged. */

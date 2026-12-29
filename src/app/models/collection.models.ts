@@ -1,4 +1,5 @@
 import { CardDto } from './card.models';
+import type { SeenCard } from '../utils/seen-cards';
 
 export interface CollectionDto {
   id: string;
@@ -79,6 +80,8 @@ export interface MoveCardResultDto {
 export interface MoveCardsRequest {
   targetCollectionId: string;
   cardIds: string[];
+  /** What the reader saw, one row per id in the same order; the API refuses a changed row. */
+  seen?: SeenCard[];
 }
 
 export interface MoveCardsResultDto {
@@ -226,6 +229,8 @@ export interface UpdateCollectionCardRequest {
   quantityFoil: number;
   scryfallId?: string | null;
   notes?: string | null;
+  /** Moves the row's copies to another board of a deck; `seen` must go with it. */
+  board?: 'main' | 'side' | 'maybe';
 }
 
 /**

@@ -40,7 +40,8 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   container-type: inline-size;
   // Named, so global rules for nodes deeper in (chip rows inside app-filter-facets, itself
   // a container) can still ask about the bar's width rather than the nearest container's.
-  container-name: cgf;
+  // `cgf-wide` is what lays the controls out on the bar. A bar with a View button gives it up.
+  container-name: cgf cgf-wide;
 
   // The bar stays put while a long grid scrolls under it. Owned here rather than by each
   // page: both pages want it and only the offset differs, and leaving it to the page is
@@ -291,7 +292,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   padding: 0 $cgf-end-gutter 0 $cgf-start-gutter;
 }
 
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-notice--in-row {
     display: flex;
   }
@@ -386,7 +387,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
 // laid out here without being rendered twice.
 // The deck projects the widest controls. Keep the compact menu until both side
 // clusters and the name input fit without overlapping.
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-row {
     // `minmax(auto, ...)`, not `minmax(0, ...)`: a zero minimum lets a column be squeezed
     // below its contents, and the contents then spill over the name box rather than the
@@ -499,28 +500,6 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     width: 100%;
   }
 
-  // A page that stacks a column (the deck: Layout under Group By) makes the first row twice
-  // as tall, and the chips underneath were pushed down by the whole of that second row —
-  // leaving a band of empty bar to the right of Layout and the chips floating away from the
-  // controls they belong to. The left column spans both rows so the chips ride up beside
-  // the stack's second row.
-  //
-  // The chip row still spans all three columns, so it stays centred on the bar exactly as
-  // it is on the collection. Giving it only the right two columns also lifts it, but then
-  // it centres on *that* span and sits ~200px right of where the same row sits on the other
-  // page — lined up with nothing.
-  :host(.cgf-stacked) .cgf-row {
-    grid-template-areas:
-      'left center right'
-      'facets facets facets';
-  }
-
-  // Explicit lines rather than the `left` area, which now names row 1 only.
-  :host(.cgf-stacked) .cgf-left {
-    grid-column: 1;
-    grid-row: 1 / span 2;
-  }
-
   // A stated width, so the middle column does not resize with what is typed into it and
   // slide the two clusters about as it goes. No inset: the button it made room for is
   // not rendered at this width.
@@ -573,7 +552,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     transform-origin: bottom left;
   }
 }
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-clusters {
     max-height: none;
     overflow: visible;
@@ -687,6 +666,31 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     @include short-landscape {
       @include phone-rows;
       @include view-own-row(calc(19.8em + 72px));
+    }
+  }
+}
+
+// The deck's bar has no Select, so on a phone, and in the header rail of a short landscape
+// screen, Filters and View halve the row under the search field.
+:host(.has-halves) {
+  container-name: cgf;
+
+  @include upto($bp-phone) {
+    .cgf-row {
+      grid-template-areas: 'center center' 'facets view';
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: stretch;
+      gap: 6px;
+      --cgf-cell: inline-size;
+    }
+  }
+
+  @include short-landscape {
+    .cgf-row {
+      grid-template-areas: 'center center' 'facets view';
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: stretch;
+      --cgf-cell: inline-size;
     }
   }
 }

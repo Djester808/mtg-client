@@ -82,6 +82,37 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('leaves the visible name to identify the commander, suggestions and more cards', () => {
+    const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+    const card = makeCard({ name: 'Sol Ring', imageUriArtCrop: 'sol.jpg' });
+    const pick = { card, name: card.name, scryfallId: null, score: 80 };
+    api.getCandidates.and.returnValue(
+      of({ cards: [{ ...pick, setCode: null, setName: null }], total: 1 }),
+    );
+    component.deck = makeDeck();
+    component.commanderCard = makeCard({ name: 'Atraxa', imageUriArtCrop: 'atraxa.jpg' });
+    component.suggestions = {
+      latestSet: [{ ...pick, reason: 'Ramp' }],
+      topSynergy: [],
+      gameChangers: [],
+    };
+    fixture.detectChanges();
+    component.openMore(component.categories[0]);
+    fixture.detectChanges();
+    for (const [selector, name] of [
+      ['.sugg-commander', 'Atraxa'],
+      ['.sugg-results', 'Sol Ring'],
+      ['.sugg-more-list', 'Sol Ring'],
+    ]) {
+      const row = document.querySelector(selector)!;
+      expect(row.querySelector('.sugg-cmdr-name, .sugg-card-name')?.textContent).toBe(name);
+      expect(row.querySelector('img.sugg-card-art')?.getAttribute('alt'))
+        .withContext(selector)
+        .toBe('');
+    }
+    component.closeMore();
+  });
+
   it('retries the same suggestion page even after repeated failures', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
     const fail = throwError(
@@ -95,18 +126,23 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     component.deck = makeDeck();
     component.commanderCard = makeCard();
     fixture.detectChanges();
+    jasmine.clock().install();
     component.openMore(component.categories[0]);
     fixture.detectChanges();
     const modal = document.querySelector('.sugg-more-modal')!;
     for (let i = 0; i < 3; i++) {
+      // Each 429 holds Try again for its 37 seconds (MtgEngine#982).
+      jasmine.clock().tick(37000);
+      fixture.detectChanges();
       expect(modal.querySelector('.empty-sub')?.textContent).toBe(
-        'Too many requests. Try again in 37 seconds.',
+        'Too many requests. You can try again now.',
       );
       expect(modal.textContent).toContain("Cards didn't load");
       expect(modal.textContent).not.toContain('No cards match those filters.');
       modal.querySelector<HTMLButtonElement>('app-load-error button')!.click();
       fixture.detectChanges();
     }
+    jasmine.clock().uninstall();
     expect(api.getCandidates.calls.allArgs()).toEqual(
       Array(4).fill(api.getCandidates.calls.first().args),
     );
@@ -129,6 +165,33 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     );
     component.closeMore();
   });
+
+  for (const [kind, why] of [
+    ['a 500', 'The server had a fault. Try again in a moment.'],
+    ['offline', 'You are offline. Reconnect, then try again.'],
+  ] as const) {
+    it(`says why the scores are missing after ${kind}`, () => {
+      const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;
+      const decks = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
+      const offline = kind === 'offline';
+      if (offline) spyOnProperty(navigator, 'onLine').and.returnValue(false);
+      decks.analyzeSynergyBatch.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: offline ? 0 : 500, error: {} })),
+      );
+      const card = makeCard({ oracleId: 'pick', name: 'Sol Ring' });
+      const row = { card, scryfallId: null, setCode: null, setName: null, score: null };
+      api.getCandidates.and.returnValue(of({ cards: [row], total: 1 }));
+      component.deck = makeDeck();
+      component.commanderCard = makeCard();
+      fixture.detectChanges();
+      component.openMore(component.categories[0]);
+      fixture.detectChanges();
+      expect(document.querySelector('.sugg-more-status')?.textContent?.trim()).toBe(
+        `Scores didn't load. ${why}`,
+      );
+      component.closeMore();
+    });
+  }
 
   it('keeps the page visible and explains why the synergy scores are missing', () => {
     const api = TestBed.inject(CardApiService) as jasmine.SpyObj<CardApiService>;

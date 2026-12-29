@@ -20,7 +20,7 @@ import {
   textScale,
 } from './support/kit';
 
-test('deck counts stay on one line with space before the format', async ({ page, context }) => {
+test('deck counts stay on one line with space after the format', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   await openRoute(page, context, ROUTES.find((r) => r.id === 'deck')!);
@@ -56,7 +56,7 @@ test('deck counts stay on one line with space before the format', async ({ page,
         const b = el.querySelector('.format-badge')!.getBoundingClientRect();
         return {
           lines: range.getClientRects().length,
-          gap: b.top >= a.bottom ? b.top - a.bottom : b.left - a.right,
+          gap: a.top >= b.bottom ? a.top - b.bottom : a.left - b.right,
           overflow: el.scrollWidth - el.clientWidth,
           menuDrop:
             el.querySelector('.menu-btn')!.getBoundingClientRect().top -
@@ -185,10 +185,10 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
     expect.soft(ratio, selector).toBeGreaterThanOrEqual(4.5);
     return ratio;
   };
-  const active = await measure('.ff-sort-btn.is-active');
-  const resting = await measure('.ff-sort-btn:not(.is-active)');
+  // Both read at 4.5:1; chosen-contrast.spec tells the chosen one from the other by its fill.
+  await measure('.ff-sort-btn.is-active');
+  await measure('.ff-sort-btn:not(.is-active)');
   const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
-  if (!forced) expect.soft(active).toBeGreaterThan(resting);
   await page.locator('.ff-chip').first().click();
   await page.mouse.move(0, 0);
   await capture(page, 'forum-filter-options', page.locator('.forum-filters'));
@@ -474,7 +474,8 @@ test('the author link in a list row leaves the deck name and description to the 
   }
 });
 
-for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) {
+// The deck page's filters are the collection's panel, covered as 'binder'.
+for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
   test('filter proof readable and separate ' + host, async ({ page, context }, info) => {
     await routeFixtures(page);
     const add = host.includes('add');
@@ -500,7 +501,7 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
             : {
                 id: 'deck-detail',
                 path: '/deck/' + deck.id,
-                ready: '.vbar-add-btn',
+                ready: '.header-add-btn',
                 signedIn: true,
               },
         );
@@ -508,7 +509,7 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
       await fonts(page, 'dejavu');
 
       if (add)
-        await page.locator(host === 'add' ? '.header-actions .add-btn' : '.vbar-add-btn').click();
+        await page.locator(host === 'add' ? '.header-actions .add-btn' : '.header-add-btn').click();
     });
     // At 12 px the hint wraps on a narrow phone, and must stay centred with the rest of the header.
     if (home) await expect(page.locator('.search-hint')).toHaveCSS('text-align', 'center');
@@ -538,15 +539,7 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
             if (binder && !(await root.isVisible())) await openDialog(page, 'Filters');
             for (const button of ['.cgf-menu-btn', '.fx-toggle']) {
               const toggle = root.locator(button + '[aria-expanded=false]');
-              if (await toggle.isVisible()) {
-                // Position the trigger before opening. Scrolling the open menu's ancestors
-                // changes its available room after the placement measurement.
-                if (host === 'deck')
-                  await toggle.evaluate((e) =>
-                    e.scrollIntoView({ block: 'center', behavior: 'instant' }),
-                  );
-                await toggle.click();
-              }
+              if (await toggle.isVisible()) await toggle.click();
             }
             await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
             await settleLayout(page);
@@ -709,7 +702,7 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
               'color',
               await root.evaluate((e) => {
                 const probe = document.createElement('span');
-                probe.style.color = 'var(--accent-text)';
+                probe.style.color = 'var(--on-accent)';
                 e.append(probe);
                 const color = getComputedStyle(probe).color;
                 probe.remove();

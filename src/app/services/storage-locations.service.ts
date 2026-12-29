@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Subject, takeUntil, tap } from 'rxjs';
 import { selectUsername } from '../store/auth/auth.selectors';
-import { describeHttpError } from '../utils/http-error.utils';
+import { loadFailure } from '../utils/http-error.utils';
 
 export interface StorageLocation {
   id: string;
@@ -38,6 +38,8 @@ export class StorageLocationsService {
   readonly removed = this.deleted.asObservable();
   readonly list = signal<StorageLocation[] | null>(null);
   readonly error = signal('');
+  /** The last failure's reason alone, for a panel whose heading already says what failed. */
+  readonly reason = signal('');
   readonly loading = signal(false);
 
   constructor() {
@@ -52,21 +54,25 @@ export class StorageLocationsService {
       });
   }
 
-  load(force = false) {
+  /** `loaded` runs when the list arrives, for a Try again that has to place focus. */
+  load(force = false, loaded?: () => void) {
     if (this.loading() || (!force && this.list())) return;
     this.loading.set(true);
-    this.error.set('');
+    // The error stays until the answer: its panel stays up, so focus stays on its button.
     this.http
       .get<StorageLocation[]>(this.endpoint)
       .pipe(takeUntil(this.changed))
       .subscribe({
         next: (items) => {
           this.list.set(items);
+          this.error.set('');
           this.loading.set(false);
+          loaded?.();
         },
         error: (error) => {
           this.list.set(null);
-          this.error.set(describeHttpError(error, 'Locations could not load.'));
+          this.reason.set(loadFailure(error).message);
+          this.error.set(['Locations could not load.', this.reason()].join(' ').trim());
           this.loading.set(false);
         },
       });

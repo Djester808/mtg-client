@@ -43,17 +43,26 @@
       </button>
     </form>
   </section>
-  <section>
+  <section #privacySection>
     <h2>Deck privacy</h2>
     <p>
       Hide deck lists, deck counts, commanders, and deck activity from your public profile. Your own
       account still shows them. Forum posts you already published stay public; unpublish them
       separately to remove them from the forum.
     </p>
-    <p role="status" *ngIf="privacy() === null">Loading privacy settings…</p>
-    <button type="button" *ngIf="privacy() === null && error()" (click)="loadPrivacy()">
-      Try again
-    </button>
+    <p role="status" *ngIf="privacy() === null && privacyReason() === null">
+      Loading privacy settings…
+    </p>
+    <app-load-error
+      inline
+      *ngIf="privacy() === null && privacyReason() !== null"
+      heading="Privacy settings didn't load"
+      [message]="privacyReason() ?? ''"
+      [busy]="privacyLoading()"
+      [focusTarget]="privacySection"
+      focusNew="#deck-privacy"
+      (action)="loadPrivacy()"
+    />
     <button
       id="deck-privacy"
       type="button"

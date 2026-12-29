@@ -13,15 +13,17 @@ import {
 } from '@angular/core';
 import { DOCUMENT, NgIf } from '@angular/common';
 import { Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { ReportDialogComponent } from '../report-dialog/report-dialog.component';
 import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
 import { SafetyApiService } from '../../services/safety-api.service';
-import { ToastService } from '../../services/toast.service';
+import { ERROR_TOAST_MS, ToastService } from '../../services/toast.service';
 import { ContentKind } from '../../models/safety.models';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
+import { describeRefusal } from '../../utils/http-error.utils';
 
 let nextId = 0;
 
@@ -99,7 +101,15 @@ export class ContentMenuComponent implements OnDestroy {
   /** Which of the trigger's edges the menu lines up with. */
   align: 'start' | 'end' = 'end';
   dialog: 'report' | 'block' | null = null;
+  /** The report dialog is a step off the block question, which comes back after it. */
+  private reportingFirst = false;
+  /** Back on the block question without a report: focus returns to the link that left it. */
+  steppedBack = false;
+  /** A report was sent from the block question; the comment leaves when the question is answered. */
+  private reportedFirst = false;
   busy = false;
+  /** The toast that reported the last failed request. */
+  private failure?: number;
 
   constructor(
     private host: ElementRef<HTMLElement>,
@@ -131,6 +141,22 @@ export class ContentMenuComponent implements OnDestroy {
 
   get reportTarget(): string {
     return this.kind === 'Profile' ? this.author : this.targetId;
+  }
+
+  /** Only a comment can be reported from the block question, and only once. */
+  get canReportFirst(): boolean {
+    return this.kind === 'Comment' && !this.reportedFirst;
+  }
+
+  /**
+   * While a block stands, the API answers 404 to a report of the player's comments on the
+   * member's decks (MtgEngine#994), so the block question says to report first, until a report
+   * is sent.
+   */
+  get reportAdvice(): string | null {
+    if (this.reportedFirst) return null;
+    const which = this.kind === 'Comment' ? 'this comment' : 'a comment of theirs';
+    return `Report ${which} first if a moderator should see it. You can't once they're blocked.`;
   }
 
   /**
@@ -240,16 +266,37 @@ export class ContentMenuComponent implements OnDestroy {
     this.dialog = 'report';
   }
 
+  /** Each dialog is opened from the trigger, so that it is where focus goes back to. */
+  reportFirst(): void {
+    this.trigger?.nativeElement.focus();
+    this.reportingFirst = true;
+    this.dialog = 'report';
+  }
+
   reported(): void {
-    this.dialog = null;
     this.toast.show('Report sent. Thanks for flagging it.', 'success');
-    if (this.kind !== 'Profile') this.removed.emit();
+    if (this.reportingFirst) {
+      // The comment stays until the block question is answered: this menu holds the question.
+      this.reportedFirst = true;
+      this.backToBlock(false);
+    } else {
+      this.dialog = null;
+      if (this.kind !== 'Profile') this.removed.emit();
+    }
     this.cdr.markForCheck();
+  }
+
+  private backToBlock(toLink: boolean): void {
+    this.trigger?.nativeElement.focus();
+    this.reportingFirst = false;
+    this.steppedBack = toLink;
+    this.dialog = 'block';
   }
 
   hide(): void {
     if (this.kind === 'Profile' || this.busy) return;
-    this.close(false);
+    // The trigger takes focus, so a failure finds the reader where they were.
+    this.close();
     this.run(this.api.hide(this.kind, this.targetId), () => {
       this.toast.show(`Hidden. Account & security can bring the ${this.noun} back.`, 'success');
       this.removed.emit();
@@ -258,10 +305,13 @@ export class ContentMenuComponent implements OnDestroy {
 
   startBlock(): void {
     this.close();
+    // What was reported stays reported: after a failed Block the question opens again.
+    this.steppedBack = false;
     this.dialog = 'block';
   }
 
   block(): void {
+    this.trigger?.nativeElement.focus();
     this.dialog = null;
     this.run(this.api.block(this.author), () => {
       this.toast.show(`You blocked ${this.author}.`, 'success');
@@ -279,13 +329,21 @@ export class ContentMenuComponent implements OnDestroy {
   }
 
   cancelDialog(): void {
-    this.dialog = null;
-    this.trigger?.nativeElement.focus();
+    if (this.reportingFirst) {
+      this.backToBlock(true);
+    } else {
+      // A comment reported from the block question is gone for the member either way.
+      if (this.dialog === 'block' && this.reportedFirst) this.removed.emit();
+      this.dialog = null;
+      this.trigger?.nativeElement.focus();
+    }
     this.cdr.markForCheck();
   }
 
   private run(request: ReturnType<SafetyApiService['block']>, done: () => void): void {
     this.busy = true;
+    // The last try's reason is no longer true while this one runs.
+    if (this.failure !== undefined) this.toast.dismiss(this.failure);
     this.cdr.markForCheck();
     request.subscribe({
       next: () => {
@@ -293,9 +351,10 @@ export class ContentMenuComponent implements OnDestroy {
         done();
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err: HttpErrorResponse) => {
         this.busy = false;
-        this.toast.error('That did not go through. Check your connection and try again.');
+        const reason = describeRefusal(err, 'That did not go through.');
+        this.failure = this.toast.show(reason, 'error', ERROR_TOAST_MS);
         this.cdr.markForCheck();
       },
     });

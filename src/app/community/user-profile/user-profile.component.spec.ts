@@ -7,6 +7,7 @@ import { UserProfileComponent } from './user-profile.component';
 import { UserComment, UserProfile } from '../../models/profile.models';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { selectUsername } from '../../store/auth/auth.selectors';
+import { pressKey } from '../../testing/radio-group';
 
 function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
   return {
@@ -115,8 +116,11 @@ describe('UserProfileComponent', () => {
       ]);
       fixture.detectChanges();
       expect(menu(fixture)).not.toBeNull();
-      expect(fixture.nativeElement.querySelector('.up-blocked')?.textContent).toContain(
-        'You blocked this player',
+      // MtgEngine#994: the block also takes their comments off your decks for everyone.
+      expect(
+        fixture.nativeElement.querySelector('.up-blocked')?.textContent.replace(/\s+/g, ' ').trim(),
+      ).toBe(
+        'You blocked this player. Their decks and comments are hidden from you, and their comments are off your decks for everyone.',
       );
       fixture.componentInstance.blockChanged(false);
       fixture.detectChanges();
@@ -261,5 +265,31 @@ describe('UserProfileComponent', () => {
     fixture.componentInstance.setTab('decks');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.up-decks')).toBeTruthy();
+  });
+
+  it('says which tab is selected and lets the arrows choose the other', () => {
+    const fixture = load(makeProfile());
+    const host: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(host);
+    const list = host.querySelector('[role="tablist"][aria-label="Profile content"]')!;
+    const [decks, comments] = Array.from(list.querySelectorAll<HTMLElement>('[role="tab"]'));
+    const state = () => [decks, comments].map((t) => [t.getAttribute('aria-selected'), t.tabIndex]);
+    expect(state()).toEqual([
+      ['true', 0],
+      ['false', -1],
+    ]);
+
+    decks.focus();
+    pressKey('ArrowRight');
+    fixture.detectChanges();
+
+    expect(state()).toEqual([
+      ['false', -1],
+      ['true', 0],
+    ]);
+    const panel = host.querySelector('[role="tabpanel"]')!;
+    expect(panel.getAttribute('aria-labelledby')).toBe(comments.id);
+    expect(panel.querySelector('.up-comments')).not.toBeNull();
+    host.remove();
   });
 });

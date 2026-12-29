@@ -9,6 +9,7 @@ import { CommanderDetailComponent } from './commander-detail.component';
 import { AppComponent } from '../../app.component';
 import { mountStyled, StyledFrame, styledFrame } from '../../testing/styled-frame';
 import { navBarBottom } from '../../shared/shell-metrics';
+import { checkedAt, pressKey, radioGroup, radios, radioStates } from '../../testing/radio-group';
 
 /**
  * The hero laid out inside the real shell (.app-content and its stylesheet), so the bar's
@@ -136,6 +137,8 @@ describe('Commander request recovery', () => {
           },
         ],
       });
+      // The 429 holds Try again for its 37 seconds (MtgEngine#982); the clock runs them off.
+      jasmine.clock().install();
       const fixture = TestBed.createComponent(CommanderDetailComponent);
       fixture.detectChanges();
       const host: HTMLElement = fixture.nativeElement;
@@ -149,6 +152,9 @@ describe('Commander request recovery', () => {
           'Too many requests. Try again in 37 seconds.',
         );
       const button = host.querySelector<HTMLButtonElement>('app-load-error button');
+      jasmine.clock().tick(37000);
+      jasmine.clock().uninstall();
+      fixture.detectChanges();
       if (missing) {
         expect(button?.textContent?.trim()).toBe('Back to Commander Hub');
         return;
@@ -169,6 +175,52 @@ describe('Commander request recovery', () => {
       }
     });
   }
+});
+
+describe('CommanderDetailComponent card type and sort choices', () => {
+  it('are radio groups that say what is chosen and follow the arrows', () => {
+    TestBed.configureTestingModule({
+      imports: [CommanderDetailComponent],
+      providers: [
+        provideRouter([]),
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        {
+          provide: ActivatedRoute,
+          useValue: { paramMap: of(convertToParamMap({ oracleId: 'atraxa' })) },
+        },
+        {
+          provide: CommandersApiService,
+          useValue: {
+            getCommanderProfile: () => of({ name: 'Atraxa', topTags: [] }),
+            getCommanderCards: () => of({ cards: [], totalDecks: 0 }),
+            getCommanderDecks: () => of([]),
+            getCommanderHistory: () => of([]),
+            getSimilarCommanders: () => of([]),
+          },
+        },
+      ],
+    });
+    const fixture = TestBed.createComponent(CommanderDetailComponent);
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(host);
+
+    for (const name of ['Card type', 'Sort:']) {
+      const group = radioGroup(host, name);
+      const count = radios(group).length;
+      expect(radioStates(group)).withContext(name).toEqual(checkedAt(0, count));
+      radios(group)[0].focus();
+      pressKey('ArrowRight');
+      fixture.detectChanges();
+      expect(radioStates(group)).withContext(name).toEqual(checkedAt(1, count));
+    }
+    expect(
+      radios(radioGroup(host, 'Sort:')).map((option) => option.getAttribute('aria-label')),
+    ).toEqual(['% of decks', 'MV, mana value', 'A\u2013Z, by name']);
+    expect(fixture.componentInstance.sortMode).toBe('mv');
+    host.remove();
+  });
 });
 
 describe('CommanderDetailComponent route ordering', () => {

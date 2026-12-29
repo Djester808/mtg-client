@@ -28,6 +28,7 @@ const API: ApiAnswer[] = [
   { method: 'GET', path: /^\/api\/storage-locations$/, fixture: 'storage-locations.json' },
   { method: 'GET', path: /^\/api\/cards\/sets$/, fixture: 'card-sets.json' },
   { method: 'GET', path: /^\/api\/decks$/, fixture: 'decks.json' },
+  { method: 'GET', path: /^\/api\/decks\/folders$/, fixture: 'deck-folders.json' },
   // A collection's cards and a deck's page (offline-lists.spec.ts). The query is a read
   // with its filters in the body.
   {

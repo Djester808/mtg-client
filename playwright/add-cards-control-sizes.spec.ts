@@ -18,6 +18,8 @@ import {
   resize,
 } from './support/kit';
 import { servePrintings, signetCard, ORACLE, OLD_FRAME } from './support/arcane-signet';
+import { DECK_READY, openAddCards, openCommander, openDeckDrawer } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
 
@@ -52,7 +54,7 @@ async function openDeck(page: Page, context: BrowserContext, commander = false, 
   await openRoute(page, context, {
     id: 'control-sizes',
     path: '/deck/' + deck.id,
-    ready: '.vbar-add-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
 }
@@ -66,27 +68,19 @@ async function shot(page: Page, name: string, selector: string) {
   await capture(page, test.info().project.name + '-' + name, page.locator(selector).first());
 }
 
-for (const host of ['home', 'binder', 'deck', 'add']) {
+// The deck page's filters are the collection's panel: 'binder' covers it.
+for (const host of ['home', 'binder', 'add']) {
   test(host + ' keeps symbols inside separate chips', async ({ page, context }) => {
     if (host === 'home') await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
-    else if (host === 'deck') await openDeck(page, context);
     else await openScreen(page, context, 'binder');
     await fonts(page, 'dejavu');
     if (host === 'binder') await openDialog(page, 'Filters');
     if (host === 'add') await page.locator('.header-actions .add-btn').click();
     const scope =
-      host === 'home'
-        ? 'app-home'
-        : host === 'binder'
-          ? 'app-collection-filters'
-          : host === 'deck'
-            ? 'app-card-grid-filters'
-            : panel;
+      host === 'home' ? 'app-home' : host === 'binder' ? 'app-collection-filters' : panel;
     const chips = page.locator(scope + ' .color-chip');
     async function reveal() {
       if (!(await chips.first().isVisible())) {
-        const menu = page.locator('.cgf-menu-btn[aria-expanded=false]');
-        if (host === 'deck' && (await menu.isVisible())) await menu.click();
         const toggle = page.locator(scope + ' .fx-toggle[aria-expanded=false]');
         if (await toggle.isVisible()) await toggle.click();
         await settleLayout(page);
@@ -109,8 +103,8 @@ for (const host of ['home', 'binder', 'deck', 'add']) {
             }),
           ),
         ).toEqual([
-          [883.34375, 553.046875, 263.96875, 24],
-          [1182.34375, 553.046875, 81.359375, 24],
+          [883.34375, 527.984375, 263.96875, 24],
+          [1182.34375, 527.984375, 81.359375, 24],
         ]);
       }
       await page.locator(panel + ' .set-trigger').click();
@@ -244,25 +238,17 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
     let button = build ? '.steps button' : '.add-result-btn';
     if (host === 'mana' || host === 'suggestions') {
       const mana = host === 'mana';
-      await page
-        .locator(mana ? '.tool-btn--mana:visible' : '.tool-btn--suggest:visible')
-        .first()
-        .click();
+      await openDeckDrawer(page, mana ? 'mana' : 'suggest');
       await advance(page);
       if (!mana) await page.locator('.sugg-generate-btn').click();
       button = mana ? '.mana-land-add' : '.sugg-add-btn';
       scope = mana ? 'app-mana-suggest-panel' : 'app-deck-suggestions-panel';
     } else {
-      if (build) {
-        if (!(await page.locator('.build-toggle').first().isVisible()))
-          await page.locator('.cgf-menu-btn').click();
-        await page.locator('.build-toggle:visible').first().click();
-      }
+      if (build) await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
       if (host === 'commander') {
-        await page.locator('.tool-btn--cmdr:visible').first().click();
+        await openCommander(page);
         await page.locator('.cp-portrait.no-art').first().click();
-      } else if (!(await page.locator(panel).isVisible()))
-        await page.locator('.vbar-add-btn').click();
+      } else if (!(await page.locator(panel).isVisible())) await openAddCards(page);
       // Build has its own search field; the panel's is hidden there (MtgEngine#853).
       const field = build ? 'app-deck-build .tools input' : panel + ' .search-input';
       await page.locator(field).fill('Arcane Signet');
@@ -448,7 +434,7 @@ for (const inDeck of [false, true]) {
         );
         await openDeck(page, context, false, inDeck);
         await fonts(page, 'dejavu');
-        if (!(await page.locator(panel).isVisible())) await page.locator('.vbar-add-btn').click();
+        if (!(await page.locator(panel).isVisible())) await openAddCards(page);
         await page.locator(panel + ' .search-input').fill('Arcane Signet');
         await advance(page);
         const row = page.locator('.result-row').first();

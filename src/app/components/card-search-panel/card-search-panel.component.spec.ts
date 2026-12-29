@@ -1347,6 +1347,19 @@ describe('CardSearchPanelComponent — set menu open', () => {
     expect(first).not.toBe(second);
   }));
 
+  it('says the set button is current only while a set is chosen', fakeAsync(() => {
+    initComponent(fixture);
+    const button = (fixture.nativeElement as HTMLElement).querySelector('.set-trigger')!;
+    expect(button.getAttribute('aria-current')).toBeNull();
+
+    component.activeSet = 'blb';
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+
+    expect(button.getAttribute('aria-current')).toBe('true');
+    tick(1000);
+  }));
+
   it('distinguishes no sets from no matches', fakeAsync(() => {
     initComponent(fixture);
     const host: HTMLElement = fixture.nativeElement;
@@ -1864,7 +1877,7 @@ describe('CardSearchPanelComponent — a search that failed', () => {
       headers: new HttpHeaders({ 'content-type': 'application/problem+json' }),
     });
 
-    expect(searchFailure(crash).message).toBe('Try again in a moment.');
+    expect(searchFailure(crash).message).toBe('The server had a fault. Try again in a moment.');
   });
 
   it('says search needs a connection when a proxy answers for a stopped API', () => {

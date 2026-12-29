@@ -1,4 +1,5 @@
 @use 'workspace-responsive' as *;
+@use 'deck-header' as *;
 // ============================================================
 // COMPLEAT — Global Styles
 // ============================================================
@@ -339,10 +340,6 @@ details[open] > summary.disclosure-row {
   --ctl-pad-x: 12px;
   // Chips in a row of many (the filter panel's sort, type and CMC chips).
   --ctl-pad-x-tight: 6px;
-  // The drawn disc of a round chip (the Filters colour and mana value rows, MtgEngine#407):
-  // the mouse control size. Its tap target stays --ctl-h, so on a phone the 44 px target
-  // holds a 36 px disc and seven fit across 320 px.
-  --chip-disc: 36px;
   // A glyph that is the whole label (the zoom stepper's − and +).
   --ctl-glyph-size: 18px;
   // The smallest text the app draws: count tabs, strip labels, captions (MtgEngine#413).
@@ -415,6 +412,7 @@ details[open] > summary.disclosure-row {
   --accent-12: rgb(184 0 224 / 12%);
   --accent-16: rgb(184 0 224 / 16%);
   --accent-20: rgb(184 0 224 / 20%);
+  --accent-25: rgba(184, 0, 224, 0.25);
   --accent-30: rgb(184 0 224 / 30%);
   --accent-40: rgb(184 0 224 / 40%);
   // A printing the account owns in another copy ("also owned", app-card-printings): the chip's
@@ -501,6 +499,23 @@ body {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   user-select: none;
+}
+
+// Native controls have their own browser face. Leave explicit control styles in charge.
+:where(button, input, select, textarea) {
+  font-family: var(--font-body);
+}
+
+// A stepper's - / + drawn as an icon: a typed sign sits low in the body font (MtgEngine#780). As a
+// flex box the icon drops Bootstrap's baseline nudge, so its button centres it.
+.sign-icon {
+  display: flex;
+  justify-content: center;
+}
+
+// The deck zoom button is as wide as its sign: this keeps the width the typed one had.
+.cgf-zoom .sign-icon {
+  width: 0.684em;
 }
 
 // ---- Scrollbars -------------------------------------------
@@ -769,6 +784,11 @@ body.is-dragging-card * {
  */
 @include ctl-keyframes;
 @include ctl-open-states;
+
+// The chosen filter chip of a one-of-several row is solid, like the app's other pickers.
+app-filter-chips .text-chip[role='radio'].is-active {
+  @include ctl-on-kept;
+}
 
 // A toggle can change its wording without moving the controls beside it.
 // Both labels share a row. Only the current one is read.
@@ -1094,12 +1114,17 @@ body.is-dragging-card * {
 // as the one the mixin draws, sized down to the header's height.
 @include cover-block('header', rgba(184, 0, 224, 0.25), rgba(184, 0, 224, 0.15));
 
-// A square control (MtgEngine#366): --ctl-h on each side, the shared frame and states, the
-// cover card's art crop filling it. With no cover yet it is a dashed outline holding a pencil,
-// so it reads as "set one" rather than as an image that failed to load (#309).
+// A square control (MtgEngine#366) with the shared frame and states, the cover card's art crop
+// filling it, as high as the name and the line under it (MtgEngine#1022, --cover-size). With no
+// cover yet it is a dashed outline holding a pencil, so it reads as "set one" rather than as an
+// image that failed to load (#309).
 .header-cover {
   @include ctl-button;
   @include ctl-square;
+  width: var(--cover-size);
+  min-width: var(--cover-size);
+  height: var(--cover-size);
+  border-radius: 6px;
   overflow: hidden;
 
   &:focus-visible .header-cover-overlay {
@@ -1130,7 +1155,8 @@ body.is-dragging-card * {
 // The card modal's close, in its title bar beside Move to… (MtgEngine#424): the same control,
 // square, quiet inside the window. Global because card-modal.component.scss is over its 16 kB
 // budget, and budgets count the CSS a component emits, mixins included.
-.modal-close-btn {
+.modal-close-btn,
+.modal-compact-close {
   @include ctl-button(quiet);
   @include ctl-square;
 }
@@ -1432,8 +1458,7 @@ main.app-content:has(app-card-grid-filters.cgf-covering) {
     color: var(--accent-text);
   }
   &.is-active {
-    background: rgba(167, 139, 250, 0.15);
-    color: #a78bfa;
+    @include ctl-on-kept;
   }
 }
 
@@ -1508,13 +1533,13 @@ app-card-grid-filters:not(.ctl-panel) .cgf-clusters {
     row-gap: 8px;
   }
 
-  .cgf-group :is(.sort-group, .zoom-group, .density-picker) {
+  .cgf-group :is(.sort-group, .zoom-group) {
     box-sizing: border-box;
     min-height: var(--ctl-h);
     padding-block: 0;
   }
 
-  .cgf-group :is(.sort-btn, .zoom-btn, .density-btn) {
+  .cgf-group :is(.sort-btn, .zoom-btn) {
     min-height: calc(var(--ctl-h) - 2px);
   }
 
@@ -1543,40 +1568,11 @@ app-select-menu.sort-select-menu.ctl-select-menu {
   min-width: 140px;
 }
 
-// The collection's filter panel on the control system (MtgEngine#369): every chip, the Set
-// select, the zoom stepper and the collapse pill are `--ctl-h` tall with the control label in
-// sentence case, so the panel matches the Group By select and the header. Collection page
-// only: its bar opts in with `.ctl-panel`, and the deck, the forum and the search panel keep
-// the shared chips. Global because these sit behind one to three encapsulations
-// (app-card-grid-filters, app-filter-facets, app-filter-chips, app-select-menu); the
-// `.chip-row` step lifts the chip selectors over the chip's own `.is-narrow` and `.is-active`.
-// The owned-copy fields render only on the collection, so their own stylesheet sizes them.
+// The collection's bar opts in to the control system (#369). Keep the sort and clear
+// chips compact outside the binder panel, including the View popover.
 app-card-grid-filters.ctl-panel {
-  // Sort, type and Clear: word chips. The tight padding keeps the seven sort fields and
-  // the direction arrow on one line of the 460 px menu. Mana value is a round chip (below).
-  app-filter-chips:not([data-chips='cmc']) .chip-row .text-chip {
+  :where(.cgf-clusters, .cgf-sort-chips) app-filter-chips .chip-row .text-chip {
     @include ctl-chip;
-  }
-
-  // Colour and rarity: only the button box follows the control size and radius. The
-  // mana-font symbol, the rarity letter and their own colours and on states stay as shipped.
-  app-filter-chips .chip-row :is(.color-chip, .rarity-badge) {
-    @include ctl-press;
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    box-sizing: border-box;
-    padding: 0;
-    width: var(--ctl-h);
-    height: var(--ctl-h);
-    min-width: var(--ctl-h);
-    min-height: var(--ctl-h);
-    border-radius: var(--ctl-radius);
-
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
-    }
   }
 
   // A phone puts the Set select on the CMC line in an 80 px slot. At the control label size
@@ -1609,189 +1605,141 @@ app-card-grid-filters.ctl-panel {
     font-weight: var(--ctl-font-weight);
     letter-spacing: normal;
   }
+}
 
-  // The owned-copy fields (the collection only) and their four checkboxes: field height and
-  // the control label. The select keeps the chevron drawn by the bar's stylesheet.
-  // `.owned-filters` outranks the bar's own `.owned-field select` with its scoping attributes.
-  .owned-filters .owned-field :is(select, input) {
-    @include ctl-field;
-  }
-
-  .owned-filters .owned-field select {
-    padding-right: calc(var(--ctl-pad-x) * 2.5);
-  }
-
-  // Rarity: the shipped ink and fill at full strength instead of 55 % opacity, with the ink as
-  // the edge, so an unselected letter reads at 4.98–5.86:1 on its fill and the edge at
-  // 5.86–8.70:1 on the panel. Pressed keeps the rarity colours inside the shared accent ring.
-  app-filter-chips .chip-row .rarity-badge {
-    opacity: 1;
-    border-color: var(--rarity-ink);
-    box-shadow: none;
-  }
-
-  app-collection-filters {
-    app-filter-chips {
-      display: block;
-    }
+// Binder-only geometry reaches the shared chip and menu templates through their hosts.
+// The future Build host can use the same panel without opting its whole bar into ctl-panel.
+app-collection-filters .filter-scrim {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: var(--scrim-60);
+  touch-action: none;
+}
+app-collection-filters .binder-panel {
+  app-filter-chips {
+    display: block;
+    min-width: 0;
+    max-width: 100%;
     .chip-row {
       justify-content: flex-start;
-    }
-    .chip-row .rarity-badge {
-      font-size: calc(15px * var(--text-scale, 1));
-      font-weight: 700;
-    }
-
-    // Colour identity: one row of seven round chips at every width
-    // (MtgEngine#407). Each button is the --ctl-h target; its disc (::after) is drawn at
-    // --chip-disc inside it, so on a phone seven 44 px targets sit edge to edge with 8 px
-    // between the discs. The row reaches out by the disc's inset so the first and last discs
-    // line up with the labels, and stops at seven targets with 8 px gaps. Where seven targets
-    // do not fit that (320 px), it takes half the shortfall from each gutter.
-    :is([data-chips='colors'], [data-chips='cmc']) .chip-row {
-      --chip-h: var(--ctl-h);
-      --round-row: calc(7 * var(--chip-h));
-      --round-inset: calc((var(--chip-h) - var(--chip-disc)) / 2);
-      display: grid;
-      grid-template-columns: repeat(7, var(--chip-h));
-      justify-content: space-between;
-      gap: 0;
-      width: min(
-        calc(var(--round-row) + 6 * 8px),
-        max(calc(100% + 2 * var(--round-inset)), var(--round-row))
-      );
-      margin-inline-start: min(calc(-1 * var(--round-inset)), calc((100% - var(--round-row)) / 2));
-
+      --chip-gap: 6px;
       button {
-        @include ctl-press;
-        position: relative;
-        isolation: isolate;
-        box-sizing: border-box;
-        width: var(--chip-h);
-        height: var(--chip-h);
-        min-width: var(--chip-h);
-        min-height: var(--chip-h);
-        padding: 0;
-        border: 0;
-        border-radius: 50%;
-        background: none;
-        box-shadow: none;
+        @include ctl-chip;
+        line-height: 1.25;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        max-width: 100%;
+        padding: 3px 10px;
         opacity: 1;
-        cursor: pointer;
-
-        // The target is already the whole --chip-h square: no hit area grown past it.
+        box-shadow: none;
         &::before {
           content: none;
         }
-
-        &::after {
-          content: '';
-          position: absolute;
-          inset: var(--round-inset);
-          z-index: layers.local(-1);
-          box-sizing: border-box;
-          border: 2px solid transparent;
-          border-radius: 50%;
-          transition:
-            background-color var(--dur-hover) var(--ease-out),
-            border-color var(--dur-hover) var(--ease-out);
-
-          @media (prefers-reduced-motion: reduce) {
-            transition: none;
+      }
+      .rarity-badge {
+        padding: 0;
+        width: var(--ctl-h);
+        height: var(--ctl-h);
+        color: var(--rarity-ink);
+        background: var(--bg-raised);
+      }
+    }
+    &[data-chips='cmc'] {
+      container: mana / inline-size;
+      width: 100%;
+      .chip-row .text-chip {
+        padding-inline: 4px;
+        min-width: max(var(--ctl-h), 2.25em);
+      }
+      .chip-row:has(> :nth-child(8)) {
+        display: grid;
+        grid-template-columns: repeat(8, max(var(--ctl-h), 2.25em));
+        @include touch {
+          @container mana (width < 394px) {
+            grid-template-columns: repeat(4, max(var(--ctl-h), 2.25em));
           }
         }
-
-        // 2 px outside the disc: inside the target on a phone, so it never reaches the next disc.
-        &:focus-visible {
-          outline: 2px solid var(--focus);
-          outline-offset: calc(2px - var(--round-inset));
+        @container mana (width < 330px) or (width < calc(18em + 42px)) {
+          grid-template-columns: repeat(4, max(var(--ctl-h), 2.25em));
         }
-
-        @media (forced-colors: active) {
-          &.is-active {
-            forced-color-adjust: none;
-            --accent: Highlight;
-            --bg-hover: Highlight;
-            --on-accent: HighlightText;
-            --focus: CanvasText;
-          }
-        }
-
-        @include can-hover {
-          &:hover::after {
-            background-color: var(--ctl-hover);
+      }
+      @include upto($bp-phone) {
+        .chip-row:has(> :nth-child(8)) {
+          display: flex;
+          .text-chip {
+            // Recompute with the button font even when text changes on an open sheet.
+            // Eight equal shares if they fit, otherwise four (three gaps per row).
+            --eight: calc(8 * max(36px, 2.25em) + 7 * var(--chip-gap));
+            --quarter: calc((100% - 3 * var(--chip-gap)) / 4);
+            flex: 1 0 clamp(0px, (var(--eight) - 100%) * 100, var(--quarter));
+            min-width: 0;
           }
         }
       }
     }
-
-    // The mana-font symbol is its own coloured disc; 28 px leaves the selected ring a 2 px gap.
-    [data-chips='colors'] .chip-row .color-chip {
-      .ms {
-        font-size: calc((var(--chip-disc) - 8px) / 1.3);
-      }
-
-      // Selected: an accent ring and a raised fill, so the state shows by more than hue
-      // (WCAG 1.4.1): the ring is 3.7:1 against the unselected edge, which is the panel.
-      &.is-active::after {
-        border-color: var(--accent);
-        background-color: var(--bg-hover);
-      }
-    }
-
-    // Mana value: the control frame and type, drawn round; selected fills with the accent.
-    // Eight targets split evenly whenever a full row would exceed the panel.
-    [data-chips='cmc'] {
-      container-type: inline-size;
-      font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-      .chip-row {
-        --chip-h: max(var(--ctl-h), 2.25em);
-        font-size: inherit;
-        --round-row: calc(8 * var(--chip-h));
-        grid-template-columns: repeat(8, var(--chip-h));
-        @mixin split-mana-row {
-          --round-row: calc(4 * var(--chip-h));
-          grid-template-columns: repeat(4, var(--chip-h));
-          width: calc(var(--round-row) + 3 * 8px);
-          margin-inline: auto;
+    &[data-chips='colors'] .chip-row {
+      --chip-gap: 2px;
+      // Borrow only the inset needed for seven full targets (MtgEngine#407).
+      @include upto(354px) {
+        &:has(> :nth-child(7)) {
+          --chip-gap: 0px;
+          margin-inline: min(0px, (100% - 7 * var(--ctl-h)) / 2);
         }
-        @container (width < #{8 * $ctl-pointer}) or (width < 18em) {
-          @include split-mana-row;
-        }
-        @container (#{8 * $ctl-pointer} <= width < #{8 * $tap-min}) {
-          @include upto($bp-phone) {
-            @include split-mana-row;
-          }
+      }
+      .color-chip {
+        --disc: 32px;
+        @include from($bp-phone) {
+          --disc: 24px;
           @include touch {
-            @include split-mana-row;
+            --disc: 32px;
+          }
+        }
+        width: var(--ctl-h);
+        height: var(--ctl-h);
+        min-width: max(var(--ctl-h), var(--chip-size));
+        min-height: max(var(--ctl-h), var(--chip-size));
+        padding: 0;
+        background: none;
+        border-color: transparent;
+        .ms {
+          font-size: calc(
+            min(var(--disc) * var(--text-scale, 1), max(var(--ctl-h), var(--chip-size)) - 4px) / 1.3
+          );
+        }
+        @include can-hover {
+          &:hover {
+            background: var(--ctl-hover);
           }
         }
       }
     }
-
-    [data-chips='cmc'] .chip-row .text-chip {
-      // Reserve a pixel on each side between adjacent enlarged discs.
-      --round-inset: max(1px, (var(--chip-h) - max(var(--chip-disc), 2.25em)) / 2);
-      color: var(--text-primary);
-      font-family: var(--font-body);
-      font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-      font-weight: var(--ctl-font-weight);
-      letter-spacing: normal;
-      text-transform: none;
-      line-height: 1;
-
-      &::after {
-        border-width: 1px;
-        border-color: var(--ctl-border);
-        background-color: var(--bg-raised);
+  }
+  button[aria-pressed='true']:is(.rarity-badge, .text-chip, .color-chip, .duplicates) {
+    --open-surface: var(--accent-25);
+    --open-ink: var(--on-accent);
+    --open-shadow: inset 0 0 0 1px var(--open-edge);
+  }
+  @include from($bp-phone) {
+    .colors app-color-mode {
+      [role='radiogroup'] {
+        width: fit-content;
+        max-width: 100%;
       }
-
-      &.is-active {
-        color: var(--on-accent);
-
-        &::after {
-          border-color: var(--accent);
-          background-color: var(--accent);
+      small {
+        flex-basis: 100%;
+        contain: inline-size;
+        margin-top: 0;
+      }
+      // Enlarged labels may stack the three modes: they then take the whole line.
+      :root[data-large-text] & {
+        flex: 1 0 100%;
+        [role='radiogroup'] {
+          width: 100%;
         }
       }
     }
@@ -2273,6 +2221,13 @@ app-card-search-panel {
     // so raise the parent.
     position: relative;
     z-index: layers.local(1);
+
+    // The same trap one level down: the open set list is spent inside the facets' layer, and
+    // the Sort chips after them painted over its search box.
+    app-filter-facets:has(.set-dropdown) {
+      position: relative;
+      z-index: layers.local(1);
+    }
   }
 
   // Each row is one band of chips (or the set picker), centred in the panel — including
@@ -2482,6 +2437,7 @@ app-card-search-panel {
   }
 
   .set-option {
+    @include ctl-option-check;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -2493,6 +2449,34 @@ app-card-search-panel {
     }
     &.is-active {
       background: rgba(184, 0, 224, 0.08);
+    }
+
+    // At large text the name takes a whole line under the check, symbol, code and count, so
+    // even a long one fits on two lines at 320 px.
+    html[data-large-text] & {
+      display: grid;
+      line-height: 1.2;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+
+      // The check follows the code: before the symbol its empty box would indent this line only.
+      > i {
+        grid-area: 1 / 3;
+      }
+      app-set-icon {
+        grid-area: 1 / 1;
+      }
+      .set-opt-name {
+        grid-area: 2 / 1 / auto / -1;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .set-opt-code {
+        grid-area: 1 / 2;
+        width: auto;
+      }
+      .set-opt-count {
+        grid-area: 1 / 4;
+      }
     }
   }
 
@@ -3010,17 +2994,7 @@ app-deck-detail {
 
   @include detail-bg(rgba(100, 60, 180, 0.08));
 
-  .detail-header {
-    @include detail-header;
-    // Denser than the collection header: this one also hosts tags and the format menu.
-    // Its side inset stays the page gutter, the board's below it too (MtgEngine#599).
-    gap: 16px;
-    padding: 14px var(--page-x);
-  }
-
-  .header-spacer {
-    flex: 1;
-  }
+  @include deck-header;
 
   // The shell does not scroll: at double text size on a short phone the error panel is taller
   // than the space under the header, so it scrolls itself to keep its button in reach.
@@ -3030,50 +3004,6 @@ app-deck-detail {
   }
 
   // Export and Publish: the deck's two outward actions, side by side.
-  .header-actions {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .header-labeled-group {
-    display: flex;
-    flex-direction: row;
-    align-items: center;
-    gap: 7px;
-  }
-
-  .header-label {
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    white-space: nowrap;
-  }
-
-  .back-btn {
-    @include back-btn(var(--gold), var(--type-min));
-    display: inline-flex;
-    align-items: center;
-    min-height: var(--ctl-h);
-    border-radius: var(--ctl-radius);
-    padding-block: 0;
-  }
-
-  .header-name-wrap {
-    @include title-box;
-    flex: 1;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-  }
-
-  .header-name {
-    @include header-name;
-    cursor: default;
-  }
 
   .rename-btn {
     background: none;
@@ -3099,6 +3029,9 @@ app-deck-detail {
 
   .rename-input {
     flex: 1;
+    // A field's own width would run it under More on a phone.
+    min-width: 0;
+    width: 100%;
     background: var(--bg-raised);
     border: 1px solid rgba(167, 139, 250, 0.5);
     border-radius: 6px;
@@ -3126,18 +3059,18 @@ app-deck-detail {
     padding: 0 0 0 8px;
   }
 
+  // A quiet outline: a tag is not the deck's main thing.
   .deck-tag {
     display: inline-flex;
     align-items: center;
-    gap: 3px;
+    gap: 4px;
+    min-height: calc(26px * var(--text-scale, 1));
     padding: 2px 8px 2px 10px;
-    border-radius: 12px;
-    background: var(--accent-12);
-    border: 1px solid var(--accent-30);
-    color: var(--accent-text);
-    font-size: calc(11px * var(--text-scale, 1));
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    border-radius: 16px;
+    background: transparent;
+    border: 1px solid var(--border-subtle);
+    color: var(--text-secondary);
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
   }
 
   .deck-tag-remove {
@@ -3164,7 +3097,9 @@ app-deck-detail {
     padding: 0 6px;
     min-width: 0;
     outline: none;
-    width: 8ch;
+    // In em, not ch: a ch is wider in some faces (DejaVu), and the pill then left the tags'
+    // line and made the header a row taller (MtgEngine#780).
+    width: 4.45em;
     max-width: 100%;
     transition: width 0.2s;
     &::placeholder {
@@ -3172,56 +3107,7 @@ app-deck-detail {
     }
     &:focus {
       color: var(--text-primary);
-      width: 12ch;
-    }
-  }
-
-  // ---- Sub-toolbar -----------------------------------------
-
-  .tool-btn {
-    display: flex;
-    align-items: center;
-    gap: 5px;
-    // The control height, centred by align-items: 36 px with a mouse, 44 px on touch (--ctl-h).
-    // No block padding and a line-height of 1, so larger text does not grow the button past it
-    // and push the pinned bands over the cards (MtgEngine#545).
-    box-sizing: border-box;
-    min-height: var(--ctl-h);
-    padding: 0 11px;
-    line-height: 1;
-    background: none;
-    border: 1px solid transparent;
-    border-radius: 7px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    // The type floor, not below it: these were 10px, and 8.5px on a phone.
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    transition:
-      color 0.15s,
-      border-color 0.15s,
-      background 0.15s;
-    white-space: nowrap;
-
-    i {
-      font-size: calc(13px * var(--text-scale, 1));
-    }
-
-    &:hover {
-      color: var(--text-primary);
-      border-color: var(--border-subtle);
-      background: var(--bg-raised);
-    }
-
-    &.tool-btn--mana:hover:not(.is-active) {
-      color: #60a5fa;
-    }
-
-    &.tool-btn--suggest:hover:not(.is-active) {
-      color: var(--accent-text);
+      width: 6.7em;
     }
   }
 
@@ -3233,46 +3119,8 @@ app-deck-detail {
     @include page-add-btn(#b800e0, #9800ba, #fff, rgba(124, 58, 237, 0.4));
   }
 
-  .publish-btn,
-  .export-btn {
-    min-height: var(--ctl-h);
-    padding: 0 12px;
-    background: transparent;
-    border: 1px solid rgba(184, 0, 224, 0.4);
-    border-radius: var(--ctl-radius);
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--accent-text);
-    cursor: pointer;
-    white-space: nowrap;
-    transition: all 0.15s;
-    display: flex;
-    align-items: center;
-    gap: 6px;
-
-    &:hover {
-      background: rgba(184, 0, 224, 0.1);
-      border-color: rgba(184, 0, 224, 0.7);
-      box-shadow: 0 2px 12px rgba(184, 0, 224, 0.15);
-    }
-
-    &.is-published {
-      text-decoration: none;
-      color: rgba(120, 200, 120, 0.8);
-      border-color: rgba(120, 200, 120, 0.35);
-      cursor: default;
-      pointer-events: auto;
-
-      &:hover {
-        background: rgba(120, 200, 120, 0.08);
-        border-color: rgba(120, 200, 120, 0.6);
-        box-shadow: none;
-      }
-    }
-  }
+  // Add Cards beside Publish on a deck without a commander (MtgEngine#844), where the approved
+  // header has it (#848). Sized as its neighbours are.
 
   .publish-modal-backdrop {
     position: fixed;
@@ -3467,7 +3315,6 @@ app-deck-detail {
 
   // The board switch is app-board-switch (shared with the forum post); the commander
   // drawer button and portrait play the same landing bump it does.
-  .tool-btn--cmdr.is-bumped,
   .cp-portrait-wrap.is-bumped {
     animation: add-target-bump 0.45s cubic-bezier(0.22, 1, 0.36, 1);
   }
@@ -3506,12 +3353,6 @@ app-deck-detail {
   // Group By and Layout line up with Set, Filter Cards and Zoom. This page's private
   // copy at 9px/3px is what knocked them out of line; do not reintroduce one.
 
-  .fbar-display-controls {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
   // Shared filter field (purple focus); the wrap flexes into the deck's crowded bar.
   @include filter-field(rgba(167, 139, 250, 0.4));
 
@@ -3540,9 +3381,9 @@ app-deck-detail {
       position: absolute;
       inset: 0;
       margin-block: auto;
-      height: calc(14px * var(--text-scale, 1) + 6px);
-      border: 1px dashed var(--border-subtle);
-      border-radius: 12px;
+      height: calc(26px * var(--text-scale, 1));
+      border: 1px solid var(--border-subtle);
+      border-radius: 16px;
       pointer-events: none;
       transition: border-color 0.15s;
     }
@@ -3561,43 +3402,6 @@ app-deck-detail {
     top: calc(100% + 4px);
     left: 0;
     min-width: 160px;
-  }
-
-  .density-picker {
-    display: flex;
-    gap: 2px;
-    background: var(--bg-raised);
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    padding: 2px;
-    flex-shrink: 0;
-  }
-
-  .density-sep {
-    width: 1px;
-    background: var(--border-subtle);
-    margin: 3px 2px;
-    flex-shrink: 0;
-  }
-
-  .density-btn {
-    background: none;
-    border: none;
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: calc(14px * var(--text-scale, 1));
-    line-height: 1;
-    padding: 4px 8px;
-    transition: all 0.15s;
-
-    &:hover {
-      color: var(--accent-text);
-    }
-    &.is-active {
-      background: rgba(184, 0, 224, 0.15);
-      color: var(--accent-text);
-    }
   }
 
   .loading-state {
@@ -3679,38 +3483,29 @@ app-deck-detail {
     min-width: unset;
   }
 
+  // A group's name with one muted line under it, on the left (MtgEngine#847).
   .group-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 8px 5px;
-    border-bottom: 1px solid rgba(184, 0, 224, 0.2);
-    margin-bottom: 6px;
-    background: linear-gradient(to right, rgba(184, 0, 224, 0.07), transparent);
-    border-radius: 4px 4px 0 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 8px;
   }
 
   .group-label {
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 700;
+    // Whole pixels, here and on the line, so the rows below them are not drawn between two.
+    line-height: calc(18px * var(--text-scale, 1));
     overflow-wrap: anywhere;
-    text-transform: uppercase;
-    color: var(--accent-text);
-    opacity: 0.85;
+    color: var(--text-primary);
   }
 
-  .group-count {
-    font-family: var(--font-display);
+  .group-line {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    color: var(--accent-text);
-    background: rgba(184, 0, 224, 0.12);
-    border: 1px solid rgba(184, 0, 224, 0.2);
-    border-radius: 4px;
-    padding: 1px 6px;
-    opacity: 0.85;
-    margin-left: auto;
+    line-height: calc(16px * var(--text-scale, 1));
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
   }
 
   .card-list {
@@ -3722,6 +3517,12 @@ app-deck-detail {
     &::-webkit-scrollbar {
       display: none;
     }
+  }
+
+  // A List row's thumbnail starts on its group heading's edge; its fill keeps the inset.
+  // The list clips its rows, so it reaches out with them.
+  .groups-area.is-list .card-list {
+    margin-left: calc(-1 * var(--space-2));
   }
 
   // ---- Card row --------------------------------------------
@@ -4080,57 +3881,99 @@ app-deck-detail {
     }
   }
 
-  .free-toolbar {
+  // Free arrange's tools, in one line above the columns they act on (MtgEngine#847).
+  .free-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .free-save-btn {
-    background: rgba(184, 0, 224, 0.1);
-    border: 1px solid rgba(184, 0, 224, 0.3);
-    border-radius: 6px;
-    color: var(--accent-text);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 14px;
-    transition: all 0.2s;
-
-    &:hover {
-      background: rgba(184, 0, 224, 0.18);
-      border-color: var(--gold);
-    }
-
-    &.is-saved {
-      background: rgba(74, 222, 128, 0.12);
-      border-color: rgba(74, 222, 128, 0.4);
-      color: #4ade80;
-      cursor: default;
-    }
-  }
-
-  .free-reset-btn {
-    background: none;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+    padding: 8px 12px;
     border: 1px solid var(--border-subtle);
-    border-radius: 6px;
+    border-radius: 8px;
+    background: var(--bg-surface);
+  }
+
+  .free-bar-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    margin: 0;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 12px;
-    transition: all 0.15s;
-    &:hover {
-      border-color: var(--gold-dim);
-      color: var(--accent-text);
+    strong {
+      color: var(--text-primary);
     }
+  }
+
+  .free-bar-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    > button {
+      @include ctl-button;
+      @include ctl-wrap;
+    }
+    > .free-save-btn {
+      @include ctl-button-variant(primary);
+    }
+  }
+
+  // A phone, upright or on its side, keeps the board high: the tools alone, three to the row.
+  @mixin free-bar-compact {
+    .free-bar {
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .free-bar-text {
+      display: none;
+    }
+    .free-bar-tools {
+      gap: 6px;
+      width: 100%;
+      // Equal shares of one row; large text wraps a button onto a second line, never cuts it.
+      > button {
+        flex: 1 0 auto;
+        padding-inline: 4px;
+        i {
+          display: none;
+        }
+      }
+    }
+  }
+  @include upto($bp-phone) {
+    @include free-bar-compact;
+  }
+  @include short-landscape {
+    @include free-bar-compact;
+  }
+
+  // A Free arrange column's name shares its row with the column's buttons; the line takes
+  // the row under them.
+  .free-col-header .group-line {
+    order: 1;
+    flex: 1 0 60%;
+  }
+
+  // The name has the row beside its drag handle to itself, so a narrow column does not
+  // break it; rename sits with the line under it.
+  .free-col-header .free-col-label {
+    flex: 1 1 calc(100% - 3em);
+    min-width: 0;
+  }
+  .free-col-header .col-edit-hint {
+    order: 2;
+  }
+  // Remove sits on the second row, so the name also gets the room it kept at the top.
+  .free-col-header .free-col-label {
+    margin-inline-end: -14px;
+  }
+  .free-col-header .col-remove-btn {
+    top: auto;
+    bottom: 0;
   }
 
   .groups-list.is-free {
@@ -4245,9 +4088,9 @@ app-deck-detail {
   }
 
   .free-col-header {
-    border-bottom: 1px solid var(--border-dim);
-    margin-bottom: 6px;
-    padding-bottom: 6px;
+    flex-direction: row;
+    align-items: center;
+    column-gap: 4px;
     padding-inline: 0 14px;
     position: relative;
     flex-shrink: 0;
@@ -4546,33 +4389,6 @@ app-deck-detail {
     border: 1px dashed var(--border-subtle);
     border-radius: 6px;
     margin-top: 4px;
-  }
-
-  .add-col-wrap {
-    display: flex;
-    align-items: flex-start;
-    padding-top: 30px;
-    flex-shrink: 0;
-  }
-
-  .add-col-btn {
-    background: none;
-    border: 1px dashed var(--border-subtle);
-    border-radius: 8px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 8px 14px;
-    white-space: nowrap;
-    transition: all 0.15s;
-    &:hover {
-      border-color: var(--gold-dim);
-      color: var(--accent-text);
-    }
   }
 
   // ---- Zoom controls ---------------------------------------
@@ -5336,39 +5152,6 @@ app-deck-detail {
     align-items: center;
   }
 
-  .format-btn {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    background: none;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--ctl-radius);
-    color: var(--text-dim);
-    cursor: pointer;
-    @include ctl-caption;
-    height: var(--ctl-h);
-    padding: 0 9px;
-    transition: all 0.15s;
-    white-space: nowrap;
-
-    &:hover {
-      border-color: var(--border-lit);
-      color: var(--text-secondary);
-    }
-
-    &.has-format {
-      border-color: rgba(167, 139, 250, 0.5);
-      color: #a78bfa;
-      background: rgba(167, 139, 250, 0.08);
-    }
-
-    &.has-violations {
-      border-color: rgba(239, 68, 68, 0.6);
-      color: #f87171;
-      background: rgba(239, 68, 68, 0.08);
-    }
-  }
-
   .format-caret {
     font-size: calc(9px * var(--text-scale, 1));
     opacity: 0.7;
@@ -5398,7 +5181,10 @@ app-deck-detail {
   }
 
   .format-menu-item {
-    display: block;
+    @include ctl-option-check;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     background: none;
     border: none;
@@ -5418,7 +5204,7 @@ app-deck-detail {
       color: var(--text-primary);
     }
     &.is-active {
-      color: #a78bfa;
+      color: var(--text-primary);
     }
   }
 
@@ -5430,134 +5216,6 @@ app-deck-detail {
 
   .header-count.count-bad {
     color: #f87171;
-  }
-
-  // ---- Validation bar (top strip, commander format only) ---
-
-  .validation-bar {
-    position: relative;
-    z-index: layers.local(50);
-    flex-shrink: 0;
-    display: flex;
-    flex-direction: row;
-    align-items: stretch;
-    min-height: 92px;
-    background: rgba(8, 8, 8, 0.75);
-    border-bottom: 1px solid var(--border-dim);
-    backdrop-filter: blur(8px);
-  }
-
-  .vbar-cover-group {
-    display: flex;
-    flex-direction: column;
-    // Label centred over the thumbnail rather than left-aligned against it.
-    align-items: center;
-    flex-shrink: 0;
-    align-self: stretch;
-    padding-right: 16px;
-    margin-left: 24px;
-
-    .vbar-cover {
-      flex: 1;
-      min-height: 0;
-    }
-  }
-
-  .vbar-cover {
-    flex-shrink: 0;
-    width: 110px;
-    cursor: pointer;
-    position: relative;
-    overflow: hidden;
-    // Rounded + fully bordered, matching the collection page's cover thumbnail. It used
-    // to carry only a right border, which read as a panel divider rather than a card.
-    border: 1px solid var(--border-dim);
-    border-radius: 6px;
-    // A button (MtgEngine#92), drawn as the thumbnail it was.
-    display: block;
-    padding: 0;
-    margin: 0;
-    background: none;
-    color: inherit;
-
-    &:hover .vbar-cover-overlay,
-    &:focus-visible .vbar-cover-overlay {
-      opacity: 1;
-    }
-
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
-    }
-  }
-
-  .vbar-cover-art {
-    position: absolute;
-    inset: 0;
-    background-size: cover;
-    background-position: center;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-
-    &.no-cover {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.15), rgba(30, 27, 75, 0.8));
-    }
-  }
-
-  .vbar-cover-placeholder {
-    font-size: calc(20px * var(--text-scale, 1));
-    color: var(--text-dim);
-  }
-
-  .vbar-cover-overlay {
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: rgba(0, 0, 0, 0.5);
-    color: var(--text-secondary);
-    font-size: calc(14px * var(--text-scale, 1));
-    opacity: 0;
-    transition: opacity 0.15s;
-  }
-
-  .vbar-section-label {
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    padding: 3px 0 2px 2px;
-    display: block;
-  }
-
-  // Focus lands on the checks group by script when the last violation is fixed. It is not
-  // a control, so it draws no ring (the same rule as the page h1 RouteFocusService focuses).
-  .vbar-checks:focus {
-    outline: none;
-  }
-
-  .vbar-right {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    justify-content: flex-start;
-    gap: 5px;
-    padding: 0 16px 8px 20px;
-  }
-
-  .vbar-row {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .vbar-legend-row {
-    gap: 8px;
   }
 
   // Shares the board-tabs line, pushed to the right edge.
@@ -5613,28 +5271,12 @@ app-deck-detail {
     }
   }
 
-  // Right of the switch while there is room, whole buttons wrapping onto further lines
-  // when there is not. A button's label never breaks.
-  .vbar-panel-btns {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: flex-end;
-    align-items: center;
-    gap: 4px;
-    flex: 0 1 auto;
-    min-width: 0;
-    margin-left: auto;
-  }
-
-  // Sits at the right edge of the validation chips row.
-  .vbar-add-btn {
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    min-height: var(--ctl-h);
-    column-gap: var(--ctl-icon-gap);
-    padding: 7px 14px;
-    @include ctl-filled-forced(7px, 14px);
-    margin-left: auto;
-    flex-shrink: 0;
+  // The same where the pinned rows would leave the cards under half the board, whatever
+  // made them that tall: appPinRoom measures it (MtgEngine#846).
+  .groups-area.is-unpinned > .board-row,
+  .groups-area.is-unpinned > app-card-grid-filters.filter-bar {
+    position: relative;
+    top: auto;
   }
 
   // ---- Deck cover (in sidebar, below commander) ------------
@@ -5800,6 +5442,12 @@ app-deck-detail {
     @include ctl-button-variant(danger);
   }
 
+  // A menu button, not a typed field: its words are a button's size on touch too, where
+  // ctl-field takes 16 px. The repeated class outranks app-select-menu's own rule.
+  app-secondary-commander button.asm-btn.asm-btn.asm-btn[aria-expanded] {
+    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  }
+
   .cp-no-cmdr {
     @include ctl-caption;
     color: var(--text-dim);
@@ -5953,147 +5601,19 @@ app-deck-detail {
     }
   }
 
-  // Violation legend
-  .cp-legend {
-    display: flex;
-    flex-direction: row;
-    gap: 10px;
-    flex-wrap: wrap;
-  }
-
-  .cp-legend-item {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 600;
-    color: var(--text-dim);
-    white-space: nowrap;
-  }
-
-  // The commander check's reason, in the same red as the bad check it explains. A sentence,
-  // so it wraps rather than being cut off on a phone.
-  .cp-problem {
-    flex-basis: 100%;
-    font-size: calc(12px * var(--text-scale, 1));
-    line-height: 1.4;
-    color: #f87171;
-  }
-
-  .cp-legend-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    flex-shrink: 0;
-
-    &.dot-singleton {
-      background: #f97316;
-    }
-    &.dot-color-id {
-      background: #818cf8;
-    }
-    &.dot-both {
-      background: #a855f7;
-    }
-    &.dot-banned {
-      background: #dc2626;
-    }
-  }
-
-  // Validation pills
-  .cp-checks {
-    display: flex;
-    gap: 8px;
-    flex-wrap: wrap;
-    align-items: center;
-  }
-
-  .vbar-checks {
-    gap: 16px 4px;
-    // Anchor the extended hit area outside the button's scroll box.
-    .check-slot {
-      display: grid;
-      position: relative;
-      min-width: 0;
-      .cp-check {
-        position: static;
-        &::before {
-          inset: calc((28px - var(--ctl-h)) / 2) 0;
-        }
-      }
-    }
-    .check-short {
-      display: none;
-    }
-  }
-
-  .vbar-checks .cp-check {
-    display: flex;
-    align-items: center;
-    @include ctl-caption;
-    line-height: 1.1;
-    justify-content: center;
-    min-height: 28px;
-    gap: 4px;
-    padding: 0 8px;
-    position: relative;
-    &::before {
-      content: '';
-      position: absolute;
-      inset: calc((28px - var(--ctl-h)) / 2 - 1px) -1px;
-    }
-    border-radius: var(--ctl-radius);
-    border: 1px solid transparent;
-
-    &.ok {
-      color: #4ade80;
-      border-color: rgba(74, 222, 128, 0.25);
-      background: rgba(74, 222, 128, 0.06);
-    }
-    &.bad {
-      color: #f87171;
-      border-color: rgba(248, 113, 113, 0.3);
-      background: rgba(248, 113, 113, 0.06);
-    }
-    &.bad-singleton {
-      --check-ink: #f97316;
-      color: var(--check-ink);
-      border-color: rgba(249, 115, 22, 0.35);
-      background: rgba(249, 115, 22, 0.08);
-      cursor: help;
-    }
-    &.bad-color-id {
-      --check-ink: #818cf8;
-      color: var(--check-ink);
-      border-color: rgba(129, 140, 248, 0.3);
-      background: rgba(129, 140, 248, 0.06);
-      cursor: help;
-    }
-    &.bad-banned {
-      --check-ink: var(--danger-text);
-      color: var(--check-ink);
-      border-color: rgba(220, 38, 38, 0.4);
-      background: rgba(220, 38, 38, 0.1);
-      cursor: help;
-      font-weight: 700;
-    }
-    &.info-gc {
-      color: var(--accent-text);
-      border-color: rgba(184, 0, 224, 0.3);
-      background: rgba(184, 0, 224, 0.08);
-      cursor: help;
-    }
-  }
-
-  .cp-check-icon {
-    font-size: calc(9px * var(--text-scale, 1));
-  }
-
   // The panel's own 16 px inset is on .cp-panel; the divider and the label sit on it.
   .cp-notes {
     padding: 8px 0 16px;
     border-top: 1px solid var(--border-dim);
+  }
+
+  // Alone in the drawer there is nothing to divide the notes from.
+  .cp-panel--notes {
+    border-bottom: 0;
+
+    .cp-notes {
+      border-top: 0;
+    }
   }
 
   .cp-notes-label {
@@ -6108,20 +5628,28 @@ app-deck-detail {
     width: 100%;
     box-sizing: border-box;
     background: var(--bg-raised);
-    border: 1px solid var(--border-dim);
-    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--ctl-radius);
     color: var(--text-primary);
-    font-size: calc(12px * var(--text-scale, 1));
+    font-size: calc(13px * var(--text-scale, 1));
     font-family: var(--font-body);
     line-height: 1.5;
-    padding: 8px 10px;
+    padding: 8px 12px;
     resize: vertical;
     min-height: 80px;
     transition: border-color 0.15s;
 
+    // 16 px on touch: an iPhone zooms the page in on a field with less.
+    @include touch {
+      font-size: calc(16px * var(--text-scale, 1));
+    }
+
+    // One 2 px accent edge; the transparent outline is what forced colours draws.
     &:focus {
-      outline: none;
-      border-color: var(--gold);
+      outline: 2px solid transparent;
+      outline-offset: -2px;
+      border-color: var(--accent);
+      box-shadow: inset 0 0 0 1px var(--accent);
     }
 
     // As the shared field's placeholder (_controls.scss): --text-dim is 5.4:1 on --bg-raised.
@@ -6175,232 +5703,6 @@ app-deck-detail {
     position: fixed;
     inset: 0;
     z-index: layers.$z-popover-catcher;
-  }
-
-  // ---- Violation detail panel ------------------------------------
-
-  .violation-overlay {
-    position: fixed;
-    inset: 0;
-    z-index: layers.$z-panel-catcher;
-  }
-
-  .violation-panel {
-    position: absolute;
-    top: 100%;
-    left: 0;
-    right: 0;
-    z-index: layers.$z-page-panel;
-    background: rgba(10, 10, 18, 0.97);
-    border-bottom: 1px solid var(--border-dim);
-    backdrop-filter: blur(12px);
-    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
-    padding: 12px 20px 14px;
-
-    &.vp-banned {
-      border-top: 2px solid rgba(220, 38, 38, 0.6);
-    }
-    &.vp-singleton {
-      border-top: 2px solid rgba(249, 115, 22, 0.6);
-    }
-    &.vp-color-id {
-      border-top: 2px solid rgba(129, 140, 248, 0.6);
-    }
-  }
-
-  .vp-header {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    margin-bottom: 12px;
-  }
-
-  .vp-title {
-    margin: 0;
-    font-family: var(--font-display);
-    font-size: calc(12px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-primary);
-  }
-
-  .vp-hint {
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    color: var(--text-secondary);
-  }
-
-  .vp-close {
-    background: none;
-    border: none;
-    color: var(--text-secondary);
-    cursor: pointer;
-    font-size: calc(11px * var(--text-scale, 1));
-    padding: 2px 5px;
-    border-radius: 4px;
-    margin-left: auto;
-    &:hover {
-      color: var(--text-primary);
-      background: rgba(255, 255, 255, 0.06);
-    }
-  }
-
-  .vp-cards {
-    display: flex;
-    flex-direction: row;
-    gap: 10px;
-    overflow-x: auto;
-    padding-bottom: 4px;
-
-    &::-webkit-scrollbar {
-      height: 4px;
-    }
-    &::-webkit-scrollbar-track {
-      background: transparent;
-    }
-    &::-webkit-scrollbar-thumb {
-      background: rgba(255, 255, 255, 0.12);
-      border-radius: 2px;
-    }
-  }
-
-  .vp-card-item {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    flex-shrink: 0;
-    // The column widens with the text, so the words under the thumbnail stay whole.
-    width: calc(84px + 96px * (var(--text-scale, 1) - 1));
-  }
-
-  .vp-thumb {
-    width: 84px;
-    height: 116px;
-    @include card-corners;
-    @include card-art-crop;
-    cursor: pointer;
-    position: relative;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    border: 1px solid var(--border-dim);
-    transition:
-      border-color 0.15s,
-      transform 0.1s;
-
-    &:hover {
-      border-color: rgba(255, 255, 255, 0.3);
-      transform: scale(1.03);
-    }
-
-    .vp-banned & {
-      border-color: rgba(220, 38, 38, 0.35);
-    }
-    .vp-singleton & {
-      border-color: rgba(249, 115, 22, 0.35);
-    }
-    .vp-color-id & {
-      border-color: rgba(129, 140, 248, 0.45);
-    }
-  }
-
-  .vp-thumb-placeholder {
-    font-size: calc(22px * var(--text-scale, 1));
-    color: rgba(255, 255, 255, 0.12);
-  }
-
-  .vp-card-info {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
-    width: 100%;
-    text-align: center;
-  }
-
-  .vp-card-name {
-    // A button (it opens the card), drawn as the plain name it was.
-    background: none;
-    border: 0;
-    padding: 0;
-    margin: 0;
-    font-family: inherit;
-    line-height: inherit;
-    letter-spacing: inherit;
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 600;
-    color: var(--text-primary);
-    // A card name is never cut off: it wraps under the 84 px thumbnail instead.
-    overflow-wrap: anywhere;
-    text-align: center;
-    cursor: pointer;
-    &:hover {
-      color: var(--accent);
-    }
-  }
-
-  .vp-card-type {
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    color: var(--text-secondary);
-    overflow-wrap: anywhere;
-  }
-
-  .vp-card-note {
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    // The note is the reason the card is listed; it wraps rather than losing its last word.
-    text-align: center;
-
-    .vp-banned & {
-      color: rgba(248, 113, 113, 0.9);
-    }
-    .vp-singleton & {
-      color: rgba(249, 115, 22, 0.9);
-    }
-    .vp-color-id & {
-      color: rgba(129, 140, 248, 0.9);
-    }
-  }
-
-  .vp-remove-btn {
-    background: rgba(220, 38, 38, 0.12);
-    border: 1px solid rgba(220, 38, 38, 0.25);
-    color: #f87171;
-    cursor: pointer;
-    font-size: calc(11px * var(--text-scale, 1));
-    padding: 3px 10px;
-    border-radius: 4px;
-    width: 100%;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 4px;
-    transition:
-      background 0.15s,
-      border-color 0.15s;
-
-    &:hover {
-      background: rgba(220, 38, 38, 0.25);
-      border-color: rgba(220, 38, 38, 0.5);
-    }
-  }
-
-  .vbar-checks .cp-check.clickable {
-    cursor: pointer;
-    // A check that opens its violation list is a <button> (MtgEngine#243); these keep it
-    // drawn exactly like the passing checks beside it, which are text.
-    margin: 0;
-
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
-    }
-  }
-
-  @include can-hover {
-    .vbar-checks .cp-check.clickable:hover:not([aria-expanded='true']) {
-      background: var(--ctl-hover);
-      border-color: var(--check-ink);
-    }
   }
 
   .bracket-info-panel {
@@ -7088,12 +6390,8 @@ app-collection-detail .card-tile {
   // The board's gutter is the page's `--page-x` at every width (MtgEngine#599), so the
   // full-bleed bands bleed by exactly the phone gutter and nothing hangs past the screen.
 
-  // Free view's toolbar sits AFTER the filter bar in the DOM, so its Save / Reset /
-  // Display row rendered below the filter chips while list view keeps those controls
-  // above them — the two views read as different layouts. The area becomes a flex column
-  // purely so `order` can lift it up next to the board row, matching list and visual.
-  // Same rule one level up: the free view's Save / Reset are host additions, so they
-  // follow the filter bar rather than being lifted above it.
+  // The board is a flex column, so the board row and the bar keep their places above the
+  // cards, with Free arrange's tools under them.
   app-deck-detail .groups-area {
     display: flex;
     flex-direction: column;
@@ -7104,8 +6402,9 @@ app-collection-detail .card-tile {
     > app-card-grid-filters {
       order: 2;
     }
-    > .free-toolbar {
+    > .free-bar {
       order: 3;
+      flex: none;
     }
     > * {
       order: 4;
@@ -7129,89 +6428,6 @@ app-collection-detail .card-tile {
   // side panel has its own `.is-open` sections nested inside it.
   app-deck-detail .detail-body:has(> .is-open) {
     z-index: layers.$z-page-header-open;
-  }
-
-  // Header, reordered for a phone: the deck NAME owns row one (it was squeezed to a
-  // single ellipsized character between the back button and the tags cluster), Format
-  // and Publish share row two, tags take row three where they can breathe. And the
-  // "FORMAT" caption goes — the dropdown already says Format.
-  app-deck-detail .detail-header {
-    row-gap: 8px;
-
-    > .back-btn {
-      order: 1;
-    }
-
-    // Desktop's `flex: 1` pusher, which keeps its default order 0 — so once the header
-    // wraps it sorts BEFORE the back button and takes the first slot of row one, holding
-    // the button 34px (its own 22 plus the 12 gap) off the left edge while everything
-    // below it sat flush. Publish's `margin-left: auto` does the pushing on a phone.
-    > .header-spacer {
-      display: none;
-    }
-
-    .header-name-wrap {
-      order: 2;
-      flex: 1 1 auto;
-      min-width: 0;
-    }
-
-    .header-name {
-      @include title-fit(16px, $rename-reserve);
-    }
-
-    // Format group: the one whose button carries the dropdown caret.
-    .header-labeled-group:has(.format-caret) {
-      order: 3;
-
-      > .header-label {
-        display: none;
-      }
-    }
-
-    .header-actions {
-      order: 4;
-      margin-left: auto;
-    }
-
-    // Tags: full row of their own. The caption goes the same way the Format one did —
-    // the input's own "+ tag" placeholder already says what the row is.
-    .header-labeled-group:has(.deck-tag-input) {
-      order: 5;
-      flex: 1 1 100%;
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      gap: 8px;
-
-      > .header-label {
-        display: none;
-      }
-    }
-  }
-
-  // Free view's Save Layout / Reset live in .free-toolbar, which is a SIBLING of the
-  // filter bar rather than projected into it — so a rule scoped inside .cgf-clusters
-  // never reached them, and they kept taking a second control row of their own. Both
-  // buttons already carry an icon, so the labels go and they join the line.
-  app-deck-detail .free-toolbar {
-    display: contents;
-
-    :is(.free-save-btn, .free-reset-btn) {
-      flex: 0 0 auto;
-      min-width: 26px;
-      width: 26px;
-      height: 24px;
-      min-height: 24px;
-      padding: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      font-size: 0;
-
-      i {
-        font-size: calc(12px * var(--text-scale, 1));
-      }
-    }
   }
 
   app-deck-detail app-card-grid-filters.filter-bar {
@@ -7368,9 +6584,16 @@ html.reduce-motion *::after {
 app-deck-detail .deck-building .detail-body {
   position: relative;
 }
+// Build stands over the page on computers; a drawer opened from its header stays on top.
+@include from($bp-nav) {
+  app-deck-detail .deck-building .detail-body .side-panel.is-open {
+    position: relative;
+    z-index: layers.$z-page-header-open;
+  }
+}
 @include short-landscape {
   app-deck-detail > .detail-shell.deck-building {
-    > :is(.detail-header, .validation-bar) {
+    > .detail-header {
       display: none;
     }
     > .detail-body {
@@ -7401,28 +6624,36 @@ app-deck-detail .deck-building .detail-body {
       visibility: hidden;
     }
   }
-  app-deck-detail .deck-building > :is(.detail-header, .validation-bar) {
+  app-deck-detail .deck-building > .detail-header {
     visibility: hidden;
     opacity: 0;
     pointer-events: none;
   }
 }
-// Keep all checks visible beside their legend where the full desktop row fits.
-@include from($bp-wide) {
-  app-deck-detail .deck-building > .validation-bar {
-    min-height: 54px;
-    .vbar-right {
-      flex-flow: row wrap;
-      align-items: center;
-      gap: 8px;
-      padding: 6px var(--page-x) 6px 0;
-    }
-    .vbar-cover-group {
-      margin-left: var(--page-x);
-      .vbar-cover {
-        min-height: var(--ctl-h);
-      }
-    }
+// A trigger is not a text field: it does not need the 16 px that stops iOS zooming.
+// The attribute outranks app-select-menu's own size, which leaves the search too little room.
+@mixin trigger-beside-search {
+  --asm-gap: 6px;
+  --asm-pad-x: 10px;
+  button.asm-btn[aria-expanded] {
+    font-size: calc(14px * var(--text-scale, 1));
+  }
+  // Smaller and closer to the edge: at full size a typed "lightning bo" is cut at 667 px.
+  .asm-chev {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+}
+@include upto($bp-phone) {
+  app-deck-list .deck-tools app-select-menu.sort-select-menu {
+    @include trigger-beside-search;
+  }
+}
+// The sort reads at the size of the folder button beside it, label and arrow, at every width
+// (MtgEngine#1018).
+app-deck-list .deck-tools app-select-menu.sort-select-menu button.asm-btn[aria-expanded] {
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  .asm-chev {
+    font-size: inherit;
   }
 }
 :where(app-deck-build) :where(button, select) {
@@ -7456,18 +6687,8 @@ app-deck-build app-card-search-panel.workspace-panel {
       flex: 1 1 auto;
       min-width: 0;
     }
-    // A trigger is not a text field: it does not need the 16 px that stops iOS zooming.
-    // The attribute outranks app-select-menu's own size, which leaves the search too little room.
     app-select-menu {
-      --asm-gap: 6px;
-      --asm-pad-x: 10px;
-      button.asm-btn[aria-expanded] {
-        font-size: calc(14px * var(--text-scale, 1));
-      }
-      // Smaller and closer to the edge: at full size a typed "lightning bo" is cut at 667 px.
-      .asm-chev {
-        font-size: calc(12px * var(--text-scale, 1));
-      }
+      @include trigger-beside-search;
     }
     .asm-prefix {
       color: var(--text-secondary);
@@ -7536,18 +6757,6 @@ app-deck-build app-card-search-panel.workspace-panel {
     }
     .set-opt-code {
       width: 4ch;
-    }
-    @include upto($bp-phone) {
-      html[data-large-text] & .set-option {
-        flex-wrap: wrap;
-        .set-opt-count {
-          margin-left: auto;
-        }
-        .set-opt-name {
-          order: 1;
-          flex-basis: 100%;
-        }
-      }
     }
   }
   .sheet .fx-toggle {

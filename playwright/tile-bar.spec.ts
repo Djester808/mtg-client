@@ -598,7 +598,7 @@ async function findSignet(page: Page): Promise<Locator> {
   return pane;
 }
 
-test('the Add Cards panel’s preview modal adds and removes an etched copy under the art', async ({
+test('the Add Cards panel’s preview modal adds and removes an etched copy clear of the art', async ({
   page,
   context,
 }, info) => {
@@ -610,12 +610,17 @@ test('the Add Cards panel’s preview modal adds and removes an etched copy unde
   const modal = page.locator('app-card-modal');
   const counter = modal.locator('app-finish-counter');
   await expect(counter).toBeVisible();
-  // Under the art, as on the collection card modal; the deck's Add and Remove are not here.
+  await settle(page);
   const [art, box] = await Promise.all([
     modal.locator('.modal-art').boundingBox(),
     counter.boundingBox(),
   ]);
-  expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
+  if (info.project.name === 'phone-landscape') {
+    expect(box!.x).toBeGreaterThanOrEqual(art!.x + art!.width - 0.5);
+    expect(box!.y).toBeLessThan(art!.y + art!.height);
+  } else {
+    expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
+  }
   await expect(modal.locator('.modal-action-btn')).toHaveCount(0);
   expect(await rowsOf(counter)).toEqual(['nonfoil 2']);
 

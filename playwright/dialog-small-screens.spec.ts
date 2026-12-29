@@ -21,6 +21,7 @@ import {
 } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { answerWithLongList } from './support/long-list';
+import { DECK_READY, pickMore } from './support/deck-page';
 
 // Every centred dialog with a title bar, on the smallest screens and at 200% text (MtgEngine#709).
 // New Collection's panel was narrower than its content at 320 px: Close sat off the screen, the
@@ -571,10 +572,10 @@ test('secondary actions match on deck exports with both Copy and Download', asyn
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/d0000000-0000-4000-8000-000000000101',
-    ready: '.header-actions .export-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.header-actions .export-btn').click();
+  await pickMore(page, 'Export');
   const dialog = page.getByRole('dialog', { name: 'Export deck' });
   await expect(dialog).toBeVisible();
   await settle(page);
@@ -602,3 +603,39 @@ test('secondary actions match on deck exports with both Copy and Download', asyn
     },
   });
 });
+
+for (const name of ['Import cards', 'View'] as const) {
+  test(
+    name + ' select uses the body face and a left-aligned value',
+    async ({ page, context }, info) => {
+      await openScreen(page, context, 'binder');
+      const panel = await openDialog(page, name);
+      const trigger =
+        name === 'Import cards'
+          ? panel.locator('.import-source .asm-btn')
+          : panel.getByRole('combobox', { name: /Group by/ });
+      const body = await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily);
+      if (name === 'Import cards') {
+        await sweep(page, {
+          widths: info.project.use.hasTouch ? [320, 375] : [{ width: 1280, height: 800 }],
+          height: 667,
+          scales: [1, 2],
+          each: async ({ width, scale }) => {
+            await trigger.scrollIntoViewIfNeeded();
+            await settleLayout(page);
+            await capture(page, 'import-' + width + '-' + scale);
+            await noHorizontalScroll(page, 'Import cards');
+            await noCutText(page, '.import-source', { where: 'File format' });
+          },
+        });
+      }
+      await expect.soft(trigger).toHaveCSS('font-family', body);
+      await expect(trigger.locator('.asm-label')).toHaveCSS('text-align', 'start');
+      await trigger.press('ArrowDown');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+      await trigger.press('Escape');
+      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
+      await expect(trigger).toBeFocused();
+    },
+  );
+}

@@ -7,34 +7,54 @@
     [attr.aria-labelledby]="headingId"
     [attr.aria-describedby]="descriptionId"
     (click)="$event.stopPropagation()"
+    (keydown.arrowdown)="$event.preventDefault(); body.scrollTop = body.scrollTop + 40"
+    (keydown.arrowup)="$event.preventDefault(); body.scrollTop = body.scrollTop - 40"
   >
     <div class="confirm-header">
       <h2 [id]="headingId">{{ heading }}</h2>
     </div>
-    <div class="confirm-body">
+    <!-- The words scroll between the title and the answers, which stay on screen at any text
+         size; the edge with more past it fades. -->
+    <div #body class="confirm-body" appScrollEdges>
       <div [id]="descriptionId">
         <p class="confirm-subject" *ngIf="subject" dir="auto">{{ subject }}</p>
         <p class="confirm-lead">{{ message }}</p>
+        <p class="confirm-lead confirm-note" *ngIf="note">{{ note }}</p>
       </div>
-      <div class="confirm-actions">
-        <button type="button" class="confirm-cancel" (click)="cancelled.emit()">Cancel</button>
-        <button
-          *ngIf="discardLabel"
-          type="button"
-          class="confirm-discard"
-          (click)="discarded.emit()"
-        >
-          {{ discardLabel }}
-        </button>
-        <button
-          type="button"
-          class="confirm-ok"
-          [class.is-primary]="confirmTone !== 'danger'"
-          (click)="confirm()"
-        >
-          {{ confirmLabel }}
-        </button>
-      </div>
+      <!-- Dialog focus does not scroll, so the link scrolls itself into view. -->
+      <button
+        *ngIf="linkLabel"
+        #link
+        type="button"
+        class="confirm-link"
+        [attr.autofocus]="linkFocus ? '' : null"
+        (focus)="link.scrollIntoView({ block: 'nearest' })"
+        (click)="linkFollowed.emit()"
+      >
+        {{ linkLabel }}
+      </button>
+    </div>
+    <div class="confirm-actions">
+      <!-- Cancel is where focus starts, also when a link stands before it. -->
+      <button
+        type="button"
+        class="confirm-cancel"
+        [attr.autofocus]="linkLabel && !linkFocus ? '' : null"
+        (click)="cancelled.emit()"
+      >
+        Cancel
+      </button>
+      <button *ngIf="discardLabel" type="button" class="confirm-discard" (click)="discarded.emit()">
+        {{ discardLabel }}
+      </button>
+      <button
+        type="button"
+        class="confirm-ok"
+        [class.is-primary]="confirmTone !== 'danger'"
+        (click)="confirm()"
+      >
+        {{ confirmLabel }}
+      </button>
     </div>
   </div>
 </div>

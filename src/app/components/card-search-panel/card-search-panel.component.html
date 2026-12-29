@@ -127,6 +127,7 @@
             type="button"
             class="set-trigger"
             [class.is-active]="activeSet"
+            [attr.aria-current]="activeSet ? 'true' : null"
             [attr.aria-expanded]="setDropOpen"
             [attr.aria-controls]="setDropOpen ? setDropId : null"
             (click)="toggleSetDrop()"
@@ -176,6 +177,11 @@
                 [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
                 (click)="selectSetFromDrop(s.code)"
               >
+                <i
+                  class="bi"
+                  [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
+                  aria-hidden="true"
+                ></i>
                 <app-set-icon [setCode]="s.code" [setName]="s.name"></app-set-icon>
                 <span class="set-opt-code">{{ s.code }}</span>
                 <span class="set-opt-name">{{ s.name }}</span>
@@ -207,12 +213,14 @@
       <app-filter-chips
         data-chips="sort"
         label="Sort"
-        [chips]="sortChips"
-        [active]="activeSort"
+        radioGroup="Sort"
+        [chips]="offeredSorts"
+        [active]="shownSort"
         (toggled)="setSortBy($any($event))"
       ></app-filter-chips>
       <app-filter-chips
         data-chips="sort-dir"
+        [toggleable]="false"
         [narrow]="true"
         [chips]="sortDirChips"
         [active]="noneActive"

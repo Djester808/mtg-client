@@ -11,8 +11,10 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { EMPTY, Subject, Subscription } from 'rxjs';
-import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
+import { EMPTY, merge, Subject, Subscription } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { CollectionCardDto, CardType } from '../../models/card.models';
 import {
   DeckDetailDto,
@@ -73,7 +75,7 @@ function countPips(manaCost: string): Partial<Record<ManaColor, number>> {
 @Component({
   selector: 'app-mana-suggest-panel',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, LoadErrorComponent],
   templateUrl: './mana-suggest-panel.component.html',
   styleUrls: ['./mana-suggest-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -103,7 +105,12 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   fineTuneState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
   fineTuneResult: ManaFineTuneDto | null = null;
 
+  failureReason = '';
+  /** A Try again is out: its panel stays, busy, so focus stays on the button. */
+  retrying = false;
+
   private readonly deckChange$ = new Subject<DeckDetailDto | null>();
+  private readonly retry$ = new Subject<void>();
   private sub!: Subscription;
 
   constructor(
@@ -112,20 +119,23 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.sub = this.deckChange$
+    const changed$ = this.deckChange$.pipe(
+      debounceTime(1200),
+      distinctUntilChanged((a, b) => (a ? this.deckKey(a) : '') === (b ? this.deckKey(b) : '')),
+    );
+    this.sub = merge(changed$, this.retry$.pipe(map(() => this.deck)))
       .pipe(
-        debounceTime(1200),
-        distinctUntilChanged((a, b) => (a ? this.deckKey(a) : '') === (b ? this.deckKey(b) : '')),
         switchMap((deck) => {
           const a = deck ? this.compute(deck) : this.empty();
           if (!deck || a.isEmpty) {
             this.fineTuneState = 'idle';
             this.fineTuneResult = null;
+            this.retrying = false;
             this.cdr.markForCheck();
             return EMPTY;
           }
 
-          this.fineTuneState = 'loading';
+          if (!this.retrying) this.fineTuneState = 'loading';
           this.fineTuneResult = null;
           this.cdr.markForCheck();
 
@@ -142,8 +152,10 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
               activeColors: a.colorSources.map((cs) => cs.color),
             })
             .pipe(
-              catchError(() => {
+              catchError((err) => {
+                this.failureReason = loadFailure(err, true).message;
                 this.fineTuneState = 'error';
+                this.retrying = false;
                 this.cdr.markForCheck();
                 return EMPTY;
               }),
@@ -154,6 +166,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
         next: (result) => {
           this.fineTuneResult = result;
           this.fineTuneState = 'done';
+          this.retrying = false;
           this.cdr.markForCheck();
         },
         error: () => {
@@ -197,6 +210,12 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
 
   barPct(cs: ColorSource): number {
     return Math.round(cs.pct * 100);
+  }
+
+  /** Asks again for the deck as it is; the change stream alone drops an unchanged deck. */
+  retry(): void {
+    this.retrying = true;
+    this.retry$.next();
   }
 
   close(): void {
@@ -275,8 +294,8 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
 
     const cmcPart =
       cmcAdjust !== 0
-        ? `${cmcAdjust > 0 ? '+' : ''}${cmcAdjust} for ${cmcAdjust > 0 ? 'high' : 'low'} curve (${avgCmc.toFixed(1)} avg CMC)`
-        : `no adjustment (${avgCmc.toFixed(1)} avg CMC)`;
+        ? `${cmcAdjust > 0 ? '+' : ''}${cmcAdjust} for ${cmcAdjust > 0 ? 'high' : 'low'} curve (${avgCmc.toFixed(1)} avg mana value)`
+        : `no adjustment (${avgCmc.toFixed(1)} avg mana value)`;
     const landReason = `${formatLabel} lands, ${cmcPart}`;
     return { recommended: base + cmcAdjust, landReason };
   }
@@ -328,13 +347,15 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
     const tips: string[] = [];
     if (avgCmc >= 4.0)
       tips.push(
-        `High curve (avg ${avgCmc.toFixed(1)} CMC) — target ${recommended} lands and 10–12 ramp pieces.`,
+        `High curve (avg mana value ${avgCmc.toFixed(1)}) — target ${recommended} lands and 10–12 ramp pieces.`,
       );
     else if (avgCmc >= 3.5)
-      tips.push(`Moderate-heavy curve (avg ${avgCmc.toFixed(1)} CMC) — aim for 8–10 ramp pieces.`);
+      tips.push(
+        `Moderate-heavy curve (avg mana value ${avgCmc.toFixed(1)}) — aim for 8–10 ramp pieces.`,
+      );
     else if (avgCmc <= 2.0 && totalNL > 0)
       tips.push(
-        `Aggressive curve (avg ${avgCmc.toFixed(1)} CMC) — fewer lands are viable; lean into 1-drops.`,
+        `Aggressive curve (avg mana value ${avgCmc.toFixed(1)}) — fewer lands are viable; lean into 1-drops.`,
       );
 
     if (activeColors.length >= 4)

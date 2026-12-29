@@ -32,10 +32,11 @@ import {
   selectCollectionError,
   selectCollections,
 } from './collection.selectors';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { moveFailure } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
@@ -172,7 +173,7 @@ export class CollectionEffects {
             of(
               CollectionActions.refreshCollectionFailure({
                 id,
-                status: statusOf(err),
+                ...failureOf(err),
                 queryNotice: queryNoticeOf(err),
               }),
             ),
@@ -379,12 +380,12 @@ export class CollectionEffects {
   moveCards$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCards),
-      concatMap(({ collectionId, cardIds, targetCollectionId, targetName }) =>
+      concatMap(({ collectionId, cardIds, targetCollectionId, targetName, seen, what }) =>
         this.api
           .moveCards(
             collectionId,
-            { targetCollectionId, cardIds },
-            `Moved ${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'} to ${targetName}`,
+            { targetCollectionId, cardIds, ...(seen && { seen }) },
+            `Moved ${what ?? `${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
           )
           .pipe(
             map((result) =>
@@ -397,11 +398,9 @@ export class CollectionEffects {
             ),
             catchError((err) =>
               of(
-                CollectionActions.moveCardsFailure({
-                  collectionId,
-                  targetCollectionId,
-                  error: describeHttpError(err),
-                }),
+                CollectionActions.moveCardsFailure(
+                  moveFailure(collectionId, targetCollectionId, err),
+                ),
               ),
             ),
           ),
@@ -464,7 +463,8 @@ export class CollectionEffects {
     ),
   );
 
-  // A failed card mutation leaves the optimistic state wrong — re-fetch the truth.
+  // A failed card mutation leaves the state wrong: re-fetch. A stale refusal waits for Reload, so
+  // a second try never sends counts read behind the dialog (MtgEngine#997).
   resyncAfterCardFailure$ = createEffect(() =>
     this.actions$.pipe(
       ofType(
@@ -475,6 +475,7 @@ export class CollectionEffects {
         CollectionActions.moveCardsFailure,
         CollectionActions.mergeCollectionsFailure,
       ),
+      filter((action) => !('stale' in action && action.stale)),
       map(({ collectionId }) => CollectionActions.refreshCollection({ id: collectionId })),
     ),
   );
@@ -544,9 +545,9 @@ export class CollectionEffects {
         withLatestFrom(this.store.select(selectCollections)),
         tap(([action, collections]) => {
           if (action.type === CollectionActions.refreshCollectionFailure.type) {
-            // A refused query is explained in the filter bar, next to the box that caused it.
-            if (!action.queryNotice)
-              this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
+            // The page may word it already: its filter bar a refused query, its selection bar others.
+            if (!(this.api.saysFailedRefresh?.(action) ?? action.queryNotice))
+              this.toast.error(STALE_TOAST);
             // The detail page loads the list too, for its pickers. A failure there is not the
             // page's own, and the toast would sit over the page's error panel.
           } else if (collections.length > 0 && this.onListPage()) {

@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { DECK_READY, openInsights } from './support/deck-page';
 import {
   capture,
   expect,
@@ -21,7 +22,7 @@ import {
 const DECK = {
   id: 'deck-detail',
   path: '/deck/d0000000-0000-4000-8000-000000000103',
-  ready: '.tool-btn',
+  ready: DECK_READY,
   signedIn: true,
 };
 const COMMANDERS = { id: 'commanders', path: '/community/commanders', ready: '.commander-card' };
@@ -108,7 +109,7 @@ test('each Deck Stats chart switch is a radio group named for its section', asyn
 }) => {
   await routeFixtures(page);
   await openRoute(page, context, DECK);
-  await page.locator('.tool-btn[title="Stats"]').first().click();
+  await openInsights(page);
   const group = page.locator('.side-panel app-chart-type-toggle').first().getByRole('radiogroup');
   await expect(group).toBeVisible();
   await settle(page);
@@ -213,30 +214,51 @@ test('the players sort is a radio group named Sort', async ({ page, context }) =
 // (deck-suggestions-panel and card-scanner specs): reaching them takes generated suggestions
 // and a camera.
 
-test('New Deck and Import Deck name their Format choice and enter it on None', async ({
+// Format left the radio groups for the app's dropdown when the list grew to ten
+// (MtgEngine#844). What the group protected holds there: the name, the checked choice, the
+// keyboard and the one Tab stop.
+
+/**
+ * From the keyboard: opens the list on `chosen`, leaves it with Escape, then takes the next
+ * row. The dialog stays, focus stays on the dropdown and Tab moves on.
+ */
+async function expectDropdownKeyboard(page: Page, dialog: Locator, chosen: string, next: string) {
+  const button = dialog.getByRole('combobox', { name: `Format: ${chosen}`, exact: true });
+  const options = page.getByRole('option');
+  const checked = page.getByRole('option', { selected: true });
+  await button.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(options).toHaveCount(10);
+  await expect(checked).toHaveText(chosen);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(options).toHaveCount(0);
+  await expect(button, 'Escape keeps the choice').toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(options).toHaveCount(0);
+  const after = dialog.getByRole('combobox', { name: `Format: ${next}`, exact: true });
+  await expect(after).toBeFocused();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(after).not.toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(after).toBeFocused();
+}
+
+test('New Deck and Import Deck name their Format choice and enter it on No format', async ({
   page,
   context,
 }) => {
   await openScreen(page, context, 'decks');
   const create = await openDialog(page, 'New Deck');
-  const format = create.getByRole('radiogroup', { name: 'Format' });
-  await expect(format).toMatchAriaSnapshot(`
-    - radiogroup "Format":
-      - radio "None" [checked]
-      - radio "Commander"
-  `);
-  await expectKeyboard(page, format, ['None', 'Commander'], 0);
+  await expectDropdownKeyboard(page, create, 'No format', 'Commander');
   await page.keyboard.press('Escape');
   await expect(create).toBeHidden();
 
   const importer = await openDialog(page, 'Import Deck');
-  const importFormat = importer.getByRole('radiogroup', { name: /^Format/ });
-  await expect(importFormat).toMatchAriaSnapshot(`
-    - radiogroup "Format (optional — auto-detected)":
-      - radio "None" [checked]
-      - radio "Commander"
-  `);
-  await expectKeyboard(page, importFormat, ['None', 'Commander'], 0);
+  await expectDropdownKeyboard(page, importer, 'No format', 'Commander');
 });
 
 test('Set Format opens on the deck format, Commander', async ({ page, context }) => {
@@ -244,13 +266,7 @@ test('Set Format opens on the deck format, Commander', async ({ page, context })
   await page.locator('.menu-btn').first().click();
   await page.getByRole('menuitem', { name: 'Set Format' }).click();
   const dialog = page.getByRole('dialog', { name: 'Set Format' });
-  const format = dialog.getByRole('radiogroup', { name: 'Format' });
-  await expect(format).toMatchAriaSnapshot(`
-    - radiogroup "Format":
-      - radio "None"
-      - radio "Commander" [checked]
-  `);
-  await expectKeyboard(page, format, ['None', 'Commander'], 1);
+  await expectDropdownKeyboard(page, dialog, 'Commander', 'Brawl');
 });
 
 /** Three search results; the first is the fixture deck's cover (decks.json, Goblin Avalanche). */

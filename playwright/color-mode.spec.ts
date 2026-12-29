@@ -13,6 +13,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { DECK_READY } from './support/deck-page';
 import binder from './fixtures/collection-detail.json';
 
 for (const width of [375, 320, 1280]) {
@@ -61,7 +62,9 @@ for (const width of [375, 320, 1280]) {
     await expect(page.locator('.tools-meta .meta-part').first()).toHaveText('5 cards');
     await page.locator('.filters-trigger').click();
     const panel = page.getByRole('dialog', { name: 'Filters' });
-    await expect(panel.getByRole('status')).toHaveText('5 cards');
+    // The panel has a second status while its choices load: the card count is the one named.
+    const count = panel.getByRole('status').filter({ hasText: /\bcards?\b/ });
+    await expect(count).toHaveText('5 cards');
     const green = panel.getByRole('button', { name: 'Green', exact: true });
     const request = page.waitForRequest(
       (r) => r.url().endsWith('/query') && r.postDataJSON().colors?.includes('G'),
@@ -69,17 +72,16 @@ for (const width of [375, 320, 1280]) {
     await green.click();
     expect((await request).postDataJSON()).toMatchObject({ colors: ['G'], colorMode: 'includes' });
     await expect(page.locator('.card-wrap')).toHaveCount(1);
-    const count = panel.getByRole('status');
-    await expect(count).toHaveText('Showing 5 of 5 cards');
+    await expect(count).toHaveText('5 of 5 cards');
     const red = panel.getByRole('button', { name: 'Red', exact: true });
     await green.click();
     await expect(count).toHaveText('5 cards');
     await red.click();
-    await expect(count).toHaveText('Showing 0 of 5 cards');
+    await expect(count).toHaveText('0 of 5 cards');
     await red.click();
     await expect(count).toHaveText('5 cards');
     await green.click();
-    await expect(count).toHaveText('Showing 5 of 5 cards');
+    await expect(count).toHaveText('5 of 5 cards');
     await expect(panel.locator('app-color-mode small')).toHaveCSS('text-align', /start|left/);
     const group = panel.getByRole('radiogroup', { name: 'Color matching' });
     const includes = group.getByRole('radio', { name: 'Includes' });
@@ -97,7 +99,7 @@ for (const width of [375, 320, 1280]) {
     const only = group.getByRole('radio', { name: 'Only' });
     await expect(only).toBeFocused();
     await expect(only).toBeChecked();
-    await expect(count).toHaveText('Showing 0 of 5 cards');
+    await expect(count).toHaveText('0 of 5 cards');
     await only.press('ArrowDown');
     await expect(group.getByRole('radio', { name: 'Exactly' })).toBeChecked();
     await page.keyboard.press('Escape');
@@ -168,30 +170,31 @@ async function openTile(page: Page, tile: Locator, touch: boolean) {
 }
 
 for (const scale of [1, 2] as const) {
-  test(
-    'deck filters keep the pips with the switch at 1280px, scale ' + scale,
-    async ({ page, context }, info) => {
-      await resize(page, { width: 1280, height: 800 });
-      await routeFixtures(page);
-      await openRoute(page, context, {
-        id: 'deck',
-        path: '/deck/' + deck.id,
-        ready: '.tool-btn',
-        signedIn: true,
-      });
-      await textScale(page, scale);
-      const menu = page.getByTitle('Grid controls and filters');
-      await menu.click();
-      await pickBlue(page, 'app-card-grid-filters', 1280);
-      await capture(page, 'deck-colors-' + scale);
-      await page.keyboard.press('Escape');
-      await expect(menu).toHaveAttribute('aria-expanded', 'false');
-      // One tile per copy: the four blue Sprites stay, the twelve colorless Islands go.
-      const tiles = page.locator('app-card-tile');
-      await expect(tiles).toHaveCount(4);
-      await openTile(page, tiles.last(), !!info.project.use.hasTouch);
-    },
-  );
+  test('deck filters by a colour at 1280px, scale ' + scale, async ({ page, context }, info) => {
+    await resize(page, { width: 1280, height: 800 });
+    await routeFixtures(page);
+    await openRoute(page, context, {
+      id: 'deck',
+      path: '/deck/' + deck.id,
+      ready: DECK_READY,
+      signedIn: true,
+    });
+    await textScale(page, scale);
+    const trigger = page.locator('.filters-trigger');
+    await trigger.click();
+    const panel = page.getByRole('dialog', { name: 'Filters' });
+    const blue = panel.locator('[data-chips="colors"]').getByRole('button', { name: 'Blue' });
+    await blue.click();
+    await expect(blue).toHaveAttribute('aria-pressed', 'true');
+    await capture(page, 'deck-colors-' + scale);
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+    await expect(trigger).toBeFocused();
+    // One tile per copy: the four blue Sprites stay, the twelve colorless Islands go.
+    const tiles = page.locator('app-card-tile');
+    await expect(tiles).toHaveCount(4);
+    await openTile(page, tiles.last(), !!info.project.use.hasTouch);
+  });
 }
 
 for (const [width, scale] of [

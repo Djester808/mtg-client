@@ -1,4 +1,6 @@
 import { ROUTES } from './routes';
+import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
+import { DECK_READY, openInsights } from './support/deck-page';
 import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
 import { resize, sweepFixtures, textScale } from './support/kit';
@@ -203,10 +205,10 @@ test('chart type toggles show the chosen chart', async ({ page, context }) => {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.tool-btn[title="Stats"]').first().click();
+  await openInsights(page);
   const groups = page.locator('.side-panel app-chart-type-toggle').getByRole('radiogroup');
   await expect(groups.first()).toBeVisible();
   await settle(page);
@@ -217,7 +219,7 @@ test('the board switch shows the chosen board', async ({ page, context }) => {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   await expectChoiceShows(page.locator('.board-tabs').first(), 'board switch');
@@ -455,6 +457,19 @@ test('the profile tabs show the chosen tab', async ({ page, context }) => {
   await expectUnderlineShows(page.locator('.up-tabs'), 'profile tabs');
 });
 
+test('the commander card type and sort choices show', async ({ page, context }) => {
+  await routeFixtures(page);
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  await expectChoiceShows(page.locator('.cd-type-tabs'), 'commander card type');
+  await expectChoiceShows(page.locator('.cd-sort-options'), 'commander sort');
+});
+
+test('the rules reference shows the chosen list', async ({ page, context }) => {
+  await openRoute(page, context, { id: 'rules', path: '/kb', ready: '.kb-tabs' });
+  await expectChoiceShows(page.locator('.kb-tabs'), 'reference tabs');
+});
+
 /**
  * A saved Build with AI draft at the review step: three cards, one per tab, and `extra` more,
  * spread over the tabs, when a test needs the list to be taller than the screen.
@@ -578,7 +593,7 @@ for (const scheme of ['light', 'dark'] as const)
     await openRoute(page, context, {
       id: 'deck-detail',
       path: DECK,
-      ready: '.tool-btn',
+      ready: DECK_READY,
       signedIn: true,
     });
     // A segmented option (its label opts out) ...
@@ -731,7 +746,7 @@ for (const scheme of ['light', 'dark'] as const)
     await openRoute(page, context, {
       id: 'deck-detail',
       path: DECK,
-      ready: '.tool-btn',
+      ready: DECK_READY,
       signedIn: true,
     });
     await expectBarPaintsCanvas(page.locator('.board-row').first(), null, 'board row');
@@ -778,7 +793,7 @@ test('filter proof menu and chosen sort and CMC', async ({ page, context }) => {
     await toggle.click();
   }
   await page.locator('.fx-toggle').click();
-  await expectChoiceShows(page.locator('.filter-group:has(.sort-btn)'), 'sort');
+  await expectChoiceShows(page.getByRole('radiogroup', { name: 'Sort' }), 'sort');
   await page.locator('.fx-cmc button').first().click();
   await settle(page.locator('.fx-cmc'));
   await expectChoiceShows(page.locator('.fx-cmc .chip-row'), 'CMC');
@@ -843,13 +858,10 @@ test('filter proof deck and forum actions retain their edges', async ({ page, co
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.vbar-add-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await edge('.vbar-add-btn');
-  expect
-    .soft(await page.locator('.vbar-add-btn').evaluate((e) => getComputedStyle(e).padding))
-    .toBe('6px 13px');
+  await edge('.header-add-btn');
   await page.locator('.publish-btn').first().click({ timeout: 3000 });
   await edge('.publish-modal-submit');
   await sweepFixtures(page, 'forum-post');

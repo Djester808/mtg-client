@@ -272,3 +272,34 @@ test('forced colours still draw every text and icon at its contrast', async ({ p
   expect(inks.length).toBeGreaterThan(100);
   expect(faintInks(inks), 'forced colours: ink under its contrast').toEqual([]);
 });
+
+test('Community Cards and neighbouring links announce each name once with art', async ({
+  page,
+  context,
+}) => {
+  const { profile, cards, similar, suggestions } = COMMANDER_PAGE;
+  const imageUri = profile.imageUriArtCrop;
+  const entry = cards.cards[0];
+  const card = { ...entry.card, imageUriArtCrop: imageUri, imageUriNormal: imageUri };
+  await open(page, context, {
+    profile: { ...profile, imageUri },
+    cards: { ...cards, cards: [{ ...entry, card }] },
+    similar: [{ ...similar[0], imageUri }],
+    suggestions: {
+      ...suggestions,
+      latestSet: [{ ...suggestions.latestSet[0], name: card.name, card }],
+    },
+  });
+  await askForSuggestions(page);
+  await expect(page.locator('.cd-card-img')).toHaveAttribute('alt', profile.name);
+  const body = await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily);
+  expect
+    .soft(await page.locator('.deck-search').evaluate((el) => getComputedStyle(el).fontFamily))
+    .toBe(body);
+  await expect
+    .soft(page.locator('.cd-card-row'))
+    .toHaveAccessibleName(/^Sol Ring Artifact(?!.*Sol Ring)/);
+  for (const selector of ['.cd-card-art', '.suggest-card-img', '.cd-deck-img', '.similar-img']) {
+    await expect.soft(page.locator(selector).first()).toHaveAttribute('alt', '', { timeout: 1000 });
+  }
+});

@@ -34,13 +34,13 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
         [serverQueryError]="queryError"
         [facets]="true"
         [sortControls]="sortControls"
-        [ownableTypes]="ownableTypes"
+        [panelBar]="panelBar"
         [setOptions]="setOptions"
         zoomLabel="100%"
       >
         <ng-container cgfView>
           <app-collection-view
-            *ngIf="ownableTypes"
+            *ngIf="panelBar"
             layout="visual"
             group="none"
             sort="name"
@@ -50,9 +50,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
             [zoom]="1"
             [merged]="false"
           ></app-collection-view>
-          <button style="grid-area:select;width:74px;height:44px" *ngIf="ownableTypes">
-            Select
-          </button>
+          <button style="grid-area:select;width:74px;height:44px" *ngIf="panelBar">Select</button>
         </ng-container>
         <ng-container cgfLeft>
           <!-- Side by side, as both pages now project them: Group By then Layout. Stacking
@@ -76,7 +74,7 @@ class HostComponent {
   queryError = '';
   setOptions = [{ value: '__all', label: 'All Sets' }];
   sortControls = false;
-  ownableTypes = false;
+  panelBar = false;
   rightW = 200;
   textScale = 1;
   width = 1400;
@@ -365,7 +363,7 @@ describe('Collection bar layout (owned-copy filters)', () => {
     const host = fixture.componentInstance;
     host.width = width;
     host.textScale = textScale;
-    host.ownableTypes = true;
+    host.panelBar = true;
     host.sortControls = true;
     // The real pickers are text, so they grow with the text step; the probes follow.
     host.leftGroups = [
@@ -430,15 +428,15 @@ describe('Collection bar layout (owned-copy filters)', () => {
     // The detached top layer uses the viewport, not the 1520px host probe.
     // Give it the desktop width even in Karma's smaller runner window. The row lengths at
     // real widths are measured in playwright/collection-panel.spec.ts (MtgEngine#407).
-    bar.querySelector<HTMLElement>('.binder-panel')!.style.width = '670px';
+    bar.querySelector<HTMLElement>('.binder-panel')!.style.width = '616px';
     const controls = Array.from(
       bar.querySelectorAll<HTMLElement>('.owned-filters :is(select,input,.asm-btn)'),
     );
-    expect(controls.length).toBe(5);
+    expect(controls.length).toBe(3);
     for (const height of [36, 44]) {
       bar.style.setProperty('--ctl-h', height + 'px');
       for (const c of controls) expect(c.offsetHeight).toBe(height);
-      // Set, Finish and Condition: the first row.
+      // Set, Language and Tag share the More row.
       const tops = controls.slice(0, 3).map((c) => c.getBoundingClientRect().top);
       expect(new Set(tops).size).toBe(1);
     }
@@ -448,7 +446,7 @@ describe('Collection bar layout (owned-copy filters)', () => {
     expect(renderCollectionBar(1520).querySelectorAll('.owned-filters').length).toBe(1);
     fixture!.destroy();
     fixture!.nativeElement.remove();
-    // The deck: no ownableTypes. Its bar used to carry an empty second block, a band of
+    // A forum deck: no panelBar. Its bar used to carry an empty second block, a band of
     // padding under the facet chips with nothing in it.
     fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.width = 1520;

@@ -336,12 +336,31 @@ describe('SelectMenuComponent', () => {
       key('ArrowDown');
       key('ArrowDown');
       expect(list.scrollTop).withContext('an option already in view').toBe(0);
-      // The first option past the bottom edge comes in flush with it, not further.
-      const next = items.findIndex((o) => o.offsetTop + o.offsetHeight > list.clientHeight);
+      // An option the bottom fade would cover comes up clear of its 24px, not further
+      // (MtgEngine#1018).
+      const next = items.findIndex((o) => o.offsetTop + o.offsetHeight > list.clientHeight - 24);
       while (component.activeIdx < next) key('ArrowDown');
       expect(list.scrollTop).toBe(
-        items[next].offsetTop + items[next].offsetHeight - list.clientHeight,
+        items[next].offsetTop + items[next].offsetHeight + 24 - list.clientHeight,
       );
+      // And back up, clear of the top one.
+      key('End');
+      while (component.activeIdx > 3) key('ArrowUp');
+      expect(list.scrollTop).toBe(items[3].offsetTop - 24);
+      key('Home');
+
+      // A list too short for two whole fades shares what room it has: the row is centred.
+      list.style.maxHeight = items[0].offsetHeight + 22 + 'px';
+      list.scrollTop = 0;
+      while (component.activeIdx < 5) key('ArrowDown');
+      const spare = list.clientHeight - items[5].offsetHeight;
+      expect(list.scrollTop).toBe(items[5].offsetTop - spare / 2);
+
+      // Shorter than a row, it shows the row's end, as a list with no fade would.
+      list.style.maxHeight = items[0].offsetHeight - 8 + 'px';
+      key('ArrowDown');
+      expect(list.scrollTop).toBe(items[6].offsetTop + items[6].offsetHeight - list.clientHeight);
+      list.style.maxHeight = '';
 
       key('End');
       expect(shown(19)).toBeTrue();
@@ -939,7 +958,8 @@ describe('Shared dropdown', () => {
       f.detectChanges();
       const list = menu.querySelector<HTMLElement>('.choices')!;
       expect(list.children.length).toBe(11);
-      expect(list.clientHeight).toBe(parseFloat(getComputedStyle(list).maxHeight));
+      // At its full height: the max height, less the two 1px edge lines.
+      expect(list.clientHeight).toBe(parseFloat(getComputedStyle(list).maxHeight) - 2);
       expect(menu.offsetTop + menu.offsetHeight).toBeCloseTo(foot, 0);
     });
   }
@@ -1052,6 +1072,10 @@ describe('Shared dropdown', () => {
           '--safe-bottom',
           side === 'above' ? 'calc(100vh - 420px)' : 'calc(100vh - 800px)',
         );
+        // A late scroll, as of an earlier spec, would close the list once its button has moved.
+        // This spec is about resizing: no scroll reaches the menu's listener on the document.
+        const hush = (e: Event) => e.stopImmediatePropagation();
+        window.addEventListener('scroll', hush, true);
         try {
           btn.click();
           const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
@@ -1072,6 +1096,7 @@ describe('Shared dropdown', () => {
           const gap = Math.max(at.top - box().bottom, box().top - at.bottom);
           if (at.top < 252.5) expect(gap).toBeCloseTo(6, 0);
         } finally {
+          window.removeEventListener('scroll', hush, true);
           style.setProperty('--safe-top', previous[0]);
           style.setProperty('--safe-bottom', previous[1]);
           f.destroy();
@@ -1138,6 +1163,109 @@ describe('Shared dropdown', () => {
     f.detectChanges();
     expect(menu.querySelectorAll('[role=option]').length).toBe(1);
     expect(menu.offsetWidth).toBe(width);
+  });
+
+  for (const [side, edge] of [
+    ['above', 'bottom:40px'],
+    ['below', 'top:40px'],
+  ] as const) {
+    it(`keeps a host's find field still when its rows go, in a list ${side} the button`, () => {
+      const { f, btn } = dropdown('Exact tag');
+      btn.style.cssText = `position:fixed;left:50px;${edge}`;
+      btn.click();
+      const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      menu.style.animation = 'none';
+      const field = find().getBoundingClientRect().top;
+      const height = menu.offsetHeight;
+      find().value = 'x';
+      find().dispatchEvent(new Event('input'));
+      f.componentRef.setInput('options', []);
+      f.detectChanges();
+      expect(find().getBoundingClientRect().top).toBe(field);
+      // Only a list above its button has to hold its height; one below may close up.
+      if (side === 'above') expect(menu.offsetHeight).toBe(height);
+      else expect(menu.offsetHeight).toBeLessThan(height);
+    });
+  }
+
+  it("follows its button when a box scrolls under the person typing, until it's out of view", () => {
+    const { f, btn } = dropdown('Exact tag');
+    const box = document.createElement('div');
+    box.style.cssText = 'position:fixed;top:40px;left:50px;height:120px;overflow:auto';
+    box.innerHTML = '<div style="height:600px;padding-top:60px"></div>';
+    box.firstElementChild!.appendChild(f.nativeElement);
+    document.body.appendChild(box);
+    const list = () => document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])');
+    try {
+      btn.click();
+      find().focus();
+      list()!.style.animation = 'none';
+      const scroll = (by: number) => {
+        const top = btn.getBoundingClientRect().top;
+        box.scrollTop += by;
+        // The button has to move, or the test says nothing.
+        expect(btn.getBoundingClientRect().top).toBe(top - by);
+        box.dispatchEvent(new Event('scroll'));
+        f.detectChanges();
+      };
+      scroll(30);
+      expect(list()!.getBoundingClientRect().top).toBeCloseTo(
+        btn.getBoundingClientRect().bottom + 6,
+        0,
+      );
+      // The button is scrolled out of its box: the list has nothing to hang from.
+      scroll(100);
+      expect(list()).toBeNull();
+      expect(document.activeElement).toBe(btn);
+      // Nobody is typing: a scroll closes it as before.
+      box.scrollTop = 0;
+      btn.click();
+      find().blur();
+      scroll(30);
+      expect(list()).toBeNull();
+    } finally {
+      box.remove();
+    }
+  });
+
+  it('keeps its button text while a find list is open, and takes the new one on close', () => {
+    const { f, c, btn } = dropdown('Exact tag');
+    const before = btn.textContent;
+    btn.click();
+    f.componentRef.setInput('value', c.options[1].value);
+    f.detectChanges();
+    expect(btn.textContent).toBe(before);
+    c.dismiss();
+    f.detectChanges();
+    expect(btn.textContent).toContain(c.options[1].label);
+  });
+
+  it('follows its button when its box changes without a scroll', async () => {
+    const { f, btn } = dropdown('Exact tag');
+    const box = document.createElement('div');
+    box.setAttribute('aria-modal', 'true');
+    box.style.cssText = 'position:fixed;top:40px;left:50px';
+    box.innerHTML = '<div style="height:90px"></div>';
+    box.appendChild(f.nativeElement);
+    document.body.appendChild(box);
+    const frames = async () => {
+      for (let i = 0; i < 4; i++) await new Promise((r) => requestAnimationFrame(r));
+    };
+    try {
+      btn.click();
+      const list = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+      list.style.animation = 'none';
+      await frames();
+      // A row above the button goes, as one does when the choices narrow.
+      (box.firstElementChild as HTMLElement).style.height = '40px';
+      await frames();
+      expect(list.getBoundingClientRect().top).toBeCloseTo(
+        btn.getBoundingClientRect().bottom + 6,
+        0,
+      );
+    } finally {
+      box.remove();
+    }
   });
 
   it('matches a title or a label and picks only a single match on Enter', () => {

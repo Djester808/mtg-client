@@ -1,4 +1,6 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { TimeoutError } from 'rxjs';
+import { readerFinishWords } from '../models/card-finishes';
 
 /**
  * RFC 7807 problem document. The API returns this for every handled failure.
@@ -39,6 +41,23 @@ function rateLimitMessage(detail: string, headers: HttpHeaders): string {
   return `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
 }
 
+/**
+ * A wait of two minutes or more is said in minutes, and from two hours in hours
+ * (MtgEngine#1066), rounded up so the sentence never promises an earlier try.
+ */
+function inLargerUnits(message: string): string {
+  return message.replace(
+    /(\btry again in )(\d+) seconds\b/i,
+    (said, lead: string, count: string) => {
+      const seconds = Number(count);
+      if (seconds < 120) return said;
+      return seconds < 7200
+        ? `${lead}${Math.ceil(seconds / 60)} minutes`
+        : `${lead}${Math.ceil(seconds / 3600)} hours`;
+    },
+  );
+}
+
 /** ASP.NET model binding and generated validation rules name types, paths and DTO fields. */
 function fieldMessage(errors: ProblemDetails['errors'], fallback: string): string {
   for (const messages of Object.values(errors ?? {})) {
@@ -74,8 +93,8 @@ export function describeHttpError(
   if (err.status === 0) return 'Cannot reach the server';
   const problem: ProblemDetails = typeof err.error === 'object' && err.error ? err.error : {};
   const detail = typeof problem.detail === 'string' ? problem.detail.trim() : '';
-  if (err.status === 429) return rateLimitMessage(detail, err.headers);
-  if (detail) return detail;
+  if (err.status === 429) return timed(err, rateLimitMessage(detail, err.headers));
+  if (detail) return readerFinishWords(detail);
   return statusMessage(err, problem, fallback, ai);
 }
 
@@ -119,15 +138,98 @@ export function describeAiError(err: unknown, fallback: string): string {
   return describeHttpError(err, fallback, true);
 }
 
-/** A wait or an outage says more than a screen's own recovery advice. */
+/** No answer, a timeout, a wait or a server fault says more than a screen's own advice. */
 export const saysMore = (status: number | undefined): boolean =>
-  status === 429 || status === 502 || status === 504;
+  status !== undefined && (status === 0 || status === 408 || status === 429 || status >= 500);
 
-/** Keep the screen's own recovery advice unless the server gives a specific wait or outage. */
+const TOO_SLOW = 'The server took too long. Try again in a moment.';
+const UNREACHABLE = 'Cannot reach the server. Check your connection.';
+
+/** Why a read failed, when `saysMore`: offline, unreachable, too slow, a wait or a fault. */
+function reason(err: HttpErrorResponse, ai: boolean): string {
+  if (err.status === 0 && !navigator.onLine) return 'You are offline. Reconnect, then try again.';
+  if (err.status === 0) return UNREACHABLE;
+  if (err.status === 429 || err.status === 502) return describeHttpError(err, undefined, ai);
+  // Since MtgEngine#1071 only a model call's timeout names the AI; a read that calls no model
+  // says the plain sentence, whatever stands in front of the API.
+  if (err.status === 504) return ai ? describeHttpError(err, undefined, ai) : TOO_SLOW;
+  if (err.status === 408) return TOO_SLOW;
+  // A 503 is an answer, so the reader's connection is fine, whatever its body is.
+  if (err.status === 503) {
+    const said = neverReachedApi(err) ? '' : describeHttpError(err, undefined, ai);
+    return !said || said === 'Service unavailable — please retry'
+      ? 'The server is unavailable. Try again in a moment.'
+      : said;
+  }
+  if (neverReachedApi(err)) return UNREACHABLE;
+  return 'The server had a fault. Try again in a moment.';
+}
+
+/**
+ * Keep the screen's own sentence as its heading; this is the reason under it. Empty for a
+ * failure the server gave no general reason for (a 403, a 404), so a screen's advice stands.
+ */
 export function loadFailure(err: unknown, ai = false): { message: string } {
-  const message =
-    err instanceof HttpErrorResponse && saysMore(err.status)
-      ? describeHttpError(err, undefined, ai)
-      : '';
+  // A request given up on at its own time limit: the server never answered (MtgEngine#1046).
+  if (err instanceof TimeoutError) return { message: TOO_SLOW };
+  const message = err instanceof HttpErrorResponse && saysMore(err.status) ? reason(err, ai) : '';
   return { message };
+}
+
+/**
+ * The sentence for an action the reader asked for that did not happen (hide, block, report).
+ * The server's safe reason when it refused (a 4xx, a limit, a timed wait), the connection
+ * advice only when the API never answered, and otherwise just "try again": a crash's detail
+ * or a body that is not the API's is never shown (MtgEngine#1059).
+ */
+export function describeRefusal(err: HttpErrorResponse, failed: string): string {
+  // As for a read: neither action calls a model, so neither names the AI (MtgEngine#1071).
+  if (err.status === 504) return TOO_SLOW;
+  if (neverReachedApi(err)) return `${failed} Check your connection and try again.`;
+  const retry = `${failed} Try again.`;
+  // A gateway's 429 may be text; describeHttpError words that from Retry-After.
+  if (err.status !== 429 && (typeof err.error === 'string' || isCrash(err.status))) return retry;
+  return describeHttpError(err, retry);
+}
+
+/** Any 5xx may carry a fault's or a gateway's own text (a 504 is answered before this). */
+const isCrash = (status: number): boolean => status >= 500;
+
+const WAIT_UNITS: Record<string, number> = { second: 1000, minute: 60_000, hour: 3_600_000 };
+
+const WAIT = /\btry again in (\d+|an?|one) (second|minute|hour)s?\b/i;
+const askedMs = (message: string): number => {
+  const found = WAIT.exec(message);
+  return found ? (Number(found[1]) || 1) * WAIT_UNITS[found[2].toLowerCase()] : 0;
+};
+
+// The wait belongs to the failure, not to whoever draws it: a rebuilt panel gets what is left.
+const failures = new WeakMap<HttpErrorResponse, number>();
+const deadlines = new Map<string, number>();
+/** For tests: a wait outlives the spec that started it, and the next spec has its own clock. */
+export const forgetWaits = (): void => deadlines.clear();
+
+function timed(err: HttpErrorResponse, asked: string): string {
+  // The hold is the wait asked; the sentence may round it up to larger units.
+  const ms = askedMs(asked);
+  const message = inLargerUnits(asked);
+  if (ms) {
+    const until = failures.get(err) ?? Date.now() + ms;
+    failures.set(err, until);
+    // Waits that round to one sentence share the later end, so neither opens early.
+    deadlines.set(message, Math.max(until, deadlines.get(message) ?? 0));
+  }
+  return message;
+}
+
+/** How much of the wait a message asks for ("Try again in 37 seconds.") is left, else 0. */
+export function waitMs(message: string): number {
+  const ms = askedMs(message);
+  const until = deadlines.get(message);
+  return until === undefined ? ms : Math.max(0, Math.min(ms, until - Date.now()));
+}
+
+/** The same message once its wait is over; other messages are unchanged. */
+export function waitOver(message: string): string {
+  return message.replace(new RegExp(WAIT.source + '\\.?', 'i'), 'You can try again now.');
 }

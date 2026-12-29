@@ -111,7 +111,7 @@ let nextId = 0;
 
 /**
  * The collection header's own half (MtgEngine#366): the title column's meta line (card count,
- * value with its hide toggle, copies priced) and the labelled actions Insights, Import and
+ * value with its hide toggle, copies without a price) and the labelled actions Insights, Import and
  * Export ▾, then whatever the page projects after them (Scan, Add cards).
  *
  * The host draws no box of its own (`display: contents`), so its title column and its action

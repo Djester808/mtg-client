@@ -4,6 +4,7 @@ import { PreferencesApiService } from '../../services/preferences-api.service';
 import { ViewMenuComponent } from './view-menu.component';
 import { InsightTableComponent } from './insight-table.component';
 import { InsightLineComponent } from './insight-line.component';
+import { RetryHoldDirective } from '../load-error/retry-hold';
 import {
   ChartGroupDirective,
   ChartActions,
@@ -102,6 +103,7 @@ function tiles(
     SplitBarComponent,
     TopCardsComponent,
     MoversListComponent,
+    RetryHoldDirective,
   ],
   templateUrl: './collection-insights.component.html',
   styleUrls: ['./collection-insights.component.scss'],
@@ -174,8 +176,18 @@ export class CollectionInsightsComponent implements DoCheck, OnChanges, OnDestro
   readonly count = input<number>();
   readonly rows = input<number>();
   readonly lookup = input<{ title: string; message: string; retry?: () => void }>();
-  readonly failed = input(false);
+  /** True, or the reason: a server's wait holds Try again. */
+  readonly failed = input<boolean | string>(false);
+  readonly failureReason = computed(() => {
+    const failed = this.failed();
+    return typeof failed === 'string' ? failed : '';
+  });
   readonly retry = output<void>();
+  /** The button leaves the strip with the failure, so focus moves before asking again. */
+  retryCount(stays: HTMLElement): void {
+    stays.focus();
+    this.retry.emit();
+  }
   readonly atCards = signal(false);
   private resize?: ResizeObserver;
   private intersection?: IntersectionObserver;

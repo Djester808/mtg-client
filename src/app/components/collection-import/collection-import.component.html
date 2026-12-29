@@ -60,27 +60,21 @@
           <p
             class="import-summary"
             role="status"
+            [attr.aria-live]="quietSummary() ? 'off' : null"
             tabindex="-1"
             data-step-focus
             *ngIf="preview() as p"
           >
             <strong>{{ sourceNames[p.source] }}{{ p.source === 'text' ? '' : ' export' }}.</strong>
-            {{ tally().ready }} {{ tally().ready === 1 ? 'row is' : 'rows are' }} ready ({{
-              tally().copies
-            }}
-            {{ tally().copies === 1 ? 'card' : 'cards' }}).
-            <ng-container *ngIf="tally().assumed as count">
-              {{ count }} {{ count === 1 ? 'ready row defaults' : 'ready rows default' }} to
-              regular.
-            </ng-container>
             <ng-container *ngIf="tally().ready">
-              Import replaces the count for each listed finish. Other finishes stay the same.
+              {{ tally().ready }} {{ tally().ready === 1 ? 'row' : 'rows' }} ready ({{
+                tally().copies
+              }}
+              {{ tally().copies === 1 ? 'card' : 'cards' }}).
+              {{ assumedNote() }}
+              Import replaces the count of each listed finish.
             </ng-container>
             {{ skipNote() }}
-            <ng-container *ngIf="tally().invalid"
-              >{{ tally().invalid }} bad
-              {{ tally().invalid === 1 ? 'row is' : 'rows are' }} skipped.</ng-container
-            >
           </p>
           <p class="import-hint" *ngIf="!preview()?.rows?.length">The file has no card rows.</p>
           <p class="import-hint import-locations" *ngIf="newLocations().length">
@@ -134,12 +128,21 @@
             <h3 id="import-choose">
               Choose a printing <span>{{ toChoose().length }}</span>
             </h3>
-            <ul>
-              <li class="import-row" *ngFor="let row of toChoose(); trackBy: trackLine">
+            <ul [attr.inert]="busy() ? '' : null">
+              <li
+                class="import-row"
+                tabindex="-1"
+                *ngFor="let row of toChoose(); trackBy: trackLine"
+                [attr.data-line]="row.line"
+                [class.is-refused]="refused()?.lines?.has(row.line)"
+              >
                 <div class="import-row-text">
                   <span class="import-row-name">{{ row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
-                  <span class="import-row-reason">{{ row.reason }}</span>
+                  <span class="import-row-reason">{{ reason(row) }}</span>
+                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)">{{
+                    markText(row.line, true)
+                  }}</span>
                 </div>
                 <div class="import-row-actions">
                   <app-select-menu
@@ -167,8 +170,14 @@
             <h3 id="import-missing">
               Not found <span>{{ notFound().length }}</span>
             </h3>
-            <ul>
-              <li class="import-row" *ngFor="let row of notFound(); trackBy: trackLine">
+            <ul [attr.inert]="busy() ? '' : null">
+              <li
+                class="import-row"
+                tabindex="-1"
+                *ngFor="let row of notFound(); trackBy: trackLine"
+                [attr.data-line]="row.line"
+                [class.is-refused]="refused()?.lines?.has(row.line)"
+              >
                 <div class="import-row-text">
                   <span class="import-row-name">{{ row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
@@ -176,15 +185,20 @@
                     class="import-row-reason"
                     *ngIf="choices().get(row.line) as choice; else unresolved"
                   >
-                    Matched to {{ choice.name }}.<ng-container *ngIf="row.finishAssumed">
-                      Finish not given. Counted as regular.</ng-container
+                    Matched to {{ choice.name }}.<ng-container
+                      *ngIf="row.finishAssumed && !refused()?.lines?.has(row.line)"
+                    >
+                      Finish not given; counted as {{ finishWord(row) }}.</ng-container
                     >
                   </span>
                   <ng-template #unresolved>
                     <span class="import-row-reason"
-                      >{{ row.reason }} It is skipped unless you fix it.</span
+                      >{{ reason(row) }} Fix it, or it is skipped.</span
                     >
                   </ng-template>
+                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)">{{
+                    markText(row.line, true)
+                  }}</span>
                 </div>
                 <ng-container *ngIf="fixes().get(row.line) as fix; else fixButton">
                   <div class="import-fix">
@@ -195,13 +209,14 @@
                         (keydown.enter)="find(row)"
                         maxlength="200"
                         autocomplete="off"
-                        [disabled]="fix.busy"
+                        [readonly]="fix.busy"
                     /></label>
+                    <!-- Not disabled while it looks, which would drop focus; find() waits. -->
                     <button
                       type="button"
                       class="import-secondary"
                       (click)="find(row)"
-                      [disabled]="fix.busy"
+                      [attr.aria-disabled]="fix.busy || null"
                     >
                       {{ fix.busy ? 'Finding…' : 'Find card' }}
                     </button>
@@ -271,12 +286,33 @@
               </h3>
               <i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
             </summary>
-            <ul>
-              <li class="import-row" *ngFor="let row of readyShown(); trackBy: trackLine">
+            <ul [attr.inert]="busy() ? '' : null">
+              <li
+                class="import-row"
+                tabindex="-1"
+                *ngFor="let row of readyShown(); trackBy: trackLine"
+                [attr.data-line]="row.line"
+                [class.is-refused]="refused()?.lines?.has(row.line)"
+              >
                 <div class="import-row-text">
                   <span class="import-row-name">{{ row.match?.name ?? row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
-                  <span class="import-row-reason" *ngIf="row.reason">{{ row.reason }}</span>
+                  <span class="import-row-reason" *ngIf="reason(row) as why">{{ why }}</span>
+                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)">{{
+                    markText(row.line, false)
+                  }}</span>
+                </div>
+                <div class="import-row-actions" *ngIf="refused()?.lines?.has(row.line)">
+                  <button
+                    type="button"
+                    class="import-secondary"
+                    (click)="leaveOut(row)"
+                    [attr.aria-label]="
+                      'Leave out line ' + row.line + ', ' + (row.match?.name ?? row.name)
+                    "
+                  >
+                    Leave out
+                  </button>
                 </div>
               </li>
             </ul>
@@ -329,7 +365,21 @@
 
     <footer class="import-actions" [ngSwitch]="step()">
       <!-- Beside the action that failed: in the body it scrolled out of sight under a long list. -->
-      <p class="import-error" role="alert" *ngIf="error()">{{ error() }}</p>
+      <div class="import-notice" *ngIf="footerError() || footerNote() || bulkLabel()">
+        <p class="import-error" role="alert" *ngIf="footerError() as message">{{ message }}</p>
+        <!-- Seen here, said by the status below, which is there before its words arrive. -->
+        <p class="import-footnote" aria-hidden="true" *ngIf="footerNote() as note">{{ note }}</p>
+        <button
+          type="button"
+          class="import-secondary import-bulk"
+          *ngIf="bulkLabel() as label"
+          (click)="leaveOutAll()"
+          [attr.aria-disabled]="busy() || null"
+        >
+          {{ label }}
+        </button>
+      </div>
+      <p class="sr-only" role="status">{{ footerNote() }}</p>
       <ng-container *ngSwitchCase="'choose'">
         <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
           Cancel
@@ -347,23 +397,46 @@
       </ng-container>
       <ng-container *ngSwitchCase="'preview'">
         <p class="import-footnote" *ngIf="!tally().ready">
-          Nothing to import yet. Choose a printing for a row, or go back and pick another file.
+          {{
+            tally().open + tally().notFound
+              ? 'Nothing to import yet. Choose a printing for a row, or go back and pick another file.'
+              : 'Nothing to import. Go back and pick another file.'
+          }}
+        </p>
+        <p class="import-footnote" role="status" *ngIf="recounted() && !footerError()">
+          Counts updated. Check them, then import.
         </p>
         <button type="button" class="import-secondary" (click)="back()" [disabled]="busy()">
           Back
         </button>
         <button
+          *ngIf="!stale(); else readAgain"
           type="button"
           class="import-primary"
+          [attr.data-digits]="('' + tally().copies).length"
           (click)="commit()"
-          [disabled]="busy() || !tally().ready || overLimit()"
+          [disabled]="!busy() && (looking() || !tally().ready || overLimit())"
+          [attr.aria-disabled]="busy() || null"
         >
-          {{
-            busy()
-              ? 'Importing…'
-              : 'Import ' + tally().copies + (tally().copies === 1 ? ' card' : ' cards')
-          }}
+          <!-- One span: the button is a flex box, which would drop the space before "cards". -->
+          <span
+            >{{ busy() ? 'Importing…' : 'Import ' + tally().copies
+            }}<span class="import-noun" *ngIf="!busy()">{{
+              tally().copies === 1 ? ' card' : ' cards'
+            }}</span></span
+          >
         </button>
+        <!-- aria-disabled while reading, as Preview import: a disabled button drops focus. -->
+        <ng-template #readAgain>
+          <button
+            type="button"
+            class="import-primary"
+            (click)="previewAgain()"
+            [attr.aria-disabled]="reading() || null"
+          >
+            {{ reading() ? 'Reading file…' : 'Preview again' }}
+          </button>
+        </ng-template>
       </ng-container>
       <ng-container *ngSwitchCase="'done'">
         <button

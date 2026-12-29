@@ -3,7 +3,11 @@
     class="picker-modal"
     appDialogFocus
     [returnFocusTo]="
-      bulk && busy ? '.select-done, app-collection-select-bar button:last-child' : null
+      bulk && busy
+        ? '.select-done, app-collection-select-bar button:last-child'
+        : bulk || stale
+          ? '.select-move-btn:not(:disabled), .select-done'
+          : null
     "
     role="dialog"
     aria-modal="true"
@@ -43,7 +47,13 @@
         />
       </div>
 
-      <div class="picker-targets" *ngIf="targets.length; else noTargets">
+      <div
+        class="picker-targets"
+        *ngIf="targets.length; else noTargets"
+        [attr.role]="bulk ? null : 'radiogroup'"
+        [attr.aria-labelledby]="bulk ? null : titleId"
+        appTabKeys
+      >
         <ng-template #destination let-t>
           <span
             class="picker-target-cover"
@@ -61,10 +71,14 @@
         <ng-container *ngIf="!bulk; else bulkDestinations">
           <!-- Focus starts on the first destination, not the icon-only Close (MtgEngine#82). -->
           <button
+            type="button"
+            role="radio"
             class="picker-target"
             *ngFor="let t of visibleTargets; trackBy: trackById; first as first"
             [attr.autofocus]="first && !showSearch ? '' : null"
             [class.is-selected]="selectedId === t.id"
+            [attr.aria-checked]="selectedId === t.id"
+            [attr.tabindex]="radioStop === t.id ? 0 : -1"
             (click)="select(t.id)"
           >
             <ng-container *ngTemplateOutlet="destination; context: { $implicit: t }"></ng-container>
@@ -147,15 +161,22 @@
           Cancel
         </button>
         <button
+          *ngIf="!stale; else reloading"
           type="button"
           class="picker-confirm"
           [attr.title]="bulk && selectedId ? actionLabel : null"
-          [disabled]="!selectedId || (!bulk && busy)"
-          [attr.aria-disabled]="busy || !selectedId"
+          [disabled]="blocked || !selectedId || (!bulk && busy)"
+          [attr.aria-disabled]="blocked || busy || !selectedId"
           (click)="confirm()"
         >
           <span>{{ bulk && busy ? 'Moving…' : actionLabel }}</span>
         </button>
+        <!-- The page is out of date: read it again, and act on what it then shows. -->
+        <ng-template #reloading>
+          <button #reloadButton type="button" class="picker-confirm" (click)="reload.emit()">
+            <span>Reload</span>
+          </button>
+        </ng-template>
       </div>
     </div>
   </div>

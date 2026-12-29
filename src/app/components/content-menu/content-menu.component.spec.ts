@@ -613,8 +613,65 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       .expectOne('/api/safety/hidden/Post/id-1')
       .flush(null, { status: 500, statusText: 'Server Error' });
     expect(removed).toBe(0);
-    expect(toasts).toEqual(['ERR That did not go through. Check your connection and try again.']);
+    expect(toasts).toEqual(['That did not go through. Try again.']);
     expect(trigger().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  // MtgEngine#1059: each kind of answer says what happened, never more than the API meant to.
+  const offline = 'That did not go through. Check your connection and try again.';
+  const retry = 'That did not go through. Try again.';
+  const html = { 'content-type': 'text/html' };
+  const answers: [string, number, unknown, Record<string, string>, string][] = [
+    ['a refused request (400)', 400, { detail: 'You cannot hide your own.' }, {}, ''],
+    ['a missing target (404)', 404, { detail: 'That content was not found.' }, {}, ''],
+    ['a conflict (409)', 409, { detail: 'Not right now.' }, {}, ''],
+    ['a rate limit (429)', 429, { detail: 'Too many requests. Try again in 9 seconds.' }, {}, ''],
+    ['no connection', 0, null, {}, offline],
+    ['a proxy in front of a stopped API', 502, '<html>Bad gateway</html>', html, offline],
+    ['a crash (500)', 500, { detail: 'System.NullReferenceException' }, {}, retry],
+    ['a text body that is not the API', 404, 'upstream says no', {}, retry],
+  ];
+  for (const [name, status, body, headers, text] of answers) {
+    it(`says the right thing for ${name}`, () => {
+      create('Post');
+      open();
+      item('Hide').click();
+      http
+        .expectOne('/api/safety/hidden/Post/id-1')
+        .flush(body as object, { status, statusText: 'x', headers });
+      expect(toasts).toEqual([text || (body as { detail: string }).detail]);
+    });
+  }
+
+  it('puts focus back on the trigger after a failed hide', () => {
+    create('Comment');
+    open();
+    item('Hide').focus();
+    item('Hide').click();
+    fixture.detectChanges();
+    http.expectOne('/api/safety/hidden/Comment/id-1').flush(null, { status: 409, statusText: 'x' });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('takes the old failure down when the action is tried again', () => {
+    const toast = TestBed.inject(ToastService);
+    (toast.show as jasmine.Spy).and.callThrough();
+    let up: string[] = [];
+    const watch = toast.toasts$.subscribe((t) => (up = t.map((x) => x.message)));
+    create('Comment');
+    const hide = () => {
+      open();
+      item('Hide').click();
+      return http.expectOne('/api/safety/hidden/Comment/id-1');
+    };
+    hide().flush({ detail: 'First.' }, { status: 409, statusText: 'x' });
+    expect(up).toEqual(['First.']);
+    const second = hide();
+    expect(up).toEqual([]);
+    second.flush({ detail: 'Second.' }, { status: 409, statusText: 'x' });
+    expect(up).toEqual(['Second.']);
+    watch.unsubscribe();
   });
 
   it('blocks only after the confirmation, then removes the comment', () => {
@@ -701,5 +758,157 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       jasmine.objectContaining({ kind: 'Profile', targetId: 'alice', reason: 'Spam' }),
     );
     req.flush(null);
+  });
+
+  // MtgEngine#994: a block takes the player's comments off your own decks for everyone, and
+  // while it stands they can't be reported.
+  describe('what blocking does, and reporting first (MtgEngine#994)', () => {
+    const lead = () => document.querySelector('.confirm-lead')!.textContent!.trim();
+    const link = () => document.querySelector<HTMLButtonElement>('.confirm-link');
+    const cancel = () => document.querySelector<HTMLButtonElement>('.confirm-cancel')!;
+    const escape = () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+    };
+    const note = () => document.querySelector('.confirm-note')?.textContent!.trim() ?? null;
+    const BLOCK =
+      "You won't see their decks or comments. They can't comment on your decks, " +
+      'and their comments there are hidden from everyone until you unblock them in ' +
+      "Account & security. They aren't told.";
+
+    const openBlock = (kind: ContentKind) => {
+      create(kind);
+      document.body.appendChild(fixture.nativeElement);
+      open();
+      item('Block').click();
+      fixture.detectChanges();
+    };
+    const sendReport = async () => {
+      await fixture.whenStable();
+      document.querySelector<HTMLInputElement>('.report-reason input')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      document.querySelector<HTMLButtonElement>('.report-send')!.click();
+      const req = http.expectOne('/api/safety/reports');
+      expect(req.request.body).toEqual(
+        jasmine.objectContaining({ kind: 'Comment', targetId: 'id-1' }),
+      );
+      req.flush(null);
+      fixture.detectChanges();
+    };
+
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    it('opened from a comment, says so and offers to report that comment first', () => {
+      openBlock('Comment');
+      expect(lead()).toBe(BLOCK);
+      expect(note()).toBe(
+        "Report this comment first if a moderator should see it. You can't once they're blocked.",
+      );
+      expect(link()!.textContent!.trim()).toBe('Report this comment first');
+      // Cancel still takes focus: Enter on arrival changes nothing.
+      expect(document.activeElement).toBe(cancel());
+    });
+
+    for (const kind of ['Post', 'Profile'] as const) {
+      it(`opened from a ${kind}, gives the advice without a report button`, () => {
+        openBlock(kind);
+        expect(lead()).toBe(BLOCK);
+        expect(note()).toBe(
+          "Report a comment of theirs first if a moderator should see it. You can't once they're blocked.",
+        );
+        expect(link()).toBeNull();
+      });
+    }
+
+    it('opens the one report dialog for that comment, and Escape steps back to the question', () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      expect(document.querySelectorAll('app-report-dialog').length).toBe(1);
+      expect(document.querySelector('[role=alertdialog]')).toBeNull();
+      expect(document.querySelector('.report-subject')!.textContent).toContain('alice');
+
+      escape();
+      expect(document.querySelector('app-report-dialog')).toBeNull();
+      expect(document.querySelector('[role=alertdialog]')).not.toBeNull();
+      expect(document.activeElement).toBe(link());
+
+      escape();
+      expect(document.querySelector('[role=alertdialog]')).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+      expect(removed).toBe(0);
+      http.expectNone(() => true);
+    });
+
+    it('a sent report returns to the question, without the advice, and Block still blocks', async () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      await sendReport();
+      expect(toasts).toEqual(['Report sent. Thanks for flagging it.']);
+      // The comment stays on the page until the question is answered: its menu holds the dialog.
+      expect(removed).toBe(0);
+      expect(lead()).toBe(BLOCK);
+      expect(note()).toBeNull();
+      expect(link()).toBeNull();
+      expect(document.activeElement).toBe(cancel());
+
+      document.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(trigger());
+      http.expectOne('/api/safety/blocks/alice').flush(null);
+      expect(blocked).toEqual([true]);
+      expect(removed).toBe(1);
+    });
+
+    it('cancelling after a sent report takes the reported comment away', async () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      await sendReport();
+      cancel().click();
+      fixture.detectChanges();
+      expect(removed).toBe(1);
+      expect(blocked).toEqual([]);
+    });
+
+    it('after a failed Block still knows the comment is reported', async () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      await sendReport();
+      document.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+      fixture.detectChanges();
+      http
+        .expectOne('/api/safety/blocks/alice')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(removed).toBe(0);
+
+      open();
+      item('Block').click();
+      fixture.detectChanges();
+      expect(note()).toBeNull();
+      expect(link()).toBeNull();
+      cancel().click();
+      expect(removed).toBe(1);
+      expect(blocked).toEqual([]);
+    });
+
+    it('a report from the menu after that closes on Escape and asks nothing about blocking', () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      escape();
+      escape();
+      open();
+      item('Report').click();
+      fixture.detectChanges();
+      escape();
+      expect(document.querySelector('[role=alertdialog]')).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    });
   });
 });

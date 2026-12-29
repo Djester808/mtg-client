@@ -210,6 +210,101 @@ describe('CollectionBulkToolsComponent dialog', () => {
     expect(confirm()).toBeNull();
   });
 
+  const sendRemove = async () => {
+    removeButton().click();
+    await settle();
+    confirmButton('.confirm-ok').click();
+    return http.expectOne('/api/collections/col/cards/bulk');
+  };
+  const footerButtons = () =>
+    Array.from(el().querySelectorAll('.bulk-actions button'), (b) => b.textContent!.trim());
+
+  it('sends the counts each selected row shows, one per id in selection order (#997)', async () => {
+    const shown = (id: string, more: Partial<CollectionCardDto>) => ({ ...row(id, []), ...more });
+    await open(
+      ['r2', 'r1'],
+      [
+        shown('r1', { board: 'commander' }),
+        shown('r3', { quantity: 7 }),
+        shown('r2', { board: 'side', quantity: 3, quantityFoil: 1, quantityEtched: 2 }),
+      ],
+    );
+    const req = await sendRemove();
+    expect(req.request.body.seen).toEqual([
+      { board: 'side', quantity: 3, quantityFoil: 1, quantityEtched: 2 },
+      { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+    ]);
+    req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 2 });
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
+  });
+
+  it('keeps the counts from when it opened, not ones read behind it (#997)', async () => {
+    await open(['r1'], [row('r1', [])]);
+    fixture.componentRef.setInput('cards', [{ ...row('r1', []), quantity: 7 }]);
+    await settle();
+    const req = await sendRemove();
+    expect(req.request.body.seen.map((seen: { quantity: number }) => seen.quantity)).toEqual([1]);
+    req.flush({ undoToken: 't', expiresAt: '2999-01-01T00:00:00Z', affected: 1 });
+    http.match('/api/collections/owned').forEach((r) => r.flush([]));
+  });
+
+  it('sends nothing from Enter while only Reload is offered (#997)', async () => {
+    await open(['r1'], [row('r1', [])]);
+    (await sendRemove()).flush(
+      { detail: 'Some cards changed. Reload and try again.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    const tag = el().querySelector<HTMLInputElement>('input[name=tag]')!;
+    tag.value = 'Trade';
+    tag.dispatchEvent(new Event('input'));
+    // Enter in a field submits its form.
+    el().querySelector('form')!.requestSubmit();
+    await settle();
+    http.expectNone('/api/collections/col/cards/bulk');
+  });
+
+  for (const [status, detail] of [
+    [409, 'Some cards changed. Reload and try again.'],
+    [404, 'One or more selected cards are no longer in this collection.'],
+  ] as const) {
+    it(`offers Reload in place of the edits after a ${status}, and closes once asked (#997)`, async () => {
+      await open(['r1'], [row('r1', [])]);
+      const asked = jasmine.createSpy('reload');
+      const closed = spyOn(fixture.componentInstance.closed, 'emit');
+      (
+        fixture.componentInstance as unknown as { reload?: { subscribe(f: () => void): void } }
+      ).reload?.subscribe(asked);
+      (await sendRemove()).flush({ detail }, { status, statusText: 'Refused' });
+      await settle();
+
+      expect(el().querySelector('[role=alert]')?.textContent?.trim()).toBe(detail);
+      expect(footerButtons()).toEqual(['Cancel', 'Reload']);
+      expect(document.activeElement?.textContent?.trim()).toBe('Reload');
+      expect(asked).not.toHaveBeenCalled();
+
+      (document.activeElement as HTMLButtonElement).click();
+      expect(asked).toHaveBeenCalledTimes(1);
+      expect(closed).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it('keeps the edits after another failure, and brings them back on another tab (#997)', async () => {
+    await open(['r1'], [row('r1', [])]);
+    (await sendRemove()).flush({}, { status: 500, statusText: 'Down' });
+    await settle();
+    expect(footerButtons()).not.toContain('Reload');
+    expect(removeButton()).not.toBeNull();
+
+    (await sendRemove()).flush(
+      { detail: 'Some cards changed. Reload and try again.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    await settle();
+    await choose('condition');
+    expect(footerButtons()).toEqual(['Cancel', 'Set condition', 'Remove 1 card']);
+  });
+
   it('spends Escape on the confirm only, so the Edit dialog stays open under it', async () => {
     await open();
     const closed = spyOn(fixture.componentInstance.closed, 'emit');

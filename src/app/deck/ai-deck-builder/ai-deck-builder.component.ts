@@ -26,7 +26,7 @@ import { CardDto, PrintingDto } from '../../models/card.models';
 import { DeckApiService } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';
-import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
+import { describeAiError, describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type Step = 'brief' | 'commanders' | 'plan';
@@ -409,9 +409,9 @@ export class AiDeckBuilderComponent implements OnDestroy {
           this.modalLoading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
           this.modalLoading = false;
-          this.toast.error('Could not load that card.');
+          this.toast.error(`Could not load that card. ${loadFailure(err).message}`.trim());
           this.cdr.markForCheck();
         },
       }),

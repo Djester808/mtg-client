@@ -1,3 +1,4 @@
+import { expectRadioCycle } from '../testing/radio-cycle.spec';
 import { HttpErrorResponse } from '@angular/common/http';
 import { TestBed, fakeAsync, tick, ComponentFixture } from '@angular/core/testing';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
@@ -64,6 +65,23 @@ describe('HomeComponent — search flags', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('cycles through sort fields without reversing direction', () => {
+    const direction = component.sortDir;
+    expectRadioCycle(fixture, 'Sort', 2);
+    expect(component.sortDir).toBe(direction);
+  });
+
+  it('says the set button is current only while a set is chosen', () => {
+    const button = (fixture.nativeElement as HTMLElement).querySelector('.set-trigger')!;
+    expect(button.getAttribute('aria-current')).toBeNull();
+
+    component.activeSet = 'blb';
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+
+    expect(button.getAttribute('aria-current')).toBe('true');
+  });
+
   // ---- Initial state ------------------------------------------
 
   it('All Sets closes on a tap on the blank part of its own wrapper', () => {
@@ -108,6 +126,8 @@ describe('HomeComponent — search flags', () => {
           'Too many requests. Try again in 37 seconds.',
         );
         expect(host.textContent).toContain(sets ? "Sets didn't load" : "Search didn't work");
+        tick(37000); // Try again is held for the wait.
+        fixture.detectChanges();
         host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
         tick(400);
         fixture.detectChanges();
@@ -143,6 +163,8 @@ describe('HomeComponent — search flags', () => {
       'Too many requests. Try again in 37 seconds.',
     );
     expect(fixture.nativeElement.textContent).toContain("More cards didn't load");
+    tick(37000);
+    fixture.detectChanges();
     fixture.nativeElement.querySelector('app-load-error button').click();
     fixture.detectChanges();
     expect(searchSpy.calls.argsFor(2)).toEqual(searchSpy.calls.argsFor(1));

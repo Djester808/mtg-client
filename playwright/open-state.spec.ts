@@ -14,6 +14,8 @@ import { type Locator, type Page } from '@playwright/test';
 import collection from './fixtures/collection-detail.json';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
+import { DECK_READY, openCommander, openDeckDrawer } from './support/deck-page';
+import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import {
   capture,
   expect,
@@ -27,9 +29,9 @@ import {
   routeFixtures,
   settle,
   settleLayout,
+  sweepFixtures,
   test,
   textScale,
-  tokenDump,
 } from './support/kit';
 
 // #776. Measure the painted control, including when the visible badge is smaller
@@ -41,7 +43,7 @@ async function measure(button: Locator) {
       ? b.querySelector('i')!
       : (b.querySelector('.fx-toggle-pill, .chip-dfc-glyph') ?? b);
     const disc = b.closest('app-collection-filters :is([data-chips="colors"], [data-chips="cmc"])');
-    const s = getComputedStyle(face, disc ? '::after' : null);
+    const s = getComputedStyle(face);
     const caret = b.querySelector('.cp-check-caret, .set-trigger-arrow');
     const bar = b.closest('.fc-bar');
     const label = b.querySelector('.ctl-toggle-label > span');
@@ -105,7 +107,7 @@ async function measure(button: Locator) {
       radius: s.borderRadius,
       flip: b.matches('.ct-flip, .modal-flip-btn, .card-flip-btn, .result-flip-btn'),
       chosenSet: !!b.querySelector('.set-trigger-code'),
-      rarity: b.matches('.rarity-badge'),
+      rarity: b.matches('.rarity-badge') && !b.closest('.binder-panel'),
       outer: !disc && b.matches('.color-chip'),
       disc: disc && {
         kind: disc.getAttribute('data-chips'),
@@ -174,17 +176,8 @@ async function contrast(page: Page, look: Look) {
   );
   const pictures = look.bar ? [{ host: '.card-tile', layer: '.ct-art', grey: 255 }] : [];
   const border = await readInk(page, '#edge-sample', { pictures });
-  // readInk follows element backgrounds. Sample the digit over its actual disc instead.
   const mana = look.disc?.kind === 'cmc';
-  if (mana) {
-    await page.locator('#edge-sample').evaluate((sample) => {
-      const b = document.querySelector('[data-open-probe]')!;
-      sample.style.backgroundColor = getComputedStyle(b, '::after').backgroundColor;
-      sample.style.color = getComputedStyle(b).color;
-      sample.textContent = b.textContent;
-    });
-  }
-  const label = await readInk(page, mana ? '#edge-sample' : '[data-open-probe]', { pictures });
+  const label = await readInk(page, '[data-open-probe]', { pictures });
   await page.locator('#edge-sample').evaluate((e) => e.remove());
   expect.soft([...border.unread, ...label.unread]).toEqual([]);
   expect.soft(border.inks[0]?.ratio).toBeGreaterThanOrEqual(3);
@@ -244,23 +237,27 @@ function checkLayout(
       expect.soft(after.scrollers, name + ' on hover').toEqual(before.scrollers);
     }
     expect.soft(openHover.edge).toBe(open.edge);
-    if (open.disc) {
+    if (open.disc || (name === 'Rarity' && !open.rarity) || name === 'Type') {
       expect.soft(openHover.hovered).toBe(true);
       expect.soft(openHover.fill).toBe(open.fill);
       expect.soft(openHover.ink).toBe(open.ink);
     } else expect.soft(openHover.fill).not.toBe(open.fill);
   }
+  checkPlacement(name, docks, open, closed);
+}
+
+function checkPlacement(name: string, docks: boolean, open: Look, closed: Look) {
   // Build replaces the workspace. Docking a deck tool narrows the workspace
   // and repositions its buttons, but must never resize the trigger. The long
-  // name and the value eye follow text that expands or collapses before them.
+  // name's toggle follows text that expands or collapses before it.
   if (name !== 'Build') {
-    if (!docks) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
+    if (!docks && !open.disc) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
     if (name === 'charts') {
       // Extra charts are inserted above their full-width disclosure.
       expect
         .soft([open.box[0], ...open.box.slice(2)])
         .toEqual([closed.box[0], ...closed.box.slice(2)]);
-    } else if (docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
+    } else if (open.disc || docks || name === 'name' || name.endsWith('-empty'))
       expect.soft(open.box.slice(2), name).toEqual(closed.box.slice(2));
     else expect.soft(open.box, name).toEqual(closed.box);
   }
@@ -323,6 +320,20 @@ async function check(button: Locator, name: string, docks = false) {
     .info()
     .attach(file, { contentType: 'application/json', body: JSON.stringify(states, null, 2) });
   checkLayout(name, docks, states);
+  checkPaint(name, { closed, hover, open, openHover }, tokens, mouse, forced);
+  await session?.detach();
+  await button.evaluate((b) => b.removeAttribute('data-open-probe'));
+  await noHorizontalScroll(page, name);
+  return open;
+}
+
+function checkPaint(
+  name: string,
+  { closed, hover, open, openHover }: { closed: Look; hover: Look; open: Look; openHover: Look },
+  tokens: { accent: string; dark: string; hover: string; wash: string },
+  mouse: boolean,
+  forced: boolean,
+) {
   for (const active of mouse ? [open, openHover] : [open]) {
     if (active.rarity) {
       expect
@@ -346,10 +357,9 @@ async function check(button: Locator, name: string, docks = false) {
     expect.soft(active.fill, name + ' vs closed').not.toBe(closed.fill);
     if (mouse) expect.soft(active.fill, name + ' vs hovered').not.toBe(hover.fill);
     if (active.disc) {
-      expect.soft(active.disc.width).toBe(name === 'Color' ? '2px' : '1px');
-      expect.soft(active.disc.target).toBe('rgba(0, 0, 0, 0)');
+      expect.soft(active.disc.width).toBe('1px');
       expect.soft(active.disc.image).toBe('none');
-      expect.soft(active.disc.shadow).toBe('none');
+      if (!forced) expect.soft(active.disc.shadow).toContain('inset');
     } else if (active.outer) {
       expect.soft(active.edge).toBe(tokens.accent);
       expect.soft(active.shadow).toBe(tokens.accent + ' 0px 0px 0px 1px');
@@ -362,17 +372,7 @@ async function check(button: Locator, name: string, docks = false) {
       expect.soft(active.caret).toBe('up');
       expect.soft(closed.caret).toBe('down');
     }
-    if (['Singleton', 'Identity', 'Legality'].includes(name)) {
-      expect.soft(active.ink).toBe(closed.ink);
-      expect.soft(active.edge).toBe(closed.ink);
-      expect.soft(active.caret).toBe('up');
-      expect.soft(closed.caret).toBe('down');
-    }
   }
-  await session?.detach();
-  await button.evaluate((b) => b.removeAttribute('data-open-probe'));
-  await noHorizontalScroll(page, name);
-  return open;
 }
 
 test.beforeEach(async ({ page }) => {
@@ -387,7 +387,6 @@ const binder = {
   Export: '.export-btn',
   Add: '.header-actions .add-btn',
   Select: '.collection-select',
-  Value: '.value-toggle',
 };
 for (const [name, selector] of Object.entries(binder)) {
   test(
@@ -408,6 +407,34 @@ for (const [name, selector] of Object.entries(binder)) {
     },
   );
 }
+
+// The eye is a toggle too, but a bare icon: its state is the icon, "Value hidden" and
+// aria-pressed, never the pressed buttons' fill and ring (MtgEngine#1022).
+test('binder value eye stays bare when pressed', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  await openScreen(page, context, 'binder');
+  const eye = page.locator('.value-toggle');
+  const look = () =>
+    eye.evaluate((b) => {
+      (b as HTMLElement).blur();
+      const s = getComputedStyle(b);
+      return {
+        fill: s.backgroundColor,
+        border: s.borderTopWidth,
+        ring: s.boxShadow,
+        outline: s.outlineStyle,
+        icon: b.querySelector('i')!.className,
+      };
+    });
+  const bare = { fill: 'rgba(0, 0, 0, 0)', border: '0px', ring: 'none', outline: 'none' };
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+  expect(await look()).toEqual({ ...bare, icon: 'bi bi-eye-slash' });
+  await eye.click();
+  await page.mouse.move(1, 1);
+  await expect(eye).toHaveAttribute('aria-pressed', 'true');
+  expect(await look()).toEqual({ ...bare, icon: 'bi bi-eye' });
+  await expect(page.locator('.tools-meta')).toContainText('Value hidden');
+});
 
 test.describe('mouse including folded layouts', () => {
   test.beforeEach(async ({}, info) => test.skip(info.project.name !== 'desktop-1280'));
@@ -442,7 +469,7 @@ test.describe('mouse including folded layouts', () => {
     }
   }
   for (const [name, selector] of Object.entries({
-    Set: '.set-field .asm-btn',
+    Set: '.set-filter-menu .asm-btn',
     Type: '.text-chip',
     Color: '.color-chip',
     Mana: '[data-chips="cmc"] button',
@@ -454,14 +481,14 @@ test.describe('mouse including folded layouts', () => {
       await check(button, name);
       if (name !== 'Color' && name !== 'Mana') return;
 
-      // The selected disc keeps the #407 colours even under the pointer.
+      // The selected button keeps the #898 fill even under the pointer.
       for (const forced of [false, true]) {
         if (forced) await page.emulateMedia({ forcedColors: 'active' });
         const expected = await page.evaluate((forced) => {
           const probe = document.body.appendChild(document.createElement('span'));
           probe.style.cssText = forced
             ? 'forced-color-adjust:none; color:HighlightText; background:Highlight; border-color:Highlight'
-            : 'color:var(--on-accent); background:var(--bg-hover); border-color:var(--accent)';
+            : 'color:var(--on-accent); background:var(--accent-25); border-color:var(--accent)';
           const s = getComputedStyle(probe);
           const colors = { ink: s.color, raised: s.backgroundColor, accent: s.borderTopColor };
           probe.remove();
@@ -469,9 +496,7 @@ test.describe('mouse including folded layouts', () => {
         }, forced);
         const selected = await measure(button);
         expect.soft(selected.edge).toBe(expected.accent);
-        expect
-          .soft(selected.fill)
-          .toBe((name === 'Color' ? expected.raised : expected.accent) + ' none');
+        expect.soft(selected.fill).toBe(expected.raised + ' none');
         if (name === 'Mana') expect.soft(selected.ink).toBe(expected.ink);
         if (forced) {
           const off = await measure(dialog.locator(selector).nth(1));
@@ -769,17 +794,13 @@ test.describe('mouse including folded layouts', () => {
 
   const deckButtons = {
     Format: '.format-btn',
-    Singleton: '.cp-check.bad-singleton',
-    Legality: '.cp-check.bad-banned',
-    Identity: '.cp-check.bad-color-id',
+    Rules: '.deck-status-btn',
     Bracket: '.cp-bracket',
-    Grid: '.cgf-menu-btn',
-    AddCards: '.vbar-add-btn',
-    Stats: '.tool-btn[title="Stats"]',
+    Grid: '.view-trigger',
+    AddCards: '.header-add-btn',
+    Stats: '.deck-insights-btn',
     Commander: '.tool-btn--cmdr',
-    Mana: '.tool-btn--mana',
-    Refine: '.tool-btn--refine',
-    Suggest: '.tool-btn--suggest',
+    More: '.deck-more-btn',
     Keep: '.rf-keep',
     Suggestions: '.sugg-chip[aria-pressed]',
     Build: '.build-toggle',
@@ -794,6 +815,8 @@ test.describe('mouse including folded layouts', () => {
         cards: [
           {
             oracleId: sprite.oracleId,
+            name: sprite.cardDetails.name,
+            copies: 2,
             issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
             outsideColors: ['U'],
           },
@@ -826,40 +849,19 @@ test.describe('mouse including folded layouts', () => {
       await openRoute(page, context, {
         id: 'commander-deck',
         path: '/deck/' + deck.id,
-        ready: '.tool-btn--cmdr',
+        ready: DECK_READY,
         signedIn: true,
       });
       if (name === 'Grid') await phone(page);
-      if (name === 'Singleton') {
-        const desktop = page.viewportSize()!;
-        await resize(page, { width: 320, height: 667 });
-        await settleLayout(page);
-        const row = page.locator('.vbar-checks');
-        const [sibling] = await tokenDump(row.locator('span.cp-check').first());
-        const chips = await tokenDump(row.locator('button.cp-check'), 'deck-validation-320');
-        const available = await row.evaluate((el) => el.clientWidth);
-        expect(chips).toHaveLength(3);
-        for (const chip of chips) {
-          expect.soft(chip.fontSize, chip.element).toBe(sibling.fontSize);
-          expect.soft(chip.box.height, chip.element).toBe(sibling.box.height);
-          expect.soft(chip.box.width, chip.element).toBeLessThanOrEqual(available);
-        }
-        await resize(page, desktop);
-        await settleLayout(page);
-      }
-      if (
-        name === 'Build' &&
-        !(await page.locator('app-card-grid-filters .build-toggle').isVisible())
-      )
-        await page.locator('.cgf-menu-btn').click();
-      if (name === 'Bracket') await page.locator('.tool-btn--cmdr:visible').first().click();
+      if (name === 'Build') await openDeckView(page);
+      if (name === 'Bracket') await openCommander(page);
       if (name === 'Keep') {
         await page.route('**/api/decks/*/ai-refine', (r) =>
           r.fulfill({
             json: { deckSizeBefore: 5, swaps: [{ out: 'Island', in: 'Swamp', why: 'Mana' }] },
           }),
         );
-        await page.locator('.tool-btn--refine:visible').first().click();
+        await openDeckDrawer(page, 'refine');
         await page.locator('.rf-intro button').click();
       }
       if (name === 'Suggestions') {
@@ -883,7 +885,7 @@ test.describe('mouse including folded layouts', () => {
           }),
         );
         await page.route('**/api/decks/synergy/batch', (r) => r.fulfill({ json: [] }));
-        await page.locator('.tool-btn--suggest:visible').first().click();
+        await openDeckDrawer(page, 'suggest');
         await page.locator('.sugg-generate-btn').click();
         await page.locator('.sugg-more-btn').first().click();
       }
@@ -1022,3 +1024,105 @@ test('binder suggestions keep the field fill and single focus edge through Escap
     }
   }
 });
+
+test('Glossary width keeps Load more across the sidebar between its two gutters', async ({
+  page,
+  context,
+}) => {
+  await fonts(page, 'dejavu');
+  const entries = Array.from({ length: 50 }, (_, i) => ({
+    term: `Term ${i + 1}`,
+    definition: 'Definition',
+  }));
+  await page.route('**/api/rules/glossary?*', (r) =>
+    r.fulfill({ json: { total: 739, page: 1, pageSize: 50, entries } }),
+  );
+  await openRoute(page, context, ROUTES.find((r) => r.id === 'kb')!);
+  await page.getByText('Glossary', { exact: true }).click();
+  const more = page.locator('.kb-more');
+  await expect(more).toContainText('50 of 739');
+  for (const width of [375, 1280]) {
+    await resize(page, { width, height: width === 375 ? 667 : 800 });
+    await settleLayout(page);
+    await more.scrollIntoViewIfNeeded();
+    await capture(page, `glossary-${width}`, page.locator('.kb-sidebar'));
+    const [actual, available] = await more.evaluate((button) => [
+      button.getBoundingClientRect().width,
+      button.closest('.kb-sidebar')!.clientWidth - 32,
+    ]);
+    expect.soft(actual, `Load more at ${width}`).toBeCloseTo(available, 0);
+  }
+});
+
+/** The chosen radio of every group on screen must be painted unlike each of its siblings. */
+async function chosenLooksChosen(page: Page, names: string[]) {
+  await page.mouse.move(0, 0);
+  await page
+    .locator(':focus')
+    .evaluateAll((els) => els.forEach((el) => (el as HTMLElement).blur()));
+  for (const name of names) {
+    const options = page.getByRole('radiogroup', { name, exact: true }).getByRole('radio');
+    await settle(page);
+    const looks = await options.evaluateAll((radios) =>
+      radios.map((radio) => {
+        const s = getComputedStyle(radio);
+        let paint = [s.backgroundColor, s.borderColor, s.color, s.boxShadow].join('|');
+        // Forced colours drop tints and shadows: only the system fill marks a choice there.
+        if (matchMedia('(forced-colors: active)').matches) {
+          const probe = radio.appendChild(document.createElement('i'));
+          probe.style.cssText = 'forced-color-adjust: none; color: Highlight';
+          // A segmented control fills its choice with a thumb that slides under the label.
+          const thumb = radio.getAttribute('aria-checked') === 'true';
+          const under = thumb
+            ? radio.parentElement!.querySelector(':scope > .ctl-seg-thumb')
+            : null;
+          paint = String(
+            getComputedStyle(under ?? radio).backgroundColor === getComputedStyle(probe).color,
+          );
+          probe.remove();
+        }
+        return { chosen: radio.getAttribute('aria-checked') === 'true', paint };
+      }),
+    );
+    // A word, not the icon font's private-use glyph.
+    for (const option of await options.all())
+      await expect.soft(option, `${name}: spoken name`).toHaveAccessibleName(/^[A-Z]/);
+    const on = looks.filter((l) => l.chosen);
+    expect(on.length, `${name}: one chosen option`).toBe(1);
+    expect(looks.length, `${name}: more than one option`).toBeGreaterThan(1);
+    for (const off of looks.filter((l) => !l.chosen))
+      expect(off.paint, `${name}: chosen and not chosen look the same`).not.toBe(on[0].paint);
+  }
+}
+
+for (const id of ['home', 'forum', 'forum-post', 'deck-detail']) {
+  test(`the chosen option is painted on ${id}`, async ({ page, context }) => {
+    await routeFixtures(page);
+    await sweepFixtures(page, id);
+    const route = ROUTES.find((r) => r.id === id) ?? {
+      id,
+      path: id === 'forum-post' ? `/forum/${FORUM_POST}` : `/deck/${deck.id}`,
+      ready: id === 'forum-post' ? 'app-forum-detail h1' : DECK_READY,
+      signedIn: true,
+    };
+    await openRoute(page, context, route);
+    // Narrow screens keep these controls behind a menu button.
+    const menu = async () => {
+      const button = page.locator('.cgf-menu-btn, .ff-menu-btn, .filter-toggle').first();
+      if ((await button.isVisible()) && (await button.getAttribute('aria-expanded')) !== 'true')
+        await button.click();
+    };
+    if (id !== 'deck-detail') await menu();
+    if (id === 'home') return chosenLooksChosen(page, ['Sort']);
+    if (id === 'forum') return chosenLooksChosen(page, ['Sort', 'Layout']);
+    if (id === 'forum-post') return chosenLooksChosen(page, ['Layout']);
+    // The deck's board switch, then every layout and what it shows, in the View panel.
+    await chosenLooksChosen(page, ['Board']);
+    for (const layout of ['List', 'Grid', 'Stacks', 'Free arrange'] as const) {
+      await pickDeckLayout(page, layout);
+      await openDeckView(page);
+      await chosenLooksChosen(page, ['Layout', 'Show']);
+      await closeDeckView(page);
+    }
+  });
+}

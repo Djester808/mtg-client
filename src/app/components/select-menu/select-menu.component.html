@@ -53,7 +53,7 @@
       <strong>{{ title }}</strong>
       <button
         type="button"
-        [attr.aria-label]="customFind ? 'Close locations' : 'Close'"
+        [attr.aria-label]="listName ? 'Close ' + listName.toLowerCase() : 'Close'"
         (click)="dismiss()"
       >
         <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -97,9 +97,10 @@
       [attr.tabindex]="sheet && !customFind && options.length <= 10 ? 0 : null"
       role="listbox"
       [id]="id"
-      [attr.aria-label]="customFind ? 'Locations' : title"
+      [attr.aria-label]="listName || title"
       [attr.inert]="busy ? '' : null"
       (mousedown)="$event.preventDefault()"
+      appScrollEdges
     >
       @for (o of rows; track o.value; let i = $index) {
         <div

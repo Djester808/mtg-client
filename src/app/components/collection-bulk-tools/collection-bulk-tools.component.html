@@ -11,7 +11,7 @@
   >
     <header class="bulk-header">
       <h2 id="bulk-title">
-        Edit {{ selectedIds.size }} selected {{ selectedIds.size === 1 ? 'card' : 'cards' }}
+        Edit {{ cardCount }} selected {{ cardCount === 1 ? 'card' : 'cards' }}
       </h2>
       <button
         type="button"
@@ -25,6 +25,8 @@
     </header>
     <form class="bulk-form" (ngSubmit)="apply()">
       <div class="bulk-body">
+        <!-- What a change reaches comes first: a short screen shows the top. -->
+        <p *ngIf="editNote">{{ editNote }}</p>
         <div role="tablist" aria-label="Edit action" class="actions">
           <button
             *ngFor="let choice of tabs; index as i"
@@ -42,8 +44,8 @@
             {{ choice.label }}
           </button>
         </div>
-        <p role="alert" *ngIf="selectedIds.size > 500">Select between 1 and 500 card rows.</p>
-        <p role="alert" *ngIf="error()">{{ error() }}</p>
+        <p role="alert" *ngIf="tooMany">{{ tooManyText }}</p>
+        <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
         <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
           <label *ngIf="action === 'tag'"
             >Tag name
@@ -112,29 +114,37 @@
         <button type="button" class="bulk-cancel" [disabled]="busy()" (click)="cancel()">
           Cancel
         </button>
-        <!-- Busy is aria-disabled, not disabled: a disabled button would drop focus to the page. -->
-        <button
-          type="submit"
-          class="bulk-apply"
-          [class.is-loading]="working() === action"
-          [attr.aria-label]="working() === action ? 'Saving…' : null"
-          [attr.aria-disabled]="busy() || null"
-          [disabled]="!busy() && !canApply"
-        >
-          <span>{{ actionLabel }}</span>
-        </button>
-        <!-- Not a mode: removing has nothing to edit, so it is its own button and asks first. -->
-        <button
-          type="button"
-          class="bulk-remove"
-          [class.is-loading]="working() === 'remove'"
-          [attr.aria-label]="working() === 'remove' ? 'Removing…' : null"
-          [attr.aria-disabled]="busy() || null"
-          [disabled]="!busy() && !canRemove"
-          (click)="askRemove()"
-        >
-          <span>{{ removeLabel }}</span>
-        </button>
+        <ng-container *ngIf="!stale(); else reloading">
+          <!-- Busy is aria-disabled, not disabled: a disabled button would drop focus to the page. -->
+          <button
+            type="submit"
+            class="bulk-apply"
+            [class.is-loading]="working() === action"
+            [attr.aria-label]="working() === action ? 'Saving…' : null"
+            [attr.aria-disabled]="busy() || null"
+            [disabled]="!busy() && !canApply"
+          >
+            <span>{{ actionLabel }}</span>
+          </button>
+          <!-- Not a mode: removing has nothing to edit, so it is its own button and asks first. -->
+          <button
+            type="button"
+            class="bulk-remove"
+            [class.is-loading]="working() === 'remove'"
+            [attr.aria-label]="working() === 'remove' ? 'Removing…' : null"
+            [attr.aria-disabled]="busy() || null"
+            [disabled]="!busy() && !canRemove"
+            (click)="askRemove()"
+          >
+            <span>{{ removeButtonLabel }}</span>
+          </button>
+        </ng-container>
+        <!-- The page is out of date: read it again, and act on what it then shows. -->
+        <ng-template #reloading>
+          <button #reloadButton type="button" class="bulk-apply" (click)="reloadPage()">
+            <span>Reload</span>
+          </button>
+        </ng-template>
       </footer>
     </form>
   </section>
@@ -142,7 +152,7 @@
 <app-confirm-dialog
   *ngIf="open && confirmingRemove()"
   [heading]="removeLabel + '?'"
-  message="All copies of the selected cards will be removed from this collection. You can undo this for 5 seconds."
+  [message]="removeMessage"
   [confirmLabel]="removeLabel"
   (confirmed)="confirmRemove()"
   (cancelled)="cancelRemove()"

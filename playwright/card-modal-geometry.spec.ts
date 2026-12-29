@@ -138,8 +138,10 @@ test('short screens fit the opening, saved and corner-dragged window and both co
     if (phase === 'saved') await dragCorner(page, 40);
     for (const [width, height] of sizes) {
       await resizeTo(page, width, height);
-      if (phase === 'dragged') await dragCorner(page, -250);
       const sheet = width === 667;
+      // A full-screen sheet has no corner to drag.
+      if (sheet) await expect(page.locator('.modal-resize-handle')).toBeHidden();
+      else if (phase === 'dragged') await dragCorner(page, -250);
       const tall = { opening: 680, saved: 720, dragged: 520 }[phase];
       const expected = sheet ? height : height === 800 ? tall : Math.floor(height * 0.94);
       const expectedWidth = sheet
@@ -339,4 +341,36 @@ test('the sheet title keeps its focus ring clear of the letters', async ({
   expect(drawn.ring).toBe('solid');
   expect(drawn.clear).toBeGreaterThanOrEqual(4);
   expect(drawn.start).toBeCloseTo(16, 0);
+});
+
+test('a card without a picture keeps its place beside the deck buttons', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await resize(page, { width: 932, height: 430 });
+  await page.route('https://cards.scryfall.io/**', (r) => r.abort());
+  await openFirstCard(page, context, 'deck');
+  const placeholder = page.locator('.modal-art-placeholder');
+  await expect(placeholder).toBeVisible();
+  await capture(page, 'deck-missing-mouse-932');
+  const art = (await placeholder.boundingBox())!;
+  const area = (await page.locator('.modal-art').boundingBox())!;
+  expect.soft(art.y).toBeGreaterThanOrEqual(area.y);
+  expect.soft(art.y + art.height).toBeLessThanOrEqual(area.y + area.height);
+  for (const name of ['Add Another', 'Remove']) {
+    const button = page.locator('.card-modal').getByRole('button', { name });
+    expect
+      .soft(
+        await button.evaluate((el) => {
+          el.scrollIntoView({ block: 'nearest' });
+          const r = el.getBoundingClientRect();
+          return el.contains(
+            document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) as Node,
+          );
+        }),
+        name,
+      )
+      .toBe(true);
+  }
 });

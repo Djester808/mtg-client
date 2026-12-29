@@ -163,6 +163,9 @@ describe('DeckBuildComponent', () => {
     searchPage().flush(body, refused);
     fixture.detectChanges();
     expect(said()).toBe('Too many requests. Try again in 37 seconds.');
+    tick(37000); // Try again is held for the wait.
+    fixture.detectChanges();
+    expect(said()).toBe('Too many requests. You can try again now.');
     click('.results app-load-error button');
     TestBed.inject(HttpTestingController)
       .expectOne((r) => r.url.endsWith('/cards/search'))
@@ -228,6 +231,117 @@ describe('DeckBuildComponent', () => {
     build.clear();
     page('c:bgc f:commander').flush([card]);
   }));
+
+  describe('the order of the list', () => {
+    const asked = () => searchPage().request.params.get('sortBy');
+    function openSort() {
+      click('.filters');
+      return () =>
+        host
+          .querySelector<HTMLButtonElement>('[data-chips="sort"] .is-active')!
+          .textContent!.trim();
+    }
+    function tap(label: string) {
+      const chips = Array.from(
+        host.querySelectorAll<HTMLButtonElement>('[data-chips="sort"] button'),
+      );
+      chips.find((c) => c.textContent!.trim() === label)!.click();
+      fixture.detectChanges();
+    }
+
+    it('asks for widely played cards until a name is typed, and says which order it is', fakeAsync(() => {
+      fixture.detectChanges();
+      expect(asked()).toBe('popular');
+      const active = openSort();
+      expect(active()).toBe('Popular');
+      build.panel.toggleType('Land');
+      expect(asked()).toBe('popular');
+      // One letter is not a search yet, so nothing new is asked and the order stays.
+      build.panel.searchText.setValue('I');
+      tick(351);
+      TestBed.inject(HttpTestingController).expectNone((r) => r.url.endsWith('/cards/search'));
+      build.panel.searchText.setValue('Is');
+      expect(asked()).toBe('name');
+      fixture.detectChanges();
+      expect(active()).toBe('Name');
+      build.panel.searchText.setValue('');
+      expect(asked()).toBe('popular');
+    }));
+
+    it("keeps the reader's own Sort, typed or not, until Clear", fakeAsync(() => {
+      fixture.detectChanges();
+      searchPage();
+      const active = openSort();
+      tap('Name');
+      expect(asked()).toBe('name');
+      expect(active()).toBe('Name');
+      expect(host.querySelector('.filters')!.getAttribute('aria-label')).toBe('Filters, active');
+      tap('CMC');
+      expect(asked()).toBe('cmc');
+      build.panel.searchText.setValue('Is');
+      expect(asked()).toBe('cmc');
+      tap('Popular');
+      expect(asked()).toBe('popular');
+      expect(host.querySelector('.filters')!.getAttribute('aria-label')).toBe('Filters');
+      tap('Name');
+      expect(asked()).toBe('name');
+      host.querySelector<HTMLButtonElement>('.clear-btn')!.click();
+      fixture.detectChanges();
+      expect(asked()).toBe('popular');
+      expect(active()).toBe('Popular');
+    }));
+
+    it('lists cards by name when the API refuses the popular order, page after page', fakeAsync(() => {
+      const refused = { status: 400, statusText: 'Bad Request' };
+      const rows = Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i) }));
+      fixture.detectChanges();
+      searchPage().flush({ detail: 'Sort cards by name or cmc.' }, refused);
+      const http = TestBed.inject(HttpTestingController);
+      const search = () => http.expectOne((r) => r.url.endsWith('/cards/search'));
+      const retried = search();
+      expect(retried.request.params.get('sortBy')).toBe('name');
+      expect(retried.request.params.get('q')).toBe('cmc>=0 f:modern');
+      retried.flush(rows);
+      fixture.detectChanges();
+      expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(20);
+      click('.results > button');
+      searchPage().flush({}, refused);
+      const next = search();
+      expect(next.request.params.get('sortBy')).toBe('name');
+      expect(next.request.params.get('offset')).toBe('20');
+      next.flush([]);
+      flush();
+    }));
+
+    it('shows a failure that is not a refusal of the order, without asking again', fakeAsync(() => {
+      fixture.detectChanges();
+      searchPage().flush(null, { status: 503, statusText: 'Unavailable' });
+      TestBed.inject(HttpTestingController).expectNone((r) => r.url.endsWith('/cards/search'));
+      fixture.detectChanges();
+      expect(host.querySelector('.results app-load-error')).not.toBeNull();
+      flush();
+    }));
+
+    it('does not ask again when the API refuses a search that had the reader’s own order', fakeAsync(() => {
+      fixture.detectChanges();
+      searchPage().flush([card]);
+      build.panel.searchText.setValue('Is');
+      searchPage().flush({}, { status: 400, statusText: 'Bad Request' });
+      TestBed.inject(HttpTestingController).expectNone((r) => r.url.endsWith('/cards/search'));
+      flush();
+    }));
+  });
+
+  it('says how to reach a card outside the list only when the deck has a format', () => {
+    phone.set(false);
+    fixture.detectChanges();
+    const said = () =>
+      host.querySelector('.context > div')!.textContent!.replace(/\s+/g, ' ').trim();
+    expect(said()).toBe('New cards go to Main. Type a name to find any card.');
+    fixture.componentRef.setInput('deck', { ...deck, format: null });
+    fixture.detectChanges();
+    expect(said()).toBe('New cards go to Main.');
+  });
 
   it('leaves a deck with no format unfiltered', fakeAsync(() => {
     fixture.componentRef.setInput('deck', { ...deck, format: null });

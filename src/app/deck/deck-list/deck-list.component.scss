@@ -12,332 +12,447 @@
   overflow: hidden;
 }
 
+// The header stays put and only the list scrolls, so opening a tile's menu never moves it.
 .list-shell {
-  height: 100%;
+  @include detail-shell;
+}
+
+.list-header,
+.deck-tools,
+.folder-bar,
+.header-title,
+.folder-actions,
+.deck-facts {
   display: flex;
-  flex-direction: column;
-  position: relative;
-  background: var(--bg-void);
-  overflow: hidden;
+  align-items: center;
+  gap: 8px;
 }
-
-// ---- Background ------------------------------------------
-
-.list-bg {
-  // The orbs extend outside the list. Keep them out of the shell's scroll range
-  // when the browser brings a tile into view.
-  overflow: clip;
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-
-.bg-orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(100px);
-}
-
-.orb-1 {
-  width: 500px;
-  height: 500px;
-  background: radial-gradient(circle, rgba(100, 60, 180, 0.12), transparent 70%);
-  top: -200px;
-  right: 10%;
-}
-
-.orb-2 {
-  width: 400px;
-  height: 400px;
-  background: radial-gradient(circle, rgba(74, 144, 217, 0.08), transparent 70%);
-  bottom: -120px;
-  left: 5%;
-}
-
-.bg-grid {
-  position: absolute;
-  inset: 0;
-  background-image:
-    linear-gradient(rgba(255, 255, 255, 0.02) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(255, 255, 255, 0.02) 1px, transparent 1px);
-  background-size: 48px 48px;
-  mask-image: radial-gradient(ellipse 80% 80% at 50% 50%, black 30%, transparent 100%);
-}
-
-// ---- Header ----------------------------------------------
-
-.list-header {
-  // Back button + icon + title on the left, action cluster on the right — together they
-  // need ~520px. Below that the actions ran past the edge of a shell that clips instead
-  // of scrolling, so the page's primary button (New Deck / New Collection) was
-  // unreachable. Wrapping puts them on their own line rather than off the screen. It wraps at
-  // every width, not only on a phone: at 200% text the row needs the room at 800 px too, and
-  // a control button keeps its label whole, so a button that does not fit moves down (#450).
+.list-header,
+.deck-tools,
+.folder-actions,
+.deck-facts {
   flex-wrap: wrap;
-  gap: 12px 16px;
-  @include upto($bp-phone) {
-    padding: 12px 16px;
-  }
-
-  // A page header bar, not a settings row (`preferences-row`): the two share a flex
-  // skeleton and nothing else. The header's own chrome (frosted blur, tinted fill, 24/40
-  // padding, stacking) is what the shared row does not have.
-  position: relative;
-  z-index: layers.local(1);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 24px 40px;
+}
+.list-header {
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border-dim);
-  backdrop-filter: blur(8px);
-  background: rgba(8, 8, 8, 0.6);
-  flex-shrink: 0;
 }
-
-:host-context([data-large-text]) .list-header {
-  @include large-list-heading;
-}
-
 .header-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
+  color: var(--text-secondary);
+  font-size: calc(13px * var(--text-scale, 1));
+  margin-right: auto;
+  h1 {
+    font-size: calc(20px * var(--text-scale, 1));
+    color: var(--text-primary);
+    font-weight: 700;
+    margin: 0;
+  }
 }
-
-.header-mark {
-  color: #a78bfa;
-  font-size: calc(22px * var(--text-scale, 1));
-  filter: drop-shadow(0 0 8px rgba(167, 139, 250, 0.5));
-}
-
-.header-title h1 {
-  font-family: var(--font-display);
-  font-size: calc(22px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  margin: 0;
-}
-
-// ---- Content ---------------------------------------------
-
 .list-content {
-  position: relative;
-  z-index: layers.local(1);
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
-  padding: 40px;
-
+  padding: 12px 16px 24px;
   &::-webkit-scrollbar {
     width: 6px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
   }
   &::-webkit-scrollbar-thumb {
     background: var(--border-subtle);
     border-radius: 3px;
   }
 }
+@include from($bp-phone) {
+  .header-title .no-decks {
+    display: none;
+  }
+  .list-header,
+  .list-content {
+    padding-inline: clamp(16px, 2.5%, 32px);
+  }
+  .header-actions,
+  .folder-bar,
+  app-search-input + .sort-select-menu {
+    margin-inline-start: auto;
+  }
+  .folder-bar {
+    justify-content: flex-end;
+  }
+}
+.deck-tools {
+  margin-bottom: 16px;
+  app-search-input {
+    flex: 1 1 calc(145px * var(--text-scale, 1));
+  }
+  app-select-menu.sort-select-menu.ctl-select-menu {
+    min-width: 0;
+    max-width: 100%;
+  }
+  @include from($bp-phone) {
+    app-search-input {
+      flex: 1 1 25ch;
+      max-width: 480px;
+    }
+  }
+}
+.folder-bar {
+  position: relative;
+  flex: 1 1 13ch;
+  max-width: max-content;
+  min-width: 0;
+}
+.switch-slot {
+  min-width: 0;
+  overflow: clip;
+}
+.switch-row {
+  @include ctl-segmented;
+  width: max-content;
+  white-space: nowrap;
+  grid-auto-columns: max-content;
+  padding-block: 0;
+  border-block-width: 0;
+  > button {
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+    &[aria-checked='true'] {
+      @include ctl-on;
+    }
+  }
+}
+.folder-trigger,
+.menu-btn,
+.folder-actions button {
+  @include ctl-button;
+}
+.folder-trigger,
+.menu-btn {
+  @include ctl-square;
+}
 
+// Beside the whole switch the button is the folder icon alone: it manages them.
+.folder-trigger span,
+.folder-trigger .bi-chevron-down {
+  display: none;
+}
+.folder-bar.compact {
+  max-width: 100%;
+  .switch-slot {
+    position: absolute;
+    visibility: hidden;
+    inset: 0 calc(var(--ctl-h) + 8px) 0 0;
+  }
+  .folder-trigger {
+    width: auto;
+    min-height: var(--ctl-h);
+    height: auto;
+    max-width: 100%;
+    padding-inline: 10px;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .folder-trigger span,
+  .folder-trigger .bi-chevron-down {
+    display: inline;
+    min-width: 0;
+  }
+}
+@include upto($bp-phone) {
+  // The hidden switch is measured against the whole toolbar, collapsed or not, so a row that
+  // collapsed on a narrow screen opens again on a wider one.
+  .deck-tools {
+    position: relative;
+  }
+  .folder-bar {
+    flex-basis: 100%;
+    order: 1;
+    &.compact {
+      position: static;
+      flex: 1 1 12ch;
+    }
+  }
+  // Collapsed, the search takes the first row and the folder button shares the next with sort.
+  .deck-tools:has(.folder-bar.compact) {
+    app-search-input {
+      flex-basis: 100%;
+    }
+    app-select-menu.sort-select-menu.ctl-select-menu {
+      order: 1;
+    }
+  }
+  .list-header .back-btn {
+    display: none;
+  }
+}
+.folder-dialog {
+  overflow-wrap: anywhere;
+  .modal-body {
+    @include scroll-edge-fade-y(40px);
+    container-type: inline-size;
+    // The bottom line stands clear of the window's own edge, where it could not be seen.
+    margin-block-end: 8px;
+    padding-block-end: 10px;
+  }
+}
+.folder-options {
+  @include scroll-edge-fade-y(40px);
+  // Let the body scroll. Only cap the list beyond All and eight folders; a short window has
+  // no room for a second scroller.
+  flex: none;
+  // The names start where the title and New folder do: a row's padding is its fill's.
+  margin-inline: -8px;
+  &:has(> :nth-child(10)) {
+    max-height: calc(8.5 * var(--ctl-h));
+    overflow-y: auto;
+    @include short {
+      max-height: none;
+    }
+  }
+  // Two rows fewer on a small phone, so the folder's four buttons are on its first view too.
+  // A phone of 750px or more has room for all of it.
+  @include upto($bp-phone) {
+    @media (min-height: #{$bp-short + 0.02px}) and (max-height: 749.98px) {
+      &:has(> :nth-child(9)) {
+        max-height: calc(6.5 * var(--ctl-h));
+        overflow-y: auto;
+      }
+    }
+  }
+  button {
+    @include ctl-option;
+    width: 100%;
+    overflow-wrap: anywhere;
+    // Leave room for New folder and the two 16px gaps when revealing the last choice: with the
+    // 40px scroll-padding of the faded edge, this much more.
+    scroll-margin-block-end: calc(var(--ctl-h) - 8px);
+    &[aria-current='true']::after {
+      margin-left: auto;
+      content: '\2713';
+    }
+  }
+}
+// Two and two, or all four in a wide window: never one alone on a row.
+.folder-actions.folder-manage {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  @container (min-width: 48ch) {
+    grid-template-columns: repeat(4, auto);
+    justify-content: start;
+  }
+  // At large text a label wraps inside its cell.
+  button {
+    height: auto;
+    min-height: var(--ctl-h);
+    padding: 4px 8px;
+    white-space: normal;
+  }
+}
+.folder-actions .folder-delete,
+.folder-error,
+.verdict {
+  color: var(--danger-text);
+}
+.folder-error {
+  margin-block: 8px;
+  overflow-wrap: anywhere;
+}
 .loading-state {
-  text-align: center;
-  color: var(--text-dim);
-  font-family: var(--font-display);
-  font-size: calc(12px * var(--text-scale, 1));
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  padding: 80px 0;
-  animation: pulse-text 1.5s ease-in-out infinite;
+  @include loading-state;
 }
-
-.empty-state {
-  display: flex;
-  flex-direction: column;
+.deck-status {
+  @include ctl-label;
+  padding-inline: 16px;
+  // The same left edge as the list under it.
+  @include from($bp-phone) {
+    padding-inline: clamp(16px, 2.5%, 32px);
+  }
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  max-height: 25%;
+  &:not(:empty) {
+    padding-top: 8px;
+  }
+}
+// The folders' failure line stands clear of the grid under it, as it does of the tools over it.
+.list-content > app-load-error[inline] {
+  padding-block: 0 16px;
+}
+.build-link {
+  @include ctl-label;
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  padding: 100px 0;
-  text-align: center;
-}
-
-.empty-icon {
-  font-size: calc(52px * var(--text-scale, 1));
-  color: #b800e0;
-  opacity: 0.4;
-}
-
-.empty-title {
-  font-family: var(--font-display);
-  font-size: calc(18px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.06em;
   color: var(--text-secondary);
-  margin: 0;
+  text-decoration: underline;
+  @include can-hover {
+    &:hover {
+      color: var(--text-primary);
+    }
+  }
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
 }
+.empty-state {
+  @include empty-state(var(--accent));
+  padding: 32px 0;
 
-.empty-sub {
-  font-family: var(--font-body);
-  font-size: calc(14px * var(--text-scale, 1));
-  color: var(--text-dim);
-  margin: 0 0 8px;
+  // At large text a long choice wraps inside the screen.
+  > :is(button, a) {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--ctl-h);
+    white-space: normal;
+  }
 }
-
-// ---- Deck grid -------------------------------------------
-
 .deck-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 24px;
-  animation: fade-up 0.3s ease;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  @include from($bp-phone) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 16px;
+  }
 }
 
 .deck-card {
   background: var(--bg-surface);
   border: 1px solid var(--border-dim);
-  border-radius: 14px;
-  cursor: grab;
-  transition: all 0.2s;
+  border-radius: var(--ctl-radius);
   overflow: hidden;
   display: flex;
-  flex-direction: column;
-
-  // Its delete is in flight: dimmed and inert, so a late tap cannot open it (MtgEngine#27).
+  align-items: stretch;
+  @include from($bp-phone) {
+    flex-direction: column;
+  }
   &.is-pending {
     opacity: 0.55;
     pointer-events: none;
   }
-
-  &:hover:not(.is-dragging) {
-    border-color: rgba(167, 139, 250, 0.4);
-    box-shadow:
-      0 8px 32px rgba(0, 0, 0, 0.5),
-      0 0 0 1px rgba(167, 139, 250, 0.15);
-    transform: translateY(-3px);
-
-    .deck-cover {
-      transform: scale(1.04);
+  @include can-hover {
+    &:hover {
+      border-color: var(--border-subtle);
     }
   }
-
   &.is-dragging {
-    opacity: 0.35;
-    cursor: grabbing;
-    transform: scale(0.97);
+    opacity: 0.55;
   }
-
   &.is-drag-over {
-    border-color: rgba(167, 139, 250, 0.7);
-    box-shadow:
-      0 0 0 2px rgba(167, 139, 250, 0.35),
-      0 8px 32px rgba(0, 0, 0, 0.5);
-    transform: scale(1.02);
+    outline: 2px dashed var(--focus);
   }
 }
-
 .deck-cover {
-  width: 100%;
-  aspect-ratio: 4/3;
-  transition: transform 0.35s ease;
-  flex-shrink: 0;
-
+  flex: none;
+  width: clamp(min(20%, 56px), calc(28% - (var(--text-scale, 1) - 1) * 36px), 112px);
+  position: relative;
+  // The text sets a row's height, so rows with and without a picture match (MtgEngine#1017).
+  contain: size;
   &.no-cover {
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.2) 0%, rgba(30, 27, 75, 0.8) 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
+    background: var(--bg-raised);
+    display: grid;
+    place-items: center;
+    color: var(--text-dim);
+  }
+  @include from($bp-phone) {
+    width: 100%;
+    height: 120px;
   }
 }
-
-.no-cover-icon {
-  font-size: calc(42px * var(--text-scale, 1));
-  color: rgba(167, 139, 250, 0.3);
-}
-
 .deck-info {
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+  min-width: 0;
+  flex: 1;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--text-secondary);
 }
-
 .deck-name {
   @include tile-name;
+  --name-lines: 2;
+  font-family: var(--font-body);
+  letter-spacing: normal;
+  font-size: calc(15px * var(--text-scale, 1));
+  line-height: 1.3;
+  @include upto($bp-phone) {
+    @include tile-name-expanded;
+    --name-lines: none;
+  }
 }
-
-// "Show full name" lifts the cut (MtgEngine#318).
 .deck-card.is-name-expanded .deck-name {
   @include tile-name-expanded;
 }
-
-.deck-meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  align-items: center;
-}
-
-// The badge drops under the count before the menu loses its place beside them.
 .deck-facts {
-  display: flex;
-  flex: 1 1 0;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  min-width: min-content;
+  margin-top: 4px;
+  row-gap: 8px;
 }
-
-.card-count {
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.02em;
+.card-count,
+.deck-price {
   white-space: nowrap;
-  text-transform: uppercase;
-  color: var(--text-dim);
 }
-
-.deck-actions {
-  position: relative;
-  margin-left: auto;
-  display: flex;
-  align-items: center;
+.verdict,
+.unpriced {
+  display: inline-block;
+  margin-top: 2px;
 }
-
-.menu-btn {
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(18px * var(--text-scale, 1));
-  line-height: 1;
-  padding: 2px 6px;
-  transition:
-    color 0.15s,
-    background 0.15s;
-
-  &:hover {
-    color: var(--text-primary);
-    background: var(--bg-raised);
+@include upto($bp-phone) {
+  // The menu's 44px target ends at the facts, so only the name flows beside it.
+  .deck-info {
+    padding-top: 16px;
+  }
+  .deck-info .deck-actions {
+    flex-direction: row;
+    margin-top: -16px;
+  }
+  .deck-name {
+    line-height: max(24px, 1.3em);
+  }
+  .deck-facts {
+    row-gap: 4px;
+  }
+  .verdict,
+  .unpriced {
+    margin-top: 4px;
   }
 }
-
-.rename-input {
-  width: 100%;
-  background: var(--bg-raised);
-  border: 1px solid rgba(167, 139, 250, 0.5);
-  border-radius: 6px;
-  color: var(--text-primary);
-  font-family: var(--font-display);
-  font-size: calc(13px * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.04em;
-  padding: 5px 8px;
-  outline: none;
-  box-sizing: border-box;
+// The gap trails the verdict, so a wrapped count starts at the text's edge.
+.verdict {
+  margin-inline-end: 8px;
 }
-
+.legal {
+  color: var(--found-ink);
+}
+.deck-actions {
+  float: right;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: -6px -8px 0 4px;
+}
+.menu-btn {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+  font-size: calc(18px * var(--text-scale, 1));
+}
+.drag-handle {
+  @include ctl-square;
+  display: grid;
+  place-items: center;
+  &.pending {
+    pointer-events: none;
+    opacity: 0.45;
+  }
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  font-size: 20px;
+}
+.rename-input,
+#folder-name {
+  @include ctl-field;
+  width: 100%;
+}
 // ---- Create modal ----------------------------------------
 
 // The shared dialog overlay: above the navigation bar (z-index 100 left the top 52 px of a tall
@@ -411,7 +526,7 @@
 }
 
 .submit-btn,
-.create-btn {
+.header-actions .create-btn {
   @include ctl-button-variant(primary);
 }
 
@@ -433,31 +548,24 @@ a.import-btn {
     flex: 1 1 auto;
   }
 
-  // On a phone the cluster takes the row, New Deck full width beneath the other two.
+  // The header can wrap at larger text sizes, but the phone actions stay together.
   @include upto($bp-phone) {
-    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    margin-inline-start: auto;
+    gap: 6px;
 
-    > .create-btn {
-      flex-basis: 100%;
+    .import-btn {
+      @include ctl-square;
+      flex: none;
+    }
+    .create-btn {
+      padding-inline: 6px;
+    }
+    .import-btn span,
+    .create-btn span span {
+      display: none;
     }
   }
-}
-
-// ---- Format badge on deck cards --------------------------
-
-.format-badge {
-  flex-shrink: 0;
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #a78bfa;
-  background: rgba(124, 58, 237, 0.18);
-  border: 1px solid rgba(167, 139, 250, 0.35);
-  border-radius: 4px;
-  padding: 1px 6px;
-  line-height: 1.4;
 }
 
 // ---- Import modal ----------------------------------------
@@ -485,17 +593,12 @@ a.import-btn {
   border: none;
   color: var(--text-dim);
 
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled, .is-active) {
     color: var(--text-secondary);
   }
 
   &.is-active {
-    background: var(--bg-surface);
-    color: var(--text-primary);
-    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-
-    // Forced colours drop the fill: the open mode takes the system selection pair (MtgEngine#681).
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 
   &:disabled {
@@ -630,11 +733,6 @@ a.import-btn {
     background: var(--border-subtle);
     border-radius: 2px;
   }
-}
-
-.menu-btn {
-  min-height: 44px;
-  min-width: 44px;
 }
 
 // ---- Keyboard and screen-reader access ---------------------------------------

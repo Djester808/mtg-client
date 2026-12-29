@@ -1,3 +1,13 @@
+<!-- A printing with no price says so with a dash; the list below is other printings. -->
+<ng-container *ngIf="!currentPrices && pricedPrintings.length">
+  <div class="prices-header">
+    This printing<ng-container *ngIf="viewedSetLabel as label"> — {{ label }}</ng-container>
+  </div>
+  <div class="prices-missing">
+    <span aria-hidden="true">—</span><span class="sr-only">No price</span>
+  </div>
+</ng-container>
+
 <ng-container *ngIf="currentPrices as pr">
   <div class="prices-header">
     This printing<ng-container *ngIf="viewedSetLabel as label"> — {{ label }}</ng-container>
@@ -82,7 +92,7 @@
 <!-- History: the title and the table toggle (the Insights value chart's: pressed shows the
      table), then the range the chart is scoped to. -->
 <div class="history-head">
-  <div class="prices-header">Price history</div>
+  <div #historyTitle class="prices-header">Price history</div>
   <button
     type="button"
     class="view-btn"
@@ -118,11 +128,18 @@
     </button>
   </div>
 </div>
-<app-price-history-chart
-  [points]="history"
-  [loading]="historyLoading"
-  [view]="view"
-></app-price-history-chart>
+<app-load-error
+  inline
+  *ngIf="historyFailed as failure; else historyChart"
+  heading="Price history didn't load"
+  [message]="failure.message"
+  [busy]="historyLoading"
+  [focusTarget]="historyTitle"
+  (action)="retryHistory()"
+/>
+<ng-template #historyChart>
+  <app-price-history-chart [points]="history" [loading]="historyLoading" [view]="view" />
+</ng-template>
 
 <ng-container *ngIf="pricedPrintings.length">
   <div class="prices-header">All printings — cheapest first</div>

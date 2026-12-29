@@ -171,15 +171,19 @@
           </div>
           <div class="cgf-group">
             <span class="cgf-label">Layout</span>
-            <div class="sort-group view-toggle">
+            <div class="sort-group view-toggle" role="radiogroup" aria-label="Layout" appTabKeys>
               <button
                 class="sort-btn"
+                type="button"
+                role="radio"
                 *ngFor="let v of viewOptions"
                 [class.is-active]="viewMode === v.value"
+                [attr.aria-checked]="viewMode === v.value"
+                [tabindex]="viewMode === v.value ? 0 : -1"
                 [title]="v.title"
                 (click)="setViewMode(v.value)"
               >
-                <i class="bi" [ngClass]="v.icon"></i>
+                <i class="bi" [ngClass]="v.icon" aria-hidden="true"></i>
               </button>
             </div>
           </div>

@@ -1,7 +1,7 @@
 import { makeCard } from '../../testing/test-factories';
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
 import { finishQuantity, finishTotal } from '../../models/card-finishes';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
@@ -41,6 +41,7 @@ import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.servic
 import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { radioGroup, radios } from '../../testing/radio-group';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
+import { CollectionQueryState } from '../../services/collection-query-state';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -111,7 +112,7 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
   gameApi.searchCards.and.returnValue(of([]));
   gameApi.getSets.and.returnValue(of([]));
 
-  const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
+  const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get', 'failure']);
   printings.cached.and.returnValue(null);
   printings.has.and.returnValue(false);
   printings.get.and.returnValue(of([]));
@@ -266,6 +267,25 @@ describe('CollectionDetailComponent — header', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('replaces the old match count while a name search is pending', fakeAsync(() => {
+    const store = TestBed.inject(MockStore);
+    const col = pagedCollection([makeCollectionCard({ quantity: 3 })]);
+    col.pageData!.valuation.copies = 3;
+    col.pageData!.matchingCopies = 3;
+    show(store, col);
+    fixture.detectChanges();
+    const count = () => label(el.querySelector('.binder-panel header [role=status]')!);
+    expect(count()).toBe('3 cards');
+    fixture.componentInstance.filters.query = 'Bolt';
+    fixture.componentInstance.onFiltersChanged();
+    fixture.detectChanges();
+    expect(count()).toBe('… of 3 cards');
+    tick(181);
+    show(store, { ...col, pageData: { ...col.pageData!, matchingCopies: 1 } });
+    fixture.detectChanges();
+    expect(count()).toBe('1 of 3 cards');
+  }));
+
   it('counts all finishes in Build without page data and uses the full valuation on a page', () => {
     const store = TestBed.inject(MockStore);
     const row = makeCollectionCard({ quantity: 2, quantityFoil: 1, quantityEtched: 2 });
@@ -282,13 +302,20 @@ describe('CollectionDetailComponent — header', () => {
   });
 
   it('lays the header out as back, cover, title, then Insights, Import, Export, Scan and Add cards', () => {
+    show(TestBed.inject(MockStore), {
+      ...makeCollection([makeCollectionCard()]),
+      description: 'Trade binder',
+      coverUri: 'https://cards.example/art.jpg',
+    });
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
     const header = el.querySelector('.detail-header')!;
     const buttons = Array.from(header.querySelectorAll('button')).filter(
       (b) => !b.closest('.tools-meta'),
     );
     expect(buttons.map((b) => label(b) || b.getAttribute('aria-label'))).toEqual([
       '← Collections',
-      'Set a cover image',
+      'Change cover image',
       'Insights',
       'Import',
       'Export',
@@ -297,15 +324,18 @@ describe('CollectionDetailComponent — header', () => {
     ]);
     const center = header.querySelector('.header-center')!;
     expect(Array.from(center.children).map((c) => c.className.split(' ')[0])).toEqual([
-      'header-title',
-      'tools-meta',
+      'tools-lead',
       'header-desc',
     ]);
+    expect(Array.from(center.querySelector('.tools-lead')!.children).map((c) => c.classList[0]))
+      .withContext('the name and its line are one block')
+      .toEqual(['header-title', 'tools-meta']);
   });
 
   it('shows the cover as a pencil in a dashed square until there is one, then its art', () => {
     const cover = () => el.querySelector<HTMLButtonElement>('.header-cover')!;
     expect(cover().querySelector('.header-cover-placeholder .bi-pencil')).not.toBeNull();
+    expect(cover().getAttribute('aria-label')).toBe('Set a cover image');
     expect(getComputedStyle(cover()).borderTopStyle).toBe('dashed');
     show(TestBed.inject(MockStore), {
       ...makeCollection([makeCollectionCard()]),
@@ -314,10 +344,10 @@ describe('CollectionDetailComponent — header', () => {
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     expect(cover().getAttribute('aria-label')).toBe('Change cover image');
-    expect(cover().querySelector('.header-cover-placeholder')).toBeNull();
     expect(cover().querySelector<HTMLElement>('.header-cover-art')!.style.backgroundImage).toBe(
       'url("https://cards.example/art.jpg")',
     );
+    expect(cover().querySelector('.header-cover-placeholder')).toBeNull();
     expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');
   });
 
@@ -741,7 +771,14 @@ describe('Collection selection on the visible page', () => {
       'Remove 1 card?',
     );
     (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
-    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null);
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null, [
+      {
+        board: 'main',
+        quantity: bolt.quantity,
+        quantityFoil: bolt.quantityFoil,
+        quantityEtched: 0,
+      },
+    ]);
   });
 
   // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
@@ -796,15 +833,43 @@ describe('Collection selection on the visible page', () => {
     expect(page.moves.selectMode).toBeTrue();
   });
 
-  it('drops any printing hidden when a group folds', async () => {
+  it('keeps every selected printing when a group folds: its tile stands for them', async () => {
     const { page } = await selecting(
       makeCollection([bolt, { ...bolt, id: 'alt', scryfallId: 'alt' }]),
     );
     page.moves.selectAll(page.collection()!.cards);
     page.groupSameCard = true;
     page.onFiltersChanged();
-    expect([...page.moves.selectedIds]).toEqual(
-      page.filteredCards(page.collection()!).map((row) => row.id),
+    expect([...page.moves.selectedIds]).toEqual([bolt.id, 'alt']);
+  });
+
+  // MtgEngine#997: the tile's total spans printings the remove does not touch.
+  it('sends the stored row’s counts, never a merged tile’s total', async () => {
+    const rows = [
+      { ...bolt, quantity: 2, quantityFoil: 0 },
+      { ...bolt, id: 'alt', scryfallId: 'alt', quantity: 5, quantityFoil: 0 },
+    ];
+    const { host, click, page, fixture } = await selecting(makeCollection(rows));
+    page.groupSameCard = true;
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.tile-select').length).toBe(1);
+    click('.tile-select');
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    click('.select-edit-btn');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (document.querySelector('.bulk-panel .bulk-remove') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
+    // Both rows go (MtgEngine#1033), each with its own 2 and 5, never the tile's 7.
+    expect(bulk.calls.mostRecent().args[6]).toEqual(
+      rows.map(({ quantity }) => ({
+        board: 'main' as const,
+        quantity,
+        quantityFoil: 0,
+        quantityEtched: 0,
+      })),
     );
   });
 
@@ -989,6 +1054,15 @@ describe('CollectionDetailComponent — move into a new collection', () => {
         targetCollectionId: 'col-2',
         targetName: 'Trades',
         cardIds: ['card-1'],
+        seen: [
+          {
+            board: 'main',
+            quantity: activeCollection.cards[0].quantity,
+            quantityFoil: activeCollection.cards[0].quantityFoil,
+            quantityEtched: 0,
+          },
+        ],
+        what: '1 card',
       }),
     );
     expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
@@ -2776,12 +2850,11 @@ describe('CollectionDetailComponent — refused query', () => {
     expect(el.querySelector('app-card-grid-filters [role="alert"]')).toBeNull();
   });
 
-  it('caps the search and Tag inputs at the server limits (200, 64)', async () => {
+  it('caps the search at the server limit', async () => {
     const el = await render(null);
     const input = (selector: string) =>
       el.querySelector<HTMLInputElement>(`app-card-grid-filters ${selector}`)!;
     expect(input('.filter-input').maxLength).toBe(200);
-    expect(input('input[placeholder="Exact tag"]').maxLength).toBe(64);
   });
 
   async function renderLanguage(language = '') {
@@ -2801,18 +2874,18 @@ describe('CollectionDetailComponent — refused query', () => {
 
   it('keeps a language clearable when fetching names fails', async () => {
     const { fixture, request, menu } = await renderLanguage('ja');
-    expect(menu.textContent?.trim()).toBe('ja');
+    expect(menu.textContent?.trim()).toBe('Language ja');
     fakeAsync(() => {
       request.flush('unavailable', { status: 503, statusText: 'Unavailable' });
       // Settle deferred RxJS errors in this spec, even if the fallback is broken.
       tick();
     })();
     fixture.detectChanges();
-    expect(menu.textContent?.trim()).toBe('ja');
+    expect(menu.textContent?.trim()).toBe('Language ja');
     menu.click();
     fixture.detectChanges();
     const reset = document.querySelector<HTMLElement>('[role="listbox"] [role="option"]')!;
-    expect(reset.textContent?.trim()).toBe('Any language');
+    expect(reset.textContent?.trim()).toBe('Any');
     reset.click();
     expect(fixture.componentInstance.filters.language).toBe('');
   });
@@ -2830,33 +2903,29 @@ describe('CollectionDetailComponent — refused query', () => {
       const options = Array.from(
         document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]'),
       );
-      expect(options.map((o) => o.textContent?.trim())).toEqual([
-        'Any language',
-        'Japanese',
-        'Klingon',
-      ]);
+      expect(options.map((o) => o.textContent?.trim())).toEqual(['Any', 'Japanese', 'Klingon']);
       options[i].click();
       fixture.detectChanges();
     };
     pick(2);
     expect(fixture.componentInstance.filters.language).toBe('tlh');
-    expect(menu.textContent?.trim()).toBe('Klingon');
+    expect(menu.textContent?.trim()).toBe('Language Klingon');
     pick(0);
     expect(fixture.componentInstance.filters.language).toBe('');
-    expect(menu.textContent?.trim()).toBe('Any language');
+    expect(menu.textContent?.trim()).toBe('Language Any');
   });
 });
 
 // ---- Keyboard and screen reader (#91) ----------------------------------------
 
 describe('CollectionDetailComponent — keyboard and screen reader', () => {
-  async function render(cards: CollectionCardDto[] = []) {
+  async function render(cards: CollectionCardDto[] = [], coverUri: string | null = null) {
     await setupTestBed();
     const store = TestBed.inject(MockStore);
     store.setState({
       collection: {
         collections: [],
-        activeCollection: makeCollection(cards),
+        activeCollection: { ...makeCollection(cards), coverUri },
         loading: false,
         error: null,
       },
@@ -2868,36 +2937,26 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  const ART = 'https://example.test/art.jpg';
+
   it('the header cover is a named button that opens the cover picker', async () => {
-    const { fixture, el } = await render();
+    const { fixture, el } = await render([], ART);
     const cover = el.querySelector<HTMLElement>('.header-cover')!;
     expect(cover.tagName).toBe('BUTTON');
-    expect(cover.getAttribute('aria-label')).toBe('Set a cover image');
+    expect(cover.getAttribute('aria-label')).toBe('Change cover image');
     cover.click();
     fixture.detectChanges();
     expect(fixture.componentInstance.showDetailCoverPicker).toBeTrue();
   });
 
-  it('draws the cover as a --ctl-h square control, set or not (MtgEngine#309, #366)', async () => {
-    const { fixture, el } = await render();
+  it('draws the cover 48 px square with a mouse, 44 px on touch or a phone (MtgEngine#1022)', async () => {
+    const { fixture, el } = await render([], ART);
     document.body.appendChild(el);
-    const ctl = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ctl-h'));
-    const size = () => {
-      const box = el.querySelector('.header-cover')!.getBoundingClientRect();
-      return [Math.round(box.width), Math.round(box.height)];
-    };
-    // On master: a 44x44 icon button beside a 62x44 thumbnail once a cover was set.
-    expect(size()).toEqual([ctl, ctl]);
-    TestBed.inject(MockStore).setState({
-      collection: {
-        collections: [],
-        activeCollection: { ...makeCollection(), coverUri: 'https://example.test/art.jpg' },
-        loading: false,
-        error: null,
-      },
-    });
-    fixture.detectChanges();
-    expect(size()).toEqual([ctl, ctl]);
+    // Asked with the styles' own queries: CI's headless Chrome has no mouse.
+    const small = matchMedia('(hover: none), (max-width: 639.98px)').matches;
+    const size = small ? 44 : 48;
+    const box = el.querySelector('.header-cover')!.getBoundingClientRect();
+    expect([Math.round(box.width), Math.round(box.height)]).toEqual([size, size]);
     fixture.destroy();
     el.remove();
   });
@@ -2936,7 +2995,7 @@ describe('CollectionDetailComponent — keyboard and screen reader', () => {
   });
 
   it('offline, the header writes and the bar’s − and + say why they are off (MtgEngine#475)', async () => {
-    const { fixture, el } = await render([makeCollectionCard()]);
+    const { fixture, el } = await render([makeCollectionCard()], ART);
     TestBed.inject(ToastService).setStatus('You’re offline.');
     fixture.detectChanges();
     const off = Array.from(
@@ -3484,7 +3543,8 @@ describe('CollectionDetailComponent — one control system', () => {
   const CONTROLS = [
     '.collection-select',
     '.view-trigger',
-    'app-collection-tools button',
+    // Not the eye beside the value: it is a bare icon in the line of text (MtgEngine#1022).
+    'app-collection-tools .header-actions > button',
     '.ctl-switch',
     '.display-toggle',
     'app-select-menu.ctl-select-menu .asm-btn',
@@ -3570,12 +3630,12 @@ describe('CollectionDetailComponent — one control system', () => {
     const panel: [string, 'minHeight' | 'height', number][] = [
       ['.filters-trigger', 'minHeight', 1],
       ['.binder-panel [data-chips="cmc"] .text-chip', 'minHeight', 7],
-      ['.binder-panel :is(.color-chip, .rarity-badge)', 'height', 11],
+      ['.binder-panel .rarity-badge', 'height', 4],
       ['.size-line .zoom-btn', 'minHeight', 2],
       ['app-select-menu.set-filter-menu .asm-btn', 'minHeight', 1],
-      ['.owned-field input', 'height', 1],
       ['.owned-field .asm-btn', 'minHeight', 3],
-      ['.binder-panel .ctl-switch', 'minHeight', 4],
+      ['.binder-panel .ctl-switch', 'minHeight', 3],
+      ['.binder-panel .duplicates', 'minHeight', 1],
     ];
     for (const size of [getComputedStyle(root).getPropertyValue('--ctl-h').trim(), '52px']) {
       root.style.setProperty('--ctl-h', size);
@@ -3599,6 +3659,13 @@ describe('CollectionDetailComponent — one control system', () => {
       try {
         setPointer(f, pointer);
         f.doc.body.innerHTML = fixture.nativeElement.outerHTML;
+        const colors = f.doc.querySelectorAll('.binder-panel .color-chip');
+        expect(colors.length).toBe(7);
+        for (const color of Array.from(colors)) {
+          const style = f.win.getComputedStyle(color);
+          const size = pointer === 'mouse' ? '36px' : '44px';
+          expect([style.width, style.height]).toEqual([size, size]);
+        }
         const type = (el: Element): string[] => {
           const s = f.win.getComputedStyle(el);
           return [s.fontSize, s.fontWeight, s.textTransform];
@@ -3610,7 +3677,7 @@ describe('CollectionDetailComponent — one control system', () => {
           ),
         );
         const tools = f.doc.querySelectorAll(
-          '.view-trigger, .collection-select, app-collection-tools button, .scan-btn-header',
+          '.view-trigger, .collection-select, app-collection-tools .header-actions > button, .scan-btn-header',
         );
         expect(tools.length).toBeGreaterThan(5);
         const group = f.win.getComputedStyle(
@@ -3635,9 +3702,8 @@ describe('CollectionDetailComponent — one control system', () => {
               group.letterSpacing,
             ]);
         }
-        // Eight mana values, the Filters trigger, Set and five owned fields including Location.
-        expect(els.length).toBe(15);
-        expect(els.filter((el) => el.tagName === 'INPUT').length).toBe(1);
+        // Ten types, eight costs, three finishes, five conditions, trigger and four menus.
+        expect(els.length).toBe(31);
         for (const el of els) {
           const [size, weight, transform] = select;
           expect(type(el))
@@ -3856,11 +3922,10 @@ describe('CollectionDetailComponent — filter bar on a short landscape screen',
   it('moves the filter bar into the header rail under the name on a short landscape screen', async () => {
     await render(true);
     expect(bars('.grid-area').length).toBe(0);
-    // Straight after the binder's name, before its meta line and actions, so search is on
-    // screen as the page opens.
+    // Straight after the block (the name and its line, MtgEngine#1022), before the actions, so
+    // search is on screen as the page opens.
     const bar = el.querySelector('.detail-header app-card-grid-filters')!;
-    expect(bar.previousElementSibling!.classList).toContain('header-title');
-    expect(bar.nextElementSibling!.classList).toContain('tools-meta');
+    expect(bar.previousElementSibling!.classList).toContain('tools-lead');
     expect(searchField('.detail-header')!.getAttribute('aria-label')).toBe(
       'Search this collection by name',
     );
@@ -3924,5 +3989,743 @@ describe('CollectionDetailComponent — filter bar on a short landscape screen',
     back.focus();
     TestBed.inject(ApplicationRef).tick();
     expect(document.activeElement).toBe(back);
+  });
+});
+
+// ── Merge printings: a tile stands for every row behind it (MtgEngine#1033) ──────────────
+
+describe('CollectionDetailComponent — selecting a merged tile', () => {
+  const details = { name: 'Lightning Bolt' } as CollectionCardDto['cardDetails'];
+  /** Two printings of one card: 1 regular, and 1 regular + 1 etched, so the tile shows 3. */
+  const first = makeCollectionCard({ id: 'first', cardDetails: details });
+  const second = makeCollectionCard({
+    id: 'second',
+    scryfallId: 'scry-2',
+    quantityEtched: 1,
+    cardDetails: details,
+  });
+  const lone = makeCollectionCard({
+    id: 'lone',
+    oracleId: 'oracle-2',
+    cardDetails: { name: 'Counterspell' } as CollectionCardDto['cardDetails'],
+  });
+  const seenFirst = { board: 'main' as const, quantity: 1, quantityFoil: 0, quantityEtched: 0 };
+  const seenSecond = { ...seenFirst, quantityEtched: 1 };
+
+  let fixture: ComponentFixture<CollectionDetailComponent>;
+  let page: CollectionDetailComponent;
+  let store: MockStore;
+  let actions: Subject<Action>;
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  /** The page asked for is read: after the debounce, as the server's answer. */
+  async function arrive(cards: CollectionCardDto[]) {
+    await new Promise((done) => setTimeout(done, 200));
+    show2(cards);
+    actions.next(CollectionActions.loadCollectionSuccess({ collection: pagedCollection(cards) }));
+    fixture.detectChanges();
+  }
+  const off = () =>
+    ['.select-move-btn', '.select-edit-btn'].map(
+      (s) => document.querySelector<HTMLButtonElement>(s)!.disabled,
+    );
+
+  async function open(cards: CollectionCardDto[] = [first, second], merged = true) {
+    actions = new Subject<Action>();
+    await setupTestBed(new Actions(actions));
+    store = TestBed.inject(MockStore);
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: [{ id: 'col-2', name: 'Trade', cardCount: 0 }] as never,
+        activeCollection: pagedCollection(cards),
+      },
+    });
+    fixture = TestBed.createComponent(CollectionDetailComponent);
+    page = fixture.componentInstance;
+    fixture.detectChanges();
+    if (merged) page.toggleGroupSameCard();
+    fixture.detectChanges();
+    if (merged) await arrive(cards);
+    click('.collection-select');
+  }
+  const targets = [{ id: 'col-2', name: 'Trade', cardCount: 0 }] as never;
+  function show2(cards: CollectionCardDto[]) {
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: targets,
+        activeCollection: pagedCollection(cards),
+      },
+    });
+    fixture.detectChanges();
+  }
+  function click(selector: string) {
+    document.querySelector<HTMLButtonElement>(selector)!.click();
+    fixture.detectChanges();
+  }
+  const text = (selector: string) => document.querySelector(selector)?.textContent?.trim();
+  const ids = () => [...page.moves.selectedIds].sort();
+  async function openEdit() {
+    click('.select-edit-btn');
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  it('selects both printings from one tile and counts it as one card', async () => {
+    await open();
+    click('.tile-select');
+    expect(ids()).toEqual(['first', 'second']);
+    expect(text('.select-count')).toBe('1 selected');
+    expect(text('.select-all')).toBe('Deselect all');
+    click('.tile-select');
+    expect(ids()).toEqual([]);
+  });
+
+  it('selects every row behind every tile with Select all', async () => {
+    await open([first, second, lone]);
+    expect(text('.select-all')).toBe('Select all 2 on this page');
+    click('.select-all');
+    expect(ids()).toEqual(['first', 'lone', 'second']);
+    expect(text('.select-count')).toBe('2 selected');
+    expect(text('.select-all')).toBe('Deselect all');
+  });
+
+  it('removes every row of the tile, naming the copies, with each row as it was seen', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    expect(text('#bulk-title')).toBe('Edit 1 selected card');
+    expect(text('.bulk-remove')).toBe('Remove 3 copies');
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 3 copies of 1 card?');
+    expect(text('app-confirm-dialog')).toContain('All copies of the selected cards');
+    click('app-confirm-dialog .confirm-ok');
+    expect(bulk).toHaveBeenCalledOnceWith(
+      'col-1',
+      ['first', 'second'],
+      'remove',
+      null,
+      null,
+      null,
+      [seenFirst, seenSecond],
+    );
+  });
+
+  it('tags every row of the tile', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    const input = document.querySelector<HTMLInputElement>('input[name="tag"]')!;
+    input.value = 'Trade';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    click('.bulk-apply');
+    expect(bulk).toHaveBeenCalledOnceWith(
+      'col-1',
+      ['first', 'second'],
+      'tag',
+      'Trade',
+      null,
+      null,
+      undefined,
+    );
+  });
+
+  it('moves every row of the tile and says how many copies', async () => {
+    await open();
+    click('.tile-select');
+    click('.select-move-btn');
+    expect(text('.picker-modal h2')).toBe('Move 3 copies of 1 card');
+    const dispatch = spyOn(store, 'dispatch').and.callThrough();
+    page.moves.confirmBulkMove('col-2');
+    expect(dispatch.calls.mostRecent().args[0] as unknown).toEqual({
+      type: CollectionActions.moveCards.type,
+      collectionId: 'col-1',
+      cardIds: ['first', 'second'],
+      targetCollectionId: 'col-2',
+      targetName: 'Trade',
+      seen: [seenFirst, seenSecond],
+      what: '3 copies of 1 card',
+    });
+  });
+
+  it('takes in a printing that arrives while the tile is selected', async () => {
+    await open();
+    click('.tile-select');
+    show2([first, second, makeCollectionCard({ id: 'third', cardDetails: details })]);
+    expect(ids()).toEqual(['first', 'second', 'third']);
+  });
+
+  it('leaves a printing that arrives behind an open window out of that window', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    show2([first, second, makeCollectionCard({ id: 'third', cardDetails: details })]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(text('.bulk-remove')).toBe('Remove 3 copies');
+    click('.bulk-cancel');
+    expect(ids()).toEqual(['first', 'second', 'third']);
+  });
+
+  it('takes in the other printing when Merge printings is switched on', async () => {
+    await open([first, second], false);
+    click('.tile-select');
+    expect(ids()).toEqual(['first']);
+    page.toggleGroupSameCard();
+    fixture.detectChanges();
+    expect(ids()).toEqual(['first', 'second']);
+  });
+
+  it('drops the printing a filter hides, and says the hidden copies stay', async () => {
+    await open();
+    click('.tile-select');
+    // The server answers a finish filter with the matching row alone.
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    await arrive([second]);
+    expect(ids()).toEqual(['second']);
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 2 copies of 1 card?');
+    expect(text('app-confirm-dialog')).toContain('printings hidden by filters stay.');
+    expect(text('app-confirm-dialog')).not.toContain('All copies');
+  });
+
+  it('says in the move window that hidden copies stay', async () => {
+    await open();
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+    click('.select-move-btn');
+    expect(text('.picker-lead')).toContain('printings hidden by filters stay here.');
+  });
+
+  it('will not move more rows than one request takes', async () => {
+    const many = Array.from({ length: 501 }, (_, i) =>
+      makeCollectionCard({ id: `row-${i}`, scryfallId: `scry-${i}`, cardDetails: details }),
+    );
+    await open(many);
+    click('.tile-select');
+    click('.select-move-btn');
+    expect(text('.picker-error')).toBe('Too many to change at once. Select fewer cards.');
+    click('.picker-target input');
+    expect(document.querySelector<HTMLButtonElement>('.picker-confirm')!.disabled).toBeTrue();
+  });
+
+  it('takes the foil, sideboard and maybe rows of a tile, each as it was seen', async () => {
+    const row = (id: string, more: Partial<CollectionCardDto>) =>
+      makeCollectionCard({ id, scryfallId: 'scry-' + id, cardDetails: details, ...more });
+    await open([
+      first,
+      row('foil', { quantity: 0, quantityFoil: 2 }),
+      row('side', { board: 'side' }),
+      row('maybe', { board: 'maybe' }),
+    ]);
+    click('.tile-select');
+    expect(ids()).toEqual(['first', 'foil', 'maybe', 'side']);
+    await openEdit();
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 5 copies of 1 card?');
+    click('app-confirm-dialog .confirm-ok');
+    const [, sent, , , , , seen] = bulk.calls.mostRecent().args;
+    expect(Object.fromEntries(sent.map((id, i) => [id, seen![i]]))).toEqual({
+      first: seenFirst,
+      foil: { ...seenFirst, quantity: 0, quantityFoil: 2 },
+      side: { ...seenFirst, board: 'side' },
+      maybe: { ...seenFirst, board: 'maybe' },
+    });
+  });
+
+  it('keeps every row selected when Merge printings is switched off', async () => {
+    await open();
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    await arrive([first, second]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(text('.select-count')).toBe('2 selected');
+    expect(off()).toEqual([false, false]);
+  });
+
+  it('keeps Move and Edit off while the merged page is still on its way', async () => {
+    await open([first], false);
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    // The line waits, so a quick answer does not make the bar jump.
+    await new Promise((done) => setTimeout(done, 650));
+    fixture.detectChanges();
+    expect(text('.select-hold [role="status"]')).toBe(
+      'Move and Edit are off while the list loads.',
+    );
+    await arrive([first, second]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(off()).toEqual([false, false]);
+    expect(text('.select-hold [role="status"]')).toBe('');
+  });
+
+  it('offers Try again after the merged page fails, and an edit in place does not lift it', async () => {
+    await open([first], false);
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    await new Promise((done) => setTimeout(done, 200));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    expect(text('.select-hold [role="status"]')).toBe(
+      'Move and Edit are off. The list did not load.',
+    );
+    // A count changed on a tile rebuilds the page data from the same old rows.
+    show2([first]);
+    expect(off()).toEqual([true, true]);
+    const retry = spyOn(page.paging, 'retry').and.callThrough();
+    click('.select-retry');
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(off()).toEqual([true, true]);
+    await arrive([first, second]);
+    expect(off()).toEqual([false, false]);
+  });
+
+  it('says why the merged page failed and holds Try again for the wait it names', async () => {
+    await open([first], false);
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    await new Promise((done) => setTimeout(done, 200));
+    const message = 'Too many requests. Try again in 37 seconds.';
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 429,
+        message,
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
+    expect(text('.select-hold [role="status"]')).toBe(
+      'Move and Edit are off. The list did not load. ' + message,
+    );
+    const retry = spyOn(page.paging, 'retry');
+    expect(document.querySelector('.select-retry')!.getAttribute('aria-disabled')).toBe('true');
+    click('.select-retry');
+    expect(retry).not.toHaveBeenCalled();
+    // The line and the chart strip read one failure, also after an edit in place.
+    show2([first]);
+    expect(page.paging.failed).toBe(message);
+    expect(text('.select-hold [role="status"]')).toContain(message);
+  });
+
+  it('keeps Move and Edit off while a filter switched off is still loading', async () => {
+    await open();
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+    page.filters.finish = '';
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    await arrive([first, second]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(off()).toEqual([false, false]);
+  });
+
+  it('keeps Edit open while its Remove is being sent, so a refusal is read', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    const answer = new Subject<never>();
+    spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.returnValue(answer);
+    click('.bulk-remove');
+    click('app-confirm-dialog .confirm-ok');
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('.bulk-panel')).not.toBeNull();
+    answer.error(
+      new HttpErrorResponse({
+        status: 409,
+        error: { detail: 'Some cards changed. Reload and try again.' },
+      }),
+    );
+    fixture.detectChanges();
+    expect(text('.bulk-body [role="alert"]')).toBe('Some cards changed. Reload and try again.');
+  });
+
+  it('closes an open window when its rows are being read again', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('.bulk-panel')).toBeNull();
+    await arrive([first, second]);
+    click('.select-move-btn');
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('.picker-modal')).toBeNull();
+  });
+
+  for (const [name, filter] of [
+    ['colour', (f: CollectionDetailComponent['filters']) => f.colors.add('R')],
+    ['type', (f: CollectionDetailComponent['filters']) => f.types.add('Instant')],
+    ['mana value', (f: CollectionDetailComponent['filters']) => (f.cmc = '1')],
+  ] as const)
+    it(`says all copies under a ${name} filter, which every printing answers alike`, async () => {
+      await open();
+      filter(page.filters);
+      page.onFiltersChanged();
+      await arrive([first, second]);
+      click('.tile-select');
+      await openEdit();
+      click('.bulk-remove');
+      expect(text('app-confirm-dialog')).toContain('All copies of the selected cards');
+    });
+
+  it('says hidden copies stay under a rarity filter, which printings can differ in', async () => {
+    await open();
+    page.filters.rarities.add('rare');
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog')).toContain('Copies hidden by filters stay.');
+  });
+
+  // A Finish filter shows one finish of a row, and the API removes and moves whole rows
+  // (MtgEngine#1046): the windows name the other finishes that go with it.
+  const copies = (id: string, quantity: number, quantityFoil: number, quantityEtched: number) =>
+    makeCollectionCard({
+      id,
+      oracleId: 'oracle-' + id,
+      scryfallId: 'scry-' + id,
+      cardDetails: { name: id } as CollectionCardDto['cardDetails'],
+      quantity,
+      quantityFoil,
+      quantityEtched,
+    });
+  const regular = copies('regular', 2, 0, 0);
+  const foil = copies('foil', 0, 1, 0);
+  const etched = copies('etched', 0, 0, 3);
+  const mixed = copies('mixed', 2, 1, 1);
+  const every = 'All copies of the selected cards will be removed from this collection.';
+  const taken = (others: string) =>
+    `Every copy is removed, including ${others} copies your filters leave out.`;
+
+  for (const [rows, finish, merged, says] of [
+    [[regular], '', false, every],
+    [[foil], '', false, every],
+    [[etched], '', true, every],
+    [[mixed], '', false, every],
+    [[regular], 'nonfoil', false, every],
+    [[foil], 'foil', false, every],
+    [[etched], 'etched', false, every],
+    [[mixed], 'etched', false, taken('Regular and Foil')],
+    [[mixed], 'foil', false, taken('Regular and Etched')],
+    [[mixed], 'nonfoil', false, taken('Foil and Etched')],
+    [[regular, foil, etched, mixed], '', false, every],
+    [[foil, mixed], 'foil', false, taken('Regular and Etched')],
+    [[etched, mixed], 'etched', false, taken('Regular and Foil')],
+  ] as const)
+    it(`removes whole rows of ${rows.map((r) => r.id).join(' and ')} under the “${finish}” finish filter, and says so`, async () => {
+      await open([...rows], merged);
+      page.filters.finish = finish;
+      page.onFiltersChanged();
+      await arrive([...rows]);
+      click('.select-all');
+      await openEdit();
+      const total = rows.reduce((n, r) => n + r.quantity + r.quantityFoil + r.quantityEtched!, 0);
+      // One copy each reads as a card, not a copy.
+      expect(text('.bulk-remove')).toBe(total === 1 ? 'Remove 1 card' : `Remove ${total} copies`);
+      const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+      click('.bulk-remove');
+      expect(text('app-confirm-dialog')).toContain(says + ' You can undo this for 5 seconds.');
+      click('app-confirm-dialog .confirm-ok');
+      expect(bulk).toHaveBeenCalledOnceWith(
+        'col-1',
+        rows.map((r) => r.id),
+        'remove',
+        null,
+        null,
+        null,
+        rows.map((r) => ({
+          board: 'main' as const,
+          quantity: r.quantity,
+          quantityFoil: r.quantityFoil,
+          quantityEtched: r.quantityEtched!,
+        })),
+      );
+    });
+
+  /** Two printings merged, one of them hidden by the Etched filter. */
+  async function filtered() {
+    await open();
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+  }
+
+  it('says both what goes and what stays for a merged tile under a finish filter', async () => {
+    await filtered();
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog')).toContain(
+      taken('Regular') +
+        ' Other printings hidden by filters stay. You can undo this for 5 seconds.',
+    );
+  });
+
+  // Condition and Tag work per finish too, as the API's filter does (MtgEngine#1046).
+  const held = (condition: string, tags: string[]) => ({
+    condition,
+    tags,
+    addedAt: null,
+    priceAtAdd: null,
+  });
+  const graded = {
+    ...copies('graded', 1, 1, 0),
+    finishData: { nonfoil: held('NM', ['trade']), foil: held('LP', []) },
+  };
+  for (const [name, set] of [
+    ['a Condition filter', () => (page.filters.condition = 'NM')],
+    ['a Tag filter', () => (page.filters.tag = 'Trade')],
+    [
+      'Finish, Condition and Tag together',
+      () => Object.assign(page.filters, { finish: 'nonfoil', condition: 'NM', tag: 'trade' }),
+    ],
+  ] as const)
+    it(`names the copies ${name} leaves out, in all three windows`, async () => {
+      await open([graded], false);
+      set();
+      page.onFiltersChanged();
+      await arrive([graded]);
+      click('.select-all');
+      click('.select-move-btn');
+      expect(text('.picker-lead')).toBe(
+        'Choose where these copies go. Every copy moves, including Foil copies your filters leave out.',
+      );
+      click('.picker-modal .modal-close-btn');
+      await openEdit();
+      expect(text('.bulk-body > p')).toBe(
+        'Every copy is changed, including Foil copies your filters leave out.',
+      );
+      click('.bulk-remove');
+      expect(text('app-confirm-dialog')).toContain(taken('Foil'));
+    });
+
+  it('counts only the selected rows when it names the copies left out', async () => {
+    await open([foil, mixed], false);
+    page.filters.finish = 'foil';
+    page.onFiltersChanged();
+    await arrive([foil, mixed]);
+    click('.tile-select');
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog')).toContain(every);
+  });
+
+  it('keeps the failure on the page after Done, with Try again', async () => {
+    await open([first], false);
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 500,
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
+    click('.select-done');
+    expect(text('.stale-rows .empty-title')).toBe("Cards didn't load");
+    const dispatch = spyOn(store, 'dispatch').and.callThrough();
+    click('.stale-rows .le-action');
+    expect(document.querySelector('.stale-rows')).toBeNull();
+    await new Promise((done) => setTimeout(done, 250));
+    expect(dispatch).toHaveBeenCalledWith(CollectionActions.refreshCollection({ id: 'col-1' }));
+  });
+
+  it('leaves a refused query to the filter bar', async () => {
+    await open([first], false);
+    click('.select-done');
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: targets,
+        activeCollection: pagedCollection([first]),
+        queryNotice: { id: 'col-1', message: 'Bad search.' },
+      },
+    });
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 400,
+        queryNotice: 'Bad search.',
+      }),
+    );
+    fixture.detectChanges();
+    expect(document.querySelector('.stale-rows')).toBeNull();
+  });
+
+  it('puts focus on Done when a refused Move is closed while the list has failed', async () => {
+    await open();
+    click('.tile-select');
+    click('.select-move-btn');
+    page.moves.confirmBulkMove('col-2');
+    actions.next(
+      CollectionActions.moveCardsFailure({
+        collectionId: 'col-1',
+        targetCollectionId: 'col-2',
+        error: 'Not moved.',
+      }),
+    );
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 500,
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
+    (document.activeElement as HTMLElement).blur();
+    click('.picker-modal .modal-close-btn');
+    expect(document.activeElement).toBe(document.querySelector('.select-done'));
+  });
+
+  it('says in the Edit window that a change reaches every finish', async () => {
+    await filtered();
+    await openEdit();
+    expect(text('.bulk-body > p')).toBe(
+      'Every copy is changed, including Regular copies your filters leave out.' +
+        ' Other printings hidden by filters are not changed.',
+    );
+  });
+
+  it('says in the move window that every finish moves', async () => {
+    await filtered();
+    click('.select-move-btn');
+    expect(text('.picker-lead')).toBe(
+      'Choose where these copies go. Every copy moves, including Regular copies your filters' +
+        ' leave out. Other printings hidden by filters stay here.',
+    );
+  });
+
+  it('keeps Edit open with its refusal when the list is read again and arrives', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.returnValue(
+      throwError(() => new HttpErrorResponse({ status: 500, error: { detail: 'Not removed.' } })),
+    );
+    click('.bulk-remove');
+    click('app-confirm-dialog .confirm-ok');
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await arrive([first, second]);
+    expect(text('.bulk-body [role="alert"]')).toBe('Not removed.');
+  });
+
+  it('keeps the move window open with its refusal while the list is read again', async () => {
+    await open();
+    click('.tile-select');
+    click('.select-move-btn');
+    page.moves.confirmBulkMove('col-2');
+    actions.next(
+      CollectionActions.moveCardsFailure({
+        collectionId: 'col-1',
+        targetCollectionId: 'col-2',
+        error: 'Not moved.',
+      }),
+    );
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await arrive([first, second]);
+    expect(text('.picker-error')).toBe('Not moved.');
+  });
+
+  it('starts the 600 ms before the loading line again with each new request', async () => {
+    await open([first], false);
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    fixture.detectChanges();
+    await new Promise((done) => setTimeout(done, 450));
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await new Promise((done) => setTimeout(done, 450));
+    fixture.detectChanges();
+    expect(text('.select-hold [role="status"]')).toBe('');
+    await new Promise((done) => setTimeout(done, 200));
+    fixture.detectChanges();
+    expect(text('.select-hold [role="status"]')).toBe(
+      'Move and Edit are off while the list loads.',
+    );
+  });
+
+  /** Whether the toast for a failed re-read is held back, as the effect asks. */
+  const barSays = (id = 'col-1', refused = false) =>
+    TestBed.inject(CollectionQueryState).pageSaysFailure?.(id, refused);
+
+  it('leaves a refused query to the filter bar, and toasts it in Build where there is none', async () => {
+    await open([first]);
+    expect(barSays('col-1', true)).toBeTrue();
+    page.toggleSwapMode();
+    expect(barSays('col-1', true)).toBeFalse();
+  });
+  function failRead() {
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+  }
+
+  it('holds the toast only while the selection bar says the failure, and drops the line', async () => {
+    await open([first]);
+    failRead();
+    expect(barSays()).toBeTrue();
+    expect(barSays('col-2')).toBeFalse();
+    expect(document.querySelector('.select-retry')).not.toBeNull();
+    expect(document.querySelector('.stale-rows')).toBeNull();
+    click('.select-done');
+    expect(barSays()).toBeFalse();
+    expect(document.querySelector('.stale-rows')).not.toBeNull();
+    fixture.destroy();
+    expect(TestBed.inject(CollectionQueryState).pageSaysFailure).toBeNull();
+  });
+
+  for (const [where, go] of [
+    ['with the cards scrolled, outside Select', () => click('.select-done')],
+    ['in Build, where there is no grid', () => page.toggleSwapMode()],
+    ['with printings not merged, where the bar says nothing', () => page.toggleGroupSameCard()],
+  ] as const)
+    it(`leaves the toast on for a failed re-read ${where}`, async () => {
+      await open([first]);
+      go();
+      fixture.detectChanges();
+      actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+      expect(barSays()).toBeFalse();
+    });
+
+  it('brings the line into view when Done makes it appear', async () => {
+    await open([first]);
+    failRead();
+    const scroll = spyOn(Element.prototype, 'scrollIntoView');
+    click('.select-done');
+    await new Promise((done) => setTimeout(done));
+    expect(scroll.calls.mostRecent()?.object).toBe(document.querySelector('.stale-rows')!);
+    expect(scroll.calls.mostRecent()?.args).toEqual([{ block: 'start' }]);
   });
 });

@@ -5,7 +5,7 @@ import { CollectionUndoService } from './collection-undo.service';
 import { CollectionOwnershipService } from './collection-ownership.service';
 import { inject, Injectable } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
-import { Observable, tap, map } from 'rxjs';
+import { Observable, tap, map, timeout } from 'rxjs';
 
 import {
   CollectionDto,
@@ -25,12 +25,32 @@ import {
   MergeCollectionsResultDto,
 } from '../models/card.models';
 import { CollectionValuePointDto } from '../models/collection.models';
+import { readerFinishWords } from '../models/card-finishes';
 import {
   CollectionImportLine,
   CollectionImportPreviewDto,
   CollectionImportResultDto,
   CollectionImportSource,
 } from '../models/collection-import.models';
+
+/** Whole-binder facets. Servers before #897 only returned types and tag suggestions. */
+export interface CollectionChoices {
+  types: string[];
+  tags: string[];
+  colors?: string[];
+  cmc?: string[];
+  rarities?: string[];
+  finish?: string[];
+  condition?: string[];
+  language?: string[];
+  set?: { code: string; name: string }[];
+  location?: { id: string; name: string }[];
+  hasNoLocation?: boolean;
+  duplicatesOnly?: boolean;
+  /** The filters whose one value every owned copy has, by field name (MtgEngine#935). An
+   * older server sends none. */
+  uniform?: string[];
+}
 
 /** The collection export formats the API writes (MtgEngine `CollectionExportPresets`, #117). */
 export type CollectionExportFormat =
@@ -52,6 +72,18 @@ export interface CollectionExportPresetLimits {
   warnings: string[];
   fixed: string[];
 }
+
+/**
+ * How long a page of a collection may take before it counts as not loaded (MtgEngine#1046).
+ * The server reads every row of the collection to answer one page, and a printing it has not
+ * cached yet can cost a call to the card catalogue, so a large collection's first page is the
+ * slow case. A minute is far past a good answer on a slow phone, and the same limit the
+ * import preview gives its whole-collection read; past it the connection is taken as dropped.
+ */
+export const PAGE_REQUEST_TIMEOUT_MS = 60_000;
+
+/** The toast for a re-read that failed where no line or bar on screen says it. */
+export const STALE_TOAST = "This collection couldn't refresh. Showing what was last loaded.";
 
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
@@ -92,7 +124,7 @@ export class CollectionApiService {
   constructor(private http: HttpClient) {}
 
   filterChoices(id: string, tagPrefix: string) {
-    return this.http.post<{ types: string[]; tags: string[] }>(
+    return this.http.post<CollectionChoices>(
       `${this.base}/${encodeURIComponent(id)}/filter-choices`,
       { tagPrefix },
     );
@@ -144,7 +176,14 @@ export class CollectionApiService {
       .get<{
         presets: CollectionExportPresetLimits[];
       }>(this.base + '/' + encodeURIComponent(id) + '/export/limits')
-      .pipe(map((body) => body.presets));
+      .pipe(
+        map((body) =>
+          body.presets.map((preset) => ({
+            ...preset,
+            warnings: preset.warnings.map(readerFinishWords),
+          })),
+        ),
+      );
   }
 
   getCollections(): Observable<CollectionDto[]> {
@@ -238,8 +277,19 @@ export class CollectionApiService {
       q.duplicatesOnly
     );
   }
+  /**
+   * Whether the page on screen already says that this collection's refresh failed. With no
+   * page to ask, a refused query is left to the filter bar that words it.
+   */
+  saysFailedRefresh({ id, queryNotice }: { id: string; queryNotice: string | null }): boolean {
+    return this.queries.pageSaysFailure?.(id, !!queryNotice) ?? !!queryNotice;
+  }
+
   getCollection(id: string): Observable<CollectionDetailDto> {
-    return this.queryCollection(id, this.queries.get(id));
+    // Unsubscribing at the limit cancels the request, so its late answer cannot land.
+    return this.queryCollection(id, this.queries.get(id)).pipe(
+      timeout({ first: PAGE_REQUEST_TIMEOUT_MS }),
+    );
   }
 
   /** Daily totals for one of the caller's collections; empty until the worker first runs. */

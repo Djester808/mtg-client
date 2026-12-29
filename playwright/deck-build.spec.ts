@@ -16,6 +16,8 @@ import {
 import type { Page, BrowserContext, Route } from '@playwright/test';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY, openRules } from './support/deck-page';
+import { openDeckView, viewTrigger } from './support/deck-view';
 
 // openRoute freezes Date.now. Advance it past the panel's RxJS debounce after each edit.
 async function searchTick(page: Page) {
@@ -67,6 +69,11 @@ function verdict(cards: CardRow[], commander?: CardRow) {
   });
 }
 
+/** A test's own search answers replace the ones `open` sets up: the later route wins. */
+async function replaceSearch(page: Page, search?: (r: Route) => Promise<void>) {
+  if (search) await page.route('**/api/cards/search*', search);
+}
+
 test.setTimeout(150000);
 async function open(
   page: Page,
@@ -75,6 +82,7 @@ async function open(
   edgeCases = false,
   format = 'commander',
   printings?: (r: Route) => Promise<void>,
+  search?: (r: Route) => Promise<void>,
 ) {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
@@ -163,10 +171,11 @@ async function open(
       );
     return r.fulfill({ json: hits.map((c) => c.cardDetails) });
   });
+  await replaceSearch(page, search);
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   const area = page.locator('.groups-area');
@@ -177,8 +186,8 @@ async function open(
     await original.blur();
     await settle(page);
   }
-  const entry = page.locator('app-card-grid-filters app-build-toggle button');
-  if (!(await entry.isVisible())) await page.locator('.cgf-menu-btn').click();
+  const entry = page.locator('app-collection-view app-build-toggle button');
+  await openDeckView(page);
   if (remember) {
     await settle(page);
     await area.evaluate((el) => (el.scrollTop = 128));
@@ -409,9 +418,12 @@ async function checkVerdict(page: Page) {
     );
   expect.soft(rows).not.toContain('Acidic Slime');
   expect.soft(rows).not.toContain('Meren of Clan Nel Toth');
+  const rules = await openRules(page);
   await expect
-    .soft(page.locator('.validation-bar'))
-    .toContainText('Color ID (' + rows.length + ')');
+    .soft(rules.locator('.status-problem').filter({ hasText: "Outside your commander's colors" }))
+    .toHaveCount(rows.length);
+  await page.getByRole('button', { name: /^Close .*rules$/ }).click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
   const tiles = await page.locator('.results app-deck-build-row').evaluateAll((els) =>
     els.map((el) => ({
       name: el.querySelector('.row-name')!.textContent!.trim(),
@@ -780,7 +792,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   context,
 }, info) => {
   test.skip(info.project.name !== 'se-375');
-  const { entry } = await open(page, context, 0);
+  await open(page, context, 0);
   await expect(row(page)).toBeVisible();
   let tries = 0;
   await page.route('**/api/cards/search*', async (r) => {
@@ -810,7 +822,8 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.locator('app-deck-build')).toHaveCount(0);
-  await expect((await entry.isVisible()) ? entry : page.locator('.cgf-menu-btn')).toBeFocused();
+  // Build sits in View, which has shut: the View button takes focus back.
+  await expect(viewTrigger(page)).toBeFocused();
 });
 
 const reason = 'Off color';
@@ -880,6 +893,67 @@ test('Build phone prices follow the metadata and warnings have a separate line',
   }
 });
 
+test('Build opens on widely played cards, and a tile mark stays off its card', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  const base = deck100().cards[0].cardDetails;
+  const cards = (
+    [
+      ['A Good Day to Die', 24628, ['B']],
+      ['Arcane Signet', 3, []],
+      ['Command Tower', 2, []],
+      ['Counterspell', 16, ['U']],
+      ['Sol Ring', 1, []],
+    ] as const
+  ).map(([name, edhrecRank, colorIdentity], i) => {
+    const oracleId = `0000cccc-0000-4000-8000-00000000000${i}`;
+    return { ...base, name, edhrecRank, colorIdentity, oracleId, cardId: oracleId };
+  });
+  // As the API does: the start list is inside the commander's colors, a typed name finds any card.
+  await open(page, context, 3, false, 'commander', undefined, (r) => {
+    const params = new URL(r.request().url()).searchParams;
+    const sort = params.get('sortBy') ?? 'name';
+    if (!['name', 'cmc', 'popular'].includes(sort)) return r.fulfill({ status: 400 });
+    const typed = /name:"([^"]+)"/.exec(params.get('q')!)?.[1];
+    const hits = cards.filter((c) =>
+      typed ? c.name.includes(typed) : c.colorIdentity.every((color) => color === 'B'),
+    );
+    hits.sort((a, b) =>
+      sort === 'popular' ? a.edhrecRank - b.edhrecRank : a.name.localeCompare(b.name),
+    );
+    return r.fulfill({ json: hits });
+  });
+  const names = page.locator('.results app-deck-build-row .row-name');
+  await expect(names).toHaveText([
+    'Sol Ring',
+    'Command Tower',
+    'Arcane Signet',
+    'A Good Day to Die',
+  ]);
+  await page.locator('.workspace .filters').click();
+  const sort = page.locator('[data-chips="sort"]:visible button.is-active');
+  await expect(sort).toHaveText('Popular');
+  await capture(page, 'popular-sort');
+  await page.keyboard.press('Escape');
+
+  await page.getByRole('textbox', { name: /Search (cards|every card)/ }).fill('Counterspell');
+  await searchTick(page);
+  await expect(names).toHaveText(['Counterspell']);
+  const mark = page.locator('.results app-deck-build-row .warning');
+  await expect(mark).toHaveText('Off color');
+  if (info.project.name !== 'desktop-1280') return;
+  // A phone held sideways, wide enough for tiles.
+  await resize(page, { width: 932, height: 430 });
+  await textScale(page, 2);
+  await settle(page);
+  const art = (await page.locator('.results app-deck-build-row img').boundingBox())!;
+  const label = (await mark.boundingBox())!;
+  expect(label.y).toBeGreaterThanOrEqual(art.y + art.height - 0.5);
+  await capture(page, 'mark-under-card');
+});
+
 test('Build desktop has one exit, aligned gutters and uniform warning tiles', async ({
   page,
   context,
@@ -892,7 +966,7 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
   await checkFonts(page);
   // The name stands in for art that is missing, never over art that loaded.
   await expect.soft(tiles.nth(4).locator('.row-name')).toBeHidden({ timeout: 500 });
-  await expect(page.locator('.validation-bar')).toBeVisible();
+  await expect(page.locator('.deck-status-btn')).toBeVisible();
   expect
     .soft(await page.getByRole('button', { name: /Done adding|Close Build/i }).allTextContents())
     .toHaveLength(1);
@@ -1131,8 +1205,10 @@ test('Build keeps touch steps separate and lines up wrapped ownership', async ({
     const missing = summary.locator('span');
     const box = (await summary.boundingBox())!;
     const line = (await missing.boundingBox())!;
-    expect.soft(line.y).toBeGreaterThan(box.y);
-    expect.soft(line.x).toBe(box.x);
+    // Both parts fit on one line at normal text; larger text drops ownership to a line of its own.
+    if (scale === 2) expect.soft(line.y).toBeGreaterThan(box.y);
+    if (line.y > box.y) expect.soft(line.x).toBe(box.x);
+    else expect.soft(box.height).toBeLessThan(line.height * 1.5);
     const a = (await minus.boundingBox())!;
     const b = (await plus.boundingBox())!;
     expect.soft(b.x - a.x - a.width).toBe(8);
@@ -1187,12 +1263,14 @@ test('Build keeps touch steps separate and lines up wrapped ownership', async ({
   await expect(minus).toHaveCSS('opacity', '0.4');
 });
 
-for (const [width, height] of [
-  [375, 667],
-  [320, 568],
-]) {
+for (const [width, height, project] of [
+  [375, 667, 'se-375'],
+  [320, 568, 'se-375'],
+  [667, 375, 'phone-landscape'],
+  [640, 360, 'phone-landscape'],
+] as const) {
   test('Build preview keeps Remove clear of Undo at ' + width, async ({ page, context }, info) => {
-    test.skip(info.project.name !== 'se-375');
+    test.skip(info.project.name !== project);
     await resize(page, { width, height });
     const printings = Array.from({ length: 6 }, (_, i) => ({
       scryfallId: `00000000-0000-4000-8000-${String(i + 1).padStart(12, '0')}`,
@@ -1248,6 +1326,11 @@ for (const [width, height] of [
       expect.soft(bar.width).toBe(width);
       expect.soft(bar.y + bar.height).toBeCloseTo(height, 0);
       expect.soft(target.y + target.height).toBeLessThanOrEqual(bar.y);
+      // Sideways, the two copy actions share one row: a wrapped Remove is pushed down (#1012).
+      if (width > height) {
+        const add = preview.getByRole('button', { name: 'Add Another' });
+        expect.soft(target.y, 'one row').toBe((await add.boundingBox())!.y);
+      }
       // At large text on the smallest phone the name is taller than half the room above the
       // bar, so it is scrolled to the top: what matters is that all of it can be read.
       await name.evaluate((el) => el.scrollIntoView({ block: 'start' }));
@@ -1283,3 +1366,24 @@ for (const [width, height] of [
     }
   });
 }
+
+test('Build Board button is 14px and Tab stays in its sheet', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await open(page, context);
+  const board = page.getByRole('combobox', { name: /Board/ });
+  await expect(board).toHaveCSS('font-size', '14px');
+  await board.click();
+  const sheet = page.locator('.asm-menu:not([data-leaving])');
+  await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused();
+  const inside = () =>
+    page.evaluate(() => !!document.activeElement?.closest('.asm-menu.sheet:not([data-leaving])'));
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('role') ?? '');
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    expect(await inside(), key).toBe(true);
+  }
+  // Tab moved between the sheet's two stops, it did not merely stay put.
+  await sheet.getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.press('Tab');
+  expect(await focused()).toBe('listbox');
+});

@@ -6,7 +6,7 @@ import {
   CollectionImportPrintingDto,
   CollectionImportRowDto,
 } from '../models/collection-import.models';
-import { ImportChoices, chosenPrinting } from './collection-import';
+import { ImportChoices, chosenPrinting, lineFinish } from './collection-import';
 
 /** Only manual corrections need a lookup. A failed lookup is different from an empty binder. */
 export function addOwnedCounts(
@@ -31,6 +31,33 @@ export function addOwnedCounts(
       ) as CollectionImportCounts,
     };
   });
+}
+
+/**
+ * Puts a second preview's counts under the choices already made. A fixed name's printings are not
+ * in the preview, so theirs come from `cards`, the rows as they are now.
+ */
+export function recountChoices<T extends { candidates: CollectionImportPrintingDto[] }>(
+  rows: readonly CollectionImportRowDto[],
+  fixes: ReadonlyMap<number, T>,
+  choices: ImportChoices,
+  cards: CollectionCardDto[],
+) {
+  const byLine = new Map(rows.map((row) => [row.line, row]));
+  const nextFixes = new Map(fixes);
+  for (const [line, fix] of nextFixes) {
+    const row = byLine.get(line);
+    if (row)
+      nextFixes.set(line, { ...fix, candidates: addOwnedCounts(fix.candidates, row, cards) });
+  }
+  const nextChoices = new Map<number, CollectionImportPrintingDto>();
+  for (const [line, chosen] of choices) {
+    const previewed = byLine.get(line)?.candidates;
+    const candidates = previewed?.length ? previewed : (nextFixes.get(line)?.candidates ?? []);
+    const printing = candidates.find((c) => c.scryfallId === chosen.scryfallId);
+    if (printing) nextChoices.set(line, printing);
+  }
+  return { fixes: nextFixes, choices: nextChoices };
 }
 
 interface Group {
@@ -79,7 +106,8 @@ export function copyComparisons(rows: readonly CollectionImportRowDto[], choices
     }
     group.current ??= printing.owned;
     const { incoming } = group;
-    incoming[row.finish] = (incoming[row.finish] ?? 0) + row.quantity;
+    const finish = lineFinish(row, printing);
+    incoming[finish] = (incoming[finish] ?? 0) + row.quantity;
   }
   return Array.from(groups.values(), ({ name, meta, current, incoming }) => {
     const exceeded = Object.values(incoming).some((n) => n > 9999);

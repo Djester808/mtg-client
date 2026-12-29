@@ -1,11 +1,19 @@
 <div class="up-page">
-  <div class="up-loading" *ngIf="loading">Loading profile…</div>
+  <div class="up-loading" *ngIf="loading && error === null">Loading profile…</div>
 
-  <div class="up-empty" *ngIf="!loading && error">
+  <div class="up-empty" *ngIf="!loading && error !== null && missing">
     <i class="bi bi-person-x empty-icon"></i>
     <p class="empty-title">Profile not found</p>
     <p class="empty-sub">{{ error }}</p>
   </div>
+
+  <app-load-error
+    *ngIf="error !== null && !missing"
+    heading="This profile didn't load"
+    [message]="error"
+    [busy]="loading"
+    (action)="retry()"
+  />
 
   <ng-container *ngIf="!loading && profile as p">
     <!-- Hero -->
@@ -35,7 +43,8 @@
       />
     </header>
     <p class="up-blocked" role="status" *ngIf="blocked">
-      You blocked this player. Their decks and comments are hidden from you in the forum.
+      You blocked this player. Their decks and comments are hidden from you, and their comments are
+      off your decks for everyone.
     </p>
 
     <div class="up-meta">
@@ -186,87 +195,123 @@
     </section>
 
     <!-- Tabs -->
-    <div class="up-tabs">
-      <button class="up-tab" [class.active]="activeTab === 'decks'" (click)="setTab('decks')">
+    <div class="up-tabs" role="tablist" aria-label="Profile content" appTabKeys>
+      <button
+        type="button"
+        role="tab"
+        id="up-tab-decks"
+        aria-controls="up-panel"
+        class="up-tab"
+        [class.active]="activeTab === 'decks'"
+        [attr.aria-selected]="activeTab === 'decks'"
+        [attr.tabindex]="activeTab === 'decks' ? 0 : -1"
+        (click)="setTab('decks')"
+      >
         Decks
         <span class="up-tab-count">{{ p.deckCount }}</span>
       </button>
-      <button class="up-tab" [class.active]="activeTab === 'comments'" (click)="setTab('comments')">
+      <button
+        type="button"
+        role="tab"
+        id="up-tab-comments"
+        aria-controls="up-panel"
+        class="up-tab"
+        [class.active]="activeTab === 'comments'"
+        [attr.aria-selected]="activeTab === 'comments'"
+        [attr.tabindex]="activeTab === 'comments' ? 0 : -1"
+        (click)="setTab('comments')"
+      >
         Comments
         <span class="up-tab-count">{{ commentsTotal }}</span>
       </button>
     </div>
 
-    <!-- Decks -->
-    <div class="up-decks" *ngIf="activeTab === 'decks'">
-      <div class="up-empty" *ngIf="p.publishedDecks.length === 0">
-        <i class="bi bi-collection empty-icon"></i>
-        <p class="empty-title">No published decks</p>
-        <p class="empty-sub">Decks they publish to the community will show up here.</p>
-      </div>
+    <div role="tabpanel" id="up-panel" tabindex="0" [attr.aria-labelledby]="'up-tab-' + activeTab">
+      <!-- Decks -->
+      <div class="up-decks" *ngIf="activeTab === 'decks'">
+        <div class="up-empty" *ngIf="p.publishedDecks.length === 0">
+          <i class="bi bi-collection empty-icon"></i>
+          <p class="empty-title">No published decks</p>
+          <p class="empty-sub">Decks they publish to the community will show up here.</p>
+        </div>
 
-      <a
-        class="up-deck-card"
-        *ngFor="let deck of p.publishedDecks"
-        [routerLink]="['/forum', deck.id]"
-      >
-        <div
-          class="up-deck-cover"
-          [style.background-image]="deck.deckCoverUri ? 'url(' + deck.deckCoverUri + ')' : 'none'"
+        <a
+          class="up-deck-card"
+          *ngFor="let deck of p.publishedDecks"
+          [routerLink]="['/forum', deck.id]"
         >
-          <div class="up-deck-cover-overlay"></div>
-          <div class="up-deck-pips">
-            <i
-              class="ms ms-cost ms-shadow"
-              *ngFor="let c of deck.colorIdentity"
-              [ngClass]="manaClass(c)"
-            ></i>
+          <div
+            class="up-deck-cover"
+            [style.background-image]="deck.deckCoverUri ? 'url(' + deck.deckCoverUri + ')' : 'none'"
+          >
+            <div class="up-deck-cover-overlay"></div>
+            <div class="up-deck-pips">
+              <i
+                class="ms ms-cost ms-shadow"
+                *ngFor="let c of deck.colorIdentity"
+                [ngClass]="manaClass(c)"
+              ></i>
+            </div>
           </div>
-        </div>
-        <div class="up-deck-body">
-          <div class="up-deck-name">{{ deck.deckName }}</div>
-          <p
-            class="up-deck-desc"
-            *ngIf="deck.description"
-            [innerHTML]="deck.description | oracleSymbols"
-          ></p>
-          <div class="up-deck-meta">
-            <span><i class="bi bi-collection"></i> {{ deck.cardCount }}</span>
-            <span><i class="bi bi-chat"></i> {{ deck.commentCount }}</span>
-            <span class="up-deck-time">{{ timeAgo(deck.publishedAt) }}</span>
+          <div class="up-deck-body">
+            <div class="up-deck-name">{{ deck.deckName }}</div>
+            <p
+              class="up-deck-desc"
+              *ngIf="deck.description"
+              [innerHTML]="deck.description | oracleSymbols"
+            ></p>
+            <div class="up-deck-meta">
+              <span><i class="bi bi-collection"></i> {{ deck.cardCount }}</span>
+              <span><i class="bi bi-chat"></i> {{ deck.commentCount }}</span>
+              <span class="up-deck-time">{{ timeAgo(deck.publishedAt) }}</span>
+            </div>
           </div>
-        </div>
-      </a>
-    </div>
-
-    <!-- Comment history -->
-    <div class="up-comments" *ngIf="activeTab === 'comments'">
-      <div class="up-empty" *ngIf="comments.length === 0">
-        <i class="bi bi-chat-left empty-icon"></i>
-        <p class="empty-title">No comments yet</p>
-        <p class="empty-sub">Nothing they have said on a deck has landed here.</p>
+        </a>
       </div>
 
-      <a class="up-comment-row" *ngFor="let c of comments" [routerLink]="['/forum', c.forumPostId]">
-        <div class="up-comment-head">
-          <span class="up-comment-deck">{{ c.deckName }}</span>
-          <span class="up-comment-time">
-            {{ timeAgo(c.createdAt)
-            }}<span class="up-comment-edited" *ngIf="c.edited"> · edited</span>
-          </span>
+      <!-- Comment history -->
+      <div #commentList class="up-comments" *ngIf="activeTab === 'comments'">
+        <div class="up-empty" *ngIf="comments.length === 0">
+          <i class="bi bi-chat-left empty-icon"></i>
+          <p class="empty-title">No comments yet</p>
+          <p class="empty-sub">Nothing they have said on a deck has landed here.</p>
         </div>
-        <p class="up-comment-content" [innerHTML]="c.content | oracleSymbols"></p>
-      </a>
 
-      <button
-        type="button"
-        class="up-more"
-        *ngIf="hasMoreComments"
-        [disabled]="commentsLoading"
-        (click)="loadMoreComments()"
-      >
-        {{ commentsLoading ? 'Loading…' : 'Load more' }}
-      </button>
+        <a
+          class="up-comment-row"
+          *ngFor="let c of comments"
+          [routerLink]="['/forum', c.forumPostId]"
+        >
+          <div class="up-comment-head">
+            <span class="up-comment-deck">{{ c.deckName }}</span>
+            <span class="up-comment-time">
+              {{ timeAgo(c.createdAt)
+              }}<span class="up-comment-edited" *ngIf="c.edited"> · edited</span>
+            </span>
+          </div>
+          <p class="up-comment-content" [innerHTML]="c.content | oracleSymbols"></p>
+        </a>
+
+        <app-load-error
+          inline
+          *ngIf="commentsFailed as failure"
+          heading="More comments didn't load"
+          [message]="failure.message"
+          [busy]="commentsLoading"
+          [focusTarget]="commentList"
+          focusNew=".up-comment-row"
+          (action)="loadMoreComments()"
+        />
+        <button
+          type="button"
+          class="up-more"
+          *ngIf="hasMoreComments && !commentsFailed"
+          [disabled]="commentsLoading"
+          (click)="loadMoreComments()"
+        >
+          {{ commentsLoading ? 'Loading…' : 'Load more' }}
+        </button>
+      </div>
     </div>
   </ng-container>
 </div>

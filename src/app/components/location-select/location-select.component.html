@@ -6,6 +6,7 @@
   [value]="value === undefined ? null : (value ?? '')"
   [options]="rows()"
   customFind="Find or create a location"
+  listName="Locations"
   [busy]="saving()"
   [suspended]="managing()"
   (suspendedBack)="backFromManager()"
@@ -21,9 +22,18 @@
         ? '1 choice'
         : options().length + ' choices'
   }}</span>
-  <p role="status" *ngIf="locations.loading()">Loading locations…</p>
+  <p role="status" *ngIf="locations.loading() && !locations.error()">Loading locations…</p>
   <p role="alert" *ngIf="locations.error() as problem">
-    {{ problem }} <button type="button" (click)="locations.load()">Try again</button>
+    {{ locations.loading() ? '' : locationsHold.text() || problem }}
+    <button
+      type="button"
+      [appRetryHold]="problem"
+      #locationsHold="retryHold"
+      [attr.aria-busy]="locations.loading() || null"
+      (click)="locationsHold.held() || retry($event)"
+    >
+      {{ locations.loading() ? 'Trying again…' : 'Try again' }}
+    </button>
   </p>
   <p role="alert" *ngIf="problem()">
     {{ problem() }}
