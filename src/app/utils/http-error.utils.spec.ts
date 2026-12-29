@@ -2,6 +2,7 @@ import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import {
   describeAiError,
   describeHttpError,
+  describeRefusal,
   loadFailure,
   neverReachedApi,
 } from './http-error.utils';
@@ -36,6 +37,15 @@ describe('neverReachedApi (MtgEngine#444)', () => {
 
   it('does not count a server error that says nothing about its type', () => {
     expect(neverReachedApi(failure(500))).toBeFalse();
+  });
+});
+
+describe('describeRefusal (MtgEngine#1059)', () => {
+  it("keeps a gateway's own 502 words off the screen, as for any other fault", () => {
+    const err = failure(502, { detail: 'upstream pool web-2 refused' }, 'application/json');
+    expect(describeRefusal(err, 'That did not go through.')).toBe(
+      'That did not go through. Try again.',
+    );
   });
 });
 

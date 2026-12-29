@@ -43,12 +43,14 @@
 
 .menu-item {
   @include popup-menu-item;
-  // The words keep their own column, so a long one wraps beside the icon, not under it.
-  display: flex;
+  // The words keep their own column, so a long one wraps beside the icon, not under it. The
+  // row is centred as a whole, so a one-line row has the same room above and below.
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
   align-items: baseline;
 
   i {
-    flex: none;
     margin-right: 8px;
   }
 

@@ -171,8 +171,8 @@ export function describeRefusal(err: HttpErrorResponse, failed: string): string 
   return describeHttpError(err, retry);
 }
 
-/** A 502 is a wait the server words safely; every other 5xx may carry a fault's own text. */
-const isCrash = (status: number): boolean => status >= 500 && status !== 502;
+/** Any 5xx may carry a fault's or a gateway's own text (a 504 is answered before this). */
+const isCrash = (status: number): boolean => status >= 500;
 
 const WAIT_UNITS: Record<string, number> = { second: 1000, minute: 60_000, hour: 3_600_000 };
 

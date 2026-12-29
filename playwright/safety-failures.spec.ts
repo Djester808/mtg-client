@@ -7,6 +7,7 @@ import {
   noCutText,
   noHorizontalScroll,
   openRoute,
+  settle,
   test,
   textScale,
 } from './support/kit';
@@ -25,6 +26,84 @@ const refuse = (page: Page, url: string) =>
   page.route(url, (r) =>
     r.fulfill({ status: 429, contentType: 'application/problem+json', json: { detail: LIMIT } }),
   );
+
+test('menu rows: words beside the icon, one line centred in its row', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'the sizes are set here, so one project is enough');
+  await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+  const post = JSON.parse(forumPost()) as { comments: unknown[] };
+  post.comments = [
+    {
+      id: 'c1',
+      authorUsername: 'mono-green-mike',
+      content: 'Orb.',
+      createdAt: '2026-06-12T19:00:00Z',
+      updatedAt: '2026-06-12T19:00:00Z',
+    },
+  ];
+  await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill({ json: post }));
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, {
+    id: 'forum-post',
+    path: `/forum/${FORUM_POST}`,
+    ready: '.comment-menu .content-menu-btn',
+    signedIn: true,
+  });
+  const menu = page.getByRole('menu');
+  for (const [width, height, scale] of [
+    [375, 667, 1],
+    [1280, 800, 1],
+    [375, 667, 2],
+    [320, 568, 2],
+  ] as const) {
+    await page.setViewportSize({ width, height });
+    await textScale(page, scale);
+    await page.locator('.comment-menu .content-menu-btn').click();
+    await settle(page);
+    await capture(page, `menu-${width}-${scale}x`, menu);
+    const rows = await menu.evaluate((el) =>
+      Array.from(el.querySelectorAll<HTMLElement>('[role=menuitem]')).map((item) => {
+        const icon = item.querySelector('i')!.getBoundingClientRect();
+        const box = item.getBoundingClientRect();
+        const words = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+        const lines: DOMRect[] = [];
+        while (words.nextNode()) {
+          if (!words.currentNode.textContent!.trim()) continue;
+          const range = document.createRange();
+          range.selectNodeContents(words.currentNode);
+          lines.push(...Array.from(range.getClientRects()).filter((l) => l.width > 1));
+        }
+        const top = Math.min(...lines.map((l) => l.top));
+        const bottom = Math.max(...lines.map((l) => l.bottom));
+        return {
+          name: item.textContent!.trim(),
+          underIcon: lines.some((l) => l.left < icon.right),
+          oneLine: new Set(lines.map((l) => Math.round(l.top))).size === 1,
+          uneven: Math.abs(top - box.top - (box.bottom - bottom)),
+        };
+      }),
+    );
+    const where = `${width} at ${scale}x`;
+    expect
+      .soft(
+        rows.filter((r) => r.underIcon).map((r) => r.name),
+        where,
+      )
+      .toEqual([]);
+    if (scale === 1) {
+      const one = rows.filter((r) => r.oneLine);
+      expect(one.length, `one-line rows at ${where}`).toBeGreaterThan(0);
+      for (const row of one)
+        expect
+          .soft(row.uneven, `${row.name}: space above and below, ${where}`)
+          .toBeLessThanOrEqual(1);
+    }
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+  }
+});
 
 for (const size of [
   { width: 375, height: 667 },
@@ -82,25 +161,6 @@ for (const size of [
 
     // The report first: the lost connection at the end puts the app's offline line up.
     await trigger.click();
-    await capture(page, `menu-${size.width}`, page.getByRole('menu'));
-    // A name that wraps stays beside its icon's column, under the words, never under the icon.
-    const under = await page.getByRole('menu').evaluate((menu) =>
-      Array.from(menu.querySelectorAll('[role=menuitem]')).flatMap((item) => {
-        const icon = item.querySelector('i')!.getBoundingClientRect();
-        const words = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
-        const bad: string[] = [];
-        while (words.nextNode()) {
-          if (!words.currentNode.textContent!.trim()) continue;
-          const range = document.createRange();
-          range.selectNodeContents(words.currentNode);
-          const lines = Array.from(range.getClientRects());
-          if (lines.some((l) => l.width > 1 && l.left < icon.right))
-            bad.push(item.textContent!.trim());
-        }
-        return bad;
-      }),
-    );
-    expect.soft(under, 'menu lines that start under the icon').toEqual([]);
     await page.getByRole('menuitem', { name: 'Report comment' }).click();
     const dialog = page.getByRole('dialog');
     await dialog.getByText('Spam', { exact: true }).click();
