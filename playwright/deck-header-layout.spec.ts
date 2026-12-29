@@ -13,6 +13,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { ctlHeight } from './support/look';
 
 // The deck header as the approved mock-up draws it (MtgEngine#848): 10 px between its two
 // lines, sentence-case buttons, quiet tags, a short phone header, the board switch on the first
@@ -239,11 +240,75 @@ for (const [width, height] of [
   [1280, 800],
   [1920, 1080],
 ]) {
-  test(`the board switch and search share one row at ${width} px`, async ({ page, context }) => {
+  test(`switch, search, Filters and View are one row of one height at ${width} px`, async ({
+    page,
+    context,
+  }, info) => {
     await openDeck(page, context, width, height);
     await settle(page);
-    const b = await boxes(page);
-    expect((b.seg.top + b.seg.bottom) / 2).toBeCloseTo((b.search.top + b.search.bottom) / 2, -1);
+    const tall = ctlHeight(info.project.use.hasTouch, width);
+    const row = await toolbar(page);
+    for (const [name, box] of Object.entries(row)) {
+      expect(box.top, name).toBeCloseTo(row.search.top, 0);
+      expect(box.height, name).toBeCloseTo(tall, 0);
+    }
+  });
+}
+
+test('Insights open at 1280 x 800 leaves the four controls on one row', async ({
+  page,
+  context,
+}, info) => {
+  await openDeck(page, context, 1280, 800);
+  await page.locator('.deck-insights-btn').click();
+  await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
+  await settle(page);
+  const row = await toolbar(page);
+  for (const [name, box] of Object.entries(row)) {
+    expect(box.top, name).toBeCloseTo(row.seg.top, 0);
+    expect(box.height, name).toBeCloseTo(ctlHeight(info.project.use.hasTouch, 1280), 0);
+  }
+  expect(row.search.width).toBeGreaterThanOrEqual(180);
+});
+
+test('Add cards open folds the toolbar into two rows that start level', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 1280, 800);
+  await page.locator('.detail-header').getByRole('button', { name: 'Add cards' }).click();
+  await expect(page.locator('app-card-search-panel.is-open')).toBeVisible();
+  await settle(page);
+  const row = await toolbar(page);
+  expect(row.search.top).toBeCloseTo(row.seg.top, 0);
+  expect(row.view.top).toBeCloseTo(row.filters.top, 0);
+});
+
+test('a List row on a computer keeps the count near the name', async ({ page, context }) => {
+  await openDeck(page, context, 1920, 1080);
+  await pickDeckLayout(page, 'List');
+  await settle(page);
+  const reach = await page.evaluate(() => {
+    const row = document.querySelector('.groups-area .card-row')!;
+    const count = row.querySelector('.qty-ctrl')!;
+    return count.getBoundingClientRect().right - row.getBoundingClientRect().left;
+  });
+  expect(reach).toBeLessThanOrEqual(760);
+});
+
+/** The four controls above the cards, as drawn. */
+function toolbar(page: Page) {
+  return page.evaluate(() => {
+    const box = (selector: string) => {
+      const { top, height, width } = document.querySelector(selector)!.getBoundingClientRect();
+      return { top, height, width };
+    };
+    return {
+      seg: box('.board-row .board-tabs'),
+      search: box('.filter-bar .filter-input'),
+      filters: box('.filter-bar .filters-trigger'),
+      view: box('.filter-bar .view-trigger'),
+    };
   });
 }
 

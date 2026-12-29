@@ -419,11 +419,9 @@
   }
 
   // One row on a computer, as the mock-up draws it: the board switch, then search, Filters
-  // and View. Large text, a panel beside the board and narrower windows fold as before.
+  // and View, also beside an open panel. Large text and narrower windows fold as before.
   @include from($bp-wide) {
-    html:not([data-large-text])
-      app-deck-detail
-      .groups-area:not(.is-free, .is-panel-open):has(> .board-row) {
+    html:not([data-large-text]) app-deck-detail .groups-area:not(.is-free):has(> .board-row) {
       display: flex;
       flex-flow: row wrap;
       align-content: flex-start;
@@ -434,7 +432,9 @@
       }
       > .board-row {
         flex: none;
-        align-content: center;
+        align-self: flex-start;
+        align-content: flex-start;
+        align-items: flex-start;
         margin-right: 0;
         padding: 12px 12px 12px var(--page-x);
       }
@@ -443,7 +443,32 @@
         flex: 1 1 0;
         margin-inline: 0 calc(-1 * var(--page-x));
         padding: 12px var(--page-x) 12px 0;
+
+        // The search field gives way first. Too narrow even so (the Add cards panel), it
+        // takes the line beside the switch, and Filters and View the next.
+        .cgf-row {
+          grid-template-areas: 'center center center' 'facets view .';
+          grid-template-columns: auto auto minmax(0, 1fr);
+          gap: 8px;
+        }
+        @container cgf (min-width: 520px) {
+          .cgf-row {
+            grid-template-areas: 'center facets view .';
+            grid-template-columns: minmax(180px, 480px) max-content max-content minmax(0, 1fr);
+          }
+        }
       }
+    }
+    // The switch is as tall as the controls beside it; each option's target reaches over
+    // the frame.
+    app-deck-detail .board-row app-board-switch .board-tabs > .board-tab {
+      margin-block: -3px;
+      min-height: var(--ctl-h);
+      padding-block: 0;
+    }
+    // A List row reads as one line: the count stays near the name.
+    app-deck-detail .groups-area.is-list .card-list {
+      max-width: 47.5rem;
     }
     // Short names ("Main (95)") where the long ones would crowd the search field.
     app-deck-detail .board-row app-board-switch {
@@ -949,7 +974,8 @@
           order: 10;
         }
         .free-col:not(.has-fixed-width):not(.is-text-style) {
-          flex-basis: calc(100cqi - 12px);
+          // Wide enough for the name, with the next column in sight to drop a card on.
+          flex-basis: calc(100cqi - 64px);
         }
       }
       // The name keeps the title line; More > Deck cover still sets the picture.
@@ -960,15 +986,10 @@
   }
 
   app-deck-detail .groups-area.is-free {
-    // Large text folds the two rows as a narrower window does, and the bar is as tall as
-    // what it holds.
-    html[data-large-text] & {
-      grid-template-rows: none;
-      grid-auto-rows: max-content;
-      align-content: start;
-    }
+    // Large text folds the two rows as a narrower window does. `:where` adds no weight,
+    // so the pointer rules below still set the display and the rows.
     @include from($bp-wide) {
-      html:not([data-large-text]) & {
+      :where(html:not([data-large-text])) & {
         display: grid;
         // The board switch first, at the width set for it below: it measures itself, so
         // `max-content` alone gave it none (MtgEngine#848).
@@ -1031,6 +1052,10 @@
           display: grid;
           grid-template-rows: auto auto minmax(var(--free-board-min), 1fr);
           &:has(> .empty-state) {
+            grid-template-rows: auto auto auto minmax(var(--free-board-min), 1fr);
+          }
+          // Large text has one column, so the free bar is a row of its own above the board.
+          html[data-large-text] & {
             grid-template-rows: auto auto auto minmax(var(--free-board-min), 1fr);
           }
         }
