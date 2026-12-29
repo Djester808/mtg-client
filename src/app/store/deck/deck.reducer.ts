@@ -74,13 +74,15 @@ function optimisticMeta(state: DeckState, edit: MetaEdit): DeckState {
     format !== undefined && format !== row?.format
       ? { ...summary, brokenRuleCount: null }
       : summary;
-  const undo = {
-    edit,
-    summary: previous(row, update),
-    detail: previous(state.activeDeck?.id === id ? state.activeDeck : undefined, changes),
-  };
+  const open = state.activeDeck?.id === id ? state.activeDeck : undefined;
+  // The verdict belongs to the old format: none until the server's reply (#844).
+  const detail =
+    open && format !== undefined && format !== open.format
+      ? { ...changes, legality: null }
+      : changes;
+  const undo = { edit, summary: previous(row, update), detail: previous(open, detail) };
   return {
-    ...patchMeta(state, id, update, changes),
+    ...patchMeta(state, id, update, detail),
     pendingMeta: [...(state.pendingMeta ?? []), undo],
   };
 }
