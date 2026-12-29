@@ -75,6 +75,7 @@ test('the block question from a comment: report first, Escape steps back, Back l
   const report = page.getByRole('dialog', { name: 'Report comment' });
   const link = question.getByRole('button', { name: 'Report this comment first' });
   const cancel = question.getByRole('button', { name: 'Cancel' });
+  const block = question.getByRole('button', { name: 'Block' });
   // The post has arrived and stopped moving before its menu is opened.
   await expect(trigger).toBeVisible();
   await page.waitForLoadState('networkidle');
@@ -88,8 +89,21 @@ test('the block question from a comment: report first, Escape steps back, Back l
   for (const scale of width < 640 ? ([1, 2] as const) : ([1] as const)) {
     await textScale(page, scale);
     await ask();
-    await expect(question).toContainText('Their comments leave your decks for everyone');
+    await expect(question).toContainText("They can't comment on your decks");
+    await expect(question).toContainText('their comments there are hidden from everyone');
     await expect(cancel).toBeFocused();
+    // MtgEngine#1084: three controls, one a link; a click on the words keeps focus among them.
+    await question.locator('.confirm-lead').first().click();
+    for (const next of [block, cancel, link, block]) {
+      await page.keyboard.press('Shift+Tab');
+      await expect(next, 'Shift+Tab after a click on the words').toBeFocused();
+    }
+    await question.locator('.confirm-lead').first().click();
+    for (const next of [link, cancel, block, link]) {
+      await page.keyboard.press('Tab');
+      await expect(next, 'Tab after a click on the words').toBeFocused();
+    }
+    await cancel.focus();
     await noHorizontalScroll(page, `${scale}x`);
     await noCutText(page, '.confirm-modal', { where: `${scale}x` });
     await capture(page, `block-comment-${width}-${scale}x`);

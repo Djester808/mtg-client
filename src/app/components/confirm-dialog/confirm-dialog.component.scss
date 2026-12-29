@@ -91,15 +91,17 @@
 .confirm-ok:not(.is-primary),
 .confirm-discard {
   @include ctl-button(danger);
-  white-space: normal;
-  // A counted label ("Remove 3 copies of 1 card") wraps in even lines, clear of the edges,
-  // never leaving "card" on its own (MtgEngine#1033).
-  padding-block: 4px;
-  text-wrap: balance;
 }
 
 // A question that only changes something (a layout reset) is the accent primary, not red.
 .confirm-ok.is-primary {
   @include ctl-button(primary);
+}
+
+// Every answer but Cancel: a long label ("Remove 3 copies of 1 card", "Save & Continue") wraps
+// in even lines, clear of the edges, never leaving one word on its own (MtgEngine#1033, #1084).
+.confirm-actions > button:not(.confirm-cancel) {
   white-space: normal;
+  padding-block: 4px;
+  text-wrap: balance;
 }
