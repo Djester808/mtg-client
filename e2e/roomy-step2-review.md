@@ -6,7 +6,7 @@ Mode: Operate; existing dark tokens, flat color frames, restrained motion, dense
 Implemented:
 - Shared BoardZonesService supplies four public piles, counts, top cards and modal tabs. Graveyards retain the engine's top-first order; append-ordered exile/command cards display newest first. Library identities remain private.
 - Existing zone viewer now has tabs, flat public cards, a count-only library, native modal focus and Escape/backdrop/close behavior. The existing board inspector opens in a second native dialog above it; phone details use the right side sheet.
-- Hand is a 64px desktop strip with names, mana and castable rings; Raise hand opens a flat-card tray. Existing click/casting, pointer reorder, Alt+Arrow reorder and card-options-menu are retained. Obsolete hand height/resize logic was removed.
+- Hand is a 64px desktop strip with names, mana and castable rings; Raise hand opens a flat-card tray. Existing click/casting, pointer reorder and Alt+Arrow reorder are retained. Obsolete hand height/resize logic was removed.
 - 667x375 layout uses 62x84 local creatures, 44x58 other permanents plus a land chip, one opponent row, 96px stack (64px collapsed), phone hand bar/tray, and a portrait rotation notice. Focus is used on phone; Table remains available on desktop.
 
 Verification:

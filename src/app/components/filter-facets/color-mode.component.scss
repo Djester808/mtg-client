@@ -16,7 +16,8 @@
   }
 }
 
-@container color-mode (width < 32ch) {
+// In em, not ch: a digit's width differs by font, and in CI's they stacked with room to spare.
+@container color-mode (width < 16em) {
   [role='radiogroup'] {
     @include ctl-segmented-stacked;
   }
