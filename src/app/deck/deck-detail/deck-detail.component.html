@@ -32,9 +32,10 @@
 
         <div class="deck-identity" [class.deck-line--facts]="!compactHeader">
           <!-- Editable name -->
+          <!-- A rename hides the name and keeps its place, so nothing moves (MtgEngine#1091). -->
           <div
             class="header-name-wrap"
-            *ngIf="!isRenaming"
+            [class.is-renaming]="isRenaming"
             (dblclick)="startRename(deck)"
             title="Double-click to rename"
           >
@@ -51,7 +52,7 @@
               <i class="bi bi-pencil" aria-hidden="true"></i>
             </button>
           </div>
-          <div class="header-name-wrap" *ngIf="isRenaming">
+          <div class="header-rename-field" *ngIf="isRenaming">
             <input
               class="rename-input"
               aria-label="Deck name"
@@ -83,53 +84,59 @@
           [busyText]="rename.saying ? 'Saving…' : ''"
           [error]="rename.error"
         />
-        <ng-container *ngIf="!compactHeader">
-          <ng-container *ngTemplateOutlet="rules"></ng-container>
-        </ng-container>
-        <div class="deck-actions">
+        <div class="deck-controls">
           <ng-container *ngIf="!compactHeader">
-            <ng-container
-              *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
-            ></ng-container>
+            <ng-container *ngTemplateOutlet="rules"></ng-container>
           </ng-container>
-          <button
-            #moreBtn
-            type="button"
-            class="deck-btn deck-more-btn"
-            aria-haspopup="menu"
-            [attr.aria-label]="compactHeader ? 'More' : null"
-            [attr.aria-expanded]="moreAnchor !== null"
-            [attr.aria-controls]="moreAnchor ? 'deck-more-menu' : null"
-            (click)="toggleMore(moreBtn)"
-          >
-            <i class="bi bi-three-dots" aria-hidden="true" *ngIf="compactHeader; else moreWord"></i>
-            <ng-template #moreWord
-              >More <i class="bi bi-chevron-down" aria-hidden="true"></i
-            ></ng-template>
-          </button>
-          <ng-container *ngIf="!compactHeader">
+          <div class="deck-actions">
+            <ng-container *ngIf="!compactHeader">
+              <ng-container
+                *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
+              ></ng-container>
+            </ng-container>
             <button
+              #moreBtn
               type="button"
-              class="deck-btn publish-btn"
-              appNeedsConnection
-              *ngIf="!deck.isPublished"
-              (click)="openPublishModal()"
-              title="Share this deck on the community forum"
+              class="deck-btn deck-more-btn"
+              aria-haspopup="menu"
+              [attr.aria-label]="compactHeader ? 'More' : null"
+              [attr.aria-expanded]="moreAnchor !== null"
+              [attr.aria-controls]="moreAnchor ? 'deck-more-menu' : null"
+              (click)="toggleMore(moreBtn)"
             >
-              <i class="bi bi-share" aria-hidden="true"></i> Publish
+              <i
+                class="bi bi-three-dots"
+                aria-hidden="true"
+                *ngIf="compactHeader; else moreWord"
+              ></i>
+              <ng-template #moreWord
+                >More <i class="bi bi-chevron-down" aria-hidden="true"></i
+              ></ng-template>
             </button>
-            <a
-              class="deck-btn publish-btn is-published"
-              *ngIf="deck.isPublished"
-              routerLink="/community/forum"
-              title="This deck is already published to the community forum"
-            >
-              <i class="bi bi-check2-circle" aria-hidden="true"></i> Published
-            </a>
-            <ng-container
-              *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"
-            ></ng-container>
-          </ng-container>
+            <ng-container *ngIf="!compactHeader">
+              <button
+                type="button"
+                class="deck-btn publish-btn"
+                appNeedsConnection
+                *ngIf="!deck.isPublished"
+                (click)="openPublishModal()"
+                title="Share this deck on the community forum"
+              >
+                <i class="bi bi-share" aria-hidden="true"></i> Publish
+              </button>
+              <a
+                class="deck-btn publish-btn is-published"
+                *ngIf="deck.isPublished"
+                routerLink="/community/forum"
+                title="This deck is already published to the community forum"
+              >
+                <i class="bi bi-check2-circle" aria-hidden="true"></i> Published
+              </a>
+              <ng-container
+                *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"
+              ></ng-container>
+            </ng-container>
+          </div>
         </div>
       </div>
       <ng-template #rules>
@@ -771,6 +778,7 @@
             [style.width.px]="dragSelectBox.w"
             [style.height.px]="dragSelectBox.h"
           ></div>
+          <span #cardProbe class="free-card-probe" aria-hidden="true"></span>
 
           <ng-container *ngFor="let col of freeColumns; let i = index; trackBy: trackColumn">
             <div
@@ -788,6 +796,7 @@
                 selectedFreeColId === col.id || dragSelectedColIds.has(col.id)
               "
               [class.has-fixed-width]="!!col.width"
+              [class.is-wrapped]="wrapsColumn(col)"
               [class.is-text-style]="textStyle && !col.width"
               [style.width.px]="col.width || null"
               (click)="$event.stopPropagation(); selectFreeCol(col.id)"

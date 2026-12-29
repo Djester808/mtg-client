@@ -3,7 +3,7 @@ import { CardGridFilterService } from '../../services/card-grid-filter.service';
 import { finishQuantity, finishTotal } from '../../models/card-finishes';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -21,7 +21,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Actions } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, NEVER, of, Subject, throwError } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -314,7 +314,7 @@ describe('CollectionDetailComponent — header', () => {
       (b) => !b.closest('.tools-meta'),
     );
     expect(buttons.map((b) => label(b) || b.getAttribute('aria-label'))).toEqual([
-      '← Collections',
+      'Collections',
       'Change cover image',
       'Insights',
       'Import',
@@ -4180,7 +4180,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(ids()).toEqual(['first', 'second']);
   });
 
-  it('drops the printing a filter hides, and says the hidden copies stay', async () => {
+  it('drops the printing a filter hides, and offers to remove only the shown finish', async () => {
     await open();
     click('.tile-select');
     // The server answers a finish filter with the matching row alone.
@@ -4190,9 +4190,11 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(ids()).toEqual(['second']);
     await openEdit();
     click('.bulk-remove');
-    expect(text('app-confirm-dialog h2')).toBe('Remove 2 copies of 1 card?');
-    expect(text('app-confirm-dialog')).toContain('printings hidden by filters stay.');
-    expect(text('app-confirm-dialog')).not.toContain('All copies');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 1 etched copy?');
+    expect(text('app-confirm-dialog')).toContain(
+      'Only Etched copies are removed. Other finishes of these cards stay. You can undo',
+    );
+    expect(text('app-confirm-dialog')).not.toContain('hidden by');
   });
 
   it('says in the move window that hidden copies stay', async () => {
@@ -4422,31 +4424,51 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
   const taken = (others: string) =>
     `Every copy is removed, including ${others} copies your filters leave out.`;
 
+  const only = (label: string) =>
+    `Only ${label} copies are removed. Other finishes of these cards stay.`;
+  const WORD = { '': '', nonfoil: 'regular', foil: 'foil', etched: 'etched' };
+  const FIELD = {
+    nonfoil: 'quantity',
+    foil: 'quantityFoil',
+    etched: 'quantityEtched',
+  } as const;
+
   for (const [rows, finish, merged, says] of [
     [[regular], '', false, every],
     [[foil], '', false, every],
     [[etched], '', true, every],
     [[mixed], '', false, every],
-    [[regular], 'nonfoil', false, every],
-    [[foil], 'foil', false, every],
-    [[etched], 'etched', false, every],
-    [[mixed], 'etched', false, taken('Regular and Foil')],
-    [[mixed], 'foil', false, taken('Regular and Etched')],
-    [[mixed], 'nonfoil', false, taken('Foil and Etched')],
+    [[regular], 'nonfoil', false, only('Regular')],
+    [[foil], 'foil', false, only('Foil')],
+    [[etched], 'etched', false, only('Etched')],
+    [[mixed], 'etched', false, only('Etched')],
+    [[mixed], 'foil', false, only('Foil')],
+    [[mixed], 'nonfoil', false, only('Regular')],
     [[regular, foil, etched, mixed], '', false, every],
-    [[foil, mixed], 'foil', false, taken('Regular and Etched')],
-    [[etched, mixed], 'etched', false, taken('Regular and Foil')],
+    [[foil, mixed], 'foil', false, only('Foil')],
+    [[etched, mixed], 'etched', false, only('Etched')],
   ] as const)
-    it(`removes whole rows of ${rows.map((r) => r.id).join(' and ')} under the “${finish}” finish filter, and says so`, async () => {
+    it(`removes what the “${finish}” finish filter shows of ${rows.map((r) => r.id).join(' and ')}, and says so`, async () => {
       await open([...rows], merged);
       page.filters.finish = finish;
       page.onFiltersChanged();
       await arrive([...rows]);
       click('.select-all');
       await openEdit();
-      const total = rows.reduce((n, r) => n + r.quantity + r.quantityFoil + r.quantityEtched!, 0);
+      const total = rows.reduce(
+        (n, r) =>
+          n + (finish ? r[FIELD[finish]]! : r.quantity + r.quantityFoil + r.quantityEtched!),
+        0,
+      );
+      const noun = total === 1 ? 'copy' : 'copies';
       // One copy each reads as a card, not a copy.
-      expect(text('.bulk-remove')).toBe(total === 1 ? 'Remove 1 card' : `Remove ${total} copies`);
+      expect(text('.bulk-remove')).toBe(
+        finish
+          ? `Remove ${total} ${WORD[finish]} ${noun}`
+          : total === 1
+            ? 'Remove 1 card'
+            : `Remove ${total} copies`,
+      );
       const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
       click('.bulk-remove');
       expect(text('app-confirm-dialog')).toContain(says + ' You can undo this for 5 seconds.');
@@ -4464,6 +4486,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
           quantityFoil: r.quantityFoil,
           quantityEtched: r.quantityEtched!,
         })),
+        ...(finish ? [finish] : []),
       );
     });
 
@@ -4476,14 +4499,32 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     click('.tile-select');
   }
 
-  it('says both what goes and what stays for a merged tile under a finish filter', async () => {
-    await filtered();
+  it('says both what goes and what stays for a merged tile under a Condition filter', async () => {
+    const graded = {
+      ...second,
+      finishData: { nonfoil: held('NM', []), etched: held('LP', []) },
+    };
+    await open([first, graded]);
+    page.filters.condition = 'NM';
+    page.onFiltersChanged();
+    await arrive([graded]);
+    click('.tile-select');
     await openEdit();
     click('.bulk-remove');
     expect(text('app-confirm-dialog')).toContain(
-      taken('Regular') +
-        ' Other printings hidden by filters stay. You can undo this for 5 seconds.',
+      taken('Etched') + ' Other printings hidden by filters stay. You can undo this for 5 seconds.',
     );
+  });
+
+  it('names the foil copies another filter hides beside the Finish filter', async () => {
+    await open();
+    Object.assign(page.filters, { finish: 'etched', set: 'lea' });
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog')).toContain('Etched copies hidden by other filters stay too.');
   });
 
   // Condition and Tag work per finish too, as the API's filter does (MtgEngine#1046).
@@ -4517,11 +4558,15 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
       );
       click('.picker-modal .modal-close-btn');
       await openEdit();
+      // With a Finish filter, Remove takes that finish alone, so the note speaks of edits.
+      const one = page.filters.finish;
       expect(text('.bulk-body > p')).toBe(
-        'Every copy is changed, including Foil copies your filters leave out.',
+        one
+          ? 'Tags, condition and location change on every copy, including the Foil copies your filters leave out.'
+          : 'Every copy is changed, including Foil copies your filters leave out.',
       );
       click('.bulk-remove');
-      expect(text('app-confirm-dialog')).toContain(taken('Foil'));
+      expect(text('app-confirm-dialog')).toContain(one ? only('Regular') : taken('Foil'));
     });
 
   it('counts only the selected rows when it names the copies left out', async () => {
@@ -4531,8 +4576,10 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await arrive([foil, mixed]);
     click('.tile-select');
     await openEdit();
+    // The other row's foil copy is not selected, and is not counted.
+    expect(text('.bulk-remove')).toBe('Remove 1 foil copy');
     click('.bulk-remove');
-    expect(text('app-confirm-dialog')).toContain(every);
+    expect(text('app-confirm-dialog')).toContain(only('Foil'));
   });
 
   it('keeps the failure on the page after Done, with Try again', async () => {
@@ -4554,6 +4601,63 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(document.querySelector('.stale-rows')).toBeNull();
     await new Promise((done) => setTimeout(done, 250));
     expect(dispatch).toHaveBeenCalledWith(CollectionActions.refreshCollection({ id: 'col-1' }));
+  });
+
+  // The chip is on but the rows on screen are not its answer: Remove would take them whole.
+  it('holds Move and Edit while a Finish filter is read, unmerged, and after it fails', async () => {
+    await open([first, second], false);
+    click('.tile-select');
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    await new Promise((done) => setTimeout(done, 250));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    expect(text('.select-hold [role="status"]')).toContain('The list did not load.');
+    // The bar says it, so the page does not say it again above the cards.
+    expect(document.querySelector('.stale-rows')).toBeNull();
+    click('.select-retry');
+    await arrive([second]);
+    click('.tile-select');
+    expect(off()).toEqual([false, false]);
+  });
+
+  /** A toast raised before Select was pressed repeats what the bar then says (MtgEngine#1087). */
+  async function selectAfterFailure(merged: boolean, finish: string) {
+    await open([first, second], merged);
+    click('.collection-select');
+    page.filters.finish = finish;
+    page.onFiltersChanged();
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    await new Promise((done) => setTimeout(done, 250));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+    const toast = TestBed.inject(ToastService);
+    toast.error(STALE_TOAST);
+    toast.error(`${STALE_TOAST} Try again at the top of the list.`);
+    toast.show('Card added.');
+    click('.collection-select');
+    return (await firstValueFrom(toast.toasts$)).map((t) => t.message);
+  }
+  for (const [name, merged, finish] of [
+    ['merged', true, ''],
+    ['not merged, under a Finish filter', false, 'etched'],
+  ] as const)
+    it(`takes the failed-refresh toast down when Select says it, printings ${name}`, async () => {
+      expect(await selectAfterFailure(merged, finish)).toEqual(['Card added.']);
+      click('.select-done');
+      const left = await firstValueFrom(TestBed.inject(ToastService).toasts$);
+      expect(left.map((t) => t.message)).not.toContain(STALE_TOAST);
+    });
+
+  it('leaves the failed-refresh toast up where the Select bar does not say it', async () => {
+    expect(await selectAfterFailure(false, '')).toContain(STALE_TOAST);
   });
 
   it('leaves a refused query to the filter bar', async () => {
@@ -4609,8 +4713,8 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await filtered();
     await openEdit();
     expect(text('.bulk-body > p')).toBe(
-      'Every copy is changed, including Regular copies your filters leave out.' +
-        ' Other printings hidden by filters are not changed.',
+      'Tags, condition and location change on every copy, including the Regular copies your' +
+        ' filters leave out. Other printings hidden by filters are not changed.',
     );
   });
 

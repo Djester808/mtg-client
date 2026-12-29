@@ -106,14 +106,26 @@ async function measure(page: Page, deck: boolean, list = false) {
         left: style(header).paddingLeft,
         right: style(header).paddingRight,
         back: control(header + ' .back-btn'),
+        // The arrow sits where the other page's sits in its button.
+        arrow: Math.round(box(header + ' .back-btn i').top - box(header + ' .back-btn').top),
         add: control(
           list ? '.list-header .create-btn' : deck ? '.header-add-btn' : '.detail-header .add-btn',
         ),
       };
       if (list) {
         const grid = deck ? '.deck-grid' : '.collection-grid';
+        // One tile for both lists: the same cover, corners and menu place.
+        const tile = grid + (deck ? ' .deck-card' : ' .collection-card');
+        const cover = grid + (deck ? ' .deck-cover' : ' .col-cover');
+        const row = style(tile).flexDirection;
         return {
           ...shared,
+          anatomy: {
+            direction: row,
+            radius: style(tile).borderRadius,
+            cover: row === 'row' ? box(cover).width : box(cover).height,
+            menu: Math.round(box(tile + ' .menu-btn').top - box(tile + ' h2').top),
+          },
           gap: style(grid).gap,
           margin: box(grid).left,
           padding: style(deck ? '.deck-info' : '.col-info').padding,
@@ -196,6 +208,15 @@ for (const [project, views] of Object.entries(sizes))
       });
       await pickDeckLayout(page, 'Stacks');
       await photo('stacks');
+      if (width >= 1280) {
+        // The headings stand as far under the tools as a binder's cards do.
+        const tools = (await page.locator('.cgf-row').boundingBox())!;
+        const heading = (await page.locator('.cmc-group .group-header').first().boundingBox())!;
+        expect.soft(heading.y - tools.y - tools.height, 'space above the headings').toBe(20);
+        expect
+          .soft((await page.locator('app-binder-search').boundingBox())!.width, 'search width')
+          .toBeCloseTo(480, 0);
+      }
       const deck = await measure(page, true);
       if (!('toolbar' in deck)) throw new Error('Expected deck toolbar');
       const columns = page.locator('.groups-list.is-visual > .cmc-group');
@@ -303,6 +324,19 @@ for (const [project, views] of Object.entries(sizes))
         .toBeGreaterThan((await tiles.first().boundingBox())!.x);
       await handle.dblclick();
       await expect(col).not.toHaveClass(/has-fixed-width/);
+      // A small widening leaves room for one card: the column stays a stack. The hover waits
+      // for the reset column to come to rest.
+      await handle.hover({ position: { x: 3, y: 10 } });
+      const small = (await handle.boundingBox())!;
+      await page.mouse.move(small.x + 3, small.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(small.x + 23, small.y + 10, { steps: 4 });
+      await page.mouse.up();
+      await expect(col).toHaveClass(/has-fixed-width/);
+      const top = (await tiles.first().boundingBox())!;
+      const next = (await tiles.nth(1).boundingBox())!;
+      expect.soft(next.y - top.y, 'cards still overlap').toBeLessThan(top.height / 2);
+      await handle.dblclick();
       await openScreen(page, context, 'binder');
       await photo('binder');
       const collection = await measure(page, false);

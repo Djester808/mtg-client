@@ -681,6 +681,8 @@ $text-body: 15px;
     }
     .list-header .create-btn {
       padding-inline: 6px;
+      // At large text it takes a line of its own, at the right end.
+      margin-inline-start: auto;
     }
   }
 }
@@ -713,6 +715,64 @@ $text-body: 15px;
   @include upto($bp-phone) {
     line-height: max(24px, 1.3em);
   }
+}
+
+// One tile for the Decks and Collections lists (MtgEngine#1098): a row on a phone, a column
+// with a 120 px cover above it from there up.
+@mixin library-tile {
+  position: relative;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-dim);
+  border-radius: var(--ctl-radius);
+  overflow: hidden;
+  display: flex;
+  align-items: stretch;
+  @include from($bp-phone) {
+    flex-direction: column;
+  }
+  &.is-pending {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+  @include can-hover {
+    &:hover {
+      border-color: var(--border-subtle);
+    }
+  }
+}
+
+@mixin library-cover {
+  flex: none;
+  width: clamp(min(20%, 56px), calc(28% - (var(--text-scale, 1) - 1) * 36px), 112px);
+  position: relative;
+  // The text sets a row's height, so rows with and without a picture match (MtgEngine#1017).
+  contain: size;
+  &.no-cover {
+    background: var(--bg-raised);
+    display: grid;
+    place-items: center;
+    color: var(--text-dim);
+  }
+  @include from($bp-phone) {
+    width: 100%;
+    height: 120px;
+  }
+}
+
+// The menu floats beside the name; the text under it takes the tile's full width.
+@mixin library-tile-actions {
+  float: right;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  margin: -6px -8px 0 4px;
+}
+
+@mixin library-menu-button {
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-secondary);
+  font-size: calc(18px * var(--text-scale, 1));
 }
 
 @mixin workspace-tools($select: false) {

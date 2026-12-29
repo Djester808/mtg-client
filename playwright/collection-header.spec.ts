@@ -419,7 +419,7 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
         expect.soft(b.height, `${b.label} height at ${at}`).toBe(36);
         expect.soft(b.pad, `${b.label} padding at ${at}`).toEqual(['12px', '12px']);
       }
-      const back = g.buttons.find((b) => b.label === '← Collections')!;
+      const back = g.buttons.find((b) => b.label === 'Collections')!;
       const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
       // The back button's row holds the title beside it (checked below), not a control.
       for (const row of rowsOf(actions))
@@ -463,7 +463,7 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
       const g = await headerGeometry(page);
       const at = `${width}px`;
       expect(g.docOverflow, at).toBe(0);
-      const back = g.buttons.find((b) => b.label === '← Collections')!;
+      const back = g.buttons.find((b) => b.label === 'Collections')!;
       for (const b of g.buttons) {
         expect.soft(b.height, `${b.label} at ${at}`).toBe(44);
         expect.soft(b.left, `${b.label} inside at ${at}`).toBeGreaterThanOrEqual(back.left);
@@ -628,7 +628,7 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
           const row = await titleRow(page);
           const at = `${width}px at ${scale * 100}% text`;
           expect.soft(g.docOverflow, at).toBe(0);
-          const back = g.buttons.find((b) => b.label === '← Collections')!;
+          const back = g.buttons.find((b) => b.label === 'Collections')!;
           const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
           // One row, or (MtgEngine#603) where the five are wider than the header, three over
           // two, as below 900 px.
@@ -985,7 +985,7 @@ test.describe('binder header block (MtgEngine#1022)', () => {
     expect([b.cover!.width, b.cover!.height]).toEqual([size, size]);
     expect(b.back.height).toBe(touch ? 44 : 36);
     if (touch) expect(b.back.width, 'an arrow alone on a phone').toBe(44);
-    await expect(page.getByRole('button', { name: '← Collections' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Collections' })).toBeVisible();
     const space = touch ? 8 : 12;
     expect(b.cover!.left - b.back.right).toBe(space);
     expect(b.name.left - b.cover!.right).toBe(space);

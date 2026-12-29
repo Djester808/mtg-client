@@ -398,6 +398,17 @@
       html[data-large-text] & {
         --deck-card-w: calc(216px * var(--card-zoom, 1));
       }
+      // At 2560 px eight columns need a little more than 300 px each to fill the row.
+      @media (min-width: 2200px) {
+        --deck-card-max: calc(320px * var(--card-zoom, 1));
+      }
+    }
+    // The headings stand as far under the tools as a binder's cards do: 20 px. A phone has
+    // no height to give.
+    @include from($bp-phone) {
+      .groups-list.is-visual {
+        padding-top: 8px;
+      }
     }
     .groups-list.is-visual:not(.is-vert),
     .groups-list.is-visual.is-vert .visual-stack {

@@ -271,24 +271,7 @@
 }
 
 .deck-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-dim);
-  border-radius: var(--ctl-radius);
-  overflow: hidden;
-  display: flex;
-  align-items: stretch;
-  @include from($bp-phone) {
-    flex-direction: column;
-  }
-  &.is-pending {
-    opacity: 0.55;
-    pointer-events: none;
-  }
-  @include can-hover {
-    &:hover {
-      border-color: var(--border-subtle);
-    }
-  }
+  @include library-tile;
   &.is-dragging {
     opacity: 0.55;
   }
@@ -297,21 +280,7 @@
   }
 }
 .deck-cover {
-  flex: none;
-  width: clamp(min(20%, 56px), calc(28% - (var(--text-scale, 1) - 1) * 36px), 112px);
-  position: relative;
-  // The text sets a row's height, so rows with and without a picture match (MtgEngine#1017).
-  contain: size;
-  &.no-cover {
-    background: var(--bg-raised);
-    display: grid;
-    place-items: center;
-    color: var(--text-dim);
-  }
-  @include from($bp-phone) {
-    width: 100%;
-    height: 120px;
-  }
+  @include library-cover;
 }
 .deck-info {
   @include library-info;
@@ -356,17 +325,10 @@
   color: var(--text-secondary);
 }
 .deck-actions {
-  float: right;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  margin: -6px -8px 0 4px;
+  @include library-tile-actions;
 }
 .menu-btn {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-secondary);
-  font-size: calc(18px * var(--text-scale, 1));
+  @include library-menu-button;
 }
 .drag-handle {
   @include ctl-square;

@@ -68,7 +68,6 @@ export class LocationSelectComponent implements OnInit {
   /** The manager sheet is open, from the cap message or the field's own link. */
   readonly managing = signal(false);
   /** A create was refused at the cap: the message offers the manager as the way to free a slot. */
-  // mutation-gate equivalent `this.locations.list().length`: a create, and so its refusal, needs the loaded list
   readonly capped = computed(
     () => !!this.problem() && (this.locations.list()?.length ?? 0) >= LOCATION_CAP,
   );
@@ -92,6 +91,7 @@ export class LocationSelectComponent implements OnInit {
   );
   select(value: string) {
     const index = this.rows().findIndex((row) => row.value === value);
+    // mutation-gate equivalent `true`: the menu only emits the values of these rows
     if (index >= 0) this.pick(this.options()[index]);
   }
 
@@ -176,6 +176,9 @@ export class LocationSelectComponent implements OnInit {
   readonly manageReturn = signal<string | null>(null);
 
   backFromManager() {
+    // Only a suspended menu reports Back, and the template that suspends it draws the manager.
+    // mutation-gate equivalent `this.manager.pending`: the manager exists whenever this runs
+    // mutation-gate equivalent `this.manager.escape`: the manager exists whenever this runs
     if (this.manager?.pending()) this.manager.cancelDelete();
     else this.manager?.escape();
   }

@@ -584,6 +584,36 @@ describe('Build pending copies', () => {
   const settle = (s: DeckState, saved: CollectionCardDto | null, error?: string) =>
     deckReducer(s, DeckActions.buildSettled({ deckId, card: saved, error }));
   const cards = (s: DeckState) => selectActiveDeck.projector(s)!.cards;
+  it('keeps other rows intact while projecting and confirming a count change', () => {
+    const neighbor = { ...card, id: 'another', oracleId: 'other', scryfallId: 'other-print' };
+    const before = { ...start, activeDeck: makeDeckDetail({ cards: [neighbor, card] }) };
+    const pending = press(before);
+    expect(cards(pending)).toEqual([neighbor, { ...card, quantity: 2 }]);
+    expect(cards(settle(pending, { ...card, quantity: 3 }))).toEqual([
+      neighbor,
+      { ...card, quantity: 3 },
+    ]);
+  });
+
+  it('drops only the failed deck’s presses and leaves other decks ready to settle', () => {
+    const other = DeckActions.buildStep({ deckId: 'other', row: card, delta: 1 });
+    const pending = press(deckReducer(press(start), other));
+    const failed = deckReducer(
+      pending,
+      DeckActions.buildRecoveryFailed({ deckId, error: 'Offline' }),
+    );
+    expect(failed.buildSteps).toEqual([other]);
+    expect(cards(failed)).toEqual([]);
+  });
+
+  it('leaves an untouched deck alone when an Undo reload fails before the first step', () => {
+    const failed = deckReducer(
+      { ...start, activeDeck: makeDeckDetail({ cards: [card] }) },
+      DeckActions.buildRecoveryFailed({ deckId, error: 'Offline' }),
+    );
+    expect(cards(failed)).toEqual([card]);
+  });
+
   it('projects three immediate presses, replacing only the failed delta after earlier replies', () => {
     let s = press(press(press(start)));
     expect(cards(s)).toEqual([{ ...card, quantity: 3 }]);

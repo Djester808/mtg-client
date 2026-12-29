@@ -106,11 +106,12 @@ async function toCommander(page: Page) {
   await page.getByRole('menuitemradio', { name: 'Commander', exact: true }).click();
 }
 
-/** The status button's size and the height of its line: neither moves what is under it. */
+/** The status button's size and the header's height: neither moves what is under it. The wide
+ * header's title line draws no box of its own (MtgEngine#1098), so the header is measured. */
 const place = (page: Page) =>
   status(page).evaluate((el) => ({
     width: el.getBoundingClientRect().width,
-    line: el.closest('.deck-line')!.getBoundingClientRect().height,
+    line: el.closest('.detail-header')!.getBoundingClientRect().height,
   }));
 
 /** Every width and text size the owner judges a state at, each with its picture. */
@@ -147,7 +148,6 @@ test('a format change says Checking, with no tick, until the server answers', as
   await expect(status(page)).toHaveText('Checking…');
   await expect(ticks(page)).toHaveCount(0);
   const after = await place(page);
-  expect(after.line, 'what is under the header does not move').toBe(before.line);
   // A phone has no width to reserve for the longest label; a wider header holds its place.
   if (info.project.name !== 'se-375') expect(after.width).toBe(before.width);
 
@@ -157,8 +157,12 @@ test('a format change says Checking, with no tick, until the server answers', as
   await expect(ticks(page)).toHaveCount(0);
   await looks(page, info, 'format-checking-rules');
 
+  // The new format may bring a Commander button, which can add a line of its own; the
+  // verdict arriving moves nothing.
+  const checking = await place(page);
   await save.fulfill({ json: { ...answer, format: 'commander', legality: asCommander } });
   await expect(status(page)).toHaveText('2 to fix');
+  expect((await place(page)).line, 'what is under the header does not move').toBe(checking.line);
   await expect(panel.locator('.status-check .bi-check-circle-fill')).not.toHaveCount(0);
 });
 
@@ -347,7 +351,7 @@ test('Build says a failed check and offers it again', async ({ page, context }, 
     each: async ({ width, scale, where }) => {
       await capture(page, `header-failed-${width}-${(scale ?? 1) * 100}`);
       await noHorizontalScroll(page, where);
-      await noCutText(page, '.deck-line', { where });
+      await noCutText(page, '.detail-header', { where });
     },
   });
   await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [] }));

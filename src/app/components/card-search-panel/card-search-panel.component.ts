@@ -482,6 +482,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       menu.popover = 'manual';
       menu.showPopover();
     }
+    // mutation-gate equivalent `menu.querySelector('input').focus`: The Set menu template always creates its search input with the menu.
     menu.querySelector('input')?.focus({ preventScroll: true });
   }
 
@@ -1125,6 +1126,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   hasPreviewPrinting(): boolean {
     return this.deckCards.some(
       (row) =>
+        // mutation-gate equivalent `this.previewCard.oracleId`: Only the Remove binding calls this, inside the previewCard ngIf.
         row.oracleId === this.previewCard?.oracleId &&
         (!row.scryfallId || row.scryfallId === this.previewScryfallId),
     );
