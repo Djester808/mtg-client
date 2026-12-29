@@ -117,17 +117,20 @@ function writing(state: DeckState, deckId: string): boolean {
 /** The open deck's cards changed: its verdict is asked for again. */
 function awaitCheck(state: DeckState, deckId: string): DeckState {
   const deck = state.activeDeck;
-  if (deck?.id !== deckId || !deck.format) return state;
-  return {
-    ...state,
-    activeDeck: { ...deck, ...unjudged(deck) },
-    pendingMeta: state.pendingMeta?.map((item) => ({ ...item, cardsChanged: true })),
-  };
+  if (deck?.id !== deckId) return state;
+  // Marked with no format on screen too: a save that fails can bring the old one back.
+  const marked = state.pendingMeta?.length
+    ? {
+        ...state,
+        pendingMeta: state.pendingMeta.map((item) => ({ ...item, cardsChanged: true })),
+      }
+    : state;
+  return deck.format ? { ...marked, activeDeck: { ...deck, ...unjudged(deck) } } : marked;
 }
 
 function failCheck(state: DeckState, deckId: string, error: string): DeckState {
   const deck = state.activeDeck;
-  if (deck?.id !== deckId) return state;
+  if (deck?.id !== deckId || !deck.format) return state;
   return { ...state, activeDeck: { ...deck, ...unjudged(deck, 'failed', error) } };
 }
 

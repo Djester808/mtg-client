@@ -40,6 +40,11 @@ button.rules {
   color: var(--danger-text);
   border-color: var(--danger-text);
 }
+// Yellow like the header's: a check that did not finish is not a broken rule.
+button.rules.failed {
+  color: var(--warning-yellow);
+  border-color: var(--warning-yellow);
+}
 button.rules.checking {
   color: var(--text-secondary);
   border-color: var(--border-subtle);

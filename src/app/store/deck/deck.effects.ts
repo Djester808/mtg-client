@@ -25,8 +25,11 @@ import {
   take,
   takeUntil,
   tap,
+  throwError,
+  timeout,
   withLatestFrom,
 } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AppState } from '..';
 import { DeckActions } from './deck.actions';
 import { changesVerdict } from './deck-check';
@@ -35,6 +38,9 @@ import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
+
+/** How long a deck check may take before it is said to have failed. */
+const CHECK_WAIT_MS = 20_000;
 
 type BuildUndo = { deckId: string; restore: Observable<void> };
 type BuildStep = ReturnType<typeof DeckActions.buildStep>;
@@ -394,8 +400,24 @@ export class DeckEffects {
         map((deck) => deck!.id),
       ),
     ).pipe(
+      concatMap((deckId) =>
+        this.store
+          .select((s) => s.deck.pendingMeta)
+          .pipe(
+            take(1),
+            // Not while a save that changes the verdict is still to be answered: the answer
+            // would be about the format or commander before it. That save's answer asks.
+            filter((queue) => !queue?.some((i) => i.edit.id === deckId && changesVerdict(i.edit))),
+            map(() => deckId),
+          ),
+      ),
       switchMap((deckId) =>
         this.api.getDeckLegality(deckId).pipe(
+          // A server that never answers must not leave "Checking…" on the page for good.
+          timeout({
+            each: CHECK_WAIT_MS,
+            with: () => throwError(() => new HttpErrorResponse({ status: 504 })),
+          }),
           map((legality) => DeckActions.refreshLegalitySuccess({ deckId, legality })),
           // The deck says the check failed and offers it again, so no toast.
           catchError((err) =>
@@ -417,7 +439,7 @@ export class DeckEffects {
 
   private verdictReplaced$() {
     return merge(
-      this.actions$.pipe(ofType(DeckActions.loadDeck)),
+      this.actions$.pipe(ofType(DeckActions.loadDeck, DeckActions.loadDeckSuccess)),
       this.actions$.pipe(ofType(DeckActions.updateDeckMeta), filter(changesVerdict)),
     );
   }

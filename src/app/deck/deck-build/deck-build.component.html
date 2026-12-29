@@ -44,12 +44,14 @@
     <header class="build-head">
       @if (phone()) {
         <div class="summary">
-          <div class="name" aria-live="polite">
+          <div class="name">
             <strong>{{ state.deck().name }}</strong
             ><span
-              >{{ counts().main }}{{ state.deck().format === 'commander' ? ' of 100' : '' }} cards{{
-                state.check() === 'pending' ? ' · Checking…' : ''
-              }}</span
+              ><!-- Only the count is live: the check mark beside it would say every press twice. -->
+              <span class="count" aria-live="polite"
+                >{{ counts().main
+                }}{{ state.deck().format === 'commander' ? ' of 100' : '' }} cards</span
+              >{{ state.check() === 'pending' ? ' · Checking…' : '' }}</span
             >
           </div>
           <ng-container *ngTemplateOutlet="rules" />
@@ -318,7 +320,7 @@
   <ng-template #rules>
     @if (state.check() === 'failed') {
       <button
-        class="rules"
+        class="rules failed"
         aria-label="Deck check failed"
         [attr.aria-expanded]="sheet() === 'Rules'"
         (click)="sheet.set('Rules')"

@@ -602,7 +602,7 @@ describe('DeckEffects refreshLegality$', () => {
       providers: [
         DeckEffects,
         provideMockActions(() => actions$),
-        provideMockStore(),
+        provideMockStore({ initialState: { deck: {} } }),
         { provide: DeckApiService, useValue: api },
         { provide: ToastService, useValue: {} },
       ],

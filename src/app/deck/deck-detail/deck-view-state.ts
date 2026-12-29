@@ -72,12 +72,26 @@ export class DeckViewState {
 
   private brokenMemo?: { deck: DeckDetailDto; ids: Set<string> };
 
-  /** Cards the page marks as against a rule of the deck's format. */
+  /** The last list a verdict gave, with the deck and format it was for. */
+  private judged?: { key: string; ids: Set<string> };
+
+  /**
+   * Cards the page marks as against a rule of the deck's format. While the deck is checked the
+   * last list of the same format stands; after a failed check there is none (#1024).
+   */
   private broken(deck: DeckDetailDto): Set<string> {
     if (this.brokenMemo?.deck === deck) return this.brokenMemo.ids;
-    const ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
-    for (const card of deck.cards)
-      if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
+    const key = `${deck.id} ${deck.format}`;
+    let ids: Set<string>;
+    if (deck.legalityCheck) {
+      const last = deck.legalityCheck === 'pending' && this.judged?.key === key;
+      ids = last ? this.judged!.ids : new Set();
+    } else {
+      ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
+      for (const card of deck.cards)
+        if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
+      this.judged = { key, ids };
+    }
     this.brokenMemo = { deck, ids };
     return ids;
   }

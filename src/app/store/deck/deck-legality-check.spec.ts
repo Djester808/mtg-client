@@ -1,4 +1,6 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { DeckViewState } from '../../deck/deck-detail/deck-view-state';
+import { unjudged } from './deck-check';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
@@ -370,5 +372,151 @@ describe('deck legality check: the request', () => {
     actions$.next(DeckActions.updateDeckMetaFailure({ error: 'no' }));
     actions$.next(DeckActions.updateDeckMetaSuccess({ deck: detail() }));
     expect(api.getDeckLegality.calls.allArgs()).toEqual([['d'], ['d']]);
+  });
+
+  it('drops a check in flight when a reread or Undo brings a newer deck', () => {
+    const late = new Subject<DeckLegalityDto>();
+    api.getDeckLegality.and.returnValue(late);
+    actions$.next(DeckActions.recheckLegality({ deckId: 'd' }));
+    actions$.next(DeckActions.loadDeckSuccess({ deck: detail() }));
+    late.next(verdict({ isLegal: false }));
+    expect(received).toEqual([]);
+  });
+
+  it('says the check failed when no answer comes', fakeAsync(() => {
+    api.getDeckLegality.and.returnValue(new Subject<DeckLegalityDto>());
+    actions$.next(DeckActions.recheckLegality({ deckId: 'd' }));
+    tick(30_000);
+    expect(received).toEqual([
+      DeckActions.refreshLegalityFailure({
+        deckId: 'd',
+        error: 'The server took too long. Try again in a moment.',
+      }),
+    ]);
+  }));
+});
+
+describe('deck legality check: quick format changes', () => {
+  let actions$: Subject<unknown>;
+  let current: DeckState;
+  let saves: Subject<DeckDetailDto>[];
+  let checks: Subject<DeckLegalityDto>[];
+
+  const dispatch = (action: Parameters<typeof deckReducer>[1]) => {
+    current = deckReducer(current, action);
+    TestBed.inject(MockStore).setState({ deck: current });
+    actions$.next(action);
+  };
+  const choose = (format: string) => dispatch(DeckActions.updateDeckMeta({ id: 'd', format }));
+  /** The server's answer to the oldest save still out. */
+  const saved = (format: string, isLegal: boolean) => {
+    const save = saves.shift()!;
+    save.next(detail({ format, legality: verdict({ isLegal }) }));
+    // As HttpClient does: the next queued save is sent only then.
+    save.complete();
+  };
+
+  beforeEach(() => {
+    actions$ = new Subject();
+    current = state();
+    saves = [];
+    checks = [];
+    const later = <T>(queue: Subject<T>[]) => {
+      const next = new Subject<T>();
+      queue.push(next);
+      return next;
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        DeckEffects,
+        provideMockActions(() => actions$),
+        provideMockStore({ initialState: { deck: current } }),
+        {
+          provide: DeckApiService,
+          useValue: {
+            updateDeck: () => later(saves),
+            getDeckLegality: () => later(checks),
+          },
+        },
+        { provide: ToastService, useValue: {} },
+      ],
+    });
+    const effects = TestBed.inject(DeckEffects);
+    effects.refreshLegality$.subscribe(dispatch);
+    effects.updateDeckMeta$.subscribe(dispatch);
+  });
+
+  for (const late of [false, true]) {
+    it(`never shows Modern's "legal" on a Pauper deck (old answer ${late ? 'last' : 'first'})`, () => {
+      choose('commander-x');
+      choose('modern');
+      choose('pauper');
+      saved('commander-x', false);
+      saved('modern', true);
+      const asked = checks.length;
+      if (!late) checks.forEach((c) => c.next(verdict({ isLegal: true })));
+      saved('pauper', false);
+      if (late) checks.forEach((c) => c.next(verdict({ isLegal: true })));
+      expect(active(current).format).toBe('pauper');
+      expect(status(current).state).toBe('fix');
+      expect(asked).withContext('asked with a save still queued').toBe(0);
+    });
+  }
+
+  it('ends on the second format when the first save fails', () => {
+    choose('modern');
+    choose('pauper');
+    saves.shift()!.error(new HttpErrorResponse({ status: 500 }));
+    expect(checks.length).toBe(0);
+    expect(status(current).state).toBe('checking');
+    saved('pauper', false);
+    expect(active(current).format).toBe('pauper');
+    expect(status(current).state).toBe('fix');
+  });
+});
+
+describe('deck legality check: a deck with no format', () => {
+  it('never becomes failed', () => {
+    const next = run(state(detail({ format: null, legality: null })), update, updated, failed);
+    expect(active(next).legalityCheck).toBeUndefined();
+  });
+
+  it('does not bring back a verdict from before a card, when taking the format off fails', () => {
+    const next = run(
+      state(),
+      DeckActions.updateDeckMeta({ id: 'd', format: '' }),
+      DeckActions.addCardSuccess({ deckId: 'd', card: { ...card, id: 'c2' } }),
+      DeckActions.updateDeckMetaFailure({ error: 'no' }),
+    );
+    expect(active(next).format).toBe('commander');
+    expect(status(next).state).toBe('checking');
+  });
+});
+
+describe('deck legality check: the "Breaks a rule" list', () => {
+  let view: DeckViewState;
+  const bad = detail({
+    legality: verdict({
+      isLegal: false,
+      cards: [
+        { oracleId: 'o1', name: 'x', copies: 2, issues: ['TooManyCopies'], outsideColors: [] },
+      ],
+    }),
+    commanderOracleId: null,
+  });
+  const ids = (deck: DeckDetailDto) => view.filtered(deck).map((c) => c.id);
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ providers: [DeckViewState] });
+    view = TestBed.inject(DeckViewState);
+    view.filters.breaksRule = true;
+  });
+
+  it('keeps its last list while checking, and drops it for another format or a failure', () => {
+    expect(ids(bad)).toEqual(['c1']);
+    const pending = { ...bad, ...unjudged(bad) };
+    expect(ids(pending)).toEqual(['c1']);
+    expect(ids({ ...bad, ...unjudged(bad, 'failed', 'e') })).toEqual([]);
+    expect(ids({ ...pending, format: 'modern', legality: null })).toEqual([]);
   });
 });

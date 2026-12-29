@@ -76,8 +76,8 @@ function held() {
   };
 }
 
-async function open(page: Page, context: BrowserContext, legality = judged()) {
-  const answer = deck(legality);
+async function open(page: Page, context: BrowserContext, legality = judged(), format = 'modern') {
+  const answer = { ...deck(legality), format };
   const saves = held();
   const checks = held();
   await routeFixtures(page);
@@ -257,6 +257,63 @@ test('the Decks page says Checking while a new format saves', async ({ page, con
   });
 });
 
+test('"Breaks a rule" never says no card breaks one before the check ends', async ({
+  page,
+  context,
+}, info) => {
+  // A commander deck, where the page marks the card with five copies.
+  const [bad] = tooMany.cards as { limit: number }[];
+  const verdict = judged({
+    isLegal: false,
+    cards: [{ ...bad, limit: 1 }],
+    minCards: 100,
+    maxCards: 100,
+  });
+  const { saves, checks } = await open(page, context, verdict, 'commander');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const filters = page.getByRole('dialog', { name: 'Filters' });
+  await filters.getByRole('switch', { name: 'Only cards that break a rule' }).click();
+  await filters.getByRole('button', { name: 'Done' }).click();
+  const empty = page.locator('.empty-state');
+  await expect(empty).toHaveCount(0);
+
+  const widths = info.project.name === 'se-375' ? [{ width: 375, height: 667 }] : undefined;
+  const shoot = (state: string) =>
+    sweep(page, {
+      widths: widths ?? [{ width: 1280, height: 800 }],
+      scales: [2, 1],
+      each: async ({ width, scale, where }) => {
+        await empty.scrollIntoViewIfNeeded();
+        await capture(page, `breaks-${state}-${width}-${(scale ?? 1) * 100}`);
+        await noHorizontalScroll(page, where);
+        await noCutText(page, '.empty-state', { where });
+      },
+    });
+
+  // A new format has no last list.
+  await page.locator('.format-btn').click();
+  await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).click();
+  const save = await saves.next();
+  await expect(empty.locator('.empty-title')).toHaveText('Checking the deck…');
+  await shoot('checking');
+  await save.fulfill({ status: 500, json: {} });
+  await expect(empty).toHaveCount(0);
+
+  // The same format keeps its list until the check fails.
+  const panel = await openRules(page);
+  await panel.getByRole('button', { name: 'Keep 1: ' + sprite.cardDetails.name }).click();
+  const check = await checks.next();
+  await expect(empty).toHaveCount(0);
+  await check.fulfill({ status: 500, json: {} });
+  await page.locator('.side-panel.is-open .side-panel-close').click();
+  await expect(empty.locator('.empty-title')).toHaveText("Deck check didn't finish");
+  await expect(empty).not.toContainText('No card here breaks a rule');
+  await shoot('failed');
+  await empty.getByRole('button', { name: 'Try again' }).click();
+  await checks.next();
+  await expect(empty).toHaveCount(0);
+});
+
 test('Build says a failed check and offers it again', async ({ page, context }, info) => {
   const { checks } = await open(page, context, tooMany);
   const panel = await openRules(page);
@@ -285,6 +342,17 @@ test('Build says a failed check and offers it again', async ({ page, context }, 
 
   const failed = page.locator('app-deck-build').getByRole('button', { name: 'Deck check failed' });
   await expect(failed).toBeVisible();
+  // Yellow like the header's, not the red of a broken rule.
+  const inks = await failed.evaluate((el) => {
+    const probe = el.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--warning-yellow)';
+    const warning = getComputedStyle(probe).color;
+    probe.remove();
+    return [getComputedStyle(el).color, warning];
+  });
+  expect(inks[0]).toBe(inks[1]);
+  if (info.project.name === 'se-375')
+    await expect(page.locator('app-deck-build .name [aria-live]')).toHaveText('59 cards');
   await capture(page, 'build-failed');
   await failed.click();
   const sheet = page.getByRole('dialog', { name: 'Rules' });

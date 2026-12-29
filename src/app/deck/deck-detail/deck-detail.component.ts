@@ -11,6 +11,7 @@ import {
   DeckFixRequest,
   DeckStatusPanelComponent,
 } from '../deck-status/deck-status-panel.component';
+import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
 import {
   DeckInsightsTabsComponent,
   InsightsTab,
@@ -228,6 +229,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     LoadErrorComponent,
     NeedsConnectionDirective,
     DeckStatusPanelComponent,
+    DeckCheckAnnouncerComponent,
     DeckInsightsTabsComponent,
     DeckPriceComponent,
     TileMenuComponent,
