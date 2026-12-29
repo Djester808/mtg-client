@@ -43,6 +43,14 @@ describe('Collection View controls', () => {
       (o) => o.textContent!.trim(),
     );
 
+  // A tap on a phone sheet's backdrop moves focus to the page before the tap lands.
+  it('stays open when focus leaves while one of its lists is open', () => {
+    click('.view-trigger');
+    click('.sort-line .asm-btn');
+    document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(panel().matches(':popover-open')).toBeTrue();
+  });
+
   it('keeps every binder sort reachable and the last choice when grouping changes', () => {
     const sortButton = () => el<HTMLButtonElement>('.sort-line .asm-btn');
     const sort = {
@@ -344,5 +352,81 @@ describe('Collection View controls', () => {
     expect(panel().matches(':popover-open')).toBeTrue();
     expect(escape().defaultPrevented).toBeTrue();
     expect(document.activeElement).toBe(trigger());
+  });
+});
+
+// MtgEngine#847: the deck page wears this panel with its own layouts, sort inside groups and footer.
+describe('View controls with a host’s own choices', () => {
+  let fixture: ComponentFixture<CollectionViewComponent>;
+  const root = (): HTMLElement => fixture.nativeElement;
+  const el = <T extends HTMLElement = HTMLElement>(s: string): T => root().querySelector<T>(s)!;
+  const update = (changes: Record<string, unknown>) => {
+    for (const [key, value] of Object.entries(changes)) fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+  };
+  let picked: string[];
+  beforeEach(() => {
+    fixture = TestBed.createComponent(CollectionViewComponent);
+    picked = [];
+    fixture.componentInstance.layoutChange.subscribe((v) => picked.push(v));
+    update({
+      layouts: [
+        { value: 'list', label: 'List', icon: 'bi-list' },
+        { value: 'grid', label: 'Grid', icon: 'bi-grid' },
+        { value: 'stacks', label: 'Stacks', icon: 'bi-layout-three-columns' },
+        { value: 'free', label: 'Free arrange', icon: 'bi-arrows-move' },
+      ],
+      showMerge: false,
+      sortInGroups: true,
+      sorts: [{ value: 'cmc', label: 'Mana value' }],
+      footer: 'Your account remembers this view',
+      buildHint: 'Build opens card search beside the deck.',
+      layout: 'stacks',
+      group: 'type',
+      sort: 'cmc',
+      direction: 'asc',
+      density: 'half',
+      text: false,
+      zoom: 1,
+      merged: false,
+    });
+    el('.view-trigger').click();
+    fixture.detectChanges();
+  });
+  afterEach(() => fixture.destroy());
+
+  it('offers the host’s layouts as one radio group and names the one on show', () => {
+    const group = radioGroup(root(), 'Layout');
+    expect(radios(group).map((b) => b.textContent!.trim())).toEqual([
+      'List',
+      'Grid',
+      'Stacks',
+      'Free arrange',
+    ]);
+    expect(radioStates(group)).toEqual(checkedAt(2, 4));
+    expect(el('.view-trigger').getAttribute('aria-label')).toBe('View: Stacks · by Type');
+    expect(el('.view-trigger i').className).toContain('bi-layout-three-columns');
+    radios(group)[3].click();
+    expect(picked).toEqual(['free']);
+  });
+
+  it('sorts inside groups, in the host’s words, and offers no Merge printings', () => {
+    expect(el('.sort-label').textContent).toBe('Sort inside each group');
+    expect(el<HTMLButtonElement>('.sort-line .asm-btn').disabled).toBeFalse();
+    expect(el<HTMLButtonElement>('.direction').disabled).toBeFalse();
+    expect(root().textContent).not.toContain('Merge printings');
+    expect(el('footer small').textContent!.trim()).toBe('Your account remembers this view');
+    expect(root().textContent).toContain('Build opens card search beside the deck.');
+    update({ group: 'none' });
+    expect(el('.sort-label').textContent).toBe('Sort by');
+  });
+
+  it('turns the sort off with the host’s reason and leaves it out of the summary', () => {
+    update({ layout: 'free', sortOff: 'You arrange these columns yourself' });
+    expect(el<HTMLButtonElement>('.sort-line .asm-btn').disabled).toBeTrue();
+    expect(el<HTMLButtonElement>('.direction').disabled).toBeTrue();
+    expect(el('.direction').title).toBe('You arrange these columns yourself');
+    expect(root().textContent).toContain('You arrange these columns yourself');
+    expect(el('.view-trigger').getAttribute('aria-label')).toBe('View: Free arrange');
   });
 });

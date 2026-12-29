@@ -18,6 +18,8 @@ import {
   textScale,
   settle,
 } from './support/kit';
+import { DECK_READY, moreItem, openMore, pickMore } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 
 for (const count of [0, 3, 4]) {
   test('deck tags clear both actions with ' + count + ' tags', async ({ page, context }) => {
@@ -30,7 +32,7 @@ for (const count of [0, 3, 4]) {
     await openRoute(page, context, {
       id: 'deck-detail',
       path: '/deck/' + deck.id,
-      ready: '.publish-btn',
+      ready: DECK_READY,
       signedIn: true,
     });
     const original = page.viewportSize()!;
@@ -45,31 +47,30 @@ for (const count of [0, 3, 4]) {
       await textScale(page, scale);
       await settle(page);
       const header = page.locator('.detail-header');
-      await expect(header.locator('.deck-tag')).toHaveText(tags);
-      const items = header.locator('.deck-tag,.deck-tag-input,.publish-btn,.export-btn');
-      await expect(items).toHaveCount(count + 3);
+      // A phone and a short landscape keep tags, Publish and Export behind More.
+      const compact = (await header.locator('.deck-tags-row').count()) === 0;
+      if (compact) await pickMore(page, 'Tags');
+      const home = compact ? page.locator('.side-panel.is-open') : header;
+      await expect(home.locator('.deck-tag')).toHaveText(tags);
+      const items = home.locator('.deck-tag,.deck-tag-input,.publish-btn');
+      await expect(items).toHaveCount(count + (compact ? 1 : 2));
       const boxes = await items.evaluateAll((nodes) =>
         nodes.map((n) => {
           const { x, y, right, bottom } = n.getBoundingClientRect();
-          return { x, y, right, bottom, overflow: n.scrollWidth - n.clientWidth };
+          // A chip's remove button has a full-size target around its mark (a pseudo-element),
+          // so a chip is measured by what it draws: its text and the button's own box.
+          let overflow = n.scrollWidth - n.clientWidth;
+          if (n.matches('.deck-tag')) {
+            const content = document.createRange();
+            content.selectNodeContents(n);
+            const drawn = content.getBoundingClientRect();
+            overflow = Math.max(drawn.right - right, x - drawn.left);
+          }
+          return { x, y, right, bottom, overflow };
         }),
       );
 
       await capture(page, 'deck-actions-' + count + '-' + width + '-' + scale);
-      if (width === 667 && scale === 2) {
-        for (const button of await header.locator('.export-btn,.publish-btn').all()) {
-          await button.scrollIntoViewIfNeeded();
-          await button.click({ trial: true });
-        }
-        await capture(page, 'deck-actions-landscape-scrolled');
-      }
-      if (width === 320 && scale === 2 && count) {
-        const row = (await header.locator('.header-actions').boundingBox())!;
-        for (const action of boxes.slice(-2)) {
-          expect.soft(action.x).toBeCloseTo(row.x, 0);
-          expect.soft(action.right - action.x).toBeCloseTo(row.width, 0);
-        }
-      }
       for (const box of boxes) {
         expect(box.right).toBeGreaterThan(box.x);
         expect(box.right).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -86,6 +87,12 @@ for (const count of [0, 3, 4]) {
             )
             .toBe(true);
       }
+      if (compact) await page.getByRole('button', { name: 'Close tags' }).click();
+      const menu = await openMore(page);
+      for (const item of compact ? (['Publish', 'Export'] as const) : (['Export'] as const))
+        await moreItem(menu, item).click({ trial: true });
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
     }
   });
 }
@@ -118,11 +125,10 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.cgf-menu-btn').click();
-  await page.locator('.cgf-clusters .build-toggle').click();
+  await openBuild(page);
   await page.getByRole('tab', { name: 'Deck (60)' }).click();
   const rows = page.locator('.deck-list app-deck-build-row');
   await expect(rows).toHaveCount(60);
@@ -261,11 +267,15 @@ async function deckPage(page: Page, context: BrowserContext, tall = false) {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  if (tall) await expect(page.locator('.detail-header .deck-tag')).toHaveCount(4);
-  await page.locator('.cgf-menu-btn').click();
+  if (tall) await expect(page.locator('.detail-header .header-name')).toContainText('Championship');
+}
+
+/** Build, the way a reader reaches it: through the deck's View panel. */
+async function openBuild(page: Page) {
+  await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
 }
 
 for (const tall of [false, true]) {
@@ -275,7 +285,7 @@ for (const tall of [false, true]) {
     async ({ page, context }, info) => {
       test.skip(!['se-375', 'forced-colors'].includes(info.project.name));
       await deckPage(page, context, tall);
-      await page.locator('.cgf-clusters .build-toggle').click();
+      await openBuild(page);
       const toggle = page.locator('.build-head .filters');
       const sheet = page.getByRole('dialog', { name: 'Filters' });
       await sweep(page, {
@@ -558,7 +568,7 @@ for (const host of ['shared', 'build', 'home', 'binder']) {
       }
     } else {
       await deckPage(page, context);
-      if (host === 'build') await page.locator('.cgf-clusters .build-toggle').click();
+      if (host === 'build') await openBuild(page);
     }
     const facets = page.locator(
       (host === 'build' || host === 'binder' ? 'app-card-search-panel.is-open ' : '') +
@@ -759,7 +769,7 @@ test('grid menu gap follows text size', async ({ page, context }) => {
 test('landscape flags share Filters and leave room to type', async ({ page, context }, info) => {
   await resize(page, { width: 667, height: 375 });
   await deckPage(page, context);
-  await page.locator('.cgf-clusters .build-toggle').click();
+  await openBuild(page);
   const build = page.locator('app-deck-build');
   const input = build.getByRole('textbox', { name: 'Search cards' });
   const toggle = build.getByRole('button', { name: 'Filters', exact: true });

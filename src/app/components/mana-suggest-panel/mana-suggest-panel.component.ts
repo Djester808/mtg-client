@@ -288,8 +288,8 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
 
     const cmcPart =
       cmcAdjust !== 0
-        ? `${cmcAdjust > 0 ? '+' : ''}${cmcAdjust} for ${cmcAdjust > 0 ? 'high' : 'low'} curve (${avgCmc.toFixed(1)} avg CMC)`
-        : `no adjustment (${avgCmc.toFixed(1)} avg CMC)`;
+        ? `${cmcAdjust > 0 ? '+' : ''}${cmcAdjust} for ${cmcAdjust > 0 ? 'high' : 'low'} curve (${avgCmc.toFixed(1)} avg mana value)`
+        : `no adjustment (${avgCmc.toFixed(1)} avg mana value)`;
     const landReason = `${formatLabel} lands, ${cmcPart}`;
     return { recommended: base + cmcAdjust, landReason };
   }
@@ -341,13 +341,15 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
     const tips: string[] = [];
     if (avgCmc >= 4.0)
       tips.push(
-        `High curve (avg ${avgCmc.toFixed(1)} CMC) — target ${recommended} lands and 10–12 ramp pieces.`,
+        `High curve (avg mana value ${avgCmc.toFixed(1)}) — target ${recommended} lands and 10–12 ramp pieces.`,
       );
     else if (avgCmc >= 3.5)
-      tips.push(`Moderate-heavy curve (avg ${avgCmc.toFixed(1)} CMC) — aim for 8–10 ramp pieces.`);
+      tips.push(
+        `Moderate-heavy curve (avg mana value ${avgCmc.toFixed(1)}) — aim for 8–10 ramp pieces.`,
+      );
     else if (avgCmc <= 2.0 && totalNL > 0)
       tips.push(
-        `Aggressive curve (avg ${avgCmc.toFixed(1)} CMC) — fewer lands are viable; lean into 1-drops.`,
+        `Aggressive curve (avg mana value ${avgCmc.toFixed(1)}) — fewer lands are viable; lean into 1-drops.`,
       );
 
     if (activeColors.length >= 4)

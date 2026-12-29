@@ -17,11 +17,31 @@ const GROUP_MODES = [
   'set',
 ];
 
+function oneOf<T extends string>(value: unknown, choices: readonly T[]): T | undefined {
+  return choices.includes(value as T) ? (value as T) : undefined;
+}
+
+/** The deck page's view (MtgEngine#847). Free arrange is kept per deck, not here. */
+function validDeckView(raw: UserPreferences): UserPreferences {
+  const view: UserPreferences = {
+    deckLayout: oneOf(raw.deckLayout, ['list', 'grid', 'stacks', 'visual']),
+    deckGroup: oneOf(raw.deckGroup, GROUP_MODES),
+    deckSort: oneOf(raw.deckSort, ['cmc', 'name', 'price', 'rarity', 'added']),
+    deckSortDir: oneOf(raw.deckSortDir, ['asc', 'desc']),
+    deckDisplay: oneOf(raw.deckDisplay, ['full', 'half', 'name', 'text', 'thumbnail']),
+    deckZoom:
+      typeof raw.deckZoom === 'number' && raw.deckZoom >= 0.5 && raw.deckZoom <= 2
+        ? raw.deckZoom
+        : undefined,
+    deckSwapMode: typeof raw.deckSwapMode === 'boolean' ? raw.deckSwapMode : undefined,
+  };
+  return Object.fromEntries(Object.entries(view).filter(([, value]) => value !== undefined));
+}
+
 /** Only recognized values enter local storage, the grid, or a replacement PUT. */
 export function validPreferences(raw: UserPreferences): UserPreferences {
   const prefs: UserPreferences = {};
   const {
-    deckLayout,
     forumLayout,
     forumSort,
     collectionLayout,
@@ -29,7 +49,7 @@ export function validPreferences(raw: UserPreferences): UserPreferences {
     collectionZoom,
     collectionSwapMode,
   } = raw;
-  if (deckLayout === 'list' || deckLayout === 'visual') prefs.deckLayout = deckLayout;
+  Object.assign(prefs, validDeckView(raw));
   if (forumLayout === 'list' || forumLayout === 'visual' || forumLayout === 'text')
     prefs.forumLayout = forumLayout;
   if (forumSort && GROUP_MODES.includes(forumSort)) prefs.forumSort = forumSort;

@@ -16,6 +16,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import {
   FormsModule,
@@ -57,6 +58,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
   standalone: true,
   providers: [DeckListService],
   imports: [
+    DeckPriceComponent,
     SearchInputComponent,
     SelectMenuComponent,
     CommonModule,

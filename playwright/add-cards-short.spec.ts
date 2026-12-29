@@ -81,13 +81,12 @@ for (const host of ['binder', 'deck']) {
         return r.fulfill({ json: query?.includes('Arcane') ? cards.slice(0, 1) : cards });
       });
       await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [OLD_FRAME] }));
-      // Add Cards sits in the commander validation bar.
       await page.route('**/api/decks/' + deck.id, (r) =>
         r.fulfill({
           json: { ...deck, format: 'commander', commanderOracleId: deck.cards[0].oracleId },
         }),
       );
-      const trigger = binder ? '.header-actions .add-btn' : '.vbar-add-btn';
+      const trigger = binder ? '.header-actions .add-btn' : '.header-add-btn';
       await openRoute(page, context, {
         id: host,
         path: binder ? '/collection/' + BINDER : '/deck/' + deck.id,

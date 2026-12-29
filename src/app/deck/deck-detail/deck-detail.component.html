@@ -10,139 +10,178 @@
 
   <!-- Header -->
   <header class="detail-header">
-    <button class="back-btn" (click)="goBack()">← Decks</button>
-
     <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
-      <!-- A phone draws Add Cards and Format on the back button's row, so they sit there in
-           the DOM too and Tab follows what the eye sees (MtgEngine#844). -->
-      <div class="header-top-end" *ngIf="isPhone">
-        <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
-        <ng-container
-          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
-        ></ng-container>
-      </div>
-
-      <!-- Editable name -->
-      <div
-        class="header-name-wrap"
-        *ngIf="!isRenaming"
-        (dblclick)="startRename(deck)"
-        title="Double-click to rename"
-      >
-        <h1 class="header-name">{{ deck.name }}</h1>
+      <!-- Line 1: back, cover, name, main actions (MtgEngine#848). A phone keeps back,
+           cover, name and More here; Insights and Add Cards take the last line, so each
+           arrangement is in the DOM in the order it is read. -->
+      <div class="deck-line deck-line--title">
+        <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
+          <i class="bi bi-arrow-left" aria-hidden="true"></i>
+          <span class="back-word" *ngIf="!compactHeader">Decks</span>
+        </button>
+        <!-- The rail has no room for it beside the name; More keeps Deck cover. -->
         <button
           type="button"
-          class="rename-btn"
+          class="deck-cover"
+          *ngIf="!toolsInRail"
           appNeedsConnection
-          (click)="startRename(deck)"
-          title="Rename deck"
-          aria-label="Rename deck"
+          [class.no-cover]="!deck.coverUri"
+          [style.backgroundImage]="deck.coverUri ? 'url(' + deck.coverUri + ')' : 'none'"
+          [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
+          title="Change cover image"
+          (click)="openDetailCoverPicker(deck)"
         >
-          <i class="bi bi-pencil" aria-hidden="true"></i>
+          <i class="bi bi-image" aria-hidden="true" *ngIf="!deck.coverUri"></i>
         </button>
-      </div>
-      <div class="header-name-wrap" *ngIf="isRenaming">
-        <input
-          class="rename-input"
-          [(ngModel)]="renameDraft"
-          autocomplete="off"
-          (keydown.enter)="commitRename(deck)"
-          (keydown.escape)="cancelRename()"
-          (blur)="commitRename(deck)"
-          autofocus
-        />
-      </div>
 
-      <!-- Deck tags -->
-      <div class="header-labeled-group">
-        <span class="header-label">Tags</span>
-        <div class="deck-tags-row">
-          <span class="deck-tag" *ngFor="let t of deck.tags ?? []">
-            {{ t
-            }}<button
-              type="button"
-              class="deck-tag-remove"
-              appNeedsConnection
-              (click)="removeTag(deck, t)"
-              title="Remove tag"
-              [attr.aria-label]="'Remove tag ' + t"
-            >
-              <i class="bi bi-x" aria-hidden="true"></i>
-            </button>
-          </span>
-          <span class="tag-input-wrap">
-            <input
-              class="deck-tag-input"
-              appNeedsConnection
-              aria-label="Add a tag"
-              [(ngModel)]="tagDraft"
-              placeholder="+ tag"
-              autocomplete="off"
-              (focus)="tagSuggOpen = true"
-              (input)="tagSuggOpen = true"
-              (blur)="closeTagSuggSoon()"
-              (keydown.escape)="tagSuggOpen = false"
-              (keydown.enter)="commitTagInput(deck); $event.preventDefault()"
-              (keydown.comma)="commitTagInput(deck); $event.preventDefault()"
-            />
-            <!-- Custom suggestion menu: the native datalist popup cannot be styled. -->
-            <div
-              class="app-menu tag-sugg-menu"
-              *ngIf="tagSuggOpen && tagSuggestions(deck).length > 0"
-            >
-              <button
-                class="app-menu-item"
-                *ngFor="let t of tagSuggestions(deck)"
-                (mousedown)="pickDeckTag(t, deck); $event.preventDefault()"
-              >
-                {{ t }}
-              </button>
-            </div>
-          </span>
+        <!-- Editable name -->
+        <div
+          class="header-name-wrap"
+          *ngIf="!isRenaming"
+          (dblclick)="startRename(deck)"
+          title="Double-click to rename"
+        >
+          <h1 class="header-name">{{ deck.name }}</h1>
+          <button
+            type="button"
+            class="rename-btn"
+            appNeedsConnection
+            *ngIf="!compactHeader"
+            (click)="startRename(deck)"
+            title="Rename deck"
+            aria-label="Rename deck"
+          >
+            <i class="bi bi-pencil" aria-hidden="true"></i>
+          </button>
         </div>
-      </div>
+        <div class="header-name-wrap" *ngIf="isRenaming">
+          <input
+            class="rename-input"
+            aria-label="Deck name"
+            [(ngModel)]="renameDraft"
+            autocomplete="off"
+            (keydown.enter)="$event.preventDefault(); commitRename(deck); focusRenameOpener()"
+            (keydown.escape)="cancelRename(); focusRenameOpener()"
+            (blur)="isRenaming && commitRename(deck)"
+          />
+        </div>
 
-      <div class="header-spacer"></div>
-
-      <ng-container *ngIf="!isPhone">
-        <ng-container
-          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
-        ></ng-container>
-      </ng-container>
-
-      <div class="header-actions">
+        <ng-container *ngIf="!compactHeader">
+          <ng-container
+            *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
+          ></ng-container>
+        </ng-container>
         <button
+          #moreBtn
           type="button"
-          class="export-btn"
-          appNeedsConnection
-          aria-haspopup="dialog"
-          (click)="openExport(deck)"
-          title="Copy or download this deck as a list"
+          class="deck-btn deck-more-btn"
+          aria-haspopup="menu"
+          [attr.aria-label]="compactHeader ? 'More' : null"
+          [attr.aria-expanded]="moreAnchor !== null"
+          [attr.aria-controls]="moreAnchor ? 'deck-more-menu' : null"
+          (click)="toggleMore(moreBtn)"
         >
-          <i class="bi bi-box-arrow-up" aria-hidden="true"></i> Export
+          <i class="bi bi-three-dots" aria-hidden="true" *ngIf="compactHeader; else moreWord"></i>
+          <ng-template #moreWord
+            >More <i class="bi bi-chevron-down" aria-hidden="true"></i
+          ></ng-template>
         </button>
-        <button
-          type="button"
-          class="publish-btn"
-          appNeedsConnection
-          *ngIf="!deck.isPublished"
-          (click)="openPublishModal()"
-          title="Share this deck on the community forum"
-        >
-          <i class="bi bi-share" aria-hidden="true"></i> Publish
-        </button>
-        <a
-          class="publish-btn is-published"
-          *ngIf="deck.isPublished"
-          routerLink="/community/forum"
-          title="This deck is already published to the community forum"
-        >
-          <i class="bi bi-check2-circle"></i> Published
-        </a>
-        <ng-container *ngIf="!isPhone">
+        <ng-container *ngIf="!compactHeader">
+          <button
+            type="button"
+            class="deck-btn publish-btn"
+            appNeedsConnection
+            *ngIf="!deck.isPublished"
+            (click)="openPublishModal()"
+            title="Share this deck on the community forum"
+          >
+            <i class="bi bi-share" aria-hidden="true"></i> Publish
+          </button>
+          <a
+            class="deck-btn publish-btn is-published"
+            *ngIf="deck.isPublished"
+            routerLink="/community/forum"
+            title="This deck is already published to the community forum"
+          >
+            <i class="bi bi-check2-circle" aria-hidden="true"></i> Published
+          </a>
           <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
         </ng-container>
       </div>
+
+      <!-- Line 2: what the deck is. A phone breaks it after the status. -->
+      <div class="deck-line deck-line--facts">
+        <ng-container
+          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
+        ></ng-container>
+        <button
+          type="button"
+          class="deck-btn deck-status-btn"
+          *ngIf="status(deck) as s"
+          [class.is-fix]="s.state === 'fix'"
+          [class.is-legal]="s.state === 'legal'"
+          [attr.aria-expanded]="sidePanelOpen && sideTab === 'rules'"
+          (click)="openSidePanel('rules')"
+        >
+          <i
+            class="bi"
+            aria-hidden="true"
+            [class.bi-check-circle-fill]="s.state === 'legal'"
+            [class.bi-exclamation-triangle-fill]="s.state === 'fix'"
+            [class.bi-question-circle]="s.state === 'unchecked'"
+          ></i>
+          {{ s.label }}
+        </button>
+        <button
+          type="button"
+          class="deck-btn tool-btn--cmdr"
+          *ngIf="!compactHeader && hasCommanders(deck.format)"
+          [class.is-bumped]="commanderBumped"
+          [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
+          [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
+          (click)="openSidePanel('commander')"
+        >
+          <i class="bi bi-person-badge" aria-hidden="true"></i>
+          <span class="deck-cmdr-name">{{ commanderName(deck) ?? 'Choose commander' }}</span>
+        </button>
+        <!-- Count and price wrap as one, never one without the other. -->
+        <span class="deck-totals">
+          <span class="deck-count" [class.is-over]="countOver(deck)">
+            {{ countText(deck) }}
+            <span class="deck-count-noun">{{ totalCount(deck) === 1 ? 'card' : 'cards' }}</span>
+            <span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
+              >, wrong deck size</span
+            >
+          </span>
+          <app-deck-price
+            *ngIf="price(deck) as p"
+            [value]="p.value"
+            [unpriced]="p.unpriced"
+          ></app-deck-price>
+        </span>
+
+        <ng-container *ngIf="!compactHeader">
+          <ng-container *ngTemplateOutlet="deckTags; context: { $implicit: deck }"></ng-container>
+        </ng-container>
+      </div>
+
+      <div class="deck-line deck-line--actions" *ngIf="compactHeader">
+        <ng-container
+          *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
+        ></ng-container>
+        <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
+      </div>
+
+      <app-tile-menu
+        *ngIf="moreAnchor"
+        [anchor]="moreAnchor"
+        menuId="deck-more-menu"
+        label="More"
+        [belowNav]="true"
+        [items]="moreItems(deck)"
+        (pick)="pickMore($event, deck)"
+        (closed)="moreAnchor = null"
+      />
       <ng-container
         *ngIf="toolsInRail && !swapMode"
         [ngTemplateOutlet]="boardTools"
@@ -151,6 +190,9 @@
     </ng-container>
 
     <ng-template #loadingHeader>
+      <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
+        <i class="bi bi-arrow-left" aria-hidden="true"></i> Decks
+      </button>
       <div class="header-center" *ngIf="!deckLoadFailure()">
         <h1 class="header-name is-loading">Loading…</h1>
       </div>
@@ -228,241 +270,6 @@
     </div>
   </div>
 
-  <!-- Validation bar (commander only) — pills on left, cover image on right -->
-  <ng-container *ngIf="deck$ | async as deck">
-    <div class="validation-bar" *ngIf="deck.format === 'commander'">
-      <!-- Left column: deck cover image -->
-      <div class="vbar-cover-group">
-        <span class="vbar-section-label">Deck Image</span>
-        <button
-          type="button"
-          class="vbar-cover"
-          appNeedsConnection
-          (click)="openDetailCoverPicker(deck)"
-          title="Change cover image"
-          [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
-        >
-          <span
-            class="vbar-cover-art"
-            [style.backgroundImage]="deck.coverUri ? 'url(' + deck.coverUri + ')' : 'none'"
-            [class.no-cover]="!deck.coverUri"
-          >
-            <span class="vbar-cover-placeholder" *ngIf="!deck.coverUri"
-              ><i class="bi bi-image" aria-hidden="true"></i
-            ></span>
-            <span class="vbar-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></span>
-          </span>
-        </button>
-      </div>
-
-      <!-- Right column: row 1 = checks, row 2 = legend -->
-      <div class="vbar-right">
-        <span class="vbar-section-label" id="validation-label">Validation</span>
-        <!-- The checks, as a group named "Validation" (the caption is hidden on a phone, and a
-             hidden element still names). When fixing the last violation empties the open
-             list, focus lands here: it is shown at every width (tabindex -1: reachable by
-             script, not by Tab). -->
-        <div
-          class="vbar-row vbar-checks"
-          role="group"
-          aria-labelledby="validation-label"
-          tabindex="-1"
-        >
-          <span
-            class="cp-check"
-            role="group"
-            [attr.aria-label]="'Card count ' + totalCount(deck) + ' of 100'"
-            [class.ok]="totalCount(deck) === 100"
-            [class.bad]="totalCount(deck) !== 100"
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="totalCount(deck) === 100"
-                [class.bi-x-lg]="totalCount(deck) !== 100"
-              ></i
-            ></span>
-            <span
-              ><span class="check-long">Card Count</span><span class="check-short">Cards</span>
-              {{ totalCount(deck) }}/100</span
-            >
-          </span>
-          <!-- The server judges the designation (CR 903.3, 702.124): missing, not in the
-               main deck, ineligible, or a pair whose partner abilities do not match. The
-               reason is spoken, not only coloured, so it reaches a screen reader too. -->
-          <span
-            class="cp-check"
-            [class.ok]="!commanderProblem(deck)"
-            [class.bad]="!!commanderProblem(deck)"
-            [attr.title]="commanderProblem(deck)"
-          >
-            <span class="cp-check-icon"
-              ><i
-                class="bi"
-                [class.bi-check-lg]="!commanderProblem(deck)"
-                [class.bi-x-lg]="!!commanderProblem(deck)"
-              ></i
-            ></span>
-            Commander
-          </span>
-          <!-- A check with violations opens their list, so it is a button (MtgEngine#243);
-               a passing check opens nothing and stays text. -->
-          <span class="check-slot" *ngFor="let check of violationChecks(deck); trackBy: trackCheck">
-            <button
-              *ngIf="check.count > 0; else passingCheck"
-              type="button"
-              class="cp-check clickable"
-              [class.bad-singleton]="check.type === 'singleton'"
-              [class.bad-color-id]="check.type === 'color-id'"
-              [class.bad-banned]="check.type === 'banned'"
-              [class.is-open]="violationPanelType === check.type"
-              [attr.data-check]="check.type"
-              [attr.aria-expanded]="violationPanelType === check.type"
-              [attr.aria-controls]="violationPanelType === check.type ? 'violation-panel' : null"
-              (click)="openViolationPanel(check.type, $event)"
-            >
-              <span class="cp-check-icon"><i class="bi bi-x-lg" aria-hidden="true"></i></span>
-              {{ check.label }} ({{ check.count }})
-              <i class="bi bi-chevron-down cp-check-caret" aria-hidden="true"></i>
-            </button>
-            <ng-template #passingCheck>
-              <span class="cp-check ok">
-                <span class="cp-check-icon"><i class="bi bi-check-lg" aria-hidden="true"></i></span>
-                {{ check.label }}
-              </span>
-            </ng-template>
-          </span>
-          <span
-            class="cp-check info-gc"
-            *ngIf="gameChangerCards(deck).length > 0"
-            [title]="gameChangerNames(deck)"
-          >
-            <i class="bi bi-fire"></i> Game Changers ({{ gameChangerCards(deck).length }})
-          </span>
-
-          <button
-            class="add-btn vbar-add-btn"
-            *ngIf="!swapMode"
-            appNeedsConnection
-            [keepOnOffline]="showSearchPanel"
-            [class.is-active]="showSearchPanel"
-            [attr.aria-expanded]="showSearchPanel"
-            (click)="toggleSearchPanel()"
-          >
-            <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
-              <span>
-                <i
-                  class="bi"
-                  [class.bi-x]="showSearchPanel"
-                  [class.bi-plus]="!showSearchPanel"
-                  aria-hidden="true"
-                ></i>
-                <span>{{
-                  showSearchPanel ? 'Close' : commanderSearchMode ? 'Add Commander' : 'Add Cards'
-                }}</span>
-              </span>
-            </span>
-          </button>
-        </div>
-        <div class="vbar-row vbar-legend-row" *ngIf="hasCommanderViolations(deck)">
-          <span class="cp-legend-item"
-            ><span class="cp-legend-dot dot-singleton"></span>Too many</span
-          >
-          <span class="cp-legend-item"
-            ><span class="cp-legend-dot dot-color-id"></span>Wrong color</span
-          >
-          <span class="cp-legend-item"><span class="cp-legend-dot dot-both"></span>Both</span>
-          <span class="cp-legend-item"
-            ><span class="cp-legend-dot dot-banned"></span>Not legal</span
-          >
-          <span class="cp-problem" *ngIf="commanderProblem(deck) as problem" role="status">{{
-            problem
-          }}</span>
-        </div>
-      </div>
-
-      <!-- Violation detail panel -->
-      <div
-        class="violation-overlay"
-        *ngIf="violationPanelType"
-        (click)="closeViolationPanel()"
-      ></div>
-      <!-- A dialog over the page: focus moves in, stays in, and goes back to the check that
-           opened it when it closes (MtgEngine#243). -->
-      <div
-        class="violation-panel"
-        id="violation-panel"
-        *ngIf="violationPanelType"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="violation-panel-title"
-        appDialogFocus="inline"
-        (keydown.escape)="closeViolationPanel()"
-        [class.vp-banned]="violationPanelType === 'banned'"
-        [class.vp-singleton]="violationPanelType === 'singleton'"
-        [class.vp-color-id]="violationPanelType === 'color-id'"
-      >
-        <div class="vp-header">
-          <h2 class="vp-title" id="violation-panel-title">{{ violationPanelTitle() }}</h2>
-          <span class="vp-hint"
-            >Click a card to view · <i class="bi bi-trash3" role="img" aria-label="Remove"></i> to
-            remove</span
-          >
-          <button type="button" class="vp-close" aria-label="Close" (click)="closeViolationPanel()">
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
-          </button>
-        </div>
-        <div class="vp-cards">
-          <div class="vp-card-item" *ngFor="let c of violationPanelCards(deck)">
-            <!-- The name below is the keyboard path to the same card. -->
-            <div
-              class="vp-thumb"
-              aria-hidden="true"
-              [style.backgroundImage]="
-                c.cardDetails?.imageUriNormal || c.cardDetails?.imageUriSmall
-                  ? 'url(' + (c.cardDetails!.imageUriNormal ?? c.cardDetails!.imageUriSmall) + ')'
-                  : 'none'
-              "
-              (click)="openCard(c)"
-            >
-              <div
-                class="vp-thumb-placeholder"
-                *ngIf="!c.cardDetails?.imageUriNormal && !c.cardDetails?.imageUriSmall"
-              >
-                ◈
-              </div>
-            </div>
-            <div class="vp-card-info">
-              <button type="button" class="vp-card-name" (click)="openCard(c)">
-                {{ c.cardDetails?.name ?? c.oracleId }}
-              </button>
-              <span class="vp-card-type">{{ typeLine(c) }}</span>
-              <span class="vp-card-note" *ngIf="violationPanelType === 'singleton'">
-                {{ totalOracleCount(c, deck) }} copies in deck
-              </span>
-              <span class="vp-card-note" *ngIf="violationPanelType === 'color-id'">
-                Illegal colors: {{ colorIdViolationColors(c, deck) }}
-              </span>
-              <span class="vp-card-note" *ngIf="violationPanelType === 'banned'">
-                {{ notLegalNote(c, deck) }}
-              </span>
-            </div>
-            <button
-              type="button"
-              class="vp-remove-btn"
-              appNeedsConnection
-              (click)="removeViolatingCard(c)"
-              title="Remove from deck"
-              [attr.aria-label]="'Remove ' + (c.cardDetails?.name ?? c.oracleId) + ' from deck'"
-            >
-              <i class="bi bi-trash3" aria-hidden="true"></i>
-            </button>
-          </div>
-        </div>
-      </div>
-    </div>
-  </ng-container>
-
   <!-- Body -->
   <div class="detail-body">
     <!-- Left: card groups -->
@@ -493,20 +300,17 @@
         ></ng-container>
       </div>
 
-      <!-- Filter bar — app-card-grid-filters, shared with the collection grid. Group By,
-           Layout and the density pickers are this page's own and are projected in.
-           cgf-stacked tells the bar this page projects a .cgf-stack (Layout under Group
-           By), so it spans its left column across both rows and keeps the facet chips
-           beside that second row instead of below it.
+      <!-- Filter bar — app-card-grid-filters, shared with the collection grid: search and
+           Filters. Layout, grouping, sort, Show, size and Build are one View panel, the
+           collection's (MtgEngine#847).
 
            All layouts share the same board, search and filters. On desktop, available
            narrows the chips to what the deck holds (see offered()). -->
       <app-card-grid-filters
         #gridFilters
         class="filter-bar"
-        [class.cgf-stacked]="viewMode !== 'free'"
         [panelBar]="true"
-        [viewMenu]="true"
+        [halves]="true"
         [filters]="filters"
         [facets]="true"
         [sortControls]="false"
@@ -516,210 +320,73 @@
         [matchingCopies]="view.shownCopies(deck)"
         placeholder="Search this deck"
         searchLabel="Search cards in this deck"
-        [zoomLabel]="zoomLabel"
-        [canZoomIn]="zoomLevel < 2.0"
-        [canZoomOut]="zoomLevel > 0.5"
         (filtersChange)="onFiltersChanged()"
-        (zoomIn)="zoomIn()"
-        (zoomOut)="zoomOut()"
       >
-        <!-- Sort + view: always left, so free-mode users can switch views.
-             Side by side, not stacked. Stacking made the cluster taller than the bar's
-             first grid row, so the facet band below it painted over the Layout buttons and
-             swallowed every click on them — they could not be used at all. The width that
-             stacking was working around is handled by `ownControlsSide` instead, which
-             moves Set and Filters to the other cluster rather than folding this one. -->
-        <ng-container cgfLeft *ngIf="deck$ | async as deck">
-          <!-- Free mode's own controls ride the same projected controls line as Group
-               By and Layout, instead of forming a second, differently-styled row below
-               the bar — which is what made free view read as a different design. -->
-          <div class="cgf-group" *ngIf="viewMode === 'free'">
-            <span class="cgf-label">Arrange</span>
-            <div class="free-toolbar">
-              <button
-                class="free-save-btn"
-                [title]="layoutSaved ? 'Saved' : 'Save Layout'"
-                [class.is-saved]="layoutSaved"
-                (click)="saveLayoutExplicit()"
-              >
-                <i
-                  aria-hidden="true"
-                  class="bi"
-                  [class.bi-check-lg]="layoutSaved"
-                  [class.bi-save]="!layoutSaved"
-                ></i>
-                {{ layoutSaved ? 'Saved' : 'Save Layout' }}
-              </button>
-              <button
-                class="free-reset-btn"
-                (click)="resetFreeLayout(deck)"
-                title="Reset columns to CMC groups"
-              >
-                <i aria-hidden="true" class="bi bi-arrow-counterclockwise"></i> Reset
-              </button>
-              <div class="density-picker">
-                <button
-                  class="density-btn"
-                  [class.is-active]="!textStyle && stackDensity === 'full'"
-                  (click)="setStackDensity('full')"
-                  title="Full card"
-                >
-                  <i class="bi bi-grid-fill"></i>
-                </button>
-                <button
-                  class="density-btn"
-                  [class.is-active]="!textStyle && stackDensity === 'half'"
-                  (click)="setStackDensity('half')"
-                  title="Half card"
-                >
-                  <i class="bi bi-layers-half"></i>
-                </button>
-                <button
-                  class="density-btn"
-                  [class.is-active]="!textStyle && stackDensity === 'name'"
-                  (click)="setStackDensity('name')"
-                  title="Name only"
-                >
-                  <i class="bi bi-text-left"></i>
-                </button>
-                <button
-                  class="density-btn"
-                  [class.is-active]="textStyle"
-                  (click)="setTextStyle(true)"
-                  title="Text list"
-                >
-                  <i class="bi bi-list"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <ng-container>
-            <div class="cgf-group">
-              <span class="cgf-label">Group by</span>
-              <div class="sort-group">
-                <app-select-menu
-                  ariaLabel="Group by"
-                  class="sort-select-menu"
-                  [options]="sortModeOptions"
-                  [value]="sortMode"
-                  (valueChange)="setSortMode($any($event), deck)"
-                ></app-select-menu>
-              </div>
-            </div>
-            <div class="cgf-group">
-              <span class="cgf-label">Layout</span>
-              <div class="layout-line">
-                <div class="sort-group view-toggle">
-                  <button
-                    class="sort-btn"
-                    [class.is-active]="viewMode === 'list'"
-                    (click)="setViewMode('list', deck)"
-                    title="List view"
-                  >
-                    <i class="bi bi-list"></i>
-                  </button>
-                  <button
-                    class="sort-btn"
-                    [class.is-active]="viewMode === 'visual'"
-                    (click)="setViewMode('visual', deck)"
-                    title="Visual view"
-                  >
-                    <i class="bi bi-grid"></i>
-                  </button>
-                  <button
-                    class="sort-btn"
-                    [class.is-active]="viewMode === 'free'"
-                    (click)="setViewMode('free', deck)"
-                    title="Free arrange"
-                  >
-                    <i class="bi bi-columns-gap"></i>
-                  </button>
-                </div>
-                <app-build-toggle #buildEntry [active]="swapMode" (toggled)="toggleSwapMode()" />
-              </div>
-            </div>
-          </ng-container>
-        </ng-container>
-
-        <!-- Display controls: nothing to set in free mode, where cards are placed by hand -->
-        <div class="cgf-group" cgfRight *ngIf="viewMode !== 'free'">
-          <span class="cgf-label">Display</span>
-          <div class="fbar-display-controls">
-            <!-- List density -->
-            <div class="density-picker" *ngIf="viewMode === 'list'">
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle"
-                (click)="setTextStyle(false)"
-                title="Thumbnail"
-              >
-                <i class="bi bi-image"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="textStyle"
-                (click)="setTextStyle(true)"
-                title="Text list"
-              >
-                <i class="bi bi-list"></i>
-              </button>
-            </div>
-            <!-- Visual density -->
-            <div class="density-picker" *ngIf="viewMode === 'visual'">
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'full'"
-                (click)="setStackDensity('full')"
-                title="Full card"
-              >
-                <i class="bi bi-grid-fill"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'half'"
-                (click)="setStackDensity('half')"
-                title="Half card"
-              >
-                <i class="bi bi-layers-half"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'name'"
-                (click)="setStackDensity('name')"
-                title="Name only"
-              >
-                <i class="bi bi-text-left"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="textStyle"
-                (click)="setTextStyle(true)"
-                title="Text list"
-              >
-                <i class="bi bi-list"></i>
-              </button>
-              <span class="density-sep"></span>
-              <button
-                class="density-btn"
-                [class.is-active]="groupDir === 'h'"
-                (click)="groupDir = 'h'"
-                title="Horizontal groups (columns)"
-              >
-                <i class="bi bi-layout-three-columns"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="groupDir === 'v'"
-                (click)="groupDir = 'v'"
-                title="Vertical groups (rows)"
-              >
-                <i class="bi bi-distribute-vertical"></i>
-              </button>
-            </div>
-          </div>
-        </div>
+        <app-collection-view
+          cgfView
+          [layout]="layout"
+          [layouts]="deckLayouts"
+          phoneWord="View"
+          [group]="sortMode"
+          [groupOptions]="sortModeOptions"
+          [sort]="deckSort"
+          [sorts]="deckSorts"
+          [sortInGroups]="true"
+          [sortOff]="viewMode === 'free' ? 'You arrange these columns yourself' : null"
+          [direction]="sortDir"
+          [density]="stackDensity"
+          [text]="textStyle"
+          [zoom]="zoomLevel"
+          [merged]="false"
+          [showMerge]="false"
+          [building]="swapMode"
+          [footer]="
+            viewMode === 'free'
+              ? 'Your arrangement is kept in this browser'
+              : 'Your account remembers this view'
+          "
+          buildHint="Build opens card search beside the deck."
+          (layoutChange)="setLayout($any($event), deck)"
+          (groupChange)="setSortMode($any($event), deck)"
+          (sortChange)="setDeckSort($any($event))"
+          (reverse)="reverseSort()"
+          (densityChange)="setStackDensity($event)"
+          (textChange)="setTextStyle($event)"
+          (zoomChange)="setZoom($event)"
+          (build)="toggleSwapMode()"
+          (resetView)="resetView(deck)"
+        ></app-collection-view>
       </app-card-grid-filters>
+
+      <!-- Free arrange's own tools, above the columns they act on and only there. -->
+      <div class="free-bar" *ngIf="viewMode === 'free'">
+        <p class="free-bar-text">
+          <strong>Your arrangement</strong>
+          <span>Drag cards between columns. Click a column name to change it.</span>
+        </p>
+        <div class="free-bar-tools">
+          <button type="button" class="add-col-btn" (click)="addFreeColumn()">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Column
+          </button>
+          <button type="button" class="free-reset-btn" (click)="resetFreeLayout(deck)">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Start again
+          </button>
+          <button
+            type="button"
+            class="free-save-btn"
+            [class.is-saved]="layoutSaved"
+            (click)="saveLayoutExplicit()"
+          >
+            <i
+              class="bi"
+              [class.bi-check-lg]="layoutSaved"
+              [class.bi-save]="!layoutSaved"
+              aria-hidden="true"
+            ></i>
+            {{ layoutSaved ? 'Saved' : 'Save' }}
+          </button>
+        </div>
+      </div>
 
       <!-- Loading -->
       <div class="loading-state" *ngIf="loading$ | async">Loading deck…</div>
@@ -745,7 +412,7 @@
         } @else {
           <p class="empty-title">No cards yet</p>
           <p class="empty-sub" *ngIf="activeBoard === 'main'">
-            Click "Add Cards" to search and add cards to your deck.
+            Click "Add cards" to search and add cards to your deck.
           </p>
           <p class="empty-sub" *ngIf="activeBoard === 'side'">
             Switch to the Sideboard tab in the search panel to add cards here.
@@ -759,7 +426,7 @@
             [attr.aria-expanded]="showSearchPanel"
             (click)="toggleSearchPanel()"
           >
-            + Add Cards
+            + Add cards
           </button>
         }
       </div>
@@ -783,7 +450,12 @@
           >
             <div class="group-header">
               <span class="group-label">{{ group.label }}</span>
-              <span class="group-count">{{ group.totalCount }}</span>
+              <ng-container
+                *ngTemplateOutlet="
+                  groupLine;
+                  context: { count: group.totalCount, worth: groupPrice(group) }
+                "
+              ></ng-container>
             </div>
 
             <!-- ── List thumbnail view ── -->
@@ -1092,7 +764,15 @@
                   >
                     <i class="bi bi-pencil" aria-hidden="true"></i>
                   </button>
-                  <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
+                  <ng-container
+                    *ngTemplateOutlet="
+                      groupLine;
+                      context: {
+                        count: getCardsForColumn(col, deck).length,
+                        worth: columnPrice(col, deck),
+                      }
+                    "
+                  ></ng-container>
                   <button
                     type="button"
                     class="col-remove-btn"
@@ -1246,10 +926,6 @@
             class="col-insert-line"
             [class.active]="dragColId && dragOverColInsertIdx === freeColumns.length"
           ></div>
-          <!-- Add column -->
-          <div class="add-col-wrap">
-            <button class="add-col-btn" (click)="addFreeColumn()">+ Column</button>
-          </div>
         </div>
         <!-- /groups-list.is-free -->
       </ng-container>
@@ -1279,10 +955,36 @@
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
+      <app-deck-insights-tabs
+        *ngIf="sideTab === 'stats'"
+        active="stats"
+        (pick)="showInsights($event)"
+      />
       <ng-container *ngIf="deck$ | async as deck">
-        <div class="side-panel-body">
+        <!-- A press on a place a fix has just emptied stays in the Rules drawer. -->
+        <div class="side-panel-body" [attr.tabindex]="sideTab === 'rules' ? -1 : null">
+          <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
+          <ng-container *ngIf="sideTab === 'rules'">
+            <app-deck-status-panel
+              *ngIf="status(deck) as s"
+              [status]="s"
+              [commander]="hasCommanders(deck.format)"
+              [gameChangers]="gameChangerList(deck)"
+              (fix)="applyFix($event, deck)"
+              (openCard)="openCard($event)"
+            />
+          </ng-container>
+          <div class="cp-panel cp-panel--tags" *ngIf="sideTab === 'tags'">
+            <ng-container *ngTemplateOutlet="deckTags; context: { $implicit: deck }"></ng-container>
+          </div>
+          <div class="cp-panel cp-panel--notes" *ngIf="sideTab === 'notes'">
+            <ng-container
+              *ngTemplateOutlet="deckNotes; context: { captioned: false }"
+            ></ng-container>
+          </div>
+
           <!-- Commander tab -->
-          <ng-container *ngIf="sideTab === 'commander' && deck.format === 'commander'">
+          <ng-container *ngIf="sideTab === 'commander' && hasCommanders(deck.format)">
             <div class="cp-panel">
               <!-- The drawer title above is the heading, and it names this first slot: a
                    caption saying "Commander" here read the word twice (MtgEngine#533). -->
@@ -1356,12 +1058,11 @@
                     class="cp-portrait no-art"
                     appNeedsConnection
                     (click)="openCommanderSearch(); $event.stopPropagation()"
-                    title="Search for commander"
+                    title="Choose a commander, or drop a card here"
                     aria-label="Choose a commander"
                   >
                     <span class="cp-no-cmdr">
-                      <i class="bi bi-person-plus" aria-hidden="true"></i><br />Click or drop<br />to
-                      assign
+                      <i class="bi bi-person-plus" aria-hidden="true"></i><br />Choose a commander
                     </span>
                   </button>
                   <!-- No controls here at all. There is no commander in this slot, so there is
@@ -1385,8 +1086,8 @@
               ></ng-container>
             </div>
 
-            <!-- Bracket badge -->
-            <div class="cp-bracket-wrapper">
+            <!-- Bracket badge: brackets are a Commander scale, not Brawl's -->
+            <div class="cp-bracket-wrapper" *ngIf="deck.format === 'commander'">
               <button
                 type="button"
                 class="cp-bracket bracket-{{ commanderBracket(deck) }}"
@@ -1495,14 +1196,6 @@
             </div>
           </ng-container>
 
-          <!-- Without a commander the drawer holds the notes alone (MtgEngine#844); its title
-               already says "Notes", so the field's caption is for screen readers. -->
-          <div class="cp-panel cp-panel--notes" *ngIf="sideTab === 'commander' && !hasCommander">
-            <ng-container
-              *ngTemplateOutlet="deckNotes; context: { captioned: false }"
-            ></ng-container>
-          </div>
-
           <!-- Stats tab -->
           <div class="stats-section" *ngIf="sideTab === 'stats' && (loading$ | async) === false">
             <ng-container *ngIf="getDeckStats(deck) as stats">
@@ -1521,7 +1214,7 @@
                 </span>
               </div>
               <div class="stat-row" *ngIf="stats.avgCmc > 0">
-                <span class="stat-label">Avg. CMC</span>
+                <span class="stat-label">Avg. mana value</span>
                 <span class="stat-val">{{ stats.avgCmc }}</span>
               </div>
 
@@ -1710,7 +1403,9 @@
         (cardAdd)="addSuggestedCard($event)"
         (cardRemove)="removeSuggestedCard($event)"
         (panelClose)="closeDrawer('mana')"
-      ></app-mana-suggest-panel>
+      >
+        <app-deck-insights-tabs active="mana" (pick)="showInsights($event)" />
+      </app-mana-suggest-panel>
     </div>
   </div>
   <!-- /detail-body -->
@@ -1801,16 +1496,27 @@
     (cancelled)="cancelColumnRemoval()"
   ></app-confirm-dialog>
 
+  <!-- A new sort over an order the reader dragged -->
+  <app-confirm-dialog
+    *ngIf="pendingReorder"
+    heading="Replace your order?"
+    message="Sorting again replaces the order you made by dragging cards."
+    confirmLabel="Sort"
+    confirmTone="primary"
+    (confirmed)="confirmReorder()"
+    (cancelled)="cancelReorder()"
+  ></app-confirm-dialog>
+
   <!-- Sort reset warning -->
   <app-confirm-dialog
     *ngIf="showSortResetModal"
     heading="Reset Layout?"
     [message]="
       pendingSortMode
-        ? 'Changing the sort will rebuild your columns and reset your custom layout.'
+        ? 'Changing the grouping will rebuild your columns and reset your custom layout.'
         : 'Rebuild the columns on all boards by mana value? Your saved layout stays unchanged until you save.'
     "
-    [confirmLabel]="pendingSortMode ? 'Reset & Sort' : 'Reset'"
+    [confirmLabel]="pendingSortMode ? 'Reset & Group' : 'Reset'"
     confirmTone="primary"
     (confirmed)="confirmSortReset()"
     (cancelled)="cancelSortReset()"
@@ -1864,15 +1570,15 @@
 <ng-template #headerAdd let-deck>
   <button
     type="button"
-    class="add-btn header-add-btn"
-    *ngIf="deck.format !== 'commander' && !swapMode"
+    class="header-add-btn"
+    *ngIf="!swapMode"
     appNeedsConnection
     [keepOnOffline]="showSearchPanel"
     [class.is-active]="showSearchPanel"
     [attr.aria-expanded]="showSearchPanel"
     (click)="toggleSearchPanel()"
   >
-    <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
+    <span class="ctl-toggle-label with-icon" data-reserve="Add cards">
       <span>
         <i
           class="bi"
@@ -1880,33 +1586,40 @@
           [class.bi-plus]="!showSearchPanel"
           aria-hidden="true"
         ></i>
-        <span
-          >{{ showSearchPanel ? 'Close' : 'Add'
-          }}<span class="add-noun" *ngIf="!showSearchPanel"> Cards</span></span
-        >
+        <span>{{
+          showSearchPanel ? 'Close' : commanderSearchMode ? 'Add commander' : 'Add cards'
+        }}</span>
       </span>
     </span>
   </button>
 </ng-template>
 
+<ng-template #insightsButton>
+  <button
+    type="button"
+    class="deck-btn deck-insights-btn"
+    [attr.aria-expanded]="(sidePanelOpen && sideTab === 'stats') || showManaSuggestPanel"
+    (click)="toggleInsights()"
+  >
+    <i class="bi bi-bar-chart-line" aria-hidden="true"></i> Insights
+  </button>
+</ng-template>
+
 <ng-template #formatSelector let-deck>
   <div class="header-labeled-group" (click)="$event.stopPropagation()">
-    <span class="header-label">Format</span>
     <div class="format-wrap">
       <button
         #formatBtn
         type="button"
-        class="format-btn"
+        class="deck-btn format-btn"
         appNeedsConnection
-        [class.has-format]="deck.format"
-        [class.has-violations]="hasFormatViolations(deck)"
         [attr.aria-label]="formatButtonName(deck.format)"
         aria-haspopup="menu"
         [attr.aria-expanded]="showFormatMenu"
         [attr.aria-controls]="showFormatMenu ? 'format-menu' : null"
         (click)="toggleFormatMenu()"
       >
-        {{ formatLabel(deck.format) }}
+        {{ formatName(deck.format) }}
         <span class="format-caret"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
       </button>
       <!-- The shared menu keyboard model (MtgEngine#91). Choosing a format, Escape and Tab
@@ -1950,6 +1663,51 @@
   </div>
 </ng-template>
 
+<!-- The deck's tags: on the header's second line, or in the drawer More opens (compactHeader). -->
+<ng-template #deckTags let-deck>
+  <div class="deck-tags-row" role="group" aria-label="Tags">
+    <span class="deck-tag" *ngFor="let t of deck.tags ?? []">
+      {{ t
+      }}<button
+        type="button"
+        class="deck-tag-remove"
+        appNeedsConnection
+        (click)="removeTag(deck, t)"
+        title="Remove tag"
+        [attr.aria-label]="'Remove tag ' + t"
+      >
+        <i class="bi bi-x" aria-hidden="true"></i>
+      </button>
+    </span>
+    <span class="tag-input-wrap">
+      <input
+        class="deck-tag-input"
+        appNeedsConnection
+        aria-label="Add a tag"
+        [(ngModel)]="tagDraft"
+        placeholder="+ tag"
+        autocomplete="off"
+        (focus)="tagSuggOpen = true"
+        (input)="tagSuggOpen = true"
+        (blur)="closeTagSuggSoon()"
+        (keydown.escape)="tagSuggOpen = false"
+        (keydown.enter)="commitTagInput(deck); $event.preventDefault()"
+        (keydown.comma)="commitTagInput(deck); $event.preventDefault()"
+      />
+      <!-- Custom suggestion menu: the native datalist popup cannot be styled. -->
+      <div class="app-menu tag-sugg-menu" *ngIf="tagSuggOpen && tagSuggestions(deck).length > 0">
+        <button
+          class="app-menu-item"
+          *ngFor="let t of tagSuggestions(deck)"
+          (mousedown)="pickDeckTag(t, deck); $event.preventDefault()"
+        >
+          {{ t }}
+        </button>
+      </div>
+    </span>
+  </div>
+</ng-template>
+
 <!-- The deck's notes, in the Commander drawer or alone. -->
 <ng-template #deckNotes let-captioned="captioned">
   <div class="cp-notes">
@@ -1971,67 +1729,22 @@
 <ng-template #boardTools let-deck>
   <app-board-switch
     class="deck-board"
+    [class.in-rail]="toolsInRail"
     [boards]="allBoards"
     [counts]="boardCounts(deck)"
     [active]="activeBoard"
     [bumped]="bumpedBoard"
     (activeChange)="changeBoard($event)"
   ></app-board-switch>
-  <div class="vbar-panel-btns" appScrollEdges scrollEdgesFollowFocus>
-    <div class="tool-row">
-      <button
-        class="tool-btn"
-        [class.is-active]="showSidePanel && sideTab === 'stats'"
-        [attr.aria-expanded]="showSidePanel && sideTab === 'stats'"
-        (click)="openSidePanel('stats')"
-        title="Stats"
-      >
-        <i class="bi bi-bar-chart-line"></i><span>Stats</span>
-      </button>
-      <button
-        class="tool-btn tool-btn--cmdr"
-        [class.is-active]="showSidePanel && sideTab === 'commander'"
-        [attr.aria-expanded]="showSidePanel && sideTab === 'commander'"
-        [class.is-bumped]="commanderBumped"
-        (click)="openSidePanel('commander')"
-        [title]="deck.format === 'commander' ? 'Commander' : 'Notes'"
-      >
-        <i
-          class="bi"
-          [ngClass]="deck.format === 'commander' ? 'bi-person-badge' : 'bi-journal-text'"
-          aria-hidden="true"
-        ></i
-        ><span>{{ deck.format === 'commander' ? 'Commander' : 'Notes' }}</span>
-      </button>
-      <button
-        class="tool-btn tool-btn--mana"
-        [class.is-active]="showManaSuggestPanel"
-        [attr.aria-expanded]="showManaSuggestPanel"
-        (click)="toggleManaSuggestPanel()"
-        title="Mana analysis"
-      >
-        <i class="bi bi-droplet-half"></i><span>Mana</span>
-      </button>
-      <button
-        class="tool-btn tool-btn--suggest"
-        appNeedsConnection
-        [class.is-active]="showSuggestionsPanel"
-        [attr.aria-expanded]="showSuggestionsPanel"
-        (click)="toggleSuggestionsPanel()"
-        title="Card suggestions"
-      >
-        <i class="bi bi-stars"></i><span>Suggest</span>
-      </button>
-      <button
-        class="tool-btn tool-btn--refine"
-        appNeedsConnection
-        [class.is-active]="showRefinePanel"
-        [attr.aria-expanded]="showRefinePanel"
-        (click)="toggleRefinePanel()"
-        title="Refine deck"
-      >
-        <i class="bi bi-wrench-adjustable"></i><span>Refine</span>
-      </button>
-    </div>
-  </div>
+</ng-template>
+
+<!-- The muted line under a group's name: its number of cards and their price. -->
+<ng-template #groupLine let-count="count" let-worth="worth">
+  <span class="group-line" [title]="worth.note">
+    <span class="group-count">{{ count }}</span>
+    <ng-container *ngIf="worth.price">
+      · <span class="group-price">{{ worth.price }}</span>
+    </ng-container>
+    <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
+  </span>
 </ng-template>

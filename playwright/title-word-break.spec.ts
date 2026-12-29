@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { ROUTES } from './routes';
+import { DECK_READY } from './support/deck-page';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import {
   expect,
@@ -60,7 +61,7 @@ const HOSTS = [
     route: {
       id: 'deck-detail',
       path: '/deck/d0000000-0000-4000-8000-000000000103',
-      ready: '.tool-btn',
+      ready: DECK_READY,
     },
   },
   {
