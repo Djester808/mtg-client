@@ -37,7 +37,11 @@
     // In viewport units, not %: a % floor is left out when the box is sized to its content,
     // and a short sentence then lost Undo to a second row. 66px: the margins, padding, border.
     min-width: min(10em, 100vw - 66px - var(--safe-left) - var(--safe-right));
-    max-height: calc(100dvh - 58px - var(--safe-bottom) - var(--selection-dock, 0px));
+    // Leaves the button its own row under the sentence: a wrapped flex line does not shrink
+    // to the box's limit, so the sentence carries it. 74px: margins, padding, border, gap.
+    max-height: calc(
+      100dvh - 74px - var(--ctl-h) - var(--safe-bottom) - var(--selection-dock, 0px)
+    );
     overflow-y: auto;
     overflow-wrap: anywhere;
   }
