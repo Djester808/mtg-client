@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  HostBinding,
   Input,
   OnChanges,
   OnDestroy,
@@ -20,10 +21,11 @@ const SAY_CHECKING_AFTER_MS = 1000;
   selector: 'app-deck-check-announcer',
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'sr-only', role: 'status' },
   template: '{{ said() }}',
 })
 export class DeckCheckAnnouncerComponent implements OnChanges, OnDestroy {
+  @HostBinding('class.sr-only') readonly hidden = true;
+  @HostBinding('attr.role') readonly role = 'status';
   @Input() deckId = '';
   @Input() status: DeckStatus | null = null;
 
