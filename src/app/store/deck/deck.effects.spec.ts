@@ -127,6 +127,84 @@ describe('DeckEffects Build queue', () => {
   describe('Undo during Build', () => {
     afterEach(() => clearAuth());
 
+    for (const failed of [false, true]) {
+      it(
+        (failed ? 'says the deck could not be reloaded' : 'shows the restored count, silently,') +
+          ' after an Undo with no Build presses waiting',
+        () => {
+          saveAuth('token', 'Owner');
+          const service = TestBed.inject(CollectionUndoService);
+          const token = '00000000-0000-4000-8000-000000000042';
+          const offer = {
+            token,
+            owner: 'Owner',
+            deckRowId: row.id,
+            kind: 'remove',
+            collections: [deck.id],
+            expires: Date.now() + 60000,
+          };
+          service.show(offer);
+          service.undo(offer);
+          const restore = http.expectOne({ method: 'POST', url: '/api/collections/undo/' + token });
+          expect(restore.request.body).toEqual({});
+          restore.flush(null, { status: 204, statusText: 'No Content' });
+          http.expectOne({ method: 'GET', url: '/api/collections/owned' }).flush([]);
+          const read = http.expectOne({ method: 'GET', url });
+          if (failed) read.error(new ProgressEvent('error'));
+          else read.flush({ ...deck, cards: [{ ...row, quantity: 2 }] });
+          expect(messages).toEqual(failed ? ['Could not reload the deck.'] : []);
+          expect(state.activeDeck?.cards).toEqual(failed ? [row] : [{ ...row, quantity: 2 }]);
+          expect(service.busy()).toBeFalse();
+        },
+      );
+    }
+
+    it('uses Card in every Undo label for a row without details', () => {
+      saveAuth('token', 'Owner');
+      const undo = TestBed.inject(CollectionUndoService);
+      const unknown = { ...row, cardDetails: null };
+      const headers = {
+        'X-Compleat-Undo': '00000000-0000-4000-8000-000000000044',
+        'X-Compleat-Undo-Expires': new Date(Date.now() + 5000).toISOString(),
+        'X-Compleat-Undo-Collections': 'd',
+        'X-Compleat-Undo-Kind': 'add',
+      };
+      step(1);
+      const add = http.expectOne({ method: 'POST', url: cards });
+      expect(add.request.body).toEqual({
+        oracleId: 'o',
+        scryfallId: 'p',
+        board: 'main',
+        language: 'fr',
+        quantity: 1,
+      });
+      add.flush({ ...unknown, quantity: 2 }, { headers });
+      expect(undo.offer()?.label).toBe('Card added');
+      step(-1, unknown);
+      const update = http.expectOne({ method: 'PUT', url: cards + '/r' });
+      expect(update.request.body).toEqual({ ...counts(1), seen: { board: 'main', ...counts(2) } });
+      update.flush(unknown, {
+        headers: {
+          ...headers,
+          'X-Compleat-Undo': '00000000-0000-4000-8000-000000000045',
+          'X-Compleat-Undo-Kind': 'edit',
+        },
+      });
+      expect(undo.offer()?.label).toBe('Card: 1 copy');
+      step(-1, unknown);
+      http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null, {
+        status: 204,
+        statusText: 'No Content',
+        headers: {
+          ...headers,
+          'X-Compleat-Undo': '00000000-0000-4000-8000-000000000046',
+          'X-Compleat-Undo-Kind': 'remove',
+        },
+      });
+      expect(undo.offer()?.label).toBe('Card removed');
+      expect(state.activeDeck?.cards).toEqual([]);
+    });
+
     it('names the completed add and removal even when another press is queued', () => {
       saveAuth('token', 'Owner');
       const undo = TestBed.inject(CollectionUndoService);
@@ -338,6 +416,62 @@ describe('DeckEffects Build queue', () => {
     put.flush({ ...row, quantity });
   }
 
+  it('refreshes from the server after recovery and uses that newer count for the next minus', () => {
+    loseAdd().flush({ ...deck, cards: [{ ...row, quantity: 2 }] });
+    store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+    http.expectOne({ method: 'GET', url }).flush({ ...deck, cards: [{ ...row, quantity: 4 }] });
+    step(-1);
+    expectMinus(3);
+    expect(state.activeDeck?.cards).toEqual([{ ...row, quantity: 3 }]);
+  });
+
+  it('discards a recovered count when the only waiting press belongs to another deck', () => {
+    const read = loseAdd();
+    store.dispatch(DeckActions.loadDeck({ id: 'other' }));
+    http.expectOne('/api/decks/other').flush({ ...deck, id: 'other' });
+    store.dispatch(DeckActions.buildStep({ deckId: 'other', row, delta: 1 }));
+    const add = http.expectOne({ method: 'POST', url: '/api/decks/other/cards' });
+    read.flush({ ...deck, cards: [{ ...row, quantity: 2 }] });
+    add.flush({ ...row, quantity: 2 });
+    store.dispatch(DeckActions.loadDeck({ id: 'd' }));
+    http.expectOne({ method: 'GET', url }).flush({ ...deck, cards: [{ ...row, quantity: 4 }] });
+    step(-1);
+    expectMinus(3);
+    expect(state.activeDeck?.cards).toEqual([{ ...row, quantity: 3 }]);
+  });
+
+  it('cancels a recovery request on sign-out', () => {
+    const read = loseAdd();
+    store.dispatch(AuthActions.logout());
+    expect(read.cancelled).toBeTrue();
+  });
+
+  it('uses the recovered count for a waiting minus even while another deck is saving', () => {
+    const read = loseAdd();
+    step(-1);
+    store.dispatch(DeckActions.loadDeck({ id: 'other' }));
+    http.expectOne('/api/decks/other').flush({ ...deck, id: 'other' });
+    store.dispatch(DeckActions.buildStep({ deckId: 'other', row, delta: 1 }));
+    const add = http.expectOne({ method: 'POST', url: '/api/decks/other/cards' });
+    read.flush({ ...deck, cards: [{ ...row, quantity: 3 }] });
+    expectMinus(2);
+    expect(state.buildSteps?.map((s) => s.deckId)).toEqual(['other']);
+    add.flush({ ...row, quantity: 2 });
+    expect(state.activeDeck?.id).toBe('other');
+    expect(state.activeDeck?.cards).toEqual([{ ...row, quantity: 2 }]);
+  });
+
+  it('leaves a different deck loading when recovery finishes before it opens', () => {
+    const read = loseAdd();
+    store.dispatch(DeckActions.loadDeck({ id: 'other' }));
+    read.flush(deck);
+    expect(state.activeDeck).toBeNull();
+    expect(state.loading).toBeTrue();
+    http.expectOne('/api/decks/other').flush({ ...deck, id: 'other' });
+    expect(state.activeDeck?.id).toBe('other');
+    expect(messages).toEqual(['Could not change Island. Cannot reach the server']);
+  });
+
   it('holds minus until a lost add is confirmed, then leaves one copy', () => {
     const read = loseAdd();
     step(-1);
@@ -416,6 +550,7 @@ describe('DeckEffects Build queue', () => {
     step(-1);
     http.expectNone(url);
     http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);
+    expect(state.activeDeck?.cards).toEqual([]);
   });
 
   it('writes while no deck is shown: an add at once, a minus after reading its deck', () => {

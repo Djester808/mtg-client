@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
-import { provideMockStore, MockStore } from '@ngrx/store/testing';
+import { provideStore, ScannedActionsSubject } from '@ngrx/store';
+import { deckReducer } from '../../store/deck/deck.reducer';
 import { CollectionCardDto, ManaColor } from '../../models/card.models';
 import { CardPricesDto } from '../../models/collection.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityDto } from '../../services/deck-api.service';
@@ -31,7 +32,9 @@ describe('DeckBuildService', () => {
   let build: DeckBuildService;
 
   beforeEach(() => {
-    TestBed.configureTestingModule({ providers: [DeckBuildService, provideMockStore()] });
+    TestBed.configureTestingModule({
+      providers: [DeckBuildService, provideStore({ deck: deckReducer })],
+    });
     build = TestBed.inject(DeckBuildService);
   });
 
@@ -101,6 +104,26 @@ describe('DeckBuildService', () => {
       expect(build.startQuery()).withContext(JSON.stringify(change)).toBe(start);
       expect(build.pool()).withContext(JSON.stringify(change)).toBe(pool);
     }
+  });
+
+  it('uses the named commander after a different Main card when browsing', () => {
+    const leader = makeCard({
+      oracleId: 'leader',
+      cardId: 'leader',
+      colorIdentity: [ManaColor.Red],
+    });
+    build.deck.set({
+      ...deck,
+      format: 'commander',
+      commanderOracleId: 'leader',
+      cards: [row, { ...row, id: 'commander', oracleId: 'leader', cardDetails: leader }],
+    });
+    expect(build.startQuery()).toBe('c:rc f:commander');
+  });
+
+  it('does not report a missing Brawl commander without a verdict', () => {
+    build.deck.set({ ...deck, format: 'brawl', legality: null });
+    expect(build.rules()).toEqual([]);
   });
 
   it('marks a card the format bans or lacks before it is added', () => {
@@ -252,7 +275,7 @@ describe('DeckBuildService', () => {
     build.deck.set({ ...deck, cards: [row, first, second] });
     build.board.set('side');
     const steps: unknown[] = [];
-    TestBed.inject(MockStore).scannedActions$.subscribe((a) => {
+    TestBed.inject(ScannedActionsSubject).subscribe((a) => {
       if (DeckActions.buildStep.type === a.type) steps.push(a);
     });
     build.fromSearch(card, 1, 'b');
@@ -270,15 +293,23 @@ describe('DeckBuildService', () => {
     ]);
   });
 
-  it('removes a row that names no printing when the shown printing has no row', () => {
+  it('uses an unpinned row only for removal and keeps the chosen printing for an add', () => {
     const unpinned = { ...row, id: 'unpinned', scryfallId: null };
     build.deck.set({ ...deck, cards: [unpinned] });
     const steps: unknown[] = [];
-    TestBed.inject(MockStore).scannedActions$.subscribe((a) => {
+    TestBed.inject(ScannedActionsSubject).subscribe((a) => {
       if (DeckActions.buildStep.type === a.type) steps.push(a);
     });
+    build.fromSearch(card, 1, 'b');
     build.fromSearch(card, -1, 'b');
-    expect(steps).toEqual([DeckActions.buildStep({ deckId: 'd', row: unpinned, delta: -1 })]);
+    expect(steps).toEqual([
+      DeckActions.buildStep({
+        deckId: 'd',
+        row: { ...row, id: 'pending-main-b', scryfallId: 'b', board: 'main', quantityEtched: 0 },
+        delta: 1,
+      }),
+      DeckActions.buildStep({ deckId: 'd', row: unpinned, delta: -1 }),
+    ]);
   });
 
   it('joins both commanders colours, taking an unknown colour list as none', () => {
@@ -335,7 +366,7 @@ describe('DeckBuildService', () => {
   it('starts a pending row only for an add when the board lacks the printing', () => {
     build.deck.set({ ...deck, cards: [] });
     const steps: { row: CollectionCardDto; delta: number }[] = [];
-    TestBed.inject(MockStore).scannedActions$.subscribe((a) => {
+    TestBed.inject(ScannedActionsSubject).subscribe((a) => {
       if (DeckActions.buildStep.type === a.type) steps.push(a as never);
     });
     build.fromSearch(card, 1, 'z');

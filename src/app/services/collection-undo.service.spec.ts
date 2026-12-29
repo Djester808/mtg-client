@@ -2,10 +2,106 @@ import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { provideHttpClient, HttpHeaders } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideMockStore, MockStore } from '@ngrx/store/testing';
-import { CollectionUndoService } from './collection-undo.service';
+import { CollectionUndoOffer, CollectionUndoService } from './collection-undo.service';
 import { CollectionUndoComponent } from '../components/collection-undo/collection-undo.component';
 import { CollectionOwnershipService } from './collection-ownership.service';
 import { saveAuth, clearAuth } from './auth-storage';
+import { provideStore, Store } from '@ngrx/store';
+import { Observable } from 'rxjs';
+import { CollectionActions } from '../store/collection/collection.actions';
+import { DeckActions } from '../store/deck/deck.actions';
+import { AuthActions } from '../store/auth/auth.actions';
+describe('Undo while Build is saving', () => {
+  let service: CollectionUndoService;
+  let http: HttpTestingController;
+  const first = '00000000-0000-4000-8000-000000000001';
+  const second = '00000000-0000-4000-8000-000000000002';
+  const offer = () => ({
+    token: first,
+    owner: 'Owner',
+    deckRowId: 'row',
+    collections: ['d'],
+    kind: 'edit',
+    expires: Date.now() + 60000,
+  });
+
+  beforeEach(() => {
+    saveAuth('token', 'Owner');
+    TestBed.configureTestingModule({
+      providers: [provideStore(), provideHttpClient(), provideHttpClientTesting()],
+    });
+    service = TestBed.inject(CollectionUndoService);
+    http = TestBed.inject(HttpTestingController);
+  });
+  afterEach(() => {
+    clearAuth();
+    http.verify();
+  });
+
+  function waiting() {
+    let queued!: Observable<void>;
+    service.deckUndos.subscribe(({ restore }) => (queued = restore));
+    service.show(offer());
+    service.undo(service.offer()!);
+    http.expectNone((r) => r.url.includes('/undo/'));
+    return queued;
+  }
+
+  function request(token: string) {
+    const undo = http.expectOne({ method: 'POST', url: '/api/collections/undo/' + token });
+    expect(undo.request.body).toEqual({});
+    return undo;
+  }
+  function complete(token: string) {
+    request(token).flush(null, { status: 204, statusText: 'No Content' });
+    http.expectOne({ method: 'GET', url: '/api/collections/owned' }).flush([]);
+    expect(service.busy()).toBeFalse();
+    expect(service.notice()).toBe('Change undone.');
+    expect(service.error()).toBe('');
+  }
+
+  const changes: [string, Partial<CollectionUndoOffer> | null, string][] = [
+    ['a newer edit of the same row', {}, second],
+    ['a different row', { deckRowId: 'other' }, first],
+    ['another owner', { owner: 'Other' }, first],
+    ['another deck', { collections: ['other'] }, first],
+    ['a dismissed offer', null, first],
+  ];
+  for (const [label, change, token] of changes) {
+    it('restores the ' + (token === first ? 'original' : 'newer') + ' token after ' + label, () => {
+      const restore = waiting();
+      if (change) service.show({ ...offer(), token: second, ...change });
+      else service.hide();
+      restore.subscribe();
+      complete(token);
+    });
+  }
+
+  it('restores a collection edit immediately even with a deck queue listening', () => {
+    service.deckUndos.subscribe();
+    service.undo({ ...offer(), deckRowId: undefined });
+    complete(first);
+  });
+
+  it('keeps a running deck restore busy across a session change until the response', () => {
+    waiting().subscribe();
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    expect(service.busy()).toBeTrue();
+    complete(first);
+  });
+
+  it('releases a dropped queue without releasing a later direct restore on sign-out', () => {
+    waiting();
+    const store = TestBed.inject(Store);
+    store.dispatch(AuthActions.logout());
+    expect(service.busy()).toBeFalse();
+    service.undo({ ...offer(), deckRowId: undefined });
+    store.dispatch(AuthActions.logout());
+    expect(service.busy()).toBeTrue();
+    complete(first);
+  });
+});
+
 const headers = (kind = 'move') =>
   new HttpHeaders({
     'X-Compleat-Undo': 'undo-token',
@@ -64,11 +160,27 @@ describe('Collection mutation undo', () => {
     );
   }
 
-  it('shows a bounded undo offer and refreshes the affected collection after undo', fakeAsync(() => {
+  it('refreshes the affected collection and lists once across global, Build and last-add banners', fakeAsync(() => {
     const f = TestBed.createComponent(CollectionUndoComponent),
       service = TestBed.inject(CollectionUndoService),
-      store = TestBed.inject(MockStore),
-      dispatch = spyOn(store, 'dispatch');
+      store = TestBed.inject(MockStore);
+    const refreshes: unknown[] = [];
+    store.scannedActions$.subscribe((a) => {
+      if (
+        [
+          CollectionActions.refreshCollection.type,
+          CollectionActions.loadCollections.type,
+          DeckActions.loadDecks.type,
+        ].some((type) => type === a.type)
+      )
+        refreshes.push(a);
+    });
+    const local = TestBed.createComponent(CollectionUndoComponent);
+    local.componentRef.setInput('localBanner', true);
+    local.detectChanges();
+    const last = TestBed.createComponent(CollectionUndoComponent);
+    last.componentRef.setInput('collectionId', 'source');
+    last.detectChanges();
     f.detectChanges();
     service.accept(headers(), 'Owner');
     f.detectChanges();
@@ -79,7 +191,11 @@ describe('Collection mutation undo', () => {
     );
     expect(request.request.method).toBe('POST');
     request.flush(null);
-    expect(dispatch).toHaveBeenCalled();
+    expect(refreshes).toEqual([
+      CollectionActions.refreshCollection({ id: 'source' }),
+      CollectionActions.loadCollections(),
+      DeckActions.loadDecks(),
+    ]);
     expect(service.offer()).toBeNull();
     tick(6000);
     f.destroy();
@@ -187,11 +303,15 @@ describe('Collection mutation undo', () => {
   it('says what was undone and hands keyboard focus to the page', fakeAsync(() => {
     const done = document.createElement('button');
     done.setAttribute('data-undo-focus', '');
-    document.body.appendChild(done);
+    const area = document.createElement('div');
+    area.style.cssText = 'height:40px;overflow:auto';
+    done.style.marginTop = '150px';
+    area.appendChild(done);
     const f = TestBed.createComponent(CollectionUndoComponent),
       service = TestBed.inject(CollectionUndoService),
       http = TestBed.inject(HttpTestingController);
     f.detectChanges();
+    f.nativeElement.appendChild(area);
     service.accept(headers('edit'), 'Owner', 'Removed 2 cards');
     service.show({ ...service.offer()!, undoneLabel: 'Bulk edit undone.' });
     f.detectChanges();
@@ -204,6 +324,8 @@ describe('Collection mutation undo', () => {
     expect(notice.getAttribute('role')).toBe('status');
     expect(notice.textContent?.trim()).toBe('Bulk edit undone.');
     expect(document.activeElement).toBe(done);
+    expect(area.scrollHeight).toBeGreaterThan(area.clientHeight);
+    expect(area.scrollTop).toBe(0);
     tick(3999);
     f.detectChanges();
     expect(f.nativeElement.textContent).toContain('Bulk edit undone.');
@@ -211,7 +333,7 @@ describe('Collection mutation undo', () => {
     f.detectChanges();
     expect(f.nativeElement.querySelector('.collection-undo-banner')).toBeNull();
     // Without a page control to take it, focus rests on the message itself.
-    done.remove();
+    area.remove();
     service.accept(headers(), 'Owner');
     f.detectChanges();
     (f.nativeElement.querySelector('.collection-undo-banner button') as HTMLElement).focus();
