@@ -34,7 +34,7 @@
     </div>
   </ng-template>
   <div class="collection-undo-error" role="alert" *ngIf="undo.error()">
-    {{ undo.error() }}
+    <span>{{ undo.error() }}</span>
     <button (click)="undo.error.set('')" aria-label="Dismiss undo message">Close</button>
   </div>
 </ng-template>
