@@ -550,6 +550,66 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     expect(older()).toBeNull();
   });
 
+  /** An edit left unsaved, then the comment rewritten somewhere else. */
+  async function saveOverOlderDraft() {
+    await press(editButton());
+    await type(editor()!, 'My old words');
+    server = [comment('c1', 'Rewritten elsewhere'), server[1]];
+    await reopen();
+    await press(editButton());
+    await press(save());
+    expect(older()).toBeNull();
+  }
+
+  async function expectOnlyTheNewerComment() {
+    await reopen();
+    await press(editButton());
+    expect(editor()!.value).toBe('Rewritten elsewhere');
+    expect(older()).toBeNull();
+  }
+
+  it('never brings an older edit back once the newer comment was saved', async () => {
+    await saveOverOlderDraft();
+    await acceptEdit('Rewritten elsewhere');
+    await expectOnlyTheNewerComment();
+  });
+
+  it('never brings an older edit back after a save that got no answer', async () => {
+    await saveOverOlderDraft();
+    edits[0].answer.error(new HttpErrorResponse({ status: 0 }));
+    await settle();
+    await expectOnlyTheNewerComment();
+  });
+
+  for (const status of [502, 504])
+    it(`warns after a ${status}, which the server did not answer`, async () => {
+      await send('Nice deck');
+      adds[0].answer.error(new HttpErrorResponse({ status }));
+      await settle();
+      expect(warning()).toBe(WARNING);
+    });
+
+  it('gives no warning for a send made while the browser was offline', async () => {
+    spyOnProperty(navigator, 'onLine').and.returnValue(false);
+    await send('Nice deck');
+    adds[0].answer.error(new HttpErrorResponse({ status: 0 }));
+    await settle();
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe('');
+  });
+
+  it('tells other tabs what was posted once the server has it', async () => {
+    const write = spyOn(Storage.prototype, 'setItem').and.callThrough();
+    await send('Nice deck');
+    await accept();
+    const posted = write.calls
+      .allArgs()
+      .filter(([key]) => key === draftKey('comment', 'p1'))
+      .map(([, value]) => JSON.parse(value).posted);
+    expect(posted).toContain('Nice deck');
+    expect(localStorage.getItem(draftKey('comment', 'p1'))).toBeNull();
+  });
+
   it('drops the draft of a deleted comment', async () => {
     await press(editButton());
     await type(editor()!, 'Half written');
@@ -580,16 +640,24 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
   }
   const sending = { text: 'Nice deck', sent: { text: 'Nice deck', at: Date.now() } };
 
+  const posted = { text: '', posted: 'Nice deck' };
+
   it('empties the box when another tab posts the same text', async () => {
     await type(box(), 'Nice deck');
-    await otherTab(sending, null);
+    await otherTab(sending, posted);
     expect(box().value).toBe('');
   });
 
   it('keeps a text the reader changed, when another tab posts the first one', async () => {
     await type(box(), 'Nice deck, and more');
-    await otherTab(sending, null);
+    await otherTab(sending, posted);
     expect(box().value).toBe('Nice deck, and more');
+  });
+
+  it('keeps the text when the reader empties the box in another tab', async () => {
+    await type(box(), 'Nice deck');
+    await otherTab(sending, null);
+    expect(box().value).toBe('Nice deck');
   });
 
   it('keeps the text when another tab’s send fails', async () => {

@@ -30,14 +30,17 @@ export class ForumEffects {
 
   /**
    * Marks the draft as sent and unanswered, then as answered. Here, not in the page: the reader
-   * may have left it. A failure with no status is no answer, so its mark stays.
+   * may have left it. A lost connection, a 502 or a 504 is no answer, so the mark stays; a send
+   * made while the browser is offline goes nowhere, so it gets none.
    */
   private marked<T>(scope: CommentDraft, id: string, text: string, send$: Observable<T>) {
-    markSent(this.drafts, scope, id, text);
+    if (navigator.onLine) markSent(this.drafts, scope, id, text);
     return send$.pipe(
       tap({
         next: () => settleSent(this.drafts, scope, id, text),
-        error: (err) => err.status && clearSent(this.drafts, scope, id),
+        error: ({ status }) => {
+          if (status && status !== 502 && status !== 504) clearSent(this.drafts, scope, id);
+        },
       }),
     );
   }

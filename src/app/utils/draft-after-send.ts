@@ -1,6 +1,23 @@
 import { OwnerDraftsService } from '../services/owner-drafts.service';
 
-/** A new comment's draft is filed under its post, an edit's under its comment. */
+/**
+ * A new comment's draft is filed under its post, an edit's under its comment. A draft is what is
+ * in the box. Its life (MtgEngine#1090):
+ *
+ * | What happens      | New comment                        | Edit of a comment                 |
+ * |-------------------|------------------------------------|-----------------------------------|
+ * | typed             | the box's text                     | the box's text; none if unchanged |
+ * | sent              | marked with what went, and when    | becomes what went, and is marked  |
+ * | accepted          | keeps what was typed after it      | gone if it is what went           |
+ * | refused           | mark cleared                       | mark cleared                      |
+ * | no answer         | mark stays: warn, or drop if found | dropped if the comment now says it |
+ * | changed elsewhere | emptied if another tab posts       | shown beneath the editor until    |
+ * |                   | exactly this text                  | Save or Cancel; typing replaces it|
+ * | deleted           | gone with its post                 | gone with its comment             |
+ *
+ * "No answer" is a lost connection, a 502, a 504, a reload or a sign-out. A send made while the
+ * browser is offline is not marked. "Deleted" is this reader's own delete.
+ */
 export type CommentDraft = 'comment' | 'comment-edit';
 
 export interface TypedComment {
@@ -70,12 +87,15 @@ export function settleSent(
   sent: string,
 ): void {
   const draft = readComment(drafts, scope, id);
-  if (!draft) return;
-  const typed =
-    scope === 'comment'
-      ? { text: draftAfterSend(draft.text, sent) }
-      : { text: draft.text.trim() === sent ? '' : draft.text, began: sent };
-  keepComment(drafts, scope, id, typed);
+  if (scope === 'comment') {
+    const text = draftAfterSend(draft?.text ?? '', sent);
+    // Other tabs hear that it was posted from this write; nothing else says so.
+    drafts.write(scope, id, { text, posted: sent });
+    keepComment(drafts, scope, id, { text });
+  } else if (draft) {
+    const text = draft.text.trim() === sent ? '' : draft.text;
+    keepComment(drafts, scope, id, { text, began: sent });
+  }
 }
 
 /**
@@ -90,22 +110,14 @@ export function draftAfterSend(draft: string, sent: string): string {
   return typed.startsWith(sent) && /^\s/.test(rest) ? rest.trimStart() : draft;
 }
 
-/** A draft as another tab left it in storage. */
-function parsed(raw: string | null): TypedComment | null {
+/** What another tab says it has just posted, if this write of the draft says so. */
+export function postedByOtherTab(written: string | null): string | null {
   try {
-    const value: unknown = JSON.parse(raw ?? 'null');
-    return isTyped(value) ? value : null;
+    const posted: unknown = JSON.parse(written ?? 'null')?.posted;
+    return isText(posted) ? posted : null;
   } catch {
     return null;
   }
-}
-
-/** The text another tab's accepted send took out of the shared draft, if this change was one. */
-export function takenByOtherTab(before: string | null, after: string | null): string | null {
-  const old = parsed(before);
-  const now = parsed(after);
-  if (!old?.sent || now?.sent) return null;
-  return (now?.text ?? '') === draftAfterSend(old.text, old.sent.text) ? old.sent.text : null;
 }
 
 /** How far the browser's clock may run ahead of the server's. */

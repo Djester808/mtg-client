@@ -14,7 +14,7 @@ import {
   keepComment,
   readComment,
   settleSent,
-  takenByOtherTab,
+  postedByOtherTab,
 } from '../../utils/draft-after-send';
 
 type AddedComment = ReturnType<typeof ForumActions.addCommentSuccess>;
@@ -150,8 +150,8 @@ export abstract class CommentBoxes {
   @HostListener('window:storage', ['$event'])
   otherTabChanged(event: StorageEvent): void {
     if (event.key !== this.drafts.key('comment', this.postId)) return;
-    const taken = takenByOtherTab(event.oldValue, event.newValue);
-    if (taken === null || this.commentText.trim() !== taken) return;
+    const posted = postedByOtherTab(event.newValue);
+    if (posted === null || this.commentText.trim() !== posted) return;
     this.commentText = '';
     this.unanswered = undefined;
     this.view.markForCheck();
@@ -198,6 +198,12 @@ export abstract class CommentBoxes {
   submitEdit(postId: string, commentId: string): void {
     const content = this.editDraft.trim();
     if (!content || this.savingEdit()) return;
+    // From here the draft is what is being sent; an older one shown beneath is let go.
+    keepComment(this.drafts, 'comment-edit', commentId, {
+      text: content,
+      began: this.editOriginal,
+    });
+    this.olderEdit = null;
     this.sends.dispatch(ForumActions.updateComment({ postId, commentId, content }));
   }
 
