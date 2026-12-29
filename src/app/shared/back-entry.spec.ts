@@ -8,9 +8,9 @@ describe('BackEntry', () => {
     spyOn(history, 'pushState').and.callFake((data) => (state = data));
     spyOnProperty(history, 'state').and.callFake(() => state);
     back = spyOn(history, 'back');
-    // A faked Back never lands, so no release is left on its way out from an earlier test.
-    dispatchEvent(new PopStateEvent('popstate'));
+    BackEntry.reset();
   });
+  afterEach(() => BackEntry.reset());
 
   it('holds its entry over the page state, and gives it back', () => {
     state = { navigationId: 7 };

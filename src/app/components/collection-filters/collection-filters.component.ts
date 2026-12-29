@@ -204,7 +204,7 @@ export class CollectionFiltersComponent
     if (!this.panel.nativeElement.isConnected || !this.entry.waiting || this.expanded) return;
     // A reload with a dropdown open lands on its entry, above the panel's, and the dropdown
     // does not come back: step off it, and popped() opens the panel.
-    if (history.state.dropdown !== undefined) return history.back();
+    if (history.state.dropdown !== undefined) return new BackEntry('dropdown').stepOff();
     this.toggle();
   }
 

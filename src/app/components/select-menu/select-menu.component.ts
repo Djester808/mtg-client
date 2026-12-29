@@ -160,7 +160,8 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
   readonly id = `asm-${++SelectMenuComponent.count}`;
   private static count = 0;
-  private readonly entry = new BackEntry('dropdown', this.id);
+  /** Ids start again with each page load; an entry an earlier load left must not count as ours. */
+  private readonly entry = new BackEntry('dropdown', `${performance.timeOrigin}:${this.id}`);
   /** Type-ahead: the letters typed in quick succession, and when the last one came. */
   private typed = '';
   private typedAt = 0;
@@ -312,7 +313,11 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
       // Back consumed the sheet's entry while its child was on top. Keep the sheet for the next Back.
       this.entry.push();
       this.suspendedBack.emit();
-    } else this.dismiss();
+    } else {
+      this.dismiss();
+      // Back landed on an entry no menu holds, as one from before a reload: leave it too.
+      this.entry.stepOff();
+    }
   }
 
   pick(o: SelectMenuOption, e: Event): void {

@@ -10,6 +10,14 @@ export class BackEntry {
   /** A push that waits for an entry of the same kind to be left. */
   private queued: (() => void) | null = null;
 
+  /**
+   * For specs that fake `history.back`: a faked Back never lands, and the one on its way out
+   * would hold back every later push.
+   */
+  static reset(): void {
+    BackEntry.leaving = null;
+  }
+
   constructor(
     private readonly key: string,
     private readonly mark: string | boolean = true,

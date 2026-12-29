@@ -7,6 +7,7 @@ import { Router, provideRouter } from '@angular/router';
 import { ComponentFixture, fakeAsync, tick, TestBed } from '@angular/core/testing';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { SelectMenuComponent, SelectMenuOption } from './select-menu.component';
+import { BackEntry } from '../../shared/back-entry';
 
 describe('SelectMenuComponent', () => {
   let fixture: ComponentFixture<SelectMenuComponent>;
@@ -861,6 +862,7 @@ describe('Shared dropdown', () => {
       ],
     });
   });
+  afterEach(() => BackEntry.reset());
   const find = () =>
     document.querySelector<HTMLInputElement>('.asm-menu:not([data-leaving]) input')!;
   const options = () => Array.from(document.querySelectorAll('.asm-menu [role=option]'));
@@ -885,10 +887,9 @@ describe('Shared dropdown', () => {
       state = data;
     });
     spyOnProperty(history, 'state').and.callFake(() => state);
-    const back = spyOn(history, 'back');
-    // A faked Back never lands, so none is left on its way from an earlier test.
-    window.dispatchEvent(new PopStateEvent('popstate'));
-    return back;
+    // An earlier spec's real Back may not have landed yet.
+    BackEntry.reset();
+    return spyOn(history, 'back');
   }
 
   /** The popstate of a Back, with the entry it landed on. */
@@ -928,9 +929,20 @@ describe('Shared dropdown', () => {
     expect(c.open).toBeTrue();
     // The test's own push for the popped entry, then the menu's.
     expect(history.pushState).toHaveBeenCalledTimes(3);
-    expect(history.state).toEqual({ dropdown: c.id });
+    expect(history.state).toEqual({ dropdown: jasmine.stringMatching(c.id + '$') });
     pop({});
     expect(c.open).toBeFalse();
+  });
+
+  it('closes on a Back that lands on an entry an earlier page load left', () => {
+    const back = sheetHistory();
+    const { c, btn } = dropdown();
+    // Ids start again with each load: this is the mark that load's menu of the same id wrote.
+    history.pushState({ dropdown: c.id }, '');
+    btn.click();
+    pop({ dropdown: c.id });
+    expect(c.open).toBeFalse();
+    expect(back).toHaveBeenCalledTimes(1);
   });
 
   for (const isTouch of [false, true]) {
@@ -1117,6 +1129,10 @@ describe('Shared dropdown', () => {
           '--safe-bottom',
           side === 'above' ? 'calc(100vh - 420px)' : 'calc(100vh - 800px)',
         );
+        // A late scroll, as of an earlier spec, would close the list once its button has moved.
+        // This spec is about resizing: no scroll reaches the menu's listener on the document.
+        const hush = (e: Event) => e.stopImmediatePropagation();
+        window.addEventListener('scroll', hush, true);
         try {
           btn.click();
           const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
@@ -1127,6 +1143,7 @@ describe('Shared dropdown', () => {
           c.onResize();
           // The host moves its button after the resize event, as the View panel does.
           btn.style.top = top - 20 + 'px';
+          document.dispatchEvent(new Event('scroll'));
           await new Promise((resolve) => setTimeout(resolve));
           expect(c.open).toBeTrue();
           expect(document.activeElement).toBe(find());
@@ -1137,6 +1154,7 @@ describe('Shared dropdown', () => {
           const gap = Math.max(at.top - box().bottom, box().top - at.bottom);
           if (at.top < 252.5) expect(gap).toBeCloseTo(6, 0);
         } finally {
+          window.removeEventListener('scroll', hush, true);
           style.setProperty('--safe-top', previous[0]);
           style.setProperty('--safe-bottom', previous[1]);
           f.destroy();

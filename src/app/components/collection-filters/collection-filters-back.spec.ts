@@ -6,6 +6,7 @@ import { CardFilters } from '../../models/card-filters';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { CollectionFiltersComponent } from './collection-filters.component';
 import { IntroState } from '../../shared/intro-state';
+import { BackEntry } from '../../shared/back-entry';
 
 // The panel's history entry (MtgEngine#1014). The browser's history is faked here;
 // playwright/filters-back.spec.ts uses the real one.
@@ -43,11 +44,15 @@ describe('Collection filters and the Back button', () => {
     pushed = spyOn(history, 'pushState').and.callFake((data) => (state = data));
     spyOnProperty(history, 'state').and.callFake(() => state);
     back = spyOn(history, 'back');
+    BackEntry.reset();
     fixture = TestBed.createComponent(CollectionFiltersComponent);
     fixture.componentRef.setInput('filters', new CardFilters());
     fixture.detectChanges();
   });
-  afterEach(() => fixture.destroy());
+  afterEach(() => {
+    fixture.destroy();
+    BackEntry.reset();
+  });
 
   for (const [device, phone, touch] of [
     ['a phone', true, false],
@@ -184,6 +189,19 @@ describe('Collection filters and the Back button', () => {
     await fixture.whenStable();
     fixture.detectChanges();
     expect(expanded()).toBe('true');
+  });
+
+  it('counts its step off a reloaded dropdown entry, so nothing steps or pushes over it', async () => {
+    isTouch.set(true);
+    state = { ...held, dropdown: 'left by an earlier load' };
+    await rebuild();
+    expect(back).toHaveBeenCalledTimes(1);
+    const menu = new BackEntry('dropdown', 'next');
+    menu.stepOff();
+    menu.push();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(menu.pending).toBeTrue();
+    menu.release();
   });
 
   it('does not open once it has already left the page', async () => {
