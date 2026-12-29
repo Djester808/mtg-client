@@ -32,9 +32,10 @@
 
         <div class="deck-identity" [class.deck-line--facts]="!compactHeader">
           <!-- Editable name -->
+          <!-- A rename hides the name and keeps its place, so nothing moves (MtgEngine#1091). -->
           <div
             class="header-name-wrap"
-            *ngIf="!isRenaming"
+            [class.is-renaming]="isRenaming"
             (dblclick)="startRename(deck)"
             title="Double-click to rename"
           >
@@ -51,7 +52,7 @@
               <i class="bi bi-pencil" aria-hidden="true"></i>
             </button>
           </div>
-          <div class="header-name-wrap" *ngIf="isRenaming">
+          <div class="header-rename-field" *ngIf="isRenaming">
             <input
               class="rename-input"
               aria-label="Deck name"

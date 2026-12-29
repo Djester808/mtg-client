@@ -80,8 +80,21 @@
       height: calc(20px * var(--text-scale, 1));
       border-color: var(--border-dim);
     }
+    // With no tags the field starts right under the name, so its target grows downwards only.
+    .deck-tags-row:not(:has(.deck-tag)) {
+      .deck-tag-input {
+        margin-block: 0 calc(var(--meta-line) - var(--ctl-h));
+        padding-bottom: max(0px, calc(var(--ctl-h) - var(--meta-line)));
+      }
+      .tag-input-wrap::before {
+        bottom: auto;
+      }
+    }
     .tag-input-wrap:focus-within::before {
       border-color: var(--focus);
+      @media (forced-colors: active) {
+        border-color: Highlight;
+      }
     }
   }
   .detail-header.compact .back-btn {
@@ -96,6 +109,30 @@
     flex: 1 1 6rem;
     min-width: 0;
   }
+  // A rename moves nothing (MtgEngine#1091): the name and its facts keep their place, unseen,
+  // and the field, taller than one line, lies over them.
+  .detail-header .deck-identity {
+    position: relative;
+
+    .is-renaming,
+    .is-renaming ~ .deck-meta-line {
+      visibility: hidden;
+    }
+  }
+
+  .header-rename-field {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  // A short name's place is too narrow to type in; the one-row header has room to the right.
+  .detail-header:not(.compact) .header-rename-field {
+    right: auto;
+    width: max(100%, 20rem);
+  }
+
   // The line under the name, on every width.
   .deck-meta-line {
     @include facts-type;
