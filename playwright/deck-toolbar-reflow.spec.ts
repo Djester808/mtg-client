@@ -213,9 +213,11 @@ test('deck page: on a short narrow screen a scroll over the header brings every 
   const controls = page.locator(DECK_CONTROLS).filter({ visible: true });
   for (const width of [320, 340, 360]) {
     await resize(page, { width, height: 375 });
-    await page.locator('app-deck-detail .detail-shell').evaluate((el) => (el.scrollTop = 0));
     await settle(page);
     await page.mouse.move(width / 2, 200);
+    // Back to the top the way a reader gets there, whichever box scrolls.
+    await page.mouse.wheel(0, -4000);
+    await settle(page);
     const all = await controls.all();
     // Back, More, Format, status, Insights, Add cards and the three boards.
     expect(all.length).toBeGreaterThanOrEqual(8);
