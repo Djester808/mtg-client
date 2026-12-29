@@ -21,6 +21,7 @@ import { CommonModule } from '@angular/common';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import type { SelectMenuOption } from '../../models/select-menu-option';
 
 export type { SelectMenuOption };
@@ -37,7 +38,7 @@ export type { SelectMenuOption };
 @Component({
   selector: 'app-select-menu',
   standalone: true,
-  imports: [CommonModule, SetIconComponent, DialogFocusDirective],
+  imports: [CommonModule, SetIconComponent, DialogFocusDirective, ScrollEdgesDirective],
   providers: [
     { provide: NG_VALUE_ACCESSOR, useExisting: forwardRef(() => SelectMenuComponent), multi: true },
   ],
@@ -253,9 +254,10 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     menu.style.minWidth = Math.min(this.openedAt.width, limit) + 'px';
     let height = menu.offsetHeight;
     if (this.customFind || !this.rows.length) {
-      // Allow for the full scroll area, Find, its two 4px margins and the 10px list frame.
+      // Allow for the full scroll area, Find, its two 4px margins and the 10px list frame,
+      // less the two 1px margins that hide the scroll area's edge lines.
       const list = getComputedStyle(menu.querySelector('.choices')!);
-      const full = parseFloat(list.maxHeight) + parseFloat(list.getPropertyValue('--ctl-h')) + 18;
+      const full = parseFloat(list.maxHeight) + parseFloat(list.getPropertyValue('--ctl-h')) + 16;
       height = Math.max(height, full);
     }
     const position = () => {
@@ -644,9 +646,14 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     // under the next key (MtgEngine#470). Layout offsets, not client rects: the menu's own
     // opening motion scales it, and a scaled rect is not a scrollTop.
     if (this.sheet && this.keys && menu.tabIndex === 0) menu.focus({ preventScroll: true });
-    const bottom = item.offsetTop + item.offsetHeight - menu.clientHeight;
-    // mutation-gate equivalent `item.offsetTop <= menu.scrollTop`: at equality it sets the same scrollTop
-    if (item.offsetTop < menu.scrollTop) menu.scrollTop = item.offsetTop;
+    // Keep the row clear of the fade (the list's scroll padding). A list too short for that
+    // shares what room it has. The browser stops at both ends, where there is no fade.
+    const fade = parseFloat(getComputedStyle(menu).scrollPaddingTop) || 0;
+    const room = Math.max(0, Math.min(fade, (menu.clientHeight - item.offsetHeight) / 2));
+    const top = item.offsetTop - room;
+    const bottom = item.offsetTop + item.offsetHeight + room - menu.clientHeight;
+    // mutation-gate equivalent `top <= menu.scrollTop`: at equality it sets the same scrollTop
+    if (top < menu.scrollTop) menu.scrollTop = top;
     // mutation-gate equivalent `bottom >= menu.scrollTop`: at equality it sets the same scrollTop
     else if (bottom > menu.scrollTop) menu.scrollTop = bottom;
   }
