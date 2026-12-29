@@ -69,6 +69,11 @@ export class PreferencesApiService {
     const owner = this.signedInOwner();
     return session?.owner === owner ? session.views() : loadDisplay(owner).insightViews;
   }
+  /** What this device last knew of the account's choices, without waiting for the server. */
+  cached(): UserPreferences {
+    return this.account().local;
+  }
+
   load(): Observable<UserPreferences> {
     return defer(() => {
       const session = this.account();

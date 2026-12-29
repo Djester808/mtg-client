@@ -55,14 +55,16 @@ export class CollectionPageService {
 
   private timer: ReturnType<typeof setTimeout> | null = null;
   constructor(private queries: CollectionQueryState) {}
-  bind(id: string, refresh: () => void): void {
+  /** `asked` is the query the first load sends, when it carries kept filters (#1081). */
+  bind(id: string, refresh: () => void, asked?: CollectionPageRequest): void {
     this.destroy();
-    this.key = '';
+    this.key = asked ? JSON.stringify(asked) : '';
     this.index = 0;
     this.total = 0;
     this.acceptedPage = undefined;
     this.id = id;
     this.queries.reset();
+    if (asked) this.queries.set(id, asked);
     this.refresh = refresh;
   }
   get pages(): number {

@@ -100,6 +100,7 @@ import {
 import { randomUuid } from '../../utils/uuid';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
+import { keepFilters, restoreFilters } from '../../services/kept-filters';
 import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
@@ -459,6 +460,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
+    keepFilters('deck', this.deckId, this.filters);
     if (this.currentDeck) this.pruneSelection(this.currentDeck);
     this.cdr.markForCheck();
   }
@@ -741,6 +743,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.loadTagHistory();
     this.deckId = this.route.snapshot.paramMap.get('id')!;
     this.deckIdSignal.set(this.deckId);
+    // The filters and the search of this deck, as they were before a reload (#1081).
+    let unjudgedSet = restoreFilters('deck', this.deckId, this.filters);
     this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
 
     this.store
@@ -815,6 +819,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe((deck) => {
         if (deck?.id !== this.deckId) return;
+        if (unjudgedSet) this.dropGoneSet(deck);
+        unjudgedSet = false;
         for (const card of deck.cards) this.knownCardIds.add(card.id);
         if (this.viewMode !== 'free' || this.deletingSelection) return;
         if (this.freeColumns.length) this.syncFreeColumns(deck);
@@ -822,6 +828,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.pruneSelection(deck);
         this.cdr.markForCheck();
       });
+  }
+
+  /** A kept set that no card of the deck is from any more goes quietly (#1081). */
+  private dropGoneSet(deck: DeckDetailDto): void {
+    const { set } = this.filters;
+    if (!set || deck.cards.some((c) => !c.cardDetails)) return;
+    if (deck.cards.some((c) => c.cardDetails!.setCode?.toLowerCase() === set)) return;
+    this.filters.selectSet(null);
+    keepFilters('deck', this.deckId, this.filters);
   }
 
   ngOnDestroy(): void {

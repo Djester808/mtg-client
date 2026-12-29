@@ -2,6 +2,21 @@
 export function storedAuth(key: 'auth_token' | 'auth_username'): string | null {
   return sessionStorage.getItem(key) ?? localStorage.getItem(key);
 }
+/** The signed-in account's id as its token names it, for keys that are per account. */
+export function storedOwner(): string | null {
+  try {
+    const token = storedAuth('auth_token');
+    if (!token) return null;
+    const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
+    const owner =
+      claims.sub ??
+      claims.nameid ??
+      claims['http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier'];
+    return typeof owner === 'string' && owner.length <= 100 ? owner : null;
+  } catch {
+    return null;
+  }
+}
 export function rememberSession(): boolean {
   return sessionStorage.getItem('auth_session_only') !== 'true';
 }

@@ -2,7 +2,8 @@ import { Actions, ofType } from '@ngrx/effects';
 import { ChartActions } from '../../components/collection-insights/chart-actions';
 import { InsightPoint } from '../../services/collection-insights.service';
 import { Subscription } from 'rxjs';
-import { CollectionQueryState } from '../../services/collection-query-state';
+import { CollectionPageRequest, CollectionQueryState } from '../../services/collection-query-state';
+import { dropGone, keepFilters, restoreFilters } from '../../services/kept-filters';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { CollectionPageService } from '../../services/collection-page.service';
@@ -384,10 +385,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private syncPaging(col: CollectionDetailDto | null): void {
     if (!col || this.swapMode) return;
     this.locations.enabled.set(col.kind !== 'wishlist');
-    if (this.groupMode === 'location') {
-      if (col.kind === 'wishlist') this.groupMode = 'none';
-      else if (!this.offline() && !this.locations.catalog()) this.locations.load();
-    }
+    if (this.groupMode === 'location' && col.kind === 'wishlist') this.groupMode = 'none';
+    // A kept location filter names its box in its chip before the panel is ever opened.
+    else if (
+      (this.groupMode === 'location' || this.filters.location) &&
+      !this.offline() &&
+      !this.locations.catalog()
+    )
+      this.locations.load();
     this.paging.rows(
       col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
@@ -536,7 +541,62 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    */
   locationRemoved(id: string): void {
     if (this.filters.location === id) this.filters.location = '';
+    keepFilters('binder', this.collectionId, this.filters);
     this.refreshDetails(this.collectionId);
+  }
+
+  /**
+   * Puts back this binder's filters, search and sort (#1081) and returns the query the
+   * first load must send, so it is filtered from the start. Build lists the binder beside
+   * the search with no chips, so there the first load asks for all of it.
+   */
+  private restoreKept(): CollectionPageRequest | undefined {
+    if (!restoreFilters('binder', this.collectionId, this.filters)) return undefined;
+    this.chartActions = this.actions();
+    this.dropGoneFilters();
+    const saved = this.prefs.cached();
+    if (saved.collectionSwapMode)
+      return this.queries.from(new CardFilters().toState(), this.groupSameCard, this.groupMode);
+    // The grouping is part of the query: known now, it costs no second request.
+    this.groupMode = (saved.collectionGroup ?? 'none') as BinderGroup;
+    return this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode);
+  }
+
+  /** A kept set, tag, location or language the binder has lost goes quietly. */
+  private dropGoneFilters(): void {
+    const { set, tag, location, language } = this.filters;
+    if (!set && !tag && !location && !language) return;
+    this.collectionApi
+      .filterChoices(this.collectionId, tag)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (has) => {
+          if (dropGone(this.filters, { set, tag, location, language }, has))
+            this.chartActions.changed();
+        },
+        // Unjudged, the filter stays on and its chip says so.
+        error: () => undefined,
+      });
+  }
+
+  /**
+   * A first load the server refuses (a kept pattern it cannot read) would leave no page, and
+   * so no chip to take the filter off: forget what was kept and ask for everything.
+   */
+  private dropRefused(id: string, status: number): void {
+    if (id !== this.collectionId || status !== 400 || !this.filters.hasAny) return;
+    this.filters.clear();
+    keepFilters('binder', id, this.filters);
+    this.bindPaging();
+    this.store.dispatch(CollectionActions.loadCollection({ id }));
+  }
+
+  private bindPaging(asked?: CollectionPageRequest): void {
+    this.paging.bind(
+      this.collectionId,
+      () => this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
+      asked,
+    );
   }
 
   /** Stable tile identity so a moved card's tile leaves without re-rendering the rest. */
@@ -617,9 +677,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.collectionId = this.route.snapshot.paramMap.get('id')!;
     this.load$ = this.store.select(selectCollectionDetailLoad(this.collectionId));
     this.queryNotice$ = this.store.select(selectCollectionQueryNotice(this.collectionId));
-    this.paging.bind(this.collectionId, () =>
-      this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId })),
-    );
+    this.events
+      .pipe(ofType(CollectionActions.loadCollectionFailure), takeUntil(this.destroy$))
+      .subscribe(({ id, status }) => this.dropRefused(id, status));
+    this.bindPaging(this.restoreKept());
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
@@ -991,6 +1052,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
+    keepFilters('binder', this.collectionId, this.filters);
     this.chartActions = this.actions();
     this.syncPaging(this.collection());
     this.cdr.markForCheck();

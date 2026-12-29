@@ -42,6 +42,10 @@ import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.c
 import { radioGroup, radios } from '../../testing/radio-group';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { CollectionQueryState } from '../../services/collection-query-state';
+import { CardFilters } from '../../models/card-filters';
+import { CollectionChoices } from '../../services/collection-api.service';
+import { keepFilters, restoreFilters } from '../../services/kept-filters';
+import { signedInAs } from '../../services/kept-filters.spec';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -122,10 +126,13 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
   const preferencesApi = jasmine.createSpyObj<PreferencesApiService>('PreferencesApiService', [
     'load',
     'save',
+    'cached',
   ]);
   preferencesApi.load.and.returnValue(of({}));
+  preferencesApi.cached.and.returnValue({});
 
   const collectionApi = {
+    filterChoices: jasmine.createSpy('filterChoices').and.returnValue(NEVER),
     exportCollection: jasmine.createSpy('exportCollection'),
     lookupRows: jasmine.createSpy('lookupRows').and.returnValue(of([])),
     getValueHistory: jasmine.createSpy('getValueHistory').and.returnValue(of([])),
@@ -2425,6 +2432,9 @@ describe('CollectionDetailComponent — location view', () => {
       { id: 'b', name: 'Binder' },
       { id: 'd', name: 'Deck' },
     ],
+    // A location filter alone now loads the names (#1081), so the panel reads these.
+    loading: () => false,
+    error: () => '',
     load: jasmine.createSpy('load'),
   };
   const cards = [
@@ -4831,5 +4841,164 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await new Promise((done) => setTimeout(done));
     expect(scroll.calls.mostRecent()?.object).toBe(document.querySelector('.stale-rows')!);
     expect(scroll.calls.mostRecent()?.args).toEqual([{ block: 'start' }]);
+  });
+});
+
+// ── Kept filters (MtgEngine#1081) ────────────────────────────────────────────
+
+describe('CollectionDetailComponent — kept filters', () => {
+  let actions: Subject<Action>;
+  let store: MockStore;
+  let dispatch: jasmine.Spy;
+  let stubs: Awaited<ReturnType<typeof setupTestBed>>;
+
+  beforeEach(async () => {
+    sessionStorage.clear();
+    signedInAs('ann');
+    actions = new Subject<Action>();
+    stubs = await setupTestBed(new Actions(actions));
+    store = TestBed.inject(MockStore);
+    store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: null } });
+    dispatch = spyOn(store, 'dispatch');
+  });
+  afterEach(() => sessionStorage.clear());
+
+  function keep(change: (f: CardFilters) => void): void {
+    const f = new CardFilters();
+    change(f);
+    keepFilters('binder', 'col-1', f);
+  }
+  function kept(): CardFilters {
+    const f = new CardFilters();
+    restoreFilters('binder', 'col-1', f);
+    return f;
+  }
+  function open() {
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance };
+  }
+  const asked = () => TestBed.inject(CollectionQueryState).get('col-1');
+  const reads = (type: string) => dispatch.calls.allArgs().filter(([a]) => a.type === type).length;
+  const refresh = () => reads(CollectionActions.refreshCollection.type);
+
+  it('asks for the filtered page first, and not a second time', fakeAsync(() => {
+    keep((f) => {
+      f.toggleType('Land');
+      f.sort = 'cmc';
+    });
+    stubs.preferencesApi.cached.and.returnValue({ collectionGroup: 'type' });
+    stubs.preferencesApi.load.and.returnValue(of({ collectionGroup: 'type' }));
+    const { fixture, page } = open();
+    expect(asked()).toEqual(
+      jasmine.objectContaining({ types: ['Land'], sort: 'cmc', group: 'type', page: 1 }),
+    );
+    expect([...page.filters.types]).toEqual(['Land']);
+    show(store, pagedCollection([makeCollectionCard()]));
+    fixture.detectChanges();
+    tick(180);
+    expect(refresh()).toBe(0);
+    fixture.destroy();
+  }));
+
+  it('asks for the whole binder in Build, then filters once Build is left', fakeAsync(() => {
+    keep((f) => f.toggleType('Land'));
+    stubs.preferencesApi.cached.and.returnValue({ collectionSwapMode: true });
+    stubs.preferencesApi.load.and.returnValue(of({ collectionSwapMode: true }));
+    const { fixture, page } = open();
+    expect(asked().types).toEqual([]);
+    show(store, pagedCollection([makeCollectionCard()]));
+    page.toggleSwapMode();
+    tick(180);
+    expect(asked().types).toEqual(['Land']);
+    expect(refresh()).toBe(1);
+    fixture.destroy();
+  }));
+
+  it('keeps each change and forgets on Clear all', () => {
+    show(store, pagedCollection());
+    const { page } = open();
+    page.filters.query = 'elf';
+    page.onFiltersChanged();
+    expect(kept().query).toBe('elf');
+    page.filters.clearFilters();
+    page.onFiltersChanged();
+    expect(sessionStorage.length).toBe(1);
+  });
+
+  it('forgets a location deleted while the binder is open', () => {
+    keep((f) => (f.location = 'box-1'));
+    const { page } = open();
+    page.locationRemoved('box-1');
+    expect(kept().location).toBe('');
+  });
+
+  it('loads the location names a kept location chip needs', () => {
+    keep((f) => (f.location = 'box-1'));
+    const { fixture } = open();
+    const locations = fixture.debugElement.injector.get(BinderLocations);
+    const load = spyOn(locations, 'load');
+    show(store, pagedCollection());
+    fixture.detectChanges();
+    expect(load).toHaveBeenCalled();
+  });
+
+  it('drops a set the binder no longer has and reads the page again', fakeAsync(() => {
+    keep((f) => {
+      f.selectSet('zen');
+      f.toggleType('Land');
+    });
+    const choices = new Subject<CollectionChoices>();
+    stubs.collectionApi.filterChoices.and.returnValue(choices);
+    const { fixture, page } = open();
+    expect(stubs.collectionApi.filterChoices).toHaveBeenCalledOnceWith('col-1', '');
+    show(store, pagedCollection());
+    choices.next({ types: [], tags: [], set: [{ code: 'm11', name: 'Magic 2011' }] });
+    tick(180);
+    expect(page.filters.set).toBeNull();
+    expect(kept().set).toBeNull();
+    expect(asked()).toEqual(jasmine.objectContaining({ set: null, types: ['Land'] }));
+    expect(refresh()).toBe(1);
+    fixture.destroy();
+  }));
+
+  it('leaves a set the binder has, and asks for no choices when none is named', () => {
+    keep((f) => f.selectSet('m11'));
+    stubs.collectionApi.filterChoices.and.returnValue(
+      of({ types: [], tags: [], set: [{ code: 'm11', name: 'Magic 2011' }] }),
+    );
+    expect(open().page.filters.set).toBe('m11');
+    stubs.collectionApi.filterChoices.calls.reset();
+    keep((f) => f.toggleType('Land'));
+    open();
+    expect(stubs.collectionApi.filterChoices).not.toHaveBeenCalled();
+  });
+
+  const failed = (status: number, id = 'col-1') =>
+    actions.next(CollectionActions.loadCollectionFailure({ id, status }));
+
+  it('forgets what was kept when the server refuses the first read, and reads all', () => {
+    keep((f) => (f.query = '('));
+    const { page } = open();
+    dispatch.calls.reset();
+    failed(400);
+    expect(page.filters.query).toBe('');
+    expect(sessionStorage.length).toBe(1);
+    expect(asked().query).toBeUndefined();
+    expect(dispatch.calls.allArgs()).toContain([CollectionActions.loadCollection({ id: 'col-1' })]);
+    // Nothing is left to drop: a second refusal stays an error, with no loop.
+    dispatch.calls.reset();
+    failed(400);
+    expect(reads(CollectionActions.loadCollection.type)).toBe(0);
+  });
+
+  it('keeps the filters through a failure that is not a refusal of them', () => {
+    keep((f) => (f.query = 'elf'));
+    const { page } = open();
+    dispatch.calls.reset();
+    failed(500);
+    failed(400, 'col-2');
+    expect(page.filters.query).toBe('elf');
+    expect(reads(CollectionActions.loadCollection.type)).toBe(0);
   });
 });
