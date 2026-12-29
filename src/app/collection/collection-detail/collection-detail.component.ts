@@ -61,7 +61,8 @@ import { CardGridFiltersComponent } from '../../components/card-grid-filters/car
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { CountTabComponent } from '../../components/count-tab/count-tab.component';
-import { FinishCounts, finishTotal } from '../../models/card-finishes';
+import { FinishCounts, finishInfo, finishTotal } from '../../models/card-finishes';
+import { otherFinishes } from '../../utils/seen-cards';
 import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
 import { loadFailure } from '../../utils/http-error.utils';
@@ -204,12 +205,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   @ViewChild(CollectionBulkToolsComponent) private bulkTools?: CollectionBulkToolsComponent;
   /**
    * A window already open counted rows that no longer stand for the whole card. One that is
-   * sending stays, as the move window does, so a refusal is read.
+   * sending, or showing why it was refused, stays so the refusal is read.
    */
   private closeHeldWindows(): void {
     if (!this.selectionHold) return;
-    if (!this.bulkTools?.busy()) this.bulkDetailsOpen = false;
-    this.moves.closeBulkMove();
+    if (!this.bulkTools?.busy() && !this.bulkTools?.error()) this.bulkDetailsOpen = false;
+    if (!this.moves.moveError) this.moves.closeBulkMove();
   }
   closeBulkEdit(col: CollectionDetailDto): void {
     this.bulkDetailsOpen = false;
@@ -232,6 +233,20 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** A merged tile whose rows a filter may split: the ones it hides are not acted on. */
   get mayHideCopies(): boolean {
     return this.groupSameCard && this.filters.splitsPrintings;
+  }
+  /** The move window's line: a move takes whole rows, past what the Finish filter shows. */
+  get moveWindowLead(): string {
+    const lead = 'Choose where these copies go.';
+    const finish = this.filters.finish as CardFinish | '';
+    const others = otherFinishes(
+      this.moves.selectedIds,
+      this.collection()?.cards ?? [],
+      this.filters.finish,
+    );
+    if (!finish || !others)
+      return this.mayHideCopies ? `${lead} Copies hidden by filters stay here.` : lead;
+    const takes = `${lead} The Finish filter shows ${finishInfo(finish).label}, but every finish moves: ${others} copies go too.`;
+    return this.mayHideCopies ? `${takes} Other printings hidden by filters stay here.` : takes;
   }
   /** Reload in the move dialog: nothing was moved, so the selection stands. */
   reloadAfterRefusedMove(): void {
@@ -583,6 +598,9 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
     this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
+    // The selection bar says a failed refresh itself while printings are merged (MtgEngine#1046).
+    this.queries.barSaysFailure = (id) =>
+      id === this.collectionId && this.moves.selectMode && this.groupSameCard;
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -606,6 +624,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.queries.barSaysFailure = null;
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();

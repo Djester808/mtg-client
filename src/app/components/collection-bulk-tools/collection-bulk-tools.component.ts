@@ -17,6 +17,7 @@ import {
 import {
   isStaleSelection,
   MAX_BULK_ROWS,
+  otherFinishes,
   seenCards,
   selectionWords,
   TOO_MANY_ROWS,
@@ -33,7 +34,12 @@ import {
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { storedAuth } from '../../services/auth-storage';
 import { describeHttpError } from '../../utils/http-error.utils';
-import { CollectionCardDto, CollectionCardsChangedDto } from '../../models/collection.models';
+import {
+  CardFinish,
+  CollectionCardDto,
+  CollectionCardsChangedDto,
+} from '../../models/collection.models';
+import { finishInfo } from '../../models/card-finishes';
 import { BinderChoices } from '../collection-filters/binder-choices';
 import { BinderLocations } from '../../services/binder-locations';
 import { StorageLocationsService } from '../../services/storage-locations.service';
@@ -85,6 +91,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @Input() merged = false;
   /** A filter may hide some of a selected card's rows, which this window leaves alone. */
   @Input() mayHideCopies = false;
+  /** The Finish filter's finish, or ''. */
+  @Input() finishFilter = '';
   @Output() readonly applied = new EventEmitter<void>();
   @Output() readonly closed = new EventEmitter<void>();
   /** The reader asked for the page to be read again after a refused remove. */
@@ -250,10 +258,32 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   }
 
   get removeMessage(): string {
-    const gone = this.mayHideCopies
+    const others = this.otherFinishes;
+    let gone = this.mayHideCopies
       ? 'Only the copies shown are removed. Copies hidden by filters stay.'
       : 'All copies of the selected cards will be removed from this collection.';
+    if (others) {
+      gone = `The Finish filter shows ${this.shownFinish}, but every finish is removed: ${others} copies go too.`;
+      if (this.mayHideCopies) gone += ' Other printings hidden by filters stay.';
+    }
     return `${gone} You can undo this for 5 seconds.`;
+  }
+
+  /** What Edit says about the copies a change reaches, or ''. */
+  get editNote(): string {
+    const others = this.otherFinishes;
+    const hidden = this.mayHideCopies ? 'Copies hidden by filters are not changed.' : '';
+    if (!others) return hidden;
+    const reach = `The Finish filter shows ${this.shownFinish}, but every finish is changed, ${others} too.`;
+    return hidden ? `${reach} Other printings hidden by filters are not changed.` : reach;
+  }
+
+  private get otherFinishes(): string {
+    return otherFinishes(this.selectedIds, this.shown, this.finishFilter);
+  }
+
+  private get shownFinish(): string {
+    return finishInfo(this.finishFilter as CardFinish).label;
   }
 
   /** The submit button names the edit, and for a location how many cards it touches. */

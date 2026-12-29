@@ -27,7 +27,10 @@ export class CollectionPageService {
     if (!this.behind) return '';
     return this.failed ? 'failed' : 'loading';
   }
+  /** Counts the requests begun, so a wait measured from the last one can start again. */
+  requests = 0;
   begin(): void {
+    this.requests++;
     this.failed = false;
     this.pending = true;
     this.behind = true;

@@ -1,12 +1,16 @@
 <!-- The status stays in the page so a screen reader hears it fill. -->
 <div class="select-hold" [class.is-on]="line">
-  <span role="status">{{
-    line === 'loading'
-      ? 'Move and Edit are off while the list loads.'
-      : line === 'failed'
-        ? 'Move and Edit are off. The list did not load.' + (reason ? ' ' + wait.text() : '')
-        : ''
-  }}</span>
+  <!-- At large text only "The list did not load." shows; a screen reader hears it all. -->
+  <span role="status">
+    @if (line === 'loading') {
+      Move and Edit are off while the list loads.
+    } @else if (line === 'failed') {
+      <span class="select-more">Move and Edit are off.</span> The list did not load.
+      @if (reason) {
+        <span class="select-more">{{ wait.text() }}</span>
+      }
+    }
+  </span>
   @if (line === 'failed') {
     <button
       type="button"

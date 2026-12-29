@@ -286,7 +286,43 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
     page,
     'Move and Edit are off. The list did not load. The server had a fault. Try again in a moment.',
   );
+  // The bar says it: a toast would say it again, over the search field (MtgEngine#1046).
+  await expect.soft(page.locator('.toast')).toHaveCount(0);
   await dockShots(page, 'failed');
+  if (page.viewportSize()!.height > page.viewportSize()!.width) {
+    // At 200% text a card is still in view above the bar.
+    await textScale(page, 2);
+    const dock = (await page.locator('.select-bar').boundingBox())!;
+    const card = page.locator('.card-wrap').first();
+    // Scrolls to where most of the card shows: rows of the screen where the card itself is
+    // on top, not the header or the bar.
+    const seen = await card.evaluate((element) => {
+      let scroller = element.parentElement!;
+      while (
+        scroller !== document.body &&
+        !(
+          scroller.scrollHeight > scroller.clientHeight &&
+          /auto|scroll/.test(getComputedStyle(scroller).overflowY)
+        )
+      )
+        scroller = scroller.parentElement!;
+      if (scroller === document.body) scroller = document.documentElement;
+      const x = element.getBoundingClientRect().x + 20;
+      let [best, at] = [0, 0];
+      for (let top = 0; top <= scroller.scrollHeight; top += 20) {
+        scroller.scrollTop = top;
+        let rows = 0;
+        for (let y = 0; y < innerHeight; y++)
+          if (element.contains(document.elementFromPoint(x, y))) rows++;
+        if (rows > best) [best, at] = [rows, top];
+      }
+      scroller.scrollTop = at;
+      return best;
+    });
+    expect.soft(seen, `card rows in view above a bar at ${dock.y}`).toBeGreaterThan(60);
+    await shot(page, 'failed-x2-card');
+    await textScale(page, 1);
+  }
   control.fail = false;
   await page.locator('.select-retry').press('Enter');
   await expect(page.locator('.select-done')).toBeFocused();
@@ -426,10 +462,42 @@ test('a filter leaves the hidden printing alone, and the windows say so', async 
   await page.locator('.bulk-remove').click();
   await shot(page, 'filtered-remove-confirm');
   await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 2 copies of 1 card?');
-  await expect.soft(page.locator('.confirm-modal')).toContainText('Copies hidden by filters stay.');
+  // The API removes whole rows: the regular copy of the etched printing goes too.
+  await expect
+    .soft(page.locator('.confirm-modal'))
+    .toContainText(
+      'The Finish filter shows Etched, but every finish is removed: Regular copies go too. ' +
+        'Other printings hidden by filters stay.',
+    );
+  await textScale(page, 2);
+  await noHorizontalScroll(page, 'filtered confirm at 200%');
+  await shot(page, 'filtered-remove-confirm-x2');
+  await textScale(page, 1);
   await page.locator('.confirm-ok').click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body['cardIds']).toEqual([ids()[1]]);
+  expect(writes[0].body['seen']).toEqual([SEEN[1]]);
+
+  await page.locator('.collection-undo-banner').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('app-count-tab').first()).toContainText('2');
+});
+
+test('the finish tooltip stays clear of the check mark', async ({ page, context }) => {
+  await selectMergedTile(page, context);
+  const tile = page.locator('.card-wrap').first();
+  const tip = tile.locator('.count-tab-tip');
+  const check = tile.locator('.tile-select i');
+  // By touch a held finger raises it, with a mouse the pointer over the tab.
+  const tab = tile.locator('app-count-tab');
+  if (test.info().project.use.hasTouch)
+    await tab.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  else await tab.hover();
+  await expect(tip).toBeVisible();
+  await shot(page, 'tooltip');
+  const [t, c] = [(await tip.boundingBox())!, (await check.boundingBox())!];
+  const apart =
+    t.x >= c.x + c.width || c.x >= t.x + t.width || t.y >= c.y + c.height || c.y >= t.y + t.height;
+  expect(apart, `tip ${JSON.stringify(t)} over check ${JSON.stringify(c)}`).toBe(true);
 });
 
 test('the windows fit at 200% text', async ({ page, context }) => {

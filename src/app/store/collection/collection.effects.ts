@@ -35,6 +35,7 @@ import {
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
+import { CollectionQueryState } from '../../services/collection-query-state';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { moveFailure } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
@@ -545,8 +546,8 @@ export class CollectionEffects {
         withLatestFrom(this.store.select(selectCollections)),
         tap(([action, collections]) => {
           if (action.type === CollectionActions.refreshCollectionFailure.type) {
-            // A refused query is explained in the filter bar, next to the box that caused it.
-            if (!action.queryNotice)
+            // The filter bar explains a refused query; the selection bar may already say the rest.
+            if (!action.queryNotice && !this.queries?.barSaysFailure?.(action.id))
               this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
             // The detail page loads the list too, for its pickers. A failure there is not the
             // page's own, and the toast would sit over the page's error panel.
@@ -586,6 +587,8 @@ export class CollectionEffects {
     private toast: ToastService,
     private store: Store<AppState>,
     private router: Router,
+    // Optional for the specs that build the effects by hand; the app always injects it.
+    private queries?: CollectionQueryState,
   ) {}
 
   private onListPage(): boolean {

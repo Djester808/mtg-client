@@ -1,4 +1,5 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TimeoutError } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CollectionApiService } from './collection-api.service';
@@ -102,6 +103,25 @@ describe('CollectionApiService card changes and owned counts', () => {
     http.verify();
     clearAuth();
   });
+
+  it('takes a page that answers just inside its minute', fakeAsync(() => {
+    let got: unknown;
+    api.getCollection('col').subscribe((c) => (got = c));
+    tick(59_999);
+    http.expectOne('/api/collections/col/query').flush({ cards: [] });
+    expect(got).toEqual({ cards: [] } as never);
+  }));
+
+  it('gives a page one minute, then drops the request so no late answer can land', fakeAsync(() => {
+    let failed: unknown;
+    api.getCollection('col').subscribe({ error: (e) => (failed = e) });
+    const request = http.expectOne('/api/collections/col/query');
+    tick(59_999);
+    expect(failed).toBeUndefined();
+    tick(1);
+    expect(failed).toBeInstanceOf(TimeoutError);
+    expect(request.cancelled).toBeTrue();
+  }));
 
   it('reloads owned when only an earlier lookup knew a folded row', () => {
     api.lookupRows('col', ['o']).subscribe();

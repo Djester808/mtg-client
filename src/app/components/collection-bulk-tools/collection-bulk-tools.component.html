@@ -43,7 +43,7 @@
           </button>
         </div>
         <p role="alert" *ngIf="tooMany">{{ tooManyText }}</p>
-        <p *ngIf="mayHideCopies">Copies hidden by filters are not changed.</p>
+        <p *ngIf="editNote">{{ editNote }}</p>
         <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
         <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
           <label *ngIf="action === 'tag'"

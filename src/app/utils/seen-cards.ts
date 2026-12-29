@@ -2,7 +2,7 @@
 // taken with it (MtgEngine#962, #997). Mirrors MtgEngine.Api/Dtos SeenCollectionCard.
 
 import { HttpErrorResponse } from '@angular/common/http';
-import { finishTotal } from '../models/card-finishes';
+import { CARD_FINISHES, finishQuantity, finishTotal } from '../models/card-finishes';
 import { CollectionCardDto } from '../models/collection.models';
 import { describeHttpError } from './http-error.utils';
 
@@ -56,6 +56,25 @@ export function selectionWords(
   const cards = merged ? new Set(picked.map((row) => row.oracleId)).size : picked.length;
   const copies = picked.reduce((n, row) => n + finishTotal(row), 0);
   return copies === cards ? cardWords(cards) : `${copies} copies of ${cardWords(cards)}`;
+}
+
+/**
+ * The finishes the selected rows hold besides the one the Finish filter shows, "Regular and
+ * Foil", or '' when there is none. A bulk change takes whole rows, so these go with it
+ * (MtgEngine#1046).
+ */
+export function otherFinishes(
+  ids: ReadonlySet<string>,
+  rows: readonly CollectionCardDto[],
+  filter: string,
+): string {
+  if (!filter) return '';
+  const picked = rows.filter((row) => ids.has(row.id));
+  return CARD_FINISHES.filter(
+    (f) => f.value !== filter && picked.some((row) => finishQuantity(row, f.value) > 0),
+  )
+    .map((f) => f.label)
+    .join(' and ');
 }
 
 function cardWords(n: number): string {

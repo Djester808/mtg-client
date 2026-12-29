@@ -45,6 +45,7 @@ describe('CollectionEffects — load failures', () => {
   let effects: CollectionEffects;
   let sub: Subscription | undefined;
   let router: { url: string };
+  let queries: CollectionQueryState;
 
   const col = (id: string): CollectionDto => ({
     id,
@@ -71,10 +72,24 @@ describe('CollectionEffects — load failures', () => {
       toast as never,
       store as never,
       router as never,
+      (queries = new CollectionQueryState()),
     );
   });
 
   afterEach(() => sub?.unsubscribe());
+
+  it('leaves out the toast for a failed refresh the selection bar says', () => {
+    sub = effects.notifyLoadFailure$.subscribe();
+    queries.barSaysFailure = (id) => id === 'col-1';
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-9', status: 500, queryNotice: null }),
+    );
+    expect(toast.error).toHaveBeenCalledTimes(1);
+  });
 
   it('stops watching collection state when the refresh effect is torn down', () => {
     sub = effects.refreshCollection$.subscribe();

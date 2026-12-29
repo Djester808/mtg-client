@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { TimeoutError } from 'rxjs';
 import {
   describeAiError,
   describeHttpError,
@@ -201,5 +202,17 @@ describe('describeHttpError', () => {
 
   it('falls back to a plain sentence for anything that is not an HTTP failure', () => {
     expect(describeHttpError(new Error('stack detail'))).toBe('Something went wrong');
+  });
+});
+
+describe('loadFailure past a time limit (MtgEngine#1046)', () => {
+  it('says the server took too long', () => {
+    expect(loadFailure(new TimeoutError()).message).toBe(
+      'The server took too long. Try again in a moment.',
+    );
+  });
+
+  it('gives no reason for any other error that is not an HTTP one', () => {
+    expect(loadFailure(new Error('stack detail')).message).toBe('');
   });
 });
