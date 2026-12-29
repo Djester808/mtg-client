@@ -9,9 +9,11 @@ import { openRoute } from './support/open-route';
 const SIZES = ['se-375', 'desktop-1280'];
 const SAVED_NOTICE = /You’re offline\. Showing lists saved .+\. Changes won’t save\./;
 
+const CUT_OFF = /\/api\//;
+
 /** Cuts the API off and tells the page the device is offline, then loads it again. */
 async function reloadOffline(page: Page, context: BrowserContext): Promise<void> {
-  await context.route(/\/api\//, (r) => r.abort('internetdisconnected'));
+  await context.route(CUT_OFF, (r) => r.abort('internetdisconnected'));
   await context.addInitScript(() =>
     Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }),
   );
@@ -87,9 +89,19 @@ test("a collection's cards open offline after one online visit", async ({
   }
   await expect(page.getByLabel('Add a regular copy of Acorn Stash').first()).toBeDisabled();
   await page.screenshot({ path: testInfo.outputPath('collection-cards-offline.png') });
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, 'onLine', { value: true });
-    window.dispatchEvent(new Event('online'));
-  });
-  await expect(page.getByRole('button', { name: 'Add cards', exact: true })).toBeEnabled();
+  const online = () =>
+    page.evaluate(() => {
+      Object.defineProperty(navigator, 'onLine', { value: true, configurable: true });
+      window.dispatchEvent(new Event('online'));
+    });
+  const add = page.getByRole('button', { name: 'Add cards', exact: true });
+  // A network without the server: the cards are still the saved copy, so changes stay off
+  // until they are read again (MtgEngine#1081).
+  const reread = page.waitForEvent('requestfailed', (r) => /\/api\/collections\//.test(r.url()));
+  await online();
+  await reread;
+  await expect(add).toBeDisabled();
+  await context.unroute(CUT_OFF);
+  await online();
+  await expect(add).toBeEnabled();
 });

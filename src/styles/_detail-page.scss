@@ -500,6 +500,13 @@ $text-body: 15px;
     font-size: calc(12px * var(--text-scale, 1));
     color: var(--text-dim);
   }
+
+  // Why the steppers below are off (MtgEngine#1081).
+  .side-saved {
+    margin: 0;
+    font-size: calc(12px * var(--text-scale, 1));
+    color: var(--text-secondary);
+  }
 }
 
 /// Emits .zoom-group / .zoom-btn / .zoom-label.

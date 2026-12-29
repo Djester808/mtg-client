@@ -275,7 +275,8 @@ for (const [width, height, scale] of [
       await filters.click();
       const sheet = page.locator('.workspace .sheet');
       if (desktop && scale === 1) {
-        // The binder's panel: under its button, the cards still lit.
+        // The binder's panel: under its button, the cards still lit. It grows while it opens.
+        await settle(page);
         const panel = (await sheet.boundingBox())!;
         const button = (await filters.boundingBox())!;
         expect(panel.y).toBeGreaterThanOrEqual(button.y + button.height);

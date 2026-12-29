@@ -14,6 +14,8 @@ import { Action } from '@ngrx/store';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { FinishCounterComponent } from '../../components/finish-counter/finish-counter.component';
 import { FinishCounts } from '../../models/card-finishes';
+import { ToastService } from '../../services/toast.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 
 /**
  * Stands in for the shared card modal, which needs a Router and the card API. It keeps
@@ -165,6 +167,7 @@ describe('CollectionCardModalComponent', () => {
           LanguagePickerStubComponent,
           MetadataStubComponent,
           FinishCounterComponent,
+          NeedsConnectionDirective,
         ],
       },
     });
@@ -425,6 +428,24 @@ describe('CollectionCardModalComponent', () => {
       expect(style.fontWeight).toBe(root.getPropertyValue('--ctl-font-weight').trim());
       expect(style.fontSize).toBe(root.getPropertyValue('--ctl-font-size').trim());
       expect(style.minHeight).toBe(root.getPropertyValue('--ctl-h').trim());
+    });
+
+    it('turns Move to… off while the status line is up', () => {
+      const { fixture } = render();
+      show(makeCollection([makeCollectionCard()]));
+      modal.open(makeCollectionCard());
+      fixture.detectChanges();
+      const move = () =>
+        (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+          '.modal-title-btn',
+        )!;
+      expect(move().disabled).toBeFalse();
+
+      TestBed.inject(ToastService).setStatus('Can’t reach the server.');
+      fixture.detectChanges();
+
+      expect(move().disabled).toBeTrue();
+      TestBed.inject(ToastService).setStatus(null);
     });
 
     it('a paged card shows the opened row until the server rows land, then theirs', () => {
