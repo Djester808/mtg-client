@@ -3050,6 +3050,19 @@ describe('DeckDetailComponent — View panel', () => {
     expect(stack.map((c) => c.cardDetails!.name)).toEqual(['Cat', 'Bat', 'Ant']);
   });
 
+  it('draws a dragged stack in the new sort once the reader replaces the order', async () => {
+    const { component, deck } = await page({ deckGroup: 'type' });
+    const stack = () => {
+      const [group] = component.getGroups(deck);
+      return component.getStackCards(group.key, group.cards).map((c) => c.cardDetails!.name);
+    };
+    component['stackOrders'].set(component.getGroups(deck)[0].key, ['b', 'a', 'c']);
+    expect(stack()).toEqual(['Bat', 'Ant', 'Cat']);
+    component.setDeckSort('name');
+    component.confirmReorder();
+    expect(stack()).toEqual(['Ant', 'Bat', 'Cat']);
+  });
+
   it('asks before a new sort replaces a dragged order', async () => {
     const { component, fixture, el, names } = await page({ deckGroup: 'type' });
     component['listOrders'].set('type-creature', ['b', 'a', 'c']);
@@ -6240,6 +6253,136 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
       expect(el.querySelector('.deck-count')!.classList.contains('is-over')).toBe(over);
     });
   }
+
+  /** Two cards over the limit: the one a fix is pressed on, and a neighbour it must leave. */
+  function twoOverLimit(format = 'commander'): DeckDetailDto {
+    const card = (id: string, name: string, board: 'main' | 'side' = 'main') =>
+      makeDeckCard({
+        id,
+        oracleId: `o-${id.split('-')[0]}`,
+        board,
+        quantity: 2,
+        quantityFoil: 1,
+        cardDetails: makeCard({ name }),
+      });
+    const problem = (oracleId: string, name: string) => ({
+      oracleId,
+      name,
+      copies: 3,
+      issues: ['TooManyCopies' as const],
+      outsideColors: [],
+      limit: 1,
+    });
+    const deck = legalDeck({
+      format,
+      cards: [card('first', 'Swan Song'), card('second', 'Sol Ring')],
+    });
+    deck.legality = {
+      ...deck.legality!,
+      isLegal: false,
+      cards: [problem('o-first', 'Swan Song'), problem('o-second', 'Sol Ring')],
+    };
+    return deck;
+  }
+
+  async function pressOnSecond(fix: 'keep' | 'maybe' | 'remove') {
+    const ctx = await page(twoOverLimit());
+    const api = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
+    api.updateCard.and.returnValue(new Subject<CollectionCardDto>());
+    ctx.click('.deck-status-btn');
+    (ctx.store.dispatch as jasmine.Spy).calls.reset();
+    ctx.click(`[aria-label$="Sol Ring"][data-fix="${fix}"]`);
+    return { api, sent: (ctx.store.dispatch as jasmine.Spy).calls.allArgs() };
+  }
+
+  it('Keep lowers only the card it is pressed on', async () => {
+    const { sent } = await pressOnSecond('keep');
+    expect(sent).toEqual([
+      [
+        DeckActions.updateCard({
+          deckId: 'deck-1',
+          cardId: 'second',
+          request: { quantity: 0, quantityFoil: 1, quantityEtched: 0 },
+        }),
+      ],
+    ]);
+  });
+
+  it('Remove takes every copy of only the card it is pressed on', async () => {
+    const { sent } = await pressOnSecond('remove');
+    expect(sent).toEqual([
+      [DeckActions.removeCard({ deckId: 'deck-1', cardId: 'second', name: 'Sol Ring' })],
+    ]);
+  });
+
+  it('To Maybe moves only the card pressed, with all its copy counts', async () => {
+    const { api } = await pressOnSecond('maybe');
+    const counts = { quantity: 2, quantityFoil: 1, quantityEtched: 0 };
+    expect(api.updateCard.calls.allArgs()).toEqual([
+      ['deck-1', 'second', { ...counts, board: 'maybe', seen: { board: 'main', ...counts } }],
+    ]);
+  });
+
+  it('a restricted card in Vintage offers Keep 1, which leaves one copy', async () => {
+    const deck = twoOverLimit('vintage');
+    deck.cards = [deck.cards[0]];
+    deck.legality = {
+      ...deck.legality!,
+      cards: [{ ...deck.legality!.cards[0], issues: ['Restricted'], limit: undefined }],
+    };
+    const { click, text, store } = await page(deck);
+    click('.deck-status-btn');
+    expect(text('.status-fix[data-fix="keep"]')).toBe('Keep 1');
+    (store.dispatch as jasmine.Spy).calls.reset();
+    click('.status-fix[data-fix="keep"]');
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [
+        DeckActions.updateCard({
+          deckId: 'deck-1',
+          cardId: 'first',
+          request: { quantity: 0, quantityFoil: 1, quantityEtched: 0 },
+        }),
+      ],
+    ]);
+  });
+
+  it('the header names the chosen commander', async () => {
+    const { el, text } = await page(legalDeck({ commanderOracleId: 'o-priced' }));
+    expect(text('.deck-cmdr-name')).toBe('Swan Song');
+    expect(el.querySelector('.tool-btn--cmdr')!.getAttribute('aria-label')).toBe(
+      'Commander: Swan Song',
+    );
+  });
+
+  for (const [row, phone, opens] of [
+    ['Refine with AI', false, 'app-deck-refine-panel'],
+    ['Deck cover', false, 'app-cover-picker-modal'],
+    ['Publish', true, '#publish-modal-title'],
+  ] as const) {
+    it(`${row} in More opens what it names`, async () => {
+      const { el, click, fixture } = await page(legalDeck(), phone);
+      expect(el.querySelector(opens)).toBeNull();
+      click('.deck-more-btn');
+      Array.from(document.querySelectorAll<HTMLElement>('.tile-menu .menu-item'))
+        .find((i) => i.textContent!.trim() === row)!
+        .click();
+      fixture.detectChanges();
+      expect(el.querySelector(opens)).not.toBeNull();
+    });
+  }
+
+  it('the header price counts the main board alone', async () => {
+    const at = (id: string, board: 'main' | 'side' | 'maybe', usd: number) => ({
+      ...priced(usd),
+      id,
+      oracleId: `o-${id}`,
+      board,
+    });
+    const { text } = await page(
+      legalDeck({ cards: [at('m', 'main', 3), at('s', 'side', 5), at('y', 'maybe', 7)] }),
+    );
+    expect(text('.deck-price')).toBe('$6.00');
+  });
 
   it('shows the count against the format size and the price of the main board', async () => {
     const { text } = await page(legalDeck());
