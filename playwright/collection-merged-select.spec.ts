@@ -654,12 +654,13 @@ test('an empty filter result on a phone scrolls no further than the Undo line ne
   const clear = page.locator('.no-results button').last();
   await expect(clear).toBeVisible();
   const area = page.locator('.grid-area');
-  const scroll = await area.evaluate((node) => node.scrollHeight - node.clientHeight);
-  expect.soft(scroll).toBeLessThan(60);
-  // Scrolled to the end, the button stands above the line: 16px, its 70px and a gap.
+  // Scrolled to the end, the button stands above the line (16px, its 70px and a gap) and no
+  // higher. The scroll length itself follows the font: a wider one wraps the heading.
   await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
   const box = (await clear.boundingBox())!;
-  expect(box.y + box.height).toBeLessThan(667 - 86);
+  const room = 667 - (box.y + box.height);
+  expect(room).toBeGreaterThan(86);
+  expect(room).toBeLessThan(110);
 });
 
 /** The Undo line stays for 5 s: held, so it is still up at every size a test looks at. */
