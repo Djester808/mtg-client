@@ -227,7 +227,7 @@ test('deck captions, validation and format choices fit', async ({ page, context 
       const menu = page.locator('.format-menu');
       await capture(page, 'format-' + width + '-' + scale);
       await fits(menu);
-      await expect.soft(menu).toBeInViewport({ ratio: 1, timeout: 300 });
+      await expect.soft(menu, width + ' at ' + scale).toBeInViewport({ ratio: 1, timeout: 300 });
       const items = menu.locator('button');
       expect
         .soft(await items.evaluateAll((ns) => ns.map((n) => n.getBoundingClientRect().height)))
