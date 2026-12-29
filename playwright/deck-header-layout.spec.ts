@@ -442,11 +442,15 @@ for (const { width, height, scale } of SHOTS) {
         const bar = document.querySelectorAll(
           'app-deck-detail .filter-bar :is(button, input):not([tabindex="-1"])',
         );
-        const add = [...document.querySelectorAll('.detail-header .header-add-btn')].filter(
+        const add = Array.from(document.querySelectorAll('.detail-header .header-add-btn')).filter(
           (el) => right(el) > 0,
         );
         return {
-          bar: Math.max(...[...bar].filter((el) => right(el) > 0).map(right)),
+          bar: Math.max(
+            ...Array.from(bar)
+              .filter((el) => right(el) > 0)
+              .map(right),
+          ),
           // Large text folds Add cards off the end of its line; the header's gutter stays.
           add:
             document.documentElement.hasAttribute('data-large-text') || add.length === 0
@@ -483,7 +487,7 @@ for (const { width, height, scale } of SHOTS) {
       .locator('.groups-area .card-list')
       .first()
       .evaluate((list) =>
-        [...list.querySelectorAll('.card-row')].map((row) => {
+        Array.from(list.querySelectorAll('.card-row')).map((row) => {
           const box = (s: string) => row.querySelector(s)!.getBoundingClientRect();
           const own = row.getBoundingClientRect();
           return {
