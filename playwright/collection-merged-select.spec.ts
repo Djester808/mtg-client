@@ -357,9 +357,16 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
     });
     expect.soft(seen, `card rows in view above a bar at ${dock.y}`).toBeGreaterThan(60);
     await shot(page, 'failed-x2-card');
-    // "N selected" sits beside Done, so the bar is a row shorter.
-    if (page.viewportSize()!.width === 375)
-      expect.soft((await page.locator('.select-bar').boundingBox())!.height).toBeLessThan(290);
+    // "N selected" shares Done's row, so the bar is a row shorter. No height in px: how many
+    // lines a label takes depends on the font.
+    if (page.viewportSize()!.width === 375) {
+      const count = (await page.locator('.select-count').boundingBox())!;
+      const done = (await page.locator('.select-done').boundingBox())!;
+      expect.soft(count.x + count.width, 'the count is left of Done').toBeLessThanOrEqual(done.x);
+      expect
+        .soft(Math.abs(count.y + count.height / 2 - (done.y + done.height / 2)), 'on its row')
+        .toBeLessThan(2);
+    }
     const full = page.viewportSize()!;
     if (full.width === 375) await page.setViewportSize({ width: 320, height: 568 });
     // At the top of the cards, Done brings the line into view: its heading is on top.

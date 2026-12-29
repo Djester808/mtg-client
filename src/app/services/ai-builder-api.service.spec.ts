@@ -180,4 +180,20 @@ describe('AiBuilderApiService', () => {
 
     expect(seen).toEqual([{ type: 'error', message: 'Build failed' }]);
   });
+
+  it('says the server cannot be reached when the build request gets no answer', async () => {
+    spyOnProperty(navigator, 'onLine').and.returnValue(true);
+    spyOn(window, 'fetch').and.rejectWith(new TypeError('Failed to fetch'));
+
+    const seen: BuildStreamEvent[] = [];
+    await new Promise<void>((done) =>
+      service
+        .planBuildStream('deck-1', 'o1', 3, 'any', null)
+        .subscribe({ next: (e) => seen.push(e), complete: () => done() }),
+    );
+
+    expect(seen).toEqual([
+      { type: 'error', message: 'Cannot reach the server. Check your connection.' },
+    ]);
+  });
 });

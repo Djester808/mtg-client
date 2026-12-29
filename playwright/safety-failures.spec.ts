@@ -148,10 +148,14 @@ for (const size of [
     };
     const toastSays = async (text: string, picture: string) => {
       await expect(toasts.first()).toBeVisible();
+      // A toast counts as visible while it still slides in from 32px to the right.
+      await settle(page.locator('.toast-stack'));
       await capture(page, `${picture}-${size.width}`);
       await expect(toasts).toHaveText([new RegExp(text)]);
       await noCutText(page, '.toast-stack', { where: picture });
       await noHorizontalScroll(page, picture);
+      // The box at rest: a toast as wide as the screen is past its edge while it slides in.
+      await settle(page);
       const box = (await toasts.boundingBox())!;
       expect(box.x, 'toast left edge').toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, 'toast right edge').toBeLessThanOrEqual(size.width);

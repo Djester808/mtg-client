@@ -19,6 +19,8 @@ import { PriceHistoryChartComponent } from '../price-history-chart/price-history
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { FinishPipe } from '../../pipes/finish.pipe';
+import { LoadErrorComponent } from '../load-error/load-error.component';
+import { loadFailure } from '../../utils/http-error.utils';
 
 /**
  * The card modal's Prices tab: today's prices for the viewed printing (each linked to
@@ -38,6 +40,7 @@ import { FinishPipe } from '../../pipes/finish.pipe';
     SetIconComponent,
     TabKeysDirective,
     FinishPipe,
+    LoadErrorComponent,
   ],
   templateUrl: './card-prices-panel.component.html',
   styleUrls: ['./card-prices-panel.component.scss'],
@@ -62,6 +65,7 @@ export class CardPricesPanelComponent implements OnInit, OnChanges, OnDestroy {
   rangeDays = 90;
   history: PricePointDto[] = [];
   historyLoading = false;
+  historyFailed: { message: string } | null = null;
   view: 'chart' | 'table' = 'chart';
 
   /** Keyed by `${scryfallId}:${days}` — returning to a loaded range is instant. */
@@ -167,7 +171,16 @@ export class CardPricesPanelComponent implements OnInit, OnChanges, OnDestroy {
     this.printingSelect.emit(p);
   }
 
-  private loadHistory(): void {
+  retryHistory(): void {
+    this.loadHistory(true);
+  }
+
+  private loadHistory(retrying = false): void {
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.historyFailed = null;
+    // Supersede any in-flight request; the last range clicked is the one that wins.
+    this.sub?.unsubscribe();
+    this.historyLoading = false;
     const scryfallId = this.viewedScryfallId ?? this.printings[0]?.scryfallId ?? null;
     if (!scryfallId) {
       this.history = [];
@@ -178,22 +191,21 @@ export class CardPricesPanelComponent implements OnInit, OnChanges, OnDestroy {
     const cached = this.cache.get(key);
     if (cached) {
       this.history = cached;
-      this.historyLoading = false;
       return;
     }
 
-    // Supersede any in-flight request; the last range clicked is the one that wins.
-    this.sub?.unsubscribe();
     this.historyLoading = true;
     this.sub = this.gameApi.getPriceHistory(scryfallId, this.rangeDays).subscribe({
       next: (points) => {
         this.cache.set(key, points);
         this.history = points;
+        this.historyFailed = null;
         this.historyLoading = false;
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err) => {
         this.history = [];
+        this.historyFailed = loadFailure(err);
         this.historyLoading = false;
         this.cdr.markForCheck();
       },

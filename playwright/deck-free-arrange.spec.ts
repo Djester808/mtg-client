@@ -190,7 +190,10 @@ for (const [width, height, scale] of [
         const onScreen = page.viewportSize()!.width - 40;
         await page.mouse.move(Math.min(a.x + a.width / 2, onScreen), a.y + 8);
         await page.mouse.down();
-        await page.mouse.move(b.x + b.width / 2, a.y + 8, { steps: 8 });
+        // Release on screen too. Near the board's edge it pans, and a column's middle out there
+        // ends on the empty strip beside the last column, so the drop depended on the pace.
+        const release = Math.max(40, Math.min(b.x + b.width / 2, onScreen));
+        await page.mouse.move(release, a.y + 8, { steps: 8 });
         await page.mouse.up();
         await expect(target.locator('.free-card')).toHaveCount(count + 1);
         await settle(page);

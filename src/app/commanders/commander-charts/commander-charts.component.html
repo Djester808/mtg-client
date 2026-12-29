@@ -100,112 +100,136 @@
   </div>
 
   <!-- ── Popularity History ── -->
-  <div class="chart-card chart-wide" *ngIf="!historyLoading && historyHasData">
-    <div class="chart-header">
-      <div class="chart-heading">
-        <h3 class="chart-title">
-          <i class="bi bi-graph-up" aria-hidden="true"></i> Popularity History
-        </h3>
-        <span class="chart-sub">Decks published per month · last 12 months</span>
-      </div>
-      <app-chart-type-toggle
-        label="Popularity History"
-        [options]="historyOptions"
-        [(chart)]="historyMode"
-      />
-    </div>
-
-    <!-- Column bars -->
-    <div class="history-chart" *ngIf="historyMode === 'bar-v'">
-      <div class="history-bar-wrap" *ngFor="let p of history">
-        <div class="history-bar-col">
-          <div
-            class="history-bar-fill"
-            [style.height]="barHeight(p.deckCount, historyMax) + '%'"
-            [title]="p.month + ': ' + p.deckCount"
-          ></div>
+  <div class="load-box" #historyBox>
+    <app-load-error
+      inline
+      *ngIf="historyFailed as failure"
+      heading="Popularity history didn't load"
+      [message]="failure.message"
+      [busy]="historyLoading"
+      [focusTarget]="historyBox"
+      focusNew="h3"
+      (action)="loadHistory()"
+    />
+    <div class="chart-card chart-wide" *ngIf="!historyLoading && historyHasData">
+      <div class="chart-header">
+        <div class="chart-heading">
+          <h3 class="chart-title">
+            <i class="bi bi-graph-up" aria-hidden="true"></i> Popularity History
+          </h3>
+          <span class="chart-sub">Decks published per month · last 12 months</span>
         </div>
-        <div class="history-label">{{ shortMonth(p.month) }}</div>
-      </div>
-    </div>
-
-    <!-- SVG Area chart -->
-    <div class="area-wrap" *ngIf="historyMode === 'area'">
-      <svg viewBox="0 0 100 84" preserveAspectRatio="none" class="area-svg">
-        <defs>
-          <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="#b800e0" stop-opacity="0.35" />
-            <stop offset="100%" stop-color="#b800e0" stop-opacity="0.02" />
-          </linearGradient>
-        </defs>
-        <path [attr.d]="historyAreaPath" fill="url(#areaGrad)" />
-        <path
-          [attr.d]="historyLinePath"
-          fill="none"
-          stroke="#b800e0"
-          stroke-width="0.8"
-          stroke-linejoin="round"
+        <app-chart-type-toggle
+          label="Popularity History"
+          [options]="historyOptions"
+          [(chart)]="historyMode"
         />
-      </svg>
-      <div class="area-labels">
-        <span *ngFor="let p of history" class="area-label">{{ shortMonth(p.month) }}</span>
+      </div>
+
+      <!-- Column bars -->
+      <div class="history-chart" *ngIf="historyMode === 'bar-v'">
+        <div class="history-bar-wrap" *ngFor="let p of history">
+          <div class="history-bar-col">
+            <div
+              class="history-bar-fill"
+              [style.height]="barHeight(p.deckCount, historyMax) + '%'"
+              [title]="p.month + ': ' + p.deckCount"
+            ></div>
+          </div>
+          <div class="history-label">{{ shortMonth(p.month) }}</div>
+        </div>
+      </div>
+
+      <!-- SVG Area chart -->
+      <div class="area-wrap" *ngIf="historyMode === 'area'">
+        <svg viewBox="0 0 100 84" preserveAspectRatio="none" class="area-svg">
+          <defs>
+            <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#b800e0" stop-opacity="0.35" />
+              <stop offset="100%" stop-color="#b800e0" stop-opacity="0.02" />
+            </linearGradient>
+          </defs>
+          <path [attr.d]="historyAreaPath" fill="url(#areaGrad)" />
+          <path
+            [attr.d]="historyLinePath"
+            fill="none"
+            stroke="#b800e0"
+            stroke-width="0.8"
+            stroke-linejoin="round"
+          />
+        </svg>
+        <div class="area-labels">
+          <span *ngFor="let p of history" class="area-label">{{ shortMonth(p.month) }}</span>
+        </div>
       </div>
     </div>
-  </div>
 
-  <div class="chart-loading" *ngIf="historyLoading">
-    <div class="spinner"></div>
-    <span>Loading history…</span>
+    <div class="chart-loading" *ngIf="historyLoading && !historyFailed">
+      <div class="spinner"></div>
+      <span>Loading history…</span>
+    </div>
   </div>
 
   <!-- ── Similar Commanders ── -->
-  <div class="chart-card chart-wide" *ngIf="!similarLoading && similar.length > 0">
-    <div class="chart-header">
-      <h3 class="chart-title">
-        <i class="bi bi-diagram-3-fill" aria-hidden="true"></i> Similar Commanders
-      </h3>
-      <span class="chart-sub">Most shared cards with community decks</span>
-    </div>
-    <div class="similar-grid">
-      <a
-        class="similar-card"
-        *ngFor="let cmd of similar"
-        [routerLink]="['/commanders', cmd.oracleId]"
-      >
-        <div class="similar-img-wrap">
-          <img
-            *ngIf="cmd.imageUri"
-            [src]="cmd.imageUri"
-            [alt]="cmd.name"
-            class="similar-img"
-            loading="lazy"
-          />
-          <div class="similar-img-placeholder" *ngIf="!cmd.imageUri">{{ cmd.name[0] }}</div>
-        </div>
-        <div class="similar-info">
-          <div class="similar-name">{{ cmd.name }}</div>
-          <div class="similar-meta">
-            <span class="similar-shared">{{ cmd.sharedCards }} shared</span>
-            <div
-              class="similar-pips"
-              role="img"
-              [attr.aria-label]="(cmd.colorIdentity.join('') || 'Colorless' | manaLabel)?.name"
-            >
-              <i
-                class="ms ms-cost ms-shadow"
-                aria-hidden="true"
-                *ngFor="let c of cmd.colorIdentity"
-                [ngClass]="'ms-' + c.toLowerCase()"
-              ></i>
+  <div class="load-box" #similarBox>
+    <app-load-error
+      inline
+      *ngIf="similarFailed as failure"
+      heading="Similar commanders didn't load"
+      [message]="failure.message"
+      [busy]="similarLoading"
+      [focusTarget]="similarBox"
+      focusNew="h3"
+      (action)="loadSimilar()"
+    />
+    <div class="chart-card chart-wide" *ngIf="!similarLoading && similar.length > 0">
+      <div class="chart-header">
+        <h3 class="chart-title">
+          <i class="bi bi-diagram-3-fill" aria-hidden="true"></i> Similar Commanders
+        </h3>
+        <span class="chart-sub">Most shared cards with community decks</span>
+      </div>
+      <div class="similar-grid">
+        <a
+          class="similar-card"
+          *ngFor="let cmd of similar"
+          [routerLink]="['/commanders', cmd.oracleId]"
+        >
+          <div class="similar-img-wrap">
+            <img
+              *ngIf="cmd.imageUri"
+              [src]="cmd.imageUri"
+              [alt]="cmd.name"
+              class="similar-img"
+              loading="lazy"
+            />
+            <div class="similar-img-placeholder" *ngIf="!cmd.imageUri">{{ cmd.name[0] }}</div>
+          </div>
+          <div class="similar-info">
+            <div class="similar-name">{{ cmd.name }}</div>
+            <div class="similar-meta">
+              <span class="similar-shared">{{ cmd.sharedCards }} shared</span>
+              <div
+                class="similar-pips"
+                role="img"
+                [attr.aria-label]="(cmd.colorIdentity.join('') || 'Colorless' | manaLabel)?.name"
+              >
+                <i
+                  class="ms ms-cost ms-shadow"
+                  aria-hidden="true"
+                  *ngFor="let c of cmd.colorIdentity"
+                  [ngClass]="'ms-' + c.toLowerCase()"
+                ></i>
+              </div>
             </div>
           </div>
-        </div>
-      </a>
+        </a>
+      </div>
     </div>
-  </div>
 
-  <div class="chart-loading" *ngIf="similarLoading">
-    <div class="spinner"></div>
-    <span>Finding similar commanders…</span>
+    <div class="chart-loading" *ngIf="similarLoading && !similarFailed">
+      <div class="spinner"></div>
+      <span>Finding similar commanders…</span>
+    </div>
   </div>
 </div>

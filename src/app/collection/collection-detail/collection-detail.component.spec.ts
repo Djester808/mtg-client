@@ -112,7 +112,7 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
   gameApi.searchCards.and.returnValue(of([]));
   gameApi.getSets.and.returnValue(of([]));
 
-  const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
+  const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get', 'failure']);
   printings.cached.and.returnValue(null);
   printings.has.and.returnValue(false);
   printings.get.and.returnValue(of([]));

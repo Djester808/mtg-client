@@ -278,6 +278,7 @@
               <div class="card-grid" *ngIf="!textStyle">
                 <div
                   class="card-wrap count-tab-cell"
+                  [class.is-selecting]="moves.selectMode"
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [attr.data-card-id]="card.id"
                   [attr.data-tile-key]="card.id"
