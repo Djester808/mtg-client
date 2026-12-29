@@ -3285,6 +3285,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.store.dispatch(
           DeckActions.removeCard({
             deckId: this.deckId,
+            // mutation-gate equivalent `card.cardDetails.name`: All three panels emit an oracle ID. A row without details cannot match the find above.
             cardId: card.id,
             name: card.cardDetails?.name,
           }),
