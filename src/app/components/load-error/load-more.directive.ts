@@ -101,8 +101,12 @@ export class LoadMoreDirective implements OnDestroy {
 /** Whether any of `height` pixels from the top of `element` can be seen. */
 function onScreen(element: HTMLElement, height: number): boolean {
   let top = 0;
-  let bottom = element.ownerDocument.documentElement.clientHeight;
+  const page = element.ownerDocument.documentElement;
+  let bottom = page.clientHeight;
+  // The viewport stands for the page and its body; a box that is not drawn cuts nothing off.
   for (let box = element.parentElement; box; box = box.parentElement) {
+    if (box === page || box === element.ownerDocument.body || !box.getClientRects().length)
+      continue;
     if (getComputedStyle(box).overflowY === 'visible') continue;
     const edges = box.getBoundingClientRect();
     top = Math.max(top, edges.top);
