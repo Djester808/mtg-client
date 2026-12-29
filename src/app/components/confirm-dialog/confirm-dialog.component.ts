@@ -8,6 +8,7 @@ import {
   inject,
 } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 
@@ -29,7 +30,7 @@ const FOLLOW_UP_CLICK_MS = 600;
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
-  imports: [CommonModule, DialogFocusDirective],
+  imports: [CommonModule, DialogFocusDirective, ScrollEdgesDirective],
   templateUrl: './confirm-dialog.component.html',
   styleUrls: ['./confirm-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -54,7 +55,17 @@ export class ConfirmDialogComponent {
   @Input() discardLabel: string | null = null;
   /** Asked from inside another sheet that sits above the page's dialogs (the location manager). */
   @Input() raised = false;
+  /** A second paragraph, for advice that would be lost inside the message. */
+  @Input() note: string | null = null;
+  /**
+   * A quiet text button under the message for something to do before answering ("Report this
+   * comment first"). Cancel still takes focus, unless `linkFocus` says the reader is coming
+   * back from where the link took them.
+   */
+  @Input() linkLabel: string | null = null;
+  @Input() linkFocus = false;
 
+  @Output() linkFollowed = new EventEmitter<void>();
   @Output() confirmed = new EventEmitter<void>();
   @Output() discarded = new EventEmitter<void>();
   @Output() cancelled = new EventEmitter<void>();

@@ -70,6 +70,14 @@ describe('AccountSafetyComponent (MtgEngine#139)', () => {
     expect(links).toEqual(['/u/alice', '/u/mallory', '/forum/p-1', '/forum/p-2']);
   });
 
+  it('says a block takes their comments off your decks for everyone (MtgEngine#994)', () => {
+    load([], []);
+    expect(el.querySelector('.safety-lead')!.textContent!.replace(/\s+/g, ' ').trim()).toBe(
+      "Blocked players' decks and comments don't appear for you in the forum, and they can't comment on your decks. " +
+        'Their comments leave your decks for everyone until you unblock them. Nobody is told when you block, hide or report.',
+    );
+  });
+
   it('says so when nothing is blocked or hidden', () => {
     load([], []);
     expect(el.textContent).toContain("You haven't blocked anyone.");
