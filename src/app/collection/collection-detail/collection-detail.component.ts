@@ -5,6 +5,7 @@ import { Subscription } from 'rxjs';
 import { CollectionPageRequest, CollectionQueryState } from '../../services/collection-query-state';
 import { dropGone, keepFilters, restoreFilters } from '../../services/kept-filters';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { CollectionPageService } from '../../services/collection-page.service';
 import { VirtualContentDirective } from '../../shared/virtual-content.directive';
@@ -386,6 +387,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** Sections for the grid, memoized by the service on (cards identity, mode). */
   readonly paging = inject(CollectionPageService);
   private readonly notice = inject(OfflineNoticeService);
+  private readonly drafts = inject(OwnerDraftsService);
   readonly offline = this.notice.offline;
   readonly queries = inject(CollectionQueryState);
   private readonly breakpoints = inject(BreakpointsService);
@@ -562,7 +564,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    */
   locationRemoved(id: string): void {
     if (this.filters.location === id) this.filters.location = '';
-    keepFilters('binder', this.collectionId, this.filters);
+    keepFilters(this.drafts.owner(), 'binder', this.collectionId, this.filters);
     this.refreshDetails(this.collectionId);
   }
 
@@ -572,7 +574,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * the search with no chips, so there the first load asks for all of it.
    */
   private restoreKept(): CollectionPageRequest | undefined {
-    if (!restoreFilters('binder', this.collectionId, this.filters)) return undefined;
+    const owner = this.drafts.owner();
+    if (!restoreFilters(owner, 'binder', this.collectionId, this.filters)) return undefined;
     this.chartActions = this.actions();
     this.dropGoneFilters();
     const saved = this.prefs.cached();
@@ -625,7 +628,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (id !== this.collectionId || !this.askedKept || !cutOff) return EMPTY;
     return this.collectionApi.savedFirstPage(id).pipe(
       tap((collection) => {
-        if (!collection) return;
+        // Another request may have been answered while the copy was read: the error stays.
+        if (!collection || !this.notice.cutOff()) return;
         this.store.dispatch(CollectionActions.loadCollectionSuccess({ collection }));
         this.paging.showSaved(message);
         this.cdr.markForCheck();
@@ -642,7 +646,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   clearKeptAndReload(): void {
     this.filters.clearFilters();
-    keepFilters('binder', this.collectionId, this.filters);
+    keepFilters(this.drafts.owner(), 'binder', this.collectionId, this.filters);
     this.askedKept = false;
     this.bindPaging();
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
@@ -672,7 +676,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   private dropRefused(id: string, status: number): void {
     if (id !== this.collectionId || status !== 400 || !this.filters.hasAny) return;
     this.filters.clearFilters();
-    keepFilters('binder', id, this.filters);
+    keepFilters(this.drafts.owner(), 'binder', id, this.filters);
     this.toast.show('Your filters didn’t work and were cleared.');
     this.askedKept = false;
     this.bindPaging();
@@ -1165,7 +1169,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
-    keepFilters('binder', this.collectionId, this.filters);
+    keepFilters(this.drafts.owner(), 'binder', this.collectionId, this.filters);
     this.chartActions = this.actions();
     this.syncPaging(this.collection());
     this.cdr.markForCheck();

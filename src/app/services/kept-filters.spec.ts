@@ -40,71 +40,65 @@ function chosen(): CardFilters {
 function restored(saved: unknown): CardFilters {
   sessionStorage.setItem(KEY, typeof saved === 'string' ? saved : JSON.stringify(saved));
   const f = new CardFilters();
-  restoreFilters('binder', 'b1', f);
+  restoreFilters('ann', 'binder', 'b1', f);
   return f;
 }
 
 describe('kept filters (MtgEngine#1081)', () => {
-  beforeEach(() => {
-    sessionStorage.clear();
-    signedInAs('ann');
-  });
+  beforeEach(() => sessionStorage.clear());
   afterEach(() => sessionStorage.clear());
 
   it('puts every choice back, the colour words included', () => {
-    keepFilters('binder', 'b1', chosen());
+    keepFilters('ann', 'binder', 'b1', chosen());
     const back = new CardFilters();
-    expect(restoreFilters('binder', 'b1', back)).toBeTrue();
+    expect(restoreFilters('ann', 'binder', 'b1', back)).toBeTrue();
     expect(back.toState()).toEqual(chosen().toState());
     expect(back.colorLabel).toBe('Exactly white and green');
     expect([back.owned, back.breaksRule]).toEqual(['missing', true]);
   });
 
   it('keeps each binder, deck and account apart', () => {
-    keepFilters('binder', 'b1', chosen());
-    expect(restoreFilters('binder', 'b2', new CardFilters())).toBeFalse();
-    expect(restoreFilters('deck', 'b1', new CardFilters())).toBeFalse();
-    signedInAs('bob');
-    expect(restoreFilters('binder', 'b1', new CardFilters())).toBeFalse();
-    signedInAs('ann');
-    expect(restoreFilters('binder', 'b1', new CardFilters())).toBeTrue();
+    keepFilters('ann', 'binder', 'b1', chosen());
+    expect(restoreFilters('ann', 'binder', 'b2', new CardFilters())).toBeFalse();
+    expect(restoreFilters('ann', 'deck', 'b1', new CardFilters())).toBeFalse();
+    expect(restoreFilters('bob', 'binder', 'b1', new CardFilters())).toBeFalse();
+    expect(restoreFilters('ann', 'binder', 'b1', new CardFilters())).toBeTrue();
   });
 
   it('keeps nothing when signed out', () => {
-    sessionStorage.removeItem('auth_token');
-    keepFilters('binder', 'b1', chosen());
+    keepFilters(null, 'binder', 'b1', chosen());
     expect(sessionStorage.length).toBe(0);
-    expect(restoreFilters('binder', 'b1', new CardFilters())).toBeFalse();
+    expect(restoreFilters(null, 'binder', 'b1', new CardFilters())).toBeFalse();
   });
 
   it('drops the entry once nothing is chosen', () => {
     const f = chosen();
-    keepFilters('binder', 'b1', f);
+    keepFilters('ann', 'binder', 'b1', f);
     f.clear();
-    keepFilters('binder', 'b1', f);
+    keepFilters('ann', 'binder', 'b1', f);
     expect(sessionStorage.getItem(KEY)).toBeNull();
   });
 
   it('keeps a sort alone', () => {
     const f = new CardFilters();
     f.sortDir = 'desc';
-    keepFilters('binder', 'b1', f);
-    expect(restoreFilters('binder', 'b1', new CardFilters())).toBeTrue();
+    keepFilters('ann', 'binder', 'b1', f);
+    expect(restoreFilters('ann', 'binder', 'b1', new CardFilters())).toBeTrue();
   });
 
   it('forgets every kept entry and nothing else', () => {
-    keepFilters('binder', 'b1', chosen());
-    keepFilters('deck', 'd1', chosen());
+    keepFilters('ann', 'binder', 'b1', chosen());
+    keepFilters('ann', 'deck', 'd1', chosen());
     sessionStorage.setItem('other', '1');
     forgetKeptFilters();
-    expect(Object.keys(sessionStorage).sort()).toEqual(['auth_token', 'other']);
+    expect(Object.keys(sessionStorage)).toEqual(['other']);
   });
 
   for (const broken of ['{', '12', '"text"', 'null', '{}'])
     it(`reads ${broken} as nothing kept`, () => {
       sessionStorage.setItem(KEY, broken);
       const f = new CardFilters();
-      expect(restoreFilters('binder', 'b1', f)).toBeFalse();
+      expect(restoreFilters('ann', 'binder', 'b1', f)).toBeFalse();
       expect(f.toState()).toEqual(new CardFilters().toState());
     });
 

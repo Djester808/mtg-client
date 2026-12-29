@@ -4868,11 +4868,11 @@ describe('CollectionDetailComponent — kept filters', () => {
   function keep(change: (f: CardFilters) => void): void {
     const f = new CardFilters();
     change(f);
-    keepFilters('binder', 'col-1', f);
+    keepFilters('ann', 'binder', 'col-1', f);
   }
   function kept(): CardFilters {
     const f = new CardFilters();
-    restoreFilters('binder', 'col-1', f);
+    restoreFilters('ann', 'binder', 'col-1', f);
     return f;
   }
   function open() {
@@ -5164,6 +5164,47 @@ describe('CollectionDetailComponent — kept filters', () => {
     arrived();
     notice().reachedServer();
     expect(page.offline()).toBeTrue();
+  });
+
+  it('files the filters under the account the page shows, not one another tab signed in', () => {
+    const token = sessionStorage.getItem('auth_token');
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: null },
+      auth: { token },
+    });
+    const { page } = open();
+    signedInAs('bob');
+    page.filters.query = 'elf';
+    page.onFiltersChanged();
+    const keys = Object.keys(sessionStorage).filter((k) => k.includes('.binder.'));
+    expect(keys).toEqual(['compleat.filters.v1.ann.binder.col-1']);
+  });
+
+  it('puts no saved copy up once the server has answered while it was being read', () => {
+    keep((f) => f.toggleType('Land'));
+    const copy = new Subject<CollectionDetailDto>();
+    stubs.collectionApi.savedFirstPage.and.returnValue(copy);
+    const { fixture, page } = open();
+    dispatch.calls.reset();
+    notice().serverUnreachable();
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        activeCollection: null,
+        detailError: { id: 'col-1', status: 0 },
+      },
+    });
+    failed(0);
+    notice().reachedServer();
+    copy.next(plain());
+    fixture.detectChanges();
+    expect(dispatch.calls.allArgs()).toEqual([]);
+    expect(page.offline()).toBeFalse();
+    // The failed read is still said, with its ways on.
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-load-error .le-action')!.textContent!.trim()).toBe('Try again');
+    expect(clearButton(el)!.textContent!.trim()).toBe('Clear filters');
+    fixture.destroy();
   });
 
   it('takes the hold off when the binder is left, and no more than that', () => {

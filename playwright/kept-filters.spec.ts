@@ -192,6 +192,10 @@ async function failFiltered(page: Page, fail: (r: Route) => Promise<void>): Prom
 /** The panel as it is, at 100% and at 200% text, and nothing sideways. */
 async function captureFailure(page: Page, name: string): Promise<void> {
   await settleLayout(page);
+  // The picture is the screen as it opens: an earlier step may have scrolled it.
+  await page.evaluate(() => {
+    for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0;
+  });
   await capture(page, name);
   await noHorizontalScroll(page, name);
   await textScale(page, 2);

@@ -6,7 +6,6 @@ import {
 } from '../components/filter-chips/filter-chip-sets';
 import { CARD_FINISHES } from '../models/card-finishes';
 import { CardFilters, SortBy } from '../models/card-filters';
-import { storedOwner } from './auth-storage';
 import type { CollectionChoices } from './collection-api.service';
 
 /**
@@ -19,8 +18,8 @@ export type FilterPlace = 'binder' | 'deck';
 
 const PREFIX = 'compleat.filters.v1.';
 
-function key(place: FilterPlace, id: string): string | null {
-  const owner = storedOwner();
+/** `owner` is the account the page shows: another tab can replace the stored token. */
+function key(owner: string | null, place: FilterPlace, id: string): string | null {
   return owner && `${PREFIX}${owner}.${place}.${id}`;
 }
 
@@ -84,8 +83,13 @@ function apply(f: CardFilters, saved: Record<string, unknown>): void {
 const DEFAULTS = JSON.stringify(snapshot(new CardFilters()));
 
 /** Writes what is chosen now; nothing chosen leaves no entry. */
-export function keepFilters(place: FilterPlace, id: string, filters: CardFilters): void {
-  const at = key(place, id);
+export function keepFilters(
+  owner: string | null,
+  place: FilterPlace,
+  id: string,
+  filters: CardFilters,
+): void {
+  const at = key(owner, place, id);
   if (!at) return;
   const chosen = JSON.stringify(snapshot(filters));
   try {
@@ -97,8 +101,13 @@ export function keepFilters(place: FilterPlace, id: string, filters: CardFilters
 }
 
 /** Puts the kept choices into fresh `filters`; false when there is nothing usable. */
-export function restoreFilters(place: FilterPlace, id: string, filters: CardFilters): boolean {
-  const at = key(place, id);
+export function restoreFilters(
+  owner: string | null,
+  place: FilterPlace,
+  id: string,
+  filters: CardFilters,
+): boolean {
+  const at = key(owner, place, id);
   if (!at) return false;
   try {
     const saved: unknown = JSON.parse(sessionStorage.getItem(at) ?? 'null');

@@ -5,6 +5,8 @@ import {
   CollectionPageRequest,
 } from './collection-query-state';
 import { OfflineReadCache } from './offline-read-cache.service';
+import { Store } from '@ngrx/store';
+import { selectUsername } from '../store/auth/auth.selectors';
 import { storedAuth } from './auth-storage';
 import { CollectionUndoService } from './collection-undo.service';
 import { CollectionOwnershipService } from './collection-ownership.service';
@@ -97,6 +99,7 @@ export class CollectionApiService {
   private readonly ownership = inject(CollectionOwnershipService);
   private readonly undo = inject(CollectionUndoService);
   private readonly offlineReads = inject(OfflineReadCache);
+  private readonly store = inject(Store, { optional: true });
   /**
    * `undoLabel` replaces the undo banner's generic sentence. `owned` moves the owned-card
    * counts by the answer; without one they reload.
@@ -296,7 +299,11 @@ export class CollectionApiService {
    * every unfiltered open, or null. A filtered first read that fails falls back to it (#1081).
    */
   savedFirstPage(id: string): Observable<CollectionDetailDto | null> {
-    const owner = storedAuth('auth_username');
+    // The page's account first, as the offline read cache keys it: another tab can replace the
+    // stored one.
+    const owner = this.store
+      ? this.store.selectSignal(selectUsername)()
+      : storedAuth('auth_username');
     if (!owner) return of(null);
     const plain: CollectionPageRequest = { page: 1, pageSize: COLLECTION_PAGE_SIZE };
     const request = new HttpRequest('POST', `${this.base}/${id}/query`, plain);

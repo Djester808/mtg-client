@@ -474,7 +474,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
-    keepFilters('deck', this.deckId, this.filters);
+    keepFilters(this.publicationDrafts.owner(), 'deck', this.deckId, this.filters);
     if (this.currentDeck) this.pruneSelection(this.currentDeck);
     this.cdr.markForCheck();
   }
@@ -758,7 +758,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.deckId = this.route.snapshot.paramMap.get('id')!;
     this.deckIdSignal.set(this.deckId);
     // The filters and the search of this deck, as they were before a reload (#1081).
-    let unjudgedSet = restoreFilters('deck', this.deckId, this.filters);
+    const owner = this.publicationDrafts.owner();
+    let unjudgedSet = restoreFilters(owner, 'deck', this.deckId, this.filters);
     this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
 
     this.store
@@ -850,7 +851,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (!set || deck.cards.some((c) => !c.cardDetails)) return;
     if (deck.cards.some((c) => c.cardDetails!.setCode?.toLowerCase() === set)) return;
     this.filters.selectSet(null);
-    keepFilters('deck', this.deckId, this.filters);
+    keepFilters(this.publicationDrafts.owner(), 'deck', this.deckId, this.filters);
   }
 
   ngOnDestroy(): void {

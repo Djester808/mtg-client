@@ -202,11 +202,11 @@ describe('DeckDetailComponent — kept filters', () => {
   function keep(change: (f: CardFilters) => void): void {
     const f = new CardFilters();
     change(f);
-    keepFilters('deck', 'deck-1', f);
+    keepFilters('ann', 'deck', 'deck-1', f);
   }
   function kept(): CardFilters {
     const f = new CardFilters();
-    restoreFilters('deck', 'deck-1', f);
+    restoreFilters('ann', 'deck', 'deck-1', f);
     return f;
   }
   const card = (setCode: string) =>

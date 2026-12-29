@@ -1,4 +1,5 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { provideMockStore } from '@ngrx/store/testing';
 import { firstValueFrom, TimeoutError } from 'rxjs';
 import { HttpRequest, provideHttpClient } from '@angular/common/http';
 import { OfflineReadCache } from './offline-read-cache.service';
@@ -90,6 +91,25 @@ describe('CollectionApiService saved first page (MtgEngine#1081)', () => {
     await save({ page: 1, pageSize: 100, types: ['Land'] }, { id: 'filtered' });
     expect(await firstValueFrom(api.savedFirstPage('saved-col'))).toBeNull();
     await save({ page: 1, pageSize: 100 }, { id: 'plain' });
+    expect(await firstValueFrom(api.savedFirstPage('saved-col'))).toEqual(
+      jasmine.objectContaining({ id: 'plain' }),
+    );
+  });
+
+  it('reads the copy of the account the page shows, not one another tab signed in', async () => {
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideMockStore({ initialState: { auth: { username: 'Owner' } } }),
+      ],
+    });
+    api = TestBed.inject(CollectionApiService);
+    cache = TestBed.inject(OfflineReadCache);
+    await save({ page: 1, pageSize: 100 }, { id: 'plain' });
+    saveAuth('token', 'Other');
+
     expect(await firstValueFrom(api.savedFirstPage('saved-col'))).toEqual(
       jasmine.objectContaining({ id: 'plain' }),
     );

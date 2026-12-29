@@ -14,10 +14,14 @@ export class OwnerDraftsService {
       ?.select((state: { auth?: { token: string | null } } | undefined) => state?.auth)
       .subscribe((auth) => (this.page = auth));
   }
+  /** The account this page shows, whatever another tab stored since. */
+  owner(): string | null {
+    // With no session state at all (a test of one part), the stored token is all there is.
+    return ownerOf(() => (this.page ? this.page.token : storedAuth('auth_token')));
+  }
   /** Where a draft of this page's account is kept; null when nobody is signed in. */
   key(scope: string, id: string): string | null {
-    // With no session state at all (a test of one part), the stored token is all there is.
-    const owner = ownerOf(() => (this.page ? this.page.token : storedAuth('auth_token')));
+    const owner = this.owner();
     return owner === null ? null : 'compleat.draft.v1.' + owner + '.' + scope + '.' + id;
   }
   read<T>(scope: string, id: string, valid: (value: unknown) => value is T): T | null {
