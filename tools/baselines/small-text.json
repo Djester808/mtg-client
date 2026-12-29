@@ -79,12 +79,6 @@
       "reason": "todo #826"
     }
   },
-  "src/app/components/report-dialog/report-dialog.component.scss": {
-    "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 1,
-      "reason": "todo #826"
-    }
-  },
   "src/app/components/rule-block/rule-block.component.scss": {
     "font-size: calc(11px * var(--text-scale, 1))": {
       "count": 1,
