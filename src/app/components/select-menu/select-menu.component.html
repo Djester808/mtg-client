@@ -100,6 +100,7 @@
       [attr.aria-label]="listName || title"
       [attr.inert]="busy ? '' : null"
       (mousedown)="$event.preventDefault()"
+      appScrollEdges
     >
       @for (o of rows; track o.value; let i = $index) {
         <div
