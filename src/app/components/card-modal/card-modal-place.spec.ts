@@ -311,24 +311,33 @@ describe('PlaceKeeper', () => {
   for (const type of ['scroll', 'click', 'keyup']) {
     it(`notes the place on a ${type} inside the window`, async () => {
       const keeper = new PlaceKeeper(host);
+      const look = keeper.look.bind(keeper);
+      let noted: () => void = () => {};
+      spyOn(keeper, 'look').and.callFake(() => {
+        look();
+        noted();
+      });
+      /** The next note of the place, however long the machine takes over it. */
+      const note = () => new Promise<void>((done) => (noted = done));
+      // A click or a key has to note the place itself: no scroll report may do it for them.
+      const hush = (e: Event) => e.stopImmediatePropagation();
       keeper.watch();
+      const first = note();
       column().scrollTop = 260;
-      // The scroll above reports by itself; wait it out, then move without a report.
-      await frames();
-      column().scrollTop = 180;
-      if (type !== 'scroll') column().dispatchEvent(new Event(type, { bubbles: true }));
-      await frames();
-      // A second scroll is noted a moment later, a click and a key by the next frame.
-      if (type === 'scroll') await new Promise((done) => setTimeout(done, 200));
+      await first;
+      if (type !== 'scroll') window.addEventListener('scroll', hush, true);
+      try {
+        column().scrollTop = 180;
+        const second = note();
+        if (type !== 'scroll') column().dispatchEvent(new Event(type, { bubbles: true }));
+        await second;
+      } finally {
+        window.removeEventListener('scroll', hush, true);
+      }
       const restore = keeper.turn();
       column().scrollTop = 0;
       restore(false);
       expect(column().scrollTop).toBe(180);
     });
-  }
-
-  /** Long enough for a pending scroll report and the frame a click waits for. */
-  async function frames(): Promise<void> {
-    for (let i = 0; i < 2; i++) await new Promise((done) => requestAnimationFrame(done));
   }
 });

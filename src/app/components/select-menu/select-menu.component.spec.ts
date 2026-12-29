@@ -1072,6 +1072,10 @@ describe('Shared dropdown', () => {
           '--safe-bottom',
           side === 'above' ? 'calc(100vh - 420px)' : 'calc(100vh - 800px)',
         );
+        // A late scroll, as of an earlier spec, would close the list once its button has moved.
+        // This spec is about resizing: no scroll reaches the menu's listener on the document.
+        const hush = (e: Event) => e.stopImmediatePropagation();
+        window.addEventListener('scroll', hush, true);
         try {
           btn.click();
           const menu = document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
@@ -1092,6 +1096,7 @@ describe('Shared dropdown', () => {
           const gap = Math.max(at.top - box().bottom, box().top - at.bottom);
           if (at.top < 252.5) expect(gap).toBeCloseTo(6, 0);
         } finally {
+          window.removeEventListener('scroll', hush, true);
           style.setProperty('--safe-top', previous[0]);
           style.setProperty('--safe-bottom', previous[1]);
           f.destroy();
