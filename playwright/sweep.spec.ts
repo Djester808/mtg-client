@@ -1,12 +1,13 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { test as unit, type Locator } from '@playwright/test';
+import { test as unit, type Locator, type Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { FORUM_POST } from './support/forum-post';
 import {
   capture,
   COMMANDER_ROUTE,
+  ctlHeight,
   DIALOG_NAMES,
   dialogScreen,
   expect,
@@ -16,11 +17,14 @@ import {
   findSmallText,
   findTextLayout,
   fonts,
+  noCutText,
   openDialog,
   openRoute,
   openScreen,
+  resize,
   routeFixtures,
   settle,
+  sweep,
   sweepFixtures,
   test,
   textScale,
@@ -438,4 +442,144 @@ test('the Rules background leaves no scroll range on the shell', async ({ page, 
     return { left: shell.scrollLeft, top: shell.scrollTop };
   });
   expect(offset).toEqual({ left: 0, top: 0 });
+});
+
+const rulesSizes = [
+  { width: 320, height: 568 },
+  { width: 375, height: 667 },
+  { width: 667, height: 375 },
+  { width: 1280, height: 800 },
+  { width: 1920, height: 1080 },
+];
+
+/** The sidebar never scrolls sideways; a hidden scroller can still be moved by focus. */
+const sidewaysRoom = (page: Page) =>
+  page.locator('.kb-sidebar').evaluate((el) => ({
+    room: el.scrollWidth - el.clientWidth,
+    left: el.scrollLeft,
+  }));
+
+test('the Rules tabs stay whole inside the sidebar at every text size', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'the spec sets the sizes');
+  await openRoute(page, context, ROUTES.find((route) => route.id === 'kb')!);
+  await page.route('**/api/rules/glossary*', (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        page: 1,
+        pageSize: 50,
+        entries: [{ term: 'Ability', definition: 'Text on an object.' }],
+      },
+    }),
+  );
+  await fonts(page, 'dejavu');
+  const tabs = page.locator('.kb-tabs button');
+  await sweep(page, {
+    widths: rulesSizes,
+    scales: [1, 1.6, 2],
+    each: async ({ where, width, scale }) => {
+      // Choosing the last tab moves focus to it, which scrolled the clipped sidebar.
+      await tabs.nth(2).click();
+      const side = (await page.locator('.kb-sidebar').boundingBox())!;
+      const boxes = [];
+      for (const tab of await tabs.all()) boxes.push((await tab.boundingBox())!);
+      for (const box of boxes) {
+        expect(box.x, where).toBeGreaterThanOrEqual(side.x);
+        expect(box.x + box.width, where).toBeLessThanOrEqual(side.x + side.width);
+        expect(box.height, where).toBeGreaterThanOrEqual(
+          ctlHeight(info.project.use.hasTouch, width),
+        );
+      }
+      expect(await sidewaysRoom(page), where).toEqual({ room: 0, left: 0 });
+      await noCutText(page, '.kb-tabs', { where });
+      // One row at 100% text, as before; otherwise one row or one tab a line, never 2 + 1.
+      const rows = new Set(boxes.map((box) => Math.round(box.y))).size;
+      expect(scale === 1 ? [1] : [1, 3], where).toContain(rows);
+      await capture(page, `rules-tabs-${width}-${scale}`);
+    },
+  });
+  // The keys still work on stacked tabs.
+  await resize(page, rulesSizes[0]);
+  await tabs.nth(0).focus();
+  await page.keyboard.press('Tab');
+  await expect(tabs.nth(1)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(tabs.nth(1)).toHaveClass(/active/);
+});
+
+test('long names in the Rules sidebar wrap instead of running out of their row', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'the spec sets the sizes');
+  await openRoute(page, context, ROUTES.find((route) => route.id === 'kb')!);
+  await page.route('**/api/rules/search*', (route) =>
+    route.fulfill({
+      json: {
+        query: 'ability',
+        total: 1,
+        page: 1,
+        pageSize: 50,
+        hits: [
+          {
+            kind: 'glossary',
+            ref: 'Characteristic-Defining Ability',
+            title: 'Characteristic-Defining Ability',
+            snippet: 'A kind of static ability.',
+          },
+        ],
+      },
+    }),
+  );
+  await fonts(page, 'dejavu');
+  await page.locator('.kb-sidebar input').fill('ability');
+  await expect(page.locator('.hit-ref')).toHaveText('Characteristic-Defining Ability');
+  await sweep(page, {
+    widths: rulesSizes,
+    scales: [1, 2],
+    each: async ({ where, scale }) => {
+      expect(await sidewaysRoom(page), where).toEqual({ room: 0, left: 0 });
+      await noCutText(page, '.kb-search-results', { where, skip: ['.hit-snippet'] });
+      const middles = await page.locator('.hit-head').evaluate((head) =>
+        Array.from(head.children).map((child) => {
+          const box = child.getBoundingClientRect();
+          return box.top + box.height / 2;
+        }),
+      );
+      // Beside its kind badge at 100% text, as before.
+      if (scale === 1) expect(Math.abs(middles[0] - middles[1]), where).toBeLessThan(2);
+    },
+  });
+});
+
+test('wrapped glossary terms keep their own row at large text', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'the spec sets the sizes');
+  await openRoute(page, context, ROUTES.find((route) => route.id === 'kb')!);
+  // Enough rows to overflow the sidebar: a column that scrolls must not squeeze them first.
+  const entries = Array.from({ length: 30 }, (_, i) => ({
+    term: `Characteristic-Defining Ability ${i + 1}`,
+    definition: 'A kind of static ability.',
+  }));
+  await page.route('**/api/rules/glossary*', (route) =>
+    route.fulfill({ json: { total: 30, page: 1, pageSize: 50, entries } }),
+  );
+  await fonts(page, 'dejavu');
+  await page.locator('.kb-tabs button').nth(2).click();
+  const rows = page.locator('.sidebar-item');
+  await expect(rows).toHaveCount(30);
+  await sweep(page, {
+    widths: rulesSizes,
+    scales: [1.6, 2],
+    each: async ({ where }) => {
+      const spilled = await rows.evaluateAll((all) =>
+        Array.from(all)
+          .map((row) => row.scrollHeight - row.clientHeight)
+          .filter((extra) => extra > 0),
+      );
+      expect(spilled, where).toEqual([]);
+    },
+  });
 });
