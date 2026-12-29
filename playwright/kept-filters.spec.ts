@@ -194,7 +194,9 @@ async function captureFailure(page: Page, name: string): Promise<void> {
   await settleLayout(page);
   // The picture is the screen as it opens: an earlier step may have scrolled it.
   await page.evaluate(() => {
-    for (const el of document.querySelectorAll('*')) if (el.scrollTop) el.scrollTop = 0;
+    document.querySelectorAll('*').forEach((el) => {
+      if (el.scrollTop) el.scrollTop = 0;
+    });
   });
   await capture(page, name);
   await noHorizontalScroll(page, name);
