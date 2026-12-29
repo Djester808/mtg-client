@@ -1253,6 +1253,8 @@ test('Build keeps touch steps separate and lines up wrapped ownership', async ({
     await noHorizontalScroll(page, 'compact ' + scale);
     await capture(page, 'compact-932-' + scale);
   }
+  // At 200% the first row can start below the screen, and the mouse cannot press what is off it.
+  await plus.scrollIntoViewIfNeeded();
   const center = (await plus.boundingBox())!;
   await page.mouse.move(center.x + center.width / 2, center.y + center.height / 2);
   await page.mouse.down();
