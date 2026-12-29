@@ -1620,7 +1620,8 @@ app-collection-filters .filter-scrim {
   background: var(--scrim-60);
   touch-action: none;
 }
-app-collection-filters .binder-panel {
+app-collection-filters .binder-panel,
+app-card-search-panel .build-facets {
   app-filter-chips {
     display: block;
     min-width: 0;
@@ -2675,15 +2676,13 @@ app-card-search-panel {
     }
   }
 
-  .art-placeholder {
+  :is(.result-art, .tile-art) > app-tile-art {
     position: absolute;
     inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(16px * var(--text-scale, 1));
-    color: var(--text-dim);
-    opacity: 0.25;
+    &.no-cover:not(:has(.message)) {
+      display: grid;
+      place-items: center;
+    }
   }
 
   .result-info {

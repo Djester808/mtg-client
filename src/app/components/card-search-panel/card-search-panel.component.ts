@@ -1,3 +1,5 @@
+import { ColorModeComponent } from '../filter-facets/color-mode.component';
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { ColorMode } from '../../utils/color-filter';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CopyLanguagePickerComponent } from '../copy-language-picker/copy-language-picker.component';
@@ -69,7 +71,7 @@ import { CardSearchBase, SortBy } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
-import { COLOR_CHIPS, RARITY_CHIPS, SORT_CHIPS } from '../filter-chips/filter-chip-sets';
+import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
 interface PanelAdd {
@@ -82,7 +84,16 @@ interface PanelAdd {
 const NOT_BUSY: readonly CardFinish[] = [];
 const NO_COPIES: FinishCounts = { quantity: 0, quantityFoil: 0, quantityEtched: 0 };
 
-const BUILD_SORT_CHIPS = [{ code: 'popular', label: 'Popular' }, ...SORT_CHIPS];
+const BUILD_SORT_CHIPS = [
+  { code: 'popular', label: 'Popular' },
+  { code: 'name', label: 'Name' },
+  { code: 'cmc', label: 'Mana value' },
+];
+const directions = {
+  popular: ['', ' (reverse)'],
+  name: [' (A-Z)', ' (Z-A)'],
+  cmc: [' (low first)', ' (high first)'],
+};
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
 /** What a failed card search says, in place of "No cards found". */
@@ -146,6 +157,8 @@ export function setMenuPlacement(
     SetIconComponent,
     FilterChipsComponent,
     FilterFacetsComponent,
+    ColorModeComponent,
+    TileArtComponent,
     OracleSymbolsPipe,
     FinishCounterComponent,
     TileQtySheetComponent,
@@ -333,6 +346,22 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     // One letter is not a search yet, so the list is still the untyped one.
     const untyped = (this.searchText.value ?? '').trim().length < 2;
     return this.offersPopular && (this.pickedPopular ?? untyped) ? 'popular' : this.sortBy;
+  }
+  readonly buildOrders = BUILD_SORT_CHIPS.flatMap(({ code, label }) =>
+    directions[code as keyof typeof directions].map((suffix, i) => ({
+      value: code + '-' + (i ? 'desc' : 'asc'),
+      label: label + suffix,
+      buttonPrefix: 'Sort:',
+      buttonLabel: label + (i ? ' ↓' : ''),
+    })),
+  );
+  get order() {
+    return this.askedSort + '-' + this.sortDir;
+  }
+  chooseOrder(order: string) {
+    const [field, direction] = order.split('-');
+    this.sortDir = direction === 'desc' ? 'desc' : 'asc';
+    this.setSortBy(field as SortBy | 'popular');
   }
   get offeredSorts() {
     return this.offersPopular ? BUILD_SORT_CHIPS : this.sortChips;

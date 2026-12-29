@@ -86,152 +86,228 @@
 <!-- Filters — the same chip vocabulary the card grids use, so a chip means one thing
      everywhere and there is one set of styles behind it. See filter-chip-sets.ts. -->
 <ng-container *ngTemplateOutlet="workspace || facets; context: { $implicit: facets }" />
-<ng-template #facets>
-  <div class="panel-filters">
-    <!-- Colours, rarity and the set picker: what a printing *is*, on one line. The set
-       picker shares this row rather than holding one of its own, which it looked
-       stranded on. -->
-    <div class="filter-row filter-row-set">
-      <!-- data-chips names each row for the e2e suite. Colours, types, cost and sort all
-         render the same shared chip now, so a class name no longer says which row a chip
-         belongs to; these do, and they do not change when the styling does. -->
-    </div>
-
-    <!-- The shared facet arrangement: colours+rarities / types / CMC. One component, the
-       same one the grid toolbar mounts, so the two cannot drift apart again. -->
-    <app-filter-facets
-      [collapsed]="!workspace"
-      [colors]="colorOptions"
-      [activeColors]="selectedColors"
-      [colorMode]="commanderFilter ? null : filters.colorMode"
-      (colorModeChange)="setColorMode($event)"
-      (colorsToggled)="toggleColor($event)"
-      [rarities]="rarityOptions"
-      [activeRarities]="selectedRarities"
-      (raritiesToggled)="toggleRarity($any($event))"
-      [types]="typeChips"
-      [activeTypes]="selectedTypes"
-      (typesToggled)="toggleType($event)"
-      [cmc]="cmcChips"
-      [activeCmc]="activeCmc"
-      (cmcToggled)="toggleCmc($any($event))"
+<ng-template #setPicker>
+  <div class="set-dropdown-wrap">
+    <button
+      type="button"
+      class="set-trigger"
+      [class.is-active]="activeSet"
+      [attr.aria-current]="activeSet ? 'true' : null"
+      [attr.aria-expanded]="setDropOpen"
+      [attr.aria-controls]="setDropOpen ? setDropId : null"
+      (click)="toggleSetDrop()"
     >
-      <span facetActions *ngIf="boardMode && isDeckContext" class="filter-flags">
-        <ng-container *ngTemplateOutlet="flags"></ng-container>
+      <span class="set-trigger-text">
+        <ng-container *ngIf="activeSet">
+          <app-set-icon [setCode]="activeSet" [setName]="activeSetName"></app-set-icon>
+          <span class="set-trigger-code">{{ activeSet.toUpperCase() }}</span>
+          <span class="set-trigger-name">{{ activeSetName }}</span>
+        </ng-container>
+        <span class="set-trigger-placeholder" *ngIf="!activeSet">{{
+          workspace ? 'All sets' : 'All Sets'
+        }}</span>
       </span>
-      <!-- Set picker rides the CMC line, the same slot the deck bar projects into. -->
-      <div class="filter-group filter-group-set" facetTrail>
-        <span class="filter-label">Set</span>
-        <div class="set-dropdown-wrap">
-          <button
-            type="button"
-            class="set-trigger"
-            [class.is-active]="activeSet"
-            [attr.aria-current]="activeSet ? 'true' : null"
-            [attr.aria-expanded]="setDropOpen"
-            [attr.aria-controls]="setDropOpen ? setDropId : null"
-            (click)="toggleSetDrop()"
-          >
-            <span class="set-trigger-text">
-              <ng-container *ngIf="activeSet">
-                <app-set-icon [setCode]="activeSet" [setName]="activeSetName"></app-set-icon>
-                <span class="set-trigger-code">{{ activeSet.toUpperCase() }}</span>
-                <span class="set-trigger-name">{{ activeSetName }}</span>
-              </ng-container>
-              <span class="set-trigger-placeholder" *ngIf="!activeSet">All Sets</span>
-            </span>
-            <span class="set-trigger-arrow"><i class="bi bi-chevron-down"></i></span>
-          </button>
-          <button
-            class="set-clear-btn"
-            *ngIf="activeSet"
-            (click)="clearSet()"
-            title="Clear set filter"
-          >
-            <i class="bi bi-x"></i>
-          </button>
+      <span class="set-trigger-arrow"><i class="bi bi-chevron-down"></i></span>
+    </button>
+    <button class="set-clear-btn" *ngIf="activeSet" (click)="clearSet()" title="Clear set filter">
+      <i class="bi bi-x"></i>
+    </button>
 
-          <div
-            #setMenu
-            class="set-dropdown"
-            [id]="setDropId"
-            *ngIf="setDropOpen"
-            [class.is-up]="setDropUp"
-            [style.maxHeight.px]="setDropMax"
-          >
-            <div class="set-search-wrap">
-              <input
-                class="set-search-input"
-                aria-label="Search sets"
-                type="text"
-                [(ngModel)]="setQuery"
-                placeholder="Search sets…"
-                autocomplete="off"
-                (click)="$event.stopPropagation()"
-              />
-            </div>
-            <div #setList class="set-list">
-              <div
-                class="set-option"
-                *ngFor="let s of filteredSets"
-                [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-                (click)="selectSetFromDrop(s.code)"
-              >
-                <i
-                  class="bi"
-                  [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-                  aria-hidden="true"
-                ></i>
-                <app-set-icon [setCode]="s.code" [setName]="s.name"></app-set-icon>
-                <span class="set-opt-code">{{ s.code }}</span>
-                <span class="set-opt-name">{{ s.name }}</span>
-                <span class="set-opt-count">{{ s.cardCount }}</span>
-              </div>
-              <app-load-error
-                inline
-                *ngIf="setsFailed as failure"
-                [message]="failure.message"
-                heading="Sets didn't load"
-                [busy]="setsLoading"
-                [focusTarget]="setList"
-                (action)="retrySets$.next()"
-              />
-              <div
-                class="set-no-results"
-                *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
-              >
-                {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
-              </div>
-            </div>
-          </div>
+    <div
+      #setMenu
+      class="set-dropdown"
+      [id]="setDropId"
+      *ngIf="setDropOpen"
+      [class.is-up]="setDropUp"
+      [style.maxHeight.px]="setDropMax"
+    >
+      <div class="set-search-wrap">
+        <input
+          class="set-search-input"
+          aria-label="Search sets"
+          type="text"
+          [(ngModel)]="setQuery"
+          placeholder="Search sets…"
+          autocomplete="off"
+          (click)="$event.stopPropagation()"
+        />
+      </div>
+      <div #setList class="set-list">
+        <div
+          class="set-option"
+          *ngFor="let s of filteredSets"
+          [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
+          (click)="selectSetFromDrop(s.code)"
+        >
+          <i
+            class="bi"
+            [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
+            aria-hidden="true"
+          ></i>
+          <app-set-icon [setCode]="s.code" [setName]="s.name"></app-set-icon>
+          <span class="set-opt-code">{{ s.code }}</span>
+          <span class="set-opt-name">{{ s.name }}</span>
+          <span class="set-opt-count">{{ s.cardCount }}</span>
+        </div>
+        <app-load-error
+          inline
+          *ngIf="setsFailed as failure"
+          [message]="failure.message"
+          heading="Sets didn't load"
+          [busy]="setsLoading"
+          [focusTarget]="setList"
+          (action)="retrySets$.next()"
+        />
+        <div
+          class="set-no-results"
+          *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
+        >
+          {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
         </div>
       </div>
-    </app-filter-facets>
-
-    <!-- Order, with Clear at the end of the line -->
-    <div class="filter-row">
-      <app-filter-chips
-        data-chips="sort"
-        label="Sort"
-        radioGroup="Sort"
-        [chips]="offeredSorts"
-        [active]="shownSort"
-        (toggled)="setSortBy($any($event))"
-      ></app-filter-chips>
-      <app-filter-chips
-        data-chips="sort-dir"
-        [toggleable]="false"
-        [narrow]="true"
-        [chips]="sortDirChips"
-        [active]="noneActive"
-        (toggled)="toggleSortDir()"
-      ></app-filter-chips>
-
-      <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">
-        <i class="bi bi-x"></i> Clear
-      </button>
     </div>
-  </div>
+  </div></ng-template
+>
+<ng-template #facets>
+  @if (workspace) {
+    <div class="facets build-facets">
+      <div class="facet">
+        <span>Type</span>
+        <app-filter-chips
+          role="group"
+          aria-label="Type"
+          data-chips="types"
+          [chips]="typeChips"
+          [active]="selectedTypes"
+          (toggled)="toggleType($event)"
+        />
+      </div>
+      <div class="facet">
+        <span>Color</span>
+        <app-filter-chips
+          role="group"
+          aria-label="Color"
+          data-chips="colors"
+          [chips]="colorOptions"
+          [active]="selectedColors"
+          (toggled)="toggleColor($event)"
+        />
+        @if (selectedColors.size) {
+          <app-color-mode [mode]="filters.colorMode" (modeChange)="setColorMode($event)" />
+        }
+      </div>
+      <div class="facet">
+        <span>Mana value</span>
+        <app-filter-chips
+          role="group"
+          aria-label="Mana value"
+          data-chips="cmc"
+          [chips]="cmcChips"
+          [active]="activeCmc"
+          (toggled)="toggleCmc($any($event))"
+        />
+      </div>
+      <div class="facet">
+        <span>Rarity</span>
+        <app-filter-chips
+          role="group"
+          aria-label="Rarity"
+          data-chips="rarities"
+          [chips]="rarityOptions"
+          [active]="selectedRarities"
+          (toggled)="toggleRarity($any($event))"
+        />
+      </div>
+      <div class="facet"><span>Set</span><ng-container *ngTemplateOutlet="setPicker" /></div>
+      @if (breakpoints.isNavCollapsed()) {
+        <div class="facet">
+          <span>Sort</span>
+          <div class="sort-options">
+            <app-filter-chips
+              data-chips="sort"
+              radioGroup="Sort"
+              [chips]="offeredSorts"
+              [active]="shownSort"
+              (toggled)="setSortBy($any($event))"
+            />
+            <button
+              type="button"
+              data-chips="sort-dir"
+              aria-label="Descending order"
+              [attr.aria-pressed]="sortDir === 'desc'"
+              (click)="toggleSortDir()"
+            >
+              {{ sortDir === 'asc' ? '↑' : '↓' }}
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="panel-filters">
+      <!-- Colours, rarity and the set picker: what a printing *is*, on one line. The set
+       picker shares this row rather than holding one of its own, which it looked
+       stranded on. -->
+      <div class="filter-row filter-row-set">
+        <!-- data-chips names each row for the e2e suite. Colours, types, cost and sort all
+         render the same shared chip now, so a class name no longer says which row a chip
+         belongs to; these do, and they do not change when the styling does. -->
+      </div>
+
+      <!-- The shared facet arrangement: colours+rarities / types / CMC. One component, the
+       same one the grid toolbar mounts, so the two cannot drift apart again. -->
+      <app-filter-facets
+        [collapsed]="true"
+        [colors]="colorOptions"
+        [activeColors]="selectedColors"
+        [colorMode]="commanderFilter ? null : filters.colorMode"
+        (colorModeChange)="setColorMode($event)"
+        (colorsToggled)="toggleColor($event)"
+        [rarities]="rarityOptions"
+        [activeRarities]="selectedRarities"
+        (raritiesToggled)="toggleRarity($any($event))"
+        [types]="typeChips"
+        [activeTypes]="selectedTypes"
+        (typesToggled)="toggleType($event)"
+        [cmc]="cmcChips"
+        [activeCmc]="activeCmc"
+        (cmcToggled)="toggleCmc($any($event))"
+      >
+        <span facetActions *ngIf="boardMode && isDeckContext" class="filter-flags">
+          <ng-container *ngTemplateOutlet="flags"></ng-container>
+        </span>
+        <!-- Set picker rides the CMC line, the same slot the deck bar projects into. -->
+        <div class="filter-group filter-group-set" facetTrail>
+          <span class="filter-label">Set</span>
+          <ng-container *ngTemplateOutlet="setPicker" />
+        </div>
+      </app-filter-facets>
+
+      <!-- Order, with Clear at the end of the line -->
+      <div class="filter-row">
+        <app-filter-chips
+          data-chips="sort"
+          label="Sort"
+          radioGroup="Sort"
+          [chips]="offeredSorts"
+          [active]="shownSort"
+          (toggled)="setSortBy($any($event))"
+        ></app-filter-chips>
+        <app-filter-chips
+          data-chips="sort-dir"
+          [toggleable]="false"
+          [narrow]="true"
+          [chips]="sortDirChips"
+          [active]="noneActive"
+          (toggled)="toggleSortDir()"
+        ></app-filter-chips>
+
+        <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">
+          <i class="bi bi-x"></i> Clear
+        </button>
+      </div>
+    </div>
+  }
 </ng-template>
 <!-- Body: states + results -->
 <div #searchBody class="panel-body" *ngIf="!workspace">
@@ -294,12 +370,8 @@
           draggable="true"
           (dragstart)="onDragStart(card, $event)"
         >
-          <div
-            class="tile-art"
-            [style.backgroundImage]="tileImage(card) ? 'url(' + tileImage(card) + ')' : 'none'"
-            (click)="onTileClick(card, $event)"
-          >
-            <div class="art-placeholder" *ngIf="!tileImage(card)">◈</div>
+          <div class="tile-art" (click)="onTileClick(card, $event)">
+            <app-tile-art class="card-face" [src]="tileImage(card)" [name]="card.name" />
             <!-- The tile's one keyboard stop: a key opens the preview -->
             <button [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
             <!-- Click-toggled description overlay (double click opens the preview modal) -->
@@ -377,11 +449,12 @@
           <!-- Card art (click = preview modal) -->
           <div
             class="result-art result-art-clickable"
-            [style.backgroundImage]="cardImage(card) ? 'url(' + cardImage(card) + ')' : 'none'"
             (click)="openPreview(card)"
             title="Preview card"
           >
-            <div class="art-placeholder sm" *ngIf="!cardImage(card)">◈</div>
+            <app-tile-art class="card-face" [src]="cardImage(card)"
+              ><i class="bi bi-image" aria-hidden="true"></i
+            ></app-tile-art>
             <button
               *ngIf="card.imageUriNormalBack"
               class="result-flip-btn"

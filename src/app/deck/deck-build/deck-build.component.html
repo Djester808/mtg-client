@@ -96,27 +96,15 @@
             Filters
           }
         </button>
+        @if (!phone()) {
+          <app-select-menu
+            ariaLabel="Sort"
+            [options]="search.buildOrders"
+            [value]="search.order"
+            (valueChange)="search.chooseOrder($event)"
+          />
+        }
       </div>
-      @if (!phone()) {
-        <div class="context">
-          <div>
-            New cards go to <b>{{ boards[state.board()] }}</b
-            >.
-            @if (state.deck().format) {
-              Type a name to find any card.
-            }
-          </div>
-          @if (state.missing().count) {
-            <span
-              >{{ state.missing().count }} not owned ·
-              {{ state.missing().cost | currency: 'USD' }}
-              @if (state.missing().unpriced; as n) {
-                + {{ n }} unpriced
-              }
-            </span>
-          }
-        </div>
-      }
     </header>
 
     <div
@@ -127,6 +115,15 @@
       [attr.role]="phone() ? 'tabpanel' : 'region'"
       aria-label="Search"
     >
+      <h2>
+        {{
+          search.searchText.value?.trim() || search.hasFilters
+            ? 'Results'
+            : state.identity()
+              ? 'Popular in your colors'
+              : 'Popular cards'
+        }}
+      </h2>
       <span class="sr-only" aria-live="polite" aria-atomic="true">
         @if (search.searched && !search.loading && !search.searchError) {
           {{
@@ -150,6 +147,7 @@
       } @else {
         @for (card of search.results; track card.oracleId) {
           <app-deck-build-row
+            [board]="boards[state.board()]"
             [card]="card"
             [search]="true"
             [copies]="search.deckCount(card.oracleId)"
@@ -212,6 +210,21 @@
             [active]="state.board()"
             (activeChange)="state.board.set($event)"
           />
+          @if (state.missing(); as missing) {
+            @if (missing.count) {
+              <div class="context">
+                <div>
+                  {{ missing.count }} {{ missing.count === 1 ? 'card' : 'cards' }} not owned&ngsp;
+                </div>
+                <span
+                  ><strong>{{ missing.cost | currency: 'USD' }}</strong> to buy
+                  @if (missing.unpriced) {
+                    · {{ missing.unpriced }} without a price
+                  }
+                </span>
+              </div>
+            }
+          }
         </div>
       }
       <div class="deck-list">
@@ -221,6 +234,7 @@
           </h3>
           @for (row of group.cards; track row.id) {
             <app-deck-build-row
+              [board]="boards[state.board()]"
               class="side-list-row"
               [compact]="!phone()"
               #item
@@ -273,6 +287,7 @@
       <dialog #shade class="shade" [attr.aria-label]="title" (click)="closeSheet()">
         <section
           class="sheet"
+          [class.filter-sheet]="title === 'Filters'"
           aria-modal="true"
           [attr.aria-label]="title"
           appDialogFocus="responsive"
@@ -280,9 +295,31 @@
           (click)="$event.stopPropagation()"
         >
           <header>
-            <b>{{ title }}</b
-            ><button aria-label="Close" (click)="closeSheet()">
-              <i class="bi bi-x-lg" aria-hidden="true"></i>
+            <b>{{ title }}</b>
+            <!-- Filters wears the binder panel's head: Clear all, then Done. The last button is
+                 there from the start, so the sheet's first focus has somewhere to land. -->
+            @if (title === 'Filters' && search.hasFilters) {
+              <button
+                class="clear"
+                aria-label="Clear all filters"
+                (click)="search.clearFilters(); done.focus()"
+              >
+                Clear all
+              </button>
+            }
+            <button
+              #done
+              autofocus
+              class="done"
+              [class.icon]="title === 'Rules'"
+              [attr.aria-label]="title === 'Rules' ? 'Close' : null"
+              (click)="closeSheet()"
+            >
+              @if (title === 'Rules') {
+                <i class="bi bi-x-lg" aria-hidden="true"></i>
+              } @else {
+                Done
+              }
             </button>
           </header>
           @if (phone()) {
@@ -294,7 +331,12 @@
             }
           } @else {
             @if (phone()) {
-              <ng-container *ngTemplateOutlet="flags" />
+              <div class="facets search-facet">
+                <div class="facet" role="group" aria-label="Search">
+                  <span>Search</span>
+                  <div class="flag-row"><ng-container *ngTemplateOutlet="flags" /></div>
+                </div>
+              </div>
             }
             <ng-container *ngTemplateOutlet="facets" />
           }

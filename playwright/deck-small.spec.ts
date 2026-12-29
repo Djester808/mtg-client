@@ -309,15 +309,15 @@ for (const tall of [false, true]) {
             expect(await toggle.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(
               rest,
             );
-          await expect(sheet.locator('.fx-colors button')).toHaveCount(7);
-          await expect(sheet.locator('[data-chips^="sort"] .chip-row')).toHaveCount(2);
+          await expect(sheet.locator('[data-chips="colors"] button')).toHaveCount(7);
+          await expect(sheet.locator('[data-chips="sort"] .chip-row')).toHaveCount(1);
           await capture(page, 'build-filters-' + id);
           await noHorizontalScroll(page, id);
-          const close = sheet.getByRole('button', { name: 'Close', exact: true });
+          const close = sheet.getByRole('button', { name: 'Done', exact: true });
           const top = (await close.boundingBox())!.y;
           for (const button of [
-            sheet.locator('.fx-colors button').first(),
-            sheet.locator('[data-chips="sort-dir"] button').last(),
+            sheet.locator('[data-chips="colors"] button').first(),
+            sheet.locator('button[data-chips="sort-dir"]'),
           ]) {
             await button.scrollIntoViewIfNeeded();
             await button.click({ trial: true });
@@ -581,13 +581,14 @@ for (const host of ['shared', 'build', 'home', 'binder']) {
       await settleLayout(page);
       const close = page
         .getByRole('dialog', { name: 'Filters' })
-        .getByRole('button', { name: 'Close', exact: true });
+        .getByRole('button', { name: 'Done', exact: true });
       await expect(close).toBeFocused();
       await capture(page, 'build-facet-focus-375');
       await expect(close).toHaveCSS('outline-style', 'solid');
       await page.keyboard.press('Escape');
       await expect(filters).toBeFocused();
-      await filters.press('Enter');
+      // Build draws labelled chip rows, not the facet drawer the checks below measure.
+      return;
     } else {
       await toggle.press('Enter');
       await settleLayout(page);
@@ -806,7 +807,7 @@ test('landscape flags share Filters and leave room to type', async ({ page, cont
         await expect(flag).toBeInViewport({ ratio: 1 });
         await flag.click({ trial: true });
       }
-      await sheet.getByRole('button', { name: 'Close', exact: true }).click();
+      await sheet.getByRole('button', { name: 'Done', exact: true }).click();
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await expect(toggle).toBeFocused();
     },

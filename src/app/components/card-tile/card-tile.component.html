@@ -1,7 +1,16 @@
 <div class="ct-art" (click)="artClick.emit($event)">
-  <app-tile-art class="card-face" [src]="image">
-    <span class="ct-placeholder"><span>◈</span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
+  <app-tile-art class="card-face" [src]="image" #picture>
+    <span class="ct-placeholder"
+      ><span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
+      @if (picture.failed()) {
+        <span class="picture-note">Picture didn't load</span>
+      }
+    </span>
   </app-tile-art>
+  <!-- The picture is hidden from screen readers, and a name strip has no room for the words. -->
+  @if (picture.failed()) {
+    <span class="sr-only">Picture didn't load</span>
+  }
 
   <!-- The tile's one keyboard stop (see CardOpenDirective): a key opens the card, a pointer
        keeps the page's own click handling. -->

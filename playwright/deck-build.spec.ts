@@ -227,7 +227,7 @@ async function checkToolHeights(page: Page, phone: boolean, scale: number, where
         return { top, bottom, height };
       }),
     );
-  expect(tools).toHaveLength(phone ? 3 : 2);
+  expect(tools).toHaveLength(3);
   const pairs = tools.flatMap((a, i) =>
     tools
       .slice(i + 1)
@@ -331,8 +331,12 @@ test('Build measures both panes with long names and all warnings', async ({
         await noHorizontalScroll(page, where);
         await noCutText(page, '.workspace', { where });
         await noOverlappingText(page, '.workspace', { where });
-        if (width === 375 && scale === 1 && pane === 'Search')
-          expect((await row(page).boundingBox())!.y).toBeLessThanOrEqual(113);
+        if (width === 375 && scale === 1 && pane === 'Search') {
+          const paneTop = (await page.locator('#build-results').boundingBox())!.y;
+          expect(paneTop).toBeLessThanOrEqual(113);
+          const heading = (await page.locator('#build-results h2').boundingBox())!;
+          expect((await row(page).boundingBox())!.y).toBeCloseTo(heading.y + heading.height + 6, 1);
+        }
         if (phone)
           expect((await tab(page).boundingBox())!.height).toBeGreaterThanOrEqual(
             base.height <= 480 ? 44 : 56,
@@ -357,7 +361,7 @@ test('Build measures both panes with long names and all warnings', async ({
               const buttons = Array.from(el.querySelectorAll('.steps button'), (b) =>
                 b.getBoundingClientRect(),
               );
-              const picture = el.querySelector('.details img')?.getBoundingClientRect();
+              const picture = el.querySelector('.details app-tile-art')?.getBoundingClientRect();
               const words = el.querySelector('.text')!.getBoundingClientRect();
               return {
                 offset:
@@ -886,7 +890,7 @@ test('Build phone prices follow the metadata and warnings have a separate line',
       if (info.project.name === 'se-375')
         await expect
           .soft(missing.locator('.unowned'))
-          .toHaveCSS('color', 'rgb(251, 191, 36)', { timeout: 500 });
+          .toHaveCSS('color', 'rgb(196, 184, 168)', { timeout: 500 });
       const owned = rows.filter({ hasText: 'Elvish Mystic' });
       expect((await missing.boundingBox())!.height).toBe((await owned.boundingBox())!.height);
     }
@@ -933,8 +937,14 @@ test('Build opens on widely played cards, and a tile mark stays off its card', a
     'A Good Day to Die',
   ]);
   await page.locator('.workspace .filters').click();
-  const sort = page.locator('[data-chips="sort"]:visible button.is-active');
-  await expect(sort).toHaveText('Popular');
+  if (info.project.name === 'se-375') {
+    await expect(page.locator('[data-chips="sort"]:visible button.is-active')).toHaveText(
+      'Popular',
+    );
+  } else {
+    await expect(page.locator('.tools .asm-btn')).toHaveText('Sort: Popular');
+    await expect(page.locator('.sheet [data-chips="sort"]')).toHaveCount(0);
+  }
   await capture(page, 'popular-sort');
   await page.keyboard.press('Escape');
 
@@ -948,7 +958,19 @@ test('Build opens on widely played cards, and a tile mark stays off its card', a
   await resize(page, { width: 932, height: 430 });
   await textScale(page, 2);
   await settle(page);
-  const art = (await page.locator('.results app-deck-build-row img').boundingBox())!;
+  const field = (await page.locator('.tools app-search-input').boundingBox())!;
+  const switches = (await page.locator('.tools app-search-toggles button').first().boundingBox())!;
+  const textStart = await page
+    .locator('.tools input')
+    .evaluate(
+      (input) => input.getBoundingClientRect().x + parseFloat(getComputedStyle(input).paddingLeft),
+    );
+  expect(switches.x).toBeGreaterThan(textStart);
+  expect(field.y + field.height).toBeLessThanOrEqual(
+    (await page.locator('.tools .filters').boundingBox())!.y,
+  );
+  // The cropped scan extends past the visible card on all four sides.
+  const art = (await page.locator('.results app-deck-build-row app-tile-art').boundingBox())!;
   const label = (await mark.boundingBox())!;
   expect(label.y).toBeGreaterThanOrEqual(art.y + art.height - 0.5);
   await capture(page, 'mark-under-card');

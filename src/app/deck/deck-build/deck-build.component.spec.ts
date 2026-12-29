@@ -276,7 +276,7 @@ describe('DeckBuildComponent', () => {
       expect(asked()).toBe('name');
       expect(active()).toBe('Name');
       expect(host.querySelector('.filters')!.getAttribute('aria-label')).toBe('Filters, active');
-      tap('CMC');
+      tap('Mana value');
       expect(asked()).toBe('cmc');
       build.panel.searchText.setValue('Is');
       expect(asked()).toBe('cmc');
@@ -285,8 +285,10 @@ describe('DeckBuildComponent', () => {
       expect(host.querySelector('.filters')!.getAttribute('aria-label')).toBe('Filters');
       tap('Name');
       expect(asked()).toBe('name');
-      host.querySelector<HTMLButtonElement>('.clear-btn')!.click();
-      fixture.detectChanges();
+      // Clear all sits in the sheet's head, as in the binder's panel, and leaves focus on Done.
+      click('.sheet header .clear');
+      expect(document.activeElement?.textContent?.trim()).toBe('Done');
+      expect(host.querySelector('.sheet header .clear')).toBeNull();
       expect(asked()).toBe('popular');
       expect(active()).toBe('Popular');
     }));
@@ -332,15 +334,94 @@ describe('DeckBuildComponent', () => {
     }));
   });
 
-  it('says how to reach a card outside the list only when the deck has a format', () => {
+  it('names the default card pool, typed and filtered results and destination board', fakeAsync(() => {
+    const heading = () => {
+      fixture.detectChanges();
+      return host.querySelector('.results h2')?.textContent?.trim();
+    };
+    expect(heading()).toBe('Popular cards');
+    fixture.componentRef.setInput('deck', commanderDeck('commander', []));
+    expect(heading()).toBe('Popular in your colors');
+    click('.filters');
+    click('[data-chips="types"] button');
+    expect(heading()).toBe('Results');
+    click('[data-chips="types"] button');
+    click('.sheet header button');
+    const field = host.querySelector<HTMLInputElement>('.tools input')!;
+    field.value = 'Is';
+    field.dispatchEvent(new Event('input'));
+    expect(heading()).toBe('Results');
+    searchPage().flush([card]);
+    for (const board of ['main', 'side', 'maybe'] as const) {
+      build.state.board.set(board);
+      fixture.detectChanges();
+      expect(
+        host.querySelector('.results .steps button:last-child')?.getAttribute('aria-label'),
+      ).toBe('Add one Island to ' + build.boards[board]);
+    }
+    expect(host.textContent).not.toContain('New cards go');
+  }));
+
+  it('puts all six desktop orders in Sort and sends the selected field and direction', fakeAsync(() => {
     phone.set(false);
     fixture.detectChanges();
-    const said = () =>
-      host.querySelector('.context > div')!.textContent!.replace(/\s+/g, ' ').trim();
-    expect(said()).toBe('New cards go to Main. Type a name to find any card.');
-    fixture.componentRef.setInput('deck', { ...deck, format: null });
+    searchPage();
+    const menu = host.querySelector('.tools app-select-menu');
+    expect(menu?.textContent?.trim()).toBe('Sort: Popular');
+    if (!menu) return;
+    click('.tools .asm-btn');
+    const options = Array.from(document.querySelectorAll<HTMLElement>('.asm-menu [role=option]'));
+    expect(options.map((o) => o.textContent?.trim())).toEqual([
+      'Popular',
+      'Popular (reverse)',
+      'Name (A-Z)',
+      'Name (Z-A)',
+      'Mana value (low first)',
+      'Mana value (high first)',
+    ]);
+    options[5].click();
     fixture.detectChanges();
-    expect(said()).toBe('New cards go to Main.');
+    const params = searchPage().request.params;
+    expect(params.get('sortBy')).toBe('cmc');
+    expect(params.get('sortDir')).toBe('desc');
+    expect(document.activeElement).toBe(menu.querySelector('button'));
+    click('.filters');
+    expect(host.querySelector('[data-chips=sort]')).toBeNull();
+    expect(host.querySelector('.sheet')?.textContent).toContain('Mana value');
+    flush();
+  }));
+
+  it('labels the match switches Search in the phone Filters and keeps them out of the desktop one', () => {
+    const labelled = () =>
+      host.querySelector('.sheet [role=group][aria-label=Search] app-search-toggles');
+    fixture.detectChanges();
+    click('.filters');
+    expect(labelled()?.closest('.facet')?.querySelector(':scope > span')?.textContent).toBe(
+      'Search',
+    );
+    click('.sheet header .done');
+    phone.set(false);
+    fixture.detectChanges();
+    click('.filters');
+    expect(labelled()).toBeNull();
+    expect(host.querySelector('.sheet app-search-toggles')).toBeNull();
+  });
+
+  it('shows a single missing card under the boards until it is owned', () => {
+    phone.set(false);
+    fixture.componentRef.setInput('owned', new Set(['other']));
+    fixture.componentRef.setInput('deck', {
+      ...deck,
+      cards: [{ ...row, cardDetails: { ...card, prices: { usd: 1 } } }],
+    });
+    fixture.detectChanges();
+    const summary = () => host.querySelector('app-board-switch + .context');
+    expect(summary()?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
+      '1 card not owned $1.00 to buy',
+    );
+    fixture.componentRef.setInput('owned', new Set([row.oracleId]));
+    fixture.detectChanges();
+    expect(summary()).toBeNull();
   });
 
   it('leaves a deck with no format unfiltered', fakeAsync(() => {
@@ -399,6 +480,7 @@ describe('DeckBuildComponent', () => {
     expect(document.activeElement).toBe(minus);
     expect(host.querySelector('.results .price')?.textContent).toBe('$2.25');
     expect(host.querySelector('.results img')?.getAttribute('src')).toBe('a.jpg');
+    host.querySelector('.results img')!.dispatchEvent(new Event('load'));
   }));
 
   it('uses deck search only in the phone Deck tab and clears hidden text', () => {
@@ -485,9 +567,9 @@ describe('DeckBuildComponent', () => {
       ],
     });
     fixture.detectChanges();
-    expect(host.querySelector('.context span')?.textContent?.replace(/\s+/g, ' ').trim()).toBe(
-      '5 not owned · $2.50 + 3 unpriced',
-    );
+    expect(
+      host.querySelector('app-board-switch + .context')?.textContent?.replace(/\s+/g, ' ').trim(),
+    ).toBe('5 cards not owned $2.50 to buy · 3 without a price');
   });
 
   it('marks active filters and explains empty results without filtering the desktop deck', fakeAsync(() => {
