@@ -407,6 +407,18 @@ app-color-mode {
   min-width: 0;
   align-items: flex-start;
 }
+// The open panel lies over this row and repeats what is in it, with a Clear all of its own.
+// Whatever it did not cover showed cut off (MtgEngine#1014). The row keeps its room, so the
+// page does not move. A phone's sheet dims the whole page instead.
+@include from($bp-phone) {
+  .binder-panel:not([hidden]) ~ .filter-tokens {
+    visibility: hidden;
+  }
+  // A touch screen's popover keeps its undimmed page (the sheet's shade is in global.scss).
+  .filter-scrim {
+    background: transparent;
+  }
+}
 // In a narrow bar the shared chip insets leave room for two lines inside a touch target.
 // At large text Clear all can break between words so a pasted search stays readable.
 @container cgf (max-width: 37ch) {
