@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { DECK_READY, openInsights } from './support/deck-page';
 import { textScale } from './support/kit';
 import { ctlHeight } from './support/look';
 import { openRoute } from './support/open-route';
@@ -11,11 +12,11 @@ import { settle } from './support/settle';
 // desktop-1280. CAPTURE_DIR, when set, also saves what the run looked at.
 
 const DECK = '/deck/d0000000-0000-4000-8000-000000000103';
-const route = { id: 'deck-detail', path: DECK, ready: '.tool-btn', signedIn: true };
+const route = { id: 'deck-detail', path: DECK, ready: DECK_READY, signedIn: true };
 const NAMES = ['Horizontal bars', 'Vertical bars', 'Pie chart'];
 
 async function openStats(page: Page): Promise<void> {
-  await page.locator('.tool-btn[title="Stats"]').first().click();
+  await openInsights(page);
   await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
   await settle(page);
 }

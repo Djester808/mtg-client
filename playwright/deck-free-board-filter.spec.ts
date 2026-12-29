@@ -42,7 +42,7 @@ for (const [mode, card, limit] of [
   ['list', '.list-drag-row', 456],
   ['visual', '.visual-card', 456],
 ] as const) {
-  test(`Phone ${mode} leaves room for cards below the board and tools`, async ({
+  test(`Phone ${mode} leaves room for cards below the board switch`, async ({
     page,
     context,
   }, info) => {
@@ -67,66 +67,24 @@ for (const [mode, card, limit] of [
     const tabs = page.getByRole('radiogroup', { name: 'Board' }).getByRole('radio');
     for (const [i, name] of ['Mainboard (85)', 'Sideboard (10)', 'Maybeboard (5)'].entries())
       await expect(tabs.nth(i)).toHaveAccessibleName(name);
-    const tools = page.locator('.board-row .tool-btn');
     for (const width of [375, 320]) {
       await resize(page, { width, height: 667 });
       for (const scale of [1, 2] as const) {
         await textScale(page, scale);
         await capture(page, `deck-rows-${mode}-${width}-x${scale}`);
         await noHorizontalScroll(page);
-        for (const [buttons, count] of [
-          [tabs, 3],
-          [tools, 5],
-        ] as const) {
-          await expect(buttons).toHaveCount(count);
-          const boxes = await buttons.evaluateAll((els) =>
-            els.map((el) => {
-              const { top, width, height } = el.getBoundingClientRect();
-              const label = el.querySelector('span')?.getBoundingClientRect().width ?? 0;
-              return { top, width, height, label, overflow: el.scrollWidth - el.clientWidth };
-            }),
-          );
-          for (const box of boxes) {
-            if (buttons === tools || scale === 1) expect(box.top).toBe(boxes[0].top);
-            // Stats is shortest. Only the label plus tight padding and borders
-            // can require a wider track.
-            const minimum = buttons === tools ? box.label + 2 * (6 + 1) : 0;
-            expect(box.width).toBeCloseTo(Math.max(boxes[0].width, minimum), 1);
-            if (buttons === tools) expect(box.height).toBe(boxes[0].height);
-            expect(box.height).toBeGreaterThanOrEqual(44);
-            expect(box.overflow).toBeLessThanOrEqual(0);
-          }
-        }
-        if (width === 375 && scale === 1) {
-          for (const tool of await tools.all()) await expect(tool).toBeInViewport({ ratio: 1 });
-        }
-        await tools.nth(3).press('Tab');
-        await expect(tools.last()).toBeFocused();
-        await expect(tools.last()).toBeInViewport({ ratio: 0.99 });
-        await noHorizontalScroll(page);
-        await tools.first().focus();
-        if (width === 320 && scale === 2) {
-          // Click the visible part directly. Locator.click() would first scroll
-          // the whole button into view, hiding the lost click on mousedown.
-          const mana = page.locator('.board-row .tool-btn--mana');
-          // Cut at the strip's start: a deck with no Commander says Notes, which is narrow
-          // enough that Mana fits whole inside the end (MtgEngine#844).
-          const edge = await mana.evaluate((button) => {
-            const strip = button.closest('.vbar-panel-btns')!;
-            const left = strip.getBoundingClientRect().left;
-            const box = button.getBoundingClientRect();
-            strip.scrollLeft += box.left + box.width / 2 - left;
-            return left;
-          });
-          const box = (await mana.boundingBox())!;
-          expect(box.x).toBeLessThan(edge);
-          expect(box.x + box.width).toBeGreaterThan(edge);
-          await page.mouse.click((edge + box.x + box.width) / 2, box.y + box.height / 2);
-          const drawer = page.locator('.mana-panel-wrap.is-open app-mana-suggest-panel');
-          await expect(drawer).toBeVisible();
-          await drawer.locator('.mana-close').click();
-          await expect(drawer).toHaveCount(0);
-          await settle(page);
+        await expect(tabs).toHaveCount(3);
+        const boxes = await tabs.evaluateAll((els) =>
+          els.map((el) => {
+            const { top, width, height } = el.getBoundingClientRect();
+            return { top, width, height, overflow: el.scrollWidth - el.clientWidth };
+          }),
+        );
+        for (const box of boxes) {
+          if (scale === 1) expect(box.top).toBe(boxes[0].top);
+          expect(box.width).toBeCloseTo(boxes[0].width, 1);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.overflow).toBeLessThanOrEqual(0);
         }
       }
     }
@@ -137,8 +95,8 @@ for (const [mode, card, limit] of [
         [1280, 800],
       ]) {
         await resize(page, { width, height });
-        const home = width === 667 ? '.detail-header' : '.board-row';
-        await expect(page.locator(home + ' .tool-btn')).toHaveCount(5);
+        // A short landscape screen keeps the board switch in the header's rail.
+        const home = width === 667 ? '.detail-header .deck-board' : '.deck-board';
         await expect(page.locator(home + ' .board-tab')).toHaveCount(3);
         for (const scale of [1, 2] as const) {
           await textScale(page, scale);
@@ -266,7 +224,7 @@ test('Free arrange filters all three boards and saves full slots across List and
     await capture(page, 'free-controls-large-' + width);
     await closeDeckView(page);
     if (info.project.name === 'desktop-1280')
-      await page.locator('.board-row .tool-btn[title="Stats"]').click({ trial: true });
+      await page.locator('.deck-insights-btn').click({ trial: true });
     await search.click({ trial: true });
     await tabs.last().click({ trial: true });
     await board.evaluate((b) => b.scrollIntoView({ block: 'start' }));

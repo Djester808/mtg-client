@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BrowserContext, Page } from '@playwright/test';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
+import { DECK_READY, moreItem, type MoreItem } from './support/deck-page';
 import { expect, fonts, openRoute, routeFixtures, settle, test } from './support/kit';
 
 // MtgEngine#660: closing a deck drawer dropped keyboard focus on <body>, so the person who closed
 // Stats with its close button had to Tab in from the top of the page. Focus now goes back to the
-// toolbar button that opened the drawer (WCAG 2.4.3). Driven from the keyboard, in the real page,
+// header button that opened the drawer (WCAG 2.4.3). Driven from the keyboard, in the real page,
 // for each of the five drawers and each way to close one; every project runs it, the phone and
 // the desktop alike, so a button folded away or moved to the rail is covered where it happens.
 
@@ -14,23 +15,18 @@ const json = (body: unknown) => ({ contentType: 'application/json', body: JSON.s
 
 interface Drawer {
   name: string;
-  /** The toolbar button that opens it, and the title it carries. */
-  opener: string;
-  title: string;
+  /** How a reader opens it: its header button, the Insights switch, or an item of More. */
+  by: 'insights' | 'mana' | 'commander' | 'Suggest cards' | 'Refine with AI';
+  region: string;
   close: string;
 }
 
 const DRAWERS: Drawer[] = [
-  { name: 'Stats', opener: '.tool-btn[title="Stats"]', title: 'Stats', close: '.side-panel-close' },
-  { name: 'Commander', opener: '.tool-btn--cmdr', title: 'Commander', close: '.side-panel-close' },
-  { name: 'Mana', opener: '.tool-btn--mana', title: 'Mana analysis', close: '.mana-close' },
-  {
-    name: 'Suggest',
-    opener: '.tool-btn--suggest',
-    title: 'Card suggestions',
-    close: '.sugg-close',
-  },
-  { name: 'Refine', opener: '.tool-btn--refine', title: 'Refine deck', close: '.rf-close' },
+  { name: 'Stats', by: 'insights', region: '.side-panel', close: '.side-panel-close' },
+  { name: 'Commander', by: 'commander', region: '.side-panel', close: '.side-panel-close' },
+  { name: 'Mana', by: 'mana', region: '.mana-panel-wrap', close: '.mana-close' },
+  { name: 'Suggest', by: 'Suggest cards', region: '.suggestions-panel-wrap', close: '.sugg-close' },
+  { name: 'Refine', by: 'Refine with AI', region: '.refine-panel-wrap', close: '.rf-close' },
 ];
 
 /** A commander deck, so the Commander drawer has a tab to open on. */
@@ -54,25 +50,56 @@ async function openDeck(page: Page, context: BrowserContext) {
   await openRoute(page, context, {
     id: 'deck-drawer-focus',
     path: `/deck/${DECK}`,
-    ready: '.tool-btn--cmdr',
+    ready: DECK_READY,
     signedIn: true,
   });
   await fonts(page, 'dejavu');
 }
 
-/** Where keyboard focus is, as the title of the button or the tag of what holds it. */
+/** Where keyboard focus is: one of the header's buttons by name, or the tag of what holds it. */
 const focused = (page: Page) =>
   page.evaluate(() => {
     const el = document.activeElement;
-    return el?.getAttribute('title') ?? el?.tagName ?? null;
+    if (el?.matches('.deck-insights-btn')) return 'Insights';
+    if (el?.matches('.tool-btn--cmdr')) return 'Commander';
+    if (el?.matches('.deck-more-btn')) return 'More';
+    return el?.tagName ?? null;
   });
 
-/** Opens `drawer` the way a keyboard does (Enter on its button) and waits for it to settle. */
-async function open(page: Page, drawer: Drawer) {
-  const button = page.locator(`${drawer.opener}:visible`).first();
+/** The header button focus goes back to. A phone has no Commander button: More has it. */
+async function opener(page: Page, drawer: Drawer): Promise<'Insights' | 'Commander' | 'More'> {
+  if (drawer.by === 'insights' || drawer.by === 'mana') return 'Insights';
+  if (drawer.by === 'commander' && (await page.locator('.tool-btn--cmdr').count()))
+    return 'Commander';
+  return 'More';
+}
+
+async function enter(button: Locator) {
   await button.focus();
-  await page.keyboard.press('Enter');
-  await expect(button).toHaveClass(/is-active/);
+  await button.page().keyboard.press('Enter');
+}
+
+/** Presses, from the keyboard, what the reader presses to get at this drawer. */
+async function press(page: Page, drawer: Drawer) {
+  const from = await opener(page, drawer);
+  if (from === 'Insights') return enter(page.locator('.deck-insights-btn'));
+  if (from === 'Commander') return enter(page.locator('.tool-btn--cmdr'));
+  const item = drawer.by === 'commander' ? 'Commander' : (drawer.by as MoreItem);
+  await enter(page.locator('.deck-more-btn'));
+  await enter(moreItem(page.locator('#deck-more-menu'), item));
+}
+
+const openRegion = (page: Page, drawer: Drawer) => page.locator(`${drawer.region}.is-open`);
+
+/** Opens `drawer` the way a keyboard does and waits for it to settle. */
+async function open(page: Page, drawer: Drawer) {
+  await press(page, drawer);
+  if (drawer.by === 'mana') {
+    // Insights opens on Stats; the arrow key moves its switch to Mana.
+    await page.locator('.side-panel.is-open .insights-tab[aria-checked="true"]').focus();
+    await page.keyboard.press('ArrowRight');
+  }
+  await expect(openRegion(page, drawer)).toHaveCount(1);
   await expect(page.locator(`${drawer.close}:visible`).first()).toBeVisible();
   await settle(page);
 }
@@ -80,28 +107,30 @@ async function open(page: Page, drawer: Drawer) {
 for (const drawer of DRAWERS) {
   test.describe(`${drawer.name} drawer`, () => {
     for (const how of ['Enter', 'Space', 'Escape'] as const)
-      test(`closed from inside with ${how === 'Escape' ? 'Escape' : `its close button (${how})`}, focus goes back to ${drawer.title}`, async ({
+      test(`closed from inside with ${how === 'Escape' ? 'Escape' : `its close button (${how})`}, focus goes back to its header button`, async ({
         page,
         context,
       }) => {
         await openDeck(page, context);
+        const from = await opener(page, drawer);
         await open(page, drawer);
         await page.locator(`${drawer.close}:visible`).first().focus();
         await page.keyboard.press(how === 'Space' ? ' ' : how);
-        await expect(page.locator(`${drawer.opener}:visible`).first()).not.toHaveClass(/is-active/);
-        await expect.poll(() => focused(page)).toBe(drawer.title);
+        await expect(openRegion(page, drawer)).toHaveCount(0);
+        await expect.poll(() => focused(page)).toBe(from);
       });
 
-    test(`closed with its own toolbar button, focus stays on ${drawer.title}`, async ({
+    test('pressing its own header button again closes it, and focus stays there', async ({
       page,
       context,
     }) => {
       await openDeck(page, context);
+      const from = await opener(page, drawer);
       await open(page, drawer);
-      await page.locator(`${drawer.opener}:visible`).first().focus();
-      await page.keyboard.press('Enter');
-      await expect(page.locator(`${drawer.opener}:visible`).first()).not.toHaveClass(/is-active/);
-      expect(await focused(page)).toBe(drawer.title);
+      await press(page, drawer);
+      await expect(openRegion(page, drawer)).toHaveCount(0);
+      await expect(page.locator('.side-panel.is-open, .mana-panel-wrap.is-open')).toHaveCount(0);
+      await expect.poll(() => focused(page)).toBe(from);
     });
 
     test('closed by a route change, focus lands on the new page, not <body>', async ({
@@ -125,7 +154,7 @@ test('Escape in a field inside a drawer leaves the drawer open', async ({ page, 
   const field = page.locator('.sugg-tag-input:visible').first();
   await field.focus();
   await page.keyboard.press('Escape');
-  await expect(page.locator('.tool-btn--suggest:visible').first()).toHaveClass(/is-active/);
+  await expect(openRegion(page, DRAWERS[3])).toHaveCount(1);
   expect(await focused(page)).toBe('INPUT');
 });
 
@@ -133,8 +162,7 @@ test('Escape in a field inside a drawer leaves the drawer open', async ({ page, 
 // closes on Escape itself; the drawer under it stays open.
 test.describe('Escape in a layer over a drawer closes that layer, not the drawer', () => {
   const commander = DRAWERS[1];
-  const drawerOpen = (page: Page) =>
-    expect(page.locator(`${commander.opener}:visible`).first()).toHaveClass(/is-active/);
+  const drawerOpen = (page: Page) => expect(openRegion(page, commander)).toHaveCount(1);
 
   test('an open select menu (Second commander)', async ({ page, context }) => {
     await openDeck(page, context);
