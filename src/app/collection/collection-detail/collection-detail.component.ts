@@ -54,7 +54,9 @@ import {
   CollectionCardsChangedDto,
   PrintingDto,
 } from '../../models/card.models';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
+import { ToastService } from '../../services/toast.service';
+import { drawStaleLine } from './stale-line-place';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { SetIconComponent } from '../../components/set-icon/set-icon.component';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -180,17 +182,17 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     )
       return;
     const barSaidFailure = this.selectionHold === 'failed';
-    this.moves.toggleSelectMode();
-    this.selectToggle?.nativeElement.focus();
-    // The line takes over from the bar, perhaps off screen. Draw it first, bring the card area
-    // to the screen, then unscroll it: the filter bar is stuck to its top and covers a heading
-    // scrolled under it.
-    if (barSaidFailure) {
+    const close = () => {
+      this.moves.toggleSelectMode();
+      this.selectToggle?.nativeElement.focus({ preventScroll: barSaidFailure });
+    };
+    if (!barSaidFailure || !this.results) return close();
+    // The line takes over from the bar, perhaps off screen.
+    const seen = drawStaleLine(this.results.nativeElement, () => {
+      close();
       this.cdr.detectChanges();
-      const line = this.host.nativeElement.querySelector('.stale-rows');
-      line?.scrollIntoView({ block: 'start' });
-      line?.parentElement?.scrollTo({ top: 0 });
-    }
+    });
+    if (!seen) this.toast.error(STALE_TOAST);
   }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
@@ -445,6 +447,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** The View control, which opens Build; focus returns to its trigger when Build closes. */
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly toast = inject(ToastService);
 
   /**
    * On a short landscape screen the filter bar (search, Filters, View, Select) renders in the

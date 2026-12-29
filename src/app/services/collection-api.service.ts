@@ -82,6 +82,9 @@ export interface CollectionExportPresetLimits {
  */
 export const PAGE_REQUEST_TIMEOUT_MS = 60_000;
 
+/** The toast for a re-read that failed where no line or bar on screen says it. */
+export const STALE_TOAST = "This collection couldn't refresh. Showing what was last loaded.";
+
 @Injectable({ providedIn: 'root' })
 export class CollectionApiService {
   private readonly trackWrite = injectCollectionWrite();

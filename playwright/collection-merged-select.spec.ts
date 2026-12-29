@@ -62,6 +62,8 @@ function spreadRows(): Row[] {
 interface Control {
   gate?: Promise<void>;
   fail?: boolean;
+  /** The list answers with no cards. */
+  none?: boolean;
 }
 
 /** The API for one binder. `writes` records what the page sent. */
@@ -121,7 +123,9 @@ async function server(
       units.set(key, [...(units.get(key) ?? []), row]);
     }
     const number = request.page ?? 1;
-    const cards = [...units.values()].slice((number - 1) * 100, number * 100).flat();
+    const cards = control.none
+      ? []
+      : [...units.values()].slice((number - 1) * 100, number * 100).flat();
     return r.fulfill({
       json: {
         ...binder,
@@ -331,18 +335,11 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
       expect.soft((await page.locator('.select-bar').boundingBox())!.height).toBeLessThan(290);
     const full = page.viewportSize()!;
     if (full.width === 375) await page.setViewportSize({ width: 320, height: 568 });
+    // At the top of the cards, Done brings the line into view: its heading is on top.
+    await page.locator('.grid-area').evaluate((node) => (node.scrollTop = 0));
     await page.locator('.select-done').click();
-    // Done brings the line into view: its heading is on top where it stands.
-    await expect
-      .poll(() =>
-        page.locator('.stale-rows .empty-title').evaluate((heading) => {
-          const box = heading.getBoundingClientRect();
-          return heading.contains(
-            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
-          );
-        }),
-      )
-      .toBe(true);
+    await expect.poll(() => onTop(page.locator('.stale-rows .empty-title'))).toBe(true);
+    await expect.soft(page.locator('.toast')).toHaveCount(0);
     await noHorizontalScroll(page, 'failed list after Done at 200%');
     await shot(page, 'failed-x2-done');
     await page.locator('.collection-select').press('Enter');
@@ -353,6 +350,68 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
   await page.locator('.select-retry').press('Enter');
   await expect(page.locator('.select-done')).toBeFocused();
   await removesBoth(page, writes);
+});
+
+/** Whether the middle of the element is the topmost thing there. */
+const onTop = (element: Locator) =>
+  element.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+
+test('Done far down a failed list keeps the reader’s place and says so once', async ({
+  page,
+  context,
+}) => {
+  const control: Control = { fail: true };
+  await openSpread(page, context, control);
+  await mergeOn(page);
+  await expect(page.locator('.select-retry')).toBeVisible();
+  const area = page.locator('.grid-area');
+  await area.evaluate((node) => {
+    node.closest('.detail-shell')!.scrollTop = 1e6;
+    node.scrollTop = node.scrollHeight / 2;
+  });
+  // The first card in view, and where it stands.
+  const [index, before] = await area.evaluate((node) => {
+    const top = node.getBoundingClientRect().top;
+    const cards = Array.from(node.querySelectorAll('.card-wrap'));
+    const at = cards.findIndex((card) => card.getBoundingClientRect().bottom > top);
+    return [at, cards[at].getBoundingClientRect().y];
+  });
+  expect(index).toBeGreaterThan(0);
+  await page.locator('.select-done').click();
+  await expect(page.locator('.stale-rows')).toHaveCount(1);
+  await expect.soft(page.locator('.toast')).toHaveText(/This collection couldn't refresh/);
+  await settle(page);
+  const after = (await page.locator('.card-wrap').nth(index).boundingBox())!.y;
+  expect(Math.abs(after - before), `card moved from ${before} to ${after}`).toBeLessThan(1);
+  await shot(page, 'failed-far-done');
+  // Try again is at the head of the list: scrolling up reaches it.
+  await area.evaluate((node) => (node.scrollTop = 0));
+  const retry = page.locator('.stale-rows .le-action');
+  await retry.scrollIntoViewIfNeeded();
+  control.fail = false;
+  await retry.click();
+  await expect(page.locator('.stale-rows')).toHaveCount(0);
+});
+
+test('Done on a failed list with no cards shows the line', async ({ page, context }) => {
+  const control: Control = { fail: true, none: true };
+  await openScreen(page, context, 'binder');
+  await server(page, context, [], control, spreadRows());
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('app-card-grid-filters')).toBeVisible();
+  await page.locator('.collection-select').click();
+  await expect(page.locator('.select-done')).toBeVisible();
+  await mergeOn(page);
+  await expect(page.locator('.select-retry')).toBeVisible();
+  await expect(page.locator('.card-wrap')).toHaveCount(0);
+  await textScale(page, 2);
+  await page.locator('.select-done').click();
+  await expect.poll(() => onTop(page.locator('.stale-rows .empty-title'))).toBe(true);
+  await expect(page.locator('.toast')).toHaveCount(0);
 });
 
 test('a filter switched off keeps them off until the hidden printing is read', async ({
