@@ -1,10 +1,12 @@
 import type { BrowserContext, Locator, Page, TestInfo } from '@playwright/test';
+import binder from './fixtures/collection-detail.json';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
 import { pickDeckLayout, viewTrigger } from './support/deck-view';
 import {
   expect,
   openRoute,
+  openScreen,
   resize,
   routeFixtures,
   settle,
@@ -19,7 +21,10 @@ const desktopOnly = (info: TestInfo) =>
 async function open(page: Page, context: BrowserContext, width: number, height: number) {
   const deck = deck100();
   // Green and colourless cards, so a colour filter has something to take away.
-  deck.cards.forEach((c, i) => (c.cardDetails['colorIdentity'] = i % 2 ? ['G'] : []));
+  deck.cards.forEach((c, i) => {
+    c.cardDetails['colorIdentity'] = i % 2 ? ['G'] : [];
+    c.cardDetails['rarity'] = i % 3 ? 'common' : 'rare';
+  });
   await resize(page, { width, height });
   await routeFixtures(page);
   await sweepFixtures(page, 'deck-detail');
@@ -213,9 +218,10 @@ for (const width of [900, 1280, 1920, 2560])
         await trigger.click();
         const panel = page.getByRole('dialog', { name: 'Filters' });
         await settle(page);
+        // Too near the left edge for its 616 px, the panel keeps them and passes the button.
         expect
           .soft(await right(panel), `${layout}: panel ends`)
-          .toBeCloseTo(await right(trigger), 0);
+          .toBeCloseTo(Math.max(await right(trigger), 624), 0);
         expect.soft((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(0);
         await panel.getByRole('button', { name: 'Done' }).click();
       }
@@ -249,4 +255,126 @@ test('the Filters panel stays with its button as cards disappear', async ({
   await expect(panel).toBeVisible();
   await expect(trigger).toBeInViewport({ ratio: 1 });
   expect(await gap()).toEqual(before);
+});
+
+// A picked colour adds "Includes / Only / Exactly" and Clear all. A panel only as wide as two
+// chips then grew to the left, and a second click at the same point picked the next colour
+// (MtgEngine#1083).
+for (const where of ['binder', 'deck'] as const)
+  for (const width of [744, 900, 1280])
+    for (const scale of [1, 2] as const)
+      test(`a second click takes a chip off again, ${where} at ${width}px, ${scale * 100}%`, async ({
+        page,
+        context,
+      }, info) => {
+        test.skip(info.project.name !== 'desktop-1280');
+        if (where === 'deck') await open(page, context, width, 800);
+        else await openFewChoices(page, context, width, 800);
+        await textScale(page, scale);
+        await settle(page);
+        await page.locator('.filters-trigger:visible').first().click();
+        const panel = page.getByRole('dialog', { name: 'Filters' });
+        const chips = panel.locator('[data-chips] button');
+        const across = () =>
+          chips.evaluateAll((els) => els.map((el) => el.getBoundingClientRect().x));
+        for (const row of ['colors', 'rarities']) {
+          const chip = panel.locator(`[data-chips="${row}"] button`).first();
+          await chip.scrollIntoViewIfNeeded();
+          await settle(page);
+          const box = (await chip.boundingBox())!;
+          const before = await across();
+          for (const click of ['first', 'second']) {
+            await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+            await settle(page);
+            expect.soft(await across(), `${row}: chips after the ${click} click`).toEqual(before);
+          }
+          // At 200% the growing panel can be lifted to stay on the screen, so the second
+          // click may miss: only the sideways hold is promised there.
+          if (scale === 1)
+            await expect
+              .soft(panel.locator('[data-chips] button[aria-pressed="true"]'), `${row}: left on`)
+              .toHaveCount(0);
+        }
+      });
+
+/** A large binder whose cards differ only in two colours and two rarities. */
+async function openFewChoices(page: Page, context: BrowserContext, width: number, height: number) {
+  await resize(page, { width, height });
+  await page.route('**/api/collections/*/query', (r) =>
+    r.fulfill({
+      json: {
+        ...binder,
+        pageData: {
+          ...binder.pageData,
+          total: 300,
+          matchingCopies: 300,
+          totalRows: 300,
+          valuation: { ...binder.pageData.valuation, copies: 300 },
+        },
+      },
+    }),
+  );
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/filter-choices', (r) =>
+    r.fulfill({
+      json: {
+        types: ['Instant'],
+        tags: [],
+        colors: ['R', 'G'],
+        cmc: ['1'],
+        rarities: ['common', 'rare'],
+        finish: ['nonfoil'],
+        condition: [],
+        language: ['en'],
+        set: [{ code: 'm11', name: 'Magic 2011' }],
+        location: [],
+        hasNoLocation: true,
+        duplicatesOnly: false,
+        uniform: ['types', 'cmc', 'finish', 'language', 'set'],
+      },
+    }),
+  );
+}
+
+// With Insights open the panel stood 38 px off both the field and the button (MtgEngine#1083).
+for (const width of [900, 1280])
+  test(`the Filters panel lines up beside Insights at ${width}px`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await open(page, context, width, 800);
+    await page.locator('.deck-insights-btn').click();
+    await expect(page.locator('.side-panel')).toBeVisible();
+    await settle(page);
+    const trigger = page.locator('.filters-trigger');
+    await trigger.click();
+    await settle(page);
+    const panel = (await page.getByRole('dialog', { name: 'Filters' }).boundingBox())!;
+    const field = (await page.locator('.groups-area app-binder-search input').boundingBox())!;
+    const button = (await trigger.boundingBox())!;
+    const off = Math.min(
+      Math.abs(panel.x - field.x),
+      Math.abs(panel.x + panel.width - button.x - button.width),
+    );
+    expect(off, JSON.stringify({ panel, field, button })).toBeLessThanOrEqual(1);
+  });
+
+// The panel narrowed to 528 px against its button, and "Missing" broke as "Missin / g".
+test('the deck panel keeps its room at 900px, 200%', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await open(page, context, 900, 800);
+  await textScale(page, 2);
+  await pickDeckLayout(page, 'Stacks');
+  await settle(page);
+  await page.locator('.filters-trigger').click();
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  await settle(page);
+  expect.soft((await panel.boundingBox())!.width).toBeCloseTo(616, 0);
+  const lines = await panel.getByRole('radio', { name: 'Missing' }).evaluate((el) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size;
+  });
+  expect(lines, 'lines "Missing" takes').toBe(1);
 });

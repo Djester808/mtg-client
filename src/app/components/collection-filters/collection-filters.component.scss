@@ -168,9 +168,11 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
     border-radius: var(--ctl-popover-radius);
     transform-origin: top left;
     // "Loading choices…" takes the widest panel's width. Loaded, it is as wide as its content.
-    // A panel with a Tag field stays full: typing there must not move its button from under
-    // the open list.
+    // A panel with chips stays full: a pick adds "Includes / Only / Exactly" and Clear all,
+    // which would widen a narrow panel and move the chips from under the finger. So does one
+    // with a Tag field: typing there must not move its button from under the open list.
     &.waiting,
+    &:has(app-filter-chips),
     &:has(.tag-field) {
       width: min(616px, 100vw - 16px);
     }

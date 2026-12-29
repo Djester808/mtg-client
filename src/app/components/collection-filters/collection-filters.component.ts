@@ -359,7 +359,6 @@ export class CollectionFiltersComponent
   private place(): void {
     const panel = this.panel.nativeElement;
     const top = fitTop(this.start, panel.offsetHeight, window.innerHeight);
-    panel.style.setProperty('--panel-width', panel.offsetWidth + 'px');
     panel.style.setProperty('--top', top + 'px');
     this.alignPair();
   }

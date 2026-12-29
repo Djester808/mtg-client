@@ -480,15 +480,20 @@
       app-deck-detail app-card-grid-filters .filters-trigger {
         anchor-name: --deck-filters;
       }
-      app-deck-detail app-collection-filters section.binder-panel[role='dialog']:not([hidden]) {
+      // Through .groups-area, to outweigh the panel's own width for a panel with chips.
+      app-deck-detail
+        .groups-area
+        app-collection-filters
+        section.binder-panel[role='dialog']:not([hidden]) {
         @container cgf (min-width: 640px) {
           position-anchor: --deck-filters;
-          // Against the button, and narrower where it stands too near the left edge for
-          // the whole width.
+          // Against the button. Where it stands too near the left edge for the whole width,
+          // the panel keeps the width and reaches past the button: narrower, "Missing" broke
+          // across two lines at 900 px and 200% text.
           left: 8px;
-          right: anchor(right);
+          right: min(anchor(right), 100% - 624px);
           margin-left: auto;
-          // `auto` fills the room up to the button; a percentage would measure the window.
+          // `auto` fills that room; a percentage width would measure the window.
           width: auto;
           max-width: 616px;
           min-width: 0;
