@@ -184,6 +184,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
     this.cdr.markForCheck();
   }
+  /** Reload in the move dialog: nothing was moved, so the selection stands. */
+  reloadAfterRefusedMove(): void {
+    this.moves.closeBulkMove();
+    this.refreshDetails(this.collectionId);
+  }
   /** A bulk edit's answer applies in place; Undo and an older API fetch the page again. */
   bulkChanged(id: string, changes: CollectionCardsChangedDto | null): void {
     if (changes)
@@ -298,7 +303,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
     );
-    if (this.moves.selectedIds.size) this.moves.retainVisible(this.filteredCards(col));
+    if (!this.moves.selectedIds.size) return;
+    this.moves.retainVisible(this.filteredCards(col));
+    // Move to… and Edit… are about to go off: focus returned to one moves on to Done (#997).
+    if (!this.moves.selectedIds.size && document.activeElement?.matches('.select-bar button'))
+      this.host.nativeElement.querySelector<HTMLElement>('.select-done')?.focus();
   }
 
   setZoom(value: number): void {

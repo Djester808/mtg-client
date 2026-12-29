@@ -2,12 +2,14 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   EventEmitter,
   HostListener,
   Input,
   Output,
   SimpleChanges,
   OnChanges,
+  ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -52,6 +54,13 @@ export class CollectionPickerDialogComponent implements OnChanges {
   /** When set, an opt-in checkbox is shown and its state rides on the confirm event. */
   @Input() checkboxLabel: string | null = null;
   @Input() emptyText = 'You need another collection first.';
+  /** The transfer was refused because the page is out of date: Reload takes Confirm's place. */
+  @Input() stale = false;
+  @Output() readonly reload = new EventEmitter<void>();
+  /** Focus goes to Reload as it appears: the button that was pressed is gone. */
+  @ViewChild('reloadButton') set reloadButton(button: ElementRef<HTMLButtonElement> | undefined) {
+    button?.nativeElement.focus();
+  }
 
   @Output() confirmed = new EventEmitter<{
     targetId: string;

@@ -2044,6 +2044,38 @@ describe('CollectionEffects — one request per card change', () => {
       }),
     );
   });
+  const movedWithSeen = () => {
+    const seen = [{ board: 'main', quantity: 2, quantityFoil: 0, quantityEtched: 0 }];
+    actions.next(
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        cardIds: ['a'],
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+        ...({ seen } as object),
+      }),
+    );
+    const move = http.expectOne('/api/collections/col-1/cards/move');
+    expect(move.request.body).toEqual({ targetCollectionId: 'col-2', cardIds: ['a'], seen });
+    return move;
+  };
+  for (const [status, detail] of [
+    [409, 'Some cards changed. Reload and try again.'],
+    [404, 'One or more selected cards are no longer in this collection.'],
+  ] as const) {
+    it(`leaves the page as it was after a ${status} bulk move, for Reload to read (#997)`, () => {
+      movedWithSeen().flush({ detail }, { status, statusText: 'Refused' });
+      expect(out).toContain(
+        jasmine.objectContaining({ error: detail, stale: true }) as unknown as Action,
+      );
+      expect(out.map((a) => a.type)).not.toContain(CollectionActions.refreshCollection.type);
+    });
+  }
+  it('still reads the collection again after another bulk move failure (#997)', () => {
+    movedWithSeen().flush({}, { status: 500, statusText: 'Down' });
+    expect(out.map((a) => a.type)).toContain(CollectionActions.refreshCollection.type);
+  });
+
   it('uses a singular Undo label for one selected row', () => {
     const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
     moveMany('col-2', ['a']);
