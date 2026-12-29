@@ -241,6 +241,7 @@ export function withBuildSteps(state: DeckState) {
   for (const { deckId, row, delta } of state.buildSteps) {
     if (deckId !== deck.id) continue;
     const current = buildTarget(cards, row);
+    // mutation-gate equivalent `delta <= 0`: Build steps come only from row and preview buttons that send 1 or -1.
     if (!current && delta < 0) continue;
     const next = current
       ? changeCopy(current, delta)
@@ -401,6 +402,7 @@ export const deckReducer = createReducer(
     return next.activeDeck?.legalityCheck ? failCheck(next, deckId, error) : next;
   }),
   on(DeckActions.buildSettled, (state, { deckId, card, error }) => {
+    // mutation-gate equivalent `["Stryker was here"]`: A string has no deckId. Like an empty queue it gives index -1 and returns state.
     const steps = state.buildSteps ?? [];
     const index = steps.findIndex((step) => step.deckId === deckId);
     if (index < 0) return state;
