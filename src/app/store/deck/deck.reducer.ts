@@ -5,6 +5,7 @@ import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
 import { ForumActions } from '../forum/forum.actions';
 import { saysMore } from '../../utils/http-error.utils';
+import { changesVerdict, unjudged } from './deck-check';
 
 type MetaEdit = Omit<ReturnType<typeof DeckActions.updateDeckMeta>, 'type'>;
 
@@ -12,6 +13,8 @@ interface PendingMeta {
   edit: MetaEdit;
   summary?: Partial<DeckDto>;
   detail?: Partial<DeckDetailDto>;
+  /** A card changed while this save was out, so no verdict from before or with it stands. */
+  cardsChanged?: boolean;
 }
 
 export interface DeckState {
@@ -72,19 +75,81 @@ function optimisticMeta(state: DeckState, edit: MetaEdit): DeckState {
   const row = state.decks.find((d) => d.id === id);
   const update =
     format !== undefined && format !== row?.format
-      ? { ...summary, brokenRuleCount: null }
+      ? { ...summary, brokenRuleCount: null, legalityChecking: !!format }
       : summary;
   const open = state.activeDeck?.id === id ? state.activeDeck : undefined;
-  // The verdict belongs to the old format: none until the server's reply (#844).
-  const detail =
-    open && format !== undefined && format !== open.format
-      ? { ...changes, legality: null }
-      : changes;
+  const detail = open ? { ...changes, ...staleVerdict(open, changes) } : changes;
   const undo = { edit, summary: previous(row, update), detail: previous(open, detail) };
   return {
     ...patchMeta(state, id, update, detail),
     pendingMeta: [...(state.pendingMeta ?? []), undo],
   };
+}
+
+/** What an edit takes off the open deck: the verdict it makes out of date (#844, #1024). */
+function staleVerdict(open: DeckDetailDto, changes: Partial<MetaEdit>): Partial<DeckDetailDto> {
+  const { format, commanderOracleId, secondaryCommanderOracleId } = changes;
+  if (format !== undefined && format !== open.format) {
+    // Not even the size bounds carry over to another format.
+    return {
+      legality: null,
+      legalityCheck: format ? 'pending' : undefined,
+      legalityError: undefined,
+    };
+  }
+  const moved = (next: string | null | undefined, now: string | null | undefined) =>
+    next !== undefined && next !== (now ?? null);
+  return open.format &&
+    (moved(commanderOracleId, open.commanderOracleId) ||
+      moved(secondaryCommanderOracleId, open.secondaryCommanderOracleId))
+    ? unjudged(open)
+    : {};
+}
+
+/** A card write is still out, so an answer now would be about a deck that is not on screen. */
+function writing(state: DeckState, deckId: string): boolean {
+  return (
+    Object.keys(state.pendingCardUpdates ?? {}).length > 0 ||
+    !!state.buildSteps?.some((step) => step.deckId === deckId)
+  );
+}
+
+/** The open deck's cards changed: its verdict is asked for again. */
+function awaitCheck(state: DeckState, deckId: string): DeckState {
+  const deck = state.activeDeck;
+  if (deck?.id !== deckId) return state;
+  // Marked with no format on screen too: a save that fails can bring the old one back.
+  const marked = state.pendingMeta?.length
+    ? {
+        ...state,
+        pendingMeta: state.pendingMeta.map((item) => ({ ...item, cardsChanged: true })),
+      }
+    : state;
+  return deck.format ? { ...marked, activeDeck: { ...deck, ...unjudged(deck) } } : marked;
+}
+
+function failCheck(state: DeckState, deckId: string, error: string): DeckState {
+  const deck = state.activeDeck;
+  if (deck?.id !== deckId || !deck.format) return state;
+  return { ...state, activeDeck: { ...deck, ...unjudged(deck, 'failed', error) } };
+}
+
+/** An answer counts only for the deck as it is on screen, with nothing still being saved. */
+function answers(state: DeckState, deckId: string): boolean {
+  return (
+    state.activeDeck?.id === deckId &&
+    !writing(state, deckId) &&
+    !state.pendingMeta?.some((item) => item.edit.id === deckId && changesVerdict(item.edit))
+  );
+}
+
+/** A patched row. A check mark that is over leaves no key behind. */
+function patched<T extends object>(row: T, changes?: Partial<T>): T {
+  const next = { ...row, ...changes } as Record<string, unknown>;
+  for (const key of ['legalityChecking', 'legalityCheck', 'legalityError']) {
+    if (!next[key]) delete next[key];
+  }
+  return next as T;
 }
 
 function patchMeta(
@@ -95,8 +160,8 @@ function patchMeta(
 ): DeckState {
   return {
     ...state,
-    decks: state.decks.map((d) => (d.id === id ? { ...d, ...summary } : d)),
-    activeDeck: state.activeDeck?.id === id ? { ...state.activeDeck, ...detail } : state.activeDeck,
+    decks: state.decks.map((d) => (d.id === id ? patched(d, summary) : d)),
+    activeDeck: state.activeDeck?.id === id ? patched(state.activeDeck, detail) : state.activeDeck,
   };
 }
 
@@ -119,11 +184,22 @@ function settleMeta(state: DeckState, deck?: DeckDetailDto): DeckState {
     settled = patchMeta(
       settled,
       deck.id,
-      { ...fields, ...verdict(deck) },
-      { ...fields, tags: deck.tags, notes: deck.notes, legality: deck.legality ?? null },
+      { ...fields, ...verdict(deck), legalityChecking: false },
+      {
+        ...fields,
+        tags: deck.tags,
+        notes: deck.notes,
+        legality: deck.legality ?? null,
+        legalityCheck: undefined,
+        legalityError: undefined,
+      },
     );
   }
-  return queue.slice(1).reduce((next, item) => optimisticMeta(next, item.edit), settled);
+  settled = queue.slice(1).reduce((next, item) => optimisticMeta(next, item.edit), settled);
+  const head = queue[0];
+  if (!head) return settled;
+  const id = head.edit.id;
+  return head.cardsChanged || (deck && writing(settled, id)) ? awaitCheck(settled, id) : settled;
 }
 
 type BuildStep = ReturnType<typeof DeckActions.buildStep>;
@@ -215,25 +291,34 @@ export const deckReducer = createReducer(
     activeDeck: null,
     failedDeck: state.failedDeck?.id === id ? state.failedDeck : null,
   })),
-  on(DeckActions.loadDeckSuccess, (state, { deck }) => ({
-    ...state,
-    loading: false,
-    failedDeck: null,
-    activeDeck: deck,
-    // Fresh authoritative baseline: any still-in-flight update's success will now see a
-    // zero pending count and apply the server value, converging the two.
-    pendingCardUpdates: {},
-  })),
+  on(DeckActions.loadDeckSuccess, (state, { deck }) => {
+    const next = {
+      ...state,
+      loading: false,
+      failedDeck: null,
+      activeDeck: deck,
+      // Fresh authoritative baseline: any still-in-flight update's success will now see a
+      // zero pending count and apply the server value, converging the two.
+      pendingCardUpdates: {},
+    };
+    return writing(next, deck.id) ? awaitCheck(next, deck.id) : next;
+  }),
   // A deck that never reached the screen did not load; a failed refresh of one that is on
   // screen leaves it there.
-  on(DeckActions.loadDeckFailure, (state, { id, status, error }) => ({
-    ...state,
-    loading: false,
-    error,
-    failedDeck: state.activeDeck
-      ? state.failedDeck
-      : { id, status, ...(saysMore(status) && { message: error }) },
-  })),
+  on(DeckActions.loadDeckFailure, (state, { id, status, error }) => {
+    const next = {
+      ...state,
+      loading: false,
+      error,
+      failedDeck: state.activeDeck
+        ? state.failedDeck
+        : { id, status, ...(saysMore(status) && { message: error }) },
+    };
+    if (!next.activeDeck?.legalityCheck) return next;
+    // A failed card write is counted as out until a read brings the deck back. This read failed,
+    // so drop the count: kept, it would turn away the answer to every "Try again".
+    return failCheck({ ...next, pendingCardUpdates: {} }, id, error);
+  }),
 
   on(DeckActions.createDeckSuccess, (state, { deck }) => ({
     ...state,
@@ -265,10 +350,24 @@ export const deckReducer = createReducer(
   on(DeckActions.updateDeckMetaFailure, (state) => settleMeta(state)),
 
   on(DeckActions.refreshLegalitySuccess, (state, { deckId, legality }) =>
-    state.activeDeck?.id === deckId
-      ? { ...state, activeDeck: { ...state.activeDeck, legality } }
+    answers(state, deckId)
+      ? {
+          ...state,
+          activeDeck: {
+            ...state.activeDeck!,
+            legality,
+            legalityCheck: undefined,
+            legalityError: undefined,
+          },
+        }
       : state,
   ),
+  on(DeckActions.refreshLegalityFailure, (state, { deckId, error }) =>
+    answers(state, deckId) ? failCheck(state, deckId, error) : state,
+  ),
+  on(DeckActions.recheckLegality, (state, { deckId }) => awaitCheck(state, deckId)),
+  // The cards are being read again, so the verdict on screen may be about other cards.
+  on(DeckActions.refreshDeck, (state, { id }) => awaitCheck(state, id)),
 
   on(DeckActions.deleteDeck, (state, { id }) => ({
     ...state,
@@ -293,14 +392,16 @@ export const deckReducer = createReducer(
     decks: state.decks.map((d) => (d.id === post.deckId ? { ...d, isPublished: true } : d)),
   })),
 
-  on(DeckActions.buildStep, (state, step) => ({
-    ...state,
-    buildSteps: [...(state.buildSteps ?? []), step],
-  })),
-  on(DeckActions.buildRecoveryFailed, (state, { deckId }) => ({
-    ...state,
-    buildSteps: state.buildSteps?.filter((step) => step.deckId !== deckId),
-  })),
+  on(DeckActions.buildStep, (state, step) =>
+    awaitCheck({ ...state, buildSteps: [...(state.buildSteps ?? []), step] }, step.deckId),
+  ),
+  on(DeckActions.buildRecoveryFailed, (state, { deckId, error }) => {
+    const next = {
+      ...state,
+      buildSteps: state.buildSteps?.filter((step) => step.deckId !== deckId),
+    };
+    return next.activeDeck?.legalityCheck ? failCheck(next, deckId, error) : next;
+  }),
   on(DeckActions.buildSettled, (state, { deckId, card, error }) => {
     const steps = state.buildSteps ?? [];
     const index = steps.findIndex((step) => step.deckId === deckId);
@@ -311,11 +412,14 @@ export const deckReducer = createReducer(
     if (error || deck?.id !== deckId) return { ...state, buildSteps };
     const current =
       (card && deck.cards.find((c) => c.id === card.id)) ?? buildTarget(deck.cards, head.row);
-    return {
-      ...state,
-      buildSteps,
-      activeDeck: { ...deck, cards: replaceRow(deck.cards, current, card) },
-    };
+    return awaitCheck(
+      {
+        ...state,
+        buildSteps,
+        activeDeck: { ...deck, cards: replaceRow(deck.cards, current, card) },
+      },
+      deckId,
+    );
   }),
 
   // Optimistic quantity write: the tile updates on click, and because updates are
@@ -326,7 +430,7 @@ export const deckReducer = createReducer(
     if (state.activeDeck?.id !== deckId) return state;
     const pending = { ...(state.pendingCardUpdates ?? {}) };
     pending[cardId] = (pending[cardId] ?? 0) + 1;
-    return {
+    const next = {
       ...state,
       pendingCardUpdates: pending,
       activeDeck: {
@@ -343,17 +447,22 @@ export const deckReducer = createReducer(
         ),
       },
     };
+    return awaitCheck(next, deckId);
   }),
 
   on(DeckActions.removeCard, (state, { deckId, cardId }) => {
     if (state.activeDeck?.id !== deckId) return state;
-    return {
+    const pending = { ...(state.pendingCardUpdates ?? {}) };
+    pending[cardId] = (pending[cardId] ?? 0) + 1;
+    const next = {
       ...state,
+      pendingCardUpdates: pending,
       activeDeck: {
         ...state.activeDeck,
         cards: state.activeDeck.cards.filter((c) => c.id !== cardId),
       },
     };
+    return awaitCheck(next, deckId);
   }),
 
   on(DeckActions.addCardSuccess, (state, { deckId, card }) => {
@@ -363,7 +472,7 @@ export const deckReducer = createReducer(
       idx >= 0
         ? state.activeDeck.cards.map((c, i) => (i === idx ? card : c))
         : [...state.activeDeck.cards, card];
-    return { ...state, activeDeck: { ...state.activeDeck, cards } };
+    return awaitCheck({ ...state, activeDeck: { ...state.activeDeck, cards } }, deckId);
   }),
 
   on(DeckActions.updateCardSuccess, (state, { deckId, card }) => {
@@ -378,7 +487,7 @@ export const deckReducer = createReducer(
     const authoritative = remaining <= 0;
     if (authoritative) delete pending[card.id];
     else pending[card.id] = remaining;
-    return {
+    const next = {
       ...state,
       pendingCardUpdates: pending,
       activeDeck: {
@@ -397,17 +506,22 @@ export const deckReducer = createReducer(
         ),
       },
     };
+    return awaitCheck(next, deckId);
   }),
 
   on(DeckActions.removeCardSuccess, (state, { deckId, cardId }) => {
     if (state.activeDeck?.id !== deckId) return state;
-    return {
+    const pending = { ...(state.pendingCardUpdates ?? {}) };
+    delete pending[cardId];
+    const next = {
       ...state,
+      pendingCardUpdates: pending,
       activeDeck: {
         ...state.activeDeck,
         cards: state.activeDeck.cards.filter((c) => c.id !== cardId),
       },
     };
+    return awaitCheck(next, deckId);
   }),
 
   on(DeckActions.addCardFailure, (state, { error }) => ({ ...state, error })),

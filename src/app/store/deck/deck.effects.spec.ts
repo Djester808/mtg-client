@@ -602,7 +602,7 @@ describe('DeckEffects refreshLegality$', () => {
       providers: [
         DeckEffects,
         provideMockActions(() => actions$),
-        provideMockStore(),
+        provideMockStore({ initialState: { deck: {} } }),
         { provide: DeckApiService, useValue: api },
         { provide: ToastService, useValue: {} },
       ],
@@ -627,7 +627,7 @@ describe('DeckEffects refreshLegality$', () => {
     sub.unsubscribe();
   });
 
-  it('does not recheck when an edit was only sent, and keeps quiet when a recheck fails', () => {
+  it('does not recheck when an edit was only sent, and reports a recheck that fails', () => {
     api.getDeckLegality.and.returnValue(throwError(() => new Error('offline')));
     const received: unknown[] = [];
     const sub = TestBed.inject(DeckEffects).refreshLegality$.subscribe((a) => received.push(a));
@@ -637,7 +637,9 @@ describe('DeckEffects refreshLegality$', () => {
     actions$.next(DeckActions.removeCardSuccess({ deckId: 'd', cardId: 'c' }));
 
     expect(api.getDeckLegality).toHaveBeenCalledOnceWith('d');
-    expect(received).toEqual([]);
+    expect(received).toEqual([
+      DeckActions.refreshLegalityFailure({ deckId: 'd', error: 'Something went wrong' }),
+    ]);
     sub.unsubscribe();
   });
 });

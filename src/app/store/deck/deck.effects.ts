@@ -23,16 +23,24 @@ import {
   race,
   switchMap,
   take,
+  takeUntil,
   tap,
+  throwError,
+  timeout,
   withLatestFrom,
 } from 'rxjs';
+import { HttpErrorResponse } from '@angular/common/http';
 import { AppState } from '..';
 import { DeckActions } from './deck.actions';
+import { changesVerdict } from './deck-check';
 import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
+
+/** How long a deck check may take before it is said to have failed. */
+const CHECK_WAIT_MS = 20_000;
 
 type BuildUndo = { deckId: string; restore: Observable<void> };
 type BuildStep = ReturnType<typeof DeckActions.buildStep>;
@@ -375,26 +383,70 @@ export class DeckEffects {
   );
 
   // Legality is the server's (one rule source), so a card edit that landed asks for the new
-  // verdict. switchMap: only the latest answer matters while edits are still arriving.
+  // verdict, as does "Try again". switchMap: only the latest answer matters while edits are
+  // still arriving. A save that leaves the deck without a verdict asks once it has ended.
   refreshLegality$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(
-        DeckActions.buildSettled,
-        DeckActions.addCardSuccess,
-        DeckActions.updateCardSuccess,
-        DeckActions.removeCardSuccess,
+    merge(
+      this.actions$.pipe(
+        ofType(
+          DeckActions.buildSettled,
+          DeckActions.addCardSuccess,
+          DeckActions.updateCardSuccess,
+          DeckActions.removeCardSuccess,
+          DeckActions.recheckLegality,
+        ),
+        map(({ deckId }) => deckId),
       ),
-      switchMap(({ deckId }) =>
+      this.actions$.pipe(
+        ofType(DeckActions.updateDeckMetaSuccess, DeckActions.updateDeckMetaFailure),
+        concatMap(() => this.store.select((s) => s.deck.activeDeck).pipe(take(1))),
+        filter((deck) => deck?.legalityCheck === 'pending'),
+        map((deck) => deck!.id),
+      ),
+    ).pipe(
+      concatMap((deckId) =>
+        this.store
+          .select((s) => s.deck.pendingMeta)
+          .pipe(
+            take(1),
+            // Not while a save that changes the verdict is still to be answered: the answer
+            // would be about the format or commander before it. That save's answer asks.
+            filter((queue) => !queue?.some((i) => i.edit.id === deckId && changesVerdict(i.edit))),
+            map(() => deckId),
+          ),
+      ),
+      switchMap((deckId) =>
         this.api.getDeckLegality(deckId).pipe(
+          // A server that never answers must not leave "Checking…" on the page for good.
+          timeout({
+            each: CHECK_WAIT_MS,
+            with: () => throwError(() => new HttpErrorResponse({ status: 504 })),
+          }),
           map((legality) => DeckActions.refreshLegalitySuccess({ deckId, legality })),
-          // The verdict on screen stays until the next edit lands; a failed recheck is not
-          // worth a toast.
-          catchError(() => EMPTY),
+          // The deck says the check failed and offers it again, so no toast.
+          catchError((err) =>
+            of(
+              DeckActions.refreshLegalityFailure({
+                deckId,
+                error: loadFailure(err).message || describeHttpError(err),
+              }),
+            ),
+          ),
+          // An answer asked for before the deck was reopened, or before a save that changes
+          // the verdict, is about something else.
+          takeUntil(this.verdictReplaced$()),
         ),
       ),
       restartOnSessionChange(this.actions$),
     ),
   );
+
+  private verdictReplaced$() {
+    return merge(
+      this.actions$.pipe(ofType(DeckActions.loadDeck, DeckActions.loadDeckSuccess)),
+      this.actions$.pipe(ofType(DeckActions.updateDeckMeta), filter(changesVerdict)),
+    );
+  }
 
   // A failed card mutation leaves the optimistic state wrong — re-fetch so the
   // view tells the truth again.

@@ -142,6 +142,7 @@
           *ngIf="status(deck) as s"
           [class.is-fix]="s.state === 'fix'"
           [class.is-legal]="s.state === 'legal'"
+          [class.is-failed]="s.state === 'failed'"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'rules'"
           (click)="openSidePanel('rules')"
         >
@@ -149,11 +150,18 @@
             class="bi"
             aria-hidden="true"
             [class.bi-check-circle-fill]="s.state === 'legal'"
-            [class.bi-exclamation-triangle-fill]="s.state === 'fix'"
+            [class.bi-exclamation-triangle-fill]="s.state === 'fix' || s.state === 'failed'"
             [class.bi-question-circle]="s.state === 'unchecked'"
+            [class.bi-hourglass-split]="s.state === 'checking'"
           ></i>
           {{ s.label }}
         </button>
+        @if (!buildSpeaks) {
+          <app-deck-check-announcer
+            [deckId]="deck.id"
+            [status]="status(deck)"
+          ></app-deck-check-announcer>
+        }
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
@@ -415,18 +423,40 @@
 
       <!-- Empty -->
       <div
+        #emptyBox
         class="empty-state"
         *ngIf="(loading$ | async) === false && filteredCards(deck).length === 0"
       >
-        <div class="empty-icon"><i class="bi bi-collection"></i></div>
-        @if (filters.hasAny && boardCards(deck).length) {
+        @if (!filters.breaksRule || deck.legalityCheck !== 'failed') {
+          <div class="empty-icon"><i class="bi bi-collection"></i></div>
+        }
+        @if (filters.breaksRule && deck.legalityCheck && boardCards(deck).length) {
+          <!-- "No card here breaks a rule" is a result, and nobody has one (#1024). -->
+          @if (deck.legalityCheck === 'failed') {
+            <app-load-error
+              heading="Deck check didn't finish"
+              [message]="deck.legalityError ?? ''"
+              [focusTarget]="emptyBox"
+              (action)="recheck()"
+            />
+          } @else {
+            <p class="empty-title" role="status">Checking the deck…</p>
+          }
+          <button type="button" class="empty-action" (click)="gridFilters.clearToSearch()">
+            Clear all filters
+          </button>
+        } @else if (filters.hasAny && boardCards(deck).length) {
           <p class="empty-title">No cards match these filters</p>
           @if (filters.includeColors; as colors) {
             <button type="button" class="empty-action" (click)="gridFilters.includeColors()">
               Show cards that include {{ colors }}
             </button>
           } @else {
-            <p class="empty-sub">{{ filters.filterHint }}</p>
+            @for (note of view.ruleNotes(deck); track $index) {
+              <p class="empty-sub">{{ note }}</p>
+            } @empty {
+              <p class="empty-sub">{{ filters.filterHint }}</p>
+            }
           }
           <button type="button" class="empty-action" (click)="gridFilters.clearToSearch()">
             Clear all filters
@@ -998,6 +1028,7 @@
               [gameChangers]="gameChangerList(deck)"
               (fix)="applyFix($event, deck)"
               (openCard)="openCard($event)"
+              (retry)="recheck()"
             />
           </ng-container>
           <div class="cp-panel cp-panel--tags" *ngIf="sideTab === 'tags'">

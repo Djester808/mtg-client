@@ -176,6 +176,14 @@
   }
 
   .deck-status-btn {
+    // Room for the longest verdict, so a check does not move what follows it (#1024). Not on a
+    // phone, whose line has no width to spare: there the reserve put the card count on two lines.
+    @include from($bp-phone) {
+      min-width: 16ch;
+    }
+    &.is-failed {
+      border-color: var(--warning-yellow);
+    }
     &.is-fix {
       color: var(--danger-text);
       border-color: var(--danger-text);

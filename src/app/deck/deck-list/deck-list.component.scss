@@ -352,6 +352,9 @@
 .legal {
   color: var(--found-ink);
 }
+.verdict.checking {
+  color: var(--text-secondary);
+}
 .deck-actions {
   float: right;
   position: relative;
