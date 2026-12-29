@@ -74,7 +74,7 @@ async function pictures(page: Page, name: string, show: Locator): Promise<void> 
           line.remove();
           return Math.floor(needs) - input.clientHeight;
         });
-        expect(cut,`${name} field at ${at.width} and ${scale}`).toBeLessThanOrEqual(0);
+        expect(cut, `${name} field at ${at.width} and ${scale}`).toBeLessThanOrEqual(0);
       }
     }
   }
