@@ -23,11 +23,13 @@ import {
   race,
   switchMap,
   take,
+  takeUntil,
   tap,
   withLatestFrom,
 } from 'rxjs';
 import { AppState } from '..';
 import { DeckActions } from './deck.actions';
+import { changesVerdict } from './deck-check';
 import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
@@ -371,26 +373,54 @@ export class DeckEffects {
   );
 
   // Legality is the server's (one rule source), so a card edit that landed asks for the new
-  // verdict. switchMap: only the latest answer matters while edits are still arriving.
+  // verdict, as does "Try again". switchMap: only the latest answer matters while edits are
+  // still arriving. A save that leaves the deck without a verdict asks once it has ended.
   refreshLegality$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(
-        DeckActions.buildSettled,
-        DeckActions.addCardSuccess,
-        DeckActions.updateCardSuccess,
-        DeckActions.removeCardSuccess,
+    merge(
+      this.actions$.pipe(
+        ofType(
+          DeckActions.buildSettled,
+          DeckActions.addCardSuccess,
+          DeckActions.updateCardSuccess,
+          DeckActions.removeCardSuccess,
+          DeckActions.recheckLegality,
+        ),
+        map(({ deckId }) => deckId),
       ),
-      switchMap(({ deckId }) =>
+      this.actions$.pipe(
+        ofType(DeckActions.updateDeckMetaSuccess, DeckActions.updateDeckMetaFailure),
+        concatMap(() => this.store.select((s) => s.deck.activeDeck).pipe(take(1))),
+        filter((deck) => deck?.legalityCheck === 'pending'),
+        map((deck) => deck!.id),
+      ),
+    ).pipe(
+      switchMap((deckId) =>
         this.api.getDeckLegality(deckId).pipe(
           map((legality) => DeckActions.refreshLegalitySuccess({ deckId, legality })),
-          // The verdict on screen stays until the next edit lands; a failed recheck is not
-          // worth a toast.
-          catchError(() => EMPTY),
+          // The deck says the check failed and offers it again, so no toast.
+          catchError((err) =>
+            of(
+              DeckActions.refreshLegalityFailure({
+                deckId,
+                error: loadFailure(err).message || describeHttpError(err),
+              }),
+            ),
+          ),
+          // An answer asked for before the deck was reopened, or before a save that changes
+          // the verdict, is about something else.
+          takeUntil(this.verdictReplaced$()),
         ),
       ),
       restartOnSessionChange(this.actions$),
     ),
   );
+
+  private verdictReplaced$() {
+    return merge(
+      this.actions$.pipe(ofType(DeckActions.loadDeck)),
+      this.actions$.pipe(ofType(DeckActions.updateDeckMeta), filter(changesVerdict)),
+    );
+  }
 
   // A failed card mutation leaves the optimistic state wrong — re-fetch so the
   // view tells the truth again.

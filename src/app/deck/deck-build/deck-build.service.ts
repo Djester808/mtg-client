@@ -75,9 +75,22 @@ export class DeckBuildService {
     () =>
       new Map(this.deck().legality?.cards.map((c) => [c.oracleId, c.issues.map((i) => reason[i])])),
   );
+  /** Whether the server's verdict is being asked for, or could not be had. */
+  readonly check = computed(() => this.deck().legalityCheck);
+  private shown = 0;
+  /** How many rules were broken at the last verdict, so their button can keep its place. */
+  readonly rulesShown = computed(() => {
+    if (!this.check()) this.shown = this.rules().length;
+    return this.shown;
+  });
+  recheck() {
+    this.store.dispatch(DeckActions.recheckLegality({ deckId: this.deck().id }));
+  }
   readonly rules = computed(() => {
     const deck = this.deck();
     const lines: string[] = [];
+    // No line is a result while nobody has one (#1024).
+    if (deck.legalityCheck) return lines;
     if (deck.legality?.issues.includes('DeckSize')) {
       if (deck.format === 'commander') lines.push('Main must have 100 cards.');
       else if (deck.format === 'brawl') lines.push('Main must have exactly 60 cards.');

@@ -120,6 +120,7 @@
           *ngIf="status(deck) as s"
           [class.is-fix]="s.state === 'fix'"
           [class.is-legal]="s.state === 'legal'"
+          [class.is-failed]="s.state === 'failed'"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'rules'"
           (click)="openSidePanel('rules')"
         >
@@ -127,11 +128,20 @@
             class="bi"
             aria-hidden="true"
             [class.bi-check-circle-fill]="s.state === 'legal'"
-            [class.bi-exclamation-triangle-fill]="s.state === 'fix'"
+            [class.bi-exclamation-triangle-fill]="s.state === 'fix' || s.state === 'failed'"
             [class.bi-question-circle]="s.state === 'unchecked'"
+            [class.bi-hourglass-split]="s.state === 'checking'"
           ></i>
           {{ s.label }}
         </button>
+        <!-- Says a check that began or failed, as the button's new words are not announced. -->
+        <span class="sr-only deck-check-live" role="status" *ngIf="deck.format">{{
+          deck.legalityCheck === 'failed'
+            ? 'Deck check failed'
+            : deck.legalityCheck
+              ? 'Checking the deck'
+              : ''
+        }}</span>
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
@@ -972,6 +982,7 @@
               [gameChangers]="gameChangerList(deck)"
               (fix)="applyFix($event, deck)"
               (openCard)="openCard($event)"
+              (retry)="recheck()"
             />
           </ng-container>
           <div class="cp-panel cp-panel--tags" *ngIf="sideTab === 'tags'">

@@ -40,6 +40,10 @@ button.rules {
   color: var(--danger-text);
   border-color: var(--danger-text);
 }
+button.rules.checking {
+  color: var(--text-secondary);
+  border-color: var(--border-subtle);
+}
 button.filters,
 button.rules {
   @include ctl-open-states;

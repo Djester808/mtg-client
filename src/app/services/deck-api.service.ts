@@ -32,6 +32,8 @@ export interface DeckDto {
   priceUsd?: number | null;
   unpricedCount?: number;
   brokenRuleCount?: number | null;
+  /** Set by the store only: a format change is saving and its verdict is not in yet. */
+  legalityChecking?: boolean;
   /** Carried by both list rows and detail responses. */
   legalityComplete?: boolean;
   id: string;
@@ -106,6 +108,10 @@ export interface DeckDetailDto {
   cards: CollectionCardDto[];
   /** Absent for an unsupported or unset format. */
   legality?: DeckLegalityDto | null;
+  /** Set by the store only: the verdict is being asked for again, or that request failed. */
+  legalityCheck?: 'pending' | 'failed';
+  /** Why the check failed, in words. */
+  legalityError?: string;
 }
 
 export interface CreateDeckRequest {

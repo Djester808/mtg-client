@@ -1235,6 +1235,14 @@ describe('DeckDetailComponent — side panel', () => {
     expect(component.showSidePanel).toBeTrue();
   });
 
+  it('asks for the deck check again from "Try again" (MtgEngine#1024)', async () => {
+    const { component } = await setup();
+    component.recheck();
+    expect(TestBed.inject(MockStore).dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.recheckLegality({ deckId: 'deck-1' }),
+    );
+  });
+
   it('closeDrawer closes the panel', async () => {
     const { component } = await setup();
     component.showSidePanel = true;

@@ -405,6 +405,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** "Try again" after a check that did not finish; its button leaves, so focus stays here. */
+  recheck(): void {
+    this.focusDrawerClose();
+    this.store.dispatch(DeckActions.recheckLegality({ deckId: this.deckId }));
+  }
+
   private focusDrawerClose(): void {
     this.host.nativeElement.querySelector<HTMLElement>('.side-panel-close')?.focus();
   }

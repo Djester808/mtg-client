@@ -30,13 +30,14 @@ export interface DeckProblem {
 
 export interface DeckCheck {
   label: string;
-  ok: boolean;
+  /** Null while nobody has the answer: the deck is being checked, or the check failed. */
+  ok: boolean | null;
 }
 
 /** The server's verdict on a deck, ready to draw. Nothing here judges a rule of its own. */
 export interface DeckStatus {
   /** `unchecked` never reads as legal: no verdict yet, or cards the server could not read. */
-  state: 'legal' | 'fix' | 'unchecked';
+  state: 'legal' | 'fix' | 'unchecked' | 'checking' | 'failed';
   /** Broken rules, counted as the deck list counts them: deck issues plus each card's issues. */
   count: number;
   label: string;
@@ -83,6 +84,18 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
   if (!deck.format) return null;
   const verdict = deck.legality;
   const note = uncheckedNote(deck.format);
+  // Nobody has the answer yet, or the request for it failed: names only, no tick (#1024).
+  if (deck.legalityCheck) {
+    const failed = deck.legalityCheck === 'failed';
+    return {
+      state: failed ? 'failed' : 'checking',
+      count: 0,
+      label: failed ? 'Check failed' : 'Checking…',
+      problems: [],
+      checks: checks(deck).map(({ label }) => ({ label, ok: null })),
+      uncheckedNote: failed ? (deck.legalityError ?? '') : 'Checking the deck…',
+    };
+  }
   // Only a Commander deck promises a verdict: it says so while it waits for one.
   if (!verdict) {
     return deck.format === 'commander'
@@ -180,10 +193,11 @@ function cardNote(
 
 /** Every check the deck page showed, each passed or not by the server's issues. */
 function checks(deck: DeckDetailDto): DeckCheck[] {
-  const verdict = deck.legality!;
+  const verdict = deck.legality;
   const has = (...wanted: string[]) =>
-    verdict.issues.some((i) => wanted.includes(i)) ||
-    verdict.cards.some((c) => c.issues.some((i) => wanted.includes(i)));
+    !!verdict &&
+    (verdict.issues.some((i) => wanted.includes(i)) ||
+      verdict.cards.some((c) => c.issues.some((i) => wanted.includes(i))));
   const cardCheck = { label: 'Card count', ok: !has('DeckSize') };
   const copies = !has('TooManyCopies', 'Restricted');
   const legal = { label: 'Legality', ok: !has('Banned', 'NotLegal') };
