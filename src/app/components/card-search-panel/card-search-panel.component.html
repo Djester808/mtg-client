@@ -425,7 +425,7 @@
             </span>
             <app-select-menu
               ariaLabel="Printing"
-              emptyLabel="Loading…"
+              [emptyLabel]="printingsEmptyLabel(card.oracleId)"
               *ngIf="!singlePrintingLabel(card.oracleId)"
               class="result-set-menu"
               [options]="printingOptions(card.oracleId)"
@@ -494,6 +494,17 @@
             </button>
           </div>
         </div>
+
+        <!-- As the card window shows it, with its Try again (MtgEngine#1080) -->
+        <app-load-error
+          inline
+          class="result-printings-error"
+          *ngIf="printingsFailure(card.oracleId) as failure"
+          heading="Printings didn't load"
+          [message]="failure.message"
+          [busy]="retryingPrintings.has(card.oracleId)"
+          (action)="retryPrintings(card.oracleId)"
+        />
 
         <!-- Reason spans full width below the row -->
         <div class="fit-reason" *ngIf="getSynergyScore(card.oracleId) as score">
@@ -621,7 +632,7 @@
     </span>
     <app-select-menu
       ariaLabel="Printing"
-      emptyLabel="Loading…"
+      [emptyLabel]="printingsEmptyLabel(card.oracleId)"
       *ngIf="!singlePrintingLabel(card.oracleId)"
       class="result-set-menu"
       [options]="printingOptions(card.oracleId)"
@@ -678,6 +689,16 @@
     </button>
   </div>
 
+  <app-load-error
+    inline
+    class="result-printings-error"
+    *ngIf="printingsFailure(card.oracleId) as failure"
+    heading="Printings didn't load"
+    [message]="failure.message"
+    [busy]="retryingPrintings.has(card.oracleId)"
+    (action)="retryPrintings(card.oracleId)"
+  />
+
   <!-- Collection context: the card modal's finish counter, as on the collection grid
        (MtgEngine#637, #741): one bar on the tile, a row per finish in the sheet. -->
   <app-finish-counter
@@ -685,6 +706,7 @@
     [density]="density"
     [card]="card.oracleId"
     [printings]="printingOptions(card.oracleId)"
+    [printingsFailed]="!!printingsFailure(card.oracleId)"
     [printing]="searchSelectedScryfallId.get(card.oracleId) ?? null"
     [printingError]="addErrors.has(card.oracleId)"
     (menuOpened)="onSelectFocus(card.oracleId)"

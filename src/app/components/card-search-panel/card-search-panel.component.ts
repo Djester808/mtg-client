@@ -427,12 +427,31 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     super();
   }
 
+  /** Cards whose printings are being asked for again, so their Try again shows it. */
+  readonly retryingPrintings = new Set<string>();
+
+  /** Why a result's printings did not load, as the card window says it (MtgEngine#1080). */
+  printingsFailure(oracleId: string): { message: string } | null {
+    return this.printings.failure(oracleId);
+  }
+
+  /** What an open picker with no printings says: not "Loading…" once the load has failed. */
+  printingsEmptyLabel(oracleId: string): string {
+    return this.printingsFailure(oracleId) ? "Printings didn't load" : 'Loading…';
+  }
+
+  retryPrintings(oracleId: string): void {
+    this.retryingPrintings.add(oracleId);
+    this.loadPrintings(oracleId);
+  }
+
   /** Loads printings through the shared cache and applies this panel's post-load hooks. */
   private loadPrintings(oracleId: string): void {
     this.printings
       .get(oracleId)
       .pipe(takeUntil(this.destroy$))
       .subscribe((printings) => {
+        this.retryingPrintings.delete(oracleId);
         if (this.previewCard?.oracleId === oracleId) {
           this.previewPrintings = printings;
           if (!this.previewScryfallId && printings.length)

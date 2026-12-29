@@ -250,7 +250,7 @@
                   {{ boxes.catalog()!.loading() ? '' : boxHold.text() || problem }}
                   <button
                     type="button"
-                    [appRetryHold]="problem"
+                    [appRetryHold]="boxes.catalog()!.loading() ? '' : problem"
                     #boxHold="retryHold"
                     [attr.aria-busy]="boxes.catalog()!.loading() || null"
                     (click)="boxHold.held() || retryBox($event, boxes)"

@@ -126,7 +126,7 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     if (
       host.contains(event.target as Node) ||
       open.some((w) => w.host.nativeElement.contains(active)) ||
-      active.closest('[popover], [role="menu"]')
+      active.closest('[popover]:not(.toast-layer), [role="menu"]')
     )
       return;
     if (event.key === 'Tab') {
@@ -134,8 +134,9 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
       this.goOn(event.shiftKey);
       return;
     }
-    // Escape only from nowhere (the page, or what holds the window): a toast keeps its own.
-    if (!active.contains(host)) return;
+    // Escape from nowhere (the page, or what holds the window), and from a toast, which leaves
+    // an open window to close first (MtgEngine#1078).
+    if (!active.contains(host) && !active.closest('.toast-layer')) return;
     // Sent again from the window, so whatever closes it hears it, and hears it once.
     event.stopPropagation();
     const again = new KeyboardEvent('keydown', {

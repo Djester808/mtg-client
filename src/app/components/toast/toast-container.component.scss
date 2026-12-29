@@ -2,10 +2,25 @@
 @use '../../../styles/layers';
 
 :host {
+  display: contents;
+}
+
+// The layer is a plain fixed box, a popover while something else is in the top layer, and a
+// child of an open modal dialog (toast-layer.ts). The resets undo the browser's popover box.
+.toast-layer {
   position: fixed;
+  inset: auto;
   // Above the undo banner, which rises by the same inset, and off a landscape corner.
   bottom: calc(130px + var(--safe-bottom));
   right: calc(16px + var(--safe-right));
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
   // Over every dialog: a card added from Show more that fails says so here, and at 600 the
   // message was drawn under the dialog's backdrop (MtgEngine#700).
   z-index: layers.$z-toast;
@@ -14,7 +29,7 @@
 
 // Phones (`$bp-phone`, through BreakpointsService.isPhone): just under the navbar, centred.
 // --nav-top already carries the notch inset; the sides keep off a landscape corner.
-:host(.at-top) {
+.toast-layer.at-top {
   top: calc(var(--nav-top) + 8px);
   bottom: auto;
   left: calc(8px + var(--safe-left));
@@ -33,12 +48,12 @@
 
 // The other edge, taken only when the usual one would cover the field in use, the page title
 // or a comment box (MtgEngine#1066, `place` in the component).
-:host(.is-flipped:not(.at-top)) {
+.toast-layer.is-flipped:not(.at-top) {
   top: calc(var(--nav-top) + 8px);
   bottom: auto;
 }
 
-:host(.at-top.is-flipped) {
+.toast-layer.at-top.is-flipped {
   top: auto;
   bottom: calc(16px + var(--safe-bottom) + var(--selection-dock, 0px));
 }

@@ -1,0 +1,247 @@
+import { signal } from '@angular/core';
+import { TestBed } from '@angular/core/testing';
+import { NoopAnimationsModule } from '@angular/platform-browser/animations';
+import { ToastService } from '../../services/toast.service';
+import { BreakpointsService } from '../../shared/breakpoints.service';
+import { ToastContainerComponent } from './toast-container.component';
+
+/** MtgEngine#1078: a toast over every sheet, seen and pressable, and clear of its head. */
+describe('ToastContainerComponent over sheets', () => {
+  const insets = ['--nav-top', '--safe-top', '--safe-right', '--safe-bottom', '--safe-left'];
+  const root = document.documentElement.style;
+  const added: Element[] = [];
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({ imports: [ToastContainerComponent, NoopAnimationsModule] });
+    insets.forEach((k) => root.setProperty(k, k === '--nav-top' ? '52px' : '0px'));
+  });
+  afterEach(() => {
+    insets.forEach((k) => root.removeProperty(k));
+    added.splice(0).forEach((e) => e.remove());
+  });
+
+  const make = <K extends keyof HTMLElementTagNameMap>(
+    tag: K,
+    css: string,
+    parent: Element = document.body,
+  ): HTMLElementTagNameMap[K] => {
+    const el = document.createElement(tag);
+    el.style.cssText = css;
+    parent.appendChild(el);
+    added.push(el);
+    return el;
+  };
+  const mount = (phone = true) => {
+    TestBed.overrideProvider(BreakpointsService, { useValue: { isPhone: signal(phone) } });
+    const fixture = TestBed.createComponent(ToastContainerComponent);
+    document.body.appendChild(fixture.nativeElement);
+    added.push(fixture.nativeElement);
+    fixture.detectChanges();
+    return fixture;
+  };
+  type Fixture = ReturnType<typeof mount>;
+  const show = (fixture: Fixture, message = 'Could not save the deck.'): HTMLElement => {
+    TestBed.inject(ToastService).show(message, 'error', 0);
+    fixture.detectChanges();
+    const drawn = document.querySelectorAll<HTMLElement>('.toast:not(.is-queued)');
+    return drawn[drawn.length - 1];
+  };
+  const count = (): number => {
+    let total = 0;
+    TestBed.inject(ToastService)
+      .toasts$.subscribe((list) => (total = list.length))
+      .unsubscribe();
+    return total;
+  };
+  /** Events that the browser queues (toggle) and mutation records. */
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 60));
+  const atCentre = (el: Element) => {
+    const box = el.getBoundingClientRect();
+    return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+  };
+  const FULL = 'position:fixed;inset:0;width:100%;height:100%;margin:0;border:0;padding:0';
+  /** A phone sheet as the View panel is one: a popover with a head and a Done button. */
+  const sheet = (css = FULL) => {
+    const panel = make('section', css);
+    panel.setAttribute('popover', 'manual');
+    panel.setAttribute('role', 'dialog');
+    const head = make('header', 'display:block;height:72px', panel);
+    make('button', 'height:44px', head).textContent = 'Done';
+    panel.showPopover();
+    return { panel, head };
+  };
+
+  it('draws a toast over a popover sheet, where its Close can be pressed', () => {
+    sheet();
+    const fixture = mount();
+    const close = show(fixture).querySelector('.toast-close')!;
+    expect(close.contains(atCentre(close))).toBeTrue();
+  });
+
+  it('goes over a sheet that opens while the toast is already up', async () => {
+    const fixture = mount();
+    const toast = show(fixture);
+    sheet();
+    await settled();
+    expect(toast.contains(atCentre(toast))).toBeTrue();
+  });
+
+  it('keeps off the head of a popover sheet', () => {
+    const { head } = sheet();
+    const toast = show(mount());
+    expect(toast.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      head.getBoundingClientRect().bottom,
+    );
+  });
+
+  it('sits directly under the head when the field in use takes the other edge', () => {
+    const { panel, head } = sheet();
+    make('input', 'position:fixed;left:0;right:0;bottom:0;height:160px;width:100%', panel).focus();
+    const toast = show(mount());
+    expect(toast.getBoundingClientRect().top).toBe(head.getBoundingClientRect().bottom + 8);
+  });
+
+  it('keeps off the title and Close of a window marked aria-modal', () => {
+    const dialog = make('div', 'position:fixed;inset:0');
+    dialog.setAttribute('aria-modal', 'true');
+    const title = make('h2', 'position:fixed;top:56px;left:0;right:0;height:48px;margin:0', dialog);
+    const toast = show(mount());
+    expect(toast.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      title.getBoundingClientRect().bottom,
+    );
+  });
+
+  it('is inside a native modal dialog while one is open, and stays after it is removed', async () => {
+    const fixture = mount();
+    const dialog = make('dialog', FULL);
+    dialog.addEventListener('click', () => fail('the tap reached the dialog, which closes on it'));
+    dialog.showModal();
+    await settled();
+    const toast = show(fixture);
+    const close = toast.querySelector<HTMLElement>('.toast-close')!;
+    // Outside the dialog it would be inert: not pressable, not read.
+    expect(dialog.contains(toast)).toBeTrue();
+    expect(close.contains(atCentre(close))).toBeTrue();
+    dialog.close();
+    dialog.remove();
+    await settled();
+    expect(fixture.nativeElement.contains(toast)).toBeTrue();
+    expect(toast.getClientRects().length).toBeGreaterThan(0);
+  });
+
+  it('leaves no popover behind once the sheet has closed', async () => {
+    const { panel } = sheet();
+    const fixture = mount();
+    show(fixture);
+    panel.hidePopover();
+    await settled();
+    expect(document.querySelector(':popover-open')).toBeNull();
+  });
+
+  it('keeps a tap from the page’s outside-tap listeners and still closes on it', () => {
+    const fixture = mount();
+    const toast = show(fixture);
+    const heard: string[] = [];
+    const types = ['pointerdown', 'mousedown', 'click', 'focusin'];
+    const listen = (e: Event) => heard.push(e.type);
+    types.forEach((t) => document.addEventListener(t, listen, true));
+    const close = toast.querySelector<HTMLElement>('.toast-close')!;
+    close.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    const press = new MouseEvent('mousedown', { bubbles: true, cancelable: true });
+    close.dispatchEvent(press);
+    close.focus();
+    close.click();
+    fixture.detectChanges();
+    types.forEach((t) => document.removeEventListener(t, listen, true));
+    expect(heard).toEqual([]);
+    // The field being typed in keeps focus, and a phone its keyboard.
+    expect(press.defaultPrevented).toBeTrue();
+    expect(count()).toBe(0);
+  });
+
+  it('does not take Escape while a sheet is open: the sheet closes first', () => {
+    const { panel } = sheet();
+    const fixture = mount();
+    const close = show(fixture).querySelector<HTMLElement>('.toast-close')!;
+    const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true });
+    close.dispatchEvent(escape);
+    fixture.detectChanges();
+    expect(count()).toBe(1);
+    panel.hidePopover();
+    close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(count()).toBe(0);
+  });
+
+  describe('when the Undo banner leaves', () => {
+    const atBottom = 'position:fixed;bottom:100px;right:0;width:400px;height:120px';
+    /** A toast parked above the banner: a comment box holds the other edge. */
+    const parked = () => {
+      const box = make('textarea', 'position:fixed;top:56px;right:0;width:400px;height:120px');
+      box.focus();
+      const banner = make('div', atBottom);
+      banner.className = 'collection-undo-banner';
+      const fixture = mount(false);
+      const toast = show(fixture);
+      expect(toast.getBoundingClientRect().bottom).toBe(banner.getBoundingClientRect().top - 8);
+      return { toast, banner };
+    };
+    const fromFoot = (toast: Element) => window.innerHeight - toast.getBoundingClientRect().bottom;
+    /** The glide to the new place has ended. */
+    const landed = async (toast: Element) => {
+      await settled();
+      await Promise.all(
+        toast
+          .closest('.toast-layer')!
+          .getAnimations()
+          .map((a) => a.finished),
+      );
+    };
+
+    it('goes back to its own place', async () => {
+      const { toast, banner } = parked();
+      banner.remove();
+      await landed(toast);
+      expect(fromFoot(toast)).toBe(130);
+    });
+
+    const motion = (reduced: boolean) =>
+      spyOnProperty(ToastContainerComponent.prototype, 'reducedMotion', 'get').and.returnValue(
+        reduced,
+      );
+
+    it('moves at once for a reader who asks for less motion', async () => {
+      motion(true);
+      const { toast, banner } = parked();
+      banner.remove();
+      await settled();
+      expect(toast.closest('.toast-layer')!.getAnimations().length).toBe(0);
+      expect(fromFoot(toast)).toBe(130);
+    });
+
+    it('glides there and does not jump', async () => {
+      motion(false);
+      const { toast, banner } = parked();
+      const from = toast.getBoundingClientRect().top;
+      banner.remove();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const moving = toast.closest('.toast-layer')!.getAnimations();
+      expect(moving.length).toBe(1);
+      moving[0].pause();
+      moving[0].currentTime = 0;
+      expect(Math.abs(toast.getBoundingClientRect().top - from)).toBeLessThanOrEqual(1);
+    });
+
+    it('waits while the toast is pressed, and moves once it is let go', async () => {
+      const { toast, banner } = parked();
+      const at = toast.getBoundingClientRect().top;
+      toast.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+      banner.remove();
+      await settled();
+      expect(toast.getBoundingClientRect().top).toBe(at);
+      window.dispatchEvent(new PointerEvent('pointerup'));
+      await landed(toast);
+      expect(fromFoot(toast)).toBe(130);
+    });
+  });
+});

@@ -1,8 +1,37 @@
-/** The drawn dialog on top: a closed panel may stay in the page with `aria-modal` on it. */
+/**
+ * The drawn dialog on top: a closed panel may stay in the page with `aria-modal` on it. A sheet
+ * that fills the width counts too, as the View panel does on a phone (MtgEngine#1078).
+ */
 function openDialog(document: Document): Element | undefined {
-  return Array.from(document.querySelectorAll('[aria-modal="true"]'))
-    .filter((el) => el.getClientRects().length > 0)
+  const width = document.documentElement.clientWidth;
+  return Array.from(document.querySelectorAll('[aria-modal="true"], [role="dialog"]:popover-open'))
+    .filter(
+      (el) =>
+        el.getClientRects().length > 0 &&
+        (el.getAttribute('aria-modal') === 'true' ||
+          el.getBoundingClientRect().width >= width * 0.9),
+    )
     .at(-1);
+}
+
+/** A sheet's title and its Done or Close, which a toast must leave in reach (MtgEngine#1078). */
+function heads(document: Document): DOMRect[] {
+  const dialog = openDialog(document);
+  if (!dialog) return [];
+  const tallest = document.defaultView!.innerHeight / 3;
+  return Array.from(
+    dialog.querySelectorAll('header, [class*="-header"], h2, [aria-label^="Close"]'),
+    (el) => el.getBoundingClientRect(),
+  ).filter((box) => box.height > 0 && box.height <= tallest);
+}
+
+/** Where the open sheet's head ends, when it has one at the top of the screen. */
+export function sheetHead(document: Document): number | undefined {
+  const top = document.defaultView!.innerHeight / 3;
+  const ends = heads(document)
+    .filter((box) => box.top < top)
+    .map((box) => box.bottom);
+  return ends.length ? Math.max(...ends) : undefined;
 }
 
 /** The Undo banner the reader can reach, if one is up: none behind an open dialog. */
@@ -44,6 +73,7 @@ export function toastObstacles(
     for (const title of Array.from(document.querySelectorAll('main h1')))
       rects.push(...words(title).map((rect): [DOMRect, number] => [rect, 2]));
   }
+  rects.push(...heads(document).map((rect): [DOMRect, number] => [rect, 6]));
   const banner = undoBanner(document);
   if (banner) rects.push([banner, 5]);
   const view = document.defaultView!;
