@@ -239,6 +239,54 @@ describe('DialogFocusDirective', () => {
       expect(document.activeElement).toBe(out);
     });
 
+    // A list's title inside Filters: the click focuses the Filters popover around the list.
+    it('takes Tab from a popover that holds it', () => {
+      const fixture = TestBed.createComponent(NestedDialogHostComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      made.push(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+      const holder = el.querySelector<HTMLElement>('.holder')!;
+      holder.setAttribute('popover', 'manual');
+      holder.showPopover();
+      holder.focus();
+      let heard = 0;
+      holder.addEventListener('keydown', () => heard++);
+      const event = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      holder.dispatchEvent(event);
+      expect(event.defaultPrevented).toBeTrue();
+      expect(document.activeElement!.textContent).toBe('Two');
+      expect(heard).withContext('the popover does not move it again').toBe(0);
+    });
+
+    it('leaves a radio that Tab skips out of the loop', () => {
+      const fixture = TestBed.createComponent(WordsDialogHostComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      made.push(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+      const buttons = Array.from(el.querySelectorAll('button'));
+      const last = buttons[buttons.length - 1];
+      last.setAttribute('tabindex', '-1');
+      const box = el.querySelector('div')!;
+      box.setAttribute('tabindex', '-1');
+      box.focus();
+      box.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      expect(document.activeElement).toBe(buttons[buttons.length - 2]);
+    });
+
     it('sends Escape to the window once, and leaves it to a control outside', () => {
       const { root } = openWindow();
       let heard = 0;

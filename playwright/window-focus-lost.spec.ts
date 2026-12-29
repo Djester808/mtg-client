@@ -113,7 +113,7 @@ async function expectTabFromWords(page: Page, dialog: Locator): Promise<void> {
       !!node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
     const controls = Array.from(
       el.querySelectorAll<HTMLElement>('button:not([disabled]),input:not([disabled]),a[href]'),
-    ).filter(shown);
+    ).filter((node) => shown(node) && node.getAttribute('tabindex') !== '-1');
     const after = (w: Node, c: Node) =>
       !!(w.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING);
     const words = Array.from(el.querySelectorAll<HTMLElement>('*')).filter((node) => {
@@ -189,6 +189,33 @@ test('Build filters: Escape after a click on its words closes the sheet, and is 
   await expect(sheet).toHaveCount(0);
   await expect(page.locator('app-deck-build .workspace')).toBeVisible();
   await expect(page.locator('body')).toHaveAttribute('data-escapes', '1');
+});
+
+test('Build filters: Shift+Tab after a click lands on the checked radio', async ({
+  page,
+  context,
+}) => {
+  const sheet = await openBuildFilters(page, context);
+  await sheet.locator('app-color-mode small').click();
+  await page.keyboard.press('Shift+Tab');
+  await expect(sheet.locator('app-color-mode [aria-checked="true"]')).toBeFocused();
+});
+
+test('binder Filters: Shift+Tab from a list’s title stays in the list', async ({
+  page,
+  context,
+}) => {
+  test.skip(test.info().project.name !== 'se-375', 'a list is a sheet on a phone only');
+  await openScreen(page, context, 'binder');
+  const filters = await openDialog(page, 'Filters');
+  await filters.locator('app-select-menu .asm-btn:not([disabled])').first().click();
+  const list = page.locator('.asm-menu.sheet');
+  await list.locator('header strong').click();
+  await page.keyboard.press('Shift+Tab');
+  await expect.poll(() => list.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(filters).toBeVisible();
 });
 
 test('Tab after a click stays in the top window', async ({ page, context }) => {

@@ -203,7 +203,8 @@
             (action)="loadMoreGlossary()"
           />
           <button
-            appLoadMore
+            [appLoadMore]="glossaryLoading"
+            entries=".kb-sidebar .sidebar-item"
             class="kb-more"
             type="button"
             *ngIf="glossary.length < glossaryTotal && !glossaryFailed"

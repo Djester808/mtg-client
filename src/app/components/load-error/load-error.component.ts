@@ -85,9 +85,12 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     // The button goes, or goes off, later in the same pass.
     queueMicrotask(() => {
       const host = this.host.nativeElement;
-      if (!takeLoadMoreFocus(host)) return;
+      const place = takeLoadMoreFocus(host);
+      if (!place) return;
       const retry = host.querySelector('button')!;
       retry.focus({ preventScroll: true });
+      // The reader scrolled away while it loaded: the page stays where they are.
+      if (place === 'keep') return;
       // The failure is taller than the button was: move only as far as it takes to show all of
       // it, and the button even where the whole does not fit.
       host.scrollIntoView({ block: 'nearest' });

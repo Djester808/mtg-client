@@ -181,7 +181,11 @@
             (action)="search.loadMore()"
           />
         } @else if (search.hasMore || search.loadingMore) {
-          <button appLoadMore (click)="search.loadMore()" [disabled]="search.loadingMore">
+          <button
+            [appLoadMore]="search.loadingMore"
+            entries="app-deck-build-row"
+            (click)="search.loadMore()"
+          >
             {{ search.loadingMore ? 'Loading…' : 'Load more' }}
           </button>
         }
