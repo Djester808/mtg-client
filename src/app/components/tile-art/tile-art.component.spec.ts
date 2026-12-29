@@ -1,26 +1,49 @@
-import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { NgZone } from '@angular/core';
+import {
+  ComponentFixture,
+  TestBed,
+  discardPeriodicTasks,
+  fakeAsync,
+  tick,
+} from '@angular/core/testing';
 import { TileArtComponent } from './tile-art.component';
-import { TileRetryQueue } from './tile-retry-queue';
 
 describe('Tile art recovery', () => {
   let visible: (el: Element, on: boolean) => void;
+  let observed: Set<Element>;
+  let disconnected: number;
+  let tab: DocumentVisibilityState;
+  let made: ComponentFixture<TileArtComponent>[];
+
   beforeEach(() => {
-    const observers = new Map<Element, IntersectionObserverCallback>();
+    let report: IntersectionObserverCallback = () => {};
+    observed = new Set();
+    disconnected = 0;
+    tab = 'visible';
+    made = [];
+    spyOnProperty(document, 'visibilityState').and.callFake(() => tab);
     spyOn(window, 'IntersectionObserver').and.callFake(function (cb) {
+      report = cb;
       return {
-        observe: (el: Element) => observers.set(el, cb),
-        unobserve: (el: Element) => observers.delete(el),
-        disconnect: () => {},
+        observe: (el: Element) => observed.add(el),
+        unobserve: (el: Element) => observed.delete(el),
+        disconnect: () => disconnected++,
       } as unknown as IntersectionObserver;
     });
     visible = (el, on) =>
-      observers.get(el)?.(
+      report(
         [{ target: el, isIntersecting: on } as IntersectionObserverEntry],
         {} as IntersectionObserver,
       );
   });
+  afterEach(() => {
+    made.forEach((f) => f.destroy());
+    document.body.querySelectorAll('[data-tile-test]').forEach((n) => n.remove());
+  });
+
   function picture(src: string | null = '/scan?v=1') {
     const f = TestBed.createComponent(TileArtComponent);
+    made.push(f);
     const el: HTMLElement = f.nativeElement;
     f.componentRef.setInput('name', 'Sol Ring');
     function set(url: string | null) {
@@ -29,84 +52,165 @@ describe('Tile art recovery', () => {
     }
     set(src);
     const img = () => el.querySelector('img');
-    function fail() {
-      img()?.dispatchEvent(new Event('error'));
+    let seen: HTMLImageElement | null = null;
+    /** True once per new image, which is one request. */
+    function asked() {
+      const now = img();
+      const fresh = now !== seen;
+      seen = now;
+      return fresh;
+    }
+    asked();
+    function answer(event: 'load' | 'error') {
+      img()!.dispatchEvent(new Event(event));
       f.detectChanges();
+    }
+    function fail() {
+      answer('error');
       visible(el, true);
     }
-    function url() {
-      f.detectChanges();
-      return img()?.getAttribute('src');
-    }
-    return { el, f, img, fail, url, set };
+    return { el, f, img, asked, answer, fail, set };
   }
-  it('keeps the name and error stable through fresh attempts at 5, 15, 45 then 120 seconds', fakeAsync(() => {
+  const tiles = (n: number) => Array.from({ length: n }, () => picture());
+  const asking = (all: ReturnType<typeof tiles>) => all.filter((a) => a.asked());
+
+  it('asks again for the same address, keeps the words meanwhile and stops after three tries', fakeAsync(() => {
     const a = picture();
-    tick(150);
-    a.f.detectChanges();
-    expect(a.el.textContent).toContain('Sol Ring');
-    for (const ms of [5000, 15000, 45000, 120000, 120000]) {
-      const old = a.url();
-      a.fail();
-      expect(a.el.textContent).toContain("Picture didn't load");
+    a.fail();
+    for (const ms of [5000, 15000, 45000]) {
       tick(ms - 1);
-      expect(a.url()).toBe(old);
+      expect(a.asked()).toBeFalse();
       tick(1);
-      expect(a.url()).toMatch(/^\/scan\?v=1&.+/);
-      expect(a.url()).not.toBe(old);
+      expect(a.asked()).toBeTrue();
+      expect(a.img()!.getAttribute('src')).toBe('/scan?v=1');
       expect(a.el.textContent).toContain("Picture didn't load");
+      a.answer('error');
     }
-    a.img()?.dispatchEvent(new Event('load'));
-    a.f.detectChanges();
-    expect(a.el.textContent?.trim()).toBe('');
-    // No tick: a loaded picture leaves no timer, or fakeAsync fails the test.
+    tick(600_000);
+    expect(a.asked()).toBeFalse();
   }));
+
   it('keeps a missing address name-only and avoids flashing a cached image', fakeAsync(() => {
     const a = picture(null);
-    window.dispatchEvent(new Event('online'));
     tick(120000);
-    expect(a.url()).toBeUndefined();
+    expect(a.img()).toBeNull();
     expect(a.el.textContent?.trim()).toBe('Sol Ring');
     a.set('/cached');
     expect(a.el.textContent?.trim()).toBe('');
-    a.img()?.dispatchEvent(new Event('load'));
+    a.answer('load');
     tick(200);
     a.f.detectChanges();
     expect(a.el.textContent?.trim()).toBe('');
+    expect(a.el.classList).not.toContain('no-cover');
   }));
-  it('pauses off screen, retries online, resets on a new face and cancels on destroy', fakeAsync(() => {
+
+  it('sends one test request, then three at a time once it succeeds', fakeAsync(() => {
+    const all = tiles(8);
+    all.forEach((a) => a.fail());
+    tick(5000);
+    const [probe, ...more] = asking(all);
+    expect(more.length).toBe(0);
+    probe.answer('load');
+    const first = asking(all);
+    expect(first.length).toBe(3);
+    first.forEach((a) => a.answer('load'));
+    const second = asking(all);
+    expect(second.length).toBe(3);
+    second.forEach((a) => a.answer('load'));
+    const last = asking(all);
+    expect(last.length).toBe(1);
+    last[0].answer('load');
+    expect(all.every((a) => !a.el.textContent!.trim())).toBeTrue();
+  }));
+
+  it('waits longer after each failed test request and then ends', fakeAsync(() => {
+    const all = tiles(8);
+    all.forEach((a) => a.fail());
+    for (const ms of [5000, 15000, 45000, 120000]) {
+      tick(ms - 1);
+      expect(asking(all).length).toBe(0);
+      tick(1);
+      const out = asking(all);
+      expect(out.length).toBe(1);
+      out[0].answer('error');
+    }
+    tick(600_000);
+    expect(asking(all).length).toBe(0);
+  }));
+
+  it('sends nothing from a hidden tab, for a covered tile or for one that left the screen', fakeAsync(() => {
     const a = picture();
     a.fail();
+    tab = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    tick(60000);
+    expect(a.asked()).toBeFalse();
+    tab = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    // Under Build the deck page is inert.
+    const behind = document.createElement('div');
+    behind.setAttribute('data-tile-test', '');
+    behind.setAttribute('inert', '');
+    document.body.append(behind);
+    behind.append(a.el);
+    tick(5000);
+    expect(a.asked()).toBeFalse();
+    behind.removeAttribute('inert');
     visible(a.el, false);
-    tick(6000);
-    window.dispatchEvent(new Event('online'));
-    expect(a.url()).toBe('/scan?v=1');
+    tick(5000);
+    expect(a.asked()).toBeFalse();
     visible(a.el, true);
-    window.dispatchEvent(new Event('online'));
-    expect(a.url()).toContain('&');
-    a.fail();
-    a.set('/other');
-    expect(a.el.textContent).not.toContain("Picture didn't load");
-    a.fail();
     tick(5000);
-    expect(a.url()).toMatch(/^\/other\?/);
-    a.fail();
-    const enqueue = spyOn(TestBed.inject(TileRetryQueue), 'enqueue');
-    a.f.destroy();
-    window.dispatchEvent(new Event('online'));
-    expect(enqueue).not.toHaveBeenCalled();
-    // No tick: fakeAsync fails the test if destroy left the retry timer behind.
+    expect(a.asked()).toBeTrue();
+    discardPeriodicTasks();
   }));
-  it('runs six retries across the page and gives the next tile a released slot', fakeAsync(() => {
-    const tiles = Array.from({ length: 8 }, () => picture());
-    tiles.forEach((a) => a.fail());
+
+  it('takes one of several online events inside a wait', fakeAsync(() => {
+    const all = tiles(3);
+    all.forEach((a) => a.fail());
+    window.dispatchEvent(new Event('online'));
+    const out = asking(all);
+    expect(out.length).toBe(1);
+    out[0].answer('error');
+    window.dispatchEvent(new Event('online'));
+    window.dispatchEvent(new Event('online'));
+    expect(asking(all).length).toBe(0);
+    made.forEach((f) => f.destroy());
+  }));
+
+  it('gives back its one observer and its listeners when the last tile goes', fakeAsync(() => {
+    const removed = spyOn(window, 'removeEventListener').and.callThrough();
+    const all = tiles(3);
+    all.forEach((a) => a.fail());
+    expect(window.IntersectionObserver).toHaveBeenCalledTimes(1);
+    all[0].f.destroy();
+    all[1].set('/other');
+    expect(observed.size).toBe(1);
+    expect(disconnected).toBe(0);
+    expect(all[1].el.textContent).not.toContain("Picture didn't load");
+    all[2].f.destroy();
+    expect(disconnected).toBe(1);
+    expect(removed).toHaveBeenCalledWith('online', jasmine.any(Function));
+    all[1].f.destroy();
+    // No tick: fakeAsync fails the test if a timer was left behind.
+  }));
+
+  it('tells the app about a picture only when it fails or comes back', fakeAsync(() => {
+    const a = picture();
+    const run = spyOn(TestBed.inject(NgZone), 'run').and.callThrough();
+    // Dispatched by hand: the fixture's own detectChanges runs in the zone.
+    const send = (event: 'load' | 'error') => a.img()!.dispatchEvent(new Event(event));
+    send('load');
+    expect(run).not.toHaveBeenCalled();
+    a.set('/other');
+    run.calls.reset();
+    send('error');
+    expect(run).toHaveBeenCalled();
+    visible(a.el, true);
     tick(5000);
-    const running = () => tiles.filter((a) => a.url()?.includes('&')).length;
-    expect(running()).toBe(6);
-    tiles[0].img()?.dispatchEvent(new Event('load'));
-    expect(running()).toBe(7);
-    tiles[1].f.destroy();
-    expect(tiles[7].url()).toContain('&');
-    tiles.forEach((a) => a.f.destroy());
+    run.calls.reset();
+    send('error');
+    expect(run).not.toHaveBeenCalled();
+    a.f.destroy();
   }));
 });

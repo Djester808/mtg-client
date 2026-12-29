@@ -1,16 +1,16 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
-  HostBinding,
   Input,
   ElementRef,
   inject,
+  NgZone,
   OnDestroy,
   signal,
+  ViewChild,
 } from '@angular/core';
 import { TileRetryQueue } from './tile-retry-queue';
-
-const waits = [5000, 15000, 45000];
 
 /** The surrounding link or card button already supplies the accessible name.
  * One native image request gives both the artwork and a reliable failure signal. */
@@ -19,16 +19,16 @@ const waits = [5000, 15000, 45000];
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @for (source of sources; track source) {
+    @for (attempt of attempts; track attempt) {
       @if (name || !failed() || retrying()) {
+        <!-- A retry is a new image for the same address, so the picture server's cache serves it. -->
         <img
-          [attr.loading]="lazy && !retrying() ? 'lazy' : null"
-          [src]="request()"
+          #img
+          [attr.loading]="lazy && !attempt ? 'lazy' : null"
+          [src]="url"
           alt=""
           draggable="false"
           [class.pending]="missing"
-          (load)="loaded()"
-          (error)="error()"
         />
       }
     }
@@ -101,83 +101,106 @@ export class TileArtComponent implements OnDestroy {
   @Input() lazy = false;
   /** Small thumbnails use the name already beside them. Covers project their own fallback. */
   @Input() name = '';
-  @HostBinding('attr.aria-hidden') readonly decorative = true;
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   private readonly queue = inject(TileRetryQueue);
-  protected sources: string[] = [];
-  protected readonly request = signal('');
+  private readonly zone = inject(NgZone);
+  private readonly view = inject(ChangeDetectorRef);
+  protected url = '';
+  /** One entry per attempt: its number keys the image, so each attempt draws a new one. */
+  protected attempts: number[] = [];
   readonly failed = signal(false);
   protected readonly retrying = signal(false);
   private readonly slow = signal(false);
-  private observer?: IntersectionObserver;
-  private visible = false;
-  private due = false;
-  private attempt = 0;
+  private image?: HTMLImageElement;
   private timer?: ReturnType<typeof setTimeout>;
 
-  @HostBinding('class.no-cover') get missing(): boolean {
-    return !this.sources.length || this.failed() || this.slow();
+  constructor() {
+    this.host.setAttribute('aria-hidden', 'true');
+  }
+
+  get missing(): boolean {
+    return !this.url || this.failed() || this.slow();
   }
 
   /** A changed printing, cover or face gets its own attempt after a failed load. */
   @Input({ required: true }) set src(url: string | null) {
     this.stop();
-    this.sources = url?.trim() ? [url] : [];
-    this.request.set(this.sources[0] ?? '');
+    this.url = url?.trim() ? url : '';
+    this.attempts = this.url ? [0] : [];
+    this.failed.set(false);
+    this.paint();
     // A cache hit finishes before the loading label would paint.
-    if (this.sources.length && (this.name || this.host.classList.contains('card-face')))
-      this.timer = setTimeout(() => this.slow.set(true), 120);
+    if (this.url && (this.name || this.host.classList.contains('card-face')))
+      this.zone.runOutsideAngular(() => {
+        this.timer = setTimeout(() => {
+          this.slow.set(true);
+          this.redraw();
+        }, 120);
+      });
   }
 
-  protected loaded() {
+  /** Listened to outside Angular: a picture that loads in time changes nothing on the page. */
+  @ViewChild('img') private set img(ref: ElementRef<HTMLImageElement> | undefined) {
+    const image = ref?.nativeElement;
+    this.image = image;
+    if (!image) return;
+    this.zone.runOutsideAngular(() => {
+      image.addEventListener('load', () => image === this.image && this.loaded());
+      image.addEventListener('error', () => image === this.image && this.error());
+    });
+  }
+
+  private loaded() {
+    const changed = this.failed() || this.slow();
+    const failed = this.failed();
+    this.queue.loaded(this.host);
     this.stop();
+    if (!changed) return;
+    if (failed) this.announce(false);
+    else this.redraw();
   }
 
-  protected error() {
+  private error() {
     clearTimeout(this.timer);
     this.retrying.set(false);
-    this.failed.set(true);
-    this.queue.release(this.retry);
-    if (!this.observer) {
-      const observer = new IntersectionObserver((entries) => {
-        if (this.observer !== observer) return;
-        this.visible = entries[entries.length - 1].isIntersecting;
-        if (!this.visible && !this.retrying()) this.queue.release(this.retry);
-        if (this.visible && this.due) this.queue.enqueue(this.retry);
-      });
-      this.observer = observer;
-      observer.observe(this.host);
-      window.addEventListener('online', this.ready);
-    }
-    this.timer = setTimeout(this.ready, waits[this.attempt++] ?? 120000);
+    if (!this.failed()) this.announce(true);
+    else this.redraw();
+    this.queue.failed(this.host, this.retry);
   }
 
-  private readonly ready = () => {
-    if (this.retrying()) return;
-    this.due = true;
-    if (this.visible) this.queue.enqueue(this.retry);
+  private readonly retry = () => {
+    this.retrying.set(true);
+    this.attempts = [this.attempts[0] + 1];
+    this.redraw();
   };
 
-  private readonly retry = () => {
-    clearTimeout(this.timer);
-    this.due = false;
-    this.retrying.set(true);
-    this.request.set(this.queue.fresh(this.sources[0]));
-  };
+  /** The hosts read `failed`, so only a change of it is told to the whole app. */
+  private announce(failed: boolean) {
+    this.zone.run(() => {
+      this.failed.set(failed);
+      this.paint();
+      this.view.markForCheck();
+    });
+  }
+
+  private redraw() {
+    this.paint();
+    this.view.detectChanges();
+  }
+
+  private paint() {
+    this.host.classList.toggle('no-cover', this.missing);
+  }
 
   private stop() {
     clearTimeout(this.timer);
-    window.removeEventListener('online', this.ready);
-    this.observer?.disconnect();
-    this.observer = undefined;
-    this.queue.release(this.retry);
-    this.visible = this.due = false;
-    this.attempt = 0;
+    this.queue.forget(this.host);
     this.retrying.set(false);
-    this.failed.set(false);
     this.slow.set(false);
   }
+
   ngOnDestroy() {
+    this.image = undefined;
     this.stop();
   }
 }
