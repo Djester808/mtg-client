@@ -136,10 +136,34 @@ async function server(
       action: string;
       tag: string | null;
       seen?: Row[];
+      finish?: 'etched';
     };
     writes.push({ path: 'bulk', body });
     if (refused(body)) return conflict(r);
     before = structuredClone(rows);
+    // One finish (#1077): its copies leave, and a row with others stays. Only Etched is used here.
+    if (body.finish === 'etched') {
+      const hit = rows.filter((x) => body.cardIds.includes(x.id));
+      if (hit.some((x) => !x.quantityEtched))
+        return r.fulfill({ status: 409, headers: cors, json: { detail: 'No copy.' } });
+      const copiesRemoved = hit.reduce((n, x) => n + x.quantityEtched, 0);
+      for (const row of hit) row.quantityEtched = 0;
+      const { valuation, insights, setOptions } = binder.pageData;
+      return r.fulfill({
+        headers: cors,
+        json: {
+          undoToken: 'undo-1033',
+          expiresAt: expiry,
+          affected: hit.length,
+          copiesRemoved,
+          changes: {
+            rows: hit,
+            removedIds: [],
+            summary: { totalRows: rows.length, valuation, insights, setOptions },
+          },
+        },
+      });
+    }
     if (body.action === 'remove') rows = rows.filter((x) => !body.cardIds.includes(x.id));
     else
       for (const row of rows)
@@ -471,7 +495,7 @@ test('a tag is added to every printing of a merged tile', async ({ page, context
   expect(writes[0].body['cardIds']).toEqual(ids().slice(0, 2));
 });
 
-test('a filter leaves the hidden printing alone, and the windows say so', async ({
+test('under a Finish filter Remove takes only that finish, and Undo brings it back', async ({
   page,
   context,
 }) => {
@@ -485,26 +509,34 @@ test('a filter leaves the hidden printing alone, and the windows say so', async 
   await expect(page.locator('.card-wrap')).toHaveCount(1);
   await page.locator('.select-edit-btn').press('Enter');
   await shot(page, 'filtered-edit');
+  await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 1 copy');
   await page.locator('.bulk-remove').click();
   await shot(page, 'filtered-remove-confirm');
-  await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 2 copies of 1 card?');
-  // The API removes whole rows: the regular copy of the etched printing goes too.
+  await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 1 etched copy?');
   await expect
     .soft(page.locator('.confirm-modal'))
-    .toContainText(
-      'Every copy is removed, including Regular copies your filters leave out. ' +
-        'Other printings hidden by filters stay.',
-    );
+    .toContainText('Only Etched copies are removed. Other finishes of these cards stay.');
+  await expect.soft(page.locator('.confirm-ok')).toHaveText('Remove 1 copy');
   await textScale(page, 2);
   await noHorizontalScroll(page, 'filtered confirm at 200%');
   await shot(page, 'filtered-remove-confirm-x2');
   await textScale(page, 1);
   await page.locator('.confirm-ok').click();
   await expect.poll(() => writes.length).toBe(1);
-  expect(writes[0].body['cardIds']).toEqual([ids()[1]]);
-  expect(writes[0].body['seen']).toEqual([SEEN[1]]);
+  expect(writes[0].body).toMatchObject({
+    action: 'remove',
+    finish: 'etched',
+    cardIds: [ids()[1]],
+    seen: [SEEN[1]],
+  });
+  // The row keeps its regular copy, so it stays in the binder and leaves the Etched list.
+  const banner = page.locator('.collection-undo-banner');
+  await expect.soft(banner).toContainText('Removed 1 etched copy');
+  await expect(page.locator('.card-wrap')).toHaveCount(0);
+  await shot(page, 'filtered-removed');
 
-  await page.locator('.collection-undo-banner').getByRole('button', { name: 'Undo' }).click();
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.card-wrap')).toHaveCount(1);
   await expect(page.locator('app-count-tab').first()).toContainText('2');
 });
 

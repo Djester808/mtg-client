@@ -4180,7 +4180,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(ids()).toEqual(['first', 'second']);
   });
 
-  it('drops the printing a filter hides, and says the hidden copies stay', async () => {
+  it('drops the printing a filter hides, and offers to remove only the shown finish', async () => {
     await open();
     click('.tile-select');
     // The server answers a finish filter with the matching row alone.
@@ -4190,9 +4190,11 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(ids()).toEqual(['second']);
     await openEdit();
     click('.bulk-remove');
-    expect(text('app-confirm-dialog h2')).toBe('Remove 2 copies of 1 card?');
-    expect(text('app-confirm-dialog')).toContain('printings hidden by filters stay.');
-    expect(text('app-confirm-dialog')).not.toContain('All copies');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 1 etched copy?');
+    expect(text('app-confirm-dialog')).toContain(
+      'Only Etched copies are removed. Other finishes of these cards stay. You can undo',
+    );
+    expect(text('app-confirm-dialog')).not.toContain('hidden by');
   });
 
   it('says in the move window that hidden copies stay', async () => {
@@ -4476,14 +4478,32 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     click('.tile-select');
   }
 
-  it('says both what goes and what stays for a merged tile under a finish filter', async () => {
-    await filtered();
+  it('says both what goes and what stays for a merged tile under a Condition filter', async () => {
+    const graded = {
+      ...second,
+      finishData: { nonfoil: held('NM', []), etched: held('LP', []) },
+    };
+    await open([first, graded]);
+    page.filters.condition = 'NM';
+    page.onFiltersChanged();
+    await arrive([graded]);
+    click('.tile-select');
     await openEdit();
     click('.bulk-remove');
     expect(text('app-confirm-dialog')).toContain(
-      taken('Regular') +
-        ' Other printings hidden by filters stay. You can undo this for 5 seconds.',
+      taken('Etched') + ' Other printings hidden by filters stay. You can undo this for 5 seconds.',
     );
+  });
+
+  it('names the foil copies another filter hides beside the Finish filter', async () => {
+    await open();
+    Object.assign(page.filters, { finish: 'etched', set: 'lea' });
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog')).toContain('Etched copies hidden by other filters stay too.');
   });
 
   // Condition and Tag work per finish too, as the API's filter does (MtgEngine#1046).
