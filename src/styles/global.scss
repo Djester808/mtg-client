@@ -3443,17 +3443,6 @@ app-deck-detail {
     line-height: calc(16px * var(--text-scale, 1));
     color: var(--text-secondary);
     overflow-wrap: anywhere;
-
-    // Read, not shown: the line's "+" says it on screen, and so does its tooltip.
-    .sr-only {
-      position: absolute;
-      width: 1px;
-      height: 1px;
-      margin: -1px;
-      overflow: hidden;
-      clip-path: inset(50%);
-      white-space: nowrap;
-    }
   }
 
   .card-list {
@@ -3897,13 +3886,25 @@ app-deck-detail {
   // the row under them.
   .free-col-header .group-line {
     order: 1;
-    flex: 1 0 100%;
+    flex: 1 0 60%;
   }
 
-  // The name wraps beside its drag handle; it never leaves the handle a row of its own.
+  // The name has the row beside its drag handle to itself, so a narrow column does not
+  // break it; rename sits with the line under it.
   .free-col-header .free-col-label {
-    flex: 1 1 0;
-    min-width: 4em;
+    flex: 1 1 calc(100% - 3em);
+    min-width: 0;
+  }
+  .free-col-header .col-edit-hint {
+    order: 2;
+  }
+  // Remove sits on the second row, so the name also gets the room it kept at the top.
+  .free-col-header .free-col-label {
+    margin-inline-end: -14px;
+  }
+  .free-col-header .col-remove-btn {
+    top: auto;
+    bottom: 0;
   }
 
   .groups-list.is-free {

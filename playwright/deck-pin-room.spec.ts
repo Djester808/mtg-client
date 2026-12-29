@@ -81,7 +81,8 @@ for (const font of ['system', 'dejavu'] as const)
           await expect(await wheelTo(page, selector)).toBeInViewport({ ratio: 0.99 });
         }
         await capture(page, `pin-room-${width}x${height}-${scale}-${font}`);
-        await wheelTo(page, '.visual-card', false);
+        // The last of a stack: the next card lies over the centre of each one before it.
+        await wheelTo(page, '.visual-stack .visual-card:last-child', false);
       });
 
 test('a screen with room keeps the board switch and the bar pinned', async ({

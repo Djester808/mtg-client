@@ -104,7 +104,10 @@ function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<str
           else root.removeProperty(prop);
         }
         const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
-        const els = Array.from(document.querySelectorAll<HTMLElement>(selector));
+        // Only what is drawn: a control the layout takes out has no box to overlap or cover.
+        const els = Array.from(document.querySelectorAll<HTMLElement>(selector)).filter(
+          (el) => el.getClientRects().length > 0,
+        );
         const boxes = els.map((el) => ({ el, r: el.getBoundingClientRect() }));
         for (let i = 0; i < boxes.length; i++)
           for (let j = i + 1; j < boxes.length; j++) {
@@ -366,7 +369,8 @@ test('forum post: no board option splits its name from its count, 320-1920 px, 1
 // names in a row, short names in a row, short names at large text. In each the thumb sits under
 // the board pressed, and every button keeps its full name for a screen reader.
 const STEPS = [
-  { step: 'full names in a row', width: 1280, scale: 1, shown: 'Sideboard' },
+  // Below $bp-wide the switch has its own row; from there to 1600 it shares one, in short names.
+  { step: 'full names in a row', width: 1100, scale: 1, shown: 'Sideboard' },
   { step: 'short names in a row', width: 414, scale: 1, shown: 'Side' },
   { step: 'short names at large text', width: 375, scale: 2, shown: 'Side' },
 ];
@@ -447,7 +451,9 @@ function pinnedBands(page: Page): Promise<{ row: number; offset: string; gap: nu
         const offset = row.parentElement!.style.getPropertyValue('--deck-head-h') || 'unset';
         area.scrollTop = 0;
         area.style.paddingBottom = '';
-        done({ row: box.height, offset, gap: bar.top - box.bottom });
+        // Wide, the two share one row: beside the switch is not over it.
+        const beside = bar.left >= box.right - 0.5;
+        done({ row: box.height, offset, gap: beside ? 0 : bar.top - box.bottom });
       });
       const timer = setTimeout(() => {
         observer.disconnect();

@@ -357,20 +357,17 @@
     .detail-body {
       min-width: 0;
     }
+    // One steady card width, 160 px times the size slider, from the left: three cards are as
+    // wide as three hundred, and seven type columns fit at 1280 (MtgEngine#847).
+    --deck-card-w: calc(160px * var(--card-zoom, 1));
+
     .groups-list.is-visual:not(.is-vert) {
       display: grid;
-      grid-template-columns: repeat(
-        auto-fit,
-        minmax(min(100%, calc(160px * var(--card-zoom, 1))), 1fr)
-      );
+      grid-template-columns: repeat(auto-fill, min(100%, var(--deck-card-w)));
       .cmc-group {
         min-width: 0;
         max-width: none;
         width: auto;
-      }
-      // Stack overlap is a percentage of the parent. Cap it together with its cards.
-      .visual-stack {
-        max-width: 260px;
       }
       .visual-card {
         width: 100%;
@@ -378,18 +375,85 @@
     }
     .groups-list.is-visual.is-vert .visual-stack {
       display: grid;
-      grid-template-columns: repeat(
-        auto-fill,
-        minmax(min(100%, calc(140px * var(--card-zoom, 1))), 1fr)
-      );
+      grid-template-columns: repeat(auto-fill, min(100%, var(--deck-card-w)));
+      gap: 12px;
       .visual-card {
         width: 100%;
       }
     }
+
+    // Large text widens the column, so a heading's word stays whole over its cards.
+    @include from($bp-phone) {
+      html[data-large-text] & {
+        --deck-card-w: calc(216px * var(--card-zoom, 1));
+      }
+    }
+
+    // A phone shares the row out instead: two columns at the least, down to 320 px. The text
+    // style is rows of names and keeps its wide columns everywhere.
+    @include upto($bp-phone) {
+      --deck-card-w: calc(132px * var(--card-zoom, 1));
+
+      .groups-list.is-visual:not(.is-vert),
+      .groups-list.is-visual.is-vert .visual-stack {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--deck-card-w)), 1fr));
+      }
+    }
+    .groups-area.is-text .groups-list.is-visual:not(.is-vert) {
+      grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, calc(200px * var(--card-zoom, 1))), 1fr)
+      );
+    }
+
+    // A heading breaks into even lines, so a number is never left alone on one.
+    .group-label {
+      text-wrap: balance;
+    }
+
     .rename-btn {
       opacity: 1;
-      min-width: $tap-min;
-      min-height: $tap-min;
+      min-width: var(--ctl-h);
+      min-height: var(--ctl-h);
+    }
+  }
+
+  // One row on a computer, as the mock-up draws it: the board switch, then search, Filters
+  // and View. Large text, a panel beside the board and narrower windows fold as before.
+  @include from($bp-wide) {
+    html:not([data-large-text])
+      app-deck-detail
+      .groups-area:not(.is-free, .is-panel-open):has(> .board-row) {
+      display: flex;
+      flex-flow: row wrap;
+      align-content: flex-start;
+
+      > * {
+        flex: 1 0 100%;
+        min-width: 0;
+      }
+      > .board-row {
+        flex: none;
+        align-content: center;
+        margin-right: 0;
+        padding: 12px 12px 12px var(--page-x);
+      }
+      > app-card-grid-filters.filter-bar {
+        --cgf-sticky-top: 0px;
+        flex: 1 1 0;
+        margin-inline: 0 calc(-1 * var(--page-x));
+        padding: 12px var(--page-x) 12px 0;
+      }
+    }
+    // Short names ("Main (95)") where the long ones would crowd the search field.
+    app-deck-detail .board-row app-board-switch {
+      flex: none;
+      width: 40ch;
+    }
+  }
+  @include from(1600px) {
+    app-deck-detail .board-row app-board-switch {
+      width: 54ch;
     }
   }
 
@@ -844,52 +908,106 @@
         calc(260px * var(--card-zoom, 1))
       );
     }
+    // From a tablet up, a column is the one card width the other layouts draw.
+    @include from($bp-phone) {
+      // The column's own padding goes around the card.
+      .free-col:not(.has-fixed-width):not(.is-text-style) {
+        flex-basis: calc(var(--deck-card-w) + 20px);
+      }
+    }
+  }
+
+  // A phone upright: Free arrange's columns are two to the row.
+  @include upto($bp-phone) {
+    app-deck-detail .groups-area.is-free .free-col:not(.has-fixed-width):not(.is-text-style) {
+      // 48 px is the drop lines and gaps around the two.
+      flex-basis: calc((100cqi - 48px) / 2);
+    }
+  }
+
+  // Large text on a phone: two columns are narrower than a heading's words, so the groups
+  // and Free arrange's columns take the whole row, and Free arrange's own tools follow the
+  // board so that a card is on the first screen (MtgEngine#847).
+  @include upto($bp-phone) {
+    html[data-large-text] app-deck-detail {
+      .groups-list.is-visual:not(.is-vert) {
+        grid-template-columns: minmax(0, 1fr);
+
+        // Stack overlap is a percentage of the group: cap the group, not the stack.
+        .cmc-group {
+          max-width: 260px;
+        }
+      }
+      .groups-area.is-free {
+        display: flex;
+        flex-direction: column;
+
+        > * {
+          flex-shrink: 0;
+        }
+        > .free-bar {
+          order: 10;
+        }
+        .free-col:not(.has-fixed-width):not(.is-text-style) {
+          flex-basis: calc(100cqi - 12px);
+        }
+      }
+      // The name keeps the title line; More > Deck cover still sets the picture.
+      .detail-header .deck-cover {
+        display: none;
+      }
+    }
   }
 
   app-deck-detail .groups-area.is-free {
-    @include from($bp-wide) {
-      display: grid;
-      // The board switch measures itself, so `max-content` gave it no width once the drawer
-      // buttons left its row (MtgEngine#848). 28rem holds the three full names.
-      grid-template-columns: minmax(0, 1fr) minmax(0, 28rem);
-      // A wider switch at large text otherwise leaves too little for Arrange at 1280.
-      html[data-large-text] & {
-        grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
-      }
-      // Touch and short screens scroll the toolbar away with the page.
-      grid-template-rows: auto auto max-content;
+    // Large text folds the two rows as a narrower window does, and the bar is as tall as
+    // what it holds.
+    html[data-large-text] & {
+      grid-template-rows: none;
+      grid-auto-rows: max-content;
       align-content: start;
-      column-gap: 16px;
-      > .board-row {
-        grid-column: 2;
-        grid-row: 1;
-        align-self: end;
-        position: relative;
-        top: auto;
-        margin: 0;
-        padding: 8px 0 12px;
-      }
-      > app-card-grid-filters.filter-bar {
-        grid-column: 1;
-        grid-row: 1;
-        position: relative !important;
-        top: auto !important;
-        margin: 0;
-        padding-inline: 0;
-      }
-      > .free-bar {
-        grid-column: 1 / -1;
-        grid-row: 2;
-      }
-      > .groups-list.is-free {
-        grid-column: 1 / -1;
-        grid-row: 3;
-        min-height: 0;
-      }
-      &:has(> .empty-state) {
-        grid-template-rows: auto auto auto max-content;
+    }
+    @include from($bp-wide) {
+      html:not([data-large-text]) & {
+        display: grid;
+        // The board switch first, at the width set for it below: it measures itself, so
+        // `max-content` alone gave it none (MtgEngine#848).
+        grid-template-columns: max-content minmax(0, 1fr);
+        // Touch and short screens scroll the toolbar away with the page.
+        grid-template-rows: auto auto max-content;
+        align-content: start;
+        column-gap: 16px;
+        > .board-row {
+          grid-column: 1;
+          grid-row: 1;
+          align-self: center;
+          position: relative;
+          top: auto;
+          margin: 0;
+          padding: 12px 0;
+        }
+        > app-card-grid-filters.filter-bar {
+          grid-column: 2;
+          grid-row: 1;
+          position: relative !important;
+          top: auto !important;
+          margin: 0;
+          padding: 12px 0;
+        }
+        > .free-bar {
+          grid-column: 1 / -1;
+          grid-row: 2;
+        }
         > .groups-list.is-free {
-          grid-row: 4;
+          grid-column: 1 / -1;
+          grid-row: 3;
+          min-height: 0;
+        }
+        &:has(> .empty-state) {
+          grid-template-rows: auto auto auto max-content;
+          > .groups-list.is-free {
+            grid-row: 4;
+          }
         }
       }
     }

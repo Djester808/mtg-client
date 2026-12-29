@@ -7,7 +7,12 @@ import { expect, openRoute, routeFixtures, settle, test } from './support/kit';
 test.beforeEach(async ({ page, context }, info) => {
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
   await routeFixtures(page);
-  await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.detail-header .deck-more-btn',
+    signedIn: true,
+  });
 });
 
 test('a group heading is its name with one muted line under it, on the left', async ({ page }) => {

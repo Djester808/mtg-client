@@ -2,6 +2,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DECK } from './support/deck-layout-dialogs';
+import { openDeckView, closeDeckView, pickDeckLayout } from './support/deck-view';
 import {
   expect,
   fonts,
@@ -17,7 +18,15 @@ import {
 // lines, sentence-case buttons, quiet tags, a short phone header, the board switch on the first
 // screen of a phone held sideways, and a page that scrolls when a window is narrow and short.
 
-async function openDeck(page: Page, context: BrowserContext, width: number, height: number) {
+const TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land'];
+
+async function openDeck(
+  page: Page,
+  context: BrowserContext,
+  width: number,
+  height: number,
+  cards?: number,
+) {
   await resize(page, { width, height });
   await routeFixtures(page);
   await page.route(/\/api\/decks\/[^/]+$/, (r) => {
@@ -26,6 +35,20 @@ async function openDeck(page: Page, context: BrowserContext, width: number, heig
     return r.fulfill({
       json: {
         ...deck,
+        // `cards` copies of the fixture's first card, one row each, over the seven types.
+        ...(cards && {
+          cards: Array.from({ length: cards }, (_, i) => ({
+            ...deck.cards[0],
+            id: `row-${i}`,
+            oracleId: `oracle-${i}`,
+            quantity: 1,
+            cardDetails: {
+              ...deck.cards[0].cardDetails,
+              name: `Card ${i}`,
+              cardTypes: [TYPES[i % TYPES.length]],
+            },
+          })),
+        }),
         format: 'commander',
         tags: ['graveyard', 'sacrifice'],
         legality: {
@@ -81,9 +104,11 @@ for (const [width, height] of [
       expect(b.facts.top - b.title.bottom, `lines 1 and 2 at ${scale}x`).toBeCloseTo(10, 0);
       if (width < 640)
         expect(b.actions!.top - b.facts.bottom, `actions at ${scale}x`).toBeCloseTo(8, 0);
-      expect(b.search.top - b.seg.bottom, `board switch and search at ${scale}x`).toBeGreaterThan(
-        7.5,
-      );
+      // Wide at normal text they are one row, which has its own test.
+      if (width < 1200 || scale === 2)
+        expect(b.search.top - b.seg.bottom, `board switch and search at ${scale}x`).toBeGreaterThan(
+          7.5,
+        );
     }
   });
 }
@@ -189,5 +214,129 @@ test('a narrow and short window scrolls the page, with no scroller of the header
       expect(got.under, `header over the board switch, ${where}`).toBeLessThanOrEqual(0);
       expect(got.scrolls, where).toBeGreaterThan(0);
     }
+  }
+});
+
+/** Stacks or Grid grouped by type, as the mock-up shows the board. */
+async function byType(page: Page, layout: 'Stacks' | 'Grid') {
+  await pickDeckLayout(page, layout);
+  const view = await openDeckView(page);
+  await view.getByRole('combobox', { name: /^Group by/ }).click();
+  await page.getByRole('option', { name: 'Type', exact: true }).click();
+  await closeDeckView(page);
+  await settle(page);
+}
+
+const columns = (page: Page) =>
+  page.evaluate(() =>
+    Array.from(document.querySelectorAll('.groups-list .cmc-group'), (group) => {
+      const card = group.querySelector('.visual-card')!.getBoundingClientRect();
+      return { left: card.left, top: group.getBoundingClientRect().top, width: card.width };
+    }),
+  );
+
+for (const [width, height] of [
+  [1280, 800],
+  [1920, 1080],
+]) {
+  test(`the board switch and search share one row at ${width} px`, async ({ page, context }) => {
+    await openDeck(page, context, width, height);
+    await settle(page);
+    const b = await boxes(page);
+    expect((b.seg.top + b.seg.bottom) / 2).toBeCloseTo((b.search.top + b.search.bottom) / 2, -1);
+  });
+}
+
+test('at 1280 x 800 the first card starts near the mock-up and the header lines sit 10 px apart', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 1280, 800, 100);
+  await byType(page, 'Stacks');
+  const b = await boxes(page);
+  expect(b.card!.top).toBeLessThan(300);
+  const gap = await page.evaluate(
+    () =>
+      document.querySelector('.format-btn')!.getBoundingClientRect().top -
+      document.querySelector('.detail-header .back-btn')!.getBoundingClientRect().bottom,
+  );
+  expect(gap).toBeCloseTo(10, 0);
+});
+
+for (const layout of ['Stacks', 'Grid'] as const) {
+  for (const cards of [3, 100]) {
+    test(`${layout} draws ${cards} cards at one steady width, from the left`, async ({
+      page,
+      context,
+    }) => {
+      await openDeck(page, context, 1280, 800, cards);
+      await byType(page, layout);
+      const got = await columns(page);
+      for (const column of got) expect(column.width).toBeCloseTo(160, 0);
+      if (layout === 'Stacks') {
+        const row = got.filter((column) => column.top === got[0].top);
+        // Seven type groups fit one row at 1280.
+        expect(row).toHaveLength(Math.min(cards, TYPES.length));
+        for (let i = 1; i < row.length; i++)
+          expect(row[i].left - row[i - 1].left).toBeCloseTo(172, 0);
+      }
+    });
+  }
+}
+
+test('on a phone two columns of cards fill the row', async ({ page, context }) => {
+  for (const width of [320, 375]) {
+    await openDeck(page, context, width, 667, 14);
+    await byType(page, 'Stacks');
+    const got = await columns(page);
+    expect(got[1].top, `${width}`).toBe(got[0].top);
+    expect(got[2].top, `${width}`).toBeGreaterThan(got[0].top);
+    expect(got[1].left + got[1].width, `${width}`).toBeCloseTo(width - got[0].left, 0);
+  }
+});
+
+test('at 200% text a phone keeps headings whole and Free arrange shows a card', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 375, 667);
+  await pickDeckLayout(page, 'Stacks');
+  await textScale(page, 2);
+  await settle(page);
+  const lines = await page.evaluate(() =>
+    Array.from(document.querySelectorAll('.group-label'), (label) => {
+      const text = label.firstChild!;
+      const at = text.textContent!.search(/\S+\s*$/);
+      // A one-word heading has no number to strand.
+      if (at < 2) return { label: text.textContent, alone: false };
+      const range = document.createRange();
+      // The last word and the letter before the space: a number must not stand alone.
+      range.setStart(text, at);
+      range.setEnd(text, text.textContent!.length);
+      const last = range.getBoundingClientRect().top;
+      range.setStart(text, at - 2);
+      range.setEnd(text, at - 1);
+      return { label: text.textContent, alone: range.getBoundingClientRect().top < last - 4 };
+    }),
+  );
+  expect(lines.length).toBeGreaterThan(0);
+  expect(lines.filter((line) => line.alone)).toEqual([]);
+
+  await textScale(page, 1);
+  await pickDeckLayout(page, 'Free arrange');
+  await textScale(page, 2);
+  await settle(page);
+  const card = (await page.locator('.free-card').first().boundingBox())!;
+  expect(card.y).toBeLessThan(667);
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await settle(page);
+    const name = await page
+      .locator('.free-col-label')
+      .first()
+      .evaluate(
+        (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize),
+      );
+    expect(name, `column name lines at ${scale}x`).toBeLessThan(2);
   }
 });
