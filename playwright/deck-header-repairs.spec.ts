@@ -71,6 +71,23 @@ test('a tap elsewhere closes the rename field', async ({ page, context }, info) 
   await expect(page.locator('.rename-input')).toBeHidden();
 });
 
+for (const name of ['Elf', 'Goblin warband']) {
+  test(`the rename field keeps clear of Format with the name ${name}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await openDeck(page, context, { name, tags: [] });
+    await page.getByRole('button', { name: 'Rename deck' }).click();
+    await settle(page);
+    await capture(page, 'rename-short-' + name.length);
+    const field = (await page.locator('.rename-input').boundingBox())!;
+    const format = (await page.locator('.format-btn').boundingBox())!;
+    expect(format.y, 'one row').toBeLessThan(field.y + field.height);
+    expect(field.x + field.width).toBeLessThanOrEqual(format.x);
+  });
+}
+
 test('Enter on a computer returns focus to the pencil, and Escape saves nothing', async ({
   page,
   context,
