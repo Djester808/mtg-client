@@ -213,7 +213,8 @@ function timed(err: HttpErrorResponse, asked: string): string {
   if (ms) {
     const until = failures.get(err) ?? Date.now() + ms;
     failures.set(err, until);
-    deadlines.set(message, until);
+    // Waits that round to one sentence share the later end, so neither opens early.
+    deadlines.set(message, Math.max(until, deadlines.get(message) ?? 0));
   }
   return message;
 }

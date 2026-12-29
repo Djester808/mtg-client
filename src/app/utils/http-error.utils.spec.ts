@@ -224,6 +224,18 @@ describe('describeHttpError', () => {
     expect(waitOver(message)).toBe('Too many requests. You can try again now.');
   });
 
+  it('never opens Try again early when two waits round to one sentence (MtgEngine#1066)', () => {
+    forgetWaits();
+    spyOn(Date, 'now').and.returnValue(Date.UTC(2026, 0, 1));
+    const asked = (seconds: number) =>
+      describeHttpError(
+        failure(429, { detail: `Too many requests. Try again in ${seconds} seconds.` }),
+      );
+    const first = asked(179);
+    expect(asked(121)).toBe(first);
+    expect(waitMs(first)).toBe(179_000);
+  });
+
   it('says the server cannot be reached for no answer, and never shows a gateway’s page', () => {
     expect(describeHttpError(failure(0))).toBe('Cannot reach the server');
     expect(describeHttpError(failure(502, '<html>Bad Gateway</html>', 'text/html'))).toBe(

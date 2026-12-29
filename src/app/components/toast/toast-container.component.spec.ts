@@ -195,8 +195,8 @@ describe('ToastContainerComponent', () => {
     });
 
     it('on a phone moves to the bottom rather than cover the page title', () => {
-      const main = place('main', 'top:0;left:0');
-      place('h1', atTop, main);
+      // A few lines only: clipped words still have boxes, and must not reach the bottom edge.
+      title('MMMMMMMMMM '.repeat(6));
       const fixture = mount(true);
       expect(show(fixture).top).toBeGreaterThan(window.innerHeight / 2);
     });
@@ -246,6 +246,64 @@ describe('ToastContainerComponent', () => {
       expect(show(fixture).top).toBe(52 + 8);
       place('textarea', atTop, dialog);
       expect(show(fixture).top).toBeGreaterThan(window.innerHeight / 2);
+    });
+
+    const banner = () => {
+      const el = place('div', atBottom);
+      el.className = 'collection-undo-banner';
+      return el;
+    };
+    const title = (words: string) => {
+      const h1 = place('h1', atTop, place('main', 'top:0;left:0'));
+      h1.style.cssText += ';margin:0;font:40px/40px monospace;overflow:hidden';
+      h1.textContent = words;
+    };
+
+    it('leaves the Undo banner free, measuring the title’s words and not its block', () => {
+      title('Hi');
+      banner();
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('covers the title’s words before Undo, which runs out', () => {
+      title('MMMMMMMMMM '.repeat(6));
+      banner();
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('sits directly above the Undo banner when neither edge is free', () => {
+      place('textarea', 'top:56px;right:0;width:400px;height:120px').focus();
+      const undo = banner();
+      const fixture = mount(false);
+      expect(show(fixture).bottom).toBe(undo.getBoundingClientRect().top - 8);
+      undo.remove();
+      expect(window.innerHeight - show(fixture).bottom).toBe(130);
+    });
+
+    it('takes a hidden dialog, as the collection screens keep one, as not open', () => {
+      place('section', 'display:none').setAttribute('aria-modal', 'true');
+      banner();
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('sits directly under the Undo banner when there is no room above it', () => {
+      const undo = place('div', 'top:100px;right:0;width:400px;bottom:160px');
+      undo.className = 'collection-undo-banner';
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(undo.getBoundingClientRect().bottom + 8);
+    });
+
+    it('looks again a frame after a resize, when the new layout is in place', async () => {
+      const fixture = mount(false);
+      show(fixture);
+      window.dispatchEvent(new Event('resize'));
+      place('textarea', atBottom);
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      const toast = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      expect(toast.top).toBe(52 + 8);
     });
 
     it('stays above the part of the screen a keyboard covers', () => {

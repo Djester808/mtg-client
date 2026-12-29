@@ -36,7 +36,10 @@ export class ToastService {
    * Material's snackbar does: the newest is up and the rest wait their turn. A waiting toast's clock is stopped, so one that arrives
    * while another is up is never timed out unseen; each gets its full time once it shows.
    */
-  private readonly oneAtATime = inject(BreakpointsService).isPhone;
+  private readonly breakpoints = inject(BreakpointsService);
+  // A phone held sideways is wide and short: a stack there ran off the top (MtgEngine#1066).
+  private readonly oneAtATime = (): boolean =>
+    this.breakpoints.isPhone() || !!this.breakpoints.isShortViewport?.();
   private readonly timers = new Map<number, ReturnType<typeof setTimeout>>();
 
   constructor() {

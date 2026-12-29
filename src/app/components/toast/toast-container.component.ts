@@ -11,7 +11,8 @@ import {
   ViewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { covered, isField, toastObstacles } from './toast-placement';
+import { navBarBottom } from '../../shared/shell-metrics';
+import { covered, isField, toastObstacles, undoBanner } from './toast-placement';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { motionReduced } from '../../shared/reorder-motion.directive';
 import { animate, style, transition, trigger } from '@angular/animations';
@@ -170,7 +171,12 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     this.keepClear();
   }
 
+  /** A turned phone lays itself out after the event, so it is looked at a frame later. */
   @HostListener('window:resize')
+  onResize(): void {
+    this.document.defaultView!.requestAnimationFrame(() => this.keepClear());
+  }
+
   keepClear(): void {
     this.place(this.host.nativeElement.classList.contains('is-flipped'));
   }
@@ -178,12 +184,13 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
   /**
    * Puts the stack at its usual edge (`flipped` false) or the other one (MtgEngine#1066). It
    * stays at `first` unless that covers something the reader needs and the other edge covers
-   * less of it.
+   * less of it. When neither edge leaves the Undo banner free, it sits directly above it.
    */
   private place(first: boolean): void {
     const host = this.host.nativeElement;
     const drawn = Array.from(host.querySelectorAll('.toast:not(.is-queued)'));
     if (!drawn.length) return;
+    host.style.top = host.style.bottom = '';
     const obstacles = toastObstacles(this.document, this.lastField);
     const coveredAt = (flipped: boolean) => {
       host.classList.toggle('is-flipped', flipped);
@@ -191,6 +198,16 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     };
     const there = coveredAt(first);
     if (there && coveredAt(!first) >= there) coveredAt(first);
+    const banner = undoBanner(this.document);
+    if (banner && drawn.some((t) => covered(t.getBoundingClientRect(), [[banner, 1]]))) {
+      host.style.top = 'auto';
+      host.style.bottom = `${this.document.defaultView!.innerHeight - banner.top + 8}px`;
+      // No room above it, as over Select mode's dock at large text: directly under it then.
+      if (host.getBoundingClientRect().top < navBarBottom(this.document)) {
+        host.style.top = `${banner.bottom + 8}px`;
+        host.style.bottom = 'auto';
+      }
+    }
   }
 
   /** Read on every change detection, so switching the setting takes effect on the next toast. */
