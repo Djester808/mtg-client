@@ -235,6 +235,20 @@ function replaceRow(
   return current ? cards.map((c) => (c === current ? next : c)) : [...cards, next];
 }
 
+/** Build names a card the server is still adding `pending-…`. That is never a row id to write. */
+export const isPending = (id: string) => id.startsWith('pending-');
+
+/** A board press is worked from the row on screen, Build presses still waiting included. */
+function boardPress(state: DeckState, cardId: string) {
+  const pending = { ...(state.pendingCardUpdates ?? {}) };
+  // The server answers for a card still being added under its own id, so none is counted here.
+  if (!isPending(cardId)) pending[cardId] = (pending[cardId] ?? 0) + 1;
+  return {
+    pendingCardUpdates: pending,
+    beforeEdit: withBuildSteps(state)!.cards.find((c) => c.id === cardId),
+  };
+}
+
 /** The confirmed deck stays intact under a queue of presses. A rejection simply drops one. */
 export function withBuildSteps(state: DeckState) {
   const deck = state.activeDeck;
@@ -430,24 +444,26 @@ export const deckReducer = createReducer(
   // Each dispatch bumps a per-card in-flight counter (see updateCardSuccess).
   on(DeckActions.updateCard, (state, { deckId, cardId, request }) => {
     if (state.activeDeck?.id !== deckId) return state;
-    const pending = { ...(state.pendingCardUpdates ?? {}) };
-    pending[cardId] = (pending[cardId] ?? 0) + 1;
+    const press = boardPress(state, cardId);
     const next = {
       ...state,
-      pendingCardUpdates: pending,
-      beforeEdit: state.activeDeck.cards.find((c) => c.id === cardId),
+      ...press,
       activeDeck: {
         ...state.activeDeck,
-        cards: state.activeDeck.cards.map((c) =>
-          c.id === cardId
-            ? {
-                ...c,
-                quantity: request.quantity,
-                quantityFoil: request.quantityFoil,
-                quantityEtched: request.quantityEtched ?? c.quantityEtched,
-              }
-            : c,
-        ),
+        cards: state.activeDeck.cards.map((c) => {
+          if (c.id !== cardId) return c;
+          // Only the press's difference: the waiting Build presses are drawn on top again.
+          const from = press.beforeEdit ?? c;
+          return {
+            ...c,
+            quantity: c.quantity + request.quantity - from.quantity,
+            quantityFoil: c.quantityFoil + request.quantityFoil - from.quantityFoil,
+            quantityEtched:
+              request.quantityEtched === undefined
+                ? c.quantityEtched
+                : (c.quantityEtched ?? 0) + request.quantityEtched - (from.quantityEtched ?? 0),
+          };
+        }),
       },
     };
     return awaitCheck(next, deckId);
@@ -455,12 +471,9 @@ export const deckReducer = createReducer(
 
   on(DeckActions.removeCard, (state, { deckId, cardId }) => {
     if (state.activeDeck?.id !== deckId) return state;
-    const pending = { ...(state.pendingCardUpdates ?? {}) };
-    pending[cardId] = (pending[cardId] ?? 0) + 1;
     const next = {
       ...state,
-      pendingCardUpdates: pending,
-      beforeEdit: state.activeDeck.cards.find((c) => c.id === cardId),
+      ...boardPress(state, cardId),
       activeDeck: {
         ...state.activeDeck,
         cards: state.activeDeck.cards.filter((c) => c.id !== cardId),

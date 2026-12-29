@@ -235,6 +235,85 @@ describe('Two readers editing copies', () => {
     expect(first.cancelled).toBeTrue();
     expect(http.match(card).length).toBe(0);
   });
+  const undoHeaders = (token: string) => ({
+    'X-Compleat-Undo': token,
+    'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
+    'X-Compleat-Undo-Collections': 'c',
+  });
+  const owned = () => http.match('/api/collections/owned').forEach((r) => r.flush([]));
+  const restored = (token: string) =>
+    http
+      .expectOne('/api/collections/undo/' + token)
+      .flush(null, { status: 204, statusText: 'No Content' });
+  it('says so when a plus is queued behind a minus that became a removal', fakeAsync(() => {
+    load(row(2));
+    press(-1);
+    press(1);
+    conflict(put(2, 1));
+    read(row(1));
+    remove().flush({ removedIds: ['r'], rows: [] });
+    tick();
+    http.expectOne(url + '/query').flush(page());
+    expect(messages).toEqual([
+      'Count changed on another device.',
+      'Card removed on another device. Change not saved.',
+    ]);
+    expect(shown()).toBeUndefined();
+    tick(10000);
+  }));
+  it('reads the row again for a press queued behind an Undo', () => {
+    saveAuth('token', 'Owner');
+    const undo = TestBed.inject(CollectionUndoService);
+    press();
+    put(1, 2).flush(row(2), { headers: undoHeaders('one') });
+    press();
+    const second = put(2, 3);
+    undo.undo(undo.offer()!);
+    press();
+    second.flush(row(3), { headers: undoHeaders('two') });
+    restored('two');
+    owned();
+    read(row(2));
+    put(2, 3).flush(row(3));
+    owned();
+    expect(shown().quantity).toBe(3);
+  });
+  it('undoes its own row even when another row was saved meanwhile', () => {
+    saveAuth('token', 'Owner');
+    const undo = TestBed.inject(CollectionUndoService);
+    const other = { ...row(1), id: 'other', scryfallId: 'q' };
+    load(row(1), other);
+    press();
+    put(1, 2).flush(row(2), { headers: undoHeaders('one') });
+    const offer = undo.offer()!;
+    press(1, other);
+    undo.undo(offer);
+    http
+      .expectOne(url + '/cards/other')
+      .flush({ ...other, quantity: 2 }, { headers: undoHeaders('two') });
+    restored('one');
+    owned();
+  });
+  it('says the card is gone when the server no longer has it', fakeAsync(() => {
+    press();
+    put(1, 2).flush(null, { status: 404, statusText: 'Not Found' });
+    tick();
+    http.expectOne(url + '/query').flush(page());
+    expect(messages).toEqual(['Card removed on another device.']);
+    tick(5000);
+  }));
+  it('sends a press behind an add from the row that add answered with', () => {
+    store.dispatch(
+      actions.addCard({
+        collectionId: 'c',
+        request: { oracleId: 'o', scryfallId: 'p', quantity: 1 },
+      }),
+    );
+    press();
+    http.expectOne({ method: 'POST', url: url + '/cards' }).flush(row(3));
+    put(3, 4).flush(row(4));
+    expect(shown().quantity).toBe(4);
+  });
   it('orders Undo after a send and uses the latest token for that row', () => {
     saveAuth('token', 'Owner');
     const undo = TestBed.inject(CollectionUndoService);

@@ -1,6 +1,6 @@
 import { CountWrites } from '../../services/count-writes.service';
 import { UpdateCollectionCardRequest } from '../../models/card.models';
-import { buildTarget, changeCopy } from './deck.reducer';
+import { buildTarget, changeCopy, DeckState, isPending } from './deck.reducer';
 
 import { CollectionCardDto } from '../../models/card.models';
 import { restartOnSessionChange } from '../session-boundary';
@@ -15,6 +15,7 @@ import {
   concat,
   combineLatest,
   concatMap,
+  defaultIfEmpty,
   groupBy,
   shareReplay,
   filter,
@@ -361,22 +362,26 @@ export class DeckEffects {
         },
         this.toast,
       )
-      .pipe(map((result) => result.card));
+      .pipe(
+        map((result) => result.card),
+        // A row an earlier write retired has no target. The press still has to end.
+        defaultIfEmpty(null),
+      );
   }
   updateCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.updateCard),
-      withLatestFrom(this.store.select((s) => s.deck.beforeEdit)),
-      mergeMap(([{ deckId, cardId, request }, row]) => this.edit(deckId, cardId, row, request)),
+      withLatestFrom(this.store.select((s) => s.deck)),
+      mergeMap(([{ deckId, cardId, request }, state]) => this.edit(deckId, cardId, state, request)),
       restartOnSessionChange(this.actions$),
     ),
   );
   removeCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.removeCard),
-      withLatestFrom(this.store.select((s) => s.deck.beforeEdit)),
-      mergeMap(([{ deckId, cardId, name }, row]) =>
-        this.edit(deckId, cardId, row, undefined, name),
+      withLatestFrom(this.store.select((s) => s.deck)),
+      mergeMap(([{ deckId, cardId, name }, state]) =>
+        this.edit(deckId, cardId, state, undefined, name),
       ),
       restartOnSessionChange(this.actions$),
     ),
@@ -384,17 +389,22 @@ export class DeckEffects {
   private edit(
     deckId: string,
     cardId: string,
-    row?: CollectionCardDto,
+    { beforeEdit: row, buildSteps }: DeckState,
     request?: UpdateCollectionCardRequest,
     name?: string,
   ) {
     if (!row || row.id !== cardId) return of(DeckActions.refreshDeck({ id: deckId }));
-    return this.change(deckId, row, request, name).pipe(
-      map((card) =>
-        card
-          ? DeckActions.updateCardSuccess({ deckId, card, ...(!request && { restore: true }) })
-          : DeckActions.removeCardSuccess({ deckId, cardId }),
-      ),
+    return this.afterBuild(deckId, row, buildSteps).pipe(
+      mergeMap((target) => {
+        if (!target) return of(DeckActions.refreshDeck({ id: deckId }));
+        return this.change(deckId, target, request, name).pipe(
+          map((card) =>
+            card
+              ? DeckActions.updateCardSuccess({ deckId, card, ...(!request && { restore: true }) })
+              : DeckActions.removeCardSuccess({ deckId, cardId: target.id }),
+          ),
+        );
+      }),
       catchError((err) =>
         of(
           request
@@ -403,6 +413,31 @@ export class DeckEffects {
         ),
       ),
     );
+  }
+
+  /** The Build presses made before a board press are saved first: the row on screen counts
+   * them, and only they learn the id of a card still being added. */
+  private afterBuild(deckId: string, row: CollectionCardDto, steps: BuildStep[] = []) {
+    const ahead = steps.filter((step) => step.deckId === deckId);
+    return this.store
+      .select((s) => s.deck)
+      .pipe(
+        filter((deck) => !deck.buildSteps?.some((step) => ahead.includes(step))),
+        take(1),
+        switchMap(({ activeDeck }) => {
+          if (!isPending(row.id)) return of(row);
+          const cards =
+            activeDeck?.id === deckId
+              ? of(activeDeck.cards)
+              : this.api.getDeck(deckId).pipe(map((deck) => deck.cards));
+          return cards.pipe(
+            map((list) => {
+              const id = buildTarget(list, row)?.id;
+              return id ? { ...row, id } : undefined;
+            }),
+          );
+        }),
+      );
   }
   // Legality is the server's (one rule source), so a card edit that landed asks for the new
   // verdict, as does "Try again". switchMap: only the latest answer matters while edits are

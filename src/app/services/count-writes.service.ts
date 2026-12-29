@@ -42,6 +42,8 @@ interface Queue {
   tail: ReplaySubject<void>;
   rows: Map<string, CollectionCardDto | null>;
   restored: boolean;
+  /** Ids a queued DELETE removed. An id folded into another row is not one. */
+  removed: Set<string>;
 }
 
 const gone = 'Card removed on another device.';
@@ -73,6 +75,7 @@ export class CountWrites {
         tail: done,
         rows: new Map<string, CollectionCardDto | null>(),
         restored: false,
+        removed: new Set<string>(),
       };
       let started = false;
       let settled = false;
@@ -165,7 +168,10 @@ export class CountWrites {
           tap(({ card, removedIds }) => {
             for (const id of removedIds ?? []) queue.rows.set(id, null);
             if (card) queue.rows.set(card.id, card);
-            else queue.rows.set(row.id, null);
+            else {
+              queue.rows.set(row.id, null);
+              queue.removed.add(row.id);
+            }
             if (retry) toast.show('Count changed on another device.');
           }),
           catchError((err: HttpErrorResponse) => {
@@ -182,7 +188,11 @@ export class CountWrites {
       };
       const confirmed = queue.rows.get(before.id);
       // A prior fold or removal retired this id. Never transfer its edit to a survivor.
-      if (confirmed === null) return EMPTY;
+      // A copy added to a removed card is said to be lost, never dropped quietly.
+      if (confirmed === null)
+        return queue.removed.has(before.id) && (normal > 0 || foil > 0 || etched > 0)
+          ? failure(`${gone} Change not saved.`)
+          : EMPTY;
       if (confirmed) return send(confirmed);
       return queue.restored ? writer.read().pipe(switchMap((row) => send(row))) : send(before);
     });

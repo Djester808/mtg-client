@@ -56,6 +56,8 @@ describe('DeckEffects Build queue', () => {
       queue.loadDeck$,
       queue.refreshDeck$,
       queue.resyncAfterCardFailure$,
+      queue.updateCard$,
+      queue.removeCard$,
     ).subscribe((action) => store.dispatch(action));
     effects.add(queue.buildFailure$.subscribe());
     store.select('deck').subscribe((s) => (state = s));
@@ -71,6 +73,130 @@ describe('DeckEffects Build queue', () => {
   function step(delta: 1 | -1, target = row) {
     store.dispatch(DeckActions.buildStep({ deckId: 'd', row: target, delta }));
   }
+
+  const shown = () => withBuildSteps(state)!.cards.map((c) => c.quantity);
+  const conflict = { status: 409, statusText: 'Conflict' };
+  const changed = { detail: 'This card changed. Reload and try again.' };
+  /** A counter press or Remove on the board, from the row the reader sees. */
+  function press(delta: 1 | -1 | 'all') {
+    const shownRow = withBuildSteps(state)!.cards[0];
+    store.dispatch(
+      delta === 'all'
+        ? DeckActions.removeCard({ deckId: 'd', cardId: shownRow.id })
+        : DeckActions.updateCard({
+            deckId: 'd',
+            cardId: shownRow.id,
+            request: { quantity: shownRow.quantity + delta, quantityFoil: 0 },
+          }),
+    );
+  }
+  const seen = (quantity: number) => ({
+    board: 'main',
+    quantity,
+    quantityFoil: 0,
+    quantityEtched: 0,
+  });
+
+  for (const waiting of [1, 3])
+    for (const delta of [1, -1] as const)
+      it(`counts ${waiting} waiting Build adds once for a board press of ${delta}`, () => {
+        for (let i = 0; i < waiting; i++) step(1);
+        press(delta);
+        const want = 1 + waiting + delta;
+        expect(shown()).toEqual([want]);
+        for (let i = 0; i < waiting; i++)
+          http.expectOne({ method: 'POST', url: cards }).flush({ ...row, quantity: 2 + i });
+        const put = http.expectOne(cards + '/r');
+        expect(put.request.body).toEqual({
+          quantity: want,
+          quantityFoil: 0,
+          seen: seen(1 + waiting),
+        });
+        put.flush({ ...row, quantity: want });
+        expect(shown()).toEqual([want]);
+        expect(messages).toEqual([]);
+      });
+
+  const pending = { ...row, id: 'pending-main-p' };
+  for (const delta of [1, 'all'] as const)
+    it(`writes a board press on a card still being added under its real id (${delta})`, () => {
+      store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [] } }));
+      step(1, pending);
+      step(1, pending);
+      press(delta);
+      http.expectOne({ method: 'POST', url: cards }).flush(row);
+      http.expectOne({ method: 'POST', url: cards }).flush({ ...row, quantity: 2 });
+      const write = http.expectOne((r) => r.url === cards + '/r');
+      if (delta === 'all') {
+        expect(write.request.method).toBe('DELETE');
+        expect(write.request.params.get('seen.quantity')).toBe('2');
+        write.flush(null);
+        expect(shown()).toEqual([]);
+      } else {
+        expect(write.request.body).toEqual({ quantity: 3, quantityFoil: 0, seen: seen(2) });
+        write.flush({ ...row, quantity: 3 });
+        expect(shown()).toEqual([3]);
+      }
+      expect(state.pendingCardUpdates).toEqual({});
+    });
+
+  it('finds the id of a pending card after the reader has opened another deck', () => {
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [] } }));
+    step(1, pending);
+    press(1);
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, id: 'other', cards: [] } }));
+    http.expectOne({ method: 'POST', url: cards }).flush(row);
+    http.expectOne({ method: 'GET', url }).flush(deck);
+    const put = http.expectOne(cards + '/r');
+    expect(put.request.body).toEqual({ quantity: 2, quantityFoil: 0, seen: seen(1) });
+    put.flush({ ...row, quantity: 2 });
+    expect(state.activeDeck?.id).toBe('other');
+  });
+
+  it('drops a board press on a card whose add failed', () => {
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [] } }));
+    step(1, pending);
+    press(1);
+    http.expectOne(cards).flush(null, { status: 503, statusText: 'Unavailable' });
+    // One read recovers the failed add, one answers the press that had nothing to change.
+    for (const read of http.match(url)) if (!read.cancelled) read.flush({ ...deck, cards: [] });
+    expect(shown()).toEqual([]);
+    expect(state.pendingCardUpdates).toEqual({});
+  });
+
+  it('settles a Build press on a row the board removal ahead of it retired', () => {
+    store.dispatch(
+      DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [{ ...row, quantity: 2 }] } }),
+    );
+    press(-1);
+    step(-1);
+    http.expectOne(cards + '/r').flush(changed, conflict);
+    http.expectOne(url).flush({ ...deck, cards: [row] });
+    http.expectOne((r) => r.method === 'DELETE').flush(null);
+    expect(state.buildSteps).toEqual([]);
+    store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+    http.expectOne(url).flush({ ...deck, cards: [] });
+    expect(state.loading).toBeFalse();
+  });
+
+  it('puts the row back when a removal is kept as a minus', () => {
+    press('all');
+    http.expectOne((r) => r.method === 'DELETE').flush(changed, conflict);
+    http.expectOne(url).flush({ ...deck, cards: [{ ...row, quantity: 4 }] });
+    const put = http.expectOne(cards + '/r');
+    expect(put.request.body.quantity).toBe(3);
+    put.flush({ ...row, quantity: 3 });
+    expect(shown()).toEqual([3]);
+  });
+
+  it('reads the deck only after a board press still waiting has been saved', () => {
+    press(1);
+    store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+    http.expectNone(url);
+    http.expectOne(cards + '/r').flush({ ...row, quantity: 2 });
+    http.expectOne(url).flush({ ...deck, cards: [{ ...row, quantity: 2 }] });
+    expect(shown()).toEqual([2]);
+  });
 
   // Like the API, each token restores the previous snapshot only if the
   // server still has that edit's after-image.
@@ -253,9 +379,6 @@ describe('DeckEffects Build queue', () => {
     it('names the card in the Undo of a removal from the deck board', () => {
       saveAuth('token', 'Owner');
       const undo = TestBed.inject(CollectionUndoService);
-      effects.add(
-        TestBed.inject(DeckEffects).removeCard$.subscribe((action) => store.dispatch(action)),
-      );
       store.dispatch(DeckActions.removeCard({ deckId: 'd', cardId: 'r', name: 'Sol Ring' }));
       http
         .expectOne({
@@ -367,7 +490,6 @@ describe('DeckEffects Build queue', () => {
   });
 
   it('retries a deck board plus against fresh counts and preserves all finishes', () => {
-    effects.add(TestBed.inject(DeckEffects).updateCard$.subscribe((a) => store.dispatch(a)));
     const plus = (quantity: number) =>
       store.dispatch(
         DeckActions.updateCard({
