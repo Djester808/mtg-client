@@ -561,4 +561,35 @@ describe('deck legality check: the "Breaks a rule" list', () => {
     expect(ids({ ...bad, ...unjudged(bad, 'failed', 'e') })).toEqual([]);
     expect(ids({ ...pending, format: 'modern', legality: null })).toEqual([]);
   });
+
+  it('keeps the server’s cards while another format is checked again, for that format only', () => {
+    const modern = detail({ format: 'modern', commanderOracleId: null, legality: tooMany });
+    expect(ids(modern)).toEqual(['c1']);
+    const pending = { ...modern, ...unjudged(modern) };
+    expect(ids(pending)).toEqual(['c1']);
+    // What the card data rules out in the meantime joins the last list.
+    const cardDetails = makeCard({ legalities: { modern: 'banned' } });
+    const added = { ...card, id: 'new', oracleId: 'o2', cardDetails };
+    expect(ids({ ...pending, cards: [card, added] })).toEqual(['c1', 'new']);
+    expect(ids({ ...pending, format: 'standard' })).toEqual([]);
+    expect(ids({ ...modern, ...unjudged(modern, 'failed', 'e') })).toEqual([]);
+  });
+
+  it('lists no card of a legal Vintage deck for being restricted', () => {
+    const cardDetails = makeCard({ legalities: { vintage: 'restricted' } });
+    const vintage = detail({
+      format: 'vintage',
+      commanderOracleId: null,
+      cards: [{ ...card, cardDetails }],
+    });
+    expect(ids(vintage)).toEqual([]);
+    // A second copy is the server's to judge: nothing until it answers, then its card.
+    const two = { ...vintage, cards: [{ ...card, cardDetails, quantity: 2 }] };
+    expect(ids({ ...two, ...unjudged(two) })).toEqual([]);
+    const restricted = verdict({
+      isLegal: false,
+      cards: [{ oracleId: 'o1', name: 'x', copies: 2, issues: ['Restricted'], outsideColors: [] }],
+    });
+    expect(ids({ ...two, legality: restricted })).toEqual(['c1']);
+  });
 });
