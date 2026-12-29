@@ -71,6 +71,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.paused = hidden;
     if (!this.movedMenu) return;
     this.movedMenu.style.visibility = hidden ? 'hidden' : '';
+    // mutation-gate equivalent `true`: the menu is hidden by then, and a hidden field takes no focus
     if (!hidden) this.movedMenu.querySelector('input')?.focus({ preventScroll: true });
   }
   @Output() searched = new EventEmitter<string>();
@@ -81,8 +82,11 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   readonly touch = inject(BreakpointsService).isTouch;
   private readonly zone = inject(NgZone);
   keyboardInset = 0;
+  // mutation-gate equivalent `true`: openMenu sets sheet before anything reads it
   sheet = false;
+  // mutation-gate equivalent `true`: openMenu clears keys before the list that reads it is drawn
   keys = false;
+  // mutation-gate equivalent `"Stryker was here!"`: openMenu clears the query before rows are read
   query = '';
   private filtered?: { options: SelectMenuOption[]; query: string; rows: SelectMenuOption[] };
   get rows() {
@@ -422,6 +426,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     window.visualViewport?.removeEventListener('scroll', this.viewportChanged);
     document.removeEventListener('scroll', this.closeOnScroll, true);
     document.removeEventListener('click', this.onDocClick, true);
+    // mutation-gate equivalent `true`: only an open menu is released, and the open one is openInstance
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
     if (this.sheet) this.entry.release();
   }
@@ -607,6 +612,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
       const step = e.key === 'ArrowDown' ? 1 : -1;
       const next = this.activeIdx + step;
       this.highlight(
+        // mutation-gate equivalent `last > 0`: with one row, wrapping and clamping both give row 0
         this.customFind && last >= 0
           ? next < 0
             ? last
@@ -652,7 +658,6 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     const room = Math.max(0, Math.min(fade, (menu.clientHeight - item.offsetHeight) / 2));
     const top = item.offsetTop - room;
     const bottom = item.offsetTop + item.offsetHeight + room - menu.clientHeight;
-    // mutation-gate equivalent `top <= menu.scrollTop`: at equality it sets the same scrollTop
     if (top < menu.scrollTop) menu.scrollTop = top;
     // mutation-gate equivalent `bottom >= menu.scrollTop`: at equality it sets the same scrollTop
     else if (bottom > menu.scrollTop) menu.scrollTop = bottom;

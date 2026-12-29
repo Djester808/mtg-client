@@ -1,5 +1,5 @@
 import { Component, signal } from '@angular/core';
-import { FormsModule, NgModel } from '@angular/forms';
+import { FormControl, FormsModule, NgModel, ReactiveFormsModule } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { ErrorHandler } from '@angular/core';
@@ -1542,5 +1542,757 @@ describe('Shared dropdown', () => {
     expect(message()).toBe('Try later.');
     set({ failed: '', options: [], emptyLabel: 'No sets yet.' });
     expect(message()).toBe('No sets yet.');
+  });
+});
+
+@Component({
+  standalone: true,
+  imports: [ReactiveFormsModule, SelectMenuComponent],
+  template: '<app-select-menu ariaLabel="Set" [formControl]="control" [options]="options" />',
+})
+class ReactiveHostComponent {
+  control = new FormControl('a', { nonNullable: true });
+  options: SelectMenuOption[] = [
+    { value: 'a', label: 'Alpha' },
+    { value: 'b', label: 'Beta' },
+  ];
+}
+
+// MtgEngine#1003: the rules of opening, closing, keys, search and placement, as a person or
+// the component's parent sees them.
+describe('Shared dropdown rules', () => {
+  const phone = signal(false);
+  const touch = signal(false);
+  let made: ComponentFixture<unknown>[];
+  let restore: (() => void)[];
+  const many = (count: number, word = 'Set ') =>
+    Array.from({ length: count }, (_, i) => ({ value: String(i), label: word + i }));
+
+  beforeEach(() => {
+    phone.set(false);
+    touch.set(false);
+    made = [];
+    restore = [];
+    TestBed.configureTestingModule({
+      providers: [{ provide: BreakpointsService, useValue: { isPhone: phone, isTouch: touch } }],
+    });
+  });
+  afterEach(() => {
+    made.forEach((f) => f.destroy());
+    restore.reverse().forEach((undo) => undo());
+  });
+
+  /** A rendered dropdown with three choices, unless the test says otherwise. */
+  function make(inputs: Record<string, unknown> = {}) {
+    const f = TestBed.createComponent(SelectMenuComponent);
+    made.push(f);
+    for (const [name, value] of Object.entries({ options: many(3), ...inputs }))
+      f.componentRef.setInput(name, value);
+    f.detectChanges();
+    const host: HTMLElement = f.nativeElement;
+    const btn = host.querySelector<HTMLButtonElement>('.asm-btn')!;
+    const c = f.componentInstance;
+    const open = () => {
+      btn.focus();
+      btn.click();
+      f.detectChanges();
+    };
+    return { f, c, btn, host, open };
+  }
+  const menu = () => document.querySelector<HTMLElement>('.asm-menu:not([data-leaving])')!;
+  const panel = () => menu().querySelector('section')!;
+  const list = () => menu().querySelector<HTMLElement>('.choices')!;
+  const find = () => menu().querySelector<HTMLInputElement>('input')!;
+  const rows = () => Array.from(menu().querySelectorAll<HTMLElement>('[role=option]'));
+  const names = () => rows().map((o) => o.textContent!.trim());
+  const ringed = () => menu().querySelector('.is-key-active')?.textContent?.trim() ?? null;
+  function press(target: Element, key: string, init: KeyboardEventInit = {}): KeyboardEvent {
+    const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init });
+    target.dispatchEvent(e);
+    return e;
+  }
+  function type(f: ComponentFixture<unknown>, text: string): void {
+    find().value = text;
+    find().dispatchEvent(new Event('input'));
+    f.detectChanges();
+  }
+  /** A phone whose history answers as a browser's would, with nothing really navigating. */
+  function onPhone(): void {
+    phone.set(true);
+    touch.set(true);
+    let state = {};
+    spyOn(history, 'pushState').and.callFake((data) => {
+      state = data;
+    });
+    spyOnProperty(history, 'state').and.callFake(() => state);
+    spyOn(history, 'back').and.callFake(() => {
+      state = {};
+    });
+  }
+  const back = () => window.dispatchEvent(new PopStateEvent('popstate'));
+  function token(name: string, value: string): void {
+    const style = document.body.style;
+    const previous = style.getPropertyValue(name);
+    style.setProperty(name, value);
+    restore.push(() => style.setProperty(name, previous));
+  }
+  /** A button at a set place, with the safe area set round it, so no window size decides. */
+  function park(btn: HTMLElement, at: string): DOMRect {
+    btn.style.cssText = 'position:fixed;left:50px;' + at;
+    return btn.getBoundingClientRect();
+  }
+  function roomBelow(btn: HTMLElement, pixels: number): void {
+    const foot = btn.getBoundingClientRect().bottom + 6 + 8 + pixels;
+    token('--safe-bottom', document.documentElement.clientHeight - foot + 'px');
+  }
+  /** Long enough for a ResizeObserver to have answered a change of size. */
+  const frames = async () => {
+    for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  };
+
+  it('says "No options" when its host gave no other words for an empty list', () => {
+    make({ options: [] }).open();
+    expect(menu().querySelector('.app-menu-empty')!.textContent!.trim()).toBe('No options');
+  });
+
+  it('shows no note and keeps its own name as the hint when it is off without a reason', () => {
+    const { btn, host } = make({ disabled: true, value: '1' });
+    expect(host.querySelector('small')).toBeNull();
+    expect(btn.hasAttribute('aria-describedby')).toBeFalse();
+    expect(btn.title).toBe('Set 1');
+  });
+
+  it('hides its list while the host suspends it, then shows it again with Find ready', () => {
+    const { c, open } = make({ options: many(12) });
+    open();
+    c.suspended = true;
+    expect(getComputedStyle(menu()).visibility).toBe('hidden');
+    (document.activeElement as HTMLElement).blur();
+    c.suspended = false;
+    expect(getComputedStyle(menu()).visibility).toBe('visible');
+    expect(document.activeElement).toBe(find());
+  });
+
+  it('shows its list again after a suspension when the list has no Find', () => {
+    const { c, open } = make();
+    open();
+    c.suspended = true;
+    expect(() => (c.suspended = false)).not.toThrow();
+    expect(getComputedStyle(menu()).visibility).toBe('visible');
+  });
+
+  it("leaves a host's own list whole, whatever was typed", () => {
+    const { f, open } = make({ customFind: 'Exact tag' });
+    open();
+    type(f, 'nothing like these');
+    expect(names()).toEqual(['Set 0', 'Set 1', 'Set 2']);
+  });
+
+  it('filters new options by the text already typed', () => {
+    const { f, open } = make({ options: many(12) });
+    open();
+    type(f, '1');
+    f.componentRef.setInput('options', many(22, 'Deck '));
+    f.detectChanges();
+    expect(names()).toEqual(['Deck 1', ...many(10, 'Deck 1').map((o) => o.label), 'Deck 21']);
+  });
+
+  it('shows the matches from the first one after the list was scrolled', () => {
+    const { f, open } = make({ options: many(30) });
+    open();
+    list().scrollTop = 200;
+    expect(list().scrollTop).toBe(200);
+    type(f, 'Set');
+    expect(list().scrollTop).toBe(0);
+  });
+
+  it('leaves Enter to the Clear button once the search text changed', () => {
+    onPhone();
+    const { f, c, open } = make({ options: many(12) });
+    const chosen: string[] = [];
+    c.valueChange.subscribe((v) => chosen.push(v));
+    open();
+    press(find(), 'ArrowDown');
+    type(f, 'Set 11');
+    const clear = menu().querySelector('[aria-label="Clear"]')!;
+    expect(press(clear, 'Enter').defaultPrevented).toBeFalse();
+    expect(c.open).toBeTrue();
+    expect(chosen).toEqual([]);
+  });
+
+  it('shows a value its form writes later', () => {
+    const f = TestBed.createComponent(ReactiveHostComponent);
+    made.push(f);
+    f.detectChanges();
+    const btn: HTMLButtonElement = f.nativeElement.querySelector('button');
+    f.componentInstance.control.setValue('b');
+    f.detectChanges();
+    expect(btn.textContent!.trim()).toBe('Beta');
+  });
+
+  it('closes its open list and turns off when its form disables it', () => {
+    const f = TestBed.createComponent(ReactiveHostComponent);
+    made.push(f);
+    f.detectChanges();
+    const btn: HTMLButtonElement = f.nativeElement.querySelector('button');
+    btn.click();
+    f.detectChanges();
+    f.componentInstance.control.disable();
+    f.detectChanges();
+    expect(menu()).toBeNull();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
+    expect(btn.disabled).toBeTrue();
+  });
+
+  it('does not count being disabled or enabled while closed as a touch', () => {
+    const f = TestBed.createComponent(ReactiveHostComponent);
+    made.push(f);
+    f.detectChanges();
+    const control = f.componentInstance.control;
+    control.disable();
+    control.enable();
+    expect(control.touched).toBeFalse();
+  });
+
+  it('stays open when its form enables a list that is already open', () => {
+    const f = TestBed.createComponent(ReactiveHostComponent);
+    made.push(f);
+    f.detectChanges();
+    f.nativeElement.querySelector('button').click();
+    f.detectChanges();
+    f.componentInstance.control.enable();
+    f.detectChanges();
+    expect(menu()).not.toBeNull();
+  });
+
+  it('opens with no keyboard ring after a keyboard session', () => {
+    const { btn, open } = make({ value: '1' });
+    open();
+    press(btn, 'ArrowDown');
+    press(btn, 'Escape');
+    open();
+    expect(ringed()).toBeNull();
+  });
+
+  for (const key of ['ArrowDown', 'ArrowUp', 'Home', 'End', 's']) {
+    it(`draws the keyboard ring on the row that "${key}" reaches`, () => {
+      const { f, btn, open } = make({ value: '1' });
+      open();
+      press(btn, key);
+      f.detectChanges();
+      const reached = { ArrowDown: 'Set 2', ArrowUp: 'Set 0', Home: 'Set 0', End: 'Set 2' }[key];
+      expect(ringed()).toBe(reached ?? 'Set 2');
+    });
+  }
+
+  it('closes the phone sheet on Back and returns focus to its button', () => {
+    onPhone();
+    const { c, btn, open } = make();
+    open();
+    back();
+    expect(c.open).toBeFalse();
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it('leaves a desktop list open on Back', () => {
+    const { c, open } = make();
+    open();
+    back();
+    expect(c.open).toBeTrue();
+  });
+
+  it('keeps a suspended sheet on Back, tells its host, and closes on the next one', () => {
+    onPhone();
+    const { c, open } = make();
+    let told = 0;
+    c.suspendedBack.subscribe(() => told++);
+    open();
+    c.suspended = true;
+    history.back();
+    back();
+    expect(c.open).toBeTrue();
+    expect(told).toBe(1);
+    expect(history.state).toEqual(jasmine.objectContaining({ dropdown: jasmine.any(String) }));
+    c.suspended = false;
+    history.back();
+    back();
+    expect(c.open).toBeFalse();
+  });
+
+  it('commits a choice once, however many times history moves afterwards', fakeAsync(() => {
+    onPhone();
+    const { c, open } = make();
+    const chosen: string[] = [];
+    c.valueChange.subscribe((v) => chosen.push(v));
+    open();
+    rows()[1].click();
+    back();
+    tick(0);
+    back();
+    tick(500);
+    expect(chosen).toEqual(['1']);
+  }));
+
+  it("holds the sheet's height while Find narrows its rows", () => {
+    onPhone();
+    const { f, open } = make({ options: many(40) });
+    open();
+    panel().style.animation = 'none';
+    const height = panel().offsetHeight;
+    type(f, 'Set 39');
+    expect(rows().length).toBe(1);
+    expect(panel().offsetHeight).toBe(height);
+  });
+
+  for (const event of ['resize', 'scroll']) {
+    it(`lifts the sheet above the keyboard on a visual viewport ${event}`, () => {
+      onPhone();
+      const viewport = window.visualViewport!;
+      spyOnProperty(window, 'innerHeight').and.returnValue(800);
+      const height = spyOnProperty(viewport, 'height').and.returnValue(800);
+      spyOnProperty(viewport, 'offsetTop').and.returnValue(0);
+      spyOnProperty(viewport, 'scale').and.returnValue(1);
+      const { f, open } = make();
+      open();
+      height.and.returnValue(500);
+      viewport.dispatchEvent(new Event(event));
+      f.detectChanges();
+      expect(getComputedStyle(menu()).paddingBottom).toBe('300px');
+    });
+  }
+
+  it('opens, lifts nothing and closes where there is no visual viewport', () => {
+    onPhone();
+    spyOnProperty(window, 'visualViewport').and.returnValue(null);
+    const { c, open } = make();
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    let opened = 0;
+    c.opened.subscribe(() => opened++);
+    open();
+    expect(c.keyboardInset).toBe(0);
+    expect(opened).toBe(1);
+    c.dismiss();
+    expect(c.open).toBeFalse();
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it('leaves with the sheet motion on a phone', () => {
+    onPhone();
+    const { f, c, open } = make();
+    open();
+    c.dismiss();
+    f.detectChanges();
+    expect(document.querySelector('[data-leaving="sheet"]')).not.toBeNull();
+  });
+
+  it('opens the phone sheet in the top layer, and a page list in the page', () => {
+    make().open();
+    expect(menu().matches(':popover-open')).toBeFalse();
+    onPhone();
+    make().open();
+    expect(menu().matches(':popover-open')).toBeTrue();
+  });
+
+  it('reports opening a short list with a mouse, which has no Find to focus', () => {
+    const { c, open } = make();
+    let opened = 0;
+    c.opened.subscribe(() => opened++);
+    open();
+    expect(opened).toBe(1);
+  });
+
+  it('opens with a current choice far down the list in view', () => {
+    const { open } = make({ options: many(40), value: '35' });
+    open();
+    const box = list().getBoundingClientRect();
+    const row = rows()[35].getBoundingClientRect();
+    expect(row.top).toBeGreaterThanOrEqual(box.top - 0.5);
+    expect(row.bottom).toBeLessThanOrEqual(box.bottom + 0.5);
+  });
+
+  it('is at least as wide as a wide button', () => {
+    const { btn, open } = make();
+    btn.style.cssText = 'width:300px;max-width:none';
+    open();
+    expect(menu().offsetWidth).toBeGreaterThanOrEqual(300);
+  });
+
+  it('is only as wide as its rows for a narrow button', () => {
+    const { btn, open } = make();
+    btn.style.width = '80px';
+    open();
+    expect(menu().offsetWidth).toBeLessThan(200);
+  });
+
+  it('opens a short list below its button when its own rows fit there', () => {
+    const { btn, open } = make();
+    park(btn, 'top:300px');
+    token('--safe-top', '-2000px');
+    roomBelow(btn, 200);
+    open();
+    expect(menu().getBoundingClientRect().top).toBeGreaterThan(btn.getBoundingClientRect().bottom);
+  });
+
+  for (const [short, side] of [
+    [0, 'below'],
+    [1, 'above'],
+  ] as const) {
+    it(`opens a find list ${side} with ${short}px less room than eight rows and Find need`, () => {
+      // Measure the full height on a throwaway opening: the scroll area, a control and 16px.
+      const first = make({ customFind: 'Exact tag' });
+      first.open();
+      const style = getComputedStyle(list());
+      const full = parseFloat(style.maxHeight) + parseFloat(style.getPropertyValue('--ctl-h')) + 16;
+      first.c.dismiss();
+      const { btn, open } = make({ customFind: 'Exact tag' });
+      park(btn, 'top:300px');
+      token('--safe-top', '-2000px');
+      roomBelow(btn, full - short);
+      open();
+      menu().style.animation = 'none';
+      const up = menu().getBoundingClientRect().bottom < btn.getBoundingClientRect().top;
+      expect(up ? 'above' : 'below').toBe(side);
+    });
+  }
+
+  it('stops a list above its button short of the safe top, growing from its foot', () => {
+    const { btn, open } = make({ options: many(30) });
+    const at = park(btn, 'top:300px');
+    token('--safe-top', '100px');
+    roomBelow(btn, 0);
+    open();
+    menu().style.animation = 'none';
+    const box = menu().getBoundingClientRect();
+    expect(box.top).toBeCloseTo(108, 0);
+    expect(box.bottom).toBeCloseTo(at.top - 6, 0);
+    const origin = parseFloat(getComputedStyle(menu()).transformOrigin.split(' ')[1]);
+    expect(origin).toBeCloseTo(menu().offsetHeight, 0);
+  });
+
+  it('measures its full height again, and moves above when it no longer fits below', async () => {
+    touch.set(true);
+    const { btn, open } = make({ options: many(30) });
+    const at = park(btn, 'top:400px');
+    token('--safe-top', at.top - 20 + 'px');
+    roomBelow(btn, 150);
+    open();
+    menu().style.animation = 'none';
+    expect(menu().offsetHeight).toBeLessThanOrEqual(150);
+    find().focus();
+    token('--safe-top', '-2000px');
+    roomBelow(btn, 200);
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(menu().getBoundingClientRect().bottom).toBeCloseTo(at.top - 6, 0);
+  });
+
+  it('drops its upward anchoring when it moves below its button', async () => {
+    touch.set(true);
+    const { btn, open } = make({ options: many(12) });
+    park(btn, 'top:400px');
+    token('--safe-top', '0px');
+    roomBelow(btn, 0);
+    open();
+    menu().style.animation = 'none';
+    expect(menu().getBoundingClientRect().bottom).toBeLessThan(btn.getBoundingClientRect().top);
+    const height = menu().offsetHeight;
+    find().focus();
+    park(btn, 'top:20px');
+    roomBelow(btn, 900);
+    window.dispatchEvent(new Event('resize'));
+    await new Promise((resolve) => setTimeout(resolve));
+    const box = menu().getBoundingClientRect();
+    expect(box.top).toBeCloseTo(btn.getBoundingClientRect().bottom + 6, 0);
+    expect(menu().offsetHeight).toBeGreaterThanOrEqual(height);
+    expect(menu().offsetHeight).toBeLessThan(600);
+    expect(parseFloat(getComputedStyle(menu()).transformOrigin.split(' ')[1])).toBe(0);
+  });
+
+  it('stays inside the screen when its options widen it after it opened', async () => {
+    const { f, btn, open } = make({ loading: true });
+    btn.style.cssText = 'position:fixed;right:0;top:10px';
+    open();
+    menu().style.animation = 'none';
+    await frames();
+    const width = menu().offsetWidth;
+    f.componentRef.setInput('options', many(3, 'A much longer name of a set that arrives late '));
+    f.componentRef.setInput('loading', false);
+    f.detectChanges();
+    await frames();
+    expect(menu().offsetWidth).toBeGreaterThan(width);
+    expect(menu().getBoundingClientRect().right).toBeLessThanOrEqual(
+      document.documentElement.clientWidth - 8 + 0.5,
+    );
+  });
+
+  it('keeps a phone sheet open when something behind it scrolls', () => {
+    onPhone();
+    const { c, open } = make();
+    open();
+    const behind = document.body.appendChild(document.createElement('div'));
+    restore.push(() => behind.remove());
+    behind.dispatchEvent(new Event('scroll'));
+    expect(c.open).toBeTrue();
+  });
+
+  it('keeps a suspended list open through a scroll and an Escape', () => {
+    const { c, open } = make();
+    open();
+    c.suspended = true;
+    const behind = document.body.appendChild(document.createElement('div'));
+    restore.push(() => behind.remove());
+    behind.dispatchEvent(new Event('scroll'));
+    press(document.body, 'Escape');
+    expect(c.open).toBeTrue();
+  });
+
+  it('does nothing when told to dismiss while closed', () => {
+    const { c, btn } = make();
+    let dismissed = 0;
+    c.dismissed.subscribe(() => dismissed++);
+    btn.blur();
+    c.dismiss();
+    expect(dismissed).toBe(0);
+    expect(document.activeElement).not.toBe(btn);
+  });
+
+  it('returns focus to its button without scrolling the panel it sits in', () => {
+    const { c, btn, host, open } = make();
+    const box = document.createElement('div');
+    box.style.cssText = 'height:40px;overflow:auto';
+    box.innerHTML = '<div style="height:200px"></div><div style="height:200px"></div>';
+    box.firstElementChild!.after(host);
+    document.body.appendChild(box);
+    restore.push(() => box.remove());
+    open();
+    box.scrollTop = 0;
+    (document.activeElement as HTMLElement).blur();
+    c.dismiss();
+    expect(document.activeElement).toBe(btn);
+    expect(box.scrollTop).toBe(0);
+  });
+
+  it('keeps the Escape that closes it from the panel around it', () => {
+    const { c, btn, host, open } = make();
+    const around = document.createElement('div');
+    let heard = 0;
+    around.addEventListener('keydown', () => heard++);
+    around.appendChild(host);
+    document.body.appendChild(around);
+    restore.push(() => around.remove());
+    open();
+    press(btn, 'Escape');
+    expect(c.open).toBeFalse();
+    expect(heard).toBe(0);
+  });
+
+  for (const [name, inputs, sheet] of [
+    ['a phone sheet', {}, true],
+    ["a host's own list", { customFind: 'Exact tag' }, false],
+  ] as const) {
+    it(`keeps ${name} open on Tab and drops the keyboard ring`, () => {
+      if (sheet) onPhone();
+      const { f, c, btn, open } = make(inputs);
+      open();
+      press(btn, 'ArrowDown');
+      f.detectChanges();
+      expect(ringed()).not.toBeNull();
+      expect(press(btn, 'Tab').defaultPrevented).toBeFalse();
+      f.detectChanges();
+      expect(c.open).toBeTrue();
+      expect(ringed()).toBeNull();
+    });
+  }
+
+  const emptyAction = () => menu().querySelector<HTMLButtonElement>('.app-menu-empty button')!;
+
+  it('closes on Shift+Tab rather than go to the empty action', () => {
+    const { c, btn, open } = make({ options: [], emptyAction: 'Add' });
+    open();
+    expect(press(btn, 'Tab', { shiftKey: true }).defaultPrevented).toBeFalse();
+    expect(c.open).toBeFalse();
+  });
+
+  it('closes on a second Tab, from the empty action itself', () => {
+    const { c, btn, open } = make({ options: [], emptyAction: 'Add' });
+    open();
+    expect(press(btn, 'Tab').defaultPrevented).toBeTrue();
+    expect(press(emptyAction(), 'Tab').defaultPrevented).toBeFalse();
+    expect(c.open).toBeFalse();
+  });
+
+  it('hears no scroll once it was destroyed while open', () => {
+    const { f, c, open } = make();
+    let touched = 0;
+    let dismissed = 0;
+    c.registerOnTouched(() => touched++);
+    c.dismissed.subscribe(() => dismissed++);
+    open();
+    f.destroy();
+    const behind = document.body.appendChild(document.createElement('div'));
+    restore.push(() => behind.remove());
+    behind.dispatchEvent(new Event('scroll'));
+    expect([touched, dismissed]).toEqual([0, 0]);
+  });
+
+  it('stops watching the box round it once it was destroyed while open', async () => {
+    const { f, c, host, open } = make({ customFind: 'Exact tag' });
+    let dismissed = 0;
+    c.dismissed.subscribe(() => dismissed++);
+    const box = document.createElement('div');
+    box.setAttribute('aria-modal', 'true');
+    box.style.cssText = 'position:fixed;top:40px;left:50px';
+    box.innerHTML = '<div style="height:90px"></div>';
+    box.appendChild(host);
+    document.body.appendChild(box);
+    restore.push(() => box.remove());
+    open();
+    await frames();
+    f.destroy();
+    (box.firstElementChild as HTMLElement).style.height = '20px';
+    await frames();
+    expect(dismissed).toBe(0);
+  });
+
+  it('shows the end of a row taller than the list when it is reached again from its start', () => {
+    const { btn, open } = make({ options: many(12) });
+    open();
+    press(btn, 'End');
+    const row = rows()[11];
+    list().style.maxHeight = row.offsetHeight - 8 + 'px';
+    list().scrollTop = row.offsetTop;
+    press(btn, 'End');
+    expect(list().scrollTop).toBe(row.offsetTop + row.offsetHeight - list().clientHeight);
+  });
+
+  it("opens a host's own list with no row active, even when one holds the value", () => {
+    const { f, c, open } = make({ customFind: 'Exact tag', value: '1' });
+    const chosen: string[] = [];
+    c.valueChange.subscribe((v) => chosen.push(v));
+    open();
+    expect(find().hasAttribute('aria-activedescendant')).toBeFalse();
+    press(find(), 'Enter');
+    f.detectChanges();
+    expect(chosen).toEqual([]);
+    expect(c.open).toBeTrue();
+  });
+
+  it('leaves the keys of a word still being composed to the input method', () => {
+    const { f, c, open } = make({ options: many(12), value: '1' });
+    const chosen: string[] = [];
+    c.valueChange.subscribe((v) => chosen.push(v));
+    open();
+    press(find(), 'ArrowDown');
+    f.detectChanges();
+    expect(press(find(), 'ArrowDown', { isComposing: true }).defaultPrevented).toBeFalse();
+    press(find(), 'Enter', { isComposing: true });
+    f.detectChanges();
+    expect(ringed()).toBe('Set 2');
+    expect(c.open).toBeTrue();
+    expect(chosen).toEqual([]);
+  });
+
+  it('takes the height of its new rows when it opened without Find', () => {
+    onPhone();
+    const { f, open } = make({ options: many(10, 'A very long name '.repeat(8)) });
+    token('--safe-top', '0px');
+    // A home indicator's room takes the sheet past the floor a sheet with Find keeps.
+    token('--safe-bottom', '40px');
+    open();
+    panel().style.animation = 'none';
+    // The height a sheet with Find keeps at least, as this window resolves it.
+    const probe = document.body.appendChild(document.createElement('div'));
+    restore.push(() => probe.remove());
+    probe.style.height = 'min(460px, 88dvh)';
+    const limit = probe.offsetHeight;
+    expect(panel().offsetHeight).toBeGreaterThan(limit + 1);
+    f.componentRef.setInput('options', many(12));
+    f.detectChanges();
+    type(f, 'Set 11');
+    expect(panel().offsetHeight).toBeLessThanOrEqual(limit + 1);
+  });
+
+  it('leaves a typed letter to the Find field', () => {
+    const { f, open } = make({ options: many(12) });
+    open();
+    expect(press(find(), 's').defaultPrevented).toBeFalse();
+    f.detectChanges();
+    expect(ringed()).toBeNull();
+  });
+
+  for (const [key, row] of [
+    ['Home', 'Set 0'],
+    ['End', 'Set 11'],
+  ] as const) {
+    it(`moves the highlight to ${row} with ${key} from Find`, () => {
+      const { f, open } = make({ options: many(12), value: '5' });
+      open();
+      expect(press(find(), key).defaultPrevented).toBeTrue();
+      f.detectChanges();
+      expect(ringed()).toBe(row);
+    });
+  }
+
+  it('leaves Enter to the Close button until an arrow has moved the highlight', () => {
+    onPhone();
+    const { c, open } = make({ value: '1' });
+    open();
+    const close = menu().querySelector('[aria-label="Close"]')!;
+    expect(press(close, 'Enter').defaultPrevented).toBeFalse();
+    const chosen: string[] = [];
+    c.valueChange.subscribe((v) => chosen.push(v));
+    press(close, 'ArrowDown');
+    expect(press(close, 'Enter').defaultPrevented).toBeTrue();
+    back();
+    expect(c.open).toBeFalse();
+  });
+
+  it("lets the arrows pass when a host's own list is empty, and still takes Enter", () => {
+    const { btn, open } = make({ options: [], customFind: 'Exact tag' });
+    open();
+    expect(press(btn, 'ArrowDown').defaultPrevented).toBeFalse();
+    expect(press(btn, 'Enter').defaultPrevented).toBeTrue();
+  });
+
+  it('keeps the keyboard down on a touch screen while the arrows move', () => {
+    touch.set(true);
+    const { btn, open } = make({ options: many(12) });
+    open();
+    press(btn, 'ArrowDown');
+    expect(document.activeElement).toBe(btn);
+  });
+
+  it("moves focus to a short sheet's list on an arrow, and names the row it reaches", () => {
+    onPhone();
+    const { f, open } = make({ value: '0' });
+    open();
+    const close = menu().querySelector('[aria-label="Close"]')!;
+    expect(document.activeElement).toBe(close);
+    press(close, 'ArrowDown');
+    f.detectChanges();
+    expect(document.activeElement).toBe(list());
+    expect(list().getAttribute('aria-activedescendant')).toBe(rows()[1].id);
+  });
+
+  it("wraps from each end of a host's own list to the other", () => {
+    const { f, btn, open } = make({ customFind: 'Exact tag' });
+    open();
+    const at = (key: string) => {
+      press(btn, key);
+      f.detectChanges();
+      return ringed();
+    };
+    expect(at('ArrowUp')).toBe('Set 2');
+    expect(at('ArrowDown')).toBe('Set 0');
+    expect(at('ArrowUp')).toBe('Set 2');
+  });
+
+  it('does nothing on Enter when no row is highlighted among several', () => {
+    const { c, btn, open } = make();
+    const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
+    open();
+    press(btn, 'Enter');
+    expect(c.open).toBeTrue();
+    expect(errors).not.toHaveBeenCalled();
   });
 });

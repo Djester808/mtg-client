@@ -131,9 +131,13 @@
         {{
           search.searchText.value?.trim() || search.hasNarrowing
             ? 'Results'
-            : state.identity()
-              ? 'Popular in your colors'
-              : 'Popular cards'
+            : search.order === 'popular-asc'
+              ? state.identity()
+                ? 'Popular in your colors'
+                : 'Popular cards'
+              : state.identity()
+                ? 'Cards in your colors'
+                : 'Cards'
         }}
       </h2>
       <span class="sr-only" aria-live="polite" aria-atomic="true">

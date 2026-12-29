@@ -279,8 +279,12 @@ h3 span {
   header {
     background: var(--bg-surface);
     padding-block: 12px 10px;
+    // One word, never broken: at large text the buttons wrap under it, to the right.
+    justify-content: flex-end;
+    flex-wrap: wrap;
     b {
       font-size: 1.25em;
+      flex: 1 0 auto;
     }
   }
   .search-facet {

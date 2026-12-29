@@ -1,6 +1,7 @@
 import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { TileArtComponent } from '../tile-art/tile-art.component';
 import { ColorMode } from '../../utils/color-filter';
+import { setOption } from '../collection-filters/filter-rows';
 import type { SetSummaryDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CopyLanguagePickerComponent } from '../copy-language-picker/copy-language-picker.component';
@@ -414,12 +415,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         sets: this.allSets,
         options: [
           { value: '', label: 'All sets' },
-          ...this.allSets.map((s) => ({
-            value: s.code,
-            label: s.name,
-            iconCode: s.code,
-            detail: s.cardCount,
-          })),
+          ...this.allSets.map((s) => ({ ...setOption(s.code, s.name), detail: s.cardCount })),
         ],
       };
     return this.setMemo.options;
@@ -428,7 +424,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   get chosenSet(): SelectMenuOption {
     const code = this.activeSet;
     if (!code) return { value: '', label: 'All sets' };
-    return { value: code, label: this.activeSetName || code.toUpperCase(), iconCode: code };
+    return setOption(code, this.activeSetName);
   }
   chooseSet(code: string): void {
     this.activeSet = code || null;
@@ -565,6 +561,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       menu.popover = 'manual';
       menu.showPopover();
     }
+    // mutation-gate equivalent `menu.querySelector('input').focus`: The Set menu template always creates its search input with the menu.
     menu.querySelector('input')?.focus({ preventScroll: true });
   }
 
@@ -1208,6 +1205,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   hasPreviewPrinting(): boolean {
     return this.deckCards.some(
       (row) =>
+        // mutation-gate equivalent `this.previewCard.oracleId`: Only the Remove binding calls this, inside the previewCard ngIf.
         row.oracleId === this.previewCard?.oracleId &&
         (!row.scryfallId || row.scryfallId === this.previewScryfallId),
     );

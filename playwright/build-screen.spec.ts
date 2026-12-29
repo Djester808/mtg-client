@@ -295,6 +295,14 @@ for (const [width, height, scale] of [
       await sheet.locator('[data-chips=types] button').first().click();
       await expect(head).toHaveText(['Clear all', 'Done']);
       await shot('filters-chosen');
+      // The title stays one word on one line; the buttons beside it wrap instead.
+      expect(
+        await sheet.locator('header b').evaluate((el) => {
+          const range = document.createRange();
+          range.selectNodeContents(el);
+          return range.getClientRects().length;
+        }),
+      ).toBe(1);
       await head.first().click();
       await expect(head).toHaveText(['Done']);
       await expect(head).toBeFocused();

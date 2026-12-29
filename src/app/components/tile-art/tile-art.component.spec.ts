@@ -74,9 +74,10 @@ describe('Tile art recovery', () => {
   const tiles = (n: number) => Array.from({ length: n }, () => picture());
   const asking = (all: ReturnType<typeof tiles>) => all.filter((a) => a.asked());
 
-  it('asks again for the same address, keeps the words meanwhile and stops after three tries', fakeAsync(() => {
+  it('asks again for the same address, keeps the words meanwhile and stops after three tries once others load', fakeAsync(() => {
     const a = picture();
     a.fail();
+    picture('/other').answer('load');
     for (const ms of [5000, 15000, 45000]) {
       tick(ms - 1);
       expect(a.asked()).toBeFalse();
@@ -123,10 +124,10 @@ describe('Tile art recovery', () => {
     expect(all.every((a) => !a.el.textContent!.trim())).toBeTrue();
   }));
 
-  it('waits longer after each failed test request and then ends', fakeAsync(() => {
-    const all = tiles(8);
+  it('waits longer after each failed test request, then asks every two minutes', fakeAsync(() => {
+    const all = tiles(2);
     all.forEach((a) => a.fail());
-    for (const ms of [5000, 15000, 45000, 120000]) {
+    for (const ms of [5000, 15000, 45000, 120000, 120000, 120000, 120000]) {
       tick(ms - 1);
       expect(asking(all).length).toBe(0);
       tick(1);
@@ -134,8 +135,37 @@ describe('Tile art recovery', () => {
       expect(out.length).toBe(1);
       out[0].answer('error');
     }
-    tick(600_000);
-    expect(asking(all).length).toBe(0);
+    made.forEach((f) => f.destroy());
+  }));
+
+  it('gets past missing pictures first in line to the good ones once the server is well', fakeAsync(() => {
+    const all = tiles(6);
+    all.forEach((a) => a.fail());
+    const missing = all.slice(0, 4);
+    for (let minute = 0; minute < 10; minute++) {
+      tick(120000);
+      for (let out = asking(all); out.length; out = asking(all))
+        out.forEach((a) => a.answer(missing.includes(a) ? 'error' : 'load'));
+    }
+    expect(all.slice(4).map((a) => a.el.textContent!.trim())).toEqual(['', '']);
+    made.forEach((f) => f.destroy());
+  }));
+
+  it('starts again with the short wait when the tab is shown', fakeAsync(() => {
+    const a = picture();
+    a.fail();
+    for (const ms of [5000, 15000, 45000]) {
+      tick(ms);
+      a.asked();
+      a.answer('error');
+    }
+    tab = 'hidden';
+    document.dispatchEvent(new Event('visibilitychange'));
+    tab = 'visible';
+    document.dispatchEvent(new Event('visibilitychange'));
+    tick(5000);
+    expect(a.asked()).toBeTrue();
+    made.forEach((f) => f.destroy());
   }));
 
   it('sends nothing from a hidden tab, for a covered tile or for one that left the screen', fakeAsync(() => {
@@ -180,6 +210,7 @@ describe('Tile art recovery', () => {
 
   it('gives back its one observer and its listeners when the last tile goes', fakeAsync(() => {
     const removed = spyOn(window, 'removeEventListener').and.callThrough();
+    const unheard = spyOn(document, 'removeEventListener').and.callThrough();
     const all = tiles(3);
     all.forEach((a) => a.fail());
     expect(window.IntersectionObserver).toHaveBeenCalledTimes(1);
@@ -191,6 +222,7 @@ describe('Tile art recovery', () => {
     all[2].f.destroy();
     expect(disconnected).toBe(1);
     expect(removed).toHaveBeenCalledWith('online', jasmine.any(Function));
+    expect(unheard).toHaveBeenCalledWith('visibilitychange', jasmine.any(Function));
     all[1].f.destroy();
     // No tick: fakeAsync fails the test if a timer was left behind.
   }));

@@ -1,8 +1,8 @@
 import { inject, Injectable, NgZone } from '@angular/core';
 
-/** The waits before each test request. After the last one the queue stops until `online`. */
+/** The waits before each test request. The last one repeats for as long as pictures wait. */
 export const RETRY_WAITS = [5000, 15000, 45000, 120000];
-/** Tries of one picture: one that still fails while others load is not there (a 404). */
+/** Failures of one picture while others load before it counts as not there (a 404). */
 const TRIES = 3;
 /** How many go out together once the server has answered. */
 const TOGETHER = 3;
@@ -14,6 +14,10 @@ interface Entry {
   /** Failed since the last test request, so a release does not send it again. */
   spent: boolean;
   tries: number;
+  /** The pictures served when this one first failed: more since then means the server answers. */
+  readonly since: number;
+  /** The last test request it was, so the tests go round. */
+  tested: number;
 }
 
 /**
@@ -33,20 +37,30 @@ export class TileRetryQueue {
   private attempt = 0;
   private releasing = false;
   private streak = 0;
+  private served = 0;
+  private tests = 0;
 
   failed(tile: Element, retry: () => void) {
     this.zone.runOutsideAngular(() => {
       let entry = this.entries.get(tile);
       if (!entry) {
         if (!this.entries.size) this.listen();
-        entry = { retry, visible: false, busy: false, spent: false, tries: 0 };
+        entry = {
+          retry,
+          visible: false,
+          busy: false,
+          spent: false,
+          tries: 0,
+          since: this.served,
+          tested: 0,
+        };
         this.entries.set(tile, entry);
         this.observer!.observe(tile);
       }
       if (entry.busy) {
         entry.busy = false;
         entry.spent = true;
-        entry.tries++;
+        if (this.served > entry.since) entry.tries++;
         if (this.probe === entry) {
           this.probe = undefined;
           this.attempt++;
@@ -56,7 +70,9 @@ export class TileRetryQueue {
     });
   }
 
+  /** Any picture that arrives, waited for or not. */
   loaded(tile: Element) {
+    this.served++;
     const entry = this.entries.get(tile);
     if (!entry) return;
     if (entry.busy) {
@@ -115,9 +131,10 @@ export class TileRetryQueue {
   private next() {
     if (document.visibilityState === 'hidden') return;
     if (this.releasing) return this.release();
-    if (this.timer || this.probe || this.attempt >= RETRY_WAITS.length) return;
+    if (this.timer || this.probe) return;
     if (![...this.entries.values()].some((e) => e.tries < TRIES)) return;
-    this.timer = setTimeout(() => this.test(), RETRY_WAITS[this.attempt]);
+    const wait = RETRY_WAITS[Math.min(this.attempt, RETRY_WAITS.length - 1)];
+    this.timer = setTimeout(() => this.test(), wait);
   }
 
   private release() {
@@ -138,13 +155,16 @@ export class TileRetryQueue {
   private test() {
     this.timer = undefined;
     if (document.visibilityState === 'hidden') return;
-    // The least tried first, so one missing picture does not stand for the server.
-    const [first] = this.ready().sort((a, b) => a[1].tries - b[1].tries);
+    // The least tried and longest unasked first: missing pictures must not stand for the server.
+    const [first] = this.ready().sort(
+      (a, b) => a[1].tries - b[1].tries || a[1].tested - b[1].tested,
+    );
     // Nothing to ask for now; an uncovered page sends no event, so look again later.
     if (!first) return this.next();
     for (const entry of this.entries.values()) entry.spent = false;
     this.streak = 0;
     this.probe = first[1];
+    this.probe.tested = ++this.tests;
     this.probe.busy = true;
     this.probe.retry();
   }
@@ -160,7 +180,9 @@ export class TileRetryQueue {
   };
 
   private readonly shown = () => {
-    if (document.visibilityState === 'hidden') this.clearTimer();
-    else this.next();
+    this.clearTimer();
+    if (document.visibilityState === 'hidden') return;
+    this.attempt = 0;
+    this.next();
   };
 }

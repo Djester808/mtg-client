@@ -1621,6 +1621,10 @@ app-collection-filters .filter-scrim {
   touch-action: none;
 }
 app-collection-filters .binder-panel,
+// Build's Set button says it in the chips' letter size, also where a field takes 16px.
+app-card-search-panel .build-facets app-select-menu.set-choice button.asm-btn[aria-expanded] {
+  font-size: calc(13px * var(--text-scale, 1));
+}
 app-card-search-panel .build-facets {
   app-filter-chips {
     display: block;
