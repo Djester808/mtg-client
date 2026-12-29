@@ -146,7 +146,8 @@ test('the header buttons read in sentence case, and tags and a short count stay 
   // The fixture deck is short of cards: red is the status button's alone.
   expect(look.count).toBe(look.ink);
   expect(look.tag).toBe(look.quiet);
-  expect(look.tagFill).toBe('rgba(0, 0, 0, 0)');
+  // No fill: clear, whatever the colour (forced colours report a clear white).
+  expect(look.tagFill).toMatch(/^rgba\(\d+, \d+, \d+, 0\)$/);
   expect(look.tagEdge).toBe(look.edge);
 });
 

@@ -106,8 +106,10 @@ const shape = (page: Page) =>
         const pips = Array.from(manaEl.querySelectorAll('i')).map((p) => p.getBoundingClientRect());
         const lines = new Set(pips.map((p) => Math.round(p.top))).size;
         const body = row.querySelector('.card-body')!.getBoundingClientRect().width;
-        const beside = ctl.top < mana.bottom - 0.5 && ctl.bottom > mana.top + 0.5;
-        if (!beside && lines === 1 && mana.width + 8 + ctl.width <= body - 0.5) ownLine.push(name);
+        // On a line of its own the control is under the cost. Beside a name and type that wrap it
+        // is centred above the cost's line, which is still beside the cost's column.
+        const under = ctl.top >= mana.bottom - 0.5;
+        if (under && lines === 1 && mana.width + 8 + ctl.width <= body - 0.5) ownLine.push(name);
         // A cost of two or more pips never stands one pip a line (a cell squeezed beside the
         // control at 320 px, 200% text and zoom 2 did that to Nicol Bolas' five).
         if (pips.length > 1 && lines === pips.length) pipColumns.push(name);
