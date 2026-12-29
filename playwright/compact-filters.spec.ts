@@ -114,7 +114,6 @@ for (const failed of [false, true]) {
             (row) => row.querySelector('span')!.textContent,
           ),
           status: el.querySelector('.choices-status')?.textContent?.trim(),
-          row: el.querySelector<HTMLButtonElement>('.done')!.offsetHeight,
         }));
       const start = await read();
       await capture(page, 'pending-' + (failed ? 'failure' : 'success'));
@@ -131,11 +130,10 @@ for (const failed of [false, true]) {
       expect.soft(samples.every((sample) => sample.height === start.height)).toBe(true);
       expect.soft(samples.map((sample) => sample.rows)).toEqual([[], [], [], []]);
       expect.soft(start.status).toBe('Loading choices…');
-      // A failure brings the full form: it may grow, but never scroll while the screen has room.
-      if (!failed)
-        expect
-          .soft(Math.abs(end.height - start.height), JSON.stringify({ start, end }))
-          .toBeLessThanOrEqual(start.row + 10);
+      // The held room is given back with the answer: it used to stay, a large empty panel
+      // (MtgEngine#1083). A failure brings the full form: it may grow, but never scroll while
+      // the screen has room.
+      if (!failed) expect.soft(end.height, JSON.stringify({ start, end })).toBeLessThan(start.height);
       else if (page.viewportSize()!.width >= 640 && page.viewportSize()!.height >= 640)
         expect.soft(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
       expect(end.rows).toEqual(
@@ -150,7 +148,10 @@ for (const failed of [false, true]) {
 }
 
 // The panel was as wide as "Loading choices…" and widened with the answer, so Done moved from
-// under a finger already on its way to it (MtgEngine#1083).
+// under a finger already on its way to it (MtgEngine#1083). Across, it stays at every size.
+// Down, it stays where the panel hangs from its button with room to spare: a phone's sheet
+// grows from the bottom and a short window lifts a tall panel, so there Done follows the
+// loaded panel's height.
 for (const [name, answer] of [
   ['many filters', large],
   ['one card’s filters', one],
@@ -202,15 +203,49 @@ for (const [name, answer] of [
       const where = `${size.width}x${size.height}`;
       await capture(page, `1083-loaded-${where}`);
       expect.soft(Math.abs(loaded.x - loading.x), `${where}: across`).toBeLessThanOrEqual(1);
-      expect.soft(Math.abs(loaded.y - loading.y), `${where}: down`).toBeLessThanOrEqual(1);
+      if (size.width >= 640 && size.height >= 640)
+        expect.soft(Math.abs(loaded.y - loading.y), `${where}: down`).toBeLessThanOrEqual(1);
+      else console.log(`${where}: Done moved ${Math.round(loaded.y - loading.y)} down`);
       // A touch screen keeps a shade over the page while the panel is open.
       await panel.locator('.done').click();
       await expect(panel).toBeHidden();
     }
   });
 
+// The room held for "Loading choices…" stayed after the answer: a large binder with one shared
+// line opened a panel 616 x 414 with nothing under it (MtgEngine#1083).
+test('a loaded panel is only as large as what it holds', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await page.route('**/api/collections/*/query', (r) =>
+    r.fulfill({
+      json: {
+        ...binder,
+        pageData: {
+          ...binder.pageData,
+          total: 300,
+          matchingCopies: 300,
+          totalRows: 300,
+          valuation: { ...binder.pageData.valuation, copies: 300 },
+        },
+      },
+    }),
+  );
+  await openScreen(page, context, 'binder');
+  await page.route(endpoint, (r) => r.fulfill({ json: one }));
+  await resize(page, { width: 1280, height: 800 });
+  const panel = page.locator('.binder-panel');
+  await page.locator('.filters-trigger:visible').first().click();
+  await expect(panel.locator('.same')).toBeVisible();
+  await settleLayout(page);
+  const box = (await panel.boundingBox())!;
+  const last = (await panel.locator('.same').boundingBox())!;
+  // The panel's own 16 px inset and its border stand under the last line.
+  expect(box.y + box.height - last.y - last.height).toBeLessThanOrEqual(18);
+  expect(box.width).toBeCloseTo(360, 0);
+});
+
 for (const backwards of [true, false]) {
-  test('panel boundary ' + (backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
+  test('panel boundary '+ (backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
     await openScreen(page, context, 'binder');
     await page.route(endpoint, (route) => route.fulfill({ json: binderChoices }));
     const phone = page.viewportSize()!.width < 640;

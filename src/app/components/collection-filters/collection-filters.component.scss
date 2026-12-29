@@ -137,19 +137,17 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
     outline: none;
   }
 
-  // A large binder reserves ten rows until the first answer, then gives back at most
-  // one. A small one takes only what it needs. No ceiling: the full form after a failure,
-  // or enlarged text, must never scroll while the screen has room.
+  // A large binder reserves ten rows while it says "Loading choices…". Loaded, the panel is
+  // as high as its content (MtgEngine#1083): no ceiling, the full form after a failure or
+  // enlarged text must never scroll while the screen has room.
   &.first-open {
     --row: calc(var(--ctl-h) + 1.35em + 14px);
     --reserve: calc(10 * var(--row));
     @include from($bp-phone) {
       --row: calc(var(--ctl-h) + 10px);
     }
-    align-content: start;
-    --step: calc(var(--ctl-h) + 10px);
-    min-height: min(var(--limit), var(--reserve) - var(--step));
     &.waiting {
+      align-content: start;
       height: var(--reserve);
       grid-template-rows: auto 1fr auto;
       .choices-status {
@@ -169,11 +167,10 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
     --limit: calc(100dvh - 16px);
     border-radius: var(--ctl-popover-radius);
     transform-origin: top left;
-    // "Loading choices…" is as wide as the answer will be. Few filters draw it narrower.
-    // A panel with a Tag field keeps that width too: typing there must not move its button
-    // from under the open list.
+    // "Loading choices…" takes the widest panel's width. Loaded, it is as wide as its content.
+    // A panel with a Tag field stays full: typing there must not move its button from under
+    // the open list.
     &.waiting,
-    &.first-open,
     &:has(.tag-field) {
       width: min(616px, 100vw - 16px);
     }
