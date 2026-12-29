@@ -115,6 +115,44 @@ describe('LocationSelectComponent across a silent token refresh', () => {
     expect(chosen).toEqual([]);
   });
 
+  it('holds Try again for the wait a 429 names', () => {
+    jasmine.clock().install();
+    jasmine.clock().mockDate(new Date());
+    try {
+      fixture.componentInstance.locations.load(true);
+      http
+        .expectOne(endpoint)
+        .flush(
+          { detail: 'Too many requests. Try again in 3 seconds.' },
+          { status: 429, statusText: 'Too Many Requests' },
+        );
+      fixture.detectChanges();
+      trigger().click();
+      fixture.detectChanges();
+      // Opening the list asks again; answer it the same way if it does.
+      http
+        .match(endpoint)
+        .forEach((r) =>
+          r.flush(
+            { detail: 'Too many requests. Try again in 3 seconds.' },
+            { status: 429, statusText: 'Too Many Requests' },
+          ),
+        );
+      fixture.detectChanges();
+      const retry = alert()!.querySelector('button')!;
+      expect(retry.getAttribute('aria-disabled')).toBe('true');
+      retry.click();
+      http.expectNone(endpoint);
+      jasmine.clock().tick(3100);
+      fixture.detectChanges();
+      expect(alert()!.textContent).toContain('You can try again now.');
+      retry.click();
+      http.expectOne(endpoint).flush([]);
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
   it('still names the saved location after a refresh elsewhere in the app', () => {
     TestBed.inject(HttpClient).get('/api/decks').subscribe();
     http.expectOne('/api/decks').flush(null, expired);

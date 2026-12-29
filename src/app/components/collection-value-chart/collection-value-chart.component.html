@@ -3,6 +3,7 @@
   <div class="value-actions">
     <!-- One range of three, so a radio group (MtgEngine#588). -->
     <div
+      #rangeGroup
       class="range-group"
       role="radiogroup"
       aria-label="Value history range"
@@ -40,6 +41,7 @@
   heading="Value history didn't load"
   [message]="failureReason"
   [busy]="loading"
+  [focusTarget]="rangeGroup.querySelector('[aria-checked=true]')"
   (action)="load(true)"
 />
 

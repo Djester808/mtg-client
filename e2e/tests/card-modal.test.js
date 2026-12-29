@@ -186,7 +186,7 @@ describe('Card Modal — Content, Carousel, Legalities, Flip, Resize', () => {
       return loading.length === 0;
     }, 15000, 'history never finished loading');
 
-    const failed = await driver.findElements(By.css('.history-retry'));
+    const failed = await driver.findElements(By.css('app-card-history-panel app-load-error'));
     expect(failed.length).toBe(0);
 
     const rows = await driver.findElements(By.css('.history-row'));
