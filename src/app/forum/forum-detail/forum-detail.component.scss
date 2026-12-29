@@ -261,6 +261,7 @@ $fd-page-width: 1300px;
   display: inline-block;
   width: 12px;
   height: 12px;
+  box-sizing: border-box;
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
@@ -767,8 +768,31 @@ app-card-grid-filters.cgf-covering .cgf-group {
   gap: 8px;
 }
 
+.comment-note {
+  margin: 0 0 8px;
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+
+  &:empty {
+    margin: 0;
+  }
+}
+
+.comment-edit .comment-note {
+  margin: 0;
+}
+
+.comment-older {
+  display: block;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+
 .comment-edit-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
@@ -813,18 +837,64 @@ app-card-grid-filters.cgf-covering .cgf-group {
   letter-spacing: 0.06em;
   cursor: pointer;
   transition: background 0.15s;
+  // At the control height; a long label wraps inside its column.
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: var(--ctl-h);
+  max-width: 100%;
+  line-height: 1.5;
+  text-align: center;
   // The primary's hover fill, darker: the lighter #ca33e9 it used put the white label under 4.5:1.
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled):not([aria-disabled='true']) {
     background: var(--accent-hover);
   }
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true']:not([aria-busy='true']) {
     opacity: 0.4;
     cursor: not-allowed;
+  }
+  // Busy is held, not off: it keeps its full colour (global.scss).
+  &[aria-busy='true'] {
+    cursor: progress;
+  }
+}
+
+.load-more-comments {
+  display: flex;
+  width: max-content;
+  margin-bottom: 8px;
+}
+
+// Save is as wide as it will be while saving, so the row does not move when it starts.
+.comment-save-btn {
+  display: inline-grid;
+  place-content: center;
+  place-items: center;
+
+  .save-label,
+  &::after {
+    grid-area: 1 / 1;
+  }
+  .save-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  // The spinner and its gap, then the word.
+  &::after {
+    content: 'Saving…';
+    padding-left: 20px;
+    visibility: hidden;
   }
 }
 
 .comment-cancel-btn {
-  padding: 8px 14px;
+  min-height: var(--ctl-h);
+  // With its 1px border, as tall as Save beside it.
+  padding: 7px 14px;
+  line-height: 1.5;
   background: transparent;
   border: 1px solid var(--ctl-border);
   border-radius: 7px;
@@ -832,7 +902,7 @@ app-card-grid-filters.cgf-covering .cgf-group {
   font-size: calc(12px * var(--text-scale, 1));
   cursor: pointer;
   transition: all 0.15s;
-  &:hover {
+  &:hover:not([aria-disabled='true']) {
     border-color: var(--ctl-border-hover);
     color: var(--text-primary);
   }

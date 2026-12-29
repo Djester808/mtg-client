@@ -1,0 +1,385 @@
+import type { BrowserContext, Page, Route, TestInfo } from '@playwright/test';
+import {
+  capture,
+  expect,
+  noCutText,
+  noHorizontalScroll,
+  openRoute,
+  routeFixtures,
+  sweep,
+  test,
+} from './support/kit';
+import deckFixture from './fixtures/deck-detail.json';
+import { DECK_READY, openRules } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
+
+// MtgEngine#1024: while the server has not judged a deck, nothing on the page reads as a result,
+// and a check that fails is said and can be run again.
+
+test.beforeEach(({}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'two sizes are enough');
+});
+
+const [sprite, land] = deckFixture.cards;
+
+const judged = (over: Record<string, unknown> = {}) => ({
+  isLegal: true,
+  isComplete: true,
+  cardCount: 60,
+  issues: [] as string[],
+  cards: [] as unknown[],
+  minCards: 60,
+  maxCards: null as number | null,
+  ...over,
+});
+
+const tooMany = judged({
+  isLegal: false,
+  cards: [
+    {
+      oracleId: sprite.oracleId,
+      name: sprite.cardDetails.name,
+      copies: 5,
+      issues: ['TooManyCopies'],
+      outsideColors: [],
+      limit: 4,
+    },
+  ],
+});
+
+const asCommander = judged({
+  isLegal: false,
+  issues: ['DeckSize', 'NoCommander'],
+  minCards: 100,
+  maxCards: 100,
+});
+
+const deck = (legality = judged()) => ({
+  ...deckFixture,
+  format: 'modern',
+  legality,
+  cards: [
+    { ...sprite, quantity: 5 },
+    { ...land, quantity: 55 },
+  ],
+});
+
+/** Requests held until the test answers them. */
+function held() {
+  const waiting: Route[] = [];
+  return {
+    hold: (route: Route) => void waiting.push(route),
+    async next(): Promise<Route> {
+      await expect.poll(() => waiting.length).toBeGreaterThan(0);
+      return waiting.shift()!;
+    },
+  };
+}
+
+async function open(page: Page, context: BrowserContext, legality = judged(), format = 'modern') {
+  const answer = { ...deck(legality), format };
+  const saves = held();
+  const checks = held();
+  await routeFixtures(page);
+  await page.route('**/api/decks/' + answer.id, (r) =>
+    r.request().method() === 'PUT' ? saves.hold(r) : r.fulfill({ json: answer }),
+  );
+  await page.route('**/api/decks/' + answer.id + '/legality', checks.hold);
+  await page.route('**/api/decks/' + answer.id + '/cards/*', (r) =>
+    r.fulfill({ json: { ...answer.cards[0], quantity: 4 } }),
+  );
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + answer.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  return { answer, saves, checks };
+}
+
+const status = (page: Page) => page.locator('.deck-status-btn');
+const ticks = (page: Page) =>
+  page.locator('.deck-status-btn .bi-check-circle-fill, .status-check .bi-check-circle-fill');
+
+async function toCommander(page: Page) {
+  await page.locator('.format-btn').click();
+  await page.getByRole('menuitemradio', { name: 'Commander', exact: true }).click();
+}
+
+/** The status button's size and the height of its line: neither moves what is under it. */
+const place = (page: Page) =>
+  status(page).evaluate((el) => ({
+    width: el.getBoundingClientRect().width,
+    line: el.closest('.deck-line')!.getBoundingClientRect().height,
+  }));
+
+/** Every width and text size the owner judges a state at, each with its picture. */
+async function looks(page: Page, info: TestInfo, state: string) {
+  const widths =
+    info.project.name === 'se-375'
+      ? [
+          { width: 375, height: 667 },
+          { width: 320, height: 568 },
+        ]
+      : [{ width: 1280, height: 800 }];
+  await sweep(page, {
+    widths,
+    scales: [2, 1],
+    each: async ({ width, scale, where }) => {
+      await capture(page, `${state}-${width}-${(scale ?? 1) * 100}`);
+      await noHorizontalScroll(page, where);
+      await noCutText(page, '.side-panel.is-open app-deck-status-panel', { where });
+    },
+  });
+}
+
+test('a format change says Checking, with no tick, until the server answers', async ({
+  page,
+  context,
+}, info) => {
+  const { answer, saves } = await open(page, context);
+  await expect(status(page)).toHaveText('Legal');
+  const before = await place(page);
+
+  await toCommander(page);
+  const save = await saves.next();
+  await capture(page, 'format-checking');
+  await expect(status(page)).toHaveText('Checking…');
+  await expect(ticks(page)).toHaveCount(0);
+  const after = await place(page);
+  expect(after.line, 'what is under the header does not move').toBe(before.line);
+  // A phone has no width to reserve for the longest label; a wider header holds its place.
+  if (info.project.name !== 'se-375') expect(after.width).toBe(before.width);
+
+  const panel = await openRules(page);
+  await expect(panel.locator('.status-check')).toHaveCount(5);
+  await expect(panel.locator('.status-check .bi-dash-circle')).toHaveCount(5);
+  await expect(ticks(page)).toHaveCount(0);
+  await looks(page, info, 'format-checking-rules');
+
+  await save.fulfill({ json: { ...answer, format: 'commander', legality: asCommander } });
+  await expect(status(page)).toHaveText('2 to fix');
+  await expect(panel.locator('.status-check .bi-check-circle-fill')).not.toHaveCount(0);
+});
+
+test('a failed format change brings back the old format with its own verdict', async ({
+  page,
+  context,
+}) => {
+  const { saves } = await open(page, context);
+  await toCommander(page);
+  const save = await saves.next();
+  await expect(status(page)).toHaveText('Checking…');
+  await save.fulfill({ status: 500, json: {} });
+
+  await expect(status(page)).toHaveText('Legal');
+  await expect(page.locator('.format-btn')).toContainText('Modern');
+});
+
+test('a check that fails is said, shows no tick and runs again', async ({
+  page,
+  context,
+}, info) => {
+  const { checks } = await open(page, context, tooMany);
+  await expect(status(page)).toHaveText('1 to fix');
+  const panel = await openRules(page);
+  await panel.getByRole('button', { name: 'Keep 4: ' + sprite.cardDetails.name }).click();
+
+  const first = await checks.next();
+  await capture(page, 'card-checking');
+  await expect(status(page)).toHaveText('Checking…');
+  await expect(ticks(page)).toHaveCount(0);
+  await first.fulfill({ status: 500, json: {} });
+
+  await expect(status(page)).toHaveText('Check failed');
+  await expect(ticks(page)).toHaveCount(0);
+  await expect(panel.locator('.empty-title')).toHaveText("Deck check didn't finish");
+  await looks(page, info, 'check-failed-rules');
+
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  const second = await checks.next();
+  await expect(status(page)).toHaveText('Checking…');
+  await second.fulfill({ json: judged() });
+  await expect(status(page)).toHaveText('Legal');
+});
+
+test('the Decks page says Checking while a new format saves', async ({ page, context }, info) => {
+  const row = {
+    id: deckFixture.id,
+    name: 'Faeries',
+    coverUri: null,
+    format: 'modern',
+    commanderOracleId: null,
+    cardCount: 60,
+    brokenRuleCount: 0,
+    legalityComplete: true,
+    createdAt: '2026-03-20T10:00:00Z',
+    updatedAt: '2026-04-01T10:00:00Z',
+  };
+  const saves = held();
+  await routeFixtures(page);
+  await page.route('**/api/decks', (r) => r.fulfill({ json: [row] }));
+  await page.route('**/api/decks/' + row.id, saves.hold);
+  await openRoute(page, context, {
+    id: 'decks',
+    path: '/deck',
+    ready: '.verdict',
+    signedIn: true,
+  });
+  const verdict = page.locator('.verdict');
+  await expect(verdict).toHaveText('Legal');
+  await page.locator('[aria-label^="Options for "]').click();
+  await page.getByRole('menuitem', { name: /Set Format/ }).click();
+  const dialog = page.getByRole('dialog', { name: 'Set Format' });
+  await dialog.getByRole('combobox', { name: 'Format: Modern', exact: true }).click();
+  await page.getByRole('option', { name: 'Standard', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Save' }).click();
+  await saves.next();
+
+  await expect(verdict).toHaveText('Checking…');
+  await expect(page.locator('.verdict .bi-check-circle')).toHaveCount(0);
+  const widths =
+    info.project.name === 'se-375'
+      ? [
+          { width: 375, height: 667 },
+          { width: 320, height: 568 },
+        ]
+      : [{ width: 1280, height: 800 }];
+  await sweep(page, {
+    widths,
+    scales: [2, 1],
+    each: async ({ width, scale, where }) => {
+      await verdict.scrollIntoViewIfNeeded();
+      await capture(page, `decks-checking-${width}-${(scale ?? 1) * 100}`);
+      await noHorizontalScroll(page, where);
+      await noCutText(page, '.verdict', { where });
+    },
+  });
+});
+
+test('"Breaks a rule" never says no card breaks one before the check ends', async ({
+  page,
+  context,
+}, info) => {
+  // A commander deck, where the page marks the card with five copies.
+  const [bad] = tooMany.cards as { limit: number }[];
+  const verdict = judged({
+    isLegal: false,
+    cards: [{ ...bad, limit: 1 }],
+    minCards: 100,
+    maxCards: 100,
+  });
+  const { answer, saves, checks } = await open(page, context, verdict, 'commander');
+  await page.getByRole('button', { name: /^Filters/ }).click();
+  const filters = page.getByRole('dialog', { name: 'Filters' });
+  await filters.getByRole('switch', { name: 'Only cards that break a rule' }).click();
+  await filters.getByRole('button', { name: 'Done' }).click();
+  const empty = page.locator('.empty-state');
+  await expect(empty).toHaveCount(0);
+
+  const widths = info.project.name === 'se-375' ? [{ width: 375, height: 667 }] : undefined;
+  const shoot = (state: string) =>
+    sweep(page, {
+      widths: widths ?? [{ width: 1280, height: 800 }],
+      scales: [2, 1],
+      each: async ({ width, scale, where }) => {
+        await empty.scrollIntoViewIfNeeded();
+        await capture(page, `breaks-${state}-${width}-${(scale ?? 1) * 100}`);
+        await noHorizontalScroll(page, where);
+        await noCutText(page, '.empty-state', { where });
+      },
+    });
+
+  // A new format whose card data rules nothing out has no list until the server answers.
+  await page.locator('.format-btn').click();
+  await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).click();
+  const toModern = await saves.next();
+  await expect(empty.locator('.empty-title')).toHaveText('Checking the deck…');
+  // A rule with no card to list: the empty list says it, not that no card breaks one.
+  const short = judged({ isLegal: false, issues: ['DeckSize'], minCards: 75 });
+  await toModern.fulfill({ json: { ...answer, format: 'modern', legality: short } });
+  await expect(status(page)).toHaveText('1 to fix');
+  await expect(empty.locator('.empty-sub')).toHaveText(
+    'Card count: 60 cards. Modern needs at least 75.',
+  );
+  await shoot('no-card');
+
+  // Back in Commander there is no last list until the server answers.
+  await toCommander(page);
+  const save = await saves.next();
+  await expect(empty.locator('.empty-title')).toHaveText('Checking the deck…');
+  await shoot('checking');
+  await save.fulfill({ json: { ...answer, format: 'commander', legality: verdict } });
+  await expect(empty).toHaveCount(0);
+
+  // The same format keeps its list until the check fails.
+  const panel = await openRules(page);
+  await panel.getByRole('button', { name: 'Keep 1: ' + sprite.cardDetails.name }).click();
+  const check = await checks.next();
+  await expect(empty).toHaveCount(0);
+  await check.fulfill({ status: 500, json: {} });
+  await page.locator('.side-panel.is-open .side-panel-close').click();
+  await expect(empty.locator('.empty-title')).toHaveText("Deck check didn't finish");
+  await expect(empty).not.toContainText('No card here breaks a rule');
+  await shoot('failed');
+  await empty.getByRole('button', { name: 'Try again' }).click();
+  await checks.next();
+  await expect(empty).toHaveCount(0);
+});
+
+test('Build says a failed check and offers it again', async ({ page, context }, info) => {
+  const { checks } = await open(page, context, tooMany);
+  const panel = await openRules(page);
+  await panel.getByRole('button', { name: 'Keep 4: ' + sprite.cardDetails.name }).click();
+  await (await checks.next()).fulfill({ status: 500, json: {} });
+  await expect(status(page)).toHaveText('Check failed');
+  await page.locator('.side-panel.is-open .side-panel-close').click();
+  const widths =
+    info.project.name === 'se-375'
+      ? [
+          { width: 375, height: 667 },
+          { width: 320, height: 568 },
+        ]
+      : [{ width: 1280, height: 800 }];
+  await sweep(page, {
+    widths,
+    scales: [2, 1],
+    each: async ({ width, scale, where }) => {
+      await capture(page, `header-failed-${width}-${(scale ?? 1) * 100}`);
+      await noHorizontalScroll(page, where);
+      await noCutText(page, '.deck-line', { where });
+    },
+  });
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [] }));
+  await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
+
+  const failed = page.locator('app-deck-build').getByRole('button', { name: 'Deck check failed' });
+  await expect(failed).toBeVisible();
+  // Yellow like the header's, not the red of a broken rule.
+  const inks = await failed.evaluate((el) => {
+    const probe = el.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--warning-yellow)';
+    const warning = getComputedStyle(probe).color;
+    probe.remove();
+    return [getComputedStyle(el).color, warning];
+  });
+  expect(inks[0]).toBe(inks[1]);
+  // One voice for the check: Build's on a phone, where it is a dialog, and the page's otherwise.
+  const phone = info.project.name === 'se-375';
+  await expect(page.locator('app-deck-check-announcer')).toHaveCount(1);
+  await expect(page.locator('app-deck-build app-deck-check-announcer')).toHaveCount(phone ? 1 : 0);
+  if (phone) await expect(page.locator('app-deck-build .name [aria-live]')).toHaveText('59 cards');
+  await capture(page, 'build-failed');
+  await failed.click();
+  const sheet = page.getByRole('dialog', { name: 'Rules' });
+  await expect(sheet.locator('.empty-title')).toHaveText("Deck check didn't finish");
+  await capture(page, 'build-failed-sheet');
+  await sheet.getByRole('button', { name: 'Try again' }).click();
+  await checks.next();
+  await expect(sheet.getByText('Checking the deck…')).toBeVisible();
+  expect(
+    await sheet.evaluate((el) => el.contains(document.activeElement)),
+    'focus stays in the sheet',
+  ).toBe(true);
+  await capture(page, `build-checking-${info.project.name}`);
+});
