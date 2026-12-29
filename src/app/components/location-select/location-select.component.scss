@@ -10,6 +10,10 @@ p {
 }
 p button {
   @include ctl-button;
+  &[aria-disabled='true'] {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
 }
 .visually-hidden {
   position: absolute;

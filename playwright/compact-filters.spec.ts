@@ -754,7 +754,7 @@ for (const [count, choices] of [
           };
           const position = await place();
           await field.fill('Trade 1');
-          await expect(panel.locator('.tag-status')).toHaveText('Could not load tags.');
+          await expect(panel.locator('.tag-status')).toContainText('Could not load tags.');
           await settleLayout(page);
           // The phone list is a bottom sheet, which the shared dropdown sizes to its rows.
           if (!(await panel.locator('.asm-menu.sheet').count())) {

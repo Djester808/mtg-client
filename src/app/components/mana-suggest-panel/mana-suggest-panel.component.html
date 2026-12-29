@@ -170,9 +170,13 @@
       </ng-container>
 
       <!-- Error -->
-      <p class="mana-ai-error" *ngIf="fineTuneState === 'error'" role="alert">
-        Could not load AI insight.
-      </p>
+      <app-load-error
+        inline
+        *ngIf="fineTuneState === 'error'"
+        heading="AI insight didn't load"
+        [message]="failureReason"
+        (action)="retry()"
+      />
 
       <!-- Results -->
       <ng-container *ngIf="fineTuneState === 'done' && fineTuneResult">

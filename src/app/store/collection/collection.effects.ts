@@ -173,7 +173,7 @@ export class CollectionEffects {
             of(
               CollectionActions.refreshCollectionFailure({
                 id,
-                status: statusOf(err),
+                ...failureOf(err),
                 queryNotice: queryNoticeOf(err),
               }),
             ),

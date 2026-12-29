@@ -100,7 +100,8 @@ export interface SearchFailure {
 export function searchFailure(err: unknown): SearchFailure {
   const response = err instanceof HttpErrorResponse ? err : null;
   const advice = loadFailure(err).message;
-  return response && !advice && neverReachedApi(response)
+  // A gateway's own 502 or 504 did reach a server, so it keeps the search heading.
+  return response && neverReachedApi(response) && ![502, 504].includes(response.status)
     ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
     : {
         heading: "Search didn't work",

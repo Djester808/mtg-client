@@ -110,12 +110,45 @@ describe('describeHttpError', () => {
     ],
     [504, 'AI provider timed out', 'The AI provider did not respond in time. Please retry.'],
   ] as const) {
-    it(`shows the API's own words for its ${status}, on an AI call and a read`, () => {
+    it(`shows the API's own words for its ${status}, on an AI call`, () => {
       const error = failure(status, { status, title, detail }, 'application/problem+json');
       expect(describeAiError(error, 'Scan failed')).toBe(detail);
-      expect(loadFailure(error).message).toBe(detail);
+      expect(loadFailure(error, true).message).toBe(detail);
+      // A read is not told about an AI provider it never called (MtgEngine#1010).
+      expect(loadFailure(error).message).toBe(
+        status === 502 ? detail : 'The server took too long. Try again in a moment.',
+      );
     });
   }
+
+  it('says offline, unreachable, server fault and too slow apart (MtgEngine#1010)', () => {
+    const online = spyOnProperty(navigator, 'onLine', 'get').and.returnValue(false);
+    expect(loadFailure(failure(0)).message).toBe('You are offline. Reconnect, then try again.');
+    online.and.returnValue(true);
+    expect(loadFailure(failure(0)).message).toBe('Cannot reach the server. Check your connection.');
+    expect(loadFailure(failure(500, '', 'text/plain')).message).toBe(
+      'Cannot reach the server. Check your connection.',
+    );
+    expect(loadFailure(failure(500, {}, 'application/problem+json')).message).toBe(
+      'The server had a fault. Try again in a moment.',
+    );
+    for (const status of [408, 504])
+      expect(loadFailure(failure(status)).message)
+        .withContext(String(status))
+        .toBe('The server took too long. Try again in a moment.');
+    expect(loadFailure(failure(503)).message).toBe(
+      'The server is unavailable. Try again in a moment.',
+    );
+    expect(loadFailure(failure(404)).message).toBe('');
+    expect(loadFailure(new Error('x')).message).toBe('');
+  });
+
+  it('does not blame the AI provider for an ordinary read that times out', () => {
+    const detail = 'The AI provider did not respond in time. Please retry.';
+    const error = failure(504, { detail }, 'application/problem+json');
+    expect(loadFailure(error).message).toBe('The server took too long. Try again in a moment.');
+    expect(loadFailure(error, true).message).toBe(detail);
+  });
 
   it('lets a read that calls the model name the AI service for a bare gateway answer', () => {
     expect(loadFailure(failure(504), true).message).toBe('The AI service timed out — please retry');

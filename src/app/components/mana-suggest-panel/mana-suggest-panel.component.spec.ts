@@ -1,4 +1,5 @@
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
 import { of, throwError } from 'rxjs';
 import { ManaSuggestPanelComponent } from './mana-suggest-panel.component';
@@ -496,6 +497,26 @@ describe('ManaSuggestPanelComponent — AI auto-trigger', () => {
 
     expect(component.fineTuneState).toBe('error');
     expect(component.fineTuneResult).toBeNull();
+  }));
+
+  it('asks again for the same deck when Try again is pressed (MtgEngine#982)', fakeAsync(async () => {
+    const spy = makeApiSpy();
+    spy.getManaFineTune.and.returnValues(
+      throwError(() => new HttpErrorResponse({ status: 500 })),
+      of({ advice: ['tip'], landSuggestions: [] }),
+    );
+    const { component, fixture } = await setup(spy);
+    fixture.detectChanges();
+    component.deck = makeDeck({ cards: [makeSpell('Sol Ring', '{1}', 1)] });
+    component.ngOnChanges({ deck: {} as any });
+    tick(1200);
+    fixture.detectChanges();
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('app-load-error')!;
+    expect(panel.textContent).toContain("AI insight didn't load");
+    expect(panel.textContent).toContain('The server had a fault. Try again in a moment.');
+    panel.querySelector('button')!.click();
+    expect(spy.getManaFineTune).toHaveBeenCalledTimes(2);
+    expect(component.fineTuneState).toBe('done');
   }));
 
   it('cancels in-flight request when deck changes again within debounce', fakeAsync(async () => {

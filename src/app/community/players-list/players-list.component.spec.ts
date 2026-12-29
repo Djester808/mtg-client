@@ -40,6 +40,7 @@ describe('PlayersListComponent', () => {
   }
 
   it('retries the player list before suggesting a different search', () => {
+    jasmine.clock().install();
     const fixture = TestBed.createComponent(PlayersListComponent);
     fixture.detectChanges();
     http
@@ -55,6 +56,8 @@ describe('PlayersListComponent', () => {
       'Too many requests. Try again in 37 seconds.',
     );
     expect(host.textContent).not.toContain('Try a different search');
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     http.expectOne('/api/users').flush([]);
     fixture.detectChanges();

@@ -307,6 +307,21 @@ app-color-mode {
 .owned-field app-select-menu {
   max-width: 100%;
 }
+// A failed location list takes its own row: beside the button its words wrapped around it.
+.location-field:has(.location-problem) {
+  flex-basis: 100%;
+  max-width: 100%;
+}
+.location-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
 // The dropdown's 240 px cap grows with the text too: at 200% it broke "Language" in two.
 .owned-filters app-select-menu {
   --asm-button-max: max(240px, 18em);

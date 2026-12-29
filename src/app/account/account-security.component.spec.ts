@@ -106,7 +106,7 @@ describe('Account management screens', () => {
     api.get.and.returnValue(throwError(() => new Error('offline')));
     const fixture = TestBed.createComponent(AccountSecurityComponent);
     fixture.detectChanges();
-    expect(fixture.componentInstance.error()).toContain('could not load');
+    expect(fixture.nativeElement.textContent).toContain("Account settings didn't load");
     api.signOutAll.and.returnValue(throwError(() => new Error('offline')));
     fixture.componentInstance.signOutAll();
     expect(fixture.componentInstance.error()).toContain('could not be saved');

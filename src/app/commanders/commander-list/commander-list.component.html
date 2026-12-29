@@ -105,16 +105,26 @@
     >
   </div>
 
-  <div class="cl-loading" *ngIf="loading">
+  <div class="cl-loading" *ngIf="loading && error === null">
     <div class="spinner"></div>
     <span>Loading commanders…</span>
   </div>
 
-  <div class="cl-error" *ngIf="error">{{ error }}</div>
+  <app-load-error
+    inline
+    *ngIf="error !== null"
+    heading="Commanders didn't load"
+    [message]="error"
+    [busy]="loading"
+    (action)="loadCommanders(true)"
+  />
 
   <!-- "None yet" only when no filter is on: under a search or period that matched nothing it
        told the reader the hub was empty. -->
-  <div class="cl-empty" *ngIf="!loading && !error && commanders.length === 0 && !hasActiveFilters">
+  <div
+    class="cl-empty"
+    *ngIf="!loading && error === null && commanders.length === 0 && !hasActiveFilters"
+  >
     <p>
       No commanders found yet. Publish a Commander deck in the
       <a routerLink="/community/forum">Community</a> to get started!
@@ -123,7 +133,7 @@
 
   <div
     class="cl-empty"
-    *ngIf="!loading && !error && filteredCommanders.length === 0 && hasActiveFilters"
+    *ngIf="!loading && error === null && filteredCommanders.length === 0 && hasActiveFilters"
   >
     <p>No commanders match your filters.</p>
   </div>
