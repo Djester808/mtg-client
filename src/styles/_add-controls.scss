@@ -277,10 +277,15 @@
     background: none;
   }
 
-  // The buttons grow to fill the row, so the padding only decides when they wrap. At 200 %
-  // text the app's face is wider than the system's, and Remove went under the Undo bar.
-  .card-modal .modal-side-actions > .modal-extra-wrap .modal-action-btn {
-    padding-inline: 4px;
+  // At large text the plus and minus go (the words say it): with them the buttons wrapped
+  // on a 640 px screen on its side, and Remove went under the Undo bar.
+  html[data-large-text]
+    .card-modal
+    .modal-side-actions
+    > .modal-extra-wrap
+    .modal-action-btn
+    > .bi {
+    display: none;
   }
 
   .card-modal .modal-side-actions > .sugg-modal-extra {

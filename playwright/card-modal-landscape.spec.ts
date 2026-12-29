@@ -275,6 +275,13 @@ test('the deck puts both copy actions beside the scan', async ({ page, context }
       expect(await label.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
     }
   }
+  // 640 x 360, the common Android size sideways, still has room for one row at 200%.
+  await resize(page, { width: 640, height: 360 });
+  await settleLayout(page);
+  await noCutText(page, '.card-modal');
+  const tops = await buttons.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
+  expect.soft(tops[1], 'one row at 640').toEqual(tops[0]);
+  await resize(page, sizes[0]);
   // The words still fit at 200% until the safe edges narrow the column.
   await page.evaluate(() => {
     for (const edge of ['left', 'right'])
