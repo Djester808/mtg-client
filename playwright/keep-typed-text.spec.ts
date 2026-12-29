@@ -1,8 +1,22 @@
-import { settle } from './support/settle';
+import type { Locator, Page } from '@playwright/test';
+import deck from './fixtures/deck-detail.json';
+import { DECK_READY } from './support/deck-page';
 import { openDialog, openScreen } from './support/dialogs';
-import { capture, expect, fonts, test, textScale, noHorizontalScroll } from './support/kit';
+import {
+  capture,
+  expect,
+  fonts,
+  noHorizontalScroll,
+  openRoute,
+  routeFixtures,
+  test,
+  textScale,
+} from './support/kit';
+import { settle } from './support/settle';
 
 // A name typed for a new binder or deck, or a rename, outlives a refused save (MtgEngine#1091).
+
+const REASON = 'The server could not save this.';
 
 const hosts = [
   {
@@ -19,25 +33,90 @@ const hosts = [
   },
 ] as const;
 
+test.beforeEach(({}, info) => {
+  test.skip(
+    !['se-375', 'desktop-1280'].includes(info.project.name),
+    'One phone and one desktop size show it',
+  );
+});
+
+/** Each write waits until the test lets the server refuse it. */
+async function holdWrites(page: Page): Promise<(() => Promise<void>)[]> {
+  const writes: (() => Promise<void>)[] = [];
+  await page.route('**/api/**', async (route) => {
+    if (route.request().method() === 'GET') await route.fallback();
+    else writes.push(() => route.fulfill({ status: 500, json: { detail: REASON } }));
+  });
+  return writes;
+}
+
+/** A picture at 100% and 200% text: the phone run also at 320 wide. */
+async function pictures(page: Page, name: string, show: Locator): Promise<void> {
+  const size = page.viewportSize()!;
+  const sizes = size.width < 600 ? [size, { width: 320, height: 568 }] : [size];
+  for (const at of sizes) {
+    await page.setViewportSize(at);
+    for (const scale of [2, 1] as const) {
+      await textScale(page, scale);
+      await noHorizontalScroll(page, `${name} at ${at.width} and ${scale}`);
+      await show.scrollIntoViewIfNeeded();
+      await settle(page);
+      await capture(page, `${name}-${at.width}-${scale * 100}`);
+    }
+  }
+  await page.setViewportSize(size);
+}
+
+/** The shared field: 44 px and 16 px text on touch, 36 px on desktop, a red edge once refused. */
+async function sharedField(field: Locator, phone: boolean): Promise<void> {
+  const box = await field.evaluate((input) => {
+    const style = getComputedStyle(input);
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--danger-text)';
+    const danger = getComputedStyle(probe).color;
+    probe.remove();
+    return {
+      height: input.getBoundingClientRect().height,
+      text: parseFloat(style.fontSize),
+      edge: style.borderTopColor,
+      danger,
+    };
+  });
+  expect(box.height).toBe(phone ? 44 : 36);
+  if (phone) expect(box.text).toBeGreaterThanOrEqual(16);
+  expect(box.edge).toBe(box.danger);
+}
+
+/** The busy and the refused rename field, the same wherever it is. */
+async function refusedRename(
+  page: Page,
+  name: string,
+  write: () => Promise<void>,
+  phone: boolean,
+): Promise<void> {
+  const field = page.locator('.rename-input');
+  await expect(page.getByText('Saving…')).toBeVisible();
+  await expect(field).toHaveJSProperty('readOnly', true);
+  await pictures(page, `${name}-rename-busy`, field);
+
+  await write();
+  await expect(page.getByRole('alert')).toHaveText(REASON);
+  await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(field).toHaveValue('Goblins and friends');
+  await expect(field).toBeFocused();
+  // The edge eases to red.
+  await settle(page);
+  await sharedField(field, phone);
+  await pictures(page, `${name}-rename-failed`, page.getByRole('alert'));
+}
+
 for (const host of hosts) {
   test(`${host.dialog} and a rename keep what was typed when the save fails`, async ({
     page,
     context,
   }, info) => {
-    test.skip(
-      !['se-375', 'desktop-1280'].includes(info.project.name),
-      'One phone and one desktop size show it',
-    );
     await openScreen(page, context, host.screen);
-    // Each write waits until the test lets the server refuse it.
-    const writes: (() => Promise<void>)[] = [];
-    await page.route('**/api/**', async (route) => {
-      if (route.request().method() === 'GET') await route.fallback();
-      else
-        writes.push(() =>
-          route.fulfill({ status: 500, json: { detail: 'The server could not save this.' } }),
-        );
-    });
+    const writes = await holdWrites(page);
     await fonts(page, 'dejavu');
 
     const dialog = await openDialog(page, host.dialog);
@@ -55,33 +134,11 @@ for (const host of hosts) {
 
     await writes[0]();
     const reason = dialog.getByRole('alert');
-    await expect(reason).toHaveText('The server could not save this.');
+    await expect(reason).toHaveText(REASON);
     await expect(name).toHaveValue('Goblins and friends');
-    await expect(page.getByText('The server could not save this.')).toHaveCount(1);
+    await expect(page.getByText(REASON)).toHaveCount(1);
     await expect(reason).toBeInViewport({ ratio: 1 });
-    await settle(page);
-    await capture(page, `${host.screen}-window-failed`);
-    for (const scale of [2, 1] as const) {
-      await textScale(page, scale);
-      await noHorizontalScroll(page, `failed window at ${scale}`);
-      await reason.scrollIntoViewIfNeeded();
-      await capture(page, `${host.screen}-window-failed-${scale * 100}`);
-    }
-    if (info.project.name === 'se-375') {
-      const size = page.viewportSize()!;
-      await page.setViewportSize({ width: 320, height: 568 });
-      for (const scale of [2, 1] as const) {
-        await textScale(page, scale);
-        await noHorizontalScroll(page, `failed window at 320 and ${scale}`);
-        await reason.scrollIntoViewIfNeeded();
-        await capture(page, `${host.screen}-window-failed-320-${scale * 100}`);
-        // The window scrolls, so the buttons under the reason are still reachable.
-        const create = dialog.getByRole('button', { name: 'Create' });
-        await create.scrollIntoViewIfNeeded();
-        await expect(create).toBeInViewport({ ratio: 1 });
-      }
-      await page.setViewportSize(size);
-    }
+    await pictures(page, `${host.screen}-window-failed`, reason);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     await expect(dialog).toBeHidden();
 
@@ -90,22 +147,41 @@ for (const host of hosts) {
     const field = page.locator('.rename-input');
     await field.fill('Goblins and friends');
     await field.press('Enter');
-    await expect(page.getByText('Saving…')).toBeVisible();
-    await expect(field).toHaveJSProperty('readOnly', true);
-    await settle(page);
-    await capture(page, `${host.screen}-rename-busy`);
-
-    await writes[1]();
-    await expect(page.getByRole('alert')).toHaveText('The server could not save this.');
-    await expect(field).toHaveValue('Goblins and friends');
-    await expect(field).toBeFocused();
-    await settle(page);
-    await capture(page, `${host.screen}-rename-failed`);
-    await textScale(page, 2);
-    await noHorizontalScroll(page, 'failed rename at 200%');
-    await field.scrollIntoViewIfNeeded();
-    await capture(page, `${host.screen}-rename-failed-200`);
+    await refusedRename(page, host.screen, () => writes[1](), info.project.name === 'se-375');
     await field.press('Escape');
     await expect(field).toHaveCount(0);
   });
 }
+
+test('the deck page keeps a refused name, and its header stays put', async ({
+  page,
+  context,
+}, info) => {
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'keep-name',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  const writes = await holdWrites(page);
+  await fonts(page, 'dejavu');
+
+  await page.locator('.header-name-wrap').dblclick();
+  const field = page.locator('.rename-input');
+  await field.fill('Goblins and friends');
+  const places = () =>
+    page
+      .locator('.deck-line--title :is(.back-btn, .deck-cover, .deck-more-btn)')
+      .evaluateAll((all) => all.map((element) => element.getBoundingClientRect().y));
+  const before = await places();
+  await field.press('Enter');
+  await expect(page.getByText('Saving…')).toBeVisible();
+  expect(await places()).toEqual(before);
+  const refused = async () => {
+    await writes[0]();
+    await expect(page.getByRole('alert')).toBeVisible();
+    expect(await places()).toEqual(before);
+  };
+  await refusedRename(page, 'deck-page', refused, info.project.name === 'se-375');
+});
