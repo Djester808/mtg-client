@@ -34,7 +34,7 @@
     <p class="picker-error" *ngIf="error">{{ error }}</p>
 
     <!-- From the card database. -->
-    <div class="card-search">
+    <div #searchBox class="card-search">
       <h3 class="group-title">Card art</h3>
 
       <ng-container *ngIf="canSearchCards(); else signedOut">
@@ -43,10 +43,20 @@
           (debouncedChange)="onQuery($event)"
         ></app-search-input>
 
-        <p class="picker-hint" *ngIf="!searched && !searching">
+        <app-load-error
+          inline
+          *ngIf="searchFailed as failure"
+          heading="Search didn't work"
+          [message]="failure.message"
+          [busy]="searching"
+          [focusTarget]="searchBox.querySelector('input')"
+          focusNew=".art-tile"
+          (action)="onQuery(currentQuery)"
+        />
+        <p class="picker-hint" *ngIf="!searched && !searching && !searchFailed">
           Type a card name — the art is used, not the whole card.
         </p>
-        <p class="picker-hint" *ngIf="searching">Searching…</p>
+        <p class="picker-hint" *ngIf="searching && !searchFailed">Searching…</p>
         <p class="picker-hint" *ngIf="searched && !searching && results.length === 0">
           Nothing matched.
         </p>

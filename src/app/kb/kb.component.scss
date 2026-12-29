@@ -335,6 +335,16 @@
   height: 100%;
 }
 
+// A failed entry stands where "Choose an entry" stands; on one pane, at the top under Back.
+.detail-failed {
+  justify-content: center;
+  height: 100%;
+
+  @include upto($bp-nav) {
+    height: auto;
+  }
+}
+
 .detail-eyebrow {
   margin-bottom: 8px;
   color: var(--text-dim);

@@ -43,7 +43,7 @@
        one word per line. -->
   <div
     class="kb-body relative grid flex-1 min-h-0"
-    [class.has-selection]="!!selected"
+    [class.has-selection]="!!selected || !!detailFailed"
     *ngIf="!loading && !failed; else notReady"
   >
     <!-- Sidebar -->
@@ -182,7 +182,7 @@
         </ng-container>
 
         <!-- ---- Glossary ---- -->
-        <ng-container *ngIf="tab === 'glossary'">
+        <div #glossaryList class="contents" *ngIf="tab === 'glossary'">
           <button
             class="sidebar-item"
             *ngFor="let entry of glossary; trackBy: trackByTerm"
@@ -192,27 +192,53 @@
           >
             <span class="item-label">{{ entry.term }}</span>
           </button>
+          <app-load-error
+            inline
+            *ngIf="glossaryFailed as failure"
+            heading="Glossary didn't load"
+            [message]="failure.message"
+            [busy]="glossaryLoading"
+            [focusTarget]="glossaryList.parentElement"
+            focusNew=".sidebar-item"
+            (action)="loadMoreGlossary()"
+          />
           <button
             class="kb-more"
             type="button"
-            *ngIf="glossary.length < glossaryTotal"
+            *ngIf="glossary.length < glossaryTotal && !glossaryFailed"
             (click)="loadMoreGlossary()"
           >
             Load more ({{ glossary.length }} of {{ glossaryTotal }})
           </button>
-        </ng-container>
+        </div>
       </div>
     </aside>
 
     <!-- Detail panel -->
-    <div class="kb-detail overflow-y-auto px-12 py-9">
+    <div #detail class="kb-detail overflow-y-auto px-12 py-9">
       <!-- Only rendered where the two panes become one: on a phone the sidebar is
            replaced by the detail, so without this there is no way back to the list. -->
-      <button type="button" class="kb-back" *ngIf="selected" (click)="clearSelection()">
+      <button
+        type="button"
+        class="kb-back"
+        *ngIf="selected || detailFailed"
+        (click)="clearSelection()"
+      >
         <span aria-hidden="true">&#8592;</span> All entries
       </button>
 
-      <div class="detail-empty" *ngIf="!selected">
+      <app-load-error
+        class="detail-failed"
+        *ngIf="detailFailed as failure"
+        [heading]="failure.heading"
+        [message]="failure.message"
+        [busy]="detailBusy"
+        [focusTarget]="detail"
+        focusNew="h2"
+        (action)="failure.again()"
+      />
+
+      <div class="detail-empty" *ngIf="!selected && !detailFailed">
         <span class="empty-icon">✦</span>
         <p class="empty-title">Choose an entry from the list</p>
         <p class="empty-sub" *ngIf="meta">

@@ -27,7 +27,10 @@ export class CollectionPageService {
     if (!this.behind) return '';
     return this.failed ? 'failed' : 'loading';
   }
+  /** Counts the requests begun, so a wait measured from the last one can start again. */
+  requests = 0;
   begin(): void {
+    this.requests++;
     this.failed = false;
     this.pending = true;
     this.behind = true;
@@ -37,6 +40,8 @@ export class CollectionPageService {
     if (this.timer) return;
     this.pending = false;
     this.failed = message || true;
+    // The cards on screen are still the last page read: name that one.
+    this.index = (this.acceptedPage?.page ?? 1) - 1;
   }
   /** The page asked for was read. An older one, under a newer debounce, does not count. */
   loaded(): void {

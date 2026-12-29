@@ -55,6 +55,11 @@ export class KeywordSheetComponent implements OnDestroy {
   private readonly clickHandler = (event: Event) => this.onDocumentClick(event as MouseEvent);
   private readonly keyHandler = (event: Event) => this.onDocumentKeydown(event as KeyboardEvent);
 
+  /** The heading keeps the asked-for name while the failure shows. */
+  get shownName(): string | null {
+    return this.keyword?.name ?? this.loadingName ?? (this.failed ? this.asked : null);
+  }
+
   get open(): boolean {
     return this.loadingName !== null || this.keyword !== null || this.failed;
   }

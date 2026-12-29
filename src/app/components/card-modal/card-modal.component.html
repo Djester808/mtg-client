@@ -423,7 +423,21 @@
 </div>
 
 <ng-template #printingsSection>
+  <app-load-error
+    inline
+    class="modal-printings-section modal-printings-failed"
+    *ngIf="printingsFailed as failure; else printingsStrip"
+    heading="Printings didn't load"
+    [message]="failure.message"
+    [busy]="printingsLoading"
+    [focusTarget]="infoTabsBar.querySelector('button.is-active')"
+    (action)="loadPrintings(card!.oracleId)"
+  />
+</ng-template>
+
+<ng-template #printingsStrip>
   <app-card-printings
+    [loaded]="printingsKnown"
     [printings]="printings"
     [oracleId]="card?.oracleId ?? null"
     [viewedScryfallId]="viewedScryfallId"

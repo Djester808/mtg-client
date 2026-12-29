@@ -1,4 +1,5 @@
 import { loadFailure } from '../../utils/http-error.utils';
+import { RetryHold } from '../load-error/retry-hold';
 import {
   Component,
   Input,
@@ -190,6 +191,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.moreLoading = false;
     this.scoringInFlight = 0;
     this.scoreError = '';
+    this.scoreWait.stop();
   }
   private suggestionsCache = new Map<string, DeckSuggestionsDto>();
 
@@ -530,9 +532,11 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   /** The failed-scores line, for as long as a shown card has no score. Nothing retries them. */
   get scoreLine(): string {
     return this.scoreError && this.displayCards.some((c) => this.scoreFor(c) === null)
-      ? this.scoreError
+      ? `Scores didn't load. ${this.scoreWait.text()}`.trim()
       : '';
   }
+  /** Says the reason, and once a wait it named is over says so instead. */
+  private readonly scoreWait = new RetryHold();
 
   /**
    * Scores a freshly loaded page. Runs after the rows render rather than blocking them:
@@ -563,8 +567,9 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
       .pipe(
         takeUntil(this.destroy$),
         takeUntil(this.moreReset$),
-        catchError(() => {
-          this.scoreError = "Scores didn't load.";
+        catchError((err) => {
+          this.scoreError = loadFailure(err, true).message;
+          this.scoreWait.start(this.scoreError, () => this.cdr.markForCheck());
           return of([]);
         }),
       )
@@ -938,6 +943,7 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.scoreWait.stop();
     this.stopTrickle();
     if (this.loadbarHideTimer) clearTimeout(this.loadbarHideTimer);
     this.destroy$.next();

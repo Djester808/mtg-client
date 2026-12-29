@@ -270,7 +270,7 @@
       </div>
 
       <!-- Comment history -->
-      <div class="up-comments" *ngIf="activeTab === 'comments'">
+      <div #commentList class="up-comments" *ngIf="activeTab === 'comments'">
         <div class="up-empty" *ngIf="comments.length === 0">
           <i class="bi bi-chat-left empty-icon"></i>
           <p class="empty-title">No comments yet</p>
@@ -292,10 +292,20 @@
           <p class="up-comment-content" [innerHTML]="c.content | oracleSymbols"></p>
         </a>
 
+        <app-load-error
+          inline
+          *ngIf="commentsFailed as failure"
+          heading="More comments didn't load"
+          [message]="failure.message"
+          [busy]="commentsLoading"
+          [focusTarget]="commentList"
+          focusNew=".up-comment-row"
+          (action)="loadMoreComments()"
+        />
         <button
           type="button"
           class="up-more"
-          *ngIf="hasMoreComments"
+          *ngIf="hasMoreComments && !commentsFailed"
           [disabled]="commentsLoading"
           (click)="loadMoreComments()"
         >
