@@ -66,9 +66,27 @@ test('a tap elsewhere closes the rename field', async ({ page, context }, info) 
   const menu = await openMore(page);
   await menu.getByRole('menuitem', { name: 'Rename' }).click();
   await expect(page.locator('.rename-input')).toBeFocused();
-  await page.locator('.deck-count').tap();
+  // The field lies over the name and its facts, so the tap goes to the board.
+  await page.locator('.group-header').first().tap();
   await expect(page.locator('.rename-input')).toBeHidden();
 });
+
+for (const name of ['Elf', 'Goblin warband']) {
+  test(`the rename field keeps clear of Format with the name ${name}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await openDeck(page, context, { name, tags: [] });
+    await page.getByRole('button', { name: 'Rename deck' }).click();
+    await settle(page);
+    await capture(page, 'rename-short-' + name.length);
+    const field = (await page.locator('.rename-input').boundingBox())!;
+    const format = (await page.locator('.format-btn').boundingBox())!;
+    expect(format.y, 'one row').toBeLessThan(field.y + field.height);
+    expect(field.x + field.width).toBeLessThanOrEqual(format.x);
+  });
+}
 
 test('Enter on a computer returns focus to the pencil, and Escape saves nothing', async ({
   page,
@@ -118,20 +136,29 @@ for (const project of ['se-375', 'desktop-1280']) {
   });
 }
 
-test('the tags start on the line of the rows above at 200% text', async ({
+// The tags stand on the facts line (MtgEngine#1098), so that line is what starts at the edge.
+test('the facts and tags start on the line of the rows above at 200% text', async ({
   page,
   context,
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
   await openDeck(page, context);
   await textScale(page, 2);
+  await settle(page);
   await capture(page, 'tags-x2');
-  const edge = async (selector: string) =>
+  const box = async (selector: string) =>
     (await page
       .locator('app-deck-detail ' + selector)
       .first()
-      .boundingBox())!.x;
-  expect(await edge('.detail-header .deck-tag')).toBe(await edge('.back-btn'));
+      .boundingBox())!;
+  // The count's box starts with its clipped separator, so the line gives the edge.
+  const count = await box('.detail-header .deck-count');
+  const tag = await box('.detail-header .deck-tag');
+  expect((await box('.detail-header .deck-meta-line')).x).toBe((await box('.back-btn')).x);
+  expect(tag.y + tag.height / 2, 'the first tag is on that line').toBeCloseTo(
+    count.y + count.height / 2,
+    0,
+  );
 });
 
 for (const [width, scale] of [

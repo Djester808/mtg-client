@@ -322,7 +322,7 @@ describe('CollectionDetailComponent — header', () => {
       (b) => !b.closest('.tools-meta'),
     );
     expect(buttons.map((b) => label(b) || b.getAttribute('aria-label'))).toEqual([
-      '← Collections',
+      'Collections',
       'Change cover image',
       'Insights',
       'Import',

@@ -9,11 +9,9 @@
   </div>
 
   <!-- Header -->
-  <header class="detail-header">
+  <header class="detail-header" [class.compact]="compactHeader">
     <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
-      <!-- Line 1: back, cover, name, main actions (MtgEngine#848). A phone keeps back,
-           cover, name and More here; Insights and Add Cards take the last line, so each
-           arrangement is in the DOM in the order it is read. -->
+      <!-- Keep tab order in reading order in both the compact and wide headers. -->
       <div class="deck-line deck-line--title">
         <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
           <i class="bi bi-arrow-left" aria-hidden="true"></i>
@@ -22,51 +20,60 @@
         <!-- The rail has no room for it beside the name; More keeps Deck cover. -->
         <button
           type="button"
-          class="deck-cover"
+          class="deck-cover header-cover"
           *ngIf="!toolsInRail"
           appNeedsConnection
-          [class.no-cover]="!deck.coverUri"
-          [style.backgroundImage]="deck.coverUri ? 'url(' + deck.coverUri + ')' : 'none'"
           [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
-          title="Change cover image"
+          [title]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
           (click)="openDetailCoverPicker(deck)"
         >
-          <i class="bi bi-image" aria-hidden="true" *ngIf="!deck.coverUri"></i>
+          <app-header-cover-art [uri]="deck.coverUri" />
         </button>
 
-        <!-- Editable name -->
-        <div
-          class="header-name-wrap"
-          *ngIf="!isRenaming"
-          (dblclick)="startRename(deck)"
-          title="Double-click to rename"
-        >
-          <h1 class="header-name">{{ deck.name }}</h1>
-          <button
-            type="button"
-            class="rename-btn"
-            appNeedsConnection
-            *ngIf="!compactHeader"
-            (click)="startRename(deck)"
-            title="Rename deck"
-            aria-label="Rename deck"
+        <div class="deck-identity" [class.deck-line--facts]="!compactHeader">
+          <!-- Editable name -->
+          <!-- A rename hides the name and keeps its place, so nothing moves (MtgEngine#1091). -->
+          <div
+            class="header-name-wrap"
+            [class.is-renaming]="isRenaming"
+            (dblclick)="startRename(deck)"
+            title="Double-click to rename"
           >
-            <i class="bi bi-pencil" aria-hidden="true"></i>
-          </button>
-        </div>
-        <div class="header-name-wrap" *ngIf="isRenaming">
-          <input
-            class="rename-input"
-            aria-label="Deck name"
-            [(ngModel)]="renameDraft"
-            [readonly]="rename.busy"
-            [attr.aria-invalid]="rename.error ? true : null"
-            [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
-            autocomplete="off"
-            (keydown.enter)="$event.preventDefault(); commitRename(deck)"
-            (keydown.escape)="cancelRename()"
-            (blur)="isRenaming && commitRename(deck, true)"
-          />
+            <h1 class="header-name">{{ deck.name }}</h1>
+            <button
+              type="button"
+              class="rename-btn"
+              appNeedsConnection
+              *ngIf="!compactHeader"
+              (click)="startRename(deck)"
+              title="Rename deck"
+              aria-label="Rename deck"
+            >
+              <i class="bi bi-pencil" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="header-rename-field" *ngIf="isRenaming">
+            <input
+              class="rename-input"
+              aria-label="Deck name"
+              [(ngModel)]="renameDraft"
+              [readonly]="rename.busy"
+              [attr.aria-invalid]="rename.error ? true : null"
+              [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
+              autocomplete="off"
+              (keydown.enter)="$event.preventDefault(); commitRename(deck)"
+              (keydown.escape)="cancelRename()"
+              (blur)="isRenaming && commitRename(deck, true)"
+            />
+          </div>
+          <div class="deck-meta-line">
+            <ng-container *ngTemplateOutlet="totals"></ng-container>
+            <ng-container *ngIf="!compactHeader">
+              <ng-container
+                *ngTemplateOutlet="deckTags; context: { $implicit: deck }"
+              ></ng-container>
+            </ng-container>
+          </div>
         </div>
         <!-- Its own line under the title line, so nothing on that line moves (MtgEngine#1091). -->
         <app-save-status
@@ -77,52 +84,62 @@
           [busyText]="rename.saying ? 'Saving…' : ''"
           [error]="rename.error"
         />
-
-        <ng-container *ngIf="!compactHeader">
-          <ng-container
-            *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
-          ></ng-container>
-        </ng-container>
-        <button
-          #moreBtn
-          type="button"
-          class="deck-btn deck-more-btn"
-          aria-haspopup="menu"
-          [attr.aria-label]="compactHeader ? 'More' : null"
-          [attr.aria-expanded]="moreAnchor !== null"
-          [attr.aria-controls]="moreAnchor ? 'deck-more-menu' : null"
-          (click)="toggleMore(moreBtn)"
-        >
-          <i class="bi bi-three-dots" aria-hidden="true" *ngIf="compactHeader; else moreWord"></i>
-          <ng-template #moreWord
-            >More <i class="bi bi-chevron-down" aria-hidden="true"></i
-          ></ng-template>
-        </button>
-        <ng-container *ngIf="!compactHeader">
-          <button
-            type="button"
-            class="deck-btn publish-btn"
-            appNeedsConnection
-            *ngIf="!deck.isPublished"
-            (click)="openPublishModal()"
-            title="Share this deck on the community forum"
-          >
-            <i class="bi bi-share" aria-hidden="true"></i> Publish
-          </button>
-          <a
-            class="deck-btn publish-btn is-published"
-            *ngIf="deck.isPublished"
-            routerLink="/community/forum"
-            title="This deck is already published to the community forum"
-          >
-            <i class="bi bi-check2-circle" aria-hidden="true"></i> Published
-          </a>
-          <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
-        </ng-container>
+        <div class="deck-controls">
+          <ng-container *ngIf="!compactHeader">
+            <ng-container *ngTemplateOutlet="rules"></ng-container>
+          </ng-container>
+          <div class="deck-actions">
+            <ng-container *ngIf="!compactHeader">
+              <ng-container
+                *ngTemplateOutlet="insightsButton; context: { $implicit: deck }"
+              ></ng-container>
+            </ng-container>
+            <button
+              #moreBtn
+              type="button"
+              class="deck-btn deck-more-btn"
+              aria-haspopup="menu"
+              [attr.aria-label]="compactHeader ? 'More' : null"
+              [attr.aria-expanded]="moreAnchor !== null"
+              [attr.aria-controls]="moreAnchor ? 'deck-more-menu' : null"
+              (click)="toggleMore(moreBtn)"
+            >
+              <i
+                class="bi bi-three-dots"
+                aria-hidden="true"
+                *ngIf="compactHeader; else moreWord"
+              ></i>
+              <ng-template #moreWord
+                >More <i class="bi bi-chevron-down" aria-hidden="true"></i
+              ></ng-template>
+            </button>
+            <ng-container *ngIf="!compactHeader">
+              <button
+                type="button"
+                class="deck-btn publish-btn"
+                appNeedsConnection
+                *ngIf="!deck.isPublished"
+                (click)="openPublishModal()"
+                title="Share this deck on the community forum"
+              >
+                <i class="bi bi-share" aria-hidden="true"></i> Publish
+              </button>
+              <a
+                class="deck-btn publish-btn is-published"
+                *ngIf="deck.isPublished"
+                routerLink="/community/forum"
+                title="This deck is already published to the community forum"
+              >
+                <i class="bi bi-check2-circle" aria-hidden="true"></i> Published
+              </a>
+              <ng-container
+                *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"
+              ></ng-container>
+            </ng-container>
+          </div>
+        </div>
       </div>
-
-      <!-- Line 2: what the deck is. A phone breaks it after the status. -->
-      <div class="deck-line deck-line--facts">
+      <ng-template #rules>
         <ng-container
           *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
         ></ng-container>
@@ -162,14 +179,15 @@
           (click)="openSidePanel('commander')"
         >
           <i class="bi bi-person-badge" aria-hidden="true"></i>
-          <span class="deck-cmdr-name">{{ commanderName(deck) ?? 'Choose commander' }}</span>
+          <span class="deck-cmdr-name">{{ commanderName(deck, true) ?? 'Choose commander' }}</span>
         </button>
-        <!-- Count and price wrap as one, never one without the other. -->
+      </ng-template>
+      <ng-template #totals>
         <span class="deck-totals">
+          <!-- One run of text, so only a word space stands between the number and "cards". -->
           <span class="deck-count" [class.is-over]="countOver(deck)">
-            {{ countText(deck) }}
-            <span class="deck-count-noun">{{ totalCount(deck) === 1 ? 'card' : 'cards' }}</span>
-            <span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
+            {{ countText(deck) }} {{ totalCount(deck) === 1 ? 'card' : 'cards'
+            }}<span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
               >, wrong deck size</span
             >
           </span>
@@ -179,10 +197,9 @@
             [unpriced]="p.unpriced"
           ></app-deck-price>
         </span>
-
-        <ng-container *ngIf="!compactHeader">
-          <ng-container *ngTemplateOutlet="deckTags; context: { $implicit: deck }"></ng-container>
-        </ng-container>
+      </ng-template>
+      <div class="deck-line deck-line--facts" *ngIf="compactHeader">
+        <ng-container *ngTemplateOutlet="rules"></ng-container>
       </div>
 
       <div class="deck-line deck-line--actions" *ngIf="compactHeader">
@@ -481,13 +498,16 @@
       >
         <div
           class="groups-list"
+          *ngIf="getGroups(deck) as groups"
+          [style.--group-count]="groups.length"
+          [class.zoomed-out]="zoomLevel < 1"
           [class.is-visual]="viewMode === 'visual'"
           [class.is-vert]="viewMode === 'visual' && groupDir === 'v'"
           [class.is-drag-live]="stackDragGroupKey !== null || listDragGroupKey !== null"
         >
           <div
             class="cmc-group"
-            *ngFor="let group of getGroups(deck); let gi = index; trackBy: trackByGroupKey"
+            *ngFor="let group of groups; let gi = index; trackBy: trackByGroupKey"
             [style.--g]="gi"
           >
             <div class="group-header">
@@ -684,7 +704,13 @@
             <!-- ── Visual view ── -->
             <div
               class="visual-stack"
-              *ngIf="viewMode === 'visual' && !textStyle"
+              *ngIf="
+                viewMode === 'visual' && !textStyle
+                  ? getStackCards(group.key, group.cards)
+                  : null as stack
+              "
+              [style.--group-count]="stack.length"
+              [class.zoomed-out]="zoomLevel < 1"
               [attr.data-group-key]="group.key"
               [class.is-drag-active]="stackDragGroupKey === group.key"
             >
@@ -694,11 +720,7 @@
                 [class.density-name]="stackDensity === 'name'"
                 [ngClass]="cardViolationClass(card, deck)"
                 [class.is-unowned]="isUnowned(card)"
-                *ngFor="
-                  let card of getStackCards(group.key, group.cards);
-                  let i = index;
-                  trackBy: trackByIdx
-                "
+                *ngFor="let card of stack; let i = index; trackBy: trackByIdx"
                 [style.--i]="i"
                 [style.z-index]="i + 1"
                 [class.is-gap-shifted]="stackShifted(group.key, i)"
@@ -740,7 +762,6 @@
         <div
           class="groups-list is-free"
           appScrollEdges
-          [style.--free-column-count]="freeColumns.length || 1"
           [appReorderMotion]="freeColumns"
           (click)="clearFreeColSelection()"
           (mousedown)="onGroupsListMouseDown($event)"
@@ -757,6 +778,7 @@
             [style.width.px]="dragSelectBox.w"
             [style.height.px]="dragSelectBox.h"
           ></div>
+          <span #cardProbe class="free-card-probe" aria-hidden="true"></span>
 
           <ng-container *ngFor="let col of freeColumns; let i = index; trackBy: trackColumn">
             <div
@@ -774,6 +796,7 @@
                 selectedFreeColId === col.id || dragSelectedColIds.has(col.id)
               "
               [class.has-fixed-width]="!!col.width"
+              [class.is-wrapped]="wrapsColumn(col)"
               [class.is-text-style]="textStyle && !col.width"
               [style.width.px]="col.width || null"
               (click)="$event.stopPropagation(); selectFreeCol(col.id)"
@@ -1708,7 +1731,7 @@
   </div>
 </ng-template>
 
-<!-- The deck's tags: on the header's second line, or in the drawer More opens (compactHeader). -->
+<!-- Tags under the deck name, or in More on a phone. -->
 <ng-template #deckTags let-deck>
   <div class="deck-tags-row" role="group" aria-label="Tags">
     <span class="deck-tag" *ngFor="let t of deck.tags ?? []">

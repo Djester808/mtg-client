@@ -186,7 +186,7 @@ test('the first group on a phone starts 12px under the token row', async ({
   expect(await under()).toBeGreaterThanOrEqual(12);
 });
 
-/** The search field stopped at 860 px and Filters' panel opened under it (MtgEngine#1083). */
+/** Search stops at the binder cap. Filters still opens against its button. */
 for (const width of [900, 1280, 1920, 2560])
   for (const scale of [1, 2] as const)
     test(`the search line and the Filters panel line up at ${width}px, ${scale * 100}%`, async ({
@@ -207,23 +207,22 @@ for (const width of [900, 1280, 1920, 2560])
         const field = await right(page.locator('.groups-area .filter-wrap'));
         // At 900 px and 200% one line would cut the field's words: the field takes a row.
         if (width === 900 && scale === 2)
-          expect.soft(field, `${layout}: field ends`).toBeCloseTo(await right(view(page)), 0);
+          expect
+            .soft((await page.locator('.groups-area .filter-wrap').boundingBox())!.width)
+            .toBeCloseTo(480, 0);
         else
           expect.soft((await trigger.boundingBox())!.x - field, `${layout}: gap`).toBeCloseTo(8, 0);
-        const add = page.locator('.detail-header').getByRole('button', { name: 'Add cards' });
-        // Large text folds the header, and Add cards no longer ends the line.
-        if (scale === 1)
-          expect
-            .soft(await right(view(page)), `${layout}: View ends`)
-            .toBeCloseTo(await right(add), 0);
+        const search = await page.locator('.groups-area .filter-wrap').boundingBox();
+        expect.soft(search!.width, layout).toBeLessThanOrEqual(480);
         await trigger.click();
         const panel = page.getByRole('dialog', { name: 'Filters' });
         await settle(page);
-        // Too near the left edge for its 616 px, the panel keeps them and passes the button.
+        // Left edge to left edge (MtgEngine#1098). Too near the right edge for its 616 px, the
+        // panel keeps them and reaches back past the button.
         expect
-          .soft(await right(panel), `${layout}: panel ends`)
-          .toBeCloseTo(Math.max(await right(trigger), 624), 0);
-        expect.soft((await panel.boundingBox())!.x).toBeGreaterThanOrEqual(0);
+          .soft((await panel.boundingBox())!.x, `${layout}: panel starts`)
+          .toBeCloseTo(Math.min((await trigger.boundingBox())!.x, width - 624), 0);
+        expect.soft(await right(panel)).toBeLessThanOrEqual(width);
         await panel.getByRole('button', { name: 'Done' }).click();
       }
     });
@@ -245,8 +244,9 @@ test('the Filters panel stays with its button as cards disappear', async ({
   const gap = async () => {
     const b = (await trigger.boundingBox())!;
     const p = (await panel.boundingBox())!;
-    // The button ends at View and takes its count's room on the left, so its right edge holds.
-    return [Math.round(p.y - b.y - b.height), Math.round(p.x + p.width - b.x - b.width)];
+    // The button stands after the search and takes its count's room on the right, so its left
+    // edge holds (MtgEngine#1098).
+    return [Math.round(p.y - b.y - b.height), Math.round(p.x - b.x)];
   };
   const before = await gap();
   await panel.locator('[data-chips="colors"]').getByRole('button', { name: 'Green' }).click();
@@ -557,9 +557,11 @@ for (const [name, button, panel] of [
     context,
   }, info) => {
     test.skip(info.project.name !== 'desktop-1280');
-    await open(page, context, 1024, 544);
+    // 560, not 544: the header takes two lines at 1024 (MtgEngine#1098), and at 544 under
+    // 240 px are left below the button, where a panel goes to the top of the screen by design.
+    await open(page, context, 1024, 560);
     await page.locator(button).click();
-    for (const height of [540, 544]) {
+    for (const height of [540, 560]) {
       await resize(page, { width: 1024, height });
       await settle(page);
       const at = (await page.locator(button).boundingBox())!;

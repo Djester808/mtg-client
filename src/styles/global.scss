@@ -4013,6 +4013,14 @@ app-deck-detail {
     }
   }
 
+  // One card's width, for the component to read; it draws nothing and takes no room.
+  .free-card-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    width: var(--deck-card-w);
+  }
+
   .free-col {
     flex: 0 0 calc(260px * var(--card-zoom, 1));
     min-width: calc(80px * var(--card-zoom, 1));
@@ -4023,6 +4031,34 @@ app-deck-detail {
 
     &.has-fixed-width {
       flex: 0 0 auto;
+      min-width: 0;
+      // A column widened to hold two cards side by side is a grid; a narrower one stays a
+      // stack. Drop markers sit on the insertion edge of a card and never consume a track
+      // (including the final marker).
+      &.is-wrapped:has(.free-card) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--deck-card-w)), 1fr));
+        // No row gap: it would start this column's first card lower than its neighbours'.
+        column-gap: 8px;
+        align-content: start;
+        .free-col-header {
+          grid-column: 1 / -1;
+        }
+        .free-card {
+          min-width: 0;
+          margin-bottom: 8px;
+          --stack-overlap: 0px;
+        }
+        .drop-line {
+          display: none;
+        }
+        .drop-line.active + .free-card {
+          box-shadow: -3px 0 var(--accent-text);
+        }
+        .free-card:has(+ .drop-line.active + .col-resize-handle) {
+          box-shadow: 3px 0 var(--accent-text);
+        }
+      }
     }
     &.is-text-style {
       flex: 0 0 auto;
@@ -4460,23 +4496,10 @@ app-deck-detail {
   .groups-list.is-visual {
     flex-direction: row;
     align-items: flex-start;
-    // Never centre this row. It is the content of a horizontal scroller, and centring an
-    // overflowing flex line pushes the overflow out of *both* ends — the left one being
-    // unreachable, because scrollLeft cannot go below zero. The columns grow instead
-    // (see .cmc-group below), which fills the width without moving the start of the row.
+    // Derived groups reflow, authored Free arrange columns pan.
     justify-content: flex-start;
     gap: 12px;
     padding-bottom: 24px;
-
-    // Grow, never shrink. Growing shares out whatever width is left so the columns meet
-    // the right-hand edge instead of stopping short of it — the strip of empty board
-    // beside an open search panel was that leftover. Shrinking is off so a deck with more
-    // columns than fit still scrolls at full card size rather than squeezing them.
-    // The cap keeps a two-column board from stretching cards to absurd widths.
-    .cmc-group {
-      flex: 1 0 calc(140px * var(--card-zoom, 1));
-      max-width: calc(260px * var(--card-zoom, 1));
-    }
 
     .group-header {
       margin-bottom: 8px;
@@ -4491,55 +4514,11 @@ app-deck-detail {
       flex: none;
       min-width: unset;
       width: 100%;
-      // The 260px cap on .groups-list.is-visual .cmc-group is a COLUMN cap: it stops a
-      // two-column board stretching its cards absurdly wide. Once the groups are stacked
-      // there are no columns for it to cap, and it leaves every full-width row ending far
-      // short of the board's right edge — measured at 260px inside a 1,210px list, so four
-      // fifths of a desktop screen sat empty.
-      //
-      // This used to be lifted only under $bp-phone, which was the same reasoning stopping
-      // one breakpoint too early: a phone reaches this arrangement because it defaults to
-      // vertical groups, not because it is narrow, and asking for vertical groups on a wide
-      // screen asks for exactly the same thing.
-      max-width: none;
-    }
-
-    .visual-stack {
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: 6px;
     }
 
     .visual-card {
-      flex: 0 0 auto;
-      width: calc(140px * var(--card-zoom, 1));
       --stack-overlap: 0px;
       margin-bottom: 0;
-    }
-
-    // Phone only, and deliberately so. The grid below fills a row exactly, but it only
-    // works because of how the stack is built at this size: tried on a wide board it
-    // produced eight tracks and collapsed seven of them, giving one card the full 1,210px.
-    // The wrapping row above already reaches both edges now that the cap is gone.
-    @include upto($bp-phone) {
-      // A grid, not a wrapping flex row: at a fixed 140px a card left 213px of the 353px
-      // group empty beside it, and wrapping only ever fills the width by accident. The
-      // track is the zoom size as a MINIMUM — as many cards as fit, then they share out
-      // what is left, so a row always reaches both edges.
-      //
-      // auto-FIT, not auto-fill: fit collapses the tracks a group has no card for, so a
-      // group holding one card gives that card the whole section instead of parking it in
-      // a 174px cell beside 174px of nothing. Groups with more cards than tracks are
-      // unaffected — a short last row keeps its cell size rather than stretching.
-      .visual-stack {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(calc(140px * var(--card-zoom, 1)), 1fr));
-        gap: 6px;
-      }
-
-      .visual-card {
-        width: auto;
-      }
     }
   }
 

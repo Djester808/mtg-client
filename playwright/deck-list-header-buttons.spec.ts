@@ -12,7 +12,8 @@ import { resize } from './support/sweep';
 // Touch is read from the project's `hasTouch`, never from its name. Every project runs it.
 
 const route = { id: 'deck', path: '/deck', ready: '.deck-card', signedIn: true };
-const NAMES = ['Import', 'Build with AI', 'New Deck'];
+// 'New deck' as drawn, in sentence case (MtgEngine#1098).
+const NAMES = ['Import', 'Build with AI', 'New deck'];
 const LOOKS: Look[] = [{ font: '', scale: 1 }, { font: DEJAVU_200.font, scale: 1 }, DEJAVU_200];
 
 function headerButtons(page: Page) {
@@ -81,11 +82,12 @@ test('header buttons are control buttons: label, height, radius, primary New Dec
       expect(read.clipped, `${where}: label fits`).toBe(false);
       reads.push(read);
     }
-    // Phones use the navbar's home link. Elsewhere ← Home matches its neighbours.
+    // Both list pages show Back beside the title on every width (MtgEngine#1098). On a phone
+    // it is an arrow alone; elsewhere ← Home matches its neighbours.
     const back = page.locator('.list-header .back-btn');
     if (page.viewportSize()!.width < 640) {
-      await expect(back).toBeHidden();
-      await expect(page.locator('.nav-logo')).toHaveAttribute('href', '/');
+      await expect(back).toBeVisible();
+      await expect(back).toHaveAccessibleName('Home');
     } else {
       const home = await back.evaluate(readControl);
       const import_ = await imp.evaluate(readControl);

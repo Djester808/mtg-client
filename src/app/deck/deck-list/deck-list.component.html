@@ -1,7 +1,9 @@
 <div class="list-shell" (click)="closeMenu()">
   <!-- Header -->
   <header class="list-header">
-    <button aria-label="Home" class="back-btn" (click)="goHome()">← <span>Home</span></button>
+    <button aria-label="Home" class="back-btn" (click)="goHome()">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> <span>Home</span>
+    </button>
     <div class="header-title">
       <h1 tabindex="-1">Decks</h1>
       <span
@@ -36,7 +38,7 @@
         appNeedsConnection
         (click)="openCreateForm()"
       >
-        <i class="bi bi-plus" aria-hidden="true"></i> <span>New <span>Deck</span></span>
+        <i class="bi bi-plus" aria-hidden="true"></i> <span>New <span>deck</span></span>
       </button>
     </div>
   </header>
@@ -137,7 +139,7 @@
           <p class="empty-title">No decks yet</p>
           <p class="empty-sub">Build your first deck to start playing.</p>
           <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
-            + New Deck
+            + New deck
           </button>
           <a
             class="build-link"
@@ -272,32 +274,32 @@
                       [unpriced]="deck.unpricedCount"
                     ></app-deck-price>
                   }
+                  @if (deck.legalityChecking) {
+                    <span class="verdict checking"
+                      ><i aria-hidden="true" class="bi bi-hourglass-split"></i> Checking…</span
+                    >
+                  } @else if (
+                    deck.brokenRuleCount != null &&
+                    (deck.brokenRuleCount > 0 ||
+                      (deck.format &&
+                        deck.format !== 'oathbreaker' &&
+                        deck.legalityComplete !== false))
+                  ) {
+                    <span class="verdict" [class.legal]="deck.brokenRuleCount === 0"
+                      ><i
+                        aria-hidden="true"
+                        class="bi"
+                        [ngClass]="
+                          deck.brokenRuleCount ? 'bi-exclamation-triangle' : 'bi-check-circle'
+                        "
+                      ></i>
+                      {{ deck.brokenRuleCount ? deck.brokenRuleCount + ' to fix' : 'Legal' }}</span
+                    >
+                  }
+                  @if (deck.priceUsd != null && deck.unpricedCount) {
+                    <span class="unpriced">{{ deck.unpricedCount }} unpriced</span>
+                  }
                 </div>
-                @if (deck.legalityChecking) {
-                  <span class="verdict checking"
-                    ><i aria-hidden="true" class="bi bi-hourglass-split"></i> Checking…</span
-                  >
-                } @else if (
-                  deck.brokenRuleCount != null &&
-                  (deck.brokenRuleCount > 0 ||
-                    (deck.format &&
-                      deck.format !== 'oathbreaker' &&
-                      deck.legalityComplete !== false))
-                ) {
-                  <span class="verdict" [class.legal]="deck.brokenRuleCount === 0"
-                    ><i
-                      aria-hidden="true"
-                      class="bi"
-                      [ngClass]="
-                        deck.brokenRuleCount ? 'bi-exclamation-triangle' : 'bi-check-circle'
-                      "
-                    ></i>
-                    {{ deck.brokenRuleCount ? deck.brokenRuleCount + ' to fix' : 'Legal' }}</span
-                  >
-                }
-                @if (deck.priceUsd != null && deck.unpricedCount) {
-                  <span class="unpriced">{{ deck.unpricedCount }} unpriced</span>
-                }
               </div>
             </div>
           </div>

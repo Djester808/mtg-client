@@ -444,7 +444,8 @@ for (const tags of [
                 return [pill.borderTopStyle, pill.height];
               }),
             )
-            .toEqual(['solid', scale === 1 ? '26px' : '52px']);
+            // In the header the pill is as high as the facts line (MtgEngine#1098).
+            .toEqual(['solid', (home === '.detail-header' ? 20 : 26) * scale + 'px']);
           expect.soft((await input.boundingBox())!.height, width + ' at ' + scale).toBe(h);
           expect
             .soft(

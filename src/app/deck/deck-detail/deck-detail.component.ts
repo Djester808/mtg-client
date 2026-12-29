@@ -18,6 +18,7 @@ import {
   InsightsTab,
 } from '../deck-insights-tabs/deck-insights-tabs.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
+import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
 import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { DeckCommanders } from '../deck-commanders';
@@ -238,6 +239,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     DeckCheckAnnouncerComponent,
     DeckInsightsTabsComponent,
     DeckPriceComponent,
+    HeaderCoverArtComponent,
     TileMenuComponent,
   ],
   templateUrl: './deck-detail.component.html',
@@ -329,8 +331,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return names;
   }
 
-  commanderName(deck: DeckDetailDto): string | null {
-    return this.commanderCard(deck)?.cardDetails?.name ?? null;
+  commanderName(deck: DeckDetailDto, frontOnly = false): string | null {
+    const primary = this.commanderCard(deck)?.cardDetails?.name;
+    const partner = deck.secondaryCommanderOracleId
+      ? deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId)?.cardDetails?.name
+      : null;
+    return (
+      [primary, partner]
+        .filter((name): name is string => !!name)
+        .map((name) => (frontOnly ? name.split(' // ')[0] : name))
+        .join(' + ') || null
+    );
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
@@ -699,6 +710,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   @ViewChild(DeckBuildComponent) build?: DeckBuildComponent;
   private readonly injector = inject(Injector);
 
+  /** One card's own width in Free arrange, at the board's zoom and text size as CSS resolves
+   * it. A hidden probe carries it, so its resize is every change of either (MtgEngine#1098). */
+  private freeCardWidth = Infinity;
+  private cardProbeSize?: ResizeObserver;
+
+  @ViewChild('cardProbe') set cardProbe(probe: ElementRef<HTMLElement> | undefined) {
+    this.cardProbeSize?.disconnect();
+    if (!probe) return;
+    this.cardProbeSize = new ResizeObserver(() => {
+      this.freeCardWidth = probe.nativeElement.offsetWidth || Infinity;
+      this.cdr.markForCheck();
+    });
+    this.cardProbeSize.observe(probe.nativeElement);
+  }
+
+  /** A widened column is a grid only when two cards fit side by side; else it stays a stack. */
+  wrapsColumn(col: FreeColumn): boolean {
+    // Two cards, the 8 px between them, the column's padding and border.
+    return !this.textStyle && !!col.width && col.width >= 2 * this.freeCardWidth + 8 + 18;
+  }
+
   // Protected rather than private: the refine panel binds it. Angular templates can reach
   // protected members, and the alternative — a public field or a getter — would widen the
   // surface further than the one binding needs.
@@ -867,6 +899,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     this.stopEdgeScroll();
+    this.cardProbeSize?.disconnect();
     if (this.boardBumpTimer) clearTimeout(this.boardBumpTimer);
     if (this.commanderBumpTimer) clearTimeout(this.commanderBumpTimer);
   }
@@ -1855,15 +1888,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** Insert before the next shown copy, or immediately after the last. A column with
    * no visible destination tiles accepts the drop after all its stored cards. */
-  private freeDropIndex(column: HTMLElement, y: number, sourceKey: string): number {
+  private freeDropIndex(column: HTMLElement, x: number, y: number, sourceKey: string): number {
+    const wrapped = column.classList.contains('is-wrapped');
     let gap = this.freeColumns.find((c) => c.id === column.dataset['colId'])!.cardIds.length;
     for (const tile of Array.from(column.querySelectorAll<HTMLElement>('.free-card'))) {
       const key = tile.dataset['slotKey']!;
       // The drag class may not have painted yet on the first pointer move.
       if (this.isDraggingMultiCards ? this.selectedCardSlots.has(key) : key === sourceKey) continue;
       const index = Number(key.slice(key.lastIndexOf('/') + 1));
-      const { top, height } = tile.getBoundingClientRect();
-      if (y < top + height / 2) return index;
+      const { top, height, left, width } = tile.getBoundingClientRect();
+      if (wrapped ? y < top || (y < top + height && x < left + width / 2) : y < top + height / 2)
+        return index;
       gap = index + 1;
     }
     return gap;
@@ -2004,7 +2039,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
       if (target) {
         const newColId = target.dataset['colId']!;
-        const idx = this.freeDropIndex(target, e.clientY, slotKey);
+        const idx = this.freeDropIndex(target, e.clientX, e.clientY, slotKey);
         if (this.dragOverColId !== newColId || this.dragOverIndex !== idx) {
           this.dragOverColId = newColId;
           this.dragOverIndex = idx;

@@ -179,8 +179,8 @@ test('list headings keep every word on screen at large text', async ({ page, con
     await openRoute(page, context, ROUTES.find((route) => route.id === id)!);
     await fonts(page, 'dejavu');
     const title = '.list-header h1';
-    // The Decks page has its own header (#870): the short word, 20 px at 100% text.
-    const [name, size] = id === 'collection' ? ['My Collections', 22] : ['Decks', 20];
+    // Both lists share one header (MtgEngine#1098): sentence case, 20 px at 100% text.
+    const [name, size] = id === 'collection' ? ['My collections', 20] : ['Decks', 20];
     await expect(page.locator(title)).toHaveText(name as string);
     await sweep(page, {
       widths: [320, 375, { width: 1280, height: 800 }],

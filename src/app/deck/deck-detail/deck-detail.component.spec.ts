@@ -3626,6 +3626,33 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.destroy();
   });
 
+  for (const [names, label] of [
+    [['Front // Back'], 'Front'],
+    [['One // Other', 'Two // Reverse'], 'One + Two'],
+    [['A/B', 'Second'], 'A/B + Second'],
+  ] as const) {
+    it('shows ' + label + ' and announces the complete commander names', async () => {
+      const { fixture } = await setup();
+      const cards = names.map((name, i) =>
+        makeDeckCard({ id: String(i), oracleId: String(i), cardDetails: makeCard({ name }) }),
+      );
+      const activeDeck = {
+        ...makeDeck(cards, 'commander'),
+        commanderOracleId: '0',
+        secondaryCommanderOracleId: cards[1]?.oracleId ?? null,
+      };
+      TestBed.inject(MockStore).setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck },
+      });
+      fixture.detectChanges();
+      const button = fixture.nativeElement.querySelector('.tool-btn--cmdr');
+      expect(button.textContent.trim()).toBe(label);
+      expect(button.getAttribute('aria-label')).toBe('Commander: ' + names.join(' + '));
+      fixture.destroy();
+    });
+  }
+
   it('bumps the header Commander button when the commander portrait is not on screen', async () => {
     const { component, fixture } = await setup();
     TestBed.inject(MockStore).setState({
@@ -5003,9 +5030,9 @@ describe('DeckDetailComponent — the phone header', () => {
     expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add cards');
   });
 
-  it('on a wider screen the actions are on the title line, above Format', async () => {
+  it('on a wider screen Format precedes the actions in the shared row', async () => {
     const { el, order } = await render(false);
-    expect(order()).toEqual(['back-btn', 'deck-insights-btn', 'header-add-btn', 'format-btn']);
+    expect(order()).toEqual(['back-btn', 'format-btn', 'deck-insights-btn', 'header-add-btn']);
     expect(el.querySelector('.deck-line--actions')).toBeNull();
   });
 
@@ -5756,6 +5783,7 @@ describe('Free arrange — board and filter changes', () => {
 
   for (const [where, index, expected] of [
     ['before', 1, ['stale', 'b', 'a', 's', 'a', 'x']],
+    ['beside', 3, ['stale', 'a', 's', 'b', 'a', 'x']],
     ['between', 3, ['stale', 'a', 's', 'b', 'a', 'x']],
     ['after', 4, ['stale', 'a', 's', 'a', 'b', 'x']],
   ] as const) {
@@ -5763,13 +5791,17 @@ describe('Free arrange — board and filter changes', () => {
       const { c, tiles, ids, root } = await open();
       const source = tiles().find((e) => e.dataset['cardId'] === 'b')!;
       const col = root.querySelector<HTMLElement>('.free-col')!;
+      const wide = where === 'beside';
+      if (wide) col.classList.add('has-fixed-width', 'is-wrapped');
       // Give the pointer deterministic browser geometry, independent of Karma's viewport.
       spyOn(col, 'getBoundingClientRect').and.returnValue(new DOMRect(10, 10, 100, 500));
       tiles()
         .filter((t) => t.dataset['cardId'] === 'a')
         .forEach((t, i) =>
           spyOn(t, 'getBoundingClientRect').and.returnValue(
-            new DOMRect(10, 100 + 100 * i, 100, 100),
+            wide
+              ? new DOMRect(10 + 50 * i, 100, 50, 100)
+              : new DOMRect(10, 100 + 100 * i, 100, 100),
           ),
         );
       c.flippedCardIds.add('R/1');
@@ -5784,7 +5816,7 @@ describe('Free arrange — board and filter changes', () => {
       window.dispatchEvent(
         new PointerEvent('pointermove', {
           clientX: 50,
-          clientY: where === 'before' ? 149 : where === 'between' ? 150 : 250,
+          clientY: wide || where === 'before' ? 149 : where === 'between' ? 150 : 250,
         }),
       );
       expect(c.dragOverIndex).toBe(index);

@@ -2,6 +2,7 @@
 @use '../../../styles/layers';
 @use '../../../styles/controls' as *;
 @use '../../../styles/popup-menu' as *;
+@use '../../../styles/detail-page' as *;
 
 // No box of its own (MtgEngine#366): the title column and the action row are the page
 // header's flex items, so the header lays them out beside its back button and cover.
@@ -15,24 +16,8 @@
   min-width: 0;
 }
 
-// The meta line under the binder name: count · value [eye] · copies without a price, 13 px muted
-// in a 20 px line box. Each part carries the "·" that leads it, so a part and its dot wrap
-// together and no line ends with a dot. The line reaches one dot's width past the title column on
-// the left and is clipped there, so the dot that would start a wrapped line is cut off instead
-// (MtgEngine#428). The clip reaches out on the other three sides for the eye's hit area and ring.
 .tools-meta {
-  // A part's lead: 8 px, the dot's 1ch box, 8 px.
-  --meta-sep: calc(16px + 1ch);
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  row-gap: 4px;
-  margin-left: calc(-1 * var(--meta-sep));
-  clip-path: inset(-16px -16px -16px var(--meta-sep));
-  color: var(--text-secondary);
-  font-family: var(--font-body);
-  font-size: calc(13px * var(--text-scale, 1));
-  line-height: calc(20px * var(--text-scale, 1));
+  @include dotted-facts;
 
   strong {
     color: var(--text-primary);
@@ -42,21 +27,6 @@
   // 12 px on a phone, where the whole line then fits beside the cover at 375 px.
   @include upto($bp-phone) {
     font-size: calc(12px * var(--text-scale, 1));
-  }
-}
-
-.meta-part {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: 8px;
-
-  // Decorative: the alternative text is empty, so a screen reader reads only the parts.
-  &::before {
-    content: '·' / '';
-    flex: none;
-    width: 1ch;
-    text-align: center;
   }
 }
 
