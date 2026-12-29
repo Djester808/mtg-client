@@ -123,4 +123,18 @@ button {
   .select-count {
     text-align: center;
   }
+  // At large text the count sits beside Done, to leave the cards a row more (MtgEngine#1046).
+  :host-context([data-large-text]) {
+    .select-count,
+    .select-done {
+      grid-row: 3;
+    }
+    .select-count {
+      grid-column: 1;
+      align-self: center;
+    }
+    .select-done {
+      grid-column: 2;
+    }
+  }
 }

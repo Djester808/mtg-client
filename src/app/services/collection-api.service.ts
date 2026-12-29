@@ -276,7 +276,7 @@ export class CollectionApiService {
   }
   /** Whether the page on screen already says that this collection's refresh failed. */
   saysFailedRefresh(id: string): boolean {
-    return !!this.queries.barSaysFailure?.(id);
+    return !!this.queries.pageSaysFailure?.(id);
   }
 
   getCollection(id: string): Observable<CollectionDetailDto> {

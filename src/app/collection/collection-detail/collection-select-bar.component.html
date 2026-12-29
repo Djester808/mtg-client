@@ -33,7 +33,12 @@
     [disabled]="!total"
     (click)="count === total ? clear.emit() : selectAll.emit()"
   >
-    {{ count && count === total ? 'Deselect all' : 'Select all ' + total + ' on this page' }}
+    @if (count && count === total) {
+      Deselect all
+    } @else {
+      <!-- One box: the button lays its children out side by side. -->
+      <span>Select all {{ total }} <span class="select-more">on this page</span></span>
+    }
   </button>
   <button type="button" class="select-link select-clear" (click)="clear.emit()" [disabled]="!count">
     Clear

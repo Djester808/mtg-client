@@ -35,7 +35,7 @@ export class CollectionQueryState {
    * Set by the page on screen: whether it says itself that this collection's refresh failed,
    * so the toast would only repeat it over the page (MtgEngine#1046).
    */
-  barSaysFailure: ((id: string) => boolean) | null = null;
+  pageSaysFailure: ((id: string) => boolean) | null = null;
   get(id: string): CollectionPageRequest {
     return id === this.id ? this.request : { page: 1, pageSize: COLLECTION_PAGE_SIZE };
   }

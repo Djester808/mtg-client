@@ -115,7 +115,7 @@ describe('CollectionApiService card changes and owned counts', () => {
 
   it('passes on whether the page on screen says the failed refresh itself', () => {
     expect(api.saysFailedRefresh('col-1')).toBeFalse();
-    TestBed.inject(CollectionQueryState).barSaysFailure = (id) => id === 'col-1';
+    TestBed.inject(CollectionQueryState).pageSaysFailure = (id) => id === 'col-1';
     expect(api.saysFailedRefresh('col-1')).toBeTrue();
     expect(api.saysFailedRefresh('col-9')).toBeFalse();
   });

@@ -61,8 +61,8 @@ import { CardGridFiltersComponent } from '../../components/card-grid-filters/car
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { CountTabComponent } from '../../components/count-tab/count-tab.component';
-import { FinishCounts, finishInfo, finishTotal } from '../../models/card-finishes';
-import { otherFinishes } from '../../utils/seen-cards';
+import { FinishCounts, finishTotal } from '../../models/card-finishes';
+import { leftOutFinishes } from '../../utils/seen-cards';
 import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
 import { loadFailure } from '../../utils/http-error.utils';
@@ -234,18 +234,21 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   get mayHideCopies(): boolean {
     return this.groupSameCard && this.filters.splitsPrintings;
   }
-  /** The move window's line: a move takes whole rows, past what the Finish filter shows. */
+  /** What the line above cards that answer an older search says, with the reason when known. */
+  get staleMessage(): string {
+    const why = this.paging.failed;
+    return 'Showing what was last loaded.' + (typeof why === 'string' ? ` ${why}` : '');
+  }
+  /** The move window's line: a move takes whole rows, past what the filters show. */
   get moveWindowLead(): string {
     const lead = 'Choose where these copies go.';
-    const finish = this.filters.finish as CardFinish | '';
-    const others = otherFinishes(
+    const out = leftOutFinishes(
       this.moves.selectedIds,
       this.collection()?.cards ?? [],
-      this.filters.finish,
+      this.filters,
     );
-    if (!finish || !others)
-      return this.mayHideCopies ? `${lead} Copies hidden by filters stay here.` : lead;
-    const takes = `${lead} The Finish filter shows ${finishInfo(finish).label}, but every finish moves: ${others} copies go too.`;
+    if (!out) return this.mayHideCopies ? `${lead} Copies hidden by filters stay here.` : lead;
+    const takes = `${lead} Every copy moves, including ${out} copies your filters leave out.`;
     return this.mayHideCopies ? `${takes} Other printings hidden by filters stay here.` : takes;
   }
   /** Reload in the move dialog: nothing was moved, so the selection stands. */
@@ -598,9 +601,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
     this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
-    // The selection bar says a failed refresh itself while printings are merged (MtgEngine#1046).
-    this.queries.barSaysFailure = (id) =>
-      id === this.collectionId && this.moves.selectMode && this.groupSameCard;
+    // Rows behind the list asked for get a line on the page (MtgEngine#1046).
+    this.queries.pageSaysFailure = (id) => id === this.collectionId && this.paging.hold !== '';
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -624,7 +626,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.queries.barSaysFailure = null;
+    this.queries.pageSaysFailure = null;
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();

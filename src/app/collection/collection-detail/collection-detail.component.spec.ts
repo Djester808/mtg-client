@@ -4419,8 +4419,8 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
   const etched = copies('etched', 0, 0, 3);
   const mixed = copies('mixed', 2, 1, 1);
   const every = 'All copies of the selected cards will be removed from this collection.';
-  const taken = (shown: string, others: string) =>
-    `The Finish filter shows ${shown}, but every finish is removed: ${others} copies go too.`;
+  const taken = (others: string) =>
+    `Every copy is removed, including ${others} copies your filters leave out.`;
 
   for (const [rows, finish, merged, says] of [
     [[regular], '', false, every],
@@ -4430,12 +4430,12 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     [[regular], 'nonfoil', false, every],
     [[foil], 'foil', false, every],
     [[etched], 'etched', false, every],
-    [[mixed], 'etched', false, taken('Etched', 'Regular and Foil')],
-    [[mixed], 'foil', false, taken('Foil', 'Regular and Etched')],
-    [[mixed], 'nonfoil', false, taken('Regular', 'Foil and Etched')],
+    [[mixed], 'etched', false, taken('Regular and Foil')],
+    [[mixed], 'foil', false, taken('Regular and Etched')],
+    [[mixed], 'nonfoil', false, taken('Foil and Etched')],
     [[regular, foil, etched, mixed], '', false, every],
-    [[foil, mixed], 'foil', false, taken('Foil', 'Regular and Etched')],
-    [[etched, mixed], 'etched', false, taken('Etched', 'Regular and Foil')],
+    [[foil, mixed], 'foil', false, taken('Regular and Etched')],
+    [[etched, mixed], 'etched', false, taken('Regular and Foil')],
   ] as const)
     it(`removes whole rows of ${rows.map((r) => r.id).join(' and ')} under the “${finish}” finish filter, and says so`, async () => {
       await open([...rows], merged);
@@ -4481,16 +4481,135 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await openEdit();
     click('.bulk-remove');
     expect(text('app-confirm-dialog')).toContain(
-      taken('Etched', 'Regular') +
+      taken('Regular') +
         ' Other printings hidden by filters stay. You can undo this for 5 seconds.',
     );
+  });
+
+  // Condition and Tag work per finish too, as the API's filter does (MtgEngine#1046).
+  const held = (condition: string, tags: string[]) => ({
+    condition,
+    tags,
+    addedAt: null,
+    priceAtAdd: null,
+  });
+  const graded = {
+    ...copies('graded', 1, 1, 0),
+    finishData: { nonfoil: held('NM', ['trade']), foil: held('LP', []) },
+  };
+  for (const [name, set] of [
+    ['a Condition filter', () => (page.filters.condition = 'NM')],
+    ['a Tag filter', () => (page.filters.tag = 'Trade')],
+    [
+      'Finish, Condition and Tag together',
+      () => Object.assign(page.filters, { finish: 'nonfoil', condition: 'NM', tag: 'trade' }),
+    ],
+  ] as const)
+    it(`names the copies ${name} leaves out, in all three windows`, async () => {
+      await open([graded], false);
+      set();
+      page.onFiltersChanged();
+      await arrive([graded]);
+      click('.select-all');
+      click('.select-move-btn');
+      expect(text('.picker-lead')).toBe(
+        'Choose where these copies go. Every copy moves, including Foil copies your filters leave out.',
+      );
+      click('.picker-modal .modal-close-btn');
+      await openEdit();
+      expect(text('.bulk-body > p')).toBe(
+        'Every copy is changed, including Foil copies your filters leave out.',
+      );
+      click('.bulk-remove');
+      expect(text('app-confirm-dialog')).toContain(taken('Foil'));
+    });
+
+  it('counts only the selected rows when it names the copies left out', async () => {
+    await open([foil, mixed], false);
+    page.filters.finish = 'foil';
+    page.onFiltersChanged();
+    await arrive([foil, mixed]);
+    click('.tile-select');
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog')).toContain(every);
+  });
+
+  it('keeps the failure on the page after Done, with Try again', async () => {
+    await open([first], false);
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 500,
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
+    click('.select-done');
+    expect(text('.stale-rows .empty-title')).toBe("Cards didn't load");
+    const dispatch = spyOn(store, 'dispatch').and.callThrough();
+    click('.stale-rows .le-action');
+    expect(document.querySelector('.stale-rows')).toBeNull();
+    await new Promise((done) => setTimeout(done, 250));
+    expect(dispatch).toHaveBeenCalledWith(CollectionActions.refreshCollection({ id: 'col-1' }));
+  });
+
+  it('leaves a refused query to the filter bar', async () => {
+    await open([first], false);
+    click('.select-done');
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: targets,
+        activeCollection: pagedCollection([first]),
+        queryNotice: { id: 'col-1', message: 'Bad search.' },
+      },
+    });
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 400,
+        queryNotice: 'Bad search.',
+      }),
+    );
+    fixture.detectChanges();
+    expect(document.querySelector('.stale-rows')).toBeNull();
+  });
+
+  it('puts focus on Done when a refused Move is closed while the list has failed', async () => {
+    await open();
+    click('.tile-select');
+    click('.select-move-btn');
+    page.moves.confirmBulkMove('col-2');
+    actions.next(
+      CollectionActions.moveCardsFailure({
+        collectionId: 'col-1',
+        targetCollectionId: 'col-2',
+        error: 'Not moved.',
+      }),
+    );
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 500,
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
+    (document.activeElement as HTMLElement).blur();
+    click('.picker-modal .modal-close-btn');
+    expect(document.activeElement).toBe(document.querySelector('.select-done'));
   });
 
   it('says in the Edit window that a change reaches every finish', async () => {
     await filtered();
     await openEdit();
     expect(text('.bulk-body > p')).toBe(
-      'The Finish filter shows Etched, but every finish is changed, Regular too.' +
+      'Every copy is changed, including Regular copies your filters leave out.' +
         ' Other printings hidden by filters are not changed.',
     );
   });
@@ -4499,8 +4618,8 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await filtered();
     click('.select-move-btn');
     expect(text('.picker-lead')).toBe(
-      'Choose where these copies go. The Finish filter shows Etched, but every finish moves:' +
-        ' Regular copies go too. Other printings hidden by filters stay here.',
+      'Choose where these copies go. Every copy moves, including Regular copies your filters' +
+        ' leave out. Other printings hidden by filters stay here.',
     );
   });
 
@@ -4555,17 +4674,15 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     );
   });
 
-  it('claims a failed refresh only while the selection bar says it', async () => {
+  it('claims a failed refresh only while the page says it', async () => {
     await open([first], false);
     const queries = TestBed.inject(CollectionQueryState);
-    expect(queries.barSaysFailure?.('col-1')).toBeFalse();
-    page.toggleGroupSameCard();
-    fixture.detectChanges();
-    expect(queries.barSaysFailure?.('col-1')).toBeTrue();
-    expect(queries.barSaysFailure?.('col-2')).toBeFalse();
-    click('.select-done');
-    expect(queries.barSaysFailure?.('col-1')).toBeFalse();
+    // A re-read of the same list leaves the rows right: the toast says that one.
+    expect(queries.pageSaysFailure?.('col-1')).toBeFalse();
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    expect(queries.pageSaysFailure?.('col-1')).toBeTrue();
+    expect(queries.pageSaysFailure?.('col-2')).toBeFalse();
     fixture.destroy();
-    expect(queries.barSaysFailure).toBeNull();
+    expect(queries.pageSaysFailure).toBeNull();
   });
 });

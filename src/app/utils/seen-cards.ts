@@ -58,23 +58,38 @@ export function selectionWords(
   return copies === cards ? cardWords(cards) : `${copies} copies of ${cardWords(cards)}`;
 }
 
+/** The filters the API applies to each finish of a row; '' is off. */
+export interface FinishFilters {
+  finish: string;
+  condition: string;
+  tag: string;
+}
+
 /**
- * The finishes the selected rows hold besides the one the Finish filter shows, "Regular and
- * Foil", or '' when there is none. A bulk change takes whole rows, so these go with it
- * (MtgEngine#1046).
+ * The finishes the selected rows hold that these filters leave out, "Regular and Foil", or ''
+ * when there is none. A bulk change takes whole rows, so they go with it (MtgEngine#1046).
+ * Mirrors the API's CollectionFilterIndex.MatchingCopies.
  */
-export function otherFinishes(
+export function leftOutFinishes(
   ids: ReadonlySet<string>,
   rows: readonly CollectionCardDto[],
-  filter: string,
+  { finish, condition, tag }: FinishFilters,
 ): string {
-  if (!filter) return '';
+  const same = (a: string | null | undefined, b: string) => a?.toLowerCase() === b.toLowerCase();
   const picked = rows.filter((row) => ids.has(row.id));
-  return CARD_FINISHES.filter(
-    (f) => f.value !== filter && picked.some((row) => finishQuantity(row, f.value) > 0),
-  )
-    .map((f) => f.label)
-    .join(' and ');
+  const names = CARD_FINISHES.filter(({ value }) =>
+    picked.some((row) => {
+      const data = row.finishData?.[value] ?? row;
+      const shown =
+        (!finish || value === finish) &&
+        (!condition || same(data.condition, condition)) &&
+        (!tag || !!data.tags?.some((t) => same(t, tag)));
+      return finishQuantity(row, value) > 0 && !shown;
+    }),
+  ).map((f) => f.label);
+  return names.length > 2
+    ? `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`
+    : names.join(' and ');
 }
 
 function cardWords(n: number): string {

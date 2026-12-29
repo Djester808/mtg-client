@@ -145,6 +145,20 @@
         ></ng-container>
       </ng-container>
 
+      <!-- The cards below answer an older search. The selection bar says it for merged tiles. -->
+      <app-load-error
+        *ngIf="
+          paging.hold === 'failed' &&
+          !(moves.selectMode && groupSameCard) &&
+          (queryNotice$ | async) === ''
+        "
+        class="stale-rows"
+        heading="Cards didn't load"
+        [message]="staleMessage"
+        [focusTarget]="results"
+        (action)="paging.retry()"
+      />
+
       <ng-container *ngIf="load$ | async as load">
         <!-- Loading skeleton -->
         <div class="loading-state" *ngIf="load.loading && !load.failure">Loading…</div>
@@ -518,6 +532,8 @@
   [merged]="groupSameCard"
   [mayHideCopies]="mayHideCopies"
   [finishFilter]="filters.finish"
+  [conditionFilter]="filters.condition"
+  [tagFilter]="filters.tag"
   (applied)="moves.clearSelection()"
   (reload)="refreshDetails(toolsCollection.id)"
   (closed)="closeBulkEdit(toolsCollection)"

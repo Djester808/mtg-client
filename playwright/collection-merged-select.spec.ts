@@ -180,10 +180,15 @@ async function server(
 }
 
 /** Opens the binder, merges printings and selects the merged tile. */
-async function selectMergedTile(page: Page, context: BrowserContext, scale: 1 | 2 = 1) {
+async function selectMergedTile(
+  page: Page,
+  context: BrowserContext,
+  scale: 1 | 2 = 1,
+  start = startRows(),
+) {
   const writes: Writes[] = [];
   await openScreen(page, context, 'binder');
-  await server(page, context, writes, {}, startRows());
+  await server(page, context, writes, {}, start);
   await page.reload();
   await page.locator('.intro-skip').press('Enter');
   await expect(page.locator('.card-wrap')).toHaveCount(3);
@@ -321,6 +326,16 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
     });
     expect.soft(seen, `card rows in view above a bar at ${dock.y}`).toBeGreaterThan(60);
     await shot(page, 'failed-x2-card');
+    // "N selected" sits beside Done, so the bar is a row shorter.
+    if (page.viewportSize()!.width === 375)
+      expect.soft((await page.locator('.select-bar').boundingBox())!.height).toBeLessThan(290);
+    await page.locator('.select-done').click();
+    await expect.soft(page.locator('.stale-rows .le-action')).toBeVisible();
+    await noHorizontalScroll(page, 'failed list after Done at 200%');
+    await page.locator('.stale-rows').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await shot(page, 'failed-x2-done');
+    await page.locator('.collection-select').press('Enter');
+    await page.locator('.tile-select').first().press('Space');
     await textScale(page, 1);
   }
   control.fail = false;
@@ -466,7 +481,7 @@ test('a filter leaves the hidden printing alone, and the windows say so', async 
   await expect
     .soft(page.locator('.confirm-modal'))
     .toContainText(
-      'The Finish filter shows Etched, but every finish is removed: Regular copies go too. ' +
+      'Every copy is removed, including Regular copies your filters leave out. ' +
         'Other printings hidden by filters stay.',
     );
   await textScale(page, 2);
@@ -480,6 +495,30 @@ test('a filter leaves the hidden printing alone, and the windows say so', async 
 
   await page.locator('.collection-undo-banner').getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('app-count-tab').first()).toContainText('2');
+});
+
+test('a Condition filter names the finish it leaves out', async ({ page, context }) => {
+  const rows = startRows().map((row) => ({ ...row, condition: 'NM' }));
+  const graded = (condition: string) => ({ condition, tags: [], addedAt: null, priceAtAdd: null });
+  Object.assign(rows[0], { finishData: { nonfoil: graded('NM') } });
+  Object.assign(rows[1], { finishData: { nonfoil: graded('NM'), etched: graded('LP') } });
+  await selectMergedTile(page, context, 1, rows);
+  await page.locator('.filters-trigger').click();
+  await page
+    .locator('.binder-panel [data-chips=condition]')
+    .getByRole('button', { name: /NM|Near/ })
+    .click();
+  await page.keyboard.press('Escape');
+  // Off until the filtered list arrives: a click waits for it, a key press would not.
+  await page.locator('.select-edit-btn').click();
+  await page.locator('.bulk-remove').click();
+  await expect(page.locator('.confirm-modal')).toContainText(
+    'Every copy is removed, including Etched copies your filters leave out.',
+  );
+  await shot(page, 'condition-remove-confirm');
+  await textScale(page, 2);
+  await noHorizontalScroll(page, 'condition confirm at 200%');
+  await shot(page, 'condition-remove-confirm-x2');
 });
 
 test('the finish tooltip stays clear of the check mark', async ({ page, context }) => {
