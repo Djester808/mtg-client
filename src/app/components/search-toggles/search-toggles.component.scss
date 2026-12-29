@@ -8,8 +8,6 @@
 .search-flag-btn {
   @include ctl-in-field;
   font-family: var(--font-mono, monospace);
-  // Large text keeps its room between the signs.
-  min-width: max(var(--ctl-h), 2.2em);
 }
 
 .word {

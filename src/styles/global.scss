@@ -1620,11 +1620,11 @@ app-collection-filters .filter-scrim {
   background: var(--scrim-60);
   touch-action: none;
 }
-app-collection-filters .binder-panel,
 // Build's Set button says it in the chips' letter size, also where a field takes 16px.
 app-card-search-panel .build-facets app-select-menu.set-choice button.asm-btn[aria-expanded] {
-  font-size: calc(13px * var(--text-scale, 1));
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
 }
+app-collection-filters .binder-panel,
 app-card-search-panel .build-facets {
   app-filter-chips {
     display: block;

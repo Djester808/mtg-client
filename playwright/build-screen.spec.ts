@@ -199,6 +199,15 @@ for (const [width, height, scale] of [
         expect
           .soft((await tools.boundingBox())!.height)
           .toBe(ctlHeight(!!info.project.use.hasTouch, width));
+      if (desktop && scale === 2) {
+        // What is typed stops before the first match switch: the signs are never printed on it.
+        const room = await field.locator('input').evaluate((input) => {
+          const box = input.getBoundingClientRect();
+          return box.right - parseFloat(getComputedStyle(input).paddingRight);
+        });
+        const first = (await field.locator('app-search-toggles button').first().boundingBox())!;
+        expect(room).toBeLessThanOrEqual(first.x);
+      }
       if (desktop) {
         expect(await filters.evaluate((button) => button.scrollWidth - button.clientWidth)).toBe(0);
         expect.soft(box.width).toBeLessThanOrEqual(480);
@@ -289,6 +298,13 @@ for (const [width, height, scale] of [
           .first()
           .evaluate((el) => getComputedStyle(el).color);
       expect(await ink('.set-choice .asm-label')).toBe(await ink('[data-chips=types] button'));
+      // And in the chips' letter size.
+      const size = (selector: string) =>
+        sheet
+          .locator(selector)
+          .first()
+          .evaluate((el) => getComputedStyle(el).fontSize);
+      expect(await size('.set-choice .asm-label')).toBe(await size('[data-chips=types] button'));
       // The head is the binder panel's: Clear all once something is chosen, then Done.
       const head = sheet.locator('header button');
       await expect(head).toHaveText(['Done']);

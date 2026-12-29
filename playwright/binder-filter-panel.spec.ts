@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import {
   capture,
+  ctlHeight,
   expect,
   fonts,
   noClippedControls,
@@ -174,3 +175,16 @@ for (const query of WORST_CASE.searches) {
     });
   });
 }
+
+// MtgEngine#1101: a rule written into the middle of a selector list took this panel's chips away.
+test("the Filters panel's chips are as tall as every control", async ({ page, context }, info) => {
+  await openScreen(page, context, 'binder');
+  await page
+    .getByRole('button', { name: /^Filters/ })
+    .first()
+    .click();
+  const chip = page.locator('app-collection-filters .binder-panel [data-chips="types"] button');
+  expect((await chip.first().boundingBox())!.height).toBeCloseTo(
+    ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width),
+  );
+});
