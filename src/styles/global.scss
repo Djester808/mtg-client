@@ -1511,13 +1511,13 @@ app-card-grid-filters:not(.ctl-panel) .cgf-clusters {
     row-gap: 8px;
   }
 
-  .cgf-group :is(.sort-group, .zoom-group, .density-picker) {
+  .cgf-group :is(.sort-group, .zoom-group) {
     box-sizing: border-box;
     min-height: var(--ctl-h);
     padding-block: 0;
   }
 
-  .cgf-group :is(.sort-btn, .zoom-btn, .density-btn) {
+  .cgf-group :is(.sort-btn, .zoom-btn) {
     min-height: calc(var(--ctl-h) - 2px);
   }
 
@@ -3290,12 +3290,6 @@ app-deck-detail {
   // Group By and Layout line up with Set, Filter Cards and Zoom. This page's private
   // copy at 9px/3px is what knocked them out of line; do not reintroduce one.
 
-  .fbar-display-controls {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
   // Shared filter field (purple focus); the wrap flexes into the deck's crowded bar.
   @include filter-field(rgba(167, 139, 250, 0.4));
 
@@ -3345,43 +3339,6 @@ app-deck-detail {
     top: calc(100% + 4px);
     left: 0;
     min-width: 160px;
-  }
-
-  .density-picker {
-    display: flex;
-    gap: 2px;
-    background: var(--bg-raised);
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    padding: 2px;
-    flex-shrink: 0;
-  }
-
-  .density-sep {
-    width: 1px;
-    background: var(--border-subtle);
-    margin: 3px 2px;
-    flex-shrink: 0;
-  }
-
-  .density-btn {
-    background: none;
-    border: none;
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: calc(14px * var(--text-scale, 1));
-    line-height: 1;
-    padding: 4px 8px;
-    transition: all 0.15s;
-
-    &:hover {
-      color: var(--accent-text);
-    }
-    &.is-active {
-      background: rgba(184, 0, 224, 0.15);
-      color: var(--accent-text);
-    }
   }
 
   .loading-state {
@@ -3463,38 +3420,40 @@ app-deck-detail {
     min-width: unset;
   }
 
+  // A group's name with one muted line under it, on the left (MtgEngine#847).
   .group-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 8px 5px;
-    border-bottom: 1px solid rgba(184, 0, 224, 0.2);
-    margin-bottom: 6px;
-    background: linear-gradient(to right, rgba(184, 0, 224, 0.07), transparent);
-    border-radius: 4px 4px 0 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 8px;
   }
 
   .group-label {
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 700;
+    // Whole pixels, here and on the line, so the rows below them are not drawn between two.
+    line-height: calc(18px * var(--text-scale, 1));
     overflow-wrap: anywhere;
-    text-transform: uppercase;
-    color: var(--accent-text);
-    opacity: 0.85;
+    color: var(--text-primary);
   }
 
-  .group-count {
-    font-family: var(--font-display);
+  .group-line {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    color: var(--accent-text);
-    background: rgba(184, 0, 224, 0.12);
-    border: 1px solid rgba(184, 0, 224, 0.2);
-    border-radius: 4px;
-    padding: 1px 6px;
-    opacity: 0.85;
-    margin-left: auto;
+    line-height: calc(16px * var(--text-scale, 1));
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+
+    // Read, not shown: the line's "+" says it on screen, and so does its tooltip.
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
   .card-list {
@@ -3864,57 +3823,87 @@ app-deck-detail {
     }
   }
 
-  .free-toolbar {
+  // Free arrange's tools, in one line above the columns they act on (MtgEngine#847).
+  .free-bar {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
-    margin-bottom: 14px;
-  }
-
-  .free-save-btn {
-    background: rgba(184, 0, 224, 0.1);
-    border: 1px solid rgba(184, 0, 224, 0.3);
-    border-radius: 6px;
-    color: var(--accent-text);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 14px;
-    transition: all 0.2s;
-
-    &:hover {
-      background: rgba(184, 0, 224, 0.18);
-      border-color: var(--gold);
-    }
-
-    &.is-saved {
-      background: rgba(74, 222, 128, 0.12);
-      border-color: rgba(74, 222, 128, 0.4);
-      color: #4ade80;
-      cursor: default;
-    }
-  }
-
-  .free-reset-btn {
-    background: none;
+    justify-content: space-between;
+    gap: 8px 16px;
+    margin-bottom: 8px;
+    padding: 8px 12px;
     border: 1px solid var(--border-subtle);
-    border-radius: 6px;
+    border-radius: 8px;
+    background: var(--bg-surface);
+  }
+
+  .free-bar-text {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    margin: 0;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 5px 12px;
-    transition: all 0.15s;
-    &:hover {
-      border-color: var(--gold-dim);
-      color: var(--accent-text);
+    strong {
+      color: var(--text-primary);
     }
+  }
+
+  .free-bar-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    > button {
+      @include ctl-button;
+      @include ctl-wrap;
+    }
+    > .free-save-btn {
+      @include ctl-button-variant(primary);
+    }
+  }
+
+  // A phone, upright or on its side, keeps the board high: the tools alone, three to the row.
+  @mixin free-bar-compact {
+    .free-bar {
+      padding: 0;
+      border: 0;
+      background: none;
+    }
+    .free-bar-text {
+      display: none;
+    }
+    .free-bar-tools {
+      gap: 6px;
+      width: 100%;
+      // Equal shares of one row; large text wraps a button onto a second line, never cuts it.
+      > button {
+        flex: 1 0 auto;
+        padding-inline: 4px;
+        i {
+          display: none;
+        }
+      }
+    }
+  }
+  @include upto($bp-phone) {
+    @include free-bar-compact;
+  }
+  @include short-landscape {
+    @include free-bar-compact;
+  }
+
+  // A Free arrange column's name shares its row with the column's buttons; the line takes
+  // the row under them.
+  .free-col-header .group-line {
+    order: 1;
+    flex: 1 0 100%;
+  }
+
+  // The name wraps beside its drag handle; it never leaves the handle a row of its own.
+  .free-col-header .free-col-label {
+    flex: 1 1 0;
+    min-width: 4em;
   }
 
   .groups-list.is-free {
@@ -4029,9 +4018,9 @@ app-deck-detail {
   }
 
   .free-col-header {
-    border-bottom: 1px solid var(--border-dim);
-    margin-bottom: 6px;
-    padding-bottom: 6px;
+    flex-direction: row;
+    align-items: center;
+    column-gap: 4px;
     padding-inline: 0 14px;
     position: relative;
     flex-shrink: 0;
@@ -4330,33 +4319,6 @@ app-deck-detail {
     border: 1px dashed var(--border-subtle);
     border-radius: 6px;
     margin-top: 4px;
-  }
-
-  .add-col-wrap {
-    display: flex;
-    align-items: flex-start;
-    padding-top: 30px;
-    flex-shrink: 0;
-  }
-
-  .add-col-btn {
-    background: none;
-    border: 1px dashed var(--border-subtle);
-    border-radius: 8px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    padding: 8px 14px;
-    white-space: nowrap;
-    transition: all 0.15s;
-    &:hover {
-      border-color: var(--gold-dim);
-      color: var(--accent-text);
-    }
   }
 
   // ---- Zoom controls ---------------------------------------
@@ -6349,12 +6311,8 @@ app-collection-detail .card-tile {
   // The board's gutter is the page's `--page-x` at every width (MtgEngine#599), so the
   // full-bleed bands bleed by exactly the phone gutter and nothing hangs past the screen.
 
-  // Free view's toolbar sits AFTER the filter bar in the DOM, so its Save / Reset /
-  // Display row rendered below the filter chips while list view keeps those controls
-  // above them — the two views read as different layouts. The area becomes a flex column
-  // purely so `order` can lift it up next to the board row, matching list and visual.
-  // Same rule one level up: the free view's Save / Reset are host additions, so they
-  // follow the filter bar rather than being lifted above it.
+  // The board is a flex column, so the board row and the bar keep their places above the
+  // cards, with Free arrange's tools under them.
   app-deck-detail .groups-area {
     display: flex;
     flex-direction: column;
@@ -6365,8 +6323,9 @@ app-collection-detail .card-tile {
     > app-card-grid-filters {
       order: 2;
     }
-    > .free-toolbar {
+    > .free-bar {
       order: 3;
+      flex: none;
     }
     > * {
       order: 4;
@@ -6390,30 +6349,6 @@ app-collection-detail .card-tile {
   // side panel has its own `.is-open` sections nested inside it.
   app-deck-detail .detail-body:has(> .is-open) {
     z-index: layers.$z-page-header-open;
-  }
-
-  // Free view's Save Layout / Reset live in .free-toolbar, which is a SIBLING of the
-  // filter bar rather than projected into it — so a rule scoped inside .cgf-clusters
-  // never reached them, and they kept taking a second control row of their own. Both
-  // buttons already carry an icon, so the labels go and they join the line.
-  app-deck-detail .free-toolbar {
-    display: contents;
-
-    :is(.free-save-btn, .free-reset-btn) {
-      flex: 0 0 auto;
-      min-width: 26px;
-      width: 26px;
-      height: 24px;
-      min-height: 24px;
-      padding: 0;
-      overflow: hidden;
-      white-space: nowrap;
-      font-size: 0;
-
-      i {
-        font-size: calc(12px * var(--text-scale, 1));
-      }
-    }
   }
 
   app-deck-detail app-card-grid-filters.filter-bar {

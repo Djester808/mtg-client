@@ -147,8 +147,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
    * `:host(.has-owned)` in the stylesheet says. The deck wears it too.
    */
   @Input() @HostBinding('class.has-owned') panelBar = false;
-  /** With `panelBar`: the page's own display controls ([cgfLeft], [cgfRight]), behind View. */
-  @Input() @HostBinding('class.has-view-menu') viewMenu = false;
+  /** With `panelBar`: a bar with View and no Select (the deck), so the phone row is halves. */
+  @Input() @HostBinding('class.has-halves') halves = false;
   /** `panelBar` choices a page makes from its own cards, in place of a binder's. */
   @Input() local: HostChoices | null = null;
   @Input() languages: CardLanguage[] | null = null;
@@ -216,13 +216,6 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
     event.stopPropagation();
     this.menuOpen = !this.menuOpen;
     this.placeMenu();
-    // View sits before the token row, its menu after it: from the keyboard (`detail` 0) focus
-    // goes into the menu rather than through the tokens first.
-    if (!this.menuOpen || !this.viewMenu || event.detail) return;
-    this.cdr.detectChanges();
-    this.host.nativeElement
-      .querySelector<HTMLElement>('.cgf-clusters :is(button, [tabindex="0"]):not(:disabled)')
-      ?.focus({ preventScroll: true });
   }
 
   /** Filters is opening: one panel at a time. */
@@ -279,7 +272,6 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
         bar.style.setProperty('--cgf-overlay-bottom', place.overlay ? bottom : null);
         bar.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
         bar.style.setProperty('--cgf-menu-bottom', bottom);
-        bar.style.setProperty('--cgf-menu-right', box.right + 'px');
         bar.style.setProperty('--cgf-menu-room', place.height + 'px');
       }
     }
@@ -331,7 +323,7 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
         const width = entries.find((e) => e.target === bar)?.contentRect.width ?? 0;
         if (this.menuOpen) {
           this.zone.run(() => {
-            if (!this.viewMenu && width >= CardGridFiltersComponent.WIDE_AT) this.menuOpen = false;
+            if (width >= CardGridFiltersComponent.WIDE_AT) this.menuOpen = false;
             this.placeMenu();
           });
         }
@@ -357,11 +349,8 @@ export class CardGridFiltersComponent implements AfterViewInit, OnDestroy {
   @HostListener('document:keydown.escape', ['$event'])
   onEscape(event: Event): void {
     if (this.menuOpen && !event.defaultPrevented && !SelectMenuComponent.isAnyOpen()) {
-      // From inside View's menu, focus goes back to View.
-      const inside = this.viewMenu && !!(event.target as Element).closest?.('.cgf-clusters');
       this.menuOpen = false;
       this.placeMenu();
-      if (inside) this.menuTrigger.nativeElement.focus({ preventScroll: true });
     }
   }
 

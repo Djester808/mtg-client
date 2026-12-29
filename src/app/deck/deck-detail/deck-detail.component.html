@@ -302,20 +302,17 @@
         ></ng-container>
       </div>
 
-      <!-- Filter bar — app-card-grid-filters, shared with the collection grid. Group By,
-           Layout and the density pickers are this page's own and are projected in.
-           cgf-stacked tells the bar this page projects a .cgf-stack (Layout under Group
-           By), so it spans its left column across both rows and keeps the facet chips
-           beside that second row instead of below it.
+      <!-- Filter bar — app-card-grid-filters, shared with the collection grid: search and
+           Filters. Layout, grouping, sort, Show, size and Build are one View panel, the
+           collection's (MtgEngine#847).
 
            All layouts share the same board, search and filters. On desktop, available
            narrows the chips to what the deck holds (see offered()). -->
       <app-card-grid-filters
         #gridFilters
         class="filter-bar"
-        [class.cgf-stacked]="viewMode !== 'free'"
         [panelBar]="true"
-        [viewMenu]="true"
+        [halves]="true"
         [filters]="filters"
         [facets]="true"
         [sortControls]="false"
@@ -325,210 +322,73 @@
         [matchingCopies]="view.shownCopies(deck)"
         placeholder="Search this deck"
         searchLabel="Search cards in this deck"
-        [zoomLabel]="zoomLabel"
-        [canZoomIn]="zoomLevel < 2.0"
-        [canZoomOut]="zoomLevel > 0.5"
         (filtersChange)="onFiltersChanged()"
-        (zoomIn)="zoomIn()"
-        (zoomOut)="zoomOut()"
       >
-        <!-- Sort + view: always left, so free-mode users can switch views.
-             Side by side, not stacked. Stacking made the cluster taller than the bar's
-             first grid row, so the facet band below it painted over the Layout buttons and
-             swallowed every click on them — they could not be used at all. The width that
-             stacking was working around is handled by `ownControlsSide` instead, which
-             moves Set and Filters to the other cluster rather than folding this one. -->
-        <ng-container cgfLeft *ngIf="deck$ | async as deck">
-          <!-- Free mode's own controls ride the same projected controls line as Group
-               By and Layout, instead of forming a second, differently-styled row below
-               the bar — which is what made free view read as a different design. -->
-          <div class="cgf-group" *ngIf="viewMode === 'free'">
-            <span class="cgf-label">Arrange</span>
-            <div class="free-toolbar">
-              <button
-                class="free-save-btn"
-                [title]="layoutSaved ? 'Saved' : 'Save Layout'"
-                [class.is-saved]="layoutSaved"
-                (click)="saveLayoutExplicit()"
-              >
-                <i
-                  aria-hidden="true"
-                  class="bi"
-                  [class.bi-check-lg]="layoutSaved"
-                  [class.bi-save]="!layoutSaved"
-                ></i>
-                {{ layoutSaved ? 'Saved' : 'Save Layout' }}
-              </button>
-              <button
-                class="free-reset-btn"
-                (click)="resetFreeLayout(deck)"
-                title="Reset columns to CMC groups"
-              >
-                <i aria-hidden="true" class="bi bi-arrow-counterclockwise"></i> Reset
-              </button>
-              <div class="density-picker">
-                <button
-                  class="density-btn"
-                  [class.is-active]="!textStyle && stackDensity === 'full'"
-                  (click)="setStackDensity('full')"
-                  title="Full card"
-                >
-                  <i class="bi bi-grid-fill"></i>
-                </button>
-                <button
-                  class="density-btn"
-                  [class.is-active]="!textStyle && stackDensity === 'half'"
-                  (click)="setStackDensity('half')"
-                  title="Half card"
-                >
-                  <i class="bi bi-layers-half"></i>
-                </button>
-                <button
-                  class="density-btn"
-                  [class.is-active]="!textStyle && stackDensity === 'name'"
-                  (click)="setStackDensity('name')"
-                  title="Name only"
-                >
-                  <i class="bi bi-text-left"></i>
-                </button>
-                <button
-                  class="density-btn"
-                  [class.is-active]="textStyle"
-                  (click)="setTextStyle(true)"
-                  title="Text list"
-                >
-                  <i class="bi bi-list"></i>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <ng-container>
-            <div class="cgf-group">
-              <span class="cgf-label">Group by</span>
-              <div class="sort-group">
-                <app-select-menu
-                  ariaLabel="Group by"
-                  class="sort-select-menu"
-                  [options]="sortModeOptions"
-                  [value]="sortMode"
-                  (valueChange)="setSortMode($any($event), deck)"
-                ></app-select-menu>
-              </div>
-            </div>
-            <div class="cgf-group">
-              <span class="cgf-label">Layout</span>
-              <div class="layout-line">
-                <div class="sort-group view-toggle">
-                  <button
-                    class="sort-btn"
-                    [class.is-active]="viewMode === 'list'"
-                    (click)="setViewMode('list', deck)"
-                    title="List view"
-                  >
-                    <i class="bi bi-list"></i>
-                  </button>
-                  <button
-                    class="sort-btn"
-                    [class.is-active]="viewMode === 'visual'"
-                    (click)="setViewMode('visual', deck)"
-                    title="Visual view"
-                  >
-                    <i class="bi bi-grid"></i>
-                  </button>
-                  <button
-                    class="sort-btn"
-                    [class.is-active]="viewMode === 'free'"
-                    (click)="setViewMode('free', deck)"
-                    title="Free arrange"
-                  >
-                    <i class="bi bi-columns-gap"></i>
-                  </button>
-                </div>
-                <app-build-toggle #buildEntry [active]="swapMode" (toggled)="toggleSwapMode()" />
-              </div>
-            </div>
-          </ng-container>
-        </ng-container>
-
-        <!-- Display controls: nothing to set in free mode, where cards are placed by hand -->
-        <div class="cgf-group" cgfRight *ngIf="viewMode !== 'free'">
-          <span class="cgf-label">Display</span>
-          <div class="fbar-display-controls">
-            <!-- List density -->
-            <div class="density-picker" *ngIf="viewMode === 'list'">
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle"
-                (click)="setTextStyle(false)"
-                title="Thumbnail"
-              >
-                <i class="bi bi-image"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="textStyle"
-                (click)="setTextStyle(true)"
-                title="Text list"
-              >
-                <i class="bi bi-list"></i>
-              </button>
-            </div>
-            <!-- Visual density -->
-            <div class="density-picker" *ngIf="viewMode === 'visual'">
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'full'"
-                (click)="setStackDensity('full')"
-                title="Full card"
-              >
-                <i class="bi bi-grid-fill"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'half'"
-                (click)="setStackDensity('half')"
-                title="Half card"
-              >
-                <i class="bi bi-layers-half"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="!textStyle && stackDensity === 'name'"
-                (click)="setStackDensity('name')"
-                title="Name only"
-              >
-                <i class="bi bi-text-left"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="textStyle"
-                (click)="setTextStyle(true)"
-                title="Text list"
-              >
-                <i class="bi bi-list"></i>
-              </button>
-              <span class="density-sep"></span>
-              <button
-                class="density-btn"
-                [class.is-active]="groupDir === 'h'"
-                (click)="groupDir = 'h'"
-                title="Horizontal groups (columns)"
-              >
-                <i class="bi bi-layout-three-columns"></i>
-              </button>
-              <button
-                class="density-btn"
-                [class.is-active]="groupDir === 'v'"
-                (click)="groupDir = 'v'"
-                title="Vertical groups (rows)"
-              >
-                <i class="bi bi-distribute-vertical"></i>
-              </button>
-            </div>
-          </div>
-        </div>
+        <app-collection-view
+          cgfView
+          [layout]="layout"
+          [layouts]="deckLayouts"
+          phoneWord="View"
+          [group]="sortMode"
+          [groupOptions]="sortModeOptions"
+          [sort]="deckSort"
+          [sorts]="deckSorts"
+          [sortInGroups]="true"
+          [sortOff]="viewMode === 'free' ? 'You arrange these columns yourself' : null"
+          [direction]="sortDir"
+          [density]="stackDensity"
+          [text]="textStyle"
+          [zoom]="zoomLevel"
+          [merged]="false"
+          [showMerge]="false"
+          [building]="swapMode"
+          [footer]="
+            viewMode === 'free'
+              ? 'Your arrangement is kept in this browser'
+              : 'Your account remembers this view'
+          "
+          buildHint="Build opens card search beside the deck."
+          (layoutChange)="setLayout($any($event), deck)"
+          (groupChange)="setSortMode($any($event), deck)"
+          (sortChange)="setDeckSort($any($event))"
+          (reverse)="reverseSort()"
+          (densityChange)="setStackDensity($event)"
+          (textChange)="setTextStyle($event)"
+          (zoomChange)="setZoom($event)"
+          (build)="toggleSwapMode()"
+          (resetView)="resetView(deck)"
+        ></app-collection-view>
       </app-card-grid-filters>
+
+      <!-- Free arrange's own tools, above the columns they act on and only there. -->
+      <div class="free-bar" *ngIf="viewMode === 'free'">
+        <p class="free-bar-text">
+          <strong>Your arrangement</strong>
+          <span>Drag cards between columns. Click a column name to change it.</span>
+        </p>
+        <div class="free-bar-tools">
+          <button type="button" class="add-col-btn" (click)="addFreeColumn()">
+            <i class="bi bi-plus-lg" aria-hidden="true"></i> Column
+          </button>
+          <button type="button" class="free-reset-btn" (click)="resetFreeLayout(deck)">
+            <i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Start again
+          </button>
+          <button
+            type="button"
+            class="free-save-btn"
+            [class.is-saved]="layoutSaved"
+            (click)="saveLayoutExplicit()"
+          >
+            <i
+              class="bi"
+              [class.bi-check-lg]="layoutSaved"
+              [class.bi-save]="!layoutSaved"
+              aria-hidden="true"
+            ></i>
+            {{ layoutSaved ? 'Saved' : 'Save' }}
+          </button>
+        </div>
+      </div>
 
       <!-- Loading -->
       <div class="loading-state" *ngIf="loading$ | async">Loading deck…</div>
@@ -592,7 +452,12 @@
           >
             <div class="group-header">
               <span class="group-label">{{ group.label }}</span>
-              <span class="group-count">{{ group.totalCount }}</span>
+              <ng-container
+                *ngTemplateOutlet="
+                  groupLine;
+                  context: { count: group.totalCount, worth: groupPrice(group) }
+                "
+              ></ng-container>
             </div>
 
             <!-- ── List thumbnail view ── -->
@@ -901,7 +766,15 @@
                   >
                     <i class="bi bi-pencil" aria-hidden="true"></i>
                   </button>
-                  <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
+                  <ng-container
+                    *ngTemplateOutlet="
+                      groupLine;
+                      context: {
+                        count: getCardsForColumn(col, deck).length,
+                        worth: columnPrice(col, deck),
+                      }
+                    "
+                  ></ng-container>
                   <button
                     type="button"
                     class="col-remove-btn"
@@ -1055,10 +928,6 @@
             class="col-insert-line"
             [class.active]="dragColId && dragOverColInsertIdx === freeColumns.length"
           ></div>
-          <!-- Add column -->
-          <div class="add-col-wrap">
-            <button class="add-col-btn" (click)="addFreeColumn()">+ Column</button>
-          </div>
         </div>
         <!-- /groups-list.is-free -->
       </ng-container>
@@ -1347,7 +1216,7 @@
                 </span>
               </div>
               <div class="stat-row" *ngIf="stats.avgCmc > 0">
-                <span class="stat-label">Avg. CMC</span>
+                <span class="stat-label">Avg. mana value</span>
                 <span class="stat-val">{{ stats.avgCmc }}</span>
               </div>
 
@@ -1627,16 +1496,27 @@
     (cancelled)="cancelColumnRemoval()"
   ></app-confirm-dialog>
 
+  <!-- A new sort over an order the reader dragged -->
+  <app-confirm-dialog
+    *ngIf="pendingReorder"
+    heading="Replace your order?"
+    message="Sorting again replaces the order you made by dragging cards."
+    confirmLabel="Sort"
+    confirmTone="primary"
+    (confirmed)="confirmReorder()"
+    (cancelled)="cancelReorder()"
+  ></app-confirm-dialog>
+
   <!-- Sort reset warning -->
   <app-confirm-dialog
     *ngIf="showSortResetModal"
     heading="Reset Layout?"
     [message]="
       pendingSortMode
-        ? 'Changing the sort will rebuild your columns and reset your custom layout.'
+        ? 'Changing the grouping will rebuild your columns and reset your custom layout.'
         : 'Rebuild the columns on all boards by mana value? Your saved layout stays unchanged until you save.'
     "
-    [confirmLabel]="pendingSortMode ? 'Reset & Sort' : 'Reset'"
+    [confirmLabel]="pendingSortMode ? 'Reset & Group' : 'Reset'"
     confirmTone="primary"
     (confirmed)="confirmSortReset()"
     (cancelled)="cancelSortReset()"
@@ -1856,4 +1736,15 @@
     [bumped]="bumpedBoard"
     (activeChange)="changeBoard($event)"
   ></app-board-switch>
+</ng-template>
+
+<!-- The muted line under a group's name: its number of cards and their price. -->
+<ng-template #groupLine let-count="count" let-worth="worth">
+  <span class="group-line" [title]="worth.note">
+    <span class="group-count">{{ count }}</span>
+    <ng-container *ngIf="worth.price">
+      · <span class="group-price">{{ worth.price }}</span>
+    </ng-container>
+    <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
+  </span>
 </ng-template>

@@ -7,6 +7,7 @@ import {
   signetCard,
   signetRow,
 } from './support/arcane-signet';
+import { viewTrigger } from './support/deck-view';
 import { openFirstCard } from './support/open-card-modal';
 import { type BrowserContext, type Page, type Locator } from '@playwright/test';
 import {
@@ -516,9 +517,11 @@ test('Group by backdrop leaves the deck controls open', async ({ page, context }
     ready: '.tool-btn',
     signedIn: true,
   });
-  const trigger = page.locator('.cgf-menu-btn');
+  const trigger = viewTrigger(page);
   await trigger.tap();
-  const group = page.locator('.cgf-clusters .asm-btn[aria-label^="Group by:"]');
+  const group = page
+    .getByRole('dialog', { name: 'View', exact: true })
+    .getByRole('combobox', { name: /^Group by/ });
   await group.tap();
   const sheet = page.locator('.asm-menu.sheet:not([data-leaving])');
   await settle(page);

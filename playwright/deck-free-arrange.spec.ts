@@ -1,5 +1,6 @@
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
+import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import {
   capture,
   expect,
@@ -62,10 +63,7 @@ for (const [width, height, scale] of [
       });
       if (width === 1366) await expect(page.locator('.validation-bar')).toBeVisible();
       await textScale(page, scale);
-      const menu = page.locator('.cgf-menu-btn');
-      const free = page.getByTitle('Free arrange');
-      if (!(await free.isVisible())) await menu.click();
-      await free.click();
+      await pickDeckLayout(page, 'Free arrange');
       await settle(page);
       const board = page.locator('.groups-list.is-free');
       await expect(board).toBeVisible();
@@ -75,9 +73,6 @@ for (const [width, height, scale] of [
         await settle(page);
       }
       const cols = board.locator('.free-col');
-      const group = page.locator('app-select-menu.sort-select-menu button').first();
-      if (!(await group.isVisible())) await menu.click();
-      await settle(page);
       await page
         .locator('.free-save-btn')
         .evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
@@ -88,7 +83,7 @@ for (const [width, height, scale] of [
           const rect = area.getBoundingClientRect();
           const inset = parseFloat(getComputedStyle(area).paddingLeft);
           const controls = area.querySelectorAll<HTMLElement>(
-            ':is(.board-row,.filter-bar) :is(button,input,select,.cgf-label,.sort-label,.zoom-label)',
+            ':is(.board-row,.filter-bar,.free-bar) :is(button,input,select)',
           );
           return Array.from(controls)
             .filter((el) => el.offsetWidth && el.checkVisibility())
@@ -109,26 +104,11 @@ for (const [width, height, scale] of [
         });
       const controls = await positions();
       expect(controls.map((c) => c.name)).toEqual(
-        expect.arrayContaining([
-          'List view',
-          'Visual view',
-          'Free arrange',
-          'Full card',
-          'Half card',
-          'Zoom out',
-          'Zoom in',
-        ]),
+        expect.arrayContaining(['Free arrange', 'Column', 'Start again', 'Save']),
       );
-      await expect(page.locator('.layout-line app-build-toggle button')).toBeVisible();
       expect.soft(controls.filter((c) => c.left < -1 || c.right < -1 || c.clipped)).toEqual([]);
-      await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save Layout');
-      await expect(page.locator('.free-reset-btn')).toHaveAccessibleName('Reset');
-      if (width < 1000) {
-        for (const button of await page.locator('.free-save-btn,.free-reset-btn').all()) {
-          await expect.soft(button).toHaveCSS('font-size', '0px', { timeout: 500 });
-          await expect(button.locator('i')).toBeVisible();
-        }
-      }
+      await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save');
+      await expect(page.locator('.free-reset-btn')).toHaveAccessibleName('Start again');
       expect.soft(await page.locator('.detail-body').evaluate((b) => b.scrollLeft)).toBe(0);
       await expect(cols).toHaveCount(2);
       if (width < 1000) {
@@ -143,21 +123,13 @@ for (const [width, height, scale] of [
           )
           .toBe(true);
       }
-      if (width === 1240) {
-        for (const btn of await page.locator('.free-save-btn,.free-reset-btn').all())
-          expect
-            .soft(await btn.evaluate((e) => parseFloat(getComputedStyle(e).fontSize)))
-            .toBeGreaterThan(0);
-        await expect
-          .soft(page.locator('.free-save-btn'))
-          .toHaveAttribute('title', 'Save Layout', { timeout: 500 });
-      }
-      const arrange = page.locator('.free-toolbar');
+      const arrange = page.locator('.free-bar');
       expect.soft(await arrange.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
-      await group.click();
+      const view = await openDeckView(page);
+      await view.getByRole('combobox', { name: /^Group by/ }).click();
       await expect(page.locator('.asm-menu')).toBeVisible();
       await page.keyboard.press('Escape');
-      if ((await group.isVisible()) && (await menu.isVisible())) await menu.click();
+      await closeDeckView(page);
       await settle(page);
       if (scale === 1 && width !== 1920) {
         await cols.evaluateAll((items) =>
@@ -275,6 +247,11 @@ for (const [width, height, scale] of [
         await expect(cols.last().locator('.is-selected-card')).toHaveCount(0);
         expect(await page.locator('.filter-bar').boundingBox()).toEqual(toolbar);
       } else {
+        // Two columns fit beside each other now that Add Column is not in the board
+        // (MtgEngine#847): widen them, so there is something to pan.
+        await cols.evaluateAll((items) =>
+          items.forEach((item) => ((item as HTMLElement).style.minWidth = '65%')),
+        );
         // On a short screen the toolbar scrolls away vertically to reveal the board.
         await board.evaluate((b) => b.scrollIntoView({ block: 'start', inline: 'nearest' }));
         await settle(page);

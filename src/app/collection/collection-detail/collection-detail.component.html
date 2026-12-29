@@ -553,7 +553,7 @@
       [zoom]="zoomLevel"
       [merged]="groupSameCard"
       [building]="swapMode"
-      (layoutChange)="setLayout($event)"
+      (layoutChange)="setLayout($any($event))"
       (groupChange)="setGroupMode($event)"
       (sortChange)="filters.setSort($event); onFiltersChanged()"
       (reverse)="filters.toggleSortDir(); onFiltersChanged()"

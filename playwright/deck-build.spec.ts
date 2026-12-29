@@ -16,6 +16,7 @@ import {
 import type { Page, BrowserContext, Route } from '@playwright/test';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
+import { openDeckView, viewTrigger } from './support/deck-view';
 
 // openRoute freezes Date.now. Advance it past the panel's RxJS debounce after each edit.
 async function searchTick(page: Page) {
@@ -184,8 +185,8 @@ async function open(
     await original.blur();
     await settle(page);
   }
-  const entry = page.locator('app-card-grid-filters app-build-toggle button');
-  if (!(await entry.isVisible())) await page.locator('.cgf-menu-btn').click();
+  const entry = page.locator('app-collection-view app-build-toggle button');
+  await openDeckView(page);
   if (remember) {
     await settle(page);
     await area.evaluate((el) => (el.scrollTop = 128));
@@ -787,7 +788,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   context,
 }, info) => {
   test.skip(info.project.name !== 'se-375');
-  const { entry } = await open(page, context, 0);
+  await open(page, context, 0);
   await expect(row(page)).toBeVisible();
   let tries = 0;
   await page.route('**/api/cards/search*', async (r) => {
@@ -817,7 +818,8 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.locator('app-deck-build')).toHaveCount(0);
-  await expect((await entry.isVisible()) ? entry : page.locator('.cgf-menu-btn')).toBeFocused();
+  // Build sits in View, which has shut: the View button takes focus back.
+  await expect(viewTrigger(page)).toBeFocused();
 });
 
 const reason = 'Off color';

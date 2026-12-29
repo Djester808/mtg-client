@@ -1,6 +1,7 @@
 import { deckViolations } from './support/deck-violations';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
+import { openDeckView, pickDeckLayout } from './support/deck-view';
 import { BINDER } from './support/arcane-signet';
 import {
   capture,
@@ -73,13 +74,12 @@ for (const host of ['deck', 'collection']) {
           await page.setViewportSize({ width, height: 667 });
           await textScale(page, scale);
           await settle(page);
-          const panel = page.locator('.cgf-clusters.is-open');
-          if (!(await panel.isVisible())) await page.locator('.cgf-menu-btn').click();
+          const panel = await openDeckView(page);
           await settle(page);
           await capture(page, 'grid-' + width + '-' + scale);
           await fits(panel);
         }
-      await page.locator('app-card-grid-filters app-build-toggle button').click();
+      await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
     } else {
       // Owned cards use a Filters dialog instead of the deck's controls menu.
       for (const width of [320, 375]) {
@@ -343,27 +343,15 @@ test('deck captions, validation and format choices fit', async ({ page, context 
     await page.setViewportSize({ width, height: 667 });
     await textScale(page, 2);
     await settle(page);
-    const button = page.locator('.cgf-menu-btn');
-    await button.evaluate((n) => n.scrollIntoView({ block: 'end', behavior: 'instant' }));
+    const panel = await openDeckView(page);
     await settle(page);
-    expect((await button.boundingBox())!.y).toBeGreaterThan(560);
-    await button.click();
-    await settle(page);
-    const panel = page.locator('.cgf-clusters.is-open');
-    const toggle = panel.locator('.fx-toggle[aria-expanded=false]');
-    if (await toggle.isVisible()) await toggle.click();
-    await settle(page);
-    await panel.evaluate((n) => (n.scrollTop = 0));
     await capture(page, 'edge-' + width);
     await expect.soft(panel).toBeInViewport({ ratio: 1, timeout: 300 });
     expect.soft((await panel.boundingBox())!.height).toBeGreaterThanOrEqual(132);
-    const entries = await panel.locator('button:visible').all();
+    const entries = await panel.locator('button:visible:enabled').all();
     expect(entries.length).toBeGreaterThan(0);
     for (const entry of entries) {
-      await entry.evaluate((n) => {
-        const menu = n.closest('.cgf-clusters')!;
-        menu.scrollTop += n.getBoundingClientRect().top - menu.getBoundingClientRect().top - 8;
-      });
+      await entry.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
       await expect.soft(entry).toBeInViewport({ ratio: 1, timeout: 100 });
       expect
         .soft(
@@ -390,10 +378,7 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
   await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
   await page.setViewportSize({ width: 375, height: 667 });
   await settle(page);
-  await page.locator('.cgf-menu-btn').click();
-  await page.getByTitle('Free arrange').click();
-  const menu = page.locator('.cgf-menu-btn');
-  if (await page.locator('.cgf-clusters.is-open').isVisible()) await menu.click();
+  await pickDeckLayout(page, 'Free arrange');
   await settle(page);
   for (const width of [375, 667]) {
     await page.setViewportSize({ width, height: width === 375 ? 667 : 375 });
@@ -404,9 +389,8 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
     for (const header of await headers.all()) {
       const label = (await header.locator('.free-col-label').boundingBox())!;
       const count = (await header.locator('.group-count').boundingBox())!;
-      expect
-        .soft(Math.abs(label.y + label.height / 2 - count.y - count.height / 2))
-        .toBeLessThan(2);
+      // The count starts the line under the name (MtgEngine#847).
+      expect.soft(count.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
     }
   }
   for (const width of [320, 375, 1280]) {
@@ -436,8 +420,6 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
       )
       .toBe(true);
     if (width === 1280) {
-      if (!(await page.locator('.free-save-btn').isVisible())) await menu.click();
-      await settle(page);
       const actions = page.locator('.free-save-btn,.free-reset-btn');
       await expect(actions).toHaveCount(2);
       for (const action of await actions.all()) {
@@ -446,7 +428,7 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
           .toBeGreaterThanOrEqual(24);
         await fits(action);
       }
-      await capture(page, 'desktop-actions-zoom', page.locator('.free-toolbar'));
+      await capture(page, 'desktop-actions-zoom', page.locator('.free-bar'));
     }
     await fits(page.locator('.free-col-label'));
   }

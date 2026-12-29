@@ -18,7 +18,6 @@ import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
-import { gridMenuPlacement } from '../../components/card-grid-filters/card-grid-filters.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
@@ -31,7 +30,7 @@ import { CardPricesDto, CollectionCardDto, CardType } from '../../models/card.mo
 import { makeCard } from '../../testing/test-factories';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
 import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
-import { PreferencesApiService } from '../../services/preferences-api.service';
+import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
@@ -1113,22 +1112,6 @@ describe('DeckDetailComponent — view mode', () => {
     } finally {
       board.remove();
     }
-  });
-
-  it('places only an open menu after Free arrange renders', async () => {
-    const { component } = await setup();
-    const placeMenu = jasmine.createSpy();
-    const filters = { menuOpen: false, placeMenu };
-    Object.assign(component, { gridFilters: filters });
-    component.setViewMode('free', makeDeck());
-    TestBed.inject(ApplicationRef).tick();
-    expect(placeMenu).not.toHaveBeenCalled();
-    filters.menuOpen = true;
-    component.setViewMode('visual');
-    component.setViewMode('free', makeDeck());
-    expect(placeMenu).not.toHaveBeenCalled();
-    TestBed.inject(ApplicationRef).tick();
-    expect(placeMenu).toHaveBeenCalledTimes(1);
   });
 
   it('setViewMode switches to visual', async () => {
@@ -2862,52 +2845,248 @@ describe('DeckDetailComponent — zoom', () => {
     localStorage.clear();
   });
 
-  it('zoomIn increments zoomLevel by 0.25', async () => {
+  it('keeps a chosen size on the device and on the account', async () => {
     const { component } = await setup();
-    component.zoomLevel = 1.0;
-    component.zoomIn();
-    expect(component.zoomLevel).toBe(1.25);
+    const save = TestBed.inject(PreferencesApiService).save as jasmine.Spy;
+    save.calls.reset();
+    component.setZoom(1.3);
+    expect(component.zoomLevel).toBe(1.3);
+    expect(localStorage.getItem('deck-zoom')).toBe('1.3');
+    expect(save).toHaveBeenCalledOnceWith({ deckZoom: 1.3 });
   });
 
-  it('zoomOut decrements zoomLevel by 0.25', async () => {
+  it('keeps the size between half and double', async () => {
     const { component } = await setup();
-    component.zoomLevel = 1.0;
-    component.zoomOut();
-    expect(component.zoomLevel).toBe(0.75);
-  });
-
-  it('zoomIn does not exceed 3.0', async () => {
-    const { component } = await setup();
-    component.zoomLevel = 3.0;
-    component.zoomIn();
-    expect(component.zoomLevel).toBe(3.0);
-  });
-
-  it('zoomOut does not go below 0.5', async () => {
-    const { component } = await setup();
-    component.zoomLevel = 0.5;
-    component.zoomOut();
+    component.setZoom(3);
+    expect(component.zoomLevel).toBe(2);
+    component.setZoom(0.1);
     expect(component.zoomLevel).toBe(0.5);
   });
 
-  it('zoomLabel returns percentage string', async () => {
+  it('saves nothing when the size does not change', async () => {
     const { component } = await setup();
-    component.zoomLevel = 1.5;
-    expect(component.zoomLabel).toBe('150%');
+    const save = TestBed.inject(PreferencesApiService).save as jasmine.Spy;
+    component.setZoom(2);
+    save.calls.reset();
+    component.setZoom(2.5);
+    expect(save).not.toHaveBeenCalled();
+  });
+});
+
+// ── The View panel (MtgEngine#847) ────────────────────────────────────────────
+
+describe('DeckDetailComponent — View panel', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
   });
 
-  it('zoomIn persists to localStorage', async () => {
-    const { component } = await setup();
-    component.zoomLevel = 1.0;
-    component.zoomIn();
-    expect(localStorage.getItem('deck-zoom')).toBe('1.25');
+  const creature = (id: string, name: string, manaValue: number, usd: number | null = 1) =>
+    makeDeckCard({
+      id,
+      oracleId: id,
+      cardDetails: makeCard({
+        name,
+        manaValue,
+        cardTypes: [CardType.Creature],
+        prices: { usd } as ReturnType<typeof makeCard>['prices'],
+      }),
+    });
+  // Names and mana values run opposite ways, so each sort gives its own order.
+  const CARDS = [creature('a', 'Ant', 3), creature('b', 'Bat', 2), creature('c', 'Cat', 1, null)];
+
+  /** The page with `cards` on the board, under the account's `saved` choices. */
+  async function page(saved: UserPreferences = {}, cards = CARDS) {
+    const prefs = jasmine.createSpyObj<PreferencesApiService>('prefs', ['load', 'save']);
+    prefs.load.and.returnValue(of(saved));
+    const made = await setup([{ provide: PreferencesApiService, useValue: prefs }]);
+    const deck = makeDeck(cards);
+    made.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    made.fixture.detectChanges();
+    const el: HTMLElement = made.fixture.nativeElement;
+    const names = () => component.getGroups(deck)[0].cards.map((c) => c.cardDetails!.name);
+    const component = made.component;
+    return { ...made, component, deck, el, names, save: prefs.save };
+  }
+
+  const trigger = (el: HTMLElement) =>
+    el.querySelector('app-collection-view .view-trigger')!.getAttribute('aria-label')!;
+
+  it('replaces the old View controls with the four layouts', async () => {
+    const { el } = await page();
+    const layouts = el.querySelectorAll('app-collection-view [aria-label="Layout"] [role="radio"]');
+    expect(Array.from(layouts, (b) => b.textContent!.trim())).toEqual([
+      'List',
+      'Grid',
+      'Stacks',
+      'Free arrange',
+    ]);
+    expect(el.querySelector('.view-toggle, .cgf-view-btn, .density-picker')).toBeNull();
   });
 
-  it('zoomOut persists to localStorage', async () => {
-    const { component } = await setup();
-    component.zoomLevel = 1.0;
-    component.zoomOut();
-    expect(localStorage.getItem('deck-zoom')).toBe('0.75');
+  for (const [saved, shown] of [
+    ['list', 'list'],
+    ['grid', 'grid'],
+    ['stacks', 'stacks'],
+    // The older word: groups in columns on a wide screen.
+    ['visual', 'stacks'],
+  ] as const) {
+    it(`opens a deck saved as ${saved} in ${shown}`, async () => {
+      const { component } = await page({ deckLayout: saved });
+      expect(component.layout).toBe(shown);
+    });
+  }
+
+  it('saves the chosen layout by its own name', async () => {
+    const { component, deck, save } = await page({ deckLayout: 'list' });
+    component.setLayout('grid', deck);
+    expect(component.viewMode).toBe('visual');
+    expect(component.groupDir).toBe('v');
+    expect(save).toHaveBeenCalledWith({ deckLayout: 'grid', deckDisplay: 'half' });
+    component.setLayout('stacks', deck);
+    expect(save).toHaveBeenCalledWith({ deckLayout: 'stacks', deckDisplay: 'half' });
+  });
+
+  it('keeps Free arrange to this deck and this browser', async () => {
+    const { component, deck, save } = await page();
+    component.setLayout('free', deck);
+    expect(component.layout).toBe('free');
+    expect(localStorage.getItem('deck-layout-free-deck-1')).toBe('1');
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('opens with the account grouping, sort, Show, size and Build', async () => {
+    const { component, names } = await page({
+      deckLayout: 'grid',
+      deckGroup: 'type',
+      deckSort: 'name',
+      deckSortDir: 'desc',
+      deckDisplay: 'full',
+      deckZoom: 1.5,
+      deckSwapMode: false,
+    });
+    expect(component.sortMode).toBe('type');
+    expect(names()).toEqual(['Cat', 'Bat', 'Ant']);
+    expect(component.stackDensity).toBe('full');
+    expect(component.zoomLevel).toBe(1.5);
+  });
+
+  it('sorts inside each group, both ways', async () => {
+    const { component, names, save } = await page({ deckGroup: 'type' });
+    expect(names()).toEqual(['Cat', 'Bat', 'Ant']);
+    component.setDeckSort('name');
+    expect(names()).toEqual(['Ant', 'Bat', 'Cat']);
+    component.reverseSort();
+    expect(names()).toEqual(['Cat', 'Bat', 'Ant']);
+    expect(save).toHaveBeenCalledWith({ deckSort: 'name' });
+    expect(save).toHaveBeenCalledWith({ deckSortDir: 'desc' });
+  });
+
+  it('draws a stack in the sort order', async () => {
+    const { component, deck } = await page({ deckGroup: 'type' });
+    const [group] = component.getGroups(deck);
+    const stack = component.getStackCards(group.key, group.cards);
+    expect(stack.map((c) => c.cardDetails!.name)).toEqual(['Cat', 'Bat', 'Ant']);
+  });
+
+  it('asks before a new sort replaces a dragged order', async () => {
+    const { component, fixture, el, names } = await page({ deckGroup: 'type' });
+    component['listOrders'].set('type-creature', ['b', 'a', 'c']);
+    component.setDeckSort('name');
+    fixture.detectChanges();
+    expect(document.body.textContent + el.textContent!).toContain('Replace your order?');
+    expect(names()).toEqual(['Cat', 'Bat', 'Ant']);
+
+    component.cancelReorder();
+    expect(component.deckSort).toBe('cmc');
+    expect(component['listOrders'].size).toBe(1);
+
+    component.setDeckSort('name');
+    component.confirmReorder();
+    expect(names()).toEqual(['Ant', 'Bat', 'Cat']);
+    expect(component['listOrders'].size).toBe(0);
+  });
+
+  it('keeps a dragged order through another layout and grouping', async () => {
+    const { component, deck } = await page();
+    component['stackOrders'].set('cmc-1', ['c']);
+    component.setLayout('list', deck);
+    component.setSortMode('type', deck);
+    expect(component['stackOrders'].get('cmc-1')).toEqual(['c']);
+  });
+
+  it('puts the Free arrange tools above the columns, only there', async () => {
+    const { component, fixture, deck, el } = await page();
+    expect(el.querySelector('.free-bar')).toBeNull();
+    component.setLayout('free', deck);
+    fixture.detectChanges();
+    const tools = el.querySelectorAll('.free-bar button');
+    expect(Array.from(tools, (b) => b.textContent!.trim())).toEqual([
+      'Column',
+      'Start again',
+      'Save',
+    ]);
+    expect(el.querySelector<HTMLButtonElement>('app-collection-view .direction')!.disabled).toBe(
+      true,
+    );
+    expect(trigger(el)).toBe('View: Free arrange');
+  });
+
+  it('shows each group its number of cards and its price', async () => {
+    const { el } = await page({ deckGroup: 'type' });
+    const header = el.querySelector('.group-header')!.textContent!.replace(/\s+/g, ' ');
+    expect(el.querySelector('.group-count')!.textContent).toBe('3');
+    expect(el.querySelector('.group-price')!.textContent).toBe('$2.00+');
+    expect(header).toContain('3 · $2.00+');
+    expect(el.querySelector<HTMLElement>('.group-line')!.title).toBe('1 without price');
+    expect(el.querySelector('.group-line .sr-only')!.textContent!.trim()).toBe('1 without price');
+    expect(header).toContain('Creatures');
+  });
+
+  it('calls mana value by its name in the button, Group by and the headings', async () => {
+    const { el } = await page({ deckGroup: 'cmc' });
+    expect(el.querySelector('.group-label')!.textContent).toMatch(/^Mana value \d/);
+    expect(trigger(el)).toMatch(/by Mana value$/);
+  });
+
+  it('never shows an unknown price as $0', async () => {
+    const { el } = await page({ deckGroup: 'type' }, [creature('c', 'Cat', 1, null)]);
+    const header = el.querySelector('.group-header')!.textContent!;
+    expect(el.querySelector('.group-price')).toBeNull();
+    expect(header).not.toContain('$');
+  });
+
+  it('resets the view and nothing else', async () => {
+    const { component, deck, save } = await page({
+      deckLayout: 'list',
+      deckGroup: 'type',
+      deckSort: 'name',
+      deckSortDir: 'desc',
+      deckDisplay: 'text',
+      deckZoom: 1.5,
+    });
+    component.filters.query = 'a';
+    component.resetView(deck);
+    expect(component.layout).toBe('stacks');
+    expect(component.sortMode).toBe('cmc');
+    expect(component.deckSort).toBe('cmc');
+    expect(component.sortDir).toBe('asc');
+    expect(component.textStyle).toBeFalse();
+    expect(component.stackDensity).toBe('half');
+    expect(component.zoomLevel).toBe(1);
+    expect(component.filters.query).toBe('a');
+    expect(save).toHaveBeenCalledWith({
+      deckGroup: 'cmc',
+      deckSort: 'cmc',
+      deckSortDir: 'asc',
+      deckDisplay: 'half',
+    });
+  });
+
+  it('remembers Build on the account', async () => {
+    const { component, save } = await page();
+    component.toggleSwapMode();
+    expect(save).toHaveBeenCalledWith({ deckSwapMode: true });
   });
 });
 
@@ -4165,55 +4344,30 @@ describe('DeckDetailComponent — Build toggle', () => {
     expect(exit().getBoundingClientRect().height).toBe(ctlH);
   });
 
-  /** The bar at a given width, whatever the test window's own width is. */
-  const withBar = (css: string, run: () => void) => {
-    const style = document.createElement('style');
-    style.textContent = css;
-    document.head.appendChild(style);
-    try {
-      run();
-    } finally {
-      style.remove();
-    }
-  };
-  const WIDE = '.cgf-clusters { display: contents !important; }';
-  // A phone folds the bar's controls into a closed menu, where nothing can take focus.
-  const FOLDED =
-    '.cgf-clusters { display: none !important; } .cgf-menu-btn { display: flex !important; }';
+  const viewButton = () => fixture.nativeElement.querySelector('.view-trigger') as HTMLElement;
 
-  it('returns focus to the toolbar toggle that opened Build', () => {
-    withBar(WIDE, () => {
-      entry().focus();
-      enter();
-      TestBed.inject(ApplicationRef).tick();
-      expect(document.activeElement).toBe(
-        fixture.nativeElement.querySelector('app-deck-build .tools input'),
-      );
-      exit().focus();
-      leave();
+  it('returns focus to View, where Build was opened', () => {
+    enter();
+    TestBed.inject(ApplicationRef).tick();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('app-deck-build .tools input'),
+    );
+    exit().focus();
+    leave();
 
-      expect(component.swapMode).toBeFalse();
-      expect(toggles().length).toBe(1);
-      expect(document.activeElement).toBe(entry());
-    });
+    expect(component.swapMode).toBeFalse();
+    expect(toggles().length).toBe(1);
+    expect(document.activeElement).toBe(viewButton());
   });
 
-  it('returns focus to the bar menu when the toggle is folded into it', () => {
-    withBar(FOLDED, () => {
-      enter();
-      leave();
-      expect(document.activeElement).toBe(fixture.nativeElement.querySelector('.cgf-menu-btn'));
-    });
-  });
-
-  it('leaves Build quietly when neither the toggle nor the bar menu is on the page', () => {
+  it('leaves Build quietly when View is not on the page', () => {
     const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
     enter();
-    // The deck has gone (deleted elsewhere), taking the bar's projected toggle with it.
+    // The deck has gone (deleted elsewhere), taking the bar's View panel with it.
     store.overrideSelector(selectActiveDeck, null);
     store.refreshState();
     fixture.detectChanges();
-    fixture.nativeElement.querySelector('.cgf-menu-btn')?.remove();
+    viewButton()?.remove();
 
     component.toggleSwapMode();
     fixture.detectChanges();
@@ -4580,7 +4734,6 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
 describe('DeckDetailComponent — layout dialogs', () => {
   let fixture: ComponentFixture<DeckDetailComponent>;
   let component: DeckDetailComponent;
-  const style = document.createElement('style');
 
   beforeEach(async () => {
     ({ fixture, component } = await setup());
@@ -4590,7 +4743,6 @@ describe('DeckDetailComponent — layout dialogs', () => {
   });
 
   afterEach(() => {
-    style.remove();
     fixture.destroy();
     fixture.nativeElement.remove();
     TestBed.resetTestingModule();
@@ -4626,7 +4778,7 @@ describe('DeckDetailComponent — layout dialogs', () => {
       .triggerEventHandler('cancelled');
     settle();
   };
-  const menuButton = () => fixture.nativeElement.querySelector('.cgf-menu-btn') as HTMLElement;
+  const menuButton = () => fixture.nativeElement.querySelector('.view-trigger') as HTMLElement;
 
   it('Escape keeps the unsaved layout and stays in free view', () => {
     const dialog = askUnsaved();
@@ -4668,11 +4820,8 @@ describe('DeckDetailComponent — layout dialogs', () => {
     { dialog: 'Unsaved Layout', ask: askUnsaved, output: 'cancelled' },
   ] as const;
   for (const { dialog, ask, output } of ANSWERS) {
-    it(`gives focus to the bar menu after "${dialog}" is ${output} with its opener folded away`, () => {
-      // A phone: the bar folds its controls into a closed menu, so nothing in it takes focus.
-      style.textContent =
-        '.cgf-clusters { display: none !important; } .cgf-menu-btn { display: flex !important; }';
-      document.head.appendChild(style);
+    it(`gives focus to View after "${dialog}" is ${output} with no opener on screen`, () => {
+      // The control that asked sits in the View panel, which has closed by now.
       ask();
       fixture.debugElement.query(By.directive(ConfirmDialogComponent)).triggerEventHandler(output);
       settle();
@@ -4680,7 +4829,7 @@ describe('DeckDetailComponent — layout dialogs', () => {
     });
   }
 
-  it('closes quietly when the bar has no menu button', () => {
+  it('closes quietly when View is not on the page', () => {
     const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
     askUnsaved();
     menuButton().remove();
@@ -4690,8 +4839,6 @@ describe('DeckDetailComponent — layout dialogs', () => {
   });
 
   it('leaves focus on the opener when it is still on screen', () => {
-    style.textContent = '.cgf-menu-btn { display: flex !important; }';
-    document.head.appendChild(style);
     const opener = menuButton().ownerDocument.createElement('button');
     fixture.nativeElement.appendChild(opener);
     opener.focus();
@@ -4795,7 +4942,8 @@ describe('Free arrange — board and filter changes', () => {
       fixture.detectChanges();
       expect(root.querySelector('.empty-title')?.textContent).toBe('No cards yet');
       expect(root.querySelector('.empty-sub')?.textContent?.trim()).toBe(hint);
-      expect(root.querySelector('.empty-state + .groups-list.is-free .add-col-btn')).not.toBeNull();
+      expect(root.querySelector('.empty-state + .groups-list.is-free')).not.toBeNull();
+      expect(root.querySelector('.free-bar .add-col-btn')).not.toBeNull();
     });
     for (const width of [320, 375, 1280]) {
       const frame = await styledFrame(width, width === 1280 ? 800 : 667);
@@ -4810,7 +4958,8 @@ describe('Free arrange — board and filter changes', () => {
           for (const animation of doc.getAnimations()) animation.cancel();
           const add = host.querySelector('.empty-state .add-btn-primary');
           const column = host.querySelector('.add-col-btn')!.getBoundingClientRect();
-          expect(add?.getBoundingClientRect().bottom).toBeLessThanOrEqual(column.top);
+          // Column is in the Free arrange bar, above the board and its empty state.
+          expect(column.bottom).toBeLessThanOrEqual(add!.getBoundingClientRect().top);
           const area = host.querySelector('.groups-area')!;
           expect(area.scrollWidth)
             .withContext(width + ' x' + scale)
@@ -4969,7 +5118,7 @@ describe('Free arrange — board and filter changes', () => {
           app.tick();
           expect(save).not.toThrow();
           app.tick();
-          expect(button.textContent?.trim()).toBe('Save Layout');
+          expect(button.textContent?.trim()).toBe('Save');
           expect(button.classList.contains('is-saved')).toBeFalse();
         } finally {
           app.detachView(fixture.componentRef.hostView);
@@ -5062,8 +5211,7 @@ describe('Free arrange — board and filter changes', () => {
 
   it('renders column removal and restores menu focus without scrolling if the opener disappears', async () => {
     const { c, fixture, root } = await open();
-    const menu = root.querySelector<HTMLElement>('.cgf-menu-btn')!;
-    menu.style.setProperty('display', 'flex', 'important');
+    const menu = root.querySelector<HTMLElement>('.view-trigger')!;
     const focus = spyOn(menu, 'focus').and.callThrough();
     const app = TestBed.inject(ApplicationRef);
     app.attachView(fixture.componentRef.hostView);
@@ -5447,8 +5595,8 @@ describe('Free arrange — board and filter changes', () => {
     c.setViewMode('free', mixed);
     const groups = () => c.freeColumns.map((col) => [col.label, ...col.cardIds]);
     expect(groups()).toEqual([
-      ['CMC 2', 'a', 'a', 'b', 'm'],
-      ['CMC 4', 's'],
+      ['Mana value 2', 'a', 'a', 'b', 'm'],
+      ['Mana value 4', 's'],
       ['Lands', 'x'],
     ]);
     expect(c.freeLayoutDirty).toBeFalse();
@@ -5487,7 +5635,7 @@ describe('Free arrange — board and filter changes', () => {
     document.querySelector<HTMLButtonElement>('.confirm-ok')?.click();
     fixture.detectChanges();
     expect(c.freeColumns.map((col) => [col.label, ...col.cardIds])).toEqual([
-      ['CMC 2', 'a', 'a', 'b', 'm', 's'],
+      ['Mana value 2', 'a', 'a', 'b', 'm', 's'],
       ['Lands', 'x'],
     ]);
     expect(c.freeLayoutDirty).toBeTrue();
@@ -5654,9 +5802,8 @@ describe('Free arrange — board and filter changes', () => {
     );
   });
 
-  it('keeps the board, query, pickers and Layout buttons reachable at both text sizes', async () => {
+  it('keeps the board, query, View and the arrange tools reachable at both text sizes', async () => {
     // Keep the tools in the board row even when Karma's own window is short.
-    // Open the menu in the frame below so it doesn't inherit the runner's placement.
     const { root } = await open('forest a', [breakpoints(signal(false))]);
     for (const [width, height] of [
       [320, 667],
@@ -5673,12 +5820,10 @@ describe('Free arrange — board and filter changes', () => {
         const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
         const area = host.querySelector<HTMLElement>('.groups-area')!;
         const board = host.querySelector<HTMLElement>('.groups-list.is-free')!;
-        const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
         for (const scale of [1, 2]) {
           const where = width + ' x' + scale;
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
-          panel.classList.remove('is-open');
           for (const animation of doc.getAnimations()) animation.cancel();
           const reachable = (el: Element) => {
             el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
@@ -5702,19 +5847,8 @@ describe('Free arrange — board and filter changes', () => {
             parseFloat(win.getComputedStyle(host.querySelector('.free-empty')!).fontSize),
           ).toBeGreaterThanOrEqual(12 * scale);
           area.scrollTop = 0;
-          const trigger = host.querySelector('.cgf-menu-btn')!;
-          // Placed as the component places it: a tall header leaves more room above (#844).
-          const box = trigger.getBoundingClientRect();
-          const place = gridMenuPlacement(box, height, area.getBoundingClientRect().top, 0);
-          panel.classList.toggle('opens-up', place.up);
-          panel.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
-          panel.style.setProperty('--cgf-menu-bottom', height - box.top + 8 + 'px');
-          panel.style.setProperty('--cgf-menu-room', place.height + 'px');
-          panel.classList.add('is-open');
-          for (const animation of doc.getAnimations()) animation.cancel();
-          reachable(panel.querySelector('.sort-select-menu .asm-btn')!);
-          const buttons = host.querySelectorAll('.layout-line .sort-btn');
-          expect(buttons.length).toBe(3);
+          const buttons = host.querySelectorAll('.view-trigger, .free-bar button');
+          expect(buttons.length).withContext(where).toBe(4);
           buttons.forEach(reachable);
           expect(area.scrollWidth).withContext(where).toBe(area.clientWidth);
         }

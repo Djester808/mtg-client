@@ -3,6 +3,7 @@ import { capture, fonts, sweep as sweepSettled, textScale, type TextScale } from
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DEJAVU_200, setLook } from './support/look';
+import { openDeckView, pickDeckLayout } from './support/deck-view';
 import { openRoute } from './support/open-route';
 import { settle } from './support/settle';
 import { resize } from './support/sweep';
@@ -507,11 +508,8 @@ test('deck swap view: the board switch is only as tall as its options', async ({
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'the side list is the same at every width');
   await openDeck(page, context);
-  // Build sits among the filter bar's controls, which fold into its menu on a narrow bar.
-  const build = page.locator('app-card-grid-filters app-build-toggle button');
-  if (!(await build.isVisible()))
-    await page.getByRole('button', { name: 'View', exact: true }).click();
-  await build.click();
+  // Build sits in the View panel.
+  await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
   const host = page.locator('app-board-switch.swap-board-switch');
   await expect(host).toBeVisible();
   for (const scale of SCALES) {
@@ -533,18 +531,12 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
   await fonts(page, 'dejavu');
   await openDeck(page, context);
   await setLook(page, DEJAVU_200);
-  // Both views fold their view switch and controls into the menu, which stays open over the
-  // board: close it to add a column, then measure with it open.
-  const menu = page.locator('.cgf-menu-btn');
-  await menu.click();
-  await page.getByTitle('Free arrange').click();
-  await menu.click();
+  await pickDeckLayout(page, 'Free arrange');
   const columns = page.locator('.free-col');
   const count = await columns.count();
-  await page.getByRole('button', { name: '+ Column' }).click();
+  await page.locator('.add-col-btn').click();
   await expect(columns).toHaveCount(count + 1);
-  await menu.click();
-  await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save Layout');
+  await expect(page.locator('.free-save-btn')).toHaveAccessibleName('Save');
   // Adding a column scrolls the pane, which slides the toolbar under the header, out of sight.
   await page.evaluate(() =>
     document.querySelectorAll('*').forEach((el) => {
@@ -556,7 +548,7 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
   const found = await page.evaluate(() => {
     const boxes = Array.from(
       document.querySelectorAll<HTMLElement>(
-        ':is(.detail-header, .filter-bar) :is(button, input, select, .cgf-label, .zoom-label)',
+        ':is(.detail-header, .filter-bar, .free-bar) :is(button, input, select)',
       ),
     )
       .filter((el) => el.checkVisibility({ checkVisibilityCSS: true }))
@@ -582,8 +574,6 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
     );
     return { names: boxes.map((b) => b.name), overlaps };
   });
-  expect(found.names).toEqual(
-    expect.arrayContaining(['Save Layout', 'Zoom in', 'Zoom out', 'Free arrange']),
-  );
+  expect(found.names).toEqual(expect.arrayContaining(['Save', 'Start again', 'Column']));
   expect(found.overlaps).toEqual([]);
 });
