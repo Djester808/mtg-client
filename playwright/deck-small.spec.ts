@@ -535,7 +535,8 @@ test('Shared dialog contains focus and page scroll only while covering', async (
   await expect(trigger).toBeFocused();
 });
 
-for (const host of ['shared', 'deck', 'build', 'home', 'binder']) {
+// The deck page's filters are the collection's panel, with its own specs.
+for (const host of ['shared', 'build', 'home', 'binder']) {
   test('Facet focus and alignment in ' + host, async ({ page, context }, info) => {
     test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
     await page.setViewportSize(phones[0]);
@@ -740,8 +741,8 @@ test('Shared deck covering panel closes where it stands', async ({ page, context
 
 test('grid menu gap follows text size', async ({ page, context }) => {
   await page.setViewportSize({ width: 375, height: 667 });
-  await deckPage(page, context);
-  await page.keyboard.press('Escape');
+  // The shared deck keeps the grid button beside its search.
+  await sharedDeck(page, context);
   for (const width of [320, 375])
     for (const scale of [1, 1.6, 2] as const) {
       await page.setViewportSize({ width, height: 667 });

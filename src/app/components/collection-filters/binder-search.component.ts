@@ -6,6 +6,7 @@ import {
   EventEmitter,
   ElementRef,
   ViewChild,
+  Input,
   Output,
   OnDestroy,
   ViewChildren,
@@ -29,7 +30,10 @@ import { binderMatches } from './binder-matches';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class BinderSearchComponent implements AfterViewInit, OnDestroy {
-  readonly fullPlaceholder = 'Search this collection';
+  /** The placeholder while the field has room for it. */
+  @Input() fullPlaceholder = 'Search this collection';
+  /** The field's accessible name. */
+  @Input() label = 'Search this collection by name';
   @ViewChild('sizer') private sizer!: ElementRef<HTMLElement>;
   private readonly resize = new ResizeObserver((entries) => {
     for (const entry of entries) {

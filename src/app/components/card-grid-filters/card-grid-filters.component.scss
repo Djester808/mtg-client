@@ -40,7 +40,8 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   container-type: inline-size;
   // Named, so global rules for nodes deeper in (chip rows inside app-filter-facets, itself
   // a container) can still ask about the bar's width rather than the nearest container's.
-  container-name: cgf;
+  // `cgf-wide` is what lays the controls out on the bar. A bar with a View button gives it up.
+  container-name: cgf cgf-wide;
 
   // The bar stays put while a long grid scrolls under it. Owned here rather than by each
   // page: both pages want it and only the offset differs, and leaving it to the page is
@@ -291,7 +292,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
   padding: 0 $cgf-end-gutter 0 $cgf-start-gutter;
 }
 
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-notice--in-row {
     display: flex;
   }
@@ -386,7 +387,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
 // laid out here without being rendered twice.
 // The deck projects the widest controls. Keep the compact menu until both side
 // clusters and the name input fit without overlapping.
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-row {
     // `minmax(auto, ...)`, not `minmax(0, ...)`: a zero minimum lets a column be squeezed
     // below its contents, and the contents then spill over the name box rather than the
@@ -573,7 +574,7 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     transform-origin: bottom left;
   }
 }
-@container (min-width: 1440px) {
+@container cgf-wide (min-width: 1440px) {
   .cgf-clusters {
     max-height: none;
     overflow: visible;
@@ -687,6 +688,76 @@ $cgf-end-gutter: clamp(0px, calc(100cqi - 512px), 52px);
     @include short-landscape {
       @include phone-rows;
       @include view-own-row(calc(19.8em + 72px));
+    }
+  }
+}
+
+// View, on the collection's bar: a button of the row like Filters, not the floating one.
+.cgf-menu-btn.cgf-view-btn {
+  @include ctl-button;
+  gap: 6px;
+  position: static;
+  transform: none;
+  grid-area: view;
+  justify-self: start;
+  white-space: nowrap;
+}
+
+:host(.has-view-menu) {
+  // View holds the controls at every width.
+  container-name: cgf;
+
+  // The shared menu keeps 16px of scroll room after a last disclosure. This menu has none,
+  // and the spare strip read as a wider bottom edge.
+  .cgf-clusters::after {
+    display: none;
+  }
+
+  // The menu ends where View ends: an absolute grid child is placed against its area, here
+  // View's row from the bar's start edge. Where that is narrower than the menu (large text),
+  // the menu starts at the bar's edge and runs on. A phone keeps the deck's full-width menu.
+  @include from($bp-phone) {
+    --view-menu-w: min(calc(360px * var(--text-scale, 1)), calc(100vw - 64px));
+    .cgf-clusters {
+      grid-area: view;
+      grid-column-start: 1;
+      width: var(--view-menu-w);
+      max-width: none;
+      margin-left: max(0px, calc(100% - var(--view-menu-w)));
+    }
+  }
+
+  // The deck's bar has no Select yet, so on a phone Filters and View halve the row under
+  // the search field. A media query, because the open menu lifts the bar's containment
+  // (`fixed-deck-menu`), and a container query would redraw the rows while it is open.
+  @include upto($bp-phone) {
+    .cgf-row {
+      grid-template-areas: 'center center' 'facets view';
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 6px;
+      --cgf-cell: inline-size;
+    }
+    .cgf-view-btn {
+      justify-self: stretch;
+    }
+  }
+
+  // The header rail of a short landscape screen is a phone's width: the same halves, where
+  // the collection's bar would give View a row of its own beside an empty Select cell.
+  @include short-landscape {
+    .cgf-row {
+      grid-template-areas: 'center center' 'facets view';
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: stretch;
+      --cgf-cell: inline-size;
+    }
+    .cgf-view-btn {
+      justify-self: stretch;
+    }
+    // The rail is narrower than the screen says, so the menu takes the rail's width.
+    .cgf-clusters {
+      width: 100%;
+      margin-left: 0;
     }
   }
 }
