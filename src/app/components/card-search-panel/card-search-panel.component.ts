@@ -67,6 +67,7 @@ import { printingOptions as buildPrintingOptions } from '../../utils/printing-op
 import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase, SortBy } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
+import { LoadMoreDirective } from '../load-error/load-more.directive';
 import { HttpErrorResponse } from '@angular/common/http';
 import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
 import { COLOR_CHIPS, RARITY_CHIPS, SORT_CHIPS } from '../filter-chips/filter-chip-sets';
@@ -151,6 +152,7 @@ export function setMenuPlacement(
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
+    LoadMoreDirective,
     SearchClearComponent,
     SearchTogglesComponent,
   ],

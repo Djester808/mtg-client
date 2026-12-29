@@ -122,10 +122,12 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     if (open.filter((w) => w.trapFocus).pop() !== this) return;
     const host = this.host.nativeElement;
     const active = this.document.activeElement!;
-    // Focus in a window, or in a menu lifted out of one, has its own keys.
+    // Focus in a window, or in a menu lifted out of one, has its own keys. A window around
+    // this one does not count where focus is on what holds this one: a click on the words of
+    // Build's filters sheet focuses its `<dialog>`, which lies inside Build (MtgEngine#1094).
     if (
       host.contains(event.target as Node) ||
-      open.some((w) => w.host.nativeElement.contains(active)) ||
+      (!active.contains(host) && open.some((w) => w.host.nativeElement.contains(active))) ||
       active.closest('[popover], [role="menu"]')
     )
       return;

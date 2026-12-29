@@ -320,6 +320,7 @@
     />
     <ng-container *ngIf="pagination$ | async as paging">
       <button
+        appLoadMore
         class="publish-btn load-more-decks"
         *ngIf="paging.more && (failure$ | async) == null"
         [disabled]="loading$ | async"

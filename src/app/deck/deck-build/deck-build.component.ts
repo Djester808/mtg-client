@@ -25,6 +25,7 @@ import { SearchInputComponent } from '../../components/search-input/search-input
 import { SearchTogglesComponent } from '../../components/search-toggles/search-toggles.component';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -46,6 +47,7 @@ import { DeckBuildRowComponent } from './deck-build-row.component';
     SearchTogglesComponent,
     SelectMenuComponent,
     LoadErrorComponent,
+    LoadMoreDirective,
     DialogFocusDirective,
     TabKeysDirective,
     DeckBuildRowComponent,
