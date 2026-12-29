@@ -1,0 +1,451 @@
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
+import {
+  capture,
+  expect,
+  noHorizontalScroll,
+  openScreen,
+  settle,
+  test,
+  textScale,
+} from './support/kit';
+
+// MtgEngine#1033: with Merge printings on, a tile stands for several rows of one card. Selecting
+// it takes every one of them, the windows count what will change, and Undo brings all back. The
+// mock answers the way the API does: whole rows are changed by id, `seen` is checked row by row,
+// and Undo restores the rows as they were.
+const binder = JSON.parse(
+  readFileSync(join(__dirname, 'fixtures', 'collection-detail.json'), 'utf8'),
+);
+
+interface Row {
+  id: string;
+  oracleId: string;
+  board: string;
+  quantity: number;
+  quantityFoil: number;
+  quantityEtched: number;
+  tags: string[];
+}
+
+/** Two printings of one card, 1 regular and 1 regular + 1 etched, beside one other card. */
+function startRows(): Row[] {
+  const [card, other] = binder.cards;
+  const printing = {
+    ...card,
+    id: '10330000-0000-4000-8000-000000000001',
+    scryfallId: '10330000-0000-4000-8000-0000000000aa',
+    quantityEtched: 1,
+  };
+  return structuredClone([card, printing, other]);
+}
+
+interface Writes {
+  path: string;
+  body: Record<string, unknown>;
+}
+
+/** The two printings with 99 other cards between: unmerged, the second is past row 100. */
+function spreadRows(): Row[] {
+  const [first, second, other] = startRows();
+  const id = (n: number) => `20330000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const fillers = Array.from({ length: 99 }, (_, i) => ({
+    ...other,
+    id: id(i),
+    oracleId: id(i),
+  }));
+  return [first, ...fillers, second];
+}
+
+/** How the merged query answers: held back until `gate` settles, or refused. */
+interface Control {
+  gate?: Promise<void>;
+  fail?: boolean;
+}
+
+/** The API for one binder. `writes` records what the page sent. */
+async function server(
+  page: Page,
+  context: BrowserContext,
+  writes: Writes[],
+  control: Control,
+  start: Row[],
+) {
+  if (process.env['CAPTURE_DIR'])
+    await context.route(/^https:\/\/cards\.scryfall\.io\//, (r) => r.continue());
+  let rows = start;
+  let before = rows;
+  const expiry = '2099-01-01T00:00:00Z';
+  const cors = {
+    'access-control-allow-origin': '*',
+    'access-control-expose-headers':
+      'X-Compleat-Undo, X-Compleat-Undo-Expires, X-Compleat-Undo-Collections, X-Compleat-Undo-Kind',
+  };
+
+  /** The API's check of what the reader saw: one snapshot per id, equal to the stored row. */
+  const refused = (body: { cardIds: string[]; seen?: Row[] }) =>
+    body.seen !== undefined &&
+    (body.seen.length !== body.cardIds.length ||
+      body.cardIds.some((id, i) => {
+        const row = rows.find((r) => r.id === id);
+        const saw = body.seen![i];
+        return (
+          !row ||
+          saw.quantity !== row.quantity ||
+          saw.quantityFoil !== row.quantityFoil ||
+          saw.quantityEtched !== row.quantityEtched
+        );
+      }));
+  const conflict = (route: Route) =>
+    route.fulfill({
+      status: 409,
+      headers: cors,
+      json: { detail: 'Some cards changed. Reload and try again.' },
+    });
+
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: [] }));
+  await page.route('**/api/collections/*/query', async (r) => {
+    const request = r.request().postDataJSON() as {
+      groupSameCard?: boolean;
+      finish?: string;
+      page?: number;
+    };
+    if (request.groupSameCard) await control.gate;
+    if (request.groupSameCard && control.fail) return r.fulfill({ status: 500, json: {} });
+    const shown = request.finish === 'etched' ? rows.filter((x) => x.quantityEtched > 0) : rows;
+    // As the API pages: 100 to a page, counted in cards when printings are merged.
+    const units = new Map<string, Row[]>();
+    for (const row of shown) {
+      const key = request.groupSameCard ? row.oracleId : row.id;
+      units.set(key, [...(units.get(key) ?? []), row]);
+    }
+    const number = request.page ?? 1;
+    const cards = [...units.values()].slice((number - 1) * 100, number * 100).flat();
+    return r.fulfill({
+      json: {
+        ...binder,
+        cards,
+        pageData: { ...binder.pageData, page: number, total: units.size, totalRows: rows.length },
+      },
+    });
+  });
+  await page.route('**/api/collections/*/cards/bulk', (r) => {
+    const body = r.request().postDataJSON() as {
+      cardIds: string[];
+      action: string;
+      tag: string | null;
+      seen?: Row[];
+    };
+    writes.push({ path: 'bulk', body });
+    if (refused(body)) return conflict(r);
+    before = structuredClone(rows);
+    if (body.action === 'remove') rows = rows.filter((x) => !body.cardIds.includes(x.id));
+    else
+      for (const row of rows)
+        if (body.cardIds.includes(row.id)) row.tags = [...row.tags, body.tag!];
+    return r.fulfill({
+      headers: cors,
+      json: { undoToken: 'undo-1033', expiresAt: expiry, affected: body.cardIds.length },
+    });
+  });
+  await page.route('**/api/collections/*/cards/move', (r) => {
+    const body = r.request().postDataJSON() as { cardIds: string[]; seen?: Row[] };
+    writes.push({ path: 'move', body });
+    if (refused(body)) return conflict(r);
+    before = structuredClone(rows);
+    rows = rows.filter((x) => !body.cardIds.includes(x.id));
+    return r.fulfill({
+      headers: {
+        ...cors,
+        'X-Compleat-Undo': 'undo-1033',
+        'X-Compleat-Undo-Expires': expiry,
+        'X-Compleat-Undo-Collections': binder.id,
+        'X-Compleat-Undo-Kind': 'move',
+      },
+      json: {
+        cardsMoved: body.cardIds.length,
+        cardsFolded: 0,
+        copiesTransferred: 0,
+        removedCardIds: body.cardIds,
+      },
+    });
+  });
+  await page.route('**/api/collections/undo/*', (r) => {
+    if (!new URL(r.request().url()).pathname.endsWith('/undo-1033'))
+      return r.fulfill({ status: 404, headers: cors });
+    rows = before;
+    return r.fulfill({ status: 204, headers: cors });
+  });
+}
+
+/** Opens the binder, merges printings and selects the merged tile. */
+async function selectMergedTile(page: Page, context: BrowserContext, scale: 1 | 2 = 1) {
+  const writes: Writes[] = [];
+  await openScreen(page, context, 'binder');
+  await server(page, context, writes, {}, startRows());
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.card-wrap')).toHaveCount(3);
+  await page.locator('.view-trigger').click();
+  await page.getByRole('switch', { name: 'Merge printings' }).click();
+  await page.locator('.view-panel').getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('.card-wrap')).toHaveCount(2);
+  await textScale(page, scale);
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  return writes;
+}
+
+/** A capture run only: the picture once the windows have stopped moving. */
+async function shot(page: Page, name: string) {
+  await settle(page);
+  await capture(page, name);
+}
+
+/** Opens the spread binder unmerged, in select mode, with the first printing selected. */
+async function openSpread(page: Page, context: BrowserContext, control: Control) {
+  const writes: Writes[] = [];
+  await openScreen(page, context, 'binder');
+  await server(page, context, writes, control, spreadRows());
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.card-wrap')).toHaveCount(100);
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  return writes;
+}
+
+async function mergeOn(page: Page) {
+  await page.locator('.view-trigger').click();
+  await page.getByRole('switch', { name: 'Merge printings' }).click();
+  await page.locator('.view-panel').getByRole('button', { name: 'Done' }).click();
+}
+
+async function expectOff(page: Page, reason: string) {
+  await expect.soft(page.locator('.select-hold [role="status"]')).toHaveText(reason);
+  await expect.soft(page.locator('.select-move-btn')).toBeDisabled();
+  await expect.soft(page.locator('.select-edit-btn')).toBeDisabled();
+}
+
+/** The dock at 100% and 200% text, with nothing pushed sideways. */
+async function dockShots(page: Page, name: string) {
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await noHorizontalScroll(page, `${name} at ${scale}00%`);
+    const { width, height } = page.viewportSize()!;
+    await shot(page, `${name}-x${scale}`);
+    if (width > height && height < 500) {
+      // Sideways the dock keeps under half the screen, cards above it, and scrolls to Done.
+      const dock = (await page.locator('.select-bar').boundingBox())!;
+      expect.soft(dock.height).toBeLessThan(height / 2);
+      const card = page.locator('.card-wrap').first();
+      await card.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      expect.soft((await card.boundingBox())!.y).toBeLessThan(dock.y - 40);
+      await shot(page, `${name}-x${scale}-cards`);
+      await page.locator('.select-done').scrollIntoViewIfNeeded();
+    }
+    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 1 });
+  }
+  await textScale(page, 1);
+}
+
+/** Both printings are removed once the list has been read, the second from past row 100. */
+async function removesBoth(page: Page, writes: Writes[]) {
+  await expect(page.locator('.select-edit-btn')).toBeEnabled();
+  await expect(page.locator('.select-hold [role="status"]')).toHaveText('');
+  await page.locator('.select-edit-btn').press('Enter');
+  await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 3 copies');
+  await page.locator('.bulk-remove').click();
+  await page.locator('.confirm-ok').click();
+  await expect.poll(() => writes.length).toBe(1);
+  // In the order selected, which the filter changes; the mock checks `seen` against each id.
+  expect([...(writes[0].body['cardIds'] as string[])].sort()).toEqual(ids().slice(0, 2).sort());
+  // The 99 other cards are all that is left.
+  await expect(page.locator('.card-wrap')).toHaveCount(99);
+}
+
+test('Move and Edit stay off while the merged page is on its way', async ({ page, context }) => {
+  const control: Control = {};
+  const writes = await openSpread(page, context, control);
+  let answer!: () => void;
+  control.gate = new Promise((done) => (answer = done));
+  await mergeOn(page);
+  await expectOff(page, 'Move and Edit are off while the list loads.');
+  await dockShots(page, 'loading');
+  answer();
+  await removesBoth(page, writes);
+});
+
+test('a merged page that fails keeps them off and offers Try again', async ({ page, context }) => {
+  const control: Control = { fail: true };
+  const writes = await openSpread(page, context, control);
+  await mergeOn(page);
+  await expectOff(
+    page,
+    'Move and Edit are off. The list did not load. The server had a fault. Try again in a moment.',
+  );
+  await dockShots(page, 'failed');
+  control.fail = false;
+  await page.locator('.select-retry').press('Enter');
+  await expect(page.locator('.select-done')).toBeFocused();
+  await removesBoth(page, writes);
+});
+
+test('a filter switched off keeps them off until the hidden printing is read', async ({
+  page,
+  context,
+}) => {
+  const control: Control = {};
+  const writes = await openSpread(page, context, control);
+  await mergeOn(page);
+  await expect(page.locator('.select-edit-btn')).toBeEnabled();
+  const etched = page
+    .locator('.binder-panel [data-chips=finish]')
+    .getByRole('button', { name: 'Etched' });
+  await page.locator('.filters-trigger').click();
+  await etched.click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card-wrap')).toHaveCount(1);
+  await page.locator('.select-clear').click();
+  await page.locator('.tile-select').first().press('Space');
+  let answer!: () => void;
+  control.gate = new Promise((done) => (answer = done));
+  await page.locator('.filters-trigger').click();
+  await etched.click();
+  await page.keyboard.press('Escape');
+  await expectOff(page, 'Move and Edit are off while the list loads.');
+  answer();
+  await removesBoth(page, writes);
+});
+
+/** How many words the last line of a label holds: one alone reads as a mistake. */
+const lastLineWords = (label: Locator) =>
+  label.evaluate((element) => {
+    const tops: number[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      for (const word of Array.from(node.textContent!.matchAll(/\S+/g))) {
+        const range = document.createRange();
+        range.setStart(node, word.index!);
+        range.setEnd(node, word.index! + word[0].length);
+        tops.push(range.getBoundingClientRect().top);
+      }
+    const last = Math.max(...tops);
+    return tops.filter((top) => last - top < 4).length;
+  });
+
+const ids = () => startRows().map((r) => r.id);
+/** The two printings' own counts, as the page showed them: never the tile's total. */
+const SEEN = [
+  { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+  { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 1 },
+];
+
+test.beforeEach(({}, info) => {
+  // The dock's height matters most on a short sideways phone, so its two tests run there too.
+  const dock = /stay off|fails keeps/.test(info.title);
+  const projects = ['se-375', 'desktop-1280', ...(dock ? ['phone-landscape'] : [])];
+  test.skip(!projects.includes(info.project.name), 'one phone and one desktop');
+});
+
+test('a merged tile is removed whole, and Undo brings every printing back', async ({
+  page,
+  context,
+}) => {
+  const writes = await selectMergedTile(page, context);
+  await expect.soft(page.locator('.select-count')).toHaveText('1 selected');
+  await shot(page, 'selected');
+  await page.locator('.select-edit-btn').press('Enter');
+  await shot(page, 'edit');
+  await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 3 copies');
+  await page.locator('.bulk-remove').click();
+  await shot(page, 'remove-confirm');
+  await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 3 copies of 1 card?');
+  await page.locator('.confirm-ok').click();
+  const banner = page.locator('.collection-undo-banner');
+  await expect.soft(banner).toContainText('Removed 3 copies of 1 card');
+  await shot(page, 'removed');
+  await expect.soft(page.locator('.card-wrap')).toHaveCount(1);
+  expect(writes[0].body['cardIds']).toEqual(ids().slice(0, 2));
+  expect(writes[0].body['seen']).toEqual(SEEN);
+
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.card-wrap')).toHaveCount(2);
+  await expect(page.locator('app-count-tab').first()).toContainText('3');
+});
+
+test('a merged tile is moved whole, and Undo brings every printing back', async ({
+  page,
+  context,
+}) => {
+  const writes = await selectMergedTile(page, context);
+  await page.locator('.select-move-btn').press('Enter');
+  const picker = page.locator('.picker-modal');
+  await shot(page, 'move');
+  await expect.soft(picker.locator('h2')).toHaveText('Move 3 copies of 1 card');
+  await picker.locator('.picker-target').first().click();
+  await picker.locator('.picker-confirm').click();
+  const banner = page.locator('.collection-undo-banner');
+  await expect.soft(banner).toContainText('Moved 3 copies of 1 card to Bulk');
+  await shot(page, 'moved');
+  expect(writes[0].body['cardIds']).toEqual(ids().slice(0, 2));
+  expect(writes[0].body['seen']).toEqual(SEEN);
+
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.card-wrap')).toHaveCount(2);
+  await expect(page.locator('app-count-tab').first()).toContainText('3');
+});
+
+test('a tag is added to every printing of a merged tile', async ({ page, context }) => {
+  const writes = await selectMergedTile(page, context);
+  await page.locator('.select-edit-btn').press('Enter');
+  await page.locator('input[name="tag"]').fill('Trade');
+  await page.locator('.bulk-apply').click();
+  await expect
+    .soft(page.locator('.collection-undo-banner'))
+    .toContainText('Added tag “Trade” to 3 copies of 1 card');
+  expect(writes[0].body['cardIds']).toEqual(ids().slice(0, 2));
+});
+
+test('a filter leaves the hidden printing alone, and the windows say so', async ({
+  page,
+  context,
+}) => {
+  const writes = await selectMergedTile(page, context);
+  await page.locator('.filters-trigger').click();
+  await page
+    .locator('.binder-panel [data-chips=finish]')
+    .getByRole('button', { name: 'Etched' })
+    .click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card-wrap')).toHaveCount(1);
+  await page.locator('.select-edit-btn').press('Enter');
+  await shot(page, 'filtered-edit');
+  await page.locator('.bulk-remove').click();
+  await shot(page, 'filtered-remove-confirm');
+  await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 2 copies of 1 card?');
+  await expect.soft(page.locator('.confirm-modal')).toContainText('Copies hidden by filters stay.');
+  await page.locator('.confirm-ok').click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].body['cardIds']).toEqual([ids()[1]]);
+});
+
+test('the windows fit at 200% text', async ({ page, context }) => {
+  await selectMergedTile(page, context, 2);
+  await shot(page, 'x2-selected');
+  await page.locator('.select-edit-btn').press('Enter');
+  await noHorizontalScroll(page, 'edit at 200%');
+  await shot(page, 'x2-edit');
+  await page.locator('.bulk-remove').click();
+  await noHorizontalScroll(page, 'confirm at 200%');
+  await shot(page, 'x2-remove-confirm');
+  expect.soft(await lastLineWords(page.locator('.confirm-modal h2'))).toBeGreaterThan(1);
+  expect.soft(await lastLineWords(page.locator('.confirm-ok'))).toBeGreaterThan(1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await page.locator('.select-move-btn').press('Enter');
+  await noHorizontalScroll(page, 'move at 200%');
+  await shot(page, 'x2-move');
+  expect.soft(await lastLineWords(page.locator('.picker-modal h2'))).toBeGreaterThan(1);
+});

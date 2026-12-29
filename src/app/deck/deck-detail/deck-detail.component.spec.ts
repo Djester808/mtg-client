@@ -18,6 +18,7 @@ import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { of } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
+import { gridMenuPlacement } from '../../components/card-grid-filters/card-grid-filters.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
@@ -78,12 +79,15 @@ const INITIAL_STATE = {
   },
 };
 
-/** The viewport questions, answered: a wide, tall, mouse screen unless `isShortLandscape`. */
-function breakpoints(isShortLandscape: Signal<boolean>): Provider {
+/** The viewport questions, answered: a wide, tall, mouse screen unless the signals say not. */
+function breakpoints(
+  isShortLandscape: Signal<boolean>,
+  isPhone: Signal<boolean> = signal(false),
+): Provider {
   return {
     provide: BreakpointsService,
     useValue: {
-      isPhone: () => false,
+      isPhone,
       isNavCollapsed: () => false,
       isShortViewport: () => false,
       isTouch: () => false,
@@ -3016,7 +3020,7 @@ describe('DeckDetailComponent — where an added card lands', () => {
     component.onPanelCardAdd({ ...drop, isCommanderEligible: true });
 
     expect(component.commanderBumped).toBeTrue();
-    expect(bumped(fixture, '.tool-btn--cmdr')).toEqual(['Commander']);
+    expect(bumped(fixture, '.tool-btn--cmdr')).toEqual(['Notes']);
     fixture.destroy();
   });
 });
@@ -4750,8 +4754,9 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     'View main deck cards',
     'View sideboard cards',
     'View maybeboard cards',
+    // No format: the drawer holds notes (MtgEngine#844).
     'Stats',
-    'Commander',
+    'Notes',
     'Mana analysis',
     'Card suggestions',
     'Refine deck',
@@ -4870,6 +4875,69 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
       'is-active',
     );
   });
+});
+
+// ── a phone's header draws Add Cards and Format on the back button's row (MtgEngine#844) ──
+
+describe('DeckDetailComponent — the phone header', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function render(phone: boolean, format: string | null = 'modern') {
+    const isPhone = signal(phone);
+    const { fixture, store } = await setup([breakpoints(signal(false), isPhone)]);
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck([]), format }, loading: false },
+    });
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    /** Back, Add Cards, Format and Export, in the order Tab meets them. */
+    const order = () =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          '.detail-header :is(.back-btn, .header-add-btn, .format-btn, .export-btn)',
+        ),
+      ).map((b) => b.classList.item(b.classList.contains('add-btn') ? 1 : 0));
+    return { fixture, el, isPhone, order };
+  }
+
+  it('on a phone, Add Cards and Format follow the back button', async () => {
+    const { el, order } = await render(true);
+    expect(order()).toEqual(['back-btn', 'header-add-btn', 'format-btn', 'export-btn']);
+    expect(el.querySelectorAll('.header-top-end :is(.header-add-btn, .format-btn)').length).toBe(2);
+    expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add Cards');
+  });
+
+  it('on a wider screen they stay where they were: Format, then the actions', async () => {
+    const { el, order } = await render(false);
+    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn', 'header-add-btn']);
+    expect(el.querySelector('.header-top-end')).toBeNull();
+    expect(el.querySelector('.header-actions .header-add-btn')).not.toBeNull();
+  });
+
+  it('a Commander deck has no Add Cards in either place', async () => {
+    const { order } = await render(true, 'commander');
+    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn']);
+  });
+
+  for (const control of ['.format-btn', '.header-add-btn']) {
+    it(`keeps focus on ${control} when the screen crosses the phone width`, async () => {
+      const { fixture, el, isPhone } = await render(true);
+      document.body.appendChild(el);
+      try {
+        el.querySelector<HTMLElement>(control)!.focus();
+        for (const phone of [false, true]) {
+          isPhone.set(phone);
+          fixture.detectChanges();
+          TestBed.inject(ApplicationRef).tick();
+          expect(document.activeElement).toBe(el.querySelector(control));
+        }
+      } finally {
+        el.remove();
+      }
+    });
+  }
 });
 
 // ── drawers hand focus back to the control that opened them (MtgEngine#660) ──────────────
@@ -6222,16 +6290,13 @@ describe('Free arrange — board and filter changes', () => {
           ).toBeGreaterThanOrEqual(12 * scale);
           area.scrollTop = 0;
           const trigger = host.querySelector('.cgf-menu-btn')!;
-          const at = trigger.getBoundingClientRect();
-          panel.style.setProperty('--cgf-menu-top', at.bottom + 8 + 'px');
-          // As placeMenu() does: with too little room under View, the menu opens above it.
-          const up = height - at.bottom < 250;
-          panel.classList.toggle('opens-up', up);
-          panel.style.setProperty('--cgf-menu-bottom', height - at.top + 8 + 'px');
-          panel.style.setProperty(
-            '--cgf-menu-room',
-            (up ? at.top : height - at.bottom) - 16 + 'px',
-          );
+          // Placed as the component places it: a tall header leaves more room above (#844).
+          const box = trigger.getBoundingClientRect();
+          const place = gridMenuPlacement(box, height, area.getBoundingClientRect().top, 0);
+          panel.classList.toggle('opens-up', place.up);
+          panel.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
+          panel.style.setProperty('--cgf-menu-bottom', height - box.top + 8 + 'px');
+          panel.style.setProperty('--cgf-menu-room', place.height + 'px');
           panel.classList.add('is-open');
           for (const animation of doc.getAnimations()) animation.cancel();
           reachable(panel.querySelector('.sort-select-menu .asm-btn')!);

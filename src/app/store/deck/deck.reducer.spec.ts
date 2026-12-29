@@ -111,6 +111,29 @@ describe('deckReducer', () => {
     expect(state.activeDeck?.legality).toBeNull();
   });
 
+  it('drops the verdict when the format changes, and keeps it otherwise (MtgEngine#844)', () => {
+    const legality = { ...ILLEGAL };
+    const base: DeckState = {
+      ...initialState(),
+      activeDeck: makeDeckDetail({ format: 'commander', legality }),
+    };
+    const after = (patch: { format?: string | null; name?: string }) =>
+      deckReducer(base, DeckActions.updateDeckMeta({ id: base.activeDeck!.id, ...patch }))
+        .activeDeck!.legality;
+
+    expect(after({ format: 'modern' })).toBeNull();
+    expect(after({ format: null })).toBeNull();
+    expect(after({ format: 'commander' })).toBe(legality);
+    expect(after({ name: 'Renamed' })).toBe(legality);
+
+    const pending = deckReducer(
+      base,
+      DeckActions.updateDeckMeta({ id: base.activeDeck!.id, format: 'modern' }),
+    );
+    const refused = deckReducer(pending, DeckActions.updateDeckMetaFailure({ error: 'Failed' }));
+    expect(refused.activeDeck!.legality).withContext('after a refused save').toBe(legality);
+  });
+
   // ---- did not load (MtgEngine#447) ---------------------------------
 
   describe('a load that failed with nothing on screen', () => {
@@ -470,7 +493,10 @@ describe('list metadata reconciliation', () => {
   const base = {
     ...initialState(),
     decks: [makeDeckDto({ format: 'modern', brokenRuleCount: 0 })],
-    activeDeck: makeDeckDetail({ format: 'modern' }),
+    activeDeck: makeDeckDetail({
+      format: 'modern',
+      legality: { isLegal: true, cardCount: 60, issues: [], cards: [] },
+    }),
   };
   const change = DeckActions.updateDeckMeta({ id: 'deck-1', format: 'commander' });
   it('clears a verdict only on a format change and rolls back a rejected edit', () => {

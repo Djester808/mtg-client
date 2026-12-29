@@ -66,6 +66,7 @@ import {
   CardSection,
 } from '../../services/card-grid-filter.service';
 import { DeckLegalityService } from '../deck-legality.service';
+import { COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS } from '../deck-formats';
 import { DeckStatsService, DeckStats } from '../deck-stats.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
@@ -214,6 +215,28 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   /** Shared with the collection grid — see CARD_GROUP_OPTIONS. */
   readonly sortModeOptions = CARD_GROUP_OPTIONS;
 
+  /** The Format menu's two groups, from the list the deck dialogs use. */
+  readonly formatGroups = [COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS];
+
+  /** The commander drawer of a deck without a commander holds its notes alone (MtgEngine#844). */
+  get hasCommander(): boolean {
+    return this.currentDeck?.format === 'commander';
+  }
+
+  get drawerName(): string {
+    if (this.sideTab === 'stats') return 'Stats';
+    return this.hasCommander ? 'Commander' : 'Notes';
+  }
+
+  get drawerIcon(): string {
+    if (this.sideTab === 'stats') return 'bi-bar-chart-line';
+    return this.hasCommander ? 'bi-person-badge' : 'bi-journal-text';
+  }
+
+  deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
+    return this.legality.deckSize(deck, total);
+  }
+
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
     if (this.currentDeck) this.pruneSelection(this.currentDeck);
@@ -355,16 +378,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   /** When the screen turns, `toolsInRail` moves the focused board or drawer button; focus
    * goes to its twin in the other place (shared/focus-follows-move). */
-  private readonly movedFocus: FocusFollowsMove;
+  private readonly movedFocus: FocusFollowsMove[];
 
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    this.movedFocus.note(el);
+    for (const group of this.movedFocus) group.note(el);
   }
 
   @HostListener('focusout', ['$event.target'])
   forgetFocus(el: HTMLElement): void {
-    this.movedFocus.forget(el);
+    for (const group of this.movedFocus) group.forget(el);
   }
 
   /**
@@ -481,8 +504,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         deck?.format === 'commander' ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
       ),
     );
-    this.movedFocus = new FocusFollowsMove(host.nativeElement, BOARD_TOOLS, zone);
-    afterRender(() => this.movedFocus.restore());
+    // The phone header moves Format and Add Cards too, each in its own group: they swap places
+    // in the DOM, so one shared index would hand focus to the other (MtgEngine#844).
+    this.movedFocus = [BOARD_TOOLS, '.format-btn', '.header-add-btn'].map(
+      (selector) => new FocusFollowsMove(host.nativeElement, selector, zone),
+    );
+    afterRender(() => this.movedFocus.forEach((group) => group.restore()));
   }
 
   ngOnInit(): void {
@@ -2502,9 +2529,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   toggleSearchPanel(): void {
     if (this.showSearchPanel) {
+      const host: HTMLElement = this.host.nativeElement;
+      const hadFocus = focusIsInDrawer(host, 'search');
       this.showSearchPanel = false;
       this.commanderSearchMode = false;
       this.cdr.markForCheck();
+      // Closed from inside, focus would fall to <body> with the panel.
+      if (hadFocus) returnFocusFromDrawer(host, 'search');
       return;
     }
     this.switchRightPanel(() => {
@@ -3109,7 +3140,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   setFormat(format: string | null): void {
     this.showFormatMenu = false;
-    if (format !== 'commander' && this.sideTab === 'commander' && this.showSidePanel) {
+    // Only the Commander drawer goes with its format; between two others it is Notes, and stays.
+    if (
+      this.hasCommander &&
+      format !== 'commander' &&
+      this.sideTab === 'commander' &&
+      this.showSidePanel
+    ) {
       this.showSidePanel = false;
     }
     // Only the format travels: whether the commanders stay is one server rule, the same for

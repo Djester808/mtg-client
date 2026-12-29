@@ -380,12 +380,12 @@ export class CollectionEffects {
   moveCards$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCards),
-      concatMap(({ collectionId, cardIds, targetCollectionId, targetName, seen }) =>
+      concatMap(({ collectionId, cardIds, targetCollectionId, targetName, seen, what }) =>
         this.api
           .moveCards(
             collectionId,
             { targetCollectionId, cardIds, ...(seen && { seen }) },
-            `Moved ${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'} to ${targetName}`,
+            `Moved ${what ?? `${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
           )
           .pipe(
             map((result) =>

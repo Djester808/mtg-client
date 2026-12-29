@@ -3,7 +3,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 import { Observable, filter, map, take } from 'rxjs';
-import { seenCards } from '../../utils/seen-cards';
+import { MAX_BULK_ROWS, TOO_MANY_ROWS, seenCards, selectionWords } from '../../utils/seen-cards';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
@@ -162,16 +162,33 @@ export class CollectionMoveFlow {
     this.cdr.markForCheck();
   }
 
+  /** Whether a tile stands for every row of its card. The page sets this and `rowsOf`. */
+  merged: () => boolean = () => false;
+  /** The stored rows a tile stands for: itself, or every printing's when printings are merged. */
+  rowsOf: (tile: CollectionCardDto) => readonly CollectionCardDto[] = (tile) => [tile];
+
   toggleSelected(card: CollectionCardDto, event: Event): void {
     event.stopPropagation();
-    if (this.selectedIds.has(card.id)) this.selectedIds.delete(card.id);
-    else this.selectedIds.add(card.id);
+    const on = this.isSelected(card);
+    for (const row of this.rowsOf(card)) {
+      if (on) this.selectedIds.delete(row.id);
+      else this.selectedIds.add(row.id);
+    }
     // A Set mutates in place, so OnPush needs telling explicitly.
     this.cdr.markForCheck();
   }
 
   isSelected(card: CollectionCardDto): boolean {
-    return this.selectedIds.has(card.id);
+    return this.rowsOf(card).some((row) => this.selectedIds.has(row.id));
+  }
+
+  /** A selected tile takes in every row it now stands for: it must not act on only some. */
+  completeTiles(tiles: readonly CollectionCardDto[], rowsOf = this.rowsOf): void {
+    for (const tile of tiles) {
+      const rows = rowsOf(tile);
+      if (rows.some((row) => this.selectedIds.has(row.id)))
+        for (const row of rows) this.selectedIds.add(row.id);
+    }
   }
 
   /** A filtered-out or paged-away row must never be included in a bulk action. */
@@ -182,10 +199,10 @@ export class CollectionMoveFlow {
     }
   }
 
-  selectAll(rows: readonly CollectionCardDto[]): void {
+  selectAll(tiles: readonly CollectionCardDto[]): void {
     // Only what is on screen — selecting cards hidden by the filter would move things
     // the user cannot see.
-    for (const c of rows) this.selectedIds.add(c.id);
+    for (const tile of tiles) for (const row of this.rowsOf(tile)) this.selectedIds.add(row.id);
     this.cdr.markForCheck();
   }
 
@@ -196,7 +213,7 @@ export class CollectionMoveFlow {
 
   openBulkMove(): void {
     if (this.selectedIds.size === 0) return;
-    this.moveError = '';
+    this.moveError = this.tooMany ? TOO_MANY_ROWS : '';
     this.moveStale = false;
     // The counts the reader saw: a re-read behind the window does not move them (#997).
     this.store
@@ -214,13 +231,17 @@ export class CollectionMoveFlow {
   }
 
   get bulkMoveHeading(): string {
-    const n = this.selectedIds.size;
-    return `Move ${n} ${n === 1 ? 'card' : 'cards'}`;
+    return `Move ${selectionWords(this.selectedIds, this.shownAtOpen, this.merged())}`;
+  }
+
+  /** More rows than one request takes. */
+  get tooMany(): boolean {
+    return this.selectedIds.size > MAX_BULK_ROWS;
   }
 
   confirmBulkMove(targetId: string): void {
     const ids = [...this.selectedIds];
-    if (ids.length === 0 || this.moveBusy) return;
+    if (ids.length === 0 || this.tooMany || this.moveBusy) return;
 
     this.moveTargets$.pipe(take(1)).subscribe((targets) => {
       const target = targets.find((t) => t.id === targetId);
@@ -263,6 +284,7 @@ export class CollectionMoveFlow {
           targetCollectionId: target.id,
           targetName: target.name,
           seen: seenCards(ids, this.shownAtOpen),
+          what: selectionWords(new Set(ids), this.shownAtOpen, this.merged()),
         }),
       );
     });

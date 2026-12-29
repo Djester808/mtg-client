@@ -155,8 +155,8 @@
           type="button"
           class="picker-confirm"
           [attr.title]="bulk && selectedId ? actionLabel : null"
-          [disabled]="!selectedId || (!bulk && busy)"
-          [attr.aria-disabled]="busy || !selectedId"
+          [disabled]="blocked || !selectedId || (!bulk && busy)"
+          [attr.aria-disabled]="blocked || busy || !selectedId"
           (click)="confirm()"
         >
           <span>{{ bulk && busy ? 'Moving…' : actionLabel }}</span>

@@ -41,21 +41,19 @@ class DeckListPage extends BasePage {
   async createCommanderDeck(name) {
     await this.openCreateModal();
     // Wait for form content to be fully rendered before interacting
-    const formatPicker = await this.waitForVisible(By.css('.format-picker'), 5000);
+    const formatButton = await this.waitForVisible(By.css('app-deck-format-picker .asm-btn'), 5000);
     await this.type(By.css('.modal .form-input'), name);
-    // Commander is the last format-opt in the picker — click it via JS to bypass any overlay
-    const commanderBtn = await this.driver.findElement(
-      By.css('.format-picker .format-opt:last-child'),
-    );
-    await this.driver.executeScript('arguments[0].click()', commanderBtn);
-    // Wait for Angular to apply is-active
-    await this.driver.wait(
-      async () => {
-        const cls = await commanderBtn.getAttribute('class');
-        return cls.includes('is-active');
-      },
+    // Open the dropdown and take Commander; clicks go through JS to bypass any overlay.
+    await this.driver.executeScript('arguments[0].click()', formatButton);
+    const commander = await this.driver.wait(
+      until.elementLocated(By.css('.asm-menu [role="option"]:nth-child(2)')),
       3000,
-      'Commander format button did not activate',
+    );
+    await this.driver.executeScript('arguments[0].click()', commander);
+    await this.driver.wait(
+      async () => (await formatButton.getText()).includes('Commander'),
+      3000,
+      'Commander was not chosen',
     );
     await this.click(By.css('.modal .submit-btn'));
 

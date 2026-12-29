@@ -461,12 +461,15 @@
   <app-collection-select-bar
     class="select-bar"
     *ngIf="moves.selectMode && collection() as selCol"
-    [count]="moves.selectedIds.size"
+    [count]="selectedTiles(selCol)"
     [total]="filteredCards(selCol).length"
+    [hold]="selectionHold"
+    [failed]="paging.failed"
+    (retry)="paging.retry()"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
     (clear)="moves.clearSelection()"
-    (move)="moves.openBulkMove()"
-    (edit)="bulkDetailsOpen = true"
+    (move)="openBulkMove(selCol)"
+    (edit)="openBulkEdit(selCol)"
     (done)="leaveSelection()"
   />
 
@@ -477,14 +480,19 @@
     [heading]="moves.bulkMoveHeading"
     [busy]="moves.moveBusy"
     [error]="moves.moveError"
-    lead="Choose where these copies go."
+    [lead]="
+      mayHideCopies
+        ? 'Choose where these copies go. Copies hidden by filters stay here.'
+        : 'Choose where these copies go.'
+    "
+    [blocked]="moves.tooMany"
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
     emptyText="You need another collection to move these cards to."
     (confirmed)="moves.confirmBulkMove($event.targetId)"
     [stale]="moves.moveStale"
     (reload)="reloadAfterRefusedMove()"
-    (closed)="moves.closeBulkMove()"
+    (closed)="closeBulkMove()"
   ></app-collection-picker-dialog>
 
   <!-- Move-card dialog (shared with the list's merge dialog). -->
@@ -510,9 +518,11 @@
   [collectionId]="toolsCollection.id"
   [selectedIds]="moves.selectedIds"
   [cards]="toolsCollection.cards"
+  [merged]="groupSameCard"
+  [mayHideCopies]="mayHideCopies"
   (applied)="moves.clearSelection()"
   (reload)="refreshDetails(toolsCollection.id)"
-  (closed)="bulkDetailsOpen = false"
+  (closed)="closeBulkEdit(toolsCollection)"
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />
 
