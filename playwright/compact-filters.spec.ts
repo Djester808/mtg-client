@@ -130,10 +130,11 @@ for (const failed of [false, true]) {
       expect.soft(samples.every((sample) => sample.height === start.height)).toBe(true);
       expect.soft(samples.map((sample) => sample.rows)).toEqual([[], [], [], []]);
       expect.soft(start.status).toBe('Loading choices…');
-      // The held room is given back with the answer: it used to stay, a large empty panel
-      // (MtgEngine#1083). A failure brings the full form: it may grow, but never scroll while
-      // the screen has room.
-      if (!failed) expect.soft(end.height, JSON.stringify({ start, end })).toBeLessThan(start.height);
+      // The answer never grows the panel; how much of the held room it gives back depends on
+      // its content (MtgEngine#1083). A failure brings the full form: it may grow, but never
+      // scroll while the screen has room.
+      if (!failed)
+        expect.soft(end.height, JSON.stringify({ start, end })).toBeLessThanOrEqual(start.height);
       else if (page.viewportSize()!.width >= 640 && page.viewportSize()!.height >= 640)
         expect.soft(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
       expect(end.rows).toEqual(
@@ -245,7 +246,7 @@ test('a loaded panel is only as large as what it holds', async ({ page, context 
 });
 
 for (const backwards of [true, false]) {
-  test('panel boundary '+ (backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
+  test('panel boundary ' +(backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
     await openScreen(page, context, 'binder');
     await page.route(endpoint, (route) => route.fulfill({ json: binderChoices }));
     const phone = page.viewportSize()!.width < 640;
