@@ -9,7 +9,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { provideEffects } from '@ngrx/effects';
 import { provideStore, Store } from '@ngrx/store';
-import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { ForumComment, ForumPostDetail } from '../../models/forum.models';
 import { ForumApiService } from '../../services/forum-api.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
@@ -61,6 +62,8 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
 
   /** The comments the server holds; `getPost` answers with them. */
   let server: ForumComment[];
+  /** A page of more comments fails. */
+  let failMore: boolean;
   const tokenOf = (owner: string) => `h.${btoa(JSON.stringify({ sub: owner }))}.s`;
   /** The stored session token, which another tab can change under this page. */
   const signInAs = (owner: string) => localStorage.setItem('auth_token', tokenOf(owner));
@@ -85,8 +88,12 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     edits = [];
     route = new BehaviorSubject({ get: () => 'p1' });
     server = [comment('c1', 'First'), comment('c2', 'Second')];
+    failMore = false;
     const api = {
-      getPost: (id: string) => of(post(id, [...server])),
+      getPost: (id: string, offset = 0) =>
+        offset && failMore
+          ? throwError(() => refused)
+          : of(post(id, server.slice(offset, offset + 50))),
       deleteComment: () => of(undefined),
       deletePost: () => of(undefined),
       addComment: (postId: string, content: string) =>
@@ -114,7 +121,7 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
       // The child parts are not under test; the template's own elements are.
       .overrideComponent(ForumDetailComponent, {
         set: {
-          imports: [CommonModule, FormsModule, OracleSymbolsPipe],
+          imports: [CommonModule, FormsModule, OracleSymbolsPipe, LoadMoreDirective],
           schemas: [NO_ERRORS_SCHEMA],
         },
       })
@@ -192,8 +199,10 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
 
   it('leaves the text unchanged after a failure and sends it again', async () => {
     await send('  Nice deck  ');
+    expect(stored().sent.text).toBe('Nice deck');
     await refuse();
     expect(box().value).toBe('  Nice deck  ');
+    expect(stored()).toEqual({ text: '  Nice deck  ' });
     expect(postButton().getAttribute('aria-disabled')).toBeNull();
     expect(postButton().getAttribute('aria-busy')).toBeNull();
     expect(document.activeElement).toBe(postButton());
@@ -208,6 +217,7 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     await type(box(), 'Nice deck\nand more');
     await accept();
     expect(box().value).toBe('and more');
+    expect(stored()).toEqual({ text: 'and more' });
   });
 
   it('keeps a rewritten text whole when the first one is accepted', async () => {
@@ -323,6 +333,7 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
   it('holds the editor open while an edit is being saved, and saves it once', async () => {
     await saveEdit('Changed');
     expect(editor()!.value).toBe('Changed');
+    expect(stored(editKey).sent.text).toBe('Changed');
     expect(save().textContent!.trim()).toBe('Saving…');
     expect(save().getAttribute('aria-busy')).toBe('true');
     await press(save());
@@ -542,12 +553,19 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     await type(editor()!, 'My old words');
     server = [comment('c1', 'Rewritten elsewhere'), server[1]];
     await reopen();
+    const live = el().querySelector('[data-comment="c1"] [role="status"]');
+    expect(live?.textContent?.trim()).toBe('');
     await press(editButton());
     expect(editor()!.value).toBe('Rewritten elsewhere');
-    expect(older()).toBe('My old words');
+    expect(live?.querySelector('.comment-older')?.textContent).toBe('My old words');
+    const returnFocus = spyOn(editButton(), 'focus').and.callThrough();
+    await type(editor()!, 'Trying a different edit');
     await press(cancel());
+    expect(document.activeElement).toBe(editButton());
+    expect(returnFocus).toHaveBeenCalledWith({ preventScroll: true });
+    await reopen();
     await press(editButton());
-    expect(older()).toBeNull();
+    expect(older()).toBe('My old words');
   });
 
   /** An edit left unsaved, then the comment rewritten somewhere else. */
@@ -643,7 +661,15 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
   const posted = { text: '', posted: 'Nice deck' };
 
   it('empties the box when another tab posts the same text', async () => {
-    await type(box(), 'Nice deck');
+    await type(box(), '  Nice deck  ');
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: draftKey('comment', 'p2'),
+        newValue: JSON.stringify(posted),
+      }),
+    );
+    await settle();
+    expect(box().value).toBe('  Nice deck  ');
     await otherTab(sending, posted);
     expect(box().value).toBe('');
   });
@@ -671,5 +697,521 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     await type(box(), 'Only mine');
     expect(localStorage.getItem(draftKey('comment', 'p1', 'other'))).toBeNull();
     expect(localStorage.getItem(draftKey('comment', 'p1'))).toContain('Only mine');
+  });
+
+  it('names both textareas with visible labels', async () => {
+    await press(editButton());
+    expect(box().labels?.[0]?.textContent?.trim()).toBe('Your comment');
+    expect(editor()!.labels?.[0]?.textContent?.trim()).toBe('Edit your comment');
+  });
+
+  it('loads the next page at the warning and returns focus when it finds the send', async () => {
+    server = Array.from({ length: 50 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    await send('Nice deck');
+    adds[0].answer.error(new HttpErrorResponse({ status: 504 }));
+    await settle();
+    server.push(mine('Nice deck'));
+    const more = el().querySelector<HTMLButtonElement>('.comment-form .load-more-comments');
+    expect(more?.textContent?.trim()).toBe('Load more');
+    if (!more) return;
+    const returnFocus = spyOn(box(), 'focus').and.callThrough();
+    await press(more);
+    expect(returnFocus).toHaveBeenCalledWith({ preventScroll: true });
+    expect(bodies().length).toBe(51);
+    expect(box().value).toBe('');
+    expect(warning()).toBe('');
+    expect(el().querySelector('.load-more-comments')).toBeNull();
+    expect(document.activeElement).toBe(box());
+  });
+
+  const key = draftKey('comment', 'p1');
+  const editKey = draftKey('comment-edit', 'c1');
+  const writeOther = (text: string) => localStorage.setItem(key, JSON.stringify({ text }));
+  const stored = (k = key) => JSON.parse(localStorage.getItem(k) ?? 'null');
+
+  for (const text of ['Nice deck and more', 'Different']) {
+    for (const when of ['before send', 'during send']) {
+      it('keeps the other tab draft "' + text + '" ' + when + ' through acceptance', async () => {
+        await type(box(), 'Nice deck');
+        if (when === 'before send') writeOther(text);
+        await press(postButton());
+        if (when === 'during send') writeOther(text);
+        await accept();
+        expect(box().value).toBe('');
+        expect(stored()).toEqual({ text });
+        await reopen();
+        expect(box().value).toBe(text);
+        expect(warning()).toBe('');
+      });
+    }
+  }
+  it('keeps typing after acceptance even when its storage event arrives late', async () => {
+    await send('Nice deck');
+    await accept();
+    await type(box(), 'Nice deck and more');
+    await otherTab(sending, posted);
+    expect(stored()).toEqual({ text: 'Nice deck and more' });
+    expect(box().value).toBe('Nice deck and more');
+  });
+
+  it('clears only the matching warning on refusal in the sending tab', async () => {
+    localStorage.setItem(key, JSON.stringify(sending));
+    await reopen();
+    expect(warning()).toBe(WARNING);
+    await otherTab(
+      { ...sending, sent: { ...sending.sent, at: sending.sent.at - 1 } },
+      { text: 'Nice deck' },
+    );
+    expect(warning()).toBe(WARNING);
+    await otherTab(sending, { text: 'Changed in another tab' });
+    expect(warning()).toBe(WARNING);
+    await otherTab(
+      { ...sending, sent: { ...sending.sent, text: 'Different send' } },
+      { text: 'Nice deck' },
+    );
+    expect(warning()).toBe(WARNING);
+    await otherTab({ text: 'Nice deck' }, { text: 'Nice deck' });
+    expect(warning()).toBe(WARNING);
+    window.dispatchEvent(
+      new StorageEvent('storage', { key, oldValue: JSON.stringify(sending), newValue: '{' }),
+    );
+    await settle();
+    expect(warning()).toBe(WARNING);
+    writeOther('Nice deck');
+    await otherTab(sending, { text: 'Nice deck' });
+    expect(warning()).toBe('');
+    expect(box().value).toBe('Nice deck');
+    await type(box(), 'after refusal');
+    expect(stored()).toEqual({ text: 'after refusal' });
+  });
+
+  it('still warns after a timeout when another tab replaced the draft before Post', async () => {
+    await type(box(), 'Nice deck');
+    writeOther('Nice deck and more');
+    await press(postButton());
+    adds[0].answer.error(new HttpErrorResponse({ status: 504 }));
+    await settle();
+    expect(warning()).toBe(WARNING);
+    expect(stored().text).toBe('Nice deck and more');
+    // The send turns out to have arrived: the other tab's longer text is not cut down.
+    server.push(mine('Nice deck'));
+    await reopen();
+    expect(box().value).toBe('Nice deck and more');
+    expect(stored()).toEqual({ text: 'Nice deck and more' });
+    expect(warning()).toBe('');
+  });
+
+  it('empties the sending box of an arrived send and keeps the other tab text', async () => {
+    await type(box(), 'Nice deck');
+    writeOther('Different');
+    await press(postButton());
+    adds[0].answer.error(new HttpErrorResponse({ status: 504 }));
+    await settle();
+    server.push(mine('Nice deck'));
+    TestBed.inject(Store).dispatch(ForumActions.loadPost({ id: 'p1' }));
+    await settle();
+    expect(box().value).toBe('');
+    expect(stored()).toEqual({ text: 'Different' });
+  });
+
+  it('keeps only the words typed during a send that began over another tab draft', async () => {
+    await type(box(), 'Nice deck');
+    writeOther('Different');
+    await press(postButton());
+    await type(box(), 'Nice deck\nand more');
+    await accept();
+    expect(box().value).toBe('and more');
+    expect(stored()).toEqual({ text: 'and more' });
+  });
+
+  it('keeps focus on Load more while more pages remain', async () => {
+    server = Array.from({ length: 120 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    const more = () => el().querySelector<HTMLButtonElement>('.load-more-comments')!;
+    await press(more());
+    expect(bodies().length).toBe(100);
+    expect(document.activeElement).toBe(more());
+    await press(more());
+    await new Promise((done) => setTimeout(done));
+    expect(bodies().length).toBe(120);
+    expect(document.activeElement!.getAttribute('data-comment')).toBe('100');
+  });
+
+  it('keeps the second tab text on refusal even if it signed out', async () => {
+    await send('Nice deck');
+    writeOther('Newer');
+    localStorage.removeItem('auth_token');
+    await refuse();
+    expect(stored()).toEqual({ text: 'Newer' });
+    expect(warning()).toBe('');
+    expect(box().value).toBe('Nice deck');
+  });
+
+  it('keeps a timeout uncertain across a change of stored session and reopening', async () => {
+    await send('Nice deck');
+    signInAs('other');
+    adds[0].answer.error(new HttpErrorResponse({ status: 504 }));
+    await reopen();
+    expect(warning()).toBe(WARNING);
+    expect(stored(draftKey('comment', 'p1', 'other'))).toBeNull();
+    expect(box().value).toBe('Nice deck');
+  });
+
+  for (const unchanged of [true, false]) {
+    it(
+      'drops a refused edit equal to the original ' + (unchanged ? 'at save' : 'after retyping'),
+      async () => {
+        await saveEdit(unchanged ? 'First' : 'Changed');
+        if (!unchanged) await type(editor()!, ' First ');
+        edits[0].answer.error(refused);
+        await settle();
+        expect(stored(editKey)).toBeNull();
+        await type(editor()!, 'Different');
+        expect(stored(editKey).text).toBe('Different');
+      },
+    );
+  }
+
+  it('keeps newer typing after an unchanged edit fails, but keeps the mark on timeout', async () => {
+    await saveEdit('First');
+    await type(editor()!, 'Changed');
+    edits[0].answer.error(refused);
+    await settle();
+    expect(stored(editKey).text).toBe('Changed');
+    expect(stored(editKey).sent).toBeUndefined();
+    await saveEdit('First');
+    edits[1].answer.error(new HttpErrorResponse({ status: 504 }));
+    await settle();
+    expect(stored(editKey).sent.text).toBe('First');
+  });
+
+  it('removes only this account and post edits, even off the loaded page', async () => {
+    await saveEdit('Changed');
+    await type(editor()!, 'Changed again');
+    await acceptEdit('Changed');
+    const other = draftKey('comment-edit', 'c1', 'other');
+    localStorage.setItem(other, JSON.stringify({ text: 'Other', postId: 'p1' }));
+    server = [comment('c3', 'Third')];
+    await goTo('p2');
+    await press(editButton());
+    await type(editor()!, 'Keep');
+    server = [comment('c2', 'Second')];
+    await goTo('p1');
+    localStorage.setItem(
+      draftKey('comment-edit', 'c2'),
+      JSON.stringify({ text: 'Legacy', began: 'Second' }),
+    );
+    const store = TestBed.inject(Store);
+    store.dispatch(ForumActions.deletePost({ id: 'unrelated' }));
+    await settle();
+    expect(stored(draftKey('comment-edit', 'c2')).text).toBe('Legacy');
+    expect(stored(editKey).text).toBe('Changed again');
+    store.dispatch(ForumActions.deletePost({ id: 'p1' }));
+    await settle();
+    expect(stored(editKey)).toBeNull();
+    expect(stored(draftKey('comment-edit', 'c2'))).toBeNull();
+    expect(stored(other).text).toBe('Other');
+    expect(stored(draftKey('comment-edit', 'c3')).text).toBe('Keep');
+  });
+
+  it('settles matching whitespace but leaves an independent send marked', async () => {
+    await send('Nice deck');
+    writeOther(' Nice deck ');
+    await accept();
+    expect(stored()).toBeNull();
+    await send('First send');
+    localStorage.setItem(key, JSON.stringify(sending));
+    await accept(1);
+    expect(stored()).toEqual(sending);
+  });
+
+  it('does not move focus from the new comment when the edit succeeds', async () => {
+    await saveEdit('Updated');
+    box().focus();
+    await acceptEdit('Updated');
+    expect(document.activeElement).toBe(box());
+    expect(editor()).toBeNull();
+  });
+
+  it('ignores a malformed edit record without losing the original comment', async () => {
+    localStorage.setItem(editKey, JSON.stringify({ text: 'Invalid', began: 'First', postId: 7 }));
+    await press(editButton());
+    expect(editor()!.value).toBe('First');
+    expect(older()).toBeNull();
+  });
+
+  // ---- What this tab sent is its own to remember ----------------------------------
+
+  const timeOut = async (i = 0) => {
+    adds[i].answer.error(new HttpErrorResponse({ status: 504 }));
+    await settle();
+  };
+
+  it('does not bring posted words back when another tab typed during the send', async () => {
+    await send('Nice deck');
+    writeOther('Different');
+    await type(box(), 'Nice deck\nand more');
+    await accept();
+    expect(box().value).toBe('and more');
+    expect(stored()).toEqual({ text: 'and more' });
+    await reopen();
+    expect(box().value).toBe('and more');
+  });
+
+  it('warns after a timeout when another tab typed during the send', async () => {
+    await send('Nice deck');
+    writeOther('Different');
+    await timeOut();
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('keeps the warning when another tab types and then an edit is saved here', async () => {
+    await send('Nice deck');
+    await timeOut();
+    writeOther('Different');
+    await saveEdit('Changed');
+    await acceptEdit('Changed');
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('still warns after a timeout when storage is full', async () => {
+    await type(box(), 'Nice deck');
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'Nice deck more');
+    await press(postButton());
+    await timeOut();
+    expect(box().value).toBe('Nice deck more');
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('warns while the box still begins with what was sent', async () => {
+    await send('Nice deck');
+    await type(box(), 'Nice deck\nand more');
+    await timeOut();
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('does not warn about words that were not the ones sent', async () => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ text: 'Different', sent: { ...sending.sent, apart: true } }),
+    );
+    await reopen();
+    expect(box().value).toBe('Different');
+    expect(warning()).toBe('');
+  });
+
+  it('keeps another tab’s longer text whole on return to a send that arrived', async () => {
+    await send('Nice deck');
+    await goTo('p2');
+    writeOther('Nice deck and more from the other tab');
+    await timeOut();
+    server.push(mine('Nice deck'));
+    await goTo('p1');
+    expect(box().value).toBe('Nice deck and more from the other tab');
+    expect(warning()).toBe('');
+  });
+
+  it('forgets the send once the reader types again', async () => {
+    await send('Nice deck');
+    await timeOut();
+    await type(box(), 'Other words');
+    await type(box(), 'Nice deck');
+    expect(warning()).toBe('');
+    await reopen();
+    expect(warning()).toBe('');
+  });
+
+  it('forgets the send once the server has taken it', async () => {
+    await send('Nice deck');
+    await accept();
+    await type(box(), 'Nice deck');
+    await reopen();
+    expect(warning()).toBe('');
+  });
+
+  for (const [what, sent, corrected] of [
+    ['a full stop added', 'Nice deck', 'Nice deck.'],
+    ['a typo corrected', 'Nice dekc, add lands', 'Nice deck, add lands'],
+  ]) {
+    it('warns after a timeout with ' + what + ' during the send', async () => {
+      await send(sent);
+      await type(box(), corrected);
+      await timeOut();
+      expect(box().value).toBe(corrected);
+      expect(warning()).toBe(WARNING);
+    });
+  }
+
+  it('warns after a reload when the box was corrected during the send', async () => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ text: 'Nice deck.', sent: { ...sending.sent, apart: false } }),
+    );
+    await reopen();
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('brings nothing posted back when storage was full through an accepted send', async () => {
+    await type(box(), 'Nice deck');
+    const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'Nice deck more');
+    await press(postButton());
+    await accept();
+    expect(box().value).toBe('');
+    full.and.callThrough();
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
+  it('keeps another tab’s words when storage was full for the send', async () => {
+    await type(box(), 'Nice deck');
+    writeOther('Different');
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await press(postButton());
+    await accept();
+    expect(stored()).toEqual({ text: 'Different' });
+  });
+
+  for (const [when, roomAtPost, leaves] of [
+    ['through the send', false, false],
+    ['until Post', true, false],
+    ['through a send the reader left', false, true],
+  ] as const) {
+    it('drops its own older draft when storage was full ' + when, async () => {
+      await type(box(), 'Nice dekc');
+      const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+      await type(box(), 'Nice deck more');
+      if (roomAtPost) full.and.callThrough();
+      await press(postButton());
+      if (leaves) await goTo('p2');
+      await accept();
+      full.and.callThrough();
+      if (leaves) await goTo('p1');
+      else await reopen();
+      expect(box().value).toBe('');
+    });
+  }
+
+  it('drops an old draft it put back after a page load, and tells other tabs', async () => {
+    writeOther('Nice dekc');
+    await reopen();
+    const write = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'Nice deck more');
+    write.and.callThrough();
+    await press(postButton());
+    await accept();
+    const told = write.calls.allArgs().map(([, value]) => JSON.parse(value).posted);
+    expect(told).toContain('Nice deck more');
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
+  it('drops what an accepted send left, once a later send over it is accepted', async () => {
+    await send('First');
+    await type(box(), 'First\nsecnd');
+    await accept();
+    const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'second');
+    await press(postButton());
+    await accept(1);
+    full.and.callThrough();
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
+  it('still knows its own draft when storage was full as the send was accepted', async () => {
+    await type(box(), 'Nice deck');
+    await press(postButton());
+    await type(box(), 'Nice deck\nmore');
+    // What is left cannot be written, so the slot keeps the longer text.
+    const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await accept();
+    await type(box(), 'second');
+    await press(postButton());
+    await accept(1);
+    full.and.callThrough();
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
+  it('keeps another tab’s shorter draft when storage was full for the send', async () => {
+    await type(box(), 'Nice deck');
+    writeOther('Nice');
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await press(postButton());
+    await accept();
+    expect(stored()).toEqual({ text: 'Nice' });
+  });
+
+  it('keeps another tab’s longer words in the box when the send is accepted', async () => {
+    await send('Nice deck');
+    await goTo('p2');
+    writeOther('Nice deck and theirs');
+    await goTo('p1');
+    await accept();
+    expect(box().value).toBe('Nice deck and theirs');
+    expect(stored()).toEqual({ text: 'Nice deck and theirs' });
+  });
+
+  it('keeps what one account sent to itself', async () => {
+    await send('Nice deck');
+    await timeOut();
+    localStorage.setItem(draftKey('comment', 'p1', 'other'), JSON.stringify({ text: 'Nice deck' }));
+    await signOutAndIn('other');
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe('');
+  });
+
+  // ---- Where the focus goes after Load more ---------------------------------------
+
+  const more = () => el().querySelector<HTMLButtonElement>('.load-more-comments')!;
+  const nextTask = () => new Promise((done) => setTimeout(done));
+  /** A click made by a finger or a mouse has a click count; one made by a key has none. */
+  async function tap(button: HTMLButtonElement) {
+    button.focus();
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await settle();
+    await nextTask();
+  }
+  const focused = () => (document.activeElement as HTMLElement).getAttribute('data-comment');
+
+  it('goes to the first new comment after the last page, not to the field', async () => {
+    server = Array.from({ length: 60 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    await press(more());
+    await nextTask();
+    expect(bodies().length).toBe(60);
+    expect(focused()).toBe('50');
+  });
+
+  it('goes to the found comment, not the field, when a tap finds the send', async () => {
+    server = Array.from({ length: 50 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    await send('Nice deck');
+    await timeOut();
+    server.push(mine('Nice deck'));
+    const onField = spyOn(box(), 'focus').and.callThrough();
+    await tap(more());
+    expect(box().value).toBe('');
+    expect(onField).not.toHaveBeenCalled();
+    expect(focused()).toBe('sent');
+  });
+
+  it('says in one line that more comments did not load, and keeps the button', async () => {
+    server = Array.from({ length: 60 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    const said = spyOn(TestBed.inject(ToastService), 'error');
+    failMore = true;
+    await press(more());
+    expect(said).toHaveBeenCalledOnceWith("More comments didn't load. Try again.");
+    expect(more().getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(more());
+    failMore = false;
+    await press(more());
+    expect(bodies().length).toBe(60);
   });
 });
