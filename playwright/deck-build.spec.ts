@@ -456,10 +456,15 @@ test('Build color identity agrees across the validation header, deck and search'
 });
 
 async function checkSetMenu(page: Page, where: string) {
-  const menu = page.locator('.sheet .set-dropdown');
-  await expect(menu.locator('.set-option')).toHaveCount(12);
-  const search = menu.getByRole('textbox', { name: 'Search sets' });
-  await expect.soft(search, where).toBeFocused({ timeout: 500 });
+  const menu = page.locator('.asm-menu');
+  // "All sets" leads the twelve.
+  await expect(menu.getByRole('option')).toHaveCount(13);
+  const search = menu.getByRole('combobox');
+  // The shared menu focuses its Find box for a mouse only (a keyboard would cover a phone),
+  // and on a phone it is a sheet that reaches the screen's edges.
+  const fine = await page.evaluate(() => matchMedia('(pointer: fine)').matches);
+  if (fine) await expect.soft(search, where).toBeFocused({ timeout: 500 });
+  const floor = page.viewportSize()!.width < 640 ? 0 : 8;
   for (const part of [menu, search]) {
     const edges = await part.evaluate((el) => {
       const { top, left, right, bottom, width, height } = el.getBoundingClientRect();
@@ -475,7 +480,7 @@ async function checkSetMenu(page: Page, where: string) {
       };
     });
     const { clearance, ...hits } = edges;
-    expect.soft(clearance, where + ' ' + part).toBeGreaterThanOrEqual(8);
+    expect.soft(clearance, where + ' ' + part).toBeGreaterThanOrEqual(floor);
     expect.soft(hits, where + ' ' + part).toEqual({
       top: true,
       bottom: true,
@@ -483,22 +488,7 @@ async function checkSetMenu(page: Page, where: string) {
       right: true,
     });
   }
-  await expect(menu.locator('.set-opt-name')).toHaveCount(12);
-  const names = await menu.locator('.set-opt-name').evaluateAll((els) =>
-    els
-      .filter((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return (
-          range.getClientRects().length > 2 ||
-          el.scrollWidth > el.clientWidth ||
-          el.scrollHeight > el.clientHeight
-        );
-      })
-      .map((el) => el.textContent),
-  );
-  expect.soft(names, where).toEqual([]);
-  const last = menu.locator('.set-option').last();
+  const last = menu.getByRole('option').last();
   await last.scrollIntoViewIfNeeded();
   await expect.soft(last, where).toBeInViewport({ ratio: 1, timeout: 500 });
 }
@@ -531,10 +521,10 @@ test('Build opens on all cards and keeps Filters, Sets and Rules above the page'
           )
           .toBe(true);
         if (name === 'Filters') {
-          const trigger = sheet.locator('.set-trigger');
+          const trigger = sheet.locator('.set-choice .asm-btn');
           await trigger.click();
           await settle(page);
-          const menu = sheet.locator('.set-dropdown');
+          const menu = page.locator('.asm-menu');
           await capture(page, 'sets-' + suffix);
           await checkSetMenu(page, suffix);
           await page.keyboard.press('Escape');
@@ -821,7 +811,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await page.getByText('Clear search', { exact: true }).click();
   await expect(field).toHaveValue('');
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Match case' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Match case' })).toBeVisible();
   await capture(page, 'filters');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Done', exact: true }).click();

@@ -209,7 +209,7 @@ for (const [width, height, scale] of [
         }
         await expect
           .soft(page.locator('app-board-switch + .context'))
-          .toHaveText('95 cards not owned $435.79 to buy · 5 without a price', { timeout: 800 });
+          .toHaveText('95 cards not owned $435.79 to buy, 5 without a price', { timeout: 800 });
       } else await expect(tools.getByRole('combobox', { name: /Board/ })).toBeVisible();
       await expect
         .soft(results.getByRole('heading'))
@@ -224,6 +224,14 @@ for (const [width, height, scale] of [
       else {
         await expect(lost.locator('.details')).toHaveAccessibleDescription(/Picture didn't load/);
         await expect(lost).not.toContainText("Picture didn't load");
+      }
+      if (width === 744 && scale === 1) {
+        // A tablet upright: two rows of cards side by side, not one stretched.
+        const [left, right] = await Promise.all(
+          [0, 1].map(async (i) => (await rows.nth(i).boundingBox())!),
+        );
+        expect(right.y).toBe(left.y);
+        expect(right.x).toBeGreaterThanOrEqual(left.x + left.width);
       }
       await shot('half');
       await failed.scrollIntoViewIfNeeded();
@@ -257,6 +265,17 @@ for (const [width, height, scale] of [
       }
       await filters.click();
       const sheet = page.locator('.workspace .sheet');
+      if (desktop && scale === 1) {
+        // The binder's panel: under its button, the cards still lit.
+        const panel = (await sheet.boundingBox())!;
+        const button = (await filters.boundingBox())!;
+        expect(panel.y).toBeGreaterThanOrEqual(button.y + button.height);
+        expect(Math.abs(panel.x - button.x)).toBeLessThan(1);
+        await expect(page.locator('.workspace .shade')).toHaveCSS(
+          'background-color',
+          'rgba(0, 0, 0, 0)',
+        );
+      }
       await expect(sheet.locator('[data-chips=sort]')).toHaveCount(desktop ? 0 : 1);
       await expect(sheet.getByText('Mana value', { exact: true }).first()).toBeVisible();
       await expect(sheet.locator('[data-chips=types] button').first()).toHaveCSS(
@@ -269,7 +288,7 @@ for (const [width, height, scale] of [
           .locator(selector)
           .first()
           .evaluate((el) => getComputedStyle(el).color);
-      expect(await ink('.set-trigger-placeholder')).toBe(await ink('[data-chips=types] button'));
+      expect(await ink('.set-choice .asm-label')).toBe(await ink('[data-chips=types] button'));
       // The head is the binder panel's: Clear all once something is chosen, then Done.
       const head = sheet.locator('header button');
       await expect(head).toHaveText(['Done']);

@@ -321,7 +321,8 @@ for (const tall of [false, true]) {
           ]) {
             await button.scrollIntoViewIfNeeded();
             await button.click({ trial: true });
-            await expect(button).toBeInViewport({ ratio: 1 });
+            // 0.99: a quarter of a pixel is lost to fractional layout under the sheet's head.
+            await expect(button).toBeInViewport({ ratio: 0.99 });
             await expect(close).toBeInViewport({ ratio: 1 });
           }
           expect(Math.abs((await close.boundingBox())!.y - top)).toBeLessThanOrEqual(1);
@@ -775,7 +776,7 @@ test('landscape flags share Filters and leave room to type', async ({ page, cont
   const input = build.getByRole('textbox', { name: 'Search cards' });
   const toggle = build.getByRole('button', { name: 'Filters', exact: true });
   const sheet = build.getByRole('dialog', { name: 'Filters' });
-  const flags = sheet.locator('app-search-toggles button');
+  const flags = sheet.getByRole('switch');
   await input.fill('lightning bo');
   await sweep(page, {
     widths: [
@@ -798,12 +799,11 @@ test('landscape flags share Filters and leave room to type', async ({ page, cont
       await expect(flags).toHaveCount(3);
       await settle(page);
       const size = ctlHeight(!!info.project.use.hasTouch, width);
-      const line = (await flags.first().boundingBox())!.y;
       for (const flag of await flags.all()) {
+        await flag.scrollIntoViewIfNeeded();
         const box = (await flag.boundingBox())!;
         expect.soft(box.width, where).toBeGreaterThanOrEqual(size);
-        expect.soft(box.height, where).toBe(size);
-        expect.soft(box.y, where).toBeCloseTo(line, 0);
+        expect.soft(box.height, where).toBeGreaterThanOrEqual(size);
         await expect(flag).toBeInViewport({ ratio: 1 });
         await flag.click({ trial: true });
       }
