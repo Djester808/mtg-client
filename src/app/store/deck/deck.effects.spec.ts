@@ -179,6 +179,29 @@ describe('DeckEffects Build queue', () => {
     expect(state.loading).toBeFalse();
   });
 
+  it('keeps a Build minus that waits while the board removes the last copy of its card', () => {
+    const other = { ...row, id: 'y', oracleId: 'oy', scryfallId: 'py', quantity: 2 };
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [row, other] } }));
+    step(1);
+    step(-1, other);
+    store.dispatch(DeckActions.removeCard({ deckId: 'd', cardId: 'y' }));
+    http.expectOne({ method: 'POST', url: cards }).flush({ ...row, quantity: 2 });
+    const minus = http.expectOne({ method: 'PUT', url: cards + '/y' });
+    expect(minus.request.body).toEqual({
+      quantity: 1,
+      quantityFoil: 0,
+      quantityEtched: 0,
+      seen: seen(2),
+    });
+    minus.flush({ ...other, quantity: 1 });
+    const removal = http.expectOne((r) => r.method === 'DELETE' && r.url === cards + '/y');
+    expect(removal.request.params.get('seen.quantity')).toBe('1');
+    removal.flush(null);
+    expect(state.activeDeck?.cards).toEqual([{ ...row, quantity: 2 }]);
+    expect(state.buildSteps).toEqual([]);
+    expect(messages).toEqual([]);
+  });
+
   it('puts the row back when a removal is kept as a minus', () => {
     press('all');
     http.expectOne((r) => r.method === 'DELETE').flush(changed, conflict);

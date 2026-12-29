@@ -194,7 +194,11 @@ export class DeckEffects {
     { deckId, row, delta }: BuildStep,
     deck: DeckDetailDto | null,
   ): Observable<ReturnType<typeof DeckActions.buildSettled>> {
-    const current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
+    let current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
+    // A board Remove takes its row off the screen before it is sent. A minus made before it
+    // still has that card to work on, from the row the press saw.
+    if (!current && this.store.selectSignal((s) => s.deck.pendingCardUpdates)()?.[row.id])
+      current = row;
     let write: Observable<CollectionCardDto | null>;
     if (delta === 1) {
       const { oracleId, scryfallId, board, language } = row;
