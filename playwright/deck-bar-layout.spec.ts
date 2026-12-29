@@ -5,6 +5,7 @@ import { DECK } from './support/deck-layout-dialogs';
 import { pickDeckLayout, viewTrigger } from './support/deck-view';
 import {
   expect,
+  fonts,
   openRoute,
   openScreen,
   resize,
@@ -338,6 +339,51 @@ for (const [width, height] of [
       await done.click({ timeout: 2000 });
       await expect(panel).toBeHidden();
     });
+
+// The commonest laptop screen shows the whole panel: it was some pixels short (MtgEngine#1089).
+for (const where of ['deck', 'binder'] as const)
+  for (const face of ['system', 'dejavu'] as const)
+    test(`the ${where}'s View panel does not scroll at 1280x800, ${face}`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'desktop-1280');
+      if (face === 'dejavu') await fonts(page, face);
+      if (where === 'deck') await open(page, context, 1280, 800);
+      else {
+        await resize(page, { width: 1280, height: 800 });
+        await openScreen(page, context, 'binder');
+      }
+      await view(page).click();
+      await settle(page);
+      const short = await page
+        .locator('.view-panel')
+        .evaluate((el) => el.scrollHeight - el.clientHeight);
+      expect(short, 'pixels of the panel out of sight').toBe(0);
+    });
+
+// At 200% the Stacks icon stood above its label, beside the two-line "Free arrange".
+test("View's layout icons sit on their label's first line", async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await fonts(page, 'dejavu');
+  await open(page, context, 744, 800);
+  await textScale(page, 2);
+  await view(page).click();
+  await settle(page);
+  const off = await page.locator('.view-panel .layout-grid > button').evaluateAll((buttons) =>
+    buttons.map((button) => {
+      const icon = button.querySelector('i')!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(
+        Array.from(button.childNodes).find((n) => n.nodeType === 3 && n.textContent!.trim())!,
+      );
+      const line = Array.from(range.getClientRects()).find((r) => r.width > 8)!;
+      return Math.round(Math.abs(icon.y + icon.height / 2 - line.y - line.height / 2));
+    }),
+  );
+  expect(off).toHaveLength(4);
+  for (const px of off) expect(px, `icons off their line: ${off}`).toBeLessThanOrEqual(3);
+});
 
 // The panel's place was stored once, at opening (MtgEngine#1089).
 for (const [name, button, panel] of [

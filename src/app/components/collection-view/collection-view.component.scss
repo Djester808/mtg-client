@@ -62,7 +62,12 @@ footer,
 // The head stays while the panel scrolls; a phone's sheet has its own, below.
 @include from($bp-phone) {
   .view-panel:popover-open {
+    // 8 px between sections: at 1280x800 the whole panel shows under View (MtgEngine#1089).
+    gap: 8px;
     scroll-padding-top: calc(var(--ctl-h) + 24px);
+  }
+  .view-panel footer {
+    padding-top: 8px;
   }
   header {
     position: sticky;
@@ -97,6 +102,14 @@ footer {
   > button {
     @include ctl-button;
     @include ctl-wrap;
+    // A block button centres its content, so an icon stays on its label's first line beside
+    // a neighbour that wraps; as a flex item it stood above a one-line label (MtgEngine#1089).
+    display: block;
+    // Room for the icon and "Stacks" on one line at 200% text in the widest system face.
+    padding-inline: 4px;
+    > i {
+      margin-inline-end: 2px;
+    }
   }
 }
 // Four layouts take their own two rows, and Build the one under them.
