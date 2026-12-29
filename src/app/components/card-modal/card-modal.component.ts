@@ -15,6 +15,7 @@ import {
   OnDestroy,
   OnChanges,
   SimpleChanges,
+  ViewChild,
 } from '@angular/core';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { CommonModule } from '@angular/common';
@@ -218,15 +219,27 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   closing = false;
 
   /**
-   * True once the art column has scrolled out of the sheet. At large text the title bar then
-   * scrolls away with it, and a compact bar with the name and the Added chip slides in
-   * (MtgEngine#490); the stylesheet decides where that applies.
+   * True once half the title bar's name has scrolled out of the sheet. At large text the title
+   * bar scrolls with the sheet, and a compact bar with the name, the Added chip and a close
+   * button takes its place (MtgEngine#490, #1013); the stylesheet decides where that applies.
+   * The name is the title bar's first line, so the close button has not left before it.
    */
-  heroOut = false;
+  titleOut = false;
 
-  /** Bound to the art column's (inViewChange); a template listener marks this view for check. */
-  onHeroInView(inView: boolean): void {
-    this.heroOut = !inView;
+  @ViewChild('titleClose') private titleClose?: ElementRef<HTMLButtonElement>;
+  @ViewChild('barClose') private barClose?: ElementRef<HTMLButtonElement>;
+
+  /** Bound to the title name's (inViewChange); a template listener marks this view for check. */
+  onTitleInView(inView: boolean): void {
+    // Only one of the two Close buttons is shown at a time, so focus on the one that is going
+    // moves to the one that is coming, once it can take it. Where no bar is drawn, the
+    // title's button stays and the bar's refuses the focus.
+    const [from, to] = inView ? [this.barClose, this.titleClose] : [this.titleClose, this.barClose];
+    const held = !!from && document.activeElement === from.nativeElement;
+    this.titleOut = !inView;
+    if (!held) return;
+    this.cdr.detectChanges();
+    to?.nativeElement.focus({ preventScroll: true });
   }
 
   /** Must match the .card-modal.is-closing animation duration in the SCSS. */

@@ -416,7 +416,11 @@ test.describe('helpers', () => {
     page,
   }) => {
     // The one boundary faked: a browser that takes the resize and never replies (MtgEngine#611).
-    const silent = { setViewportSize: () => new Promise<void>(() => undefined) };
+    const silent = {
+      setViewportSize: () => new Promise<void>(() => undefined),
+      viewportSize: () => page.viewportSize(),
+      evaluate: page.evaluate.bind(page),
+    };
     const started = Date.now();
     await expect(resize(silent, { width: 1060, height: 667 }, 200)).rejects.toThrow(
       'resize to 1060 x 667: Chromium did not answer in 200 ms',
@@ -424,8 +428,63 @@ test.describe('helpers', () => {
     expect(Date.now() - started, 'fails at its deadline, not the test timeout').toBeLessThan(5_000);
 
     await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1">');
-    await resize(page, { width: 412, height: 600 }, 200);
+    await resize(page, { width: 412, height: 600 });
     expect(await page.evaluate(() => [innerWidth, innerHeight])).toEqual([412, 600]);
+  });
+
+  test('sweep measures only after the page was told of the new size', async ({ page }) => {
+    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    await page.setViewportSize({ width: 375, height: 600 });
+    // A page that sizes a box from its resize listener, like the card window, on a browser that
+    // is late with the event: on CI the sweep measured the old box at the new width
+    // (MtgEngine#1056). The browser's event is held back and delivered 300 ms later.
+    await page.evaluate(() => {
+      addEventListener(
+        'resize',
+        (event) => {
+          if (!event.isTrusted) return;
+          event.stopImmediatePropagation();
+          setTimeout(() => dispatchEvent(new Event('resize')), 300);
+        },
+        true,
+      );
+      const box = document.body.appendChild(document.createElement('div'));
+      box.id = 'box';
+      const size = () => (box.textContent = `${innerWidth} x ${innerHeight}`);
+      size();
+      addEventListener('resize', size);
+    });
+    const seen: (string | null)[] = [];
+    await sweep(page, {
+      // The last step changes the height alone.
+      widths: [320, 412, { width: 412, height: 500 }],
+      each: async () => void seen.push(await page.locator('#box').textContent()),
+    });
+    expect(seen).toEqual(['320 x 600', '412 x 600', '412 x 500']);
+  });
+
+  test('resize fails, naming both sizes, when the page does not get the new size', async ({
+    page,
+  }) => {
+    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    await page.setViewportSize({ width: 375, height: 600 });
+    // The one boundary faked: a browser that answers the resize, sends an event, such as a late
+    // one of an earlier resize, and leaves the page at its old size.
+    const ignored = {
+      setViewportSize: () => page.evaluate(() => void dispatchEvent(new Event('resize'))),
+      viewportSize: () => page.viewportSize(),
+      evaluate: page.evaluate.bind(page),
+    };
+    await expect(resize(ignored, { width: 412, height: 500 }, 300)).rejects.toThrow(
+      'resize to 412 x 500: no resize event in 300 ms; the page is 375 x 600',
+    );
+    // The size the page already has sends no event, so there is none to wait for.
+    await resize(page, { width: 375, height: 600 }, 2_000);
+
+    // A phone lays a page with wide content out wider than the screen: that is not a failure.
+    await page.evaluate(() => (document.body.innerHTML = '<div style="width: 900px">wide</div>'));
+    await resize(page, { width: 320, height: 500 }, 2_000);
+    expect(await page.evaluate(() => [screen.width, innerWidth > 320])).toEqual([320, true]);
   });
 
   test('capture writes only when CAPTURE_DIR is set, under the project name', async ({

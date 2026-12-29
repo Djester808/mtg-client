@@ -1267,6 +1267,7 @@ for (const [width, height, project] of [
   [375, 667, 'se-375'],
   [320, 568, 'se-375'],
   [667, 375, 'phone-landscape'],
+  [640, 360, 'phone-landscape'],
 ] as const) {
   test('Build preview keeps Remove clear of Undo at ' + width, async ({ page, context }, info) => {
     test.skip(info.project.name !== project);
@@ -1325,6 +1326,11 @@ for (const [width, height, project] of [
       expect.soft(bar.width).toBe(width);
       expect.soft(bar.y + bar.height).toBeCloseTo(height, 0);
       expect.soft(target.y + target.height).toBeLessThanOrEqual(bar.y);
+      // Sideways, the two copy actions share one row: a wrapped Remove is pushed down (#1012).
+      if (width > height) {
+        const add = preview.getByRole('button', { name: 'Add Another' });
+        expect.soft(target.y, 'one row').toBe((await add.boundingBox())!.y);
+      }
       // At large text on the smallest phone the name is taller than half the room above the
       // bar, so it is scrolled to the top: what matters is that all of it can be read.
       await name.evaluate((el) => el.scrollIntoView({ block: 'start' }));

@@ -250,7 +250,7 @@ instead of hand-building a harness. `support/capture-kit.spec.ts` is the kit's o
 | `textScale(page, 1 \| 1.6 \| 2)` | the reader's text size, written as `UiPreferencesService` writes it (`--text-scale` and `data-large-text`), checked and settled. Call it once the page is open |
 | `ctlHeight(touch, width)` | the height a `--ctl-h` control should have, worked out apart from the token: 44 on touch (`info.project.use.hasTouch`) or below 640 px, else 36. The kit's own spec checks it against the drawn token on every project. Use it instead of writing `44 : 36` into a spec |
 | `sweep(page, { widths, scales, height, each })` | every width inside every text size, settled (`settleLayout`) before `each({ width, height, scale, where })` measures. A width may be a whole size: `{ width: 667, height: 375 }` |
-| `resize(page, { width, height })` | `page.setViewportSize` with a 10 s limit. Playwright gives that call no timeout, and on CI Chromium once never answered it, so a sweep spent its whole 3-minute budget on one width (MtgEngine#611). A stall now fails with `resize to W x H: Chromium did not answer in 10000 ms`. `sweep` resizes through it; **a spec that resizes in its own loop calls `resize`, never `page.setViewportSize`** |
+| `resize(page, { width, height })` | `page.setViewportSize`, then a wait for the page's `resize` event, 10 s for both. Chromium reports the new `innerWidth` before it sends the event, so a box sized from it could still be the old one (MtgEngine#1056). Playwright gives the call no timeout, and on CI Chromium once never answered it (MtgEngine#611). A stall fails with `resize to W x H: Chromium did not answer in 10000 ms`, a missing event with `...: no resize event in 10000 ms; the page is W x H`. `sweep` resizes through it; **a spec that resizes in its own loop calls `resize`, never `page.setViewportSize`** |
 | `capture(page, name, locator?)` | a PNG at `$CAPTURE_DIR/<project>/<name>.png`, only when `CAPTURE_DIR` is set (never on CI) |
 | `tokenDump(locator, name?)` | computed font, line height, letter spacing, case, colour, background, padding, border, radius and box of every match; with a name, also `<name>.json` beside the captures, for the token-deep audit table |
 | `readInk(page, scope, { skip, pictures })`, `faintInks(inks)` | the WCAG contrast of every text, `bi` icon, field value and placeholder in `scope`, as drawn: through every opacity, over each fill and the worst stop of a gradient, with its size and face. `faintInks` lists the ones under 4.5:1 (3:1 for large text and icons), worst first. A picture's pixels cannot be read from its style: name the layer in `pictures` with the grey to hold the ink over (255 for the lightest art), or the text comes back in `unread`, which a spec must assert is empty. `commander-detail-contrast.spec.ts` (MtgEngine#739) runs it on every state of a page. Do not write another contrast scanner |
@@ -301,9 +301,12 @@ that keep a run from hitting the import rate limit.
   suite on one runner took about 51 CPU-minutes (27 minutes with two workers) and hit the 30-minute
   limit. A new project in `playwright.config.ts` also needs a line in the shard matrix in
   `.github/workflows/ci.yml`; `visual` fails until it has one, and fails if a split project is
-  missing a half. Split a project the same way when its shard passes about 14 minutes of its
-  20-minute limit: add the second `include` entry, never raise the timeout. The HTML report is the
-  `playwright-report` artifact, merged from the shards' blobs.
+  missing a half. Split a project the same way when its shard passes about 14 minutes: add the
+  second `include` entry. The 45-minute limit is headroom for a slow install, not room for a
+  slow suite. The HTML report is the `playwright-report` artifact, merged from the shards' blobs.
+- **A draft pull request runs `build-test` only** (MtgEngine#1044). The shards and the mutation
+  gate start when it is marked ready. On a draft no check called `visual` exists, so the required
+  check reads "Expected"; `tools/ci-workflows.test.js` holds that.
 - **New endpoint on a snapshotted route?** Add its answer to the table in
   `playwright/support/mock-api.ts`, shaped from the DTO in `src/app/models`.
 

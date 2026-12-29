@@ -18,8 +18,29 @@ class HostComponent {
   seen: boolean[] = [];
 }
 
+/** The same scroller, the target counted in view from half of it. */
+@Component({
+  standalone: true,
+  imports: [InViewDirective],
+  template: `
+    <div class="root" style="height: 100px; overflow-y: auto">
+      <div style="height: 200px"></div>
+      <div
+        style="height: 50px"
+        appInView
+        [inViewRatio]="0.5"
+        (inViewChange)="seen.push($event)"
+      ></div>
+      <div style="height: 200px"></div>
+    </div>
+  `,
+})
+class HalfHostComponent {
+  seen: boolean[] = [];
+}
+
 describe('InViewDirective', () => {
-  let fixture: ComponentFixture<HostComponent>;
+  let fixture: ComponentFixture<{ seen: boolean[] }>;
   let root: HTMLElement;
 
   /** Two frames: the observer reports in the rendering step after a change. */
@@ -63,6 +84,21 @@ describe('InViewDirective', () => {
     expect(fixture.componentInstance.seen).toEqual([false, true]);
     await scrollTo(400);
     expect(fixture.componentInstance.seen).toEqual([false, true, false]);
+  });
+
+  it('with a ratio, says out of view once less than that share is on screen', async () => {
+    fixture.destroy();
+    const half = TestBed.createComponent(HalfHostComponent);
+    fixture = half;
+    half.autoDetectChanges();
+    document.body.appendChild(half.nativeElement);
+    root = half.nativeElement.querySelector('.root');
+    await frames();
+    await scrollTo(150);
+    await scrollTo(230); // 20 of 50 px still in view
+    expect(half.componentInstance.seen).toEqual([false, true, false]);
+    await scrollTo(220); // 30 of 50 px
+    expect(half.componentInstance.seen).toEqual([false, true, false, true]);
   });
 
   it('stops watching its element when destroyed', () => {

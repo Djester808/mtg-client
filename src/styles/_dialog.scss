@@ -103,6 +103,8 @@
     text-transform: uppercase;
     color: var(--text-secondary);
     overflow-wrap: anywhere;
+    // A counted title wraps in even lines, never "card" on its own (MtgEngine#1033).
+    text-wrap: balance;
 
     // Under ten body-text ems (a 320 px phone at 200% text, as in drawer-title) the tracking
     // goes, so "COLLECTION" stays whole beside Close.

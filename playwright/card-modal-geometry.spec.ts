@@ -138,8 +138,10 @@ test('short screens fit the opening, saved and corner-dragged window and both co
     if (phase === 'saved') await dragCorner(page, 40);
     for (const [width, height] of sizes) {
       await resizeTo(page, width, height);
-      if (phase === 'dragged') await dragCorner(page, -250);
       const sheet = width === 667;
+      // A full-screen sheet has no corner to drag.
+      if (sheet) await expect(page.locator('.modal-resize-handle')).toBeHidden();
+      else if (phase === 'dragged') await dragCorner(page, -250);
       const tall = { opening: 680, saved: 720, dragged: 520 }[phase];
       const expected = sheet ? height : height === 800 ? tall : Math.floor(height * 0.94);
       const expectedWidth = sheet

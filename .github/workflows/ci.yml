@@ -3,7 +3,10 @@ name: CI
 on:
   push:
     branches: [master]
+  # A draft runs only build-test (MtgEngine#1044); `ready_for_review` starts the rest on the
+  # same commit.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -162,9 +165,12 @@ jobs:
   # `visual` job below is the required-name aggregate of these shards.
   visual-shard:
     name: visual-shard (${{ matrix.name }})
+    if: ${{ !github.event.pull_request.draft }}
     # Pinned: fonts are the system stack, so a new runner image can move every linux baseline.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # Well above the run time on purpose: a slow browser download once took 7 minutes and
+    # cancelled a shard whose 500 tests had passed (MtgEngine#1044).
+    timeout-minutes: 45
     strategy:
       # A red shard must not cancel the others: one run shows every project that moved.
       fail-fast: false
@@ -197,7 +203,18 @@ jobs:
       - name: Install
         run: npm ci
 
-      # Eleven runners hit the apt mirrors at once; one failed with exit 100 on the first run.
+      # The browser is kept between runs, one copy per runner OS and Playwright version.
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+
+      # Runs on a cache hit too: it then skips the download and installs only the system
+      # libraries. Eleven runners hit the apt mirrors at once; one failed with exit 100.
       - name: Install Chromium
         run: |
           for attempt in 1 2 3; do
@@ -240,9 +257,15 @@ jobs:
 
   # The required name. Branch rules and mq.sh read the check called `visual`; it is green only
   # when every shard is green, and it fails when a configured project has no shard.
-  visual:
+  #
+  # On a draft it is skipped, and GitHub counts a skipped required job as passed. So the
+  # draft's skipped job takes another name: no `visual` check exists on the commit, and the
+  # required check stays "Expected" until a ready run reports it. The job id differs from
+  # `visual` too, so no fallback to the id can ever report that name.
+  visual-result:
+    name: ${{ github.event.pull_request.draft && 'shards not run on a draft' || 'visual' }}
     needs: visual-shard
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
 

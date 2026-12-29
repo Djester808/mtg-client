@@ -16,7 +16,7 @@ import { provideStore, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -26,7 +26,13 @@ import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
-import { CardPricesDto, CollectionCardDto, CardType } from '../../models/card.models';
+import {
+  CardPricesDto,
+  CollectionCardDto,
+  CardType,
+  ManaColor,
+  PrintingDto,
+} from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
 import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
@@ -605,6 +611,46 @@ describe('DeckDetailComponent — tile flip', () => {
     component.flippedCardIds = new Set(['some/0']);
     component.openCard(card);
     expect(component.modalFlipped).toBeFalse();
+  });
+
+  // MtgEngine#1012: a row that names no printing is shown on its tile as the default one, which
+  // the card names by set and number. The list is newest set first.
+  const listed = [
+    { scryfallId: 'newest', setCode: 'new', collectorNumber: '1' },
+    { scryfallId: 'reprint', setCode: 'mm3', collectorNumber: '9' },
+    { scryfallId: 'default', setCode: 'mm3', collectorNumber: '37' },
+  ] as PrintingDto[];
+  const unpinned = () =>
+    makeDeckCard({
+      id: 'c1',
+      scryfallId: null,
+      cardDetails: makeCard({ setCode: 'mm3', collectorNumber: '37' }),
+    });
+
+  for (const cached of [true, false]) {
+    it(`opens an unpinned card on its default printing, printings ${cached ? 'cached' : 'loaded on open'}`, async () => {
+      const { component } = await setup();
+      const service = TestBed.inject(PrintingsService) as jasmine.SpyObj<PrintingsService>;
+      service.cached.and.returnValue(cached ? listed : null);
+      service.get.and.returnValue(of(listed));
+      component.openCard(unpinned());
+      expect(component.modalViewScryfallId).toBe('default');
+    });
+  }
+
+  it('keeps the printing the reader chose when the list answers late', async () => {
+    const { component } = await setup();
+    const service = TestBed.inject(PrintingsService) as jasmine.SpyObj<PrintingsService>;
+    const answer = new Subject<PrintingDto[]>();
+    service.cached.and.returnValue(null);
+    service.get.and.returnValue(answer);
+    component.openCard(unpinned());
+    expect(component.modalViewScryfallId).toBeNull();
+    component.modalViewScryfallId = 'reprint';
+
+    answer.next(listed);
+
+    expect(component.modalViewScryfallId).toBe('reprint');
   });
 
   it('setting modalFlipped updates the corresponding tile flip state', async () => {

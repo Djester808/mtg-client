@@ -39,6 +39,17 @@ function box(locator: Locator): Promise<Box> {
   });
 }
 
+/** A pseudo-element's box, which the page itself cannot ask for. */
+async function pseudoBox(page: Page, selector: string, type: 'after' | 'before') {
+  const cdp = await page.context().newCDPSession(page);
+  const { root } = await cdp.send('DOM.getDocument', { depth: 0 });
+  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+  const { node } = await cdp.send('DOM.describeNode', { nodeId });
+  const pseudo = node.pseudoElements!.find((p) => p.pseudoType === type)!;
+  const { model } = await cdp.send('DOM.getBoxModel', { backendNodeId: pseudo.backendNodeId });
+  return { left: model.border[0], right: model.border[2] };
+}
+
 /** Three frames: room for the intersection observer to report and the view to update. */
 const settle = (page: Page) =>
   page.evaluate(
@@ -75,45 +86,32 @@ async function scrollArtTo(page: Page, shown: number) {
   await settle(page);
 }
 
-/** The Tab stops inside the dialog from its first focusable, as a reader names them. */
-async function tabOrder(page: Page, stops: number) {
-  const order: string[] = [];
-  await sheet(page).locator('.modal-drag :is([tabindex="0"], button:enabled)').first().focus();
-  for (let i = 0; i < stops; i++) {
-    order.push(
-      await page.evaluate(() => {
-        const e = document.activeElement as HTMLElement;
-        const where = e.closest('.modal-compact') ? 'COMPACT BAR ' : '';
-        return (
-          where +
-          e.tagName +
-          ':' +
-          (e.getAttribute('aria-label') ?? e.textContent?.trim().slice(0, 24))
-        );
-      }),
-    );
-    await page.keyboard.press('Tab');
-  }
-  return order;
-}
-
 test.describe('card modal compact title bar on the sheet', () => {
   test.skip(({ viewport }) => (viewport?.width ?? 0) >= 900, 'the desktop window has its own test');
 
-  test('at 200 % text it shows only once the art has left the sheet, and goes when it returns', async ({
+  test('at 200 % text it shows once the title name has left the sheet, and goes when it returns', async ({
     page,
     context,
   }) => {
     await open(page, context, 2);
-    await expect(page.locator('.modal-compact')).toHaveAttribute('aria-hidden', 'true');
+    await expect(page.locator('.modal-compact-name')).toHaveAttribute('aria-hidden', 'true');
     await expect(bar(page), 'at the top').toBeHidden();
 
-    await scrollArtTo(page, 20);
-    await expect(sheet(page)).not.toHaveClass(/is-hero-out/);
-    await expect(bar(page), 'with the art 20 px in view').toBeHidden();
+    // The name's lines scrolled by a quarter: more than half is still there to read.
+    await sheet(page).evaluate((m) => {
+      const name = m.querySelector('.modal-drag-name')!.getBoundingClientRect();
+      m.scrollTop = name.top - m.getBoundingClientRect().top + name.height / 4;
+    });
+    await settle(page);
+    await expect(sheet(page)).not.toHaveClass(/is-title-out/);
+    await expect(bar(page), 'with most of the name in view').toBeHidden();
 
-    await scrollArtTo(page, -1);
-    await expect(bar(page), 'with the art gone').toBeVisible();
+    await sheet(page).evaluate((m) => {
+      const name = m.querySelector('.modal-drag-name')!.getBoundingClientRect();
+      m.scrollTop += name.bottom - m.getBoundingClientRect().top;
+    });
+    await settle(page);
+    await expect(bar(page), 'with the name gone and the scan still there').toBeVisible();
     await expect(page.locator('.modal-compact-name')).toHaveText(NAME);
     await expect(page.locator('.modal-added-chip--compact')).toHaveText(ADDED);
     await barIn(page);
@@ -165,24 +163,60 @@ test.describe('card modal compact title bar on the sheet', () => {
     expect(first.top, 'focused tab top vs bar bottom').toBeGreaterThanOrEqual(shown.bottom - 0.5);
   });
 
-  test('the Tab order is the same with the bar hidden and shown, and never enters it', async ({
+  test('its Close is out of the Tab order while hidden, and hands focus back as it goes', async ({
     page,
     context,
   }) => {
     await open(page, context, 2);
-    await expect(
-      page.locator('.modal-compact :is(a, button, input, select, textarea, [tabindex])'),
-    ).toHaveCount(0);
     const title = page.locator('.modal-drag-name');
     const sideways = await sheet(page).evaluate((el) => el.classList.contains('is-sideways'));
     expect(await title.evaluate((el) => el.tabIndex)).toBe(sideways ? -1 : 0);
-    const hidden = await tabOrder(page, 14);
+    const close = page.locator('.modal-compact-close');
+    const own = page.locator('.modal-close-btn');
+    // What a screen reader and the Tab key find.
+    const closes = sheet(page).getByRole('button', { name: 'Close', exact: true });
+    // Hidden, it takes no focus and so is no Tab stop.
+    await close.evaluate((e: HTMLElement) => e.focus());
+    await expect(close).not.toBeFocused();
+    await expect(closes).toHaveCount(1);
+
+    await own.focus();
+    await scrollArtTo(page, -1);
+    await barIn(page);
+    await expect(close, 'focus follows the button into the bar').toBeFocused();
+    await expect(closes).toHaveCount(1);
+    await sheet(page).evaluate((m) => (m.scrollTop = 0));
+    await expect(bar(page)).toBeHidden();
+    await expect(own).toBeFocused();
+    await expect(closes).toHaveCount(1);
 
     await scrollArtTo(page, -1);
-    await expect(bar(page)).toBeVisible();
-    const shown = await tabOrder(page, 14);
-    expect(shown).toEqual(hidden);
-    expect(hidden.filter((stop) => stop.startsWith('COMPACT BAR'))).toEqual([]);
+    await barIn(page);
+    await close.press('Enter');
+    await expect(sheet(page)).toHaveCount(0);
+  });
+
+  test('a second quick Shift+Tab, while the bar slides away, stays in the window', async ({
+    page,
+    context,
+  }) => {
+    await openFirstCard(page, context, 'deck');
+    await look(page, 2);
+    await scrollArtTo(page, -1);
+    await barIn(page);
+    const add = page.getByRole('button', { name: 'Add Another' });
+    await add.evaluate((e: HTMLElement) => e.focus({ preventScroll: true }));
+    await expect(add).toBeFocused();
+    await expect(sheet(page)).toHaveClass(/is-title-out/);
+    const inside = () => sheet(page).evaluate((m) => m.contains(document.activeElement));
+
+    await page.keyboard.press('Shift+Tab');
+    // Inside the bar's 280 ms slide: it is still on the screen.
+    await page.waitForTimeout(120);
+    await page.keyboard.press('Shift+Tab');
+    // Past the slide, when a button that was leaving has gone and taken its focus with it.
+    await page.waitForTimeout(400);
+    expect(await inside(), 'focus after the second Shift+Tab').toBe(true);
   });
 
   test('the bar slides in and out, and with reduced motion it comes and goes without the slide', async ({
@@ -393,6 +427,10 @@ test.describe('card modal at 320 × 568 with large text (MtgEngine#490)', () => 
     expect(await fade(), 'faded at the right').toMatch(
       /^linear-gradient\(to right, rgb\(0, 0, 0\)/,
     );
+    // The "more" mark stands between the name and Close, never past it in the corner.
+    const mark = await pseudoBox(page, '.modal-compact-bar', 'after');
+    const close = await box(page.locator('.modal-compact-close'));
+    expect(mark.right, 'mark ends before Close').toBeLessThanOrEqual(close.left + 0.5);
 
     await name.evaluate((e) => (e.scrollLeft = e.scrollWidth));
     await expect(name, 'at the end').toHaveClass(/can-scroll-left/);
