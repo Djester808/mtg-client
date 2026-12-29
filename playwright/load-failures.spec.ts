@@ -11,6 +11,7 @@ import {
   noHorizontalScroll,
   routeFixtures,
   openDialog,
+  resize,
 } from './support/kit';
 
 const SIZES = [
@@ -168,8 +169,17 @@ test('the location line in Filters says what failed, below the button', async ({
   const line = page.locator('.location-problem');
   await expect(line).toContainText('Locations could not load. Too many requests.');
   await expect(line.locator('button')).toHaveAttribute('aria-disabled', 'true');
-  for (const size of [SIZES[1], SIZES[2], SIZES[4]]) {
-    await page.setViewportSize(size);
+  // A short landscape screen moves the filter bar into the header rail, and the way back moves it
+  // out; either turn closes Filters (MtgEngine#573). The line is asked about only once the bar is
+  // where this size puts it, or the answer is about the bar that is on its way out.
+  const railBar = page.locator('app-collection-tools app-card-grid-filters');
+  for (const [size, inRail] of [
+    [SIZES[1], 0],
+    [SIZES[2], 1],
+    [SIZES[4], 0],
+  ] as const) {
+    await resize(page, size);
+    await expect(railBar).toHaveCount(inRail);
     if (!(await line.isVisible())) await openDialog(page, 'Filters');
     await line.scrollIntoViewIfNeeded();
     const trigger = (await page.locator('.location-field app-select-menu').boundingBox())!;

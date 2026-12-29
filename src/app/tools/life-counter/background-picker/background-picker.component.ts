@@ -18,6 +18,8 @@ import { CardDto } from '../../../models/card.models';
 import { selectIsLoggedIn } from '../../../store/auth/auth.selectors';
 import { SearchInputComponent } from '../../../components/search-input/search-input.component';
 import { prepareImage } from '../../../utils/avatar-image';
+import { LoadErrorComponent } from '../../../components/load-error/load-error.component';
+import { loadFailure } from '../../../utils/http-error.utils';
 
 /** What the picker hands back. */
 export interface ChosenArt {
@@ -47,7 +49,7 @@ const SEARCH_LIMIT = 24;
 @Component({
   selector: 'app-background-picker',
   standalone: true,
-  imports: [DialogFocusDirective, CommonModule, SearchInputComponent],
+  imports: [DialogFocusDirective, CommonModule, SearchInputComponent, LoadErrorComponent],
   templateUrl: './background-picker.component.html',
   styleUrls: ['./background-picker.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,10 +71,13 @@ export class BackgroundPickerComponent implements OnDestroy {
   results: CardDto[] = [];
   searching = false;
   searched = false;
+  /** A picture from the device that could not be used. */
   error: string | null = null;
+  /** The card search that did not answer. */
+  searchFailed: { message: string } | null = null;
   preparing = false;
 
-  private currentQuery = '';
+  currentQuery = '';
   private readonly queries = new Subject<string>();
   private readonly destroyed = new Subject<void>();
 
@@ -85,10 +90,11 @@ export class BackgroundPickerComponent implements OnDestroy {
             ? of([] as CardDto[])
             : timer(300).pipe(
                 switchMap(() => this.search(query)),
-                catchError(() => {
+                catchError((err) => {
                   this.searching = false;
-                  this.searched = this.currentQuery.length >= 2;
-                  this.error = 'Card search is not answering.';
+                  this.searched = false;
+                  this.results = [];
+                  this.searchFailed = loadFailure(err);
                   this.cdr.markForCheck();
                   return EMPTY;
                 }),
@@ -96,25 +102,20 @@ export class BackgroundPickerComponent implements OnDestroy {
         ),
         takeUntil(this.destroyed),
       )
-      .subscribe({
-        next: (cards) => {
-          this.results = cards;
-          this.searching = false;
-          this.searched = this.currentQuery.length >= 2;
-          this.cdr.markForCheck();
-        },
-        error: () => {
-          this.searching = false;
-          this.searched = this.currentQuery.length >= 2;
-          this.error = 'Card search is not answering.';
-          this.cdr.markForCheck();
-        },
+      .subscribe((cards) => {
+        this.results = cards;
+        this.searchFailed = null;
+        this.searching = false;
+        this.searched = this.currentQuery.length >= 2;
+        this.cdr.markForCheck();
       });
   }
 
   onQuery(text: string): void {
     this.error = null;
     const query = text.trim();
+    // A retry of the same words keeps the panel, busy, so focus stays on its button.
+    if (query !== this.currentQuery) this.searchFailed = null;
     this.currentQuery = query;
 
     if (query.length < 2) {

@@ -1,5 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { describeAiError } from './http-error.utils';
+import { describeAiError, loadFailure } from './http-error.utils';
 
 /**
  * Reading a `text/event-stream` response body.
@@ -42,10 +42,19 @@ export async function streamFailure(response: Response, fallback: string): Promi
   const error = await response.json().catch(() => null);
   const retry = response.headers.get('Retry-After');
   const headers = retry ? new HttpHeaders({ 'Retry-After': retry }) : undefined;
-  return describeAiError(
-    new HttpErrorResponse({ status: response.status, error, headers }),
-    fallback,
-  );
+  const failure = new HttpErrorResponse({ status: response.status, error, headers });
+  // A wait, a timeout or a server fault in the words a failed read uses; a refusal in the server's.
+  return loadFailure(failure, true).message || describeAiError(failure, fallback);
+}
+
+/**
+ * The text for a stream that threw. `fetch` and its reader throw a `TypeError` when no answer
+ * arrives, with the browser's own words ("Failed to fetch"); those are never shown.
+ */
+export function streamBroke(error: unknown, fallback: string): string {
+  return error instanceof TypeError
+    ? loadFailure(new HttpErrorResponse({ status: 0 })).message
+    : fallback;
 }
 
 /** Parses one `event:`/`data:` frame. Returns null for comments and malformed frames. */

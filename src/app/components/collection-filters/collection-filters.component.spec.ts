@@ -599,6 +599,38 @@ describe('Collection filters in the binder', () => {
     flush();
   }));
 
+  it('holds the Tag list’s Try again for the wait a 429 names, then says it is over', fakeAsync(() => {
+    expand();
+    click('.tag-field button');
+    const field = query('.asm-menu input') as HTMLInputElement;
+    field.value = 'Zz';
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    tick(200);
+    http
+      .expectOne(endpoint)
+      .flush(
+        { detail: 'Too many requests. Try again in 3 seconds.' },
+        { status: 429, statusText: 'Too Many Requests' },
+      );
+    fixture.detectChanges();
+    const retry = query('.tag-state button') as HTMLButtonElement;
+    expect(query('.tag-status').textContent).toContain('Try again in 3 seconds.');
+    expect(retry.getAttribute('aria-disabled')).toBe('true');
+    retry.click();
+    tick(200);
+    http.expectNone(endpoint);
+
+    tick(3000);
+    fixture.detectChanges();
+    expect(query('.tag-status').textContent).toContain('You can try again now.');
+    expect(retry.hasAttribute('aria-disabled')).toBeFalse();
+    retry.click();
+    tick(200);
+    http.expectOne(endpoint).flush(single);
+    flush();
+  }));
+
   it('marks the Finish row as stacked only while it sits under Rarity', () => {
     answer({ ...single, rarities: ['common', 'rare'], finish: ['nonfoil', 'foil'] });
     const pair = query('.pair') as HTMLElement;

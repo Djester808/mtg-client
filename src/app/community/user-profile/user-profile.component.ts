@@ -30,6 +30,7 @@ import { Store } from '@ngrx/store';
 import { selectUsername } from '../../store/auth/auth.selectors';
 import { SafetyApiService } from '../../services/safety-api.service';
 import { ContentMenuComponent } from '../../components/content-menu/content-menu.component';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 type Tab = 'decks' | 'comments';
 
@@ -58,6 +59,7 @@ const COMMENT_PAGE_SIZE = 10;
     OracleSymbolsPipe,
     UserAvatarComponent,
     ContentMenuComponent,
+    TabKeysDirective,
     LoadErrorComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -80,6 +82,8 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   comments: UserComment[] = [];
   commentsTotal = 0;
   commentsLoading = false;
+  /** Why "Load more" did not load, until a page arrives. */
+  commentsFailed: { message: string } | null = null;
   private commentPage = 1;
 
   /** The signed-in member's username, or null when signed out. */
@@ -115,6 +119,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
           this.comments = [];
           this.commentsTotal = 0;
           this.commentsLoading = false;
+          this.commentsFailed = null;
           this.commentPage = 1;
           this.activeTab = 'decks';
           this.loading = true;
@@ -212,10 +217,12 @@ export class UserProfileComponent implements OnInit, OnDestroy {
           this.comments = [...this.comments, ...page.items.filter((c) => !seen.has(c.commentId))];
           this.commentsTotal = page.total;
           this.commentPage = page.page;
+          this.commentsFailed = null;
           this.commentsLoading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
+          this.commentsFailed = loadFailure(err);
           this.commentsLoading = false;
           this.cdr.markForCheck();
         },

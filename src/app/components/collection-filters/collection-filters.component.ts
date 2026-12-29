@@ -306,6 +306,23 @@ export class CollectionFiltersComponent
     return 'No matches. Try another name.';
   }
 
+  /** The Tag menu's line; `reason` is the failure's, as its Try again's hold words it. */
+  tagLine(reason: string): string {
+    if (this.offline) return 'Tag suggestions need a connection.';
+    if (!this.choices.unavailable()) return this.tagStatus();
+    return ['Could not load tags.', reason].join(' ').trim();
+  }
+
+  /** The line goes when the list loads, so focus moves to the Location control first. */
+  retryBox(event: Event, boxes: BinderLocations): void {
+    const button = event.target as HTMLElement;
+    const trigger = button.closest('.location-field')!.querySelector('button')!;
+    boxes.load(() => {
+      const at = document.activeElement;
+      if (at === button || at === document.body) trigger.focus();
+    });
+  }
+
   findTag(text: string): void {
     this.tagSearch = text.trim();
     this.tag(text);

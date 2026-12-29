@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   Input,
   OnChanges,
   OnDestroy,
@@ -77,6 +78,7 @@ export class CardHistoryPanelComponent implements OnInit, OnChanges, OnDestroy {
   constructor(
     private gameApi: CardApiService,
     private cdr: ChangeDetectorRef,
+    readonly host: ElementRef<HTMLElement>,
   ) {}
 
   ngOnInit(): void {

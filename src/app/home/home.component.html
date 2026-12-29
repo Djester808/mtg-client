@@ -74,18 +74,41 @@
       <!-- Sort -->
       <div class="filter-group">
         <span class="filter-label">Sort</span>
-        <button class="sort-btn" [class.is-active]="sortBy === 'name'" (click)="setSortBy('name')">
-          Name
-        </button>
-        <button class="sort-btn" [class.is-active]="sortBy === 'cmc'" (click)="setSortBy('cmc')">
-          CMC
-        </button>
+        <div class="sort-radios" role="radiogroup" aria-label="Sort" appTabKeys>
+          <button
+            class="sort-btn"
+            type="button"
+            role="radio"
+            [class.is-active]="sortBy === 'name'"
+            [attr.aria-checked]="sortBy === 'name'"
+            [tabindex]="sortBy === 'name' ? 0 : -1"
+            (click)="setSortBy('name')"
+          >
+            Name
+          </button>
+          <button
+            class="sort-btn"
+            type="button"
+            role="radio"
+            [class.is-active]="sortBy === 'cmc'"
+            [attr.aria-checked]="sortBy === 'cmc'"
+            [tabindex]="sortBy === 'cmc' ? 0 : -1"
+            (click)="setSortBy('cmc')"
+          >
+            CMC
+          </button>
+        </div>
         <button
           class="sort-dir-btn"
           (click)="toggleSortDir()"
           [title]="sortDir === 'asc' ? 'Ascending' : 'Descending'"
+          [attr.aria-label]="sortDir === 'asc' ? 'Ascending' : 'Descending'"
         >
-          {{ sortDir === 'asc' ? '▲' : '▼' }}
+          <i
+            class="bi sign-icon"
+            [ngClass]="sortDir === 'asc' ? 'bi-caret-up-fill' : 'bi-caret-down-fill'"
+            aria-hidden="true"
+          ></i>
         </button>
       </div>
 
@@ -97,6 +120,7 @@
           type="button"
           class="set-trigger"
           [class.is-active]="activeSet"
+          [attr.aria-current]="activeSet ? 'true' : null"
           [attr.aria-expanded]="setDropOpen"
           [attr.aria-controls]="setDropOpen ? setDropId : null"
           (click)="toggleSetDrop()"
@@ -137,6 +161,11 @@
               [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
               (click)="selectSetFromDrop(s.code)"
             >
+              <i
+                class="bi"
+                [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
+                aria-hidden="true"
+              ></i>
               <span class="set-opt-code">{{ s.code }}</span>
               <span class="set-opt-name">{{ s.name }}</span>
               <span class="set-opt-count">{{ s.cardCount }}</span>

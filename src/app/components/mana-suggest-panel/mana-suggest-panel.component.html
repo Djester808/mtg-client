@@ -152,7 +152,7 @@
 
     <!-- AI Insight (auto) -->
     <div class="mana-section px-4 pt-3 pb-3">
-      <div class="mana-ai-header">
+      <div #aiHeader class="mana-ai-header">
         <i class="bi bi-stars text-[#a78bfa] text-[length:calc(11px*var(--text-scale,1))]"></i>
         <span>AI Insight</span>
         <i
@@ -175,6 +175,8 @@
         *ngIf="fineTuneState === 'error'"
         heading="AI insight didn't load"
         [message]="failureReason"
+        [busy]="retrying"
+        [focusTarget]="aiHeader"
         (action)="retry()"
       />
 

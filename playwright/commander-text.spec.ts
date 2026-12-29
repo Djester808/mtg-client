@@ -258,7 +258,7 @@ test('deck choices have distinct targets and arrow selection', async ({ page, co
   await page.mouse.move(0, 0);
 
   for (const name of ['Bracket', 'Sort']) {
-    const radios = page.getByRole('radiogroup', { name }).getByRole('radio');
+    const radios = page.getByRole('radiogroup', { name, exact: true }).getByRole('radio');
     await expect(radios).toHaveCount(name === 'Sort' ? 3 : 5);
     await radios.first().press('ArrowRight');
     await expect(radios.nth(1)).toBeFocused();
@@ -293,7 +293,9 @@ test('deck choices have distinct targets and arrow selection', async ({ page, co
       const style = getComputedStyle(e);
       return [style.backgroundColor, style.color, style.boxShadow].join(' | ');
     });
-  const sort = page.getByRole('radiogroup', { name: 'Sort' }).getByRole('radio', { checked: true });
+  const sort = page
+    .getByRole('radiogroup', { name: 'Sort', exact: true })
+    .getByRole('radio', { checked: true });
   await expect.poll(async () => (await fill(tag)) === (await fill(sort))).toBe(true);
 });
 
