@@ -886,13 +886,13 @@ html[data-large-text] :host .set-option {
     border-color 0.15s,
     background 0.15s;
 
-  &:hover:not(:disabled) {
+  &:hover:not([aria-disabled='true']) {
     color: var(--text-primary);
     border-color: var(--gold);
     background: rgba(184, 0, 224, 0.06);
   }
 
-  &:disabled {
+  &[aria-disabled='true'] {
     opacity: 0.4;
     cursor: default;
   }

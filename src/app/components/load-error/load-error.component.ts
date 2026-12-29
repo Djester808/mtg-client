@@ -1,5 +1,6 @@
 import { focusHeading } from '../../shared/route-focus.service';
 import {
+  AfterViewInit,
   ElementRef,
   inject,
   OnChanges,
@@ -12,6 +13,7 @@ import {
   Output,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { takeLoadMoreFocus } from './load-more.directive';
 import { RetryHold } from './retry-hold';
 
 /**
@@ -35,7 +37,7 @@ import { RetryHold } from './retry-hold';
   styleUrls: ['./load-error.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class LoadErrorComponent implements OnChanges, OnDestroy {
+export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() focusTarget?: Element | null;
   /** Within focusTarget, prefer the first match that appeared with the retry. */
   @Input() focusNew = '';
@@ -75,6 +77,24 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
         // Keep only the visible copy in the reading order once the alert has fired.
         this.clearAlert = setTimeout(() => this.announcement.set(''), 1000);
       });
+    });
+  }
+
+  /** A failure that took the place of the reader's "Load more" takes its focus too. */
+  ngAfterViewInit(): void {
+    // The button goes, or goes off, later in the same pass.
+    queueMicrotask(() => {
+      const host = this.host.nativeElement;
+      const place = takeLoadMoreFocus(host);
+      if (!place) return;
+      const retry = host.querySelector('button')!;
+      retry.focus({ preventScroll: true });
+      // The reader scrolled away while it loaded: the page stays where they are.
+      if (place === 'keep') return;
+      // The failure is taller than the button was: move only as far as it takes to show all of
+      // it, and the button even where the whole does not fit.
+      host.scrollIntoView({ block: 'nearest' });
+      retry.scrollIntoView({ block: 'nearest' });
     });
   }
 

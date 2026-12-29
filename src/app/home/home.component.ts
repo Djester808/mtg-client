@@ -9,6 +9,7 @@ import {
   ElementRef,
 } from '@angular/core';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../components/load-error/load-more.directive';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { Subject, combineLatest } from 'rxjs';
@@ -41,6 +42,7 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
   standalone: true,
   imports: [
     LoadErrorComponent,
+    LoadMoreDirective,
     CommonModule,
     ReactiveFormsModule,
     FormsModule,
