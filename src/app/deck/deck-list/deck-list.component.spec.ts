@@ -1,6 +1,8 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { DeckImportDialogComponent } from './deck-import-dialog.component';
 import { ReactiveFormsModule } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
@@ -40,6 +42,12 @@ function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
 const INITIAL_STATE = {
   deck: { decks: [], activeDeck: null, loading: false, error: null },
 };
+
+/** The page's Import window, which keeps its draft while closed. */
+const importWindow = (fixture: ComponentFixture<DeckListComponent>) =>
+  fixture.debugElement.query(By.directive(DeckImportDialogComponent));
+const importer = (fixture: ComponentFixture<DeckListComponent>) =>
+  importWindow(fixture).componentInstance as DeckImportDialogComponent;
 
 async function setup() {
   await TestBed.configureTestingModule({
@@ -950,11 +958,13 @@ for (const phone of [false, true]) {
       fixtureEl = null;
     });
 
-    async function open(act: (c: DeckListComponent) => void) {
+    async function open(
+      act: (c: DeckListComponent, f: ComponentFixture<DeckListComponent>) => void,
+    ) {
       const ctx = await setup();
       const el = ctx.fixture.nativeElement as HTMLElement;
       fixtureEl = document.body.appendChild(el);
-      act(ctx.component);
+      act(ctx.component, ctx.fixture);
       // The header button that opens it marks the OnPush view; calling the method does not.
       ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
       ctx.fixture.detectChanges();
@@ -1014,7 +1024,7 @@ for (const phone of [false, true]) {
     });
 
     it('Import Deck offers detection before all nine formats and accepts a keyboard choice', async () => {
-      const ctx = await open((c) => c.openImportModal());
+      const ctx = await open((_, f) => importer(f).openImportModal());
       expect(ctx.button().getAttribute('aria-label')).toBe('Format: From the list');
       ctx.button().click();
       ctx.fixture.detectChanges();
@@ -1023,7 +1033,7 @@ for (const phone of [false, true]) {
       ctx.button().click();
       await closed();
       await chooseByKeyboard(ctx, 6);
-      expect(ctx.component.importFormat).toBe('modern');
+      expect(importer(ctx.fixture).importFormat).toBe('modern');
     });
 
     it('Set Format: opens on the deck format and Save writes "No format" as null', async () => {
@@ -1070,9 +1080,9 @@ for (const phone of [false, true]) {
     });
 
     it('Import Deck: the format is out of reach while the import runs', async () => {
-      const ctx = await open((c) => c.openImportModal());
-      ctx.component.importState = 'loading';
-      ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      const ctx = await open((_, f) => importer(f).openImportModal());
+      importer(ctx.fixture).importState = 'loading';
+      importWindow(ctx.fixture).injector.get(ChangeDetectorRef).markForCheck();
       ctx.fixture.detectChanges();
       expect(ctx.button().disabled).toBe(true);
       ctx.button().click();
@@ -1365,10 +1375,11 @@ describe('Deck list organisation', () => {
       'reports Import after navigation without reopening the result, success=' + success,
       async () => {
         const t = await live(mixed, 'f');
-        t.component.openImportModal();
-        t.component.importName = 'Forests';
-        t.component.importText = '1 Forest';
-        t.component.submitImport();
+        const window = importer(t.fixture);
+        window.openImportModal();
+        window.importName = 'Forests';
+        window.importText = '1 Forest';
+        window.submitImport();
         const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
         expect(req.request.serializeBody()).toBe(
           JSON.stringify({ name: 'Forests', text: '1 Forest' }),
@@ -1394,7 +1405,7 @@ describe('Deck list organisation', () => {
             }),
           ]);
         }
-        expect(t.component.importState).toBe('loading');
+        expect(window.importState).toBe('loading');
         expect(localStorage.getItem('deck-folder')).toBe('f');
         t.http.verify();
       },
@@ -1422,8 +1433,8 @@ describe('Deck list organisation', () => {
       if (action === 'move')
         t.component.list.move(decks[0], 'e', () => fail('closed view callback'));
       else {
-        t.component.importText = '1 Forest';
-        t.component.submitImport();
+        importer(t.fixture).importText = '1 Forest';
+        importer(t.fixture).submitImport();
       }
       const req = t.http.expectOne(
         action === 'move'
@@ -2219,7 +2230,7 @@ describe('Deck list organisation', () => {
     await t.fixture.whenStable();
     expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('  4 Forest');
     t.click('.import-modal .submit-btn');
-    t.component.submitImport();
+    importer(t.fixture).submitImport();
     t.draw();
     expect(t.query('.submit-btn').textContent!.trim()).toBe('Importing…');
     const req = t.http.expectOne(endpoint);
@@ -2238,7 +2249,7 @@ describe('Deck list organisation', () => {
   });
   it('opens a clean import immediately and submits both overrides', async () => {
     const t = await importing();
-    t.component.importFormat = 'modern';
+    importer(t.fixture).importFormat = 'modern';
     t.fill('#import-deck-name', '  Trees ');
     t.fill('textarea', '4 Forest');
     t.click('.import-modal .submit-btn');
@@ -2279,7 +2290,7 @@ describe('Deck list organisation', () => {
       const file = new File(['4 Forest'], 'trees.txt');
       t.pick(file);
       t.fill('#import-deck-name', 'Trees');
-      t.component.importFormat = 'pauper';
+      importer(t.fixture).importFormat = 'pauper';
       const post = () =>
         t.http.expectOne({ method: 'POST', url: endpoint + '/file?name=Trees&format=pauper' });
       t.click('.import-modal .submit-btn');
@@ -2312,55 +2323,57 @@ describe('Deck list organisation', () => {
       [
         'printingFallback',
         'Added, but changed',
-        'The requested printing was unavailable.',
+        'That printing doesn’t exist. The newest one was used.',
         '1 Sol Ring (ZZZ) 1',
       ],
       [
         'extraCommander',
         'Added, but changed',
-        'The deck already has two commanders, so this card went into the main deck.',
+        'There are already two commanders. Kept in the main deck.',
         '1 Krenko, Mob Boss *CMDR*',
       ],
       [
         'commanderNotAllowed',
         'Added, but changed',
-        'This format has no commanders, so this card went into the main deck.',
+        'This format has no commanders. Kept in the main deck.',
         '1 Atraxa, Praetors’ Voice *CMDR*',
       ],
       [
         'sideboardGuess',
         'Added, but changed',
-        'We treated the second group of cards as the sideboard.',
+        'No sideboard heading. Moved to the sideboard.',
         '1 Negate (M20) 69',
       ],
-      [
-        'companion',
-        'Not added',
-        'Decks do not have a companion slot yet.',
-        '1 Kaheera, the Orphanguard',
-      ],
-      ['quantity', 'Not added', 'The number of copies must be between 1 and 99.', '100 Forest'],
-      [
-        'finish',
-        'Not added',
-        'This printing does not come in the requested finish.',
-        '1 Black Lotus *F*',
-      ],
-      ['board', 'Not added', 'We could not identify the board in this row.', 'Island,1,Reserves'],
-      ['unmatched', 'Not added', 'We could not find a matching card.', '1 Lightning Blot'],
-      ['invalid', 'Not added', 'We could not read this card entry.', '4 ???'],
-      ['other', 'Check in deck', 'Check this line against the imported deck.', '1 Plains'],
+      ['companion', 'Not added', 'Decks have no companion slot yet.', '1 Kaheera, the Orphanguard'],
+      ['quantity', 'Not added', 'A line takes 1 to 99 copies.', '100 Forest'],
+      ['finish', 'Not added', 'This printing doesn’t come in that finish.', '1 Black Lotus *F*'],
+      ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
+      ['unmatched', 'Not added', 'No card has this name.', '1 Lightning Blot'],
+      ['invalid', 'Not added', 'This line is not a card entry.', '4 ???'],
+      ['other', 'Check in deck', 'Check this line in the deck.', '1 Plains'],
     ];
     const issues = cases.map(([reason, , , text], i) => ({ reason, text, line: i + 1 }));
+    // One line whose printing is missing and whose finish no other printing has.
+    const both = ['printingFallback', 'finish'].map((reason) => ({
+      reason,
+      text: '1 Forest *E*',
+      line: 12,
+    }));
     t.fill('textarea', issues.map((i) => i.text).join('\n'));
     t.click('.import-modal .submit-btn');
-    t.http
-      .expectOne(endpoint)
-      .flush({ ...answer, issues: [{ ...issues[6], reason: 'printingFallback' }, ...issues] });
+    // Two entries of one line, as two cards of a .dek row: one sentence is enough.
+    // A .dek line is XML: the reader is shown its count and name.
+    const dek = {
+      reason: 'unmatched',
+      line: 13,
+      text: '<Cards CatID="1" Quantity="4" Sideboard="false" Name="Urza&apos;s Saga" />',
+    };
+    t.http.expectOne(endpoint).flush({ ...answer, issues: [...issues, issues[0], ...both, dek] });
     t.get().flush(mixed);
     const summary = t.query('#import-result-summary');
     expect(summary.textContent).toContain('Imported Deck');
-    expect(summary.textContent).toContain('4 cards added. 11 lines need a look.');
+    expect(summary.textContent).toContain('4 cards added. 13 lines need a look.');
+    expect(t.query('[data-line="13"] strong').textContent).toBe("4 Urza's Saga");
     expect(document.activeElement).toBe(t.query('.submit-btn'));
     expect(document.activeElement!.getAttribute('aria-describedby')).toBe(summary.id);
     cases.forEach(([, heading, why, text], i) => {
@@ -2370,8 +2383,21 @@ describe('Deck list organisation', () => {
       expect(row.textContent).toContain(text);
       expect(row.textContent).toContain(why);
     });
-    expect(t.query('[data-line="7"]').textContent).toContain('requested printing was unavailable');
-    expect(t.el.querySelectorAll('[data-line]').length).toBe(11);
+    expect(t.el.querySelectorAll('[data-line="1"] div > div').length).toBe(1);
+    const row = t.query('[data-line="12"]');
+    expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
+    expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
+      'That printing doesn’t exist, and no other comes in that finish.',
+    ]);
+    const starts = (part: string) =>
+      new Set(
+        Array.from(t.el.querySelectorAll('[data-line] > ' + part), (n) =>
+          Math.round(n.getBoundingClientRect().left),
+        ),
+      );
+    expect(starts('.line-number').size).toBe(1);
+    expect(starts('div').size).toBe(1);
+    expect(t.el.querySelectorAll('[data-line]').length).toBe(13);
     t.click('.import-modal .submit-btn');
     await t.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/deck/' + detail.id);
@@ -2380,15 +2406,16 @@ describe('Deck list organisation', () => {
     const t = await live(mixed, 'f');
     t.component.list.query.set('missing');
     t.draw();
-    t.component.openImportModal();
-    t.component.importText = '1 Forest';
-    t.component.submitImport();
+    const window = importer(t.fixture);
+    window.openImportModal();
+    window.importText = '1 Forest';
+    window.submitImport();
     const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
     expect(req.request.serializeBody()).toBe(JSON.stringify({ text: '1 Forest' }));
     const deck = { ...detail, id: 'i', name: 'Imported Deck', folderId: null, format: null };
     req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
     t.get().flush([deck, ...mixed]);
-    t.component.closeImportModal();
+    window.closeImportModal();
     t.draw();
     expect(t.ids()).toBe('iabc');
     expect(t.el.querySelector<HTMLInputElement>('.si-input')!.value).toBe('');

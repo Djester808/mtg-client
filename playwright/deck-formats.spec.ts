@@ -204,7 +204,7 @@ test('the deck page and the list dialogs offer the same formats', async ({ page,
   await openScreen(page, context, 'decks');
   for (const [opener, dialog] of [
     ['New Deck', /New Deck/],
-    ['Import', /Import Deck/],
+    ['Import', /Import deck/],
   ] as const) {
     await page.getByRole('button', { name: opener }).first().click();
     const open = page.getByRole('dialog', { name: dialog });

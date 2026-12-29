@@ -246,7 +246,8 @@ for (const { screen, name, width, height, scale, action } of [
     // Enable the action without scrolling it into view as a locator click would.
     if (name === 'New Collection') await dialog.getByLabel('Name').fill('Modern');
     else await dialog.getByLabel('Deck List').fill('1 Sol Ring');
-    const button = body.getByRole('button', { name: action, exact: true });
+    // New Collection keeps its action in the body, the import window in the footer.
+    const button = dialog.getByRole('button', { name: action, exact: true });
     await expect(button).toBeEnabled();
     expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
     expect(await pressable(button)).toBe(true);

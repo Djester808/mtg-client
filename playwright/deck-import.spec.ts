@@ -19,44 +19,34 @@ const cases = [
   [
     'printingFallback',
     'Added, but changed',
-    'The requested printing was unavailable.',
+    'That printing doesn’t exist. The newest one was used.',
     '1 Sol Ring (ZZZ) 1',
   ],
   [
     'extraCommander',
     'Added, but changed',
-    'The deck already has two commanders, so this card went into the main deck.',
+    'There are already two commanders. Kept in the main deck.',
     '1 Krenko, Mob Boss *CMDR*',
   ],
   [
     'commanderNotAllowed',
     'Added, but changed',
-    'This format has no commanders, so this card went into the main deck.',
+    'This format has no commanders. Kept in the main deck.',
     '1 Atraxa, Praetors’ Voice *CMDR*',
   ],
   [
     'sideboardGuess',
     'Added, but changed',
-    'We treated the second group of cards as the sideboard.',
+    'No sideboard heading. Moved to the sideboard.',
     '1 Negate (M20) 69',
   ],
-  [
-    'companion',
-    'Not added',
-    'Decks do not have a companion slot yet.',
-    '1 Kaheera, the Orphanguard',
-  ],
-  ['quantity', 'Not added', 'The number of copies must be between 1 and 99.', '100 Forest'],
-  [
-    'finish',
-    'Not added',
-    'This printing does not come in the requested finish.',
-    '1 Black Lotus *F*',
-  ],
-  ['board', 'Not added', 'We could not identify the board in this row.', 'Island,1,Reserves'],
-  ['unmatched', 'Not added', 'We could not find a matching card.', '1 Lightning Blot'],
-  ['invalid', 'Not added', 'We could not read this card entry.', '4 ???'],
-  ['other', 'Check in deck', 'Check this line against the imported deck.', '1 Plains'],
+  ['companion', 'Not added', 'Decks have no companion slot yet.', '1 Kaheera, the Orphanguard'],
+  ['quantity', 'Not added', 'A line takes 1 to 99 copies.', '100 Forest'],
+  ['finish', 'Not added', 'This printing doesn’t come in that finish.', '1 Black Lotus *F*'],
+  ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
+  ['unmatched', 'Not added', 'No card has this name.', '1 Lightning Blot'],
+  ['invalid', 'Not added', 'This line is not a card entry.', '4 ???'],
+  ['other', 'Check in deck', 'Check this line in the deck.', '1 Plains'],
 ];
 const issues = cases.map(([reason, , , text], i) => ({ reason, text, line: i + 1 }));
 issues.push({ reason: 'unmatched', line: 12, text: '1 Goblin Guidee' });
@@ -166,8 +156,30 @@ test('each issue names its line and consequence before Open deck', async ({ page
     await expect(row).toContainText(why);
   }
   await expect(submit(modal)).toBeFocused();
+  // One column of line numbers and one of texts, across the groups.
+  for (const part of ['.line-number', '.line-number + div']) {
+    const starts = await modal
+      .locator('[data-line] > ' + part)
+      .evaluateAll((nodes) => nodes.map((n) => Math.round(n.getBoundingClientRect().left)));
+    expect(new Set(starts).size, part).toBe(1);
+  }
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp('/deck/' + deck.id + '$'));
+});
+test('the window is titled Import deck and Format reads like the name field', async ({ page }) => {
+  const modal = await openDialog(page, 'Import Deck');
+  await expect(modal.getByRole('heading', { name: 'Import deck', exact: true })).toBeVisible();
+  const type = (field: Locator) =>
+    field.evaluate((n) => {
+      const s = getComputedStyle(n);
+      return { size: s.fontSize, weight: s.fontWeight, family: s.fontFamily };
+    });
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    expect(await type(modal.getByRole('combobox')), scale * 100 + '%').toEqual(
+      await type(modal.locator('#import-deck-name')),
+    );
+  }
 });
 test('300 lines scroll inside the dialog with Open deck in view', async ({ page }) => {
   const modal = await openDialog(page, 'Import Deck');
@@ -264,6 +276,15 @@ test('the form and twelve mixed issues keep the primary action visible at both t
       };
       await shot('empty');
       const choose = modal.getByRole('button', { name: 'Choose a file' });
+      // The title, the form and the footer keep one pair of edges.
+      const edges = await modal
+        .locator('.modal-header, .modal-body, .modal-actions')
+        .evaluateAll((parts) =>
+          parts.map(
+            (n) => getComputedStyle(n).paddingLeft + ' ' + getComputedStyle(n).paddingRight,
+          ),
+        );
+      expect(new Set(edges).size, width + ' at ' + scale + ': ' + edges.join(', ')).toBe(1);
       if (scale === 1)
         expect((await choose.boundingBox())!.height).toBeCloseTo(ctlHeight(touch, width), 0);
       await modal.locator('textarea').fill(list);

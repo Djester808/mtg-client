@@ -16,25 +16,7 @@ const formatOptions = (label: string) => [{ value: '', label }, ...DECK_FORMATS]
   standalone: true,
   imports: [SelectMenuComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  // "Commander" and "Oathbreaker" must not break inside the word: the dropdown's 240 px cap grows
-  // with the text, and in a dialog too narrow for them (320 px at 200%) the letters shrink to
-  // fit. At 100% the size is the field's own 16 px. It never passes the dialog's width.
-  styles: `
-    :host {
-      display: block;
-      container-type: inline-size;
-    }
-    app-select-menu {
-      display: flex;
-      --asm-button-max: calc(240px * var(--text-scale, 1));
-    }
-    @container (max-width: 280px) {
-      /* Doubled class: it must outweigh the dropdown's own field rule. */
-      :host ::ng-deep app-select-menu button.asm-btn.asm-btn[aria-expanded] {
-        font-size: min(calc(16px * var(--text-scale, 1)), 10.5cqi);
-      }
-    }
-  `,
+  styleUrls: ['./deck-format-picker.component.scss'],
   template: `
     <app-select-menu
       ariaLabel="Format"

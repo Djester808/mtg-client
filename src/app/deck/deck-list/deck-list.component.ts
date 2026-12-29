@@ -1,5 +1,4 @@
-import { pickedImportFile } from '../../utils/collection-import';
-import { importReview } from './deck-import';
+import { DeckImportDialogComponent } from './deck-import-dialog.component';
 import { DeckListService } from './deck-list.service';
 import { SearchInputComponent } from '../../components/search-input/search-input.component';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
@@ -44,7 +43,7 @@ import {
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import { DeckDto, ImportDeckResult } from '../../services/deck-api.service';
+import { DeckDto } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
@@ -87,6 +86,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     LoadErrorComponent,
     NeedsConnectionDirective,
     SaveStatusComponent,
+    DeckImportDialogComponent,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
@@ -131,18 +131,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
   readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
   readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
 
-  // ---- Import modal state --------------------------------
-  showImportModal = false;
-  importFile: File | null = null;
-  review: ReturnType<typeof importReview> | null = null;
-  importName = '';
-  importText = '';
-  fileError = '';
-  importFormat: string | null = null;
-  importState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
-  importResult: ImportDeckResult | null = null;
-  importError = '';
-
   constructor(
     private store: Store<AppState>,
     private router: Router,
@@ -172,8 +160,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
       .subscribe(() => {
         this.create.forget();
         this.rename.forget();
-        this.closeImportModal();
-        this.resetImport();
       });
 
     this.list.foldersRead.pipe(takeUntil(this.destroy$)).subscribe(() => this.closeGoneStep());
@@ -568,115 +554,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
     // replaced was the focused element.
     this.cdr.detectChanges();
     focusTileMenuButton(this.host.nativeElement, 'data-deck-id', id);
-  }
-
-  // ---- Import deck ----------------------------------------
-
-  /** Keep the draft and any outstanding write when the window closes. */
-  openImportModal(): void {
-    this.showImportModal = true;
-    this.cdr.markForCheck();
-  }
-
-  private resetImport() {
-    this.importName = '';
-    this.importText = '';
-    this.importFormat = null;
-    this.importFile = null;
-    this.fileError = '';
-    this.importError = '';
-    this.importState = 'idle';
-    this.importResult = null;
-    this.review = null;
-  }
-
-  closeImportModal(): void {
-    this.showImportModal = false;
-    if (this.importState === 'done') this.resetImport();
-    this.cdr.markForCheck();
-  }
-
-  pickImport(files: FileList | null): void {
-    if (this.importState === 'loading' || this.importFile) return;
-    const { file, error } = pickedImportFile(files, true);
-    if (!file) return;
-    this.fileError = error;
-    this.importError = '';
-    this.importState = 'idle';
-    if (!error) this.importFile = file;
-    this.focusImport(error ? '.choose-file' : '.remove-file');
-  }
-
-  dropImport(event: DragEvent): void {
-    if (!event.dataTransfer?.files.length) return;
-    event.preventDefault();
-    this.pickImport(event.dataTransfer.files);
-  }
-
-  removeImportFile(): void {
-    this.importFile = null;
-    this.fileError = '';
-    this.importError = '';
-    this.importState = 'idle';
-    this.focusImport('textarea');
-  }
-
-  submitImport(): void {
-    if (
-      this.importState === 'loading' ||
-      this.importState === 'done' ||
-      (!this.importFile && !this.importText.trim())
-    )
-      return;
-    const name = this.importName.trim();
-    this.importState = 'loading';
-    this.fileError = '';
-    this.importError = '';
-    this.cdr.markForCheck();
-    this.list.importDeck(
-      {
-        ...(name ? { name } : {}),
-        ...(this.importFile ? { file: this.importFile } : { text: this.importText }),
-        ...(this.importFormat ? { format: this.importFormat } : {}),
-      },
-      (result) => {
-        if (!this.showImportModal) {
-          this.toast.show('Imported “' + result.deck.name + '”.', 'success');
-          this.resetImport();
-          return;
-        }
-        this.importState = 'done';
-        this.importResult = result;
-        if (!result.issues?.length) {
-          this.goToImportedDeck();
-          return;
-        }
-        this.review = importReview(result);
-        this.focusImport('.submit-btn');
-      },
-      (message) => {
-        this.importState = 'error';
-        this.importError = message;
-        if (this.showImportModal) this.focusImport('.submit-btn');
-        else this.toast.error(message);
-      },
-    );
-  }
-
-  /** The control that had focus may be gone. Keep the page still and show the new message. */
-  private focusImport(selector: string) {
-    this.cdr.detectChanges();
-    const dialog = this.host.nativeElement.querySelector<HTMLElement>('.import-modal')!;
-    dialog.querySelector('.modal-body')!.scrollTop = 0;
-    dialog.querySelector<HTMLElement>(selector)!.focus({ preventScroll: true });
-  }
-
-  goToImportedDeck(): void {
-    if (this.importResult) {
-      const id = this.importResult.deck.id;
-      this.closeImportModal();
-      this.router.navigate(['/deck', id]);
-    }
   }
 
   // ---- Cover picker ---------------------------------------
