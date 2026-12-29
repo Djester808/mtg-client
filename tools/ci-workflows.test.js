@@ -9,11 +9,21 @@ const load = (file) =>
     fs.readFileSync(path.join(__dirname, '../.github/workflows', file), 'utf8'),
   );
 
-const push = (sha) => ({ event_name: 'push', ref: 'refs/heads/master', sha, event: {} });
+// `base_ref` is set on pull requests only, and `run_id` differs for every run.
+const push = (sha) => ({
+  event_name: 'push',
+  ref: 'refs/heads/master',
+  base_ref: '',
+  sha,
+  run_id: `run-${sha}`,
+  event: {},
+});
 const pull = (number, draft = false) => ({
   event_name: 'pull_request',
   ref: `refs/pull/${number}/merge`,
+  base_ref: 'master',
   sha: `merge-of-${number}`,
+  run_id: `run-${number}-${draft}`,
   event: { pull_request: { number, draft } },
 });
 const PUSH = push('a1');
@@ -22,12 +32,16 @@ const READY = pull(7);
 
 // The workflow expressions used here are also JavaScript, once a missing property reads as
 // empty (as it does in Actions) rather than throwing.
-function evaluate(expression, github) {
+function evaluate(expression, github, needs = {}) {
   const source = String(expression)
     .replace(/^\$\{\{(.*)\}\}$/s, '$1')
     .replace(/github\.event\.pull_request\./g, 'github.event.pull_request?.')
-    .replace(/needs\.[\w.-]+/g, "''");
-  return new Function('github', 'cancelled', `return (${source});`)(github, () => false);
+    .replace(/needs\.([\w-]+)/g, "needs['$1']");
+  return new Function('github', 'needs', 'cancelled', `return (${source});`)(
+    github,
+    needs,
+    () => false,
+  );
 }
 
 /** A workflow string with each `${{ }}` in it filled in. */
@@ -35,25 +49,28 @@ const render = (text, github) =>
   String(text).replace(/\$\{\{(.*?)\}\}/g, (_, expression) => evaluate(expression, github));
 
 /**
- * The ids of the jobs that start, as Actions decides it, when the jobs in `failed` fail and
- * every other job that starts passes.
+ * The ids of the jobs that start, as Actions decides it, when the jobs in `ended` end with the
+ * result given there and every other job that starts passes.
  */
-function started(jobs, github, failed = []) {
+function started(jobs, github, ended = {}) {
   const ran = {};
+  const result = (id) => (runs(id) ? (ended[id] ?? 'success') : 'skipped');
   const runs = (id) => {
     if (!(id in ran)) {
       const job = jobs[id];
       const condition = String(job.if ?? 'true');
-      // Without a status function, a job is skipped when a job it needs was skipped or failed.
+      const needs = [job.needs ?? []].flat();
+      // Without a status function, a job is skipped unless every job it needs succeeded.
       const needed = /(always|cancelled|success|failure)\(\)/.test(condition)
         ? true
-        : [job.needs ?? []].flat().every((need) => runs(need) && !failed.includes(need));
+        : needs.every((need) => result(need) === 'success');
       ran[id] =
         needed &&
         Boolean(
           evaluate(
             condition.replace(/github\.event\.pull_request\.head\S+ == \S+/, 'true'),
             github,
+            Object.fromEntries(needs.map((need) => [need, { result: result(need) }])),
           ),
         );
     }
@@ -118,7 +135,17 @@ test('CI starts only from pushes to master and pull requests', () => {
 
 test('a failed shard still starts the job that reports visual', () => {
   // Skipped would count as passed for a required check.
-  assert.ok(started(ci.jobs, READY, ['visual-shard']).includes('visual-result'));
+  for (const result of ['failure', 'cancelled']) {
+    const jobs = started(ci.jobs, READY, { 'visual-shard': result });
+    assert.ok(jobs.includes('visual-result'), `shards "${result}"`);
+  }
+});
+
+test('a failing Playwright run fails its shard', () => {
+  const { run } = ci.jobs['visual-shard'].steps.find((s) => s.name === 'Visual snapshots');
+  // The step as Actions runs it, with `npx` failing and the matrix values filled with a name.
+  const script = `npx() { return 1; }\n${run.replace(/\$\{\{.*?\}\}/g, 'se-375')}`;
+  assert.equal(spawnSync('bash', ['-e', '-c', script]).status, 1);
 });
 
 test('visual passes only when the shards it waits for succeeded', () => {
@@ -134,8 +161,8 @@ test('visual passes only when the shards it waits for succeeded', () => {
   }
 });
 
-test('no job or step behind a required check may fail and still pass', () => {
-  for (const id of ['build-test', 'visual-shard', 'visual-result']) {
+test('no job or step of CI may fail and still pass', () => {
+  for (const id of Object.keys(ci.jobs)) {
     for (const part of [ci.jobs[id], ...ci.jobs[id].steps]) {
       assert.equal(part['continue-on-error'], undefined, `${id}: ${part.name ?? part.uses ?? id}`);
     }
