@@ -18,6 +18,8 @@ interface PendingMeta {
 }
 
 export interface DeckState {
+  /** Row immediately before the optimistic update, read by the effect on dispatch. */
+  beforeEdit?: CollectionCardDto;
   /** Matches the serial metadata writes in DeckEffects. */
   pendingMeta?: PendingMeta[];
   decks: DeckDto[];
@@ -431,6 +433,7 @@ export const deckReducer = createReducer(
     const next = {
       ...state,
       pendingCardUpdates: pending,
+      beforeEdit: state.activeDeck.cards.find((c) => c.id === cardId),
       activeDeck: {
         ...state.activeDeck,
         cards: state.activeDeck.cards.map((c) =>
@@ -455,6 +458,7 @@ export const deckReducer = createReducer(
     const next = {
       ...state,
       pendingCardUpdates: pending,
+      beforeEdit: state.activeDeck.cards.find((c) => c.id === cardId),
       activeDeck: {
         ...state.activeDeck,
         cards: state.activeDeck.cards.filter((c) => c.id !== cardId),
@@ -473,7 +477,7 @@ export const deckReducer = createReducer(
     return awaitCheck({ ...state, activeDeck: { ...state.activeDeck, cards } }, deckId);
   }),
 
-  on(DeckActions.updateCardSuccess, (state, { deckId, card }) => {
+  on(DeckActions.updateCardSuccess, (state, { deckId, card, restore }) => {
     if (state.activeDeck?.id !== deckId) return state;
     const pending = { ...(state.pendingCardUpdates ?? {}) };
     const remaining = (pending[card.id] ?? 0) - 1;
@@ -490,18 +494,21 @@ export const deckReducer = createReducer(
       pendingCardUpdates: pending,
       activeDeck: {
         ...state.activeDeck,
-        cards: state.activeDeck.cards.map((c) =>
-          c.id === card.id
-            ? authoritative
-              ? card
-              : {
-                  ...card,
-                  quantity: c.quantity,
-                  quantityFoil: c.quantityFoil,
-                  quantityEtched: c.quantityEtched,
-                }
-            : c,
-        ),
+        cards:
+          restore && !state.activeDeck.cards.some((c) => c.id === card.id)
+            ? [...state.activeDeck.cards, card]
+            : state.activeDeck.cards.map((c) =>
+                c.id === card.id
+                  ? authoritative
+                    ? card
+                    : {
+                        ...card,
+                        quantity: c.quantity,
+                        quantityFoil: c.quantityFoil,
+                        quantityEtched: c.quantityEtched,
+                      }
+                  : c,
+              ),
       },
     };
     return awaitCheck(next, deckId);

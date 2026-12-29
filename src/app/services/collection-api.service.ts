@@ -1,3 +1,4 @@
+import { SeenCard, seenParams } from '../utils/seen-cards';
 import { injectCollectionWrite } from '../store/collection/collection-write';
 import {
   COLLECTION_PAGE_SIZE,
@@ -108,13 +109,15 @@ export class CollectionApiService {
     request: Observable<HttpResponse<T>>,
     undoLabel?: string,
     owned: (response: HttpResponse<T>) => void = () => this.ownership.invalidate(),
+    rowId?: string | ((body: T) => string),
   ): Observable<T> {
     const owner = storedAuth('auth_username');
     return request.pipe(
       tap((response) => {
         if (owner === storedAuth('auth_username')) {
           owned(response);
-          this.undo.accept(response.headers, owner, undoLabel);
+          const id = typeof rowId === 'function' ? rowId(response.body!) : rowId;
+          this.undo.accept(response.headers, owner, undoLabel, undefined, id);
         }
       }),
       map((response) => response.body as T),
@@ -371,6 +374,7 @@ export class CollectionApiService {
       }),
       undefined,
       this.rowChanged,
+      (row) => row?.id,
     );
   }
 
@@ -393,6 +397,7 @@ export class CollectionApiService {
       }),
       undefined,
       this.rowChanged,
+      cardId,
     ).pipe(
       map(({ summary, removedIds, ...card }) => ({
         collectionId,
@@ -408,13 +413,19 @@ export class CollectionApiService {
   }
 
   /** The removed id, with the collection's new totals (MtgEngine#115). */
-  removeCard(collectionId: string, cardId: string): Observable<CollectionCardsChangedDto> {
+  removeCard(
+    collectionId: string,
+    cardId: string,
+    seen?: SeenCard,
+  ): Observable<CollectionCardsChangedDto> {
     return this.changed(
       this.http.delete<CollectionCardsChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, {
+        params: seenParams(seen),
         observe: 'response',
       }),
       undefined,
       (response) => this.ownership.applyChanges(response.body),
+      cardId,
     );
   }
 

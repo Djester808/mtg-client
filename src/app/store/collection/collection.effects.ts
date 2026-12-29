@@ -1,3 +1,4 @@
+import { CountWrites } from '../../services/count-writes.service';
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
 import { HttpErrorResponse } from '@angular/common/http';
@@ -9,6 +10,7 @@ import {
   catchError,
   concatMap,
   defer,
+  defaultIfEmpty,
   distinctUntilChanged,
   EMPTY,
   filter,
@@ -275,75 +277,93 @@ export class CollectionEffects {
     ),
   );
 
-  // concatMap, as updateCard and removeCard: each answer carries the row and the totals, and
+  // CountWrites orders adds, edits and removals: each answer carries the row and the totals, and
   // the page and the owned counts apply the last one to land. Two adds of one card in flight
   // at once could answer newest first and leave the older row on screen. This effect is the
   // only caller of CollectionApiService.addCard, so the owned counts also see rows in order.
   addCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.addCard),
-      concatMap(({ collectionId, request }) =>
-        this.api.addCard(collectionId, request).pipe(
-          map(({ summary, ...card }) =>
-            CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+      mergeMap(({ collectionId, request }) =>
+        this.writes
+          .add(collectionId, () => this.api.addCard(collectionId, request))
+          .pipe(
+            map(({ summary, ...card }) =>
+              CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+            ),
+            catchError((err) =>
+              of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
+            ),
           ),
-          catchError((err) =>
-            of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
-          ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  // concatMap, not mergeMap: quantity updates are absolute writes and must land
-  // in dispatch order, or rapid +/- clicks race last-write-wins.
+  // Capture each press immediately. CountWrites orders updates and deletes together.
   updateCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.updateCard),
-      concatMap(({ collectionId, cardId, request }) =>
-        this.store.select(selectActiveCollection).pipe(
-          take(1),
-          switchMap((active) => {
-            // concatMap can still have a second absolute edit queued for a row just absorbed.
-            // Retire its write without sending the old quantity to either row.
-            if (active?.id === collectionId && active.fold?.removedIds.includes(cardId))
-              return of(CollectionActions.writeFinished({ ids: [collectionId] }));
-            const update = this.api.updateCard(collectionId, cardId, request);
-            return update.pipe(map(CollectionActions.updateCardSuccess));
-          }),
-          catchError((err) => {
-            const error = describeHttpError(err);
-            return of(CollectionActions.updateCardFailure({ collectionId, cardId, error }));
-          }),
-        ),
-      ),
+      mergeMap((action) => this.edit(action)),
+      restartOnSessionChange(this.actions$),
+    ),
+  );
+  removeCard$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(CollectionActions.removeCard),
+      mergeMap((action) => this.edit(action)),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  removeCard$ = createEffect(() =>
-    this.actions$.pipe(
-      ofType(CollectionActions.removeCard),
-      concatMap(({ collectionId, cardId }) =>
-        this.api.removeCard(collectionId, cardId).pipe(
-          map((changes) =>
-            CollectionActions.removeCardSuccess({
-              collectionId,
-              cardId,
-              summary: changes?.summary ?? null,
-            }),
-          ),
-          catchError((err) =>
-            of(
-              CollectionActions.removeCardFailure({ collectionId, error: describeHttpError(err) }),
-            ),
-          ),
-        ),
-      ),
-      restartOnSessionChange(this.actions$),
-    ),
-  );
+  private edit(
+    action: ReturnType<typeof CollectionActions.updateCard | typeof CollectionActions.removeCard>,
+  ) {
+    const { collectionId, cardId, row } = action;
+    const request = 'request' in action ? action.request : undefined;
+    return this.writes
+      .edit(
+        collectionId,
+        row,
+        request,
+        {
+          read: () =>
+            this.api
+              .lookupRows(collectionId, [row.oracleId])
+              .pipe(map((rows) => rows.find((r) => r.id === cardId))),
+          put: (req) => this.api.updateCard(collectionId, cardId, req),
+          remove: (seen) =>
+            this.api
+              .removeCard(collectionId, cardId, seen)
+              .pipe(map((changes) => ({ card: null, summary: changes?.summary ?? null }))),
+        },
+        this.toast,
+      )
+      .pipe(
+        map((result) => {
+          const summary = result.summary ?? null;
+          return result.card
+            ? CollectionActions.updateCardSuccess({
+                ...result,
+                card: result.card,
+                collectionId,
+                summary,
+                ...(!request && { restore: true }),
+              })
+            : CollectionActions.removeCardSuccess({ collectionId, cardId, summary });
+        }),
+        // A queued edit for a row absorbed by an earlier printing change has no target.
+        defaultIfEmpty(CollectionActions.writeFinished({ ids: [collectionId] })),
+        catchError((err) => {
+          const error = describeHttpError(err);
+          return of(
+            request
+              ? CollectionActions.updateCardFailure({ collectionId, cardId, error })
+              : CollectionActions.removeCardFailure({ collectionId, error }),
+          );
+        }),
+      );
+  }
 
   // concatMap for the same reason as updateCard: a move is relative arithmetic on both
   // collections, so two in flight at once could interleave and double-count.
@@ -505,6 +525,7 @@ export class CollectionEffects {
           return active?.id === action.collectionId && !active.fold?.local;
         // The mutation summary has no count for the active query.
         return (
+          (action.type === CollectionActions.updateCardSuccess.type && action.restore) ||
           !summaryOf(action) ||
           (active?.pageData && this.api.hasActiveFilters(active.id)) ||
           (!active?.cards.length && (active?.pageData?.total ?? 0) > 0)
@@ -586,6 +607,7 @@ export class CollectionEffects {
     private toast: ToastService,
     private store: Store<AppState>,
     private router: Router,
+    private writes: CountWrites = new CountWrites(),
   ) {}
 
   private onListPage(): boolean {

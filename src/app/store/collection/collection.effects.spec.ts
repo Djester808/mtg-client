@@ -446,7 +446,18 @@ describe('CollectionEffects — one request per card change', () => {
     insights: [],
     setOptions: [],
   };
-  const row = { id: 'a', oracleId: 'o', scryfallId: null, quantity: 1, quantityFoil: 0 };
+  const row = {
+    id: 'a',
+    oracleId: 'o',
+    scryfallId: null,
+    quantity: 1,
+    quantityFoil: 0,
+    notes: null,
+    addedAt: '',
+    cardDetails: null,
+  };
+  const seen = { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 };
+  const checked = '?seen.board=main&seen.quantity=1&seen.quantityFoil=0&seen.quantityEtched=0';
   let actions: Subject<Action>;
   let http: HttpTestingController;
   let out: Action[];
@@ -553,18 +564,26 @@ describe('CollectionEffects — one request per card change', () => {
       actions.next(CollectionActions.refreshCollection({ id }));
     };
     const plus = (cardId = 'a') => {
-      const quantity = active().cards.find((c) => c.id === cardId)!.quantity + 1;
+      const card = active().cards.find((c) => c.id === cardId)!;
       actions.next(
         CollectionActions.updateCard({
+          row: card,
           collectionId: id,
           cardId,
-          request: { quantity, quantityFoil: 0 },
+          request: { quantity: card.quantity + 1, quantityFoil: card.quantityFoil },
         }),
       );
     };
     const remove = (cardId: string) =>
-      actions.next(CollectionActions.removeCard({ collectionId: id, cardId }));
-    const write = (cardId = 'a') => http.expectOne('/api/collections/col-1/cards/' + cardId);
+      actions.next(
+        CollectionActions.removeCard({
+          row: active().cards.find((r) => r.id === cardId)!,
+          collectionId: id,
+          cardId,
+        }),
+      );
+    const write = (cardId = 'a') =>
+      http.expectOne((r) => r.url === '/api/collections/col-1/cards/' + cardId);
     const saved = (quantity: number, cardId = 'a') =>
       write(cardId).flush({ ...row, id: cardId, quantity, summary });
     const read = () => http.expectOne('/api/collections/col-1/query');
@@ -624,7 +643,14 @@ describe('CollectionEffects — one request per card change', () => {
     const answer = { ...page(99), pageData: { ...page().pageData, ...fresh } };
     const repin = () => {
       const request = { quantity: 3, quantityFoil: 0, scryfallId: 'p' };
-      actions.next(CollectionActions.updateCard({ collectionId: id, cardId: 'a', request }));
+      actions.next(
+        CollectionActions.updateCard({
+          row: active().cards.find((r) => r.id === 'a')!,
+          collectionId: id,
+          cardId: 'a',
+          request,
+        }),
+      );
     };
 
     const foldOnSecondPage = (total = 200) => {
@@ -666,10 +692,20 @@ describe('CollectionEffects — one request per card change', () => {
       const untouched = { id: 'other', cardCount: 8 };
       actions.next(CollectionActions.loadCollectionsSuccess({ collections: [untouched as never] }));
       const request = { quantity: 0, quantityFoil: 2, scryfallId: 'p' };
-      actions.next(CollectionActions.updateCard({ collectionId: id, cardId: 'a', request }));
+      actions.next(
+        CollectionActions.updateCard({
+          row: active().cards.find((r) => r.id === 'a')!,
+          collectionId: id,
+          cardId: 'a',
+          request,
+        }),
+      );
       const put = write();
       expect(put.request.method).toBe('PUT');
-      expect(put.request.body).toEqual(request);
+      expect(put.request.body).toEqual({
+        ...request,
+        seen: { ...seen, quantity: 0, quantityFoil: 1 },
+      });
       const result = { ...printing, quantityFoil: 2 };
       put.flush({ ...result, removedIds: ['a'] });
       expect(active().cards).toEqual([other as never, result as never]);
@@ -738,8 +774,12 @@ describe('CollectionEffects — one request per card change', () => {
           fold();
           const queued = write('b');
           expect(queued.request.method).toBe('PUT');
-          expect(queued.request.body).toEqual({ quantity: 2, quantityFoil: 0 });
-          queued.flush({ ...folded, quantity: 2, quantityFoil: 0, summary });
+          expect(queued.request.body).toEqual({
+            quantity: 5,
+            quantityFoil: 1,
+            seen: { ...seen, quantity: 4, quantityFoil: 1, quantityEtched: 1 },
+          });
+          queued.flush({ ...folded, quantity: 5, summary });
           expect(current!.pendingWrites).toEqual({});
           expect(pageQueries()).toHaveSize(0);
         });
@@ -749,10 +789,12 @@ describe('CollectionEffects — one request per card change', () => {
         load(beforeFold);
         repin();
         const request = { quantity: 1, quantityFoil: 0 };
-        actions.next(CollectionActions.updateCard({ collectionId: 'other', cardId: 'a', request }));
+        actions.next(
+          CollectionActions.updateCard({ row, collectionId: 'other', cardId: 'a', request }),
+        );
         fold();
         const queued = http.expectOne({ method: 'PUT', url: '/api/collections/other/cards/a' });
-        expect(queued.request.body).toEqual(request);
+        expect(queued.request.body).toEqual({ ...request, seen });
         queued.flush(null, { status: 404, statusText: 'Not Found' });
         expect(current!.pendingWrites).toEqual({});
         expect(rows()).toEqual([['b', 4]]);
@@ -1096,8 +1138,8 @@ describe('CollectionEffects — one request per card change', () => {
         tick(1);
         read().flush(page(3));
         expect(active().pageData!.matchingCopies).toBe(4);
-        finish();
         saved(2);
+        finish();
       }));
     }
 
@@ -1148,10 +1190,11 @@ describe('CollectionEffects — one request per card change', () => {
       tick(15000);
       const old = read();
       add();
-      http.expectOne(cards).flush(added);
       stale(old);
-      expect(active().cards.map((c) => c.id)).toEqual(['a', 'b', 'c']);
+      http.expectNone(cards);
       saved(2);
+      http.expectOne(cards).flush(added);
+      expect(active().cards.map((c) => c.id)).toEqual(['a', 'b', 'c']);
       tick();
       read().flush(page(2));
       expect(active().pageData!.matchingCopies).toBe(3);
@@ -1874,6 +1917,7 @@ describe('CollectionEffects — one request per card change', () => {
     [
       'a quantity or notes edit',
       CollectionActions.updateCard({
+        row,
         collectionId: 'col-1',
         cardId: 'a',
         request: { quantity: 2, quantityFoil: 0 },
@@ -1884,9 +1928,9 @@ describe('CollectionEffects — one request per card change', () => {
     ],
     [
       'a remove',
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+      CollectionActions.removeCard({ row, collectionId: 'col-1', cardId: 'a' }),
       'DELETE',
-      '/api/collections/col-1/cards/a',
+      '/api/collections/col-1/cards/a' + checked,
       { rows: [], removedIds: ['a'], summary },
     ],
     [
@@ -2160,9 +2204,9 @@ describe('CollectionEffects — one request per card change', () => {
         pendingCardUpdates: {},
       },
     });
-    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    actions.next(CollectionActions.removeCard({ row, collectionId: 'col-1', cardId: 'a' }));
     http
-      .expectOne('/api/collections/col-1/cards/a')
+      .expectOne('/api/collections/col-1/cards/a' + checked)
       .flush({ rows: [], removedIds: ['a'], summary });
     expect(pageQueries().length).toBe(1);
   });
@@ -2174,17 +2218,17 @@ describe('CollectionEffects — one request per card change', () => {
         pendingCardUpdates: {},
       },
     });
-    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    actions.next(CollectionActions.removeCard({ row, collectionId: 'col-1', cardId: 'a' }));
     http
-      .expectOne('/api/collections/col-1/cards/a')
+      .expectOne('/api/collections/col-1/cards/a' + checked)
       .flush({ rows: [], removedIds: ['a'], summary });
     expect(pageQueries().length).toBe(0);
   });
 
   it('passes the totals of a remove to the store, from the DELETE answer', () => {
-    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
+    actions.next(CollectionActions.removeCard({ row, collectionId: 'col-1', cardId: 'a' }));
     http
-      .expectOne('/api/collections/col-1/cards/a')
+      .expectOne('/api/collections/col-1/cards/a' + checked)
       .flush({ rows: [], removedIds: ['a'], summary });
     expect(out).toContain(
       CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary }),
@@ -2193,8 +2237,10 @@ describe('CollectionEffects — one request per card change', () => {
 
   // An API from before MtgEngine#115 answers a remove with 204 and no body.
   it('treats a remove answered with no body as done and refetches the page', () => {
-    actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }));
-    http.expectOne('/api/collections/col-1/cards/a').flush(null, { status: 204, statusText: '' });
+    actions.next(CollectionActions.removeCard({ row, collectionId: 'col-1', cardId: 'a' }));
+    http
+      .expectOne('/api/collections/col-1/cards/a' + checked)
+      .flush(null, { status: 204, statusText: '' });
     expect(out.map((a) => a.type)).not.toContain(CollectionActions.removeCardFailure.type);
     expect(out).toContain(
       CollectionActions.removeCardSuccess({ collectionId: 'col-1', cardId: 'a', summary: null }),
@@ -2211,9 +2257,15 @@ describe('CollectionEffects — one request per card change', () => {
     it(`does not refetch when ${name}, and keeps handling later changes`, () => {
       state.next({ collection: { activeCollection: active, pendingCardUpdates: {} } });
       for (const cardId of ['a', 'b']) {
-        actions.next(CollectionActions.removeCard({ collectionId: 'col-1', cardId }));
+        actions.next(
+          CollectionActions.removeCard({
+            row: { ...row, id: cardId },
+            collectionId: 'col-1',
+            cardId,
+          }),
+        );
         http
-          .expectOne(`/api/collections/col-1/cards/${cardId}`)
+          .expectOne(`/api/collections/col-1/cards/${cardId}` + checked)
           .flush({ rows: [], removedIds: [cardId], summary });
       }
       expect(pageQueries().length).toBe(0);
@@ -2226,6 +2278,7 @@ describe('CollectionEffects — one request per card change', () => {
     http.expectOne('/api/collections/col-1/cards').flush({ ...row, summary });
     actions.next(
       CollectionActions.updateCard({
+        row,
         collectionId: 'col-1',
         cardId: 'a',
         request: { quantity: 2, quantityFoil: 0 },

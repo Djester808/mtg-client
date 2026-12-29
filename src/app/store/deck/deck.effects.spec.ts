@@ -88,7 +88,7 @@ describe('DeckEffects Build queue', () => {
         const body = request.request.body;
         if (body.seen && body.seen.quantity !== quantity) {
           request.flush(
-            { detail: 'This card changed. Reload the deck.' },
+            { detail: 'This card changed. Reload and try again.' },
             { status: 409, statusText: 'Conflict' },
           );
           return;
@@ -155,13 +155,19 @@ describe('DeckEffects Build queue', () => {
       });
       add.flush(swamp, { status: 201, statusText: 'Created', headers });
       expect(undo.offer()?.label).toBe('Swamp added');
-      http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null, {
-        headers: {
-          ...headers,
-          'X-Compleat-Undo': '00000000-0000-4000-8000-000000000043',
-          'X-Compleat-Undo-Kind': 'remove',
-        },
-      });
+      http
+        .expectOne({
+          method: 'DELETE',
+          url:
+            cards + '/r?seen.board=main&seen.quantity=1&seen.quantityFoil=0&seen.quantityEtched=0',
+        })
+        .flush(null, {
+          headers: {
+            ...headers,
+            'X-Compleat-Undo': '00000000-0000-4000-8000-000000000043',
+            'X-Compleat-Undo-Kind': 'remove',
+          },
+        });
       expect(undo.offer()?.label).toBe('Island removed');
     });
 
@@ -172,14 +178,20 @@ describe('DeckEffects Build queue', () => {
         TestBed.inject(DeckEffects).removeCard$.subscribe((action) => store.dispatch(action)),
       );
       store.dispatch(DeckActions.removeCard({ deckId: 'd', cardId: 'r', name: 'Sol Ring' }));
-      http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null, {
-        headers: {
-          'X-Compleat-Undo': '00000000-0000-4000-8000-000000000044',
-          'X-Compleat-Undo-Kind': 'remove',
-          'X-Compleat-Undo-Collections': 'd',
-          'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
-        },
-      });
+      http
+        .expectOne({
+          method: 'DELETE',
+          url:
+            cards + '/r?seen.board=main&seen.quantity=1&seen.quantityFoil=0&seen.quantityEtched=0',
+        })
+        .flush(null, {
+          headers: {
+            'X-Compleat-Undo': '00000000-0000-4000-8000-000000000044',
+            'X-Compleat-Undo-Kind': 'remove',
+            'X-Compleat-Undo-Collections': 'd',
+            'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
+          },
+        });
       expect(undo.offer()?.label).toBe('Sol Ring removed');
     });
 
@@ -275,6 +287,42 @@ describe('DeckEffects Build queue', () => {
     });
   });
 
+  it('retries a deck board plus against fresh counts and preserves all finishes', () => {
+    effects.add(TestBed.inject(DeckEffects).updateCard$.subscribe((a) => store.dispatch(a)));
+    const plus = (quantity: number) =>
+      store.dispatch(
+        DeckActions.updateCard({
+          deckId: 'd',
+          cardId: 'r',
+          request: { quantity, quantityFoil: 0 },
+        }),
+      );
+    plus(2);
+    plus(3);
+    const first = http.expectOne(cards + '/r');
+    expect(first.request.body).toEqual({
+      quantity: 2,
+      quantityFoil: 0,
+      seen: { board: 'main', ...counts(1) },
+    });
+    first.flush(
+      { detail: 'This card changed. Reload and try again.' },
+      { status: 409, statusText: 'Conflict' },
+    );
+    const fresh = { ...row, ...counts(4, 1, 2) };
+    http.expectOne(url).flush({ ...deck, cards: [fresh] });
+    for (const quantity of [5, 6]) {
+      const put = http.expectOne(cards + '/r');
+      expect(put.request.body).toEqual({
+        quantity,
+        quantityFoil: 1,
+        seen: { board: 'main', ...counts(quantity - 1, 1, 2) },
+      });
+      put.flush({ ...fresh, quantity });
+    }
+    expect(state.activeDeck?.cards).toEqual([{ ...fresh, quantity: 6 }]);
+    expect(messages).toEqual(['Count changed on another device.']);
+  });
   function counts(quantity: number, quantityFoil = 0, quantityEtched = 0) {
     return { quantity, quantityFoil, quantityEtched };
   }
@@ -289,13 +337,9 @@ describe('DeckEffects Build queue', () => {
       seen: { board: 'side', ...counts(2, 3, 4) },
     });
     put.flush(
-      { detail: 'This card changed. Reload the deck.' },
+      { detail: 'This card changed. Reload and try again.' },
       { status: 409, statusText: 'Conflict' },
     );
-    // The queue rereads on its own, so the reader is not told to reload.
-    expect(messages).toEqual([
-      'Could not change Island. It changed somewhere else. Check the count and press again.',
-    ]);
     step(-1, side);
     http.expectNone(cards + '/r');
     http.expectOne(url).flush({ ...deck, cards: [{ ...side, quantity: 5 }] });
@@ -305,7 +349,14 @@ describe('DeckEffects Build queue', () => {
       seen: { board: 'side', ...counts(5, 3, 4) },
     });
     next.flush({ ...side, quantity: 4 });
-    expect(state.activeDeck?.cards).toEqual([{ ...side, quantity: 4 }]);
+    expect(messages).toEqual(['Count changed on another device.']);
+    const queued = http.expectOne(cards + '/r');
+    expect(queued.request.body).toEqual({
+      ...counts(3, 3, 4),
+      seen: { board: 'side', ...counts(4, 3, 4) },
+    });
+    queued.flush({ ...side, quantity: 3 });
+    expect(state.activeDeck?.cards).toEqual([{ ...side, quantity: 3 }]);
   });
 
   it('never dispatches the toast effect back into the write queue', () => {
@@ -394,7 +445,10 @@ describe('DeckEffects Build queue', () => {
     const other = { ...row, oracleId: 'another', id: 'another', scryfallId: 'other' };
     step(1, other);
     http
-      .expectOne({ method: 'DELETE', url: cards + '/r' })
+      .expectOne({
+        method: 'DELETE',
+        url: cards + '/r?seen.board=main&seen.quantity=1&seen.quantityFoil=0&seen.quantityEtched=0',
+      })
       .flush(null, { status: 404, statusText: 'Not found' });
     http.expectNone(cards);
     http.expectOne(url).flush({ ...deck, cards: [] });
@@ -415,7 +469,12 @@ describe('DeckEffects Build queue', () => {
   it('takes a minus from the open deck without reading it again', () => {
     step(-1);
     http.expectNone(url);
-    http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);
+    http
+      .expectOne({
+        method: 'DELETE',
+        url: cards + '/r?seen.board=main&seen.quantity=1&seen.quantityFoil=0&seen.quantityEtched=0',
+      })
+      .flush(null);
   });
 
   it('writes while no deck is shown: an add at once, a minus after reading its deck', () => {
@@ -425,7 +484,12 @@ describe('DeckEffects Build queue', () => {
     http.expectOne({ method: 'POST', url: cards }).flush(row);
     step(-1);
     http.expectOne({ method: 'GET', url }).flush(deck);
-    http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);
+    http
+      .expectOne({
+        method: 'DELETE',
+        url: cards + '/r?seen.board=main&seen.quantity=1&seen.quantityFoil=0&seen.quantityEtched=0',
+      })
+      .flush(null);
     expect(messages).toEqual([]);
   });
 
@@ -482,7 +546,12 @@ describe('DeckEffects Build queue', () => {
       });
       put.flush({ ...row, quantity: 0, quantityEtched });
     }
-    http.expectOne({ method: 'DELETE', url: cards + '/r' }).flush(null);
+    http
+      .expectOne({
+        method: 'DELETE',
+        url: cards + '/r?seen.board=main&seen.quantity=0&seen.quantityFoil=0&seen.quantityEtched=1',
+      })
+      .flush(null);
     expect(state.activeDeck?.cards).toEqual([]);
     expect(messages).toEqual([]);
   });
@@ -500,7 +569,14 @@ describe('DeckEffects Build queue', () => {
     post.flush(saved);
     expect(messages).toEqual([]);
     http.expectOne({ method: 'GET', url }).flush({ ...deck, cards: [row, saved] });
-    http.expectOne({ method: 'DELETE', url: cards + '/saved' }).flush(null);
+    http
+      .expectOne({
+        method: 'DELETE',
+        url:
+          cards +
+          '/saved?seen.board=side&seen.quantity=1&seen.quantityFoil=0&seen.quantityEtched=0',
+      })
+      .flush(null);
     expect(state.activeDeck?.id).toBe('other');
     expect(state.activeDeck?.cards).toEqual([pending]);
     expect(state.buildSteps).toEqual([]);

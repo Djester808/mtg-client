@@ -25,16 +25,28 @@ const NO_FINISH = 'Some selected cards have no copy in that finish. Reload and t
  */
 export function seenCards(ids: readonly string[], rows: readonly CollectionCardDto[]): SeenCard[] {
   const byId = new Map(rows.map((row) => [row.id, row]));
-  return ids.map((id) => {
-    const row = byId.get(id);
-    return {
-      // Every board but side and maybe is shown, and compared, as main.
-      board: row?.board === 'side' || row?.board === 'maybe' ? row.board : 'main',
-      quantity: row?.quantity ?? 0,
-      quantityFoil: row?.quantityFoil ?? 0,
-      quantityEtched: row?.quantityEtched ?? 0,
-    };
-  });
+  return ids.map((id) => seenCard(byId.get(id)));
+}
+
+export function seenCard(row?: CollectionCardDto): SeenCard {
+  return {
+    board: row?.board === 'side' || row?.board === 'maybe' ? row.board : 'main',
+    quantity: row?.quantity ?? 0,
+    quantityFoil: row?.quantityFoil ?? 0,
+    quantityEtched: row?.quantityEtched ?? 0,
+  };
+}
+
+/** DELETE accepts the same snapshot as PUT, under the seen query prefix. */
+export function seenParams(seen?: SeenCard) {
+  return (
+    seen && {
+      'seen.board': seen.board,
+      'seen.quantity': seen.quantity,
+      'seen.quantityFoil': seen.quantityFoil,
+      'seen.quantityEtched': seen.quantityEtched,
+    }
+  );
 }
 
 /** The most rows one bulk change takes (the API's `CardIds` limit). */
