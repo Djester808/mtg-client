@@ -277,9 +277,9 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     return 'Remove ' + (take ? finishCopies(take.copies, take.finish) : this.buttonCount);
   }
 
-  /** Remove under a Finish filter: a merged tile stands for that finish alone (MtgEngine#1077). */
+  /** Remove under a Finish filter takes that finish alone, merged or not (MtgEngine#1087). */
   private get take() {
-    return this.merged ? finishTake(this.selectedIds, this.shown, this.shownFinish) : null;
+    return finishTake(this.selectedIds, this.shown, this.shownFinish);
   }
 
   get removeHeading(): string {

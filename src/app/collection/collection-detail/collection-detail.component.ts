@@ -192,7 +192,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       close();
       this.cdr.detectChanges();
     });
-    if (!seen) this.toast.error(STALE_TOAST);
+    // The line with Try again is out of sight here, and a toast holds no button.
+    if (!seen) this.toast.error(`${STALE_TOAST} Try again at the top of the list.`);
   }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));

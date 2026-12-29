@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 :host {
@@ -80,6 +81,25 @@ button {
   pointer-events: none;
   button {
     pointer-events: auto;
+  }
+}
+
+// An empty list's words say why it is empty, and on a phone they stand where this line comes
+// up: it goes under the navbar instead (MtgEngine#1087). Sideways the words are on the right,
+// so it keeps to the left.
+@include upto($bp-phone) {
+  :host-context(.app-shell:has(.no-results)) .collection-undo-banner {
+    top: calc(var(--nav-top) + 8px);
+    bottom: auto;
+  }
+}
+@include short-landscape {
+  :host-context(.app-shell:has(.no-results)) .collection-undo-banner {
+    top: calc(var(--nav-top) + 8px);
+    bottom: auto;
+    right: auto;
+    left: calc(16px + var(--safe-left));
+    max-width: 45vw;
   }
 }
 

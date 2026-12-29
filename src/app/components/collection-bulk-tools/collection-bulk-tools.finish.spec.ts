@@ -85,11 +85,17 @@ describe('CollectionBulkToolsComponent, remove one finish', () => {
     );
   });
 
-  it('keeps the usual note where Remove takes whole rows', async () => {
+  it('takes the shown finish with printings not merged too, in the same words', async () => {
     await open('foil', { merged: false });
     expect(text('.bulk-body > p')).toBe(
-      'Every copy is changed, including Regular and Etched copies your filters leave out.',
+      'Tags, condition and location change on every copy, including the Regular and Etched ' +
+        'copies your filters leave out.',
     );
+    expect(text('.bulk-remove')).toBe('Remove 2 foil copies');
+    const sent = send();
+    expect(sent.request.body.finish).toBe('foil');
+    sent.flush(answer({ copiesRemoved: 2 }));
+    expect(offered()).toBe('Removed 2 foil copies');
   });
 
   it('keeps the usual note where the finish leaves no other copy out', async () => {
@@ -159,7 +165,7 @@ describe('CollectionBulkToolsComponent, remove one finish', () => {
 
   for (const [when, finish, options] of [
     ['there is no Finish filter', '', {}],
-    ['printings are not merged', 'foil', { merged: false }],
+    ['printings are not merged and there is no Finish filter', '', { merged: false }],
     ['a selected row holds no copy of the finish', 'etched', {}],
     ['a selected row is not loaded', 'foil', { ids: ['a', 'b', 'gone'] }],
   ] as const)
@@ -171,6 +177,66 @@ describe('CollectionBulkToolsComponent, remove one finish', () => {
       const sent = http.expectOne('/api/collections/col/cards/bulk');
       expect('finish' in sent.request.body).toBeFalse();
     });
+
+  // Every mix of finishes a row can hold, each alone and in pairs, against every filter: what
+  // the button, the question and the request say must be what the API's rules would take.
+  it('says exactly what goes for every mix of finishes, merged or not, filtered or not', async () => {
+    const counts = [
+      [1, 0, 0],
+      [0, 2, 0],
+      [0, 0, 3],
+      [1, 2, 0],
+      [1, 0, 3],
+      [0, 2, 3],
+      [1, 2, 3],
+    ];
+    const rows: CollectionCardDto[] = counts.map(([n, f, e], i) => row(`r${i}`, n, f, e));
+    // Each row alone, pairs that share a finish or do not, and all seven.
+    const pairs = [
+      [0, 1],
+      [0, 3],
+      [1, 5],
+      [3, 6],
+      [2, 4],
+    ];
+    const picks = [...rows.map((a) => [a]), ...pairs.map((p) => p.map((i) => rows[i])), rows];
+    const finishes = ['', 'nonfoil', 'foil', 'etched'];
+    const wrong: string[] = [];
+    let cases = 0;
+    for (const merged of [true, false])
+      for (const [column, finish] of finishes.entries())
+        for (const picked of picks) {
+          // A filtered list shows, and so selects, only rows that hold the finish.
+          const held = (r: CollectionCardDto) => counts[Number(r.id.slice(1))][column - 1];
+          if (finish && picked.some((r) => !held(r))) continue;
+          cases++;
+          await open(finish, { cards: picked, merged });
+          const all = picked
+            .flatMap((r) => counts[Number(r.id.slice(1))])
+            .reduce((a, b) => a + b, 0);
+          const goes = finish ? picked.reduce((n, r) => n + held(r), 0) : all;
+          const word = { '': '', nonfoil: 'regular ', foil: 'foil ', etched: 'etched ' }[finish];
+          const noun = goes === 1 ? 'copy' : 'copies';
+          const button = text('.bulk-remove')!;
+          const sent = send();
+          const body = sent.request.body as { finish?: string; cardIds: string[] };
+          // With no filter whole rows go, and one copy a card is counted in cards.
+          const cards = merged ? 1 : picked.length;
+          const whole = goes === cards ? `${cards} card${cards === 1 ? '' : 's'}` : `${goes} `;
+          const said = finish
+            ? button === `Remove ${goes} ${word}${noun}`
+            : button.startsWith(`Remove ${whole}`);
+          if (
+            !said ||
+            body.finish !== (finish || undefined) ||
+            body.cardIds.length !== picked.length
+          )
+            wrong.push(`${merged} ${finish} ${picked.map((r) => r.id)}: ${button} ${body.finish}`);
+          fixture.destroy();
+        }
+    expect(cases).toBe(2 * (13 + 6 + 6 + 5));
+    expect(wrong).toEqual([]);
+  }, 60_000);
 
   it('sends no finish with an edit made under a Finish filter', async () => {
     await open('foil');

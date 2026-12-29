@@ -213,10 +213,13 @@ async function selectMergedTile(
   context: BrowserContext,
   scale: 1 | 2 = 1,
   start = startRows(),
+  beforeLoad?: (page: Page) => Promise<unknown>,
 ) {
   const writes: Writes[] = [];
   await openScreen(page, context, 'binder');
   await server(page, context, writes, {}, start);
+  // After openScreen, whose fixed clock would replace a timer patched before it.
+  await beforeLoad?.(page);
   await page.reload();
   await page.locator('.intro-skip').press('Enter');
   await expect(page.locator('.card-wrap')).toHaveCount(3);
@@ -392,6 +395,8 @@ test('Done far down a failed list keeps the reader’s place and says so once', 
   await mergeOn(page);
   await expect(page.locator('.select-retry')).toBeVisible();
   const area = page.locator('.grid-area');
+  // Chrome's scroll anchoring would keep the place by itself; other browsers have none.
+  await page.addStyleTag({ content: '.grid-area { overflow-anchor: none; }' });
   await area.evaluate((node) => {
     node.closest('.detail-shell')!.scrollTop = 1e6;
     node.scrollTop = node.scrollHeight / 2;
@@ -406,7 +411,8 @@ test('Done far down a failed list keeps the reader’s place and says so once', 
   expect(index).toBeGreaterThan(0);
   await page.locator('.select-done').click();
   await expect(page.locator('.stale-rows')).toHaveCount(1);
-  await expect.soft(page.locator('.toast')).toHaveText(/This collection couldn't refresh/);
+  await expect.soft(page.locator('.toast')).toContainText("This collection couldn't refresh.");
+  await expect.soft(page.locator('.toast')).toContainText('Try again at the top of the list.');
   await settle(page);
   const after = (await page.locator('.card-wrap').nth(index).boundingBox())!.y;
   expect(Math.abs(after - before), `card moved from ${before} to ${after}`).toBeLessThan(1);
@@ -554,11 +560,8 @@ test('a tag is added to every printing of a merged tile', async ({ page, context
   expect(writes[0].body['cardIds']).toEqual(ids().slice(0, 2));
 });
 
-test('under a Finish filter Remove takes only that finish, and Undo brings it back', async ({
-  page,
-  context,
-}) => {
-  const writes = await selectMergedTile(page, context);
+/** Narrows the binder to its Etched copies: one tile is left. */
+async function etchedOnly(page: Page) {
   await page.locator('.filters-trigger').click();
   await page
     .locator('.binder-panel [data-chips=finish]')
@@ -566,6 +569,75 @@ test('under a Finish filter Remove takes only that finish, and Undo brings it ba
     .click();
   await page.keyboard.press('Escape');
   await expect(page.locator('.card-wrap')).toHaveCount(1);
+}
+
+test('with printings not merged, a Finish filter limits Remove to that finish too', async ({
+  page,
+  context,
+}) => {
+  const writes: Writes[] = [];
+  await openScreen(page, context, 'binder');
+  await server(page, context, writes, {}, startRows());
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.card-wrap')).toHaveCount(3);
+  await etchedOnly(page);
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 1 etched copy');
+  await page.locator('.bulk-remove').click();
+  await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 1 etched copy?');
+  await expect
+    .soft(page.locator('.confirm-modal'))
+    .toContainText('Only Etched copies are removed. Other finishes of these cards stay.');
+  await shot(page, 'unmerged-remove-confirm');
+  await page.locator('.confirm-ok').click();
+  await expect.poll(() => writes.length).toBe(1);
+  expect(writes[0].body).toMatchObject({ action: 'remove', finish: 'etched', seen: [SEEN[1]] });
+  const banner = page.locator('.collection-undo-banner');
+  await expect.soft(banner).toContainText('Removed 1 etched copy');
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('.card-wrap')).toHaveCount(1);
+});
+
+/** The Undo line stays for 5 s: held, so it is still up at every size a test looks at. */
+const holdUndo = (page: Page) =>
+  page.addInitScript(() => {
+    const real = window.setTimeout.bind(window);
+    window.setTimeout = ((run: TimerHandler, ms?: number, ...args: unknown[]) =>
+      real(run, ms === 5000 ? 600_000 : ms, ...args)) as typeof window.setTimeout;
+  });
+
+/** The empty list's words and button that the filter bar, the Undo line or the dock cover. */
+const hidden = (page: Page) =>
+  page.locator('.no-results').evaluate((empty) => {
+    const line = document.querySelector('.collection-undo-banner');
+    if (!line) return ['the Undo line is gone'];
+    const banner = line.getBoundingClientRect();
+    return Array.from(empty.querySelectorAll('.empty-title, .empty-sub, button'))
+      .filter((part) => part.checkVisibility())
+      .filter((part) => {
+        const box = part.getBoundingClientRect();
+        const under =
+          box.bottom > banner.top &&
+          box.top < banner.bottom &&
+          box.right > banner.left &&
+          box.left < banner.right;
+        const seen = part.contains(
+          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+        );
+        return under || !seen;
+      })
+      .map((part) => part.textContent!.trim());
+  });
+
+test('under a Finish filter Remove takes only that finish, and Undo brings it back', async ({
+  page,
+  context,
+}) => {
+  const writes = await selectMergedTile(page, context, 1, startRows(), holdUndo);
+  await etchedOnly(page);
   await page.locator('.select-edit-btn').press('Enter');
   await shot(page, 'filtered-edit');
   await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 1 etched copy');
@@ -616,14 +688,35 @@ test('under a Finish filter Remove takes only that finish, and Undo brings it ba
   const all = page.locator('.select-all');
   await expect.soft(all).toHaveText('Select all');
   await expect.soft(all).toBeDisabled();
-  // The empty list's heading is in view: not under the filter bar, nor under the Undo line.
-  // The Undo line takes no pointer events, so this compares boxes rather than hit-testing.
-  if (test.info().project.use.hasTouch) await shot(page, 'removed-320');
-  const title = (await page.locator('.no-results .empty-title').boundingBox())!;
-  const bar = (await page.locator('app-card-grid-filters').boundingBox())!;
-  const undo = (await banner.boundingBox())!;
-  expect.soft(title.y + title.height).toBeLessThanOrEqual(undo.y);
-  expect.soft(title.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+  // The empty list's words and button are in view: not under the filter bar, nor under the
+  // Undo line.
+  const sizes = test.info().project.use.hasTouch
+    ? [
+        [320, 568],
+        [375, 667],
+        [667, 375],
+      ]
+    : [[1280, 800]];
+  for (const [width, height] of sizes)
+    for (const scale of [1, 2] as const) {
+      await page.setViewportSize({ width, height });
+      await textScale(page, scale);
+      // Where the reader is while selecting: the header parked above the cards.
+      await page.locator('.detail-shell').evaluate((shell) => (shell.scrollTop = 1e6));
+      await shot(page, `removed-${width}-x${scale}`);
+      const covered = await hidden(page);
+      // At 200% on the two smallest screens the rest is a short scroll away, not behind the line.
+      if (scale === 2 && (width === 320 || height === 375)) {
+        expect.soft(covered, `${width} at 200%`).not.toContain('No cards match these filters');
+        const clear = page.locator('.no-results button').last();
+        await clear.scrollIntoViewIfNeeded();
+        // Scrolled into view, it can stand a few pixels short of whole.
+        await expect.soft(clear).toBeInViewport({ ratio: 0.95 });
+        await shot(page, `removed-${width}-x2-scrolled`);
+      } else expect.soft(covered, `${width} at ${scale}00%`).toEqual([]);
+      await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
+    }
+  await textScale(page, 1);
 
   await banner.getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.card-wrap')).toHaveCount(1);

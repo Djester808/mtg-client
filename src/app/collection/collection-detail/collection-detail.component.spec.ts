@@ -4424,31 +4424,51 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
   const taken = (others: string) =>
     `Every copy is removed, including ${others} copies your filters leave out.`;
 
+  const only = (label: string) =>
+    `Only ${label} copies are removed. Other finishes of these cards stay.`;
+  const WORD = { '': '', nonfoil: 'regular', foil: 'foil', etched: 'etched' };
+  const FIELD = {
+    nonfoil: 'quantity',
+    foil: 'quantityFoil',
+    etched: 'quantityEtched',
+  } as const;
+
   for (const [rows, finish, merged, says] of [
     [[regular], '', false, every],
     [[foil], '', false, every],
     [[etched], '', true, every],
     [[mixed], '', false, every],
-    [[regular], 'nonfoil', false, every],
-    [[foil], 'foil', false, every],
-    [[etched], 'etched', false, every],
-    [[mixed], 'etched', false, taken('Regular and Foil')],
-    [[mixed], 'foil', false, taken('Regular and Etched')],
-    [[mixed], 'nonfoil', false, taken('Foil and Etched')],
+    [[regular], 'nonfoil', false, only('Regular')],
+    [[foil], 'foil', false, only('Foil')],
+    [[etched], 'etched', false, only('Etched')],
+    [[mixed], 'etched', false, only('Etched')],
+    [[mixed], 'foil', false, only('Foil')],
+    [[mixed], 'nonfoil', false, only('Regular')],
     [[regular, foil, etched, mixed], '', false, every],
-    [[foil, mixed], 'foil', false, taken('Regular and Etched')],
-    [[etched, mixed], 'etched', false, taken('Regular and Foil')],
+    [[foil, mixed], 'foil', false, only('Foil')],
+    [[etched, mixed], 'etched', false, only('Etched')],
   ] as const)
-    it(`removes whole rows of ${rows.map((r) => r.id).join(' and ')} under the “${finish}” finish filter, and says so`, async () => {
+    it(`removes what the “${finish}” finish filter shows of ${rows.map((r) => r.id).join(' and ')}, and says so`, async () => {
       await open([...rows], merged);
       page.filters.finish = finish;
       page.onFiltersChanged();
       await arrive([...rows]);
       click('.select-all');
       await openEdit();
-      const total = rows.reduce((n, r) => n + r.quantity + r.quantityFoil + r.quantityEtched!, 0);
+      const total = rows.reduce(
+        (n, r) =>
+          n + (finish ? r[FIELD[finish]]! : r.quantity + r.quantityFoil + r.quantityEtched!),
+        0,
+      );
+      const noun = total === 1 ? 'copy' : 'copies';
       // One copy each reads as a card, not a copy.
-      expect(text('.bulk-remove')).toBe(total === 1 ? 'Remove 1 card' : `Remove ${total} copies`);
+      expect(text('.bulk-remove')).toBe(
+        finish
+          ? `Remove ${total} ${WORD[finish]} ${noun}`
+          : total === 1
+            ? 'Remove 1 card'
+            : `Remove ${total} copies`,
+      );
       const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
       click('.bulk-remove');
       expect(text('app-confirm-dialog')).toContain(says + ' You can undo this for 5 seconds.');
@@ -4466,6 +4486,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
           quantityFoil: r.quantityFoil,
           quantityEtched: r.quantityEtched!,
         })),
+        ...(finish ? [finish] : []),
       );
     });
 
@@ -4537,11 +4558,15 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
       );
       click('.picker-modal .modal-close-btn');
       await openEdit();
+      // With a Finish filter, Remove takes that finish alone, so the note speaks of edits.
+      const one = page.filters.finish;
       expect(text('.bulk-body > p')).toBe(
-        'Every copy is changed, including Foil copies your filters leave out.',
+        one
+          ? 'Tags, condition and location change on every copy, including the Foil copies your filters leave out.'
+          : 'Every copy is changed, including Foil copies your filters leave out.',
       );
       click('.bulk-remove');
-      expect(text('app-confirm-dialog')).toContain(taken('Foil'));
+      expect(text('app-confirm-dialog')).toContain(one ? only('Regular') : taken('Foil'));
     });
 
   it('counts only the selected rows when it names the copies left out', async () => {
@@ -4551,8 +4576,10 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await arrive([foil, mixed]);
     click('.tile-select');
     await openEdit();
+    // The other row's foil copy is not selected, and is not counted.
+    expect(text('.bulk-remove')).toBe('Remove 1 foil copy');
     click('.bulk-remove');
-    expect(text('app-confirm-dialog')).toContain(every);
+    expect(text('app-confirm-dialog')).toContain(only('Foil'));
   });
 
   it('keeps the failure on the page after Done, with Try again', async () => {
