@@ -168,8 +168,8 @@ for (const project of ['se-375', 'desktop-1280']) {
         .locator(selector)
         .first()
         .evaluate((el) => {
-          const label = [el, ...el.querySelectorAll('*')].find((node) =>
-            [...node.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim()),
+          const label = [el, ...Array.from(el.querySelectorAll('*'))].find((node) =>
+            Array.from(node.childNodes).some((c) => c.nodeType === 3 && c.textContent!.trim()),
           )!;
           const css = getComputedStyle(label);
           return `${css.fontSize} ${css.fontWeight}`;
