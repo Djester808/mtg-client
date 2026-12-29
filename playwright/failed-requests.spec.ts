@@ -39,6 +39,9 @@ function noteAlerts() {
   }).observe(document, { subtree: true, childList: true, characterData: true });
 }
 
+// What a 503 with no reason of its own says under each heading (MtgEngine#1010).
+const UNAVAILABLE = 'The server is unavailable. Try again in a moment.';
+
 // The second failure must keep the actual keyboard target, including across a pending response.
 async function failures(page: Page, path: string | RegExp, answer: unknown) {
   const requests: string[] = [];
@@ -77,10 +80,10 @@ async function recover(
   if (name === 'add') {
     const alert = panel.getByRole('alert');
     // Empty is also how the region starts: read only once it has been full and emptied again.
-    await expect(alert).toHaveAttribute('data-held', heading + ' Try again in a moment.');
+    await expect(alert).toHaveAttribute('data-held', heading + ' ' + UNAVAILABLE);
     await expect(alert).toBeEmpty();
     const tree = await panel.ariaSnapshot();
-    for (const phrase of [heading, 'Try again in a moment.']) {
+    for (const phrase of [heading, UNAVAILABLE]) {
       expect(tree.split(phrase).length - 1, tree).toBe(1);
     }
     await expect(panel.locator('.le-text')).not.toHaveAttribute('aria-hidden', 'true');
