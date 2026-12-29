@@ -94,6 +94,25 @@ describe('deckStatus', () => {
     expect(status.checks.map((c) => c.ok)).toEqual([false, true, false, false, true]);
   });
 
+  it('never says Legal for an illegal verdict that lists no problem', () => {
+    const status = deckStatus(deck('commander', { isLegal: false }))!;
+    expect(status.state).toBe('fix');
+    expect(status.label).not.toBe('Legal');
+  });
+
+  it('says a format with no largest size needs at least its minimum', () => {
+    const [problem] = deckStatus(
+      deck('modern', {
+        isLegal: false,
+        cardCount: 40,
+        issues: ['DeckSize'],
+        minCards: 60,
+        maxCards: null,
+      }),
+    )!.problems;
+    expect(problem.note).toBe('40 cards. Modern needs at least 60.');
+  });
+
   it('offers no Add cards for a deck that is too large', () => {
     const status = deckStatus(
       deck('commander', { isLegal: false, cardCount: 101, issues: ['DeckSize'] }),

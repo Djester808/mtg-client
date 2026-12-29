@@ -219,47 +219,36 @@ describe('Collection View controls', () => {
     }
   });
 
-  it('re-places itself while open as its height changes, and stops once closed or gone', async () => {
+  it('keeps its top as its content grows, and follows the trigger on a resize', async () => {
     const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    spyOn(trigger(), 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, innerHeight / 2 - 36, 100, 36),
+    const rect = spyOn(trigger(), 'getBoundingClientRect').and.returnValue(
+      new DOMRect(0, 4, 100, 36),
     );
-    // A known height, not the test window's: the sections are hidden and a block grows.
-    for (const section of Array.from(panel().children) as HTMLElement[])
-      if (section.tagName !== 'HEADER') section.style.display = 'none';
-    const growth = document.createElement('div');
-    panel().append(growth);
-    const grow = async (px: number) => {
-      growth.style.height = px + 'px';
-      await frames();
-    };
     const top = () => panel().style.getPropertyValue('--top');
+    const resized = () => window.dispatchEvent(new Event('resize'));
     click('.view-trigger');
+    expect(top()).toBe('48px');
+    const growth = document.createElement('div');
+    growth.style.height = innerHeight + 'px';
+    panel().append(growth);
     await frames();
-    expect(top()).toBe(innerHeight / 2 + 8 + 'px');
-    // Grown past the room under the trigger: lifted so its foot stays on screen.
-    await grow(innerHeight / 2);
-    expect(top()).toBe(innerHeight - panel().offsetHeight - 8 + 'px');
-    const placed = top();
-    expect(placed).not.toBe(innerHeight / 2 + 8 + 'px');
-    // Closed: nothing keeps measuring a hidden panel.
+    expect(top()).toBe('48px');
+    expect(panel().offsetHeight).toBe(innerHeight - 56);
+    rect.and.returnValue(new DOMRect(0, 24, 100, 36));
+    resized();
+    // A frame later, when the toolbar has settled.
+    expect(top()).toBe('48px');
+    await frames();
+    expect(top()).toBe('68px');
+    // Closed: a resize moves nothing.
     click('.view-trigger');
-    await grow(0);
-    expect(top()).toBe(placed);
-    // Open and lifted, then the page holding it is destroyed: it stops too (removed, the
-    // panel measures 0 high, which would put it back under the trigger).
-    await grow(innerHeight / 2);
-    click('.view-trigger');
+    rect.and.returnValue(new DOMRect(0, 4, 100, 36));
+    resized();
     await frames();
-    const reopened = top();
-    expect(reopened).not.toBe(innerHeight / 2 + 8 + 'px');
-    const held = panel();
-    fixture.destroy();
-    await frames();
-    expect(held.style.getPropertyValue('--top')).toBe(reopened);
+    expect(top()).toBe('68px');
   });
 
-  it('opens under its trigger and lifts only as far as keeps Reset view on screen', () => {
+  it('opens under its trigger, and is lifted only with too little room below it', () => {
     const rect = spyOn(trigger(), 'getBoundingClientRect');
     const height = spyOnProperty(panel(), 'offsetHeight');
     const at = (bottom: number, tall: number) => {
@@ -270,13 +259,12 @@ describe('Collection View controls', () => {
       click('.view-trigger');
       return top;
     };
-    const tall = innerHeight - 100;
-    // Room under the trigger: 8 px below it.
+    // Room under the trigger: 8 px below it, however tall the content, which scrolls.
     expect(at(40, 200)).toBe('48px');
-    // Not enough room: lifted so the foot ends 8 px above the bottom of the screen.
-    expect(at(200, tall)).toBe(innerHeight - tall - 8 + 'px');
-    // Taller than the screen: the top stays 8 px down and the panel scrolls.
-    expect(at(200, innerHeight + 50)).toBe('8px');
+    expect(at(40, innerHeight)).toBe('48px');
+    // 240 px below is still enough; one less is not, and the panel goes to the top.
+    expect(at(innerHeight - 256, 500)).toBe(innerHeight - 248 + 'px');
+    expect(at(innerHeight - 255, 200)).toBe('8px');
   });
 
   it('shows Build as its own toggle that follows the page and leaves focus to Build', () => {
