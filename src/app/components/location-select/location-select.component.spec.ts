@@ -2,7 +2,7 @@ import { LocationManagerComponent } from '../location-manager/location-manager.c
 import { By, REMOVE_STYLES_ON_COMPONENT_DESTROY } from '@angular/platform-browser';
 import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { signal } from '@angular/core';
 import { Router, provideRouter } from '@angular/router';
@@ -301,6 +301,198 @@ describe('LocationSelectComponent at the 200-location cap', () => {
   });
 });
 
+// MtgEngine#1003: what the open list offers, says and emits.
+describe('LocationSelectComponent choices', () => {
+  let fixture: ComponentFixture<LocationSelectComponent>;
+  let http: HttpTestingController;
+  let chosen: (string | null)[];
+  const endpoint = '/api/storage-locations';
+  const boxes = [
+    { id: 'a', name: 'Alice Box' },
+    { id: 'b', name: 'Binder' },
+  ];
+  const trigger = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button.place')!;
+  const list = () => document.querySelector<HTMLElement>('.place-overlay:not([data-leaving])');
+  const options = () => Array.from(list()!.querySelectorAll<HTMLElement>('[role=option]'));
+  const said = () => list()!.querySelector('.visually-hidden[role=status]')!.textContent!.trim();
+
+  function open(value: string | null): void {
+    fixture.componentRef.setInput('value', value);
+    fixture.detectChanges();
+    trigger().click();
+    fixture.detectChanges();
+    http.match(endpoint).forEach((r) => r.flush(boxes));
+    fixture.detectChanges();
+  }
+  function type(text: string): void {
+    const field = list()!.querySelector('input')!;
+    field.value = text;
+    field.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+  }
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [LocationSelectComponent],
+      providers: [
+        { provide: BreakpointsService, useValue: { isPhone: () => false, isTouch: () => false } },
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        provideStore({ auth: authReducer }),
+      ],
+    });
+    TestBed.inject(Store).dispatch(AuthActions.loginSuccess({ token: 'jwt', username: 'Nissa' }));
+    http = TestBed.inject(HttpTestingController);
+    fixture = TestBed.createComponent(LocationSelectComponent);
+    chosen = [];
+    fixture.componentInstance.chosen.subscribe((id) => chosen.push(id));
+  });
+  afterEach(() => {
+    fixture.destroy();
+    clearAuth();
+  });
+
+  it('checks No location for a card filed nowhere, and emits null for it', () => {
+    open(null);
+    expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual([
+      'true',
+      'false',
+      'false',
+    ]);
+    options()[1].click();
+    fixture.detectChanges();
+    expect(chosen).toEqual(['a']);
+    open('a');
+    options()[0].click();
+    expect(chosen).toEqual(['a', null]);
+  });
+
+  it('announces how many choices the typed name leaves', () => {
+    open(null);
+    expect(said()).toBe('3 choices');
+    type('bInDeR');
+    expect(said()).toBe('1 choice');
+    type('Bin');
+    expect(said()).toBe('2 choices');
+  });
+
+  it('announces that it is creating while the create is in flight', () => {
+    open(null);
+    type('Vault');
+    options()[0].click();
+    fixture.detectChanges();
+    expect(said()).toBe('Creating location…');
+    expect(chosen).toEqual([]);
+  });
+
+  it('says a location it does not know is unavailable', () => {
+    fixture.componentRef.setInput('value', 'gone');
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('Loading locations…');
+    http.expectOne(endpoint).flush(boxes);
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('Location unavailable');
+  });
+
+  /** Creates the typed name, which the server refuses. */
+  function refuseCreate(): void {
+    type('Vault');
+    options()[0].click();
+    http
+      .expectOne({ method: 'POST', url: endpoint })
+      .flush({ detail: 'Not that name.' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+  }
+  const refusal = () =>
+    Array.from(list()!.querySelectorAll('[role=alert]'), (a) => a.textContent!.trim());
+
+  /** Opens for a location the loaded list does not hold, which reads the list again. */
+  function openForUnknown() {
+    fixture.componentRef.setInput('value', 'gone');
+    fixture.detectChanges();
+    http.expectOne(endpoint).flush(boxes);
+    fixture.detectChanges();
+    trigger().click();
+    fixture.detectChanges();
+    return http.expectOne(endpoint);
+  }
+
+  it('reads the list again when it opens for a location the list does not hold', () => {
+    openForUnknown().flush([...boxes, { id: 'gone', name: 'Vault' }]);
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('Vault');
+  });
+
+  it('keeps a refusal, and offers no manager, when the list then fails to load', () => {
+    const reload = openForUnknown();
+    refuseCreate();
+    reload.flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(refusal()).toContain('Not that name.');
+    expect(list()!.textContent).not.toContain('Manage locations…');
+  });
+
+  it('drops a refusal once another name is typed', () => {
+    open(null);
+    refuseCreate();
+    expect(refusal()).toContain('Not that name.');
+    type('Vaul');
+    expect(refusal()).toEqual([]);
+  });
+
+  it('files nothing when its list closed before the create answered', () => {
+    open(null);
+    type('Vault');
+    options()[0].click();
+    list()!
+      .querySelector('input')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+    expect(list()).toBeNull();
+    http
+      .match({ method: 'POST', url: endpoint })
+      .forEach((r) => r.cancelled || r.flush({ id: 'v', name: 'Vault' }));
+    expect(chosen).toEqual([]);
+  });
+
+  it('gives focus back to the opener its host named, rebuilt while the manager was open', async () => {
+    const opener = () => {
+      const button = document.body.appendChild(document.createElement('button'));
+      button.className = 'host-manage';
+      return button;
+    };
+    const first = opener();
+    first.focus();
+    fixture.detectChanges();
+    fixture.componentInstance.manage('.host-manage');
+    fixture.detectChanges();
+    http.match(endpoint).forEach((r) => r.flush(boxes));
+    fixture.detectChanges();
+    first.remove();
+    const rebuilt = opener();
+    document.querySelector<HTMLButtonElement>('[aria-label="Close manage locations"]')!.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(rebuilt);
+    rebuilt.remove();
+  });
+
+  it('closes its open list when the account changes', () => {
+    open(null);
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    fixture.detectChanges();
+    expect(list()).toBeNull();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+  });
+
+  it('takes an account change before it has drawn its field', fakeAsync(() => {
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    // An error inside the subscription is rethrown on the next tick.
+    expect(() => tick()).not.toThrow();
+  }));
+});
+
 // MtgEngine#438: the trigger names the field its host gives it, and it follows the app's one
 // offline rule, since opening it reads the list live.
 describe('LocationSelectComponent trigger', () => {
@@ -341,6 +533,15 @@ describe('LocationSelectComponent trigger', () => {
     fixture.detectChanges();
     expect(trigger().disabled).toBeFalse();
     expect(trigger().title).toBe('No location');
+  });
+
+  it("says the host's words while no choice is made yet", () => {
+    fixture.componentRef.setInput('value', undefined);
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('Keep destination location');
+    fixture.componentRef.setInput('unsetLabel', 'Leave where it is');
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('Leave where it is');
   });
 
   it('stays off for its host while online', () => {
