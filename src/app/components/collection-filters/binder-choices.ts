@@ -1,6 +1,7 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Observable, Subscription, of, switchMap, timer } from 'rxjs';
 import { CollectionApiService, CollectionChoices } from '../../services/collection-api.service';
+import { loadFailure } from '../../utils/http-error.utils';
 
 /** One panel lifetime. No query or page response can populate another binder's choices. */
 @Injectable()
@@ -20,13 +21,15 @@ export class BinderChoices {
   readonly data = signal<CollectionChoices | undefined>(undefined);
   readonly tags = signal<string[]>([]);
   readonly unavailable = signal(false);
+  /** Why the last lookup failed; empty when the server gave no general reason. */
+  readonly reason = signal('');
 
   /** Only the uncached opening hides facets. A tag search never hides its own field. */
   readonly waiting = signal(false);
   readonly loading = signal(false);
   readonly tagStatus = computed(() => {
     if (this.loading()) return 'Loading tags…';
-    if (this.unavailable()) return 'Could not load tags.';
+    if (this.unavailable()) return ['Could not load tags.', this.reason()].join(' ').trim();
     return this.tags().length === 8 ? 'Type to find more tags' : '';
   });
   readonly initialTags = signal<string[] | undefined>(undefined);
@@ -75,7 +78,8 @@ export class BinderChoices {
         }
         this.tags.set(tags);
       },
-      error: () => {
+      error: (err) => {
+        this.reason.set(loadFailure(err).message);
         this.waiting.set(false);
         this.loading.set(false);
         if (!prefix && !this.held) this.data.set(undefined);

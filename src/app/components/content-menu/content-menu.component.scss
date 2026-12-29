@@ -43,8 +43,12 @@
 
 .menu-item {
   @include popup-menu-item;
+  // The words keep their own column, so a long one wraps beside the icon, not under it.
+  display: flex;
+  align-items: baseline;
 
   i {
+    flex: none;
     margin-right: 8px;
   }
 

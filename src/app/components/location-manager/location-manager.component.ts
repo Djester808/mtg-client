@@ -24,6 +24,7 @@ import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.compone
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** A delete the user is being asked about, with the cards it would take the location from. */
@@ -45,7 +46,13 @@ export function deleteMessage(cards: number): string {
 @Component({
   selector: 'app-location-manager',
   standalone: true,
-  imports: [CommonModule, ConfirmDialogComponent, DialogFocusDirective, NeedsConnectionDirective],
+  imports: [
+    CommonModule,
+    ConfirmDialogComponent,
+    DialogFocusDirective,
+    NeedsConnectionDirective,
+    LoadErrorComponent,
+  ],
   hostDirectives: [ToBodyDirective],
   templateUrl: './location-manager.component.html',
   styleUrls: ['./location-manager.component.scss'],

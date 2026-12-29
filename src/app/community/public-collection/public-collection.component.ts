@@ -11,11 +11,13 @@ import {
   PublicCollectionApiService,
   PublicCollectionSummary,
 } from '../../services/public-collection-api.service';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 
 @Component({
   selector: 'app-public-collection',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, LoadErrorComponent],
   templateUrl: './public-collection.component.html',
   styleUrls: ['./public-collection.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -29,7 +31,9 @@ export class PublicCollectionComponent {
   readonly signedInUsername = inject(Store).selectSignal(selectUsername);
   readonly username = signal('');
   readonly loading = signal(true);
+  /** Why saving the setting failed. A failed read is `failed`, with its own panel. */
   readonly error = signal('');
+  readonly failed = signal<{ heading: string; message: string } | null>(null);
   readonly notice = signal('');
   readonly visible = signal(false);
   readonly saving = signal(false);
@@ -48,10 +52,13 @@ export class PublicCollectionComponent {
   constructor() {
     this.load();
   }
-  load(): void {
+  load(retrying = false): void {
     this.readSubscription?.unsubscribe();
     this.loading.set(true);
     this.error.set('');
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed.set(null);
+    let keep = retrying;
     if (this.owner) {
       this.api
         .visibility()
@@ -59,10 +66,14 @@ export class PublicCollectionComponent {
         .subscribe({
           next: (value) => {
             this.visible.set(value.public);
+            this.failed.set(null);
             this.loading.set(false);
           },
-          error: () => {
-            this.error.set('Your sharing setting could not be loaded. Please retry.');
+          error: (err) => {
+            this.failed.set({
+              heading: "Your sharing setting didn't load",
+              message: loadFailure(err).message,
+            });
             this.loading.set(false);
           },
         });
@@ -74,14 +85,18 @@ export class PublicCollectionComponent {
             this.username.set(username);
             this.summary.set(null);
             this.error.set('');
+            if (!keep) this.failed.set(null);
+            keep = false;
             this.loading.set(true);
             return this.api.summary(username).pipe(
               catchError((error: HttpErrorResponse) => {
-                this.error.set(
-                  error.status === 404
-                    ? 'This collection is private or unavailable.'
-                    : 'Collection counts could not be loaded. Please retry.',
-                );
+                this.failed.set({
+                  heading:
+                    error.status === 404
+                      ? 'This collection is private or unavailable'
+                      : "Counts didn't load",
+                  message: loadFailure(error).message,
+                });
                 return of(null);
               }),
             );
@@ -89,6 +104,7 @@ export class PublicCollectionComponent {
           takeUntilDestroyed(this.destroy),
         )
         .subscribe((value) => {
+          if (value) this.failed.set(null);
           this.summary.set(value);
           this.loading.set(false);
         });

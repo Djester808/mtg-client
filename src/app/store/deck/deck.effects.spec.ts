@@ -576,7 +576,12 @@ describe('DeckEffects load failures', () => {
       api.getDeck.and.returnValue(throwError(() => new HttpErrorResponse({ status, error: 'x' })));
       actions.next(DeckActions.loadDeck({ id: 'a' }));
       actions.next(DeckActions.refreshDeck({ id: 'b' }));
-      const error = status ? 'x' : 'Cannot reach the server';
+      const error =
+        status === 404
+          ? 'x'
+          : status
+            ? 'The server had a fault. Try again in a moment.'
+            : 'Cannot reach the server. Check your connection.';
       expect(out.splice(0)).toEqual(
         ['a', 'b'].map((id) => ({ type: DeckActions.loadDeckFailure.type, id, status, error })),
       );

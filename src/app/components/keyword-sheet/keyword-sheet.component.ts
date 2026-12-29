@@ -11,6 +11,8 @@ import { RouterLink } from '@angular/router';
 import { Subject, switchMap, EMPTY, catchError, takeUntil } from 'rxjs';
 import { KeywordDetail, RulesApiService } from '../../services/rules-api.service';
 import { RuleBlockComponent } from '../rule-block/rule-block.component';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /**
  * Shows a keyword's rules over whatever the reader is already looking at.
@@ -35,7 +37,7 @@ import { RuleBlockComponent } from '../rule-block/rule-block.component';
 @Component({
   selector: 'app-keyword-sheet',
   standalone: true,
-  imports: [DialogFocusDirective, CommonModule, RouterLink, RuleBlockComponent],
+  imports: [DialogFocusDirective, CommonModule, RouterLink, RuleBlockComponent, LoadErrorComponent],
   templateUrl: './keyword-sheet.component.html',
   styleUrls: ['./keyword-sheet.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -44,6 +46,8 @@ export class KeywordSheetComponent implements OnDestroy {
   keyword: KeywordDetail | null = null;
   loadingName: string | null = null;
   failed = false;
+  failureReason = '';
+  private asked = '';
 
   /** Latest-wins by operator, not by a hand-written check on the pending name. */
   private readonly requests = new Subject<string | null>();
@@ -69,9 +73,10 @@ export class KeywordSheetComponent implements OnDestroy {
           name === null
             ? EMPTY
             : this.api.keyword(name).pipe(
-                catchError(() => {
+                catchError((err) => {
                   this.loadingName = null;
                   this.failed = true;
+                  this.failureReason = loadFailure(err).message;
                   this.cdr.markForCheck();
                   return EMPTY;
                 }),
@@ -82,6 +87,7 @@ export class KeywordSheetComponent implements OnDestroy {
       .subscribe({
         next: (keyword) => {
           this.keyword = keyword;
+          this.failed = false;
           this.loadingName = null;
           this.cdr.markForCheck();
         },
@@ -132,9 +138,15 @@ export class KeywordSheetComponent implements OnDestroy {
     if (this.open) this.close();
   }
 
-  show(name: string): void {
+  retry(): void {
+    this.show(this.asked, true);
+  }
+
+  show(name: string, retrying = false): void {
+    this.asked = name;
     this.keyword = null;
-    this.failed = false;
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.failed = false;
     this.loadingName = name;
     this.cdr.markForCheck();
     this.requests.next(name);

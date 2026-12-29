@@ -4293,6 +4293,34 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(off()).toEqual([false, false]);
   });
 
+  it('says why the merged page failed and holds Try again for the wait it names', async () => {
+    await open([first], false);
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    await new Promise((done) => setTimeout(done, 200));
+    const message = 'Too many requests. Try again in 37 seconds.';
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 429,
+        message,
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
+    expect(text('.select-hold [role="status"]')).toBe(
+      'Move and Edit are off. The list did not load. ' + message,
+    );
+    const retry = spyOn(page.paging, 'retry');
+    expect(document.querySelector('.select-retry')!.getAttribute('aria-disabled')).toBe('true');
+    click('.select-retry');
+    expect(retry).not.toHaveBeenCalled();
+    // The line and the chart strip read one failure, also after an edit in place.
+    show2([first]);
+    expect(page.paging.failed).toBe(message);
+    expect(text('.select-hold [role="status"]')).toContain(message);
+  });
+
   it('keeps Move and Edit off while a filter switched off is still loading', async () => {
     await open();
     page.filters.finish = 'etched';

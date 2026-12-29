@@ -24,7 +24,15 @@
   }}</span>
   <p role="status" *ngIf="locations.loading()">Loading locations…</p>
   <p role="alert" *ngIf="locations.error() as problem">
-    {{ problem }} <button type="button" (click)="locations.load()">Try again</button>
+    {{ locationsHold.text() || problem }}
+    <button
+      type="button"
+      [appRetryHold]="problem"
+      #locationsHold="retryHold"
+      (click)="locationsHold.held() || locations.load()"
+    >
+      Try again
+    </button>
   </p>
   <p role="alert" *ngIf="problem()">
     {{ problem() }}

@@ -90,7 +90,15 @@
     <small class="choices-status" role="status">Loading choices…</small>
   } @else if (choices.unavailable() && !choices.data()) {
     <small class="choices-status" role="alert">
-      Could not load the choices. <button type="button" (click)="retry()">Try again</button>
+      Could not load the choices. {{ choicesHold.text() }}
+      <button
+        type="button"
+        [appRetryHold]="choices.reason()"
+        #choicesHold="retryHold"
+        (click)="choicesHold.held() || retry()"
+      >
+        Try again
+      </button>
     </small>
   } @else if (offline) {
     <small class="choices-status">Other types and tag suggestions need a connection.</small>
@@ -227,12 +235,21 @@
                   >Loading locations…</small
                 >
                 <small
-                  role="alert"
+                  class="location-problem"
+                  role="status"
                   *ngIf="
                     !choices.data()?.location && !offline && boxes.catalog()?.error() as problem
                   "
                 >
-                  {{ problem }} <button type="button" (click)="boxes.load()">Try again</button>
+                  {{ boxHold.text() || problem }}
+                  <button
+                    type="button"
+                    [appRetryHold]="problem"
+                    #boxHold="retryHold"
+                    (click)="boxHold.held() || boxes.load()"
+                  >
+                    Try again
+                  </button>
                 </small>
               </div>
             }

@@ -51,7 +51,7 @@ describe('Collection sharing', () => {
     expect(c.saving()).toBeFalse();
     api.visibility.and.returnValue(throwError(() => new Error()));
     c.load();
-    expect(c.error()).toContain('loaded');
+    expect(c.failed()?.heading).toBe("Your sharing setting didn't load");
   });
   it('renders public counts and treats hidden and missing collections alike', () => {
     setup(false);
@@ -61,10 +61,13 @@ describe('Collection sharing', () => {
     api.summary.and.returnValue(throwError(() => new HttpErrorResponse({ status: 404 })));
     c.load();
     expect(c.summary()).toBeNull();
-    expect(c.error()).toContain('private or unavailable');
+    expect(c.failed()?.heading).toBe('This collection is private or unavailable');
     api.summary.and.returnValue(throwError(() => new HttpErrorResponse({ status: 502 })));
     c.load();
-    expect(c.error()).toContain('retry');
+    expect(c.failed()).toEqual({
+      heading: "Counts didn't load",
+      message: 'The server is unavailable. Try again in a moment.',
+    });
     expect(c.loading()).toBeFalse();
   });
 });

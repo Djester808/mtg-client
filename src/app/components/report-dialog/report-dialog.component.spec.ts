@@ -114,6 +114,13 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
       'Too many requests. Try again in 42 seconds.',
     ],
     ['a validation error naming code', 400, { errors: { x: ['OracleId is bad'] } }, {}, retry],
+    [
+      'a server timeout (504), which the API words as the AI provider',
+      504,
+      { detail: 'The AI provider did not respond in time. Please retry.' },
+      {},
+      'The server took too long. Try again in a moment.',
+    ],
     ['no connection', 0, null, {}, offline],
     ['a proxy in front of a stopped API', 502, '<html>Bad gateway</html>', html, offline],
     ['a crash (500)', 500, { detail: 'System.NullReferenceException' }, {}, retry],

@@ -3,17 +3,25 @@
     >← {{ owner ? 'Your profile' : 'Player profile' }}</a
   >
   <h1>{{ owner ? 'Collection sharing' : username() + '’s collection' }}</h1>
-  @if (loading()) {
+  @if (loading() && !failed()) {
     <p role="status">Loading…</p>
+  }
+  @if (failed(); as failure) {
+    <app-load-error
+      inline
+      [heading]="failure.heading"
+      [message]="failure.message"
+      [busy]="loading()"
+      (action)="load(true)"
+    />
   }
   @if (error()) {
     <p role="alert">{{ error() }}</p>
-    <button (click)="load()">Try again</button>
   }
   @if (notice()) {
     <p role="status">{{ notice() }}</p>
   }
-  @if (owner && !loading() && !error()) {
+  @if (owner && !loading() && !failed()) {
     <section class="sharing-setting">
       <h2>Public collection summary</h2>
       <p>

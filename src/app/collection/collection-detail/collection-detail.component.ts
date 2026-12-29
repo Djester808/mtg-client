@@ -64,6 +64,7 @@ import { CountTabComponent } from '../../components/count-tab/count-tab.componen
 import { FinishCounts, finishTotal } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
+import { loadFailure } from '../../utils/http-error.utils';
 import { PrintingsService } from '../../services/printings.service';
 import {
   AvailableFacets,
@@ -568,7 +569,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         if ((read ? action.collection.id : action.id) !== this.collectionId) return;
         if (action.type === CollectionActions.refreshCollection.type) this.paging.begin();
         else if (read) this.paging.loaded();
-        else this.paging.fail();
+        else this.paging.fail('message' in action ? action.message : undefined);
         this.closeHeldWindows();
         this.cdr.markForCheck();
       });
@@ -896,10 +897,10 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
           }
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
           this.lookup = {
             title,
-            message: 'Could not load card',
+            message: ['Could not load card', loadFailure(err).message].filter(Boolean).join('. '),
             retry: () => this.lookupCard(point, button, title),
           };
           this.cdr.markForCheck();

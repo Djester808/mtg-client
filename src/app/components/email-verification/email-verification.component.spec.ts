@@ -240,7 +240,7 @@ describe('EmailVerificationComponent', () => {
 
   it('offers a retry when the status could not load', fakeAsync(() => {
     render('fail');
-    expect(text()).toContain('Your email status could not load.');
+    expect(text()).toContain("Your email status didn't load");
     (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('button')!.click();
     http.expectOne('/api/account').flush(ACCOUNT);
     fixture.detectChanges();

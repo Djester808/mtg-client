@@ -136,6 +136,8 @@ describe('Commander request recovery', () => {
           },
         ],
       });
+      // The 429 holds Try again for its 37 seconds (MtgEngine#982); the clock runs them off.
+      jasmine.clock().install();
       const fixture = TestBed.createComponent(CommanderDetailComponent);
       fixture.detectChanges();
       const host: HTMLElement = fixture.nativeElement;
@@ -149,6 +151,9 @@ describe('Commander request recovery', () => {
           'Too many requests. Try again in 37 seconds.',
         );
       const button = host.querySelector<HTMLButtonElement>('app-load-error button');
+      jasmine.clock().tick(37000);
+      jasmine.clock().uninstall();
+      fixture.detectChanges();
       if (missing) {
         expect(button?.textContent?.trim()).toBe('Back to Commander Hub');
         return;
