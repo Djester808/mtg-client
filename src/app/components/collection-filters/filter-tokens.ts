@@ -71,6 +71,12 @@ export function filterTokens(f: CardFilters, languages: CardLanguage[] | null): 
   if (f.tag) tokens.push({ name: 'Tag: ' + f.tag, remove: () => (f.tag = '') });
   if (f.duplicatesOnly)
     tokens.push({ name: 'Duplicates only', remove: () => (f.duplicatesOnly = false) });
+  if (f.owned)
+    tokens.push({
+      name: f.owned === 'owned' ? 'Owned' : 'Missing',
+      remove: () => (f.owned = ''),
+    });
+  if (f.breaksRule) tokens.push({ name: 'Breaks a rule', remove: () => (f.breaksRule = false) });
   for (const { key, label } of SEARCH_OPTIONS)
     if (f[key]) tokens.push({ name: label, remove: () => (f[key] = false) });
   return tokens;

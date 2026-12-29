@@ -47,15 +47,6 @@ describe('CardGridFiltersComponent type chips', () => {
     expect(typeLabels(c).length).toBe(7);
   });
 
-  it('offers Token and Other to a grid of what you own', () => {
-    // Tokens and art-series cards are real printings with real prices; a collection
-    // holding one could not filter to it while the list stopped at Planeswalker.
-    const { c } = make();
-    c.ownableTypes = true;
-    expect(typeLabels(c)).toContain('Token');
-    expect(typeLabels(c)).toContain('Other');
-  });
-
   it('offers them on a phone regardless, where the search panel sits one tap away', () => {
     const { c } = make(true);
     expect(typeLabels(c)).toContain('Token');
@@ -232,7 +223,7 @@ describe('CardGridFiltersComponent', () => {
 });
 
 describe('Grid color matching', () => {
-  function render(ownableTypes = false) {
+  function render(panelBar = false) {
     TestBed.configureTestingModule({
       imports: [CardGridFiltersComponent, HttpClientTestingModule],
     });
@@ -242,7 +233,7 @@ describe('Grid color matching', () => {
     filters.colorMode = 'only';
     fixture.componentRef.setInput('filters', filters);
     fixture.componentRef.setInput('facets', true);
-    fixture.componentRef.setInput('ownableTypes', ownableTypes);
+    fixture.componentRef.setInput('panelBar', panelBar);
     const bar = fixture.componentInstance;
     const modes: string[] = [];
     bar.filtersChange.subscribe(() => modes.push(filters.colorMode));

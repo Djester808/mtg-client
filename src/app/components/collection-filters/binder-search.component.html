@@ -5,7 +5,7 @@
     type="text"
     class="filter-input"
     role="combobox"
-    aria-label="Search this collection by name"
+    [attr.aria-label]="label"
     placeholder="Search"
     aria-autocomplete="list"
     [attr.aria-expanded]="!!matches().length"
