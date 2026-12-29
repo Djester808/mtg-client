@@ -105,6 +105,7 @@ import {
   deckSections,
   GroupPrice,
   groupPrice,
+  listDropGap,
   slotCopy,
 } from './deck-layout';
 import { SortDir } from '../../models/card-filters';
@@ -2665,37 +2666,32 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           `.list-drag-group[data-group-key="${groupKey}"]`,
         );
         if (!listEl) return;
-        const rows = Array.from(
-          listEl.querySelectorAll<HTMLElement>('.list-drag-row:not(.is-list-dragging)'),
+        const rows = Array.from(listEl.querySelectorAll<HTMLElement>('.list-drag-row'), (row) =>
+          row.getBoundingClientRect(),
         );
-        let dstIdx = rows.length;
-        for (let i = 0; i < rows.length; i++) {
-          const r = rows[i].getBoundingClientRect();
-          if (e.clientY < r.top + r.height / 2) {
-            dstIdx = i;
-            break;
-          }
-        }
+        const dstIdx = listDropGap(rows, e.clientX, e.clientY);
         if (this.listDragOverIdx !== dstIdx) {
           this.listDragOverIdx = dstIdx;
           this.rafCheck();
         }
       },
       settlePoint: (g) => {
-        // The active drop-line is the landing point; no line means spring back home.
-        const dst = this.listDragOverIdx;
+        // The card lands in the place a row has now: the one it moves to, or its own.
+        const dst = this.listDragOverIdx ?? idx;
+        const slot = dst > idx ? dst - 1 : dst;
         const listEl = document.querySelector<HTMLElement>(
           `.list-drag-group[data-group-key="${groupKey}"]`,
         );
-        if (dst != null && listEl) {
-          const line = listEl.querySelectorAll<HTMLElement>('.drop-line')[dst];
-          if (line) {
-            const r = line.getBoundingClientRect();
-            return { x: r.left + 8, y: r.top - g.getBoundingClientRect().height / 2 };
-          }
-        }
-        const r = cardEl.getBoundingClientRect();
-        return { x: r.left, y: r.top };
+        const row = listEl?.querySelectorAll<HTMLElement>('.list-drag-row')[slot] ?? cardEl;
+        const thumb = row.querySelector('.card-thumb');
+        const r = (thumb ?? row).getBoundingClientRect();
+        // An open drop line above that place closes on the drop (none is drawn in columns).
+        const line = listEl?.querySelectorAll<HTMLElement>('.drop-line')[dst];
+        const open = line && dst <= slot ? line.getBoundingClientRect().height : 0;
+        const shut = open ? open + 2 * parseFloat(getComputedStyle(line!).marginTop) : 0;
+        // A row without art (text view) takes the name pill, centred on its height.
+        const centre = thumb ? 0 : (r.height - g.offsetHeight) / 2;
+        return { x: r.left, y: r.top - shut + centre };
       },
       commit: () => {
         const src = this.listDragFromIdx;

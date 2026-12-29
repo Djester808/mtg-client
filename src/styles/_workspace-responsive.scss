@@ -512,15 +512,21 @@
       align-content: start;
       column-gap: 16px;
 
-      // A drop line holds no cell: the row it stands before shows it.
+      // A drop line holds no cell: a row beside the gap shows it, on the edge of the place
+      // the card takes. Moving back that is the start of the row after the gap; moving on,
+      // the end of the row before it. Inset, so the list cannot clip it.
       > .drop-line {
         display: none;
       }
       > .drop-line.active + .card-row {
-        box-shadow: -3px 0 0 var(--accent-text);
+        box-shadow: inset 3px 0 0 var(--accent-text);
       }
-      > .card-row:has(+ .drop-line.active:last-child) {
-        box-shadow: 3px 0 0 var(--accent-text);
+      > .is-list-dragging ~ .drop-line.active + .card-row {
+        box-shadow: none;
+      }
+      > .is-list-dragging:has(+ .drop-line.active),
+      > .is-list-dragging ~ .card-row:has(+ .drop-line.active) {
+        box-shadow: inset -3px 0 0 var(--accent-text);
       }
       > .card-row {
         min-width: 0;

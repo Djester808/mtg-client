@@ -1,5 +1,5 @@
 import { CollectionCardDto } from '../../models/card.models';
-import { groupPrice, slotCopy } from './deck-layout';
+import { groupPrice, listDropGap, slotCopy } from './deck-layout';
 
 function row(
   prices: { usd?: number | null; usdFoil?: number | null; usdEtched?: number | null },
@@ -36,6 +36,48 @@ describe('groupPrice', () => {
 
   it('shows a price of zero that is known', () => {
     expect(groupPrice([row({ usd: 0 }, 1)]).price).toBe('$0.00');
+  });
+});
+
+describe('listDropGap', () => {
+  /** `count` rows of 100 x 40 in `columns` equal columns, row by row. */
+  const boxes = (count: number, columns: number) =>
+    Array.from({ length: count }, (_, i) => {
+      const left = (i % columns) * 110;
+      const top = Math.floor(i / columns) * 50;
+      return { left, top, width: 100, height: 40 };
+    });
+
+  it('splits a row of one column by its height', () => {
+    const rows = boxes(3, 1);
+    expect(listDropGap(rows, 90, 69)).toBe(1);
+    expect(listDropGap(rows, 10, 71)).toBe(2);
+    expect(listDropGap(rows, 50, 139)).toBe(3);
+  });
+
+  it('splits a row of several columns by its width', () => {
+    const rows = boxes(7, 3);
+    expect(listDropGap(rows, 159, 39)).toBe(1);
+    expect(listDropGap(rows, 161, 1)).toBe(2);
+  });
+
+  it('keeps to the visual row under the pointer, its end included', () => {
+    const rows = boxes(7, 3);
+    expect(listDropGap(rows, 300, 20)).toBe(3);
+    expect(listDropGap(rows, 10, 70)).toBe(3);
+    expect(listDropGap(rows, 300, 70)).toBe(6);
+  });
+
+  it('gives the end for the empty place after the last card and below the list', () => {
+    const rows = boxes(7, 3);
+    expect(listDropGap(rows, 270, 120)).toBe(7);
+    expect(listDropGap(rows, 10, 400)).toBe(7);
+  });
+
+  it('is not misled by the few pixels a hovered row moves', () => {
+    const rows = boxes(3, 1);
+    rows[1] = { ...rows[1], left: 3 };
+    expect(listDropGap(rows, 90, 60)).toBe(1);
   });
 });
 

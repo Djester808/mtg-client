@@ -43,6 +43,28 @@ export function slotCopy(card: CollectionCardDto, ordinal: number): CollectionCa
   };
 }
 
+/**
+ * The gap a List drop at (x, y) opens: 0 before the first row, `rows.length` after the last.
+ * The rows are in reading order, the dragged one too. One column splits a row by its height;
+ * several split it by its width, among the rows of the pointer's visual row.
+ */
+export function listDropGap(
+  rows: readonly { left: number; top: number; width: number; height: number }[],
+  x: number,
+  y: number,
+): number {
+  // A hovered row steps a few pixels aside, which does not make a second column.
+  const oneColumn = rows.every((row) => Math.abs(row.left - rows[0].left) < row.width / 2);
+  const first = rows.findIndex((row) => y < row.top + (oneColumn ? row.height / 2 : row.height));
+  if (first < 0 || oneColumn) return first < 0 ? rows.length : first;
+  let gap = first;
+  while (gap < rows.length && rows[gap].top - rows[first].top < 1) {
+    if (x < rows[gap].left + rows[gap].width / 2) break;
+    gap++;
+  }
+  return gap;
+}
+
 /** The groupings a deck offers, in a deck's words. */
 export const DECK_GROUP_OPTIONS: SelectMenuOption[] = CARD_GROUP_OPTIONS.map((option) =>
   option.value === 'cmc' ? { ...option, label: 'Mana value' } : option,
