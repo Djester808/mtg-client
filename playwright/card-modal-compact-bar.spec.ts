@@ -1,4 +1,4 @@
-import { capture } from './support/kit';
+import { capture, resize } from './support/kit';
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { openFirstCard } from './support/open-card-modal';
 import { setLook } from './support/look';
@@ -470,7 +470,7 @@ for (const added of [true, false]) {
     await expect(chip).toHaveCount(added ? 1 : 0);
     for (const width of [667, 800])
       for (const scale of [1.6, 2]) {
-        await page.setViewportSize({ width, height: width === 667 ? 375 : 600 });
+        await resize(page, { width, height: width === 667 ? 375 : 600 });
         await look(page, scale);
         await settleAnimations(page);
         const label = [width, scale, added ? 'added' : 'bare'].join('-');
@@ -496,7 +496,7 @@ for (const added of [true, false]) {
       }
     if (added) {
       await look(page, 1);
-      await page.setViewportSize({ width: 1280, height: 800 });
+      await resize(page, { width: 1280, height: 800 });
       await expect(page.locator('.legal-chip.is-legal')).toHaveCount(1);
       const illegal = page.locator('.legal-chip.is-not-legal').first();
       await illegal.scrollIntoViewIfNeeded();

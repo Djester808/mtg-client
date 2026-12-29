@@ -165,6 +165,8 @@ test('after a reload with a dropdown open, Done and Back each work once', async 
   await panel(page).locator('.set-filter-menu .asm-btn').click();
   await reload(page);
   await expect(panel(page)).toBeVisible();
+  // The panel widens when its choices arrive, which moves Done from under a press.
+  await expect(panel(page).locator('.set-filter-menu')).toBeVisible();
   await panel(page).locator('.done').click();
   await closed(page);
   await oneBackLeaves(page);
