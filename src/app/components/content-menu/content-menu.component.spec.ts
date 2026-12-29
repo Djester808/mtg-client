@@ -772,9 +772,9 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     };
     const note = () => document.querySelector('.confirm-note')?.textContent!.trim() ?? null;
     const BLOCK =
-      "You won't see their decks or comments, and they can't comment on yours. " +
-      'Their comments leave your decks for everyone until you unblock them in Account & security. ' +
-      "They aren't told.";
+      "You won't see their decks or comments. They can't comment on your decks, " +
+      'and their comments there are hidden from everyone until you unblock them in ' +
+      "Account & security. They aren't told.";
 
     const openBlock = (kind: ContentKind) => {
       create(kind);
