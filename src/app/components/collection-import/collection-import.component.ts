@@ -31,7 +31,7 @@ import {
   CollectionImportRowDto,
   CollectionImportSource,
 } from '../../models/collection-import.models';
-import { CardFinish, CollectionCardDto } from '../../models/collection.models';
+import { CollectionCardDto } from '../../models/collection.models';
 import {
   IMPORT_PREVIEW_TIMEOUT_MS,
   ImportRefusal,
@@ -39,6 +39,7 @@ import {
   importAssumedNote,
   importFileError,
   importLines,
+  importMarkText,
   importNewLocations,
   importRefusal,
   importRefusalNote,
@@ -64,7 +65,7 @@ import { describeHttpError } from '../../utils/http-error.utils';
 export const READY_ROWS_SHOWN = 100;
 
 /** Added when the API counted more refused lines than it listed (MtgEngine#1048). */
-const MORE_MAY_FOLLOW = ' More may follow after the next try.';
+const MORE_MAY_FOLLOW = ' More may follow.';
 
 /** A not-found row the user is renaming: the name typed, and the printings it found. */
 interface ImportFix {
@@ -137,7 +138,7 @@ export class CollectionImportComponent {
   /** The rows the last commit was refused for. */
   readonly refused = signal<ImportRefusal | null>(null);
   /** The rows the last "Leave out all" took, each with its mark, kept for its one Undo. */
-  readonly leftOut = signal<ReadonlyMap<number, CardFinish> | null>(null);
+  readonly leftOut = signal<ImportRefusal['lines'] | null>(null);
   /** After that button the footer alone speaks; the summary speaks again once a row changes. */
   readonly quietSummary = signal(false);
   /** The footer: a refusal is worded from the rows still marked, so it never names a settled one. */
@@ -161,7 +162,7 @@ export class CollectionImportComponent {
     const marked = this.refused()?.lines.size ?? 0;
     // One row too: a file must import with no row touched, and one can be left after a try.
     if (!marked) return '';
-    return marked === 1 ? 'Leave out 1 row' : `Leave out all ${marked}`;
+    return marked === 1 ? 'Leave out 1 row' : `Leave out ${marked}`;
   });
   private readonly rows = computed(() =>
     (this.preview()?.rows ?? []).filter((row) => !this.dropped().has(row.line)),
@@ -318,10 +319,9 @@ export class CollectionImportComponent {
       : reason;
   }
 
-  /** The finish a marked row was refused in, in the screen's word. */
-  refusedWord(line: number): string {
-    return finishInfo(this.refused()!.lines.get(line)!).short;
-  }
+  /** Why a marked row was refused and what to do; `choosable` when it has a printing picker. */
+  markText = (line: number, choosable: boolean) =>
+    importMarkText(this.refused()!.lines.get(line)!, choosable);
 
   /** The finish a row without one in the file is counted as, in the screen's word. */
   finishWord(row: CollectionImportRowDto): string {
@@ -405,6 +405,7 @@ export class CollectionImportComponent {
       this.setFix(row.line, { ...fix, error: 'Type the card name.' });
       return;
     }
+    this.quietSummary.set(false);
     this.forget(row.line);
     this.unmark(row.line);
     this.setFix(row.line, { ...fix, busy: true, error: '', candidates: [] });

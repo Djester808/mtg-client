@@ -148,6 +148,8 @@ for (const size of [
     };
     const toastSays = async (text: string, picture: string) => {
       await expect(toasts.first()).toBeVisible();
+      // A toast counts as visible while it still slides in from 32px to the right.
+      await settle(page.locator('.toast-stack'));
       await capture(page, `${picture}-${size.width}`);
       await expect(toasts).toHaveText([new RegExp(text)]);
       await noCutText(page, '.toast-stack', { where: picture });
