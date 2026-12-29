@@ -212,6 +212,17 @@ async function panel(
   return { writes, queries, id: background.oracleId };
 }
 
+/** The kit freezes Date.now, so the search's debounce ends only as the clock is moved on; moved
+ * again on each try, because the panel may not have asked yet the first time. */
+async function asked(page: Page, queries: string[]) {
+  await expect
+    .poll(async () => {
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+      return queries;
+    })
+    .toEqual(['t:legendary f:commander']);
+}
+
 async function pictures(page: Page, name: string) {
   const size = page.viewportSize()!;
   for (const width of size.width === 375 ? [375, 320, 667] : [1280, 744, 1920]) {
@@ -266,8 +277,7 @@ test('Find Commander offers a Vehicle but excludes an unmarked planeswalker and 
   await page.locator('.cp-search-btn').click();
   const search = page.locator('app-card-search-panel');
   await expect(search.locator('.panel-title')).toContainText('Find Commander');
-  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-  await expect.poll(() => queries).toEqual(['t:legendary f:commander']);
+  await asked(page, queries);
   await expect(search.locator('.commander-result')).toHaveCount(1);
   await expect(search).toContainText('Shorikai');
   await expect(search.locator('.results-count')).toHaveText('1 commander');
@@ -365,8 +375,7 @@ test('commander Filters sends Vehicle and keeps format and eligibility', async (
   const { queries } = await panel(page);
   await page.locator('.cp-search-btn').click();
   const search = page.locator('app-card-search-panel');
-  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-  await expect.poll(() => queries).toEqual(['t:legendary f:commander']);
+  await asked(page, queries);
   await expect(search.locator('.tools .sort')).toContainText('Name');
   const filters = search.locator('.tools .filters');
   await expect(filters).toHaveAttribute('aria-expanded', 'false');

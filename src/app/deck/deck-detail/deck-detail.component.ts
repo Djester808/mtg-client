@@ -1923,6 +1923,54 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return;
   }
 
+  private pickUpSelectedCards(): void {
+    this.isDraggingMultiCards = true;
+    this.multiDragCards = Array.from(this.selectedCardSlots.entries()).map(([slot, cid]) => {
+      const slash = slot.lastIndexOf('/');
+      return {
+        colId: slot.slice(0, slash),
+        cardId: cid,
+        index: parseInt(slot.slice(slash + 1), 10),
+      };
+    });
+  }
+
+  private freeCardGhost(cardEl: HTMLElement, r: DOMRect): HTMLDivElement {
+    const ghost = document.createElement('div');
+    ghost.classList.add('drag-ghost');
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: '0',
+      top: '0',
+      width: `${r.width || 120}px`,
+      height: `${r.height || 168}px`,
+      backgroundImage: cardEl.querySelector<HTMLElement>('.ct-art')?.style.backgroundImage || '',
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundColor: '#1a1728',
+      borderRadius: '6px',
+      opacity: '0.9',
+      pointerEvents: 'none',
+      boxShadow: '0 24px 48px rgba(0,0,0,0.6), 0 0 0 2px rgba(184,0,224,0.4)',
+      transform: `translate3d(${r.left}px,${r.top}px,0) rotate(2deg) scale(1.04)`,
+    });
+    document.body.appendChild(ghost);
+    return ghost;
+  }
+
+  /** Lights the commander slot while a card it takes is held over it; over the slot, no column
+   * is a target. */
+  private markCommanderSlot(over: boolean, eligible: boolean): void {
+    if (this.cpSlotDragOver !== (over && eligible)) {
+      this.cpSlotDragOver = over && eligible;
+      this.cdr.markForCheck();
+    }
+    if (!over) return;
+    this.stopEdgeScroll();
+    this.dragOverColId = null;
+    this.dragOverIndex = null;
+  }
+
   onFreeCardPointerDown(
     card: CollectionCardDto,
     colId: string,
@@ -1977,42 +2025,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.dragCardId = card.id;
         this.dragSourceColId = colId;
         this.dragSourceIndex = index;
-        if (isMulti) {
-          this.isDraggingMultiCards = true;
-          this.multiDragCards = Array.from(this.selectedCardSlots.entries()).map(([slot, cid]) => {
-            const slash = slot.lastIndexOf('/');
-            return {
-              colId: slot.slice(0, slash),
-              cardId: cid,
-              index: parseInt(slot.slice(slash + 1), 10),
-            };
-          });
-        }
+        if (isMulti) this.pickUpSelectedCards();
         document.body.style.setProperty('cursor', 'grabbing', 'important');
 
-        // Build ghost element
         const r = cardEl.getBoundingClientRect();
         grabOffsetX = startX - r.left;
         grabOffsetY = startY - r.top;
-        const visualArt = cardEl.querySelector<HTMLElement>('.ct-art');
-        const bgImg = visualArt?.style.backgroundImage || '';
-        ghost = document.createElement('div');
-        ghost.style.position = 'fixed';
-        ghost.style.left = '0';
-        ghost.style.top = '0';
-        ghost.style.width = `${r.width || 120}px`;
-        ghost.style.height = `${r.height || 168}px`;
-        ghost.style.backgroundImage = bgImg;
-        ghost.style.backgroundSize = 'cover';
-        ghost.style.backgroundPosition = 'center';
-        ghost.style.backgroundColor = '#1a1728';
-        ghost.style.borderRadius = '6px';
-        ghost.style.opacity = '0.9';
-        ghost.classList.add('drag-ghost');
-        ghost.style.pointerEvents = 'none';
-        ghost.style.boxShadow = '0 24px 48px rgba(0,0,0,0.6), 0 0 0 2px rgba(184,0,224,0.4)';
-        ghost.style.transform = `translate3d(${startX - grabOffsetX}px,${startY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
-        document.body.appendChild(ghost);
+        ghost = this.freeCardGhost(cardEl, r);
 
         this.cdr.markForCheck();
       }
@@ -2025,16 +2044,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
 
       overSlot = !isMulti && this.overCommanderSlot(e);
-      if (this.cpSlotDragOver !== (overSlot && eligible)) {
-        this.cpSlotDragOver = overSlot && eligible;
-        this.cdr.markForCheck();
-      }
-      if (overSlot) {
-        this.stopEdgeScroll();
-        this.dragOverColId = null;
-        this.dragOverIndex = null;
-        return;
-      }
+      this.markCommanderSlot(overSlot, eligible);
+      if (overSlot) return;
       // Edge scroll the free area
       if (scrollEl) this.updateEdgeScroll(e, scrollEl, () => onMove(e));
 

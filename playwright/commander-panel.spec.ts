@@ -81,7 +81,7 @@ const LABELS = [
 const BLOCKS = [
   '.cp-portrait-actions button:first-child',
   'app-secondary-commander .label',
-  'app-secondary-commander app-select-menu',
+  'app-secondary-commander app-search-input',
   '.cp-notes-label',
   '.cp-notes-textarea',
   '.cp-bracket',

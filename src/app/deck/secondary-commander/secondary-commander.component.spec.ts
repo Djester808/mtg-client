@@ -139,8 +139,7 @@ describe('SecondaryCommanderComponent', () => {
     const http = TestBed.inject(HttpTestingController);
     const next = (offset: number) =>
       http.expectOne(
-        (req) =>
-          req.params.get('offset') === String(offset) && req.params.get('limit') === '60',
+        (req) => req.params.get('offset') === String(offset) && req.params.get('limit') === '60',
       );
     next(20).flush(page(20, 60));
     next(80).flush(page(80, 60));
