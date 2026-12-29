@@ -41,6 +41,9 @@ export const EMPTY_FILTER: CardFilterState = {
   sortDir: 'asc',
 };
 
+/** The hint when "Breaks a rule" is all that empties a list: true only of the cards. */
+export const NO_BROKEN_CARD_HINT = 'No card here breaks a rule.';
+
 /**
  * The one filter vocabulary: which colours, types, rarities, cost and set are selected,
  * and how the results are ordered.
@@ -111,7 +114,7 @@ export class CardFilters {
     if (this.location) return 'Try all locations.';
     if (this.duplicatesOnly) return 'Try turning off Duplicates only.';
     if (this.owned) return 'Try any card, owned or not.';
-    if (this.breaksRule) return 'No card here breaks a rule.';
+    if (this.breaksRule) return NO_BROKEN_CARD_HINT;
     return 'Try a shorter search.';
   }
 
@@ -186,9 +189,13 @@ export class CardFilters {
    * card's rows. Colour, type and mana value are the card's own, the same on every printing.
    */
   get splitsPrintings(): boolean {
+    return !!this.finish || this.splitsBeyondFinish;
+  }
+
+  /** The same, for every such filter but Finish: these can hide copies of the shown finish. */
+  get splitsBeyondFinish(): boolean {
     return (
       !!this.location ||
-      !!this.finish ||
       !!this.condition ||
       !!this.language ||
       !!this.tag ||

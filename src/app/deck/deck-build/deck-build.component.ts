@@ -34,6 +34,7 @@ import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
 import { DeckBuildService } from './deck-build.service';
 import { DeckBuildRowComponent } from './deck-build-row.component';
+import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
 
 @Component({
   selector: 'app-deck-build',
@@ -52,6 +53,7 @@ import { DeckBuildRowComponent } from './deck-build-row.component';
     TabKeysDirective,
     DeckBuildRowComponent,
     CollectionUndoComponent,
+    DeckCheckAnnouncerComponent,
   ],
   providers: [DeckBuildService],
   templateUrl: './deck-build.component.html',
@@ -176,6 +178,7 @@ export class DeckBuildComponent implements OnInit {
     this.focusField();
   }
   edit(row: CollectionCardDto, delta: 1 | -1, element: HTMLElement) {
+    // mutation-gate equivalent `delta <= 0`: The only caller forwards the row buttons' -1 and 1. Neither emits zero.
     if (delta < 0 && finishTotal(row) === 1) {
       const rows = Array.from(
         this.host.nativeElement.querySelectorAll<HTMLElement>('.deck-list app-deck-build-row'),
@@ -195,12 +198,14 @@ export class DeckBuildComponent implements OnInit {
   }
   searchEdit(card: CardDto, delta: 1 | -1, printing?: string) {
     const current = this.state.byOracle().get(card.oracleId)?.[0];
+    // mutation-gate equivalent `delta <= 0`: Search row steps and the two preview bindings pass only -1 or 1.
     if (delta < 0 && this.panel.deckCount(card.oracleId) === 1) {
       const button = document.activeElement
         ?.closest('.steps')
         ?.querySelector<HTMLElement>('button:last-child');
       button?.focus({ preventScroll: true });
     }
+    // mutation-gate equivalent `delta >= 0`: The preview passes 1 or -1 and the row emits the same two steps.
     if (delta > 0) this.panel.saveSearchTerm(card.name);
     this.state.fromSearch(
       card,

@@ -1,4 +1,7 @@
 import { TestBed } from '@angular/core/testing';
+import { provideStore, Store } from '@ngrx/store';
+import { AuthActions } from '../store/auth/auth.actions';
+import { authReducer } from '../store/auth/auth.reducer';
 import { OwnerDraftsService } from './owner-drafts.service';
 import { BuilderDraftService, BuilderDraft, validBuilderDraft } from './builder-draft.service';
 import { saveAuth, clearAuth } from './auth-storage';
@@ -33,11 +36,23 @@ describe('Owner drafts', () => {
     service.write('publish', 'deck', 'Real token draft');
     expect(service.read('publish', 'deck', text)).toBe('Real token draft');
   });
+  it('files a publish draft under the account the page shows, not another tab’s', () => {
+    const token = (owner: string) => 'x.' + btoa(JSON.stringify({ sub: owner })) + '.x';
+    TestBed.configureTestingModule({ providers: [provideStore({ auth: authReducer })] });
+    TestBed.inject(Store).dispatch(
+      AuthActions.loginSuccess({ token: token('draft-a'), username: 'a' }),
+    );
+    signIn('draft-b');
+    TestBed.inject(OwnerDraftsService).write('publish', 'deck', 'Mine');
+    expect(localStorage.getItem('compleat.draft.v1.draft-b.publish.deck')).toBeNull();
+    expect(localStorage.getItem('compleat.draft.v1.draft-a.publish.deck')).toBe('"Mine"');
+  });
   it('isolates owners, survives new service instances, and removes a confirmed draft', () => {
     signIn('draft-a');
     const s = TestBed.inject(OwnerDraftsService);
     s.write('publish', 'deck', 'Description');
-    expect(new OwnerDraftsService().read('publish', 'deck', text)).toBe('Description');
+    const again = TestBed.runInInjectionContext(() => new OwnerDraftsService());
+    expect(again.read('publish', 'deck', text)).toBe('Description');
     signIn('draft-b');
     expect(s.read('publish', 'deck', text)).toBeNull();
     signIn('draft-a');

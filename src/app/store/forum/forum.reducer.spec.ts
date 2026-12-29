@@ -1,5 +1,7 @@
+import { Action } from '@ngrx/store';
 import { forumReducer, ForumState } from './forum.reducer';
 import { ForumActions } from './forum.actions';
+import { AuthActions } from '../auth/auth.actions';
 import { ForumPostSummary, ForumPostDetail, ForumComment } from '../../models/forum.models';
 
 function initialState(): ForumState {
@@ -15,6 +17,8 @@ function initialState(): ForumState {
     commentsOffset: 0,
     moreComments: false,
     commentsLoading: false,
+    commentsSending: [],
+    editsSending: [],
   };
 }
 
@@ -365,4 +369,42 @@ describe('forum pagination and late writes', () => {
       ),
     ).toBe(state);
   });
+});
+
+describe('forumReducer: what is on its way (MtgEngine#1090)', () => {
+  const run = (...actions: Action[]) =>
+    actions.reduce(forumReducer, forumReducer(undefined, { type: 'init' }));
+  const add = (postId: string) => ForumActions.addComment({ postId, content: 'x' });
+  const edit = (commentId: string) =>
+    ForumActions.updateComment({ postId: 'p', commentId, content: 'x' });
+  const comment = { id: 'c', authorUsername: 'a', content: 'x', createdAt: '', updatedAt: '' };
+
+  it('ends the oldest new comment on each answer, success or failure', () => {
+    const two = [add('p1'), add('p2')];
+    expect(run(...two).commentsSending).toEqual(['p1', 'p2']);
+    const failed = run(...two, ForumActions.addCommentFailure({ error: 'no' }));
+    expect(failed.commentsSending).toEqual(['p2']);
+    const posted = run(...two, ForumActions.addCommentSuccess({ postId: 'p1', comment }));
+    expect(posted.commentsSending).toEqual(['p2']);
+  });
+
+  it('ends the oldest edit on each answer, apart from the new comments', () => {
+    const sent = [add('p1'), edit('c1'), edit('c2')];
+    const failed = run(...sent, ForumActions.updateCommentFailure({ error: 'no' }));
+    expect(failed.editsSending).toEqual(['c2']);
+    expect(failed.commentsSending).toEqual(['p1']);
+    const saved = run(...sent, ForumActions.updateCommentSuccess({ postId: 'p', comment }));
+    expect(saved.editsSending).toEqual(['c2']);
+  });
+
+  for (const change of [
+    AuthActions.logout(),
+    AuthActions.loginSuccess({ token: 't', username: 'u' }),
+    AuthActions.registerSuccess({ token: 't', username: 'u' }),
+  ]) {
+    it('waits for nothing after ' + change.type, () => {
+      const state = run(add('p1'), edit('c1'), change);
+      expect([state.commentsSending, state.editsSending]).toEqual([[], []]);
+    });
+  }
 });

@@ -8,7 +8,6 @@ import {
   inject,
   Input,
   OnChanges,
-  OnDestroy,
   Output,
   ViewChild,
 } from '@angular/core';
@@ -18,7 +17,7 @@ import { CARD_GROUP_OPTIONS } from '../../services/card-grid-filter.service';
 import { BinderGroup, BinderLocations } from '../../services/binder-locations';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { BuildToggleComponent } from '../build-toggle/build-toggle.component';
-import { fitTop } from '../../shared/menu-placement';
+import { placeUnderTrigger } from '../../shared/menu-placement';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 const SORTS: Record<SortBy, string> = {
@@ -55,7 +54,7 @@ const BINDER_LAYOUTS: ViewLayoutOption[] = [
   styleUrls: ['./collection-view.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionViewComponent implements OnChanges, OnDestroy {
+export class CollectionViewComponent implements OnChanges {
   /** The layout on show: one of `layouts`. */
   @Input({ required: true }) layout!: string;
   @Input({ required: true }) group!: BinderGroup;
@@ -116,11 +115,6 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   /** Why the sort is off, or null while it works. */
   sortReason: string | null = null;
   expanded = false;
-  /** Where the panel's top goes when it fits: 8 px under the trigger. */
-  private start = 0;
-  // The panel changes height while open (the grouped hint, the Show choices), so it is
-  // re-placed then; observing also reports the size once before the first paint.
-  private readonly resize = new ResizeObserver(() => this.place());
 
   ngOnChanges(): void {
     this.layoutIndex = this.layouts.findIndex((option) => option.value === this.layout);
@@ -157,14 +151,10 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
       this.close();
       return;
     }
-    const rect = this.trigger.nativeElement.getBoundingClientRect();
     const panel = this.panel.nativeElement;
-    panel.style.setProperty('--anchor', window.innerWidth - rect.right + 'px');
-    this.start = rect.bottom + 8;
     this.expanded = true;
     panel.showPopover();
     this.place();
-    this.resize.observe(panel);
     panel.scrollTop = 0;
     // Focus enters on the layout on show: the Layout radio group's one Tab stop (MtgEngine#588).
     this.layoutGroup.nativeElement
@@ -173,26 +163,28 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   }
 
   /**
-   * Under the trigger, lifted only as far as keeps the whole panel, its Reset view footer
-   * included, on screen (MtgEngine#451). A phone's sheet ignores it: it fills the screen.
+   * A resized window or a turned iPad moves the button, and the panel with it. A frame later:
+   * across the short-screen height the toolbar changes after the event.
    */
+  @HostListener('window:resize')
+  follow(): void {
+    requestAnimationFrame(() => {
+      if (this.expanded) this.place();
+    });
+  }
+
+  /** A phone's sheet ignores all of it: it fills the screen. */
   private place(): void {
     const panel = this.panel.nativeElement;
-    panel.style.setProperty(
-      '--top',
-      fitTop(this.start, panel.offsetHeight, window.innerHeight) + 'px',
-    );
+    const rect = this.trigger.nativeElement.getBoundingClientRect();
+    panel.style.setProperty('--anchor', window.innerWidth - rect.right + 'px');
+    placeUnderTrigger(panel, this.trigger.nativeElement);
   }
 
   close(returnFocus = true): void {
-    this.resize.disconnect();
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
     if (returnFocus) this.trigger.nativeElement.focus({ preventScroll: true });
-  }
-
-  ngOnDestroy(): void {
-    this.resize.disconnect();
   }
 
   @HostListener('document:keydown.escape', ['$event'])

@@ -11,6 +11,7 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import { colorIdentityViolations, isUnowned } from '../../utils/card.utils';
 import { colorSelectionToken } from '../../utils/color-filter';
 import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
+import { deckStatus } from '../deck-status/deck-status';
 
 const reason: Record<CardLegalityIssue, string> = {
   ColorIdentity: 'Off color',
@@ -75,9 +76,23 @@ export class DeckBuildService {
     () =>
       new Map(this.deck().legality?.cards.map((c) => [c.oracleId, c.issues.map((i) => reason[i])])),
   );
+  /** Whether the server's verdict is being asked for, or could not be had. */
+  readonly check = computed(() => this.deck().legalityCheck);
+  readonly status = computed(() => deckStatus(this.deck()));
+  private shown = 0;
+  /** How many rules were broken at the last verdict, so their button can keep its place. */
+  readonly rulesShown = computed(() => {
+    if (!this.check()) this.shown = this.rules().length;
+    return this.shown;
+  });
+  recheck() {
+    this.store.dispatch(DeckActions.recheckLegality({ deckId: this.deck().id }));
+  }
   readonly rules = computed(() => {
     const deck = this.deck();
     const lines: string[] = [];
+    // No line is a result while nobody has one (#1024).
+    if (deck.legalityCheck) return lines;
     if (deck.legality?.issues.includes('DeckSize')) {
       if (deck.format === 'commander') lines.push('Main must have 100 cards.');
       else if (deck.format === 'brawl') lines.push('Main must have exactly 60 cards.');
@@ -93,6 +108,7 @@ export class DeckBuildService {
       for (const issue of card.issues) lines.push(card.name + ' · ' + reason[issue]);
     if (!deck.legality)
       for (const card of this.legality.formatViolations(deck))
+        // mutation-gate equivalent `card.cardDetails.name`: formatViolations only returns rows with a truthy cardDetails.legalities entry.
         lines.push(card.cardDetails?.name + ' · Not legal');
     return lines;
   });
