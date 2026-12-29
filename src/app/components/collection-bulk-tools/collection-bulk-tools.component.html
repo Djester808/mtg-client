@@ -11,7 +11,7 @@
   >
     <header class="bulk-header">
       <h2 id="bulk-title">
-        Edit {{ selectedIds.size }} selected {{ selectedIds.size === 1 ? 'card' : 'cards' }}
+        Edit {{ cardCount }} selected {{ cardCount === 1 ? 'card' : 'cards' }}
       </h2>
       <button
         type="button"
@@ -42,7 +42,8 @@
             {{ choice.label }}
           </button>
         </div>
-        <p role="alert" *ngIf="selectedIds.size > 500">Select between 1 and 500 card rows.</p>
+        <p role="alert" *ngIf="tooMany">{{ tooManyText }}</p>
+        <p *ngIf="mayHideCopies">Copies hidden by filters are not changed.</p>
         <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
         <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
           <label *ngIf="action === 'tag'"
@@ -134,7 +135,7 @@
             [disabled]="!busy() && !canRemove"
             (click)="askRemove()"
           >
-            <span>{{ removeLabel }}</span>
+            <span>{{ removeButtonLabel }}</span>
           </button>
         </ng-container>
         <!-- The page is out of date: read it again, and act on what it then shows. -->
@@ -150,7 +151,7 @@
 <app-confirm-dialog
   *ngIf="open && confirmingRemove()"
   [heading]="removeLabel + '?'"
-  message="All copies of the selected cards will be removed from this collection. You can undo this for 5 seconds."
+  [message]="removeMessage"
   [confirmLabel]="removeLabel"
   (confirmed)="confirmRemove()"
   (cancelled)="cancelRemove()"

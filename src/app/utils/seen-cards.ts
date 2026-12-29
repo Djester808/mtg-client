@@ -2,6 +2,7 @@
 // taken with it (MtgEngine#962, #997). Mirrors MtgEngine.Api/Dtos SeenCollectionCard.
 
 import { HttpErrorResponse } from '@angular/common/http';
+import { finishTotal } from '../models/card-finishes';
 import { CollectionCardDto } from '../models/collection.models';
 import { describeHttpError } from './http-error.utils';
 
@@ -33,6 +34,32 @@ export function seenCards(ids: readonly string[], rows: readonly CollectionCardD
       quantityEtched: row?.quantityEtched ?? 0,
     };
   });
+}
+
+/** The most rows one bulk change takes (the API's `CardIds` limit). */
+export const MAX_BULK_ROWS = 500;
+export const TOO_MANY_ROWS = 'Too many to change at once. Select fewer cards.';
+
+/**
+ * How a window names what a bulk change will touch: "2 cards", or "3 copies of 1 card" when the
+ * copies are not one a card. A card is a tile: a row, or with `merged` every row of one card.
+ * `rows` are the stored rows, never the merged tiles (MtgEngine#1033).
+ */
+export function selectionWords(
+  ids: ReadonlySet<string>,
+  rows: readonly CollectionCardDto[],
+  merged: boolean,
+): string {
+  const picked = rows.filter((row) => ids.has(row.id));
+  // An id whose row is not loaded has no copies to count: name the selection by its ids.
+  if (picked.length !== ids.size) return cardWords(ids.size);
+  const cards = merged ? new Set(picked.map((row) => row.oracleId)).size : picked.length;
+  const copies = picked.reduce((n, row) => n + finishTotal(row), 0);
+  return copies === cards ? cardWords(cards) : `${copies} copies of ${cardWords(cards)}`;
+}
+
+function cardWords(n: number): string {
+  return `${n} ${n === 1 ? 'card' : 'cards'}`;
 }
 
 /** What the store is told about a bulk move that failed. */

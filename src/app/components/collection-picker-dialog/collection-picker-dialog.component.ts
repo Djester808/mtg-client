@@ -42,6 +42,8 @@ export class CollectionPickerDialogComponent implements OnChanges {
   @Input() error = '';
   @Input() busy = false;
   @Input() bulk = false;
+  /** The transfer cannot run as it stands; `error` says why. */
+  @Input() blocked = false;
   newName = '';
   normal = 0;
   foil = 0;
