@@ -248,7 +248,7 @@ function checkLayout(
 function checkPlacement(name: string, docks: boolean, open: Look, closed: Look) {
   // Build replaces the workspace. Docking a deck tool narrows the workspace
   // and repositions its buttons, but must never resize the trigger. The long
-  // name and the value eye follow text that expands or collapses before them.
+  // name's toggle follows text that expands or collapses before it.
   if (name !== 'Build') {
     if (!docks && !open.disc) expect.soft(open.scrollers, name).toEqual(closed.scrollers);
     if (name === 'charts') {
@@ -256,7 +256,7 @@ function checkPlacement(name: string, docks: boolean, open: Look, closed: Look) 
       expect
         .soft([open.box[0], ...open.box.slice(2)])
         .toEqual([closed.box[0], ...closed.box.slice(2)]);
-    } else if (open.disc || docks || name === 'Value' || name === 'name' || name.endsWith('-empty'))
+    } else if (open.disc || docks || name === 'name' || name.endsWith('-empty'))
       expect.soft(open.box.slice(2), name).toEqual(closed.box.slice(2));
     else expect.soft(open.box, name).toEqual(closed.box);
   }
@@ -392,7 +392,6 @@ const binder = {
   Export: '.export-btn',
   Add: '.header-actions .add-btn',
   Select: '.collection-select',
-  Value: '.value-toggle',
 };
 for (const [name, selector] of Object.entries(binder)) {
   test(
@@ -413,6 +412,34 @@ for (const [name, selector] of Object.entries(binder)) {
     },
   );
 }
+
+// The eye is a toggle too, but a bare icon: its state is the icon, "Value hidden" and
+// aria-pressed, never the pressed buttons' fill and ring (MtgEngine#1022).
+test('binder value eye stays bare when pressed', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  await openScreen(page, context, 'binder');
+  const eye = page.locator('.value-toggle');
+  const look = () =>
+    eye.evaluate((b) => {
+      (b as HTMLElement).blur();
+      const s = getComputedStyle(b);
+      return {
+        fill: s.backgroundColor,
+        border: s.borderTopWidth,
+        ring: s.boxShadow,
+        outline: s.outlineStyle,
+        icon: b.querySelector('i')!.className,
+      };
+    });
+  const bare = { fill: 'rgba(0, 0, 0, 0)', border: '0px', ring: 'none', outline: 'none' };
+  await expect(eye).toHaveAttribute('aria-pressed', 'false');
+  expect(await look()).toEqual({ ...bare, icon: 'bi bi-eye-slash' });
+  await eye.click();
+  await page.mouse.move(1, 1);
+  await expect(eye).toHaveAttribute('aria-pressed', 'true');
+  expect(await look()).toEqual({ ...bare, icon: 'bi bi-eye' });
+  await expect(page.locator('.tools-meta')).toContainText('Value hidden');
+});
 
 test.describe('mouse including folded layouts', () => {
   test.beforeEach(async ({}, info) => test.skip(info.project.name !== 'desktop-1280'));

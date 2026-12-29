@@ -325,7 +325,8 @@
       --open-surface: linear-gradient(var(--open-tint), var(--open-tint)) var(--bg-void);
     }
 
-    &:not(.tile-select, .chip-dfc-badge, .fx-toggle),
+    // The bare eye says its state with its icon and "Value hidden" (MtgEngine#1022).
+    &:not(.tile-select, .chip-dfc-badge, .fx-toggle, .value-toggle),
     &.tile-select > i,
     &.chip-dfc-badge > .chip-dfc-glyph,
     &.fx-toggle > .fx-toggle-pill {

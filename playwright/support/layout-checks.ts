@@ -85,8 +85,9 @@ export function findClippedControls(
             `"${label}" box ${Math.round(r.left)}..${Math.round(r.right)} leaves the screen`,
           );
         for (const n of [el, ...Array.from(el.querySelectorAll<HTMLElement>('*'))]) {
-          // Screen-reader names are deliberately clipped to one pixel.
-          if (n.classList.contains('sr-only') && n.clientWidth <= 1 && n.clientHeight <= 1)
+          // Screen-reader names are deliberately clipped to one pixel. `back-word` is the binder's
+          // back label, hidden that way on a phone only (MtgEngine#1022).
+          if (n.matches('.sr-only, .back-word') && n.clientWidth <= 1 && n.clientHeight <= 1)
             continue;
           if (getComputedStyle(n).overflowX !== 'visible' && n.scrollWidth > n.clientWidth)
             found.push(
