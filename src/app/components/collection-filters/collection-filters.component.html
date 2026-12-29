@@ -67,7 +67,7 @@
   (pointerdown)="choices.hold()"
   (keydown)="choices.hold()"
 >
-  <header (keydown.shift.tab)="backFromHeader($event)">
+  <header [class.long-count]="copies >= 100000" (keydown.shift.tab)="backFromHeader($event)">
     <div class="heading">
       <strong>Filters</strong>
       <span role="status">
@@ -391,6 +391,12 @@
   }
   @if (rows()?.same; as same) {
     <div class="same">Same on every card: {{ same }}</div>
+  }
+  <!-- The room "Includes / Only / Exactly" takes once a colour is picked, held at the end of the
+       phone's sheet until then: the sheet keeps its height, and so its top. Never seen, read or
+       focused. -->
+  @if (screen.isPhone() && rows()?.colors?.length && !activeColors.size) {
+    <app-color-mode class="mode-room" inert aria-hidden="true" [mode]="filters.colorMode" />
   }
 </section>
 <!-- The page's own bar controls (View, Select) go between Filters and the tokens, so the Tab

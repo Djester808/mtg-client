@@ -469,13 +469,8 @@ for (const { width, height, scale } of SHOTS) {
         };
       });
       expect.soft(Math.abs(edge.bar - edge.add), `${layout}: row end`).toBeLessThanOrEqual(1);
-      expect.soft(edge.search, `${layout}: field`).toBeLessThanOrEqual(861);
-      // The field takes the line's spare room, up to its cap.
-      if (width > 375)
-        expect
-          // Two 8 px gaps stand around the empty track that takes what the cap leaves.
-          .soft(edge.hole <= 16 || edge.search >= 858, `${layout}: hole ${edge.hole}`)
-          .toBe(true);
+      // The field takes all the line's spare room: no cap, no hole (MtgEngine#1083).
+      if (width > 375) expect.soft(edge.hole, `${layout}: hole`).toBeLessThanOrEqual(16);
     }
   });
 
