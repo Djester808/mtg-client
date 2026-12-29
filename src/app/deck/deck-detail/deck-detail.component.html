@@ -54,7 +54,7 @@
             <i class="bi bi-pencil" aria-hidden="true"></i>
           </button>
         </div>
-        <div class="header-name-wrap is-renaming" *ngIf="isRenaming">
+        <div class="header-name-wrap" *ngIf="isRenaming">
           <input
             class="rename-input"
             aria-label="Deck name"
@@ -67,12 +67,15 @@
             (keydown.escape)="cancelRename()"
             (blur)="isRenaming && commitRename(deck, true)"
           />
-          <app-save-status
-            errorId="deck-rename-error"
-            [busyText]="rename.busy ? 'Saving…' : ''"
-            [error]="rename.error"
-          />
         </div>
+        <!-- Its own line under the title line, so nothing on that line moves (MtgEngine#1091). -->
+        <app-save-status
+          class="header-rename-status"
+          *ngIf="isRenaming"
+          errorId="deck-rename-error"
+          [busyText]="rename.busy ? 'Saving…' : ''"
+          [error]="rename.error"
+        />
 
         <ng-container *ngIf="!compactHeader">
           <ng-container

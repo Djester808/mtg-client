@@ -490,7 +490,7 @@
           type="button"
           class="modal-close-btn"
           aria-label="Close"
-          [disabled]="create.busy"
+          [disabled]="create.busy && !create.slow"
           (click)="closeCreateForm()"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -527,7 +527,7 @@
           <button
             type="button"
             class="cancel-btn"
-            [disabled]="create.busy"
+            [disabled]="create.busy && !create.slow"
             (click)="closeCreateForm()"
           >
             Cancel

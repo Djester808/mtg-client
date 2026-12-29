@@ -844,7 +844,7 @@ describe('DeckDetailComponent — rename', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(component.isRenaming).toBeTrue();
     expect(component.renameDraft).toBe('New Deck Name');
-    expect(el.querySelector('.header-name-wrap [role=alert]')!.textContent!.trim()).toBe(
+    expect(el.querySelector('.header-rename-status [role=alert]')!.textContent!.trim()).toBe(
       'Server broke',
     );
     expect(store.dispatch).toHaveBeenCalledTimes(1);
@@ -859,8 +859,63 @@ describe('DeckDetailComponent — rename', () => {
 
     answerSave(store.dispatch as jasmine.Spy, 'Server broke');
 
-    expect(component.tagDraft).toBe('Combo');
+    expect(component.tagDraft).toBe('combo');
     expect(toast).toHaveBeenCalledOnceWith('Server broke');
+  });
+
+  const tagged = (tags: string[]) => ({
+    ...INITIAL_STATE,
+    deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck(), tags } },
+  });
+
+  it('does not put back a tag the deck has by the time it is refused', async () => {
+    const { component, store } = await setup();
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    store.setState(tagged(['combo']));
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+
+    expect(component.tagDraft).toBe('');
+  });
+
+  it('gives back both of two refused tags, and Enter sends both', async () => {
+    const { component, store } = await setup();
+    const dispatch = store.dispatch as jasmine.Spy;
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    component.tagDraft = 'ram';
+    component.commitTagInput({ ...makeDeck(), tags: ['combo'] });
+
+    // The second write is still on its way, so the deck shows both.
+    store.setState(tagged(['combo', 'ram']));
+    answerSave(dispatch, 'Server broke', 0);
+    store.setState(tagged([]));
+    answerSave(dispatch, 'Server broke', 1);
+    expect(component.tagDraft).toBe('combo, ram');
+
+    component.commitTagInput(makeDeck());
+
+    expect(dispatch.calls.mostRecent().args[0].tags).toEqual(['combo', 'ram']);
+    expect(component.tagDraft).toBe('');
+  });
+
+  it('puts focus on Rename once the server accepts a name entered with Enter', async () => {
+    const { component, fixture, store } = await setup();
+    store.setState(tagged([]));
+    fixture.detectChanges();
+    component.startRename(makeDeck());
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(el);
+    el.querySelector<HTMLInputElement>('.rename-input')!.focus();
+    component.renameDraft = 'New Deck Name';
+    component.commitRename(makeDeck());
+
+    answerSave(store.dispatch as jasmine.Spy);
+
+    expect(document.activeElement?.matches('.rename-btn, .deck-more-btn')).toBeTrue();
+    el.remove();
   });
 
   it('leaves a tag typed since alone when an earlier one is refused', async () => {
@@ -3784,12 +3839,15 @@ describe('DeckDetailComponent — tagHistory', () => {
     expect(component.tagHistory).toEqual(['aggro', 'combo']);
   });
 
-  it('addTag and removeTag dispatch only the new tag list', async () => {
+  it('adding and removing a tag dispatch only the new tag list', async () => {
     const { component, store } = await setup();
     const deck = { ...makeDeck(), tags: ['combo'] };
-    component.addTag(deck, 'Ramp');
+    component.tagDraft = 'Ramp';
+    component.commitTagInput(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', tags: ['combo', 'ramp'] }),
+      jasmine.objectContaining(
+        DeckActions.updateDeckMeta({ id: 'deck-1', tags: ['combo', 'ramp'] }),
+      ),
     );
     component.removeTag(deck, 'combo');
     expect(store.dispatch).toHaveBeenCalledWith(
@@ -3810,9 +3868,10 @@ describe('DeckDetailComponent — tagHistory', () => {
     );
   });
 
-  it('addTag saves tag to localStorage and prepends to tagHistory', async () => {
+  it('adding a tag saves it to localStorage and prepends to tagHistory', async () => {
     const { component } = await setup();
-    component.addTag(makeDeck(), 'ramp');
+    component.tagDraft = 'ramp';
+    component.commitTagInput(makeDeck());
     expect(component.tagHistory[0]).toBe('ramp');
     expect(JSON.parse(localStorage.getItem('mtg-tag-history') || '[]')[0]).toBe('ramp');
   });
@@ -3820,7 +3879,8 @@ describe('DeckDetailComponent — tagHistory', () => {
   it('tagHistory deduplicates: re-adding a tag moves it to front', async () => {
     localStorage.setItem('mtg-tag-history', JSON.stringify(['ramp', 'aggro']));
     const { component } = await setup();
-    component.addTag(makeDeck(), 'aggro');
+    component.tagDraft = 'aggro';
+    component.commitTagInput(makeDeck());
     expect(component.tagHistory[0]).toBe('aggro');
     expect(component.tagHistory.filter((t) => t === 'aggro')).toHaveSize(1);
   });

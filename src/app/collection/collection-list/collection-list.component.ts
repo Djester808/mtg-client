@@ -145,15 +145,18 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   /** Stable identity so the grid animates only the tiles that actually changed. */
   trackById = (_: number, col: CollectionDto): string => col.id;
 
+  /** While a save is unanswered the window reopens on it, so it is never written twice. */
   openCreateForm(): void {
-    this.createForm.reset({ name: '', description: '' });
-    this.create.reset();
+    if (!this.create.busy) {
+      this.createForm.reset({ name: '', description: '' });
+      this.create.reset();
+    }
     this.showCreateForm = true;
   }
 
-  /** Stays while saving, so the answer finds the window and nobody creates it twice. */
+  /** Stays while saving, but not for ever: a save that is never answered must not trap anyone. */
   closeCreateForm(): void {
-    if (!this.create.busy) this.showCreateForm = false;
+    if (!this.create.busy || this.create.slow) this.showCreateForm = false;
   }
 
   submitCreate(): void {
@@ -164,10 +167,24 @@ export class CollectionListComponent implements OnInit, OnDestroy {
       name,
       (ticket) => CollectionActions.createCollection({ request: { name, description }, ticket }),
       (gone) => {
-        if (gone) this.toast.show(`Created “${name}”.`, 'success');
-        else this.showCreateForm = false;
+        if (gone || !this.showCreateForm) this.toast.show(`Created “${name}”.`, 'success');
+        else this.closeCreated();
+      },
+      false,
+      (error) => {
+        if (!this.showCreateForm) this.toast.error(error);
       },
     );
+  }
+
+  /**
+   * The dialog hands focus back as it goes, but the opener is still off then if the connection
+   * came back with this answer: it is offered focus again once it has been drawn.
+   */
+  private closeCreated(): void {
+    this.showCreateForm = false;
+    this.cdr.detectChanges();
+    if (document.activeElement === document.body) focusListCreateButton(this.host.nativeElement);
   }
 
   // ---- Delete --------------------------------------------
@@ -240,7 +257,11 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   startRename(col: CollectionDto): void {
     this.menuColId = null;
-    if (this.rename.busy) return;
+    if (this.rename.busy) {
+      if (col.id !== this.renamingColId)
+        this.toast.show('Wait until the other name is saved.', 'info');
+      return;
+    }
     this.rename.reset();
     this.renamingColId = col.id;
     this.renameDraft = col.name;

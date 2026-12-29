@@ -3514,40 +3514,49 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
-  addTag(deck: DeckDetailDto, tag: string, refused?: () => void): void {
-    const t = tag.trim().toLowerCase();
-    if (!t || (deck.tags ?? []).includes(t)) return;
-    const tags = [...(deck.tags ?? []), t];
-    this.saveTagToHistory(t);
-    if (!refused) {
-      this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
-      return;
-    }
-    this.sendSave(
-      (ticket) => DeckActions.updateDeckMeta({ id: deck.id, tags, ticket }),
-      (error, gone) => {
-        if (!error || gone) return;
-        this.toast.error(error);
-        refused();
-      },
-    );
-  }
-
   removeTag(deck: DeckDetailDto, tag: string): void {
     const tags = (deck.tags ?? []).filter((t) => t !== tag);
     this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
   }
 
+  /** Tags refused since the field was last sent, and what of them the field was given back. */
+  private readonly refusedTags = new Set<string>();
+  private restoredTags = '';
+
+  /** A comma ends a tag, so several given back go out again as several. */
   commitTagInput(deck: DeckDetailDto): void {
-    const tag = this.tagDraft.trim();
-    if (tag) {
-      this.addTag(deck, tag, () => {
-        // Refused: the typed tag goes back, unless another is being typed (MtgEngine#1091).
-        this.tagDraft ||= tag;
-        this.cdr.markForCheck();
-      });
-      this.tagDraft = '';
-    }
+    const typed = this.tagDraft.split(',').map((t) => t.trim().toLowerCase());
+    const added = [...new Set(typed)].filter((t) => t && !(deck.tags ?? []).includes(t));
+    this.tagDraft = this.restoredTags = '';
+    this.refusedTags.clear();
+    if (!added.length) return;
+    added.forEach((t) => this.saveTagToHistory(t));
+    const tags = [...(deck.tags ?? []), ...added];
+    this.sendSave(
+      (ticket) => DeckActions.updateDeckMeta({ id: deck.id, tags, ticket }),
+      (error, gone) => {
+        if (gone) return;
+        if (error) {
+          this.toast.error(error);
+          added.forEach((t) => this.refusedTags.add(t));
+        }
+        this.giveBackRefusedTags();
+      },
+    );
+  }
+
+  /**
+   * Refused tags go back into the field (MtgEngine#1091), except those the deck has by now and
+   * unless the reader is typing something else there.
+   */
+  private giveBackRefusedTags(): void {
+    if (this.tagDraft !== this.restoredTags) return;
+    this.deck$.pipe(take(1)).subscribe((deck) => {
+      const has = deck?.tags ?? [];
+      this.restoredTags = [...this.refusedTags].filter((t) => !has.includes(t)).join(', ');
+      this.tagDraft = this.restoredTags;
+      this.cdr.markForCheck();
+    });
   }
 
   // ---- Detail cover picker ----------------------------------

@@ -370,19 +370,13 @@
   }
 }
 
+// The shared field, as the deck list's: its height, 16 px on touch and the red edge of a refusal.
 .rename-input {
+  @include controls.ctl-field;
   width: 100%;
-  background: var(--bg-raised);
-  border: 1px solid rgba(184, 0, 224, 0.5);
-  border-radius: 6px;
-  color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.04em;
-  padding: 5px 8px;
-  outline: none;
-  box-sizing: border-box;
 }
 
 // ---- Create modal ----------------------------------------
