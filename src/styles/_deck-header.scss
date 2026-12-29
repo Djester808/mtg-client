@@ -13,10 +13,11 @@
       flex-direction: column;
       flex-wrap: nowrap;
       align-items: stretch;
-      // The count under the name takes a line: the lines below give its height back, so at
-      // 200% text the first card still starts on a 375 x 667 screen (MtgEngine#1098).
-      gap: 6px;
-      padding-block: 12px 6px;
+      gap: 8px;
+      // The count under the name takes a line: the foot and that line's box (below) give
+      // height back, so at 200% text the first card still starts on a 375 x 667 screen
+      // (MtgEngine#1098). The mock-up's gaps between the lines stay.
+      padding-block: 12px 8px;
     }
   }
 
@@ -44,6 +45,14 @@
     }
     .header-name-wrap {
       gap: 4px;
+    }
+    // Too narrow for one line, a commander deck takes two whole ones: the name, then Format,
+    // status and Commander at the left with the actions at the right. Without this the actions
+    // alone dropped to the second line and left the room under the name empty (MtgEngine#1098).
+    @include upto($bp-wide) {
+      .deck-identity:has(~ .tool-btn--cmdr) {
+        flex: 1 1 calc(100% - 200px);
+      }
     }
     .rename-btn {
       margin-block: calc((var(--title-line) - var(--ctl-h)) / 2);
@@ -120,7 +129,10 @@
     min-width: 0;
   }
 
+  // 10 px under the title line.
   .deck-line--facts {
+    margin-top: 2px;
+
     @include upto($bp-phone) {
       gap: 6px;
 
@@ -136,7 +148,11 @@
 
     @include upto($bp-phone) {
       font-size: calc(12px * var(--text-scale, 1));
+      line-height: calc(16px * var(--text-scale, 1));
     }
+  }
+  .detail-header.compact .deck-meta-line {
+    line-height: calc(16px * var(--text-scale, 1));
   }
 
   // Every button of the header is the one outlined control.

@@ -131,7 +131,9 @@ async function checkPhoneHeader(page: Page, count: number, scale: number, where:
     { ...square, tooltip: 'Build with AI' },
     { y, height: 44, icon: true, label: 'New' },
   ]);
-  if (scale === 1) {
+  // At 320 px Back, the title and three buttons do not share a line (MtgEngine#1098): the
+  // buttons take the second one together.
+  if (scale === 1 && page.viewportSize()!.width >= 375) {
     const box = (await title.boundingBox())!;
     expect(box.y + box.height / 2, where).toBeCloseTo(y + 22, 0);
   }
@@ -158,13 +160,14 @@ for (const count of [0, 12, 1234]) {
       scales: [1, 2],
       each: async ({ width, scale, where }) => {
         const phone = width < 640;
-        expect(await header.locator('.back-btn').isVisible(), where).toBe(!phone);
+        // The title stands beside Back on every width, as on My collections (MtgEngine#1098).
+        expect(await header.locator('.back-btn').isVisible(), where).toBe(true);
         if (phone) await checkPhoneHeader(page, count, scale!, where);
         else
           expect(await actions.allInnerTexts(), where).toEqual([
             'Import',
             'Build with AI',
-            'New Deck',
+            'New deck',
           ]);
         if (count === 12 && width === 320 && scale === 2) {
           const [first] = await tokenDump(
@@ -727,9 +730,7 @@ async function checkToolbar(page: Page, where: string) {
     page.locator(selector).evaluate((n) => n.getBoundingClientRect().right);
   const sort = page.getByRole('combobox', { name: /Sort decks/ });
   const box = (await sort.boundingBox())!;
-  expect
-    .soft(box.x + box.width, where + ' sort aligned with New Deck')
-    .toBeCloseTo(await right('.list-header .create-btn'), 0);
+  // The sort stands after the folders, no longer at the page's far edge (MtgEngine#1098).
   expect
     .soft(box.x - (await right('.folder-trigger')), where + ' folder to sort gap')
     .toBeCloseTo(8, 0);
@@ -740,31 +741,27 @@ async function checkPhoneRows(page: Page) {
     'Commander',
     '100 cards',
     '$641.10',
+    // The verdict is a fact of the same line (MtgEngine#1098).
+    'Legal',
   ]);
   const rows = await page.locator('.deck-info').evaluateAll((nodes) =>
     nodes.map((node) => {
       const box = (selector: string) => node.querySelector(selector)!.getBoundingClientRect();
       const facts = box('.deck-facts');
-      const verdict = node.querySelector('.verdict')?.getBoundingClientRect();
       return {
-        lines: facts.height / box('.card-count').height,
         before: facts.top - box('.deck-name').bottom,
-        after: verdict && verdict.top - facts.bottom,
-        bottom: node.getBoundingClientRect().bottom - (verdict ?? facts).bottom,
+        bottom: node.getBoundingClientRect().bottom - facts.bottom,
       };
     }),
   );
-  expect
-    .soft(
-      rows.map((r) => r.lines),
-      'one facts line per deck',
-    )
-    .toEqual(Array(12).fill(1));
+  expect(rows).toHaveLength(12);
   await expect(page.locator('.unpriced')).toHaveText('3 unpriced');
   await expect(page.locator('.unpriced')).toBeVisible();
+  // The facts are one wrapping run under the name (MtgEngine#1098): every row starts it at
+  // the same height and nothing is reserved under it.
   for (const row of rows) {
-    if (row.after != null) expect.soft(row.after, 'even gaps').toBe(row.before);
-    else expect.soft(row.bottom, 'no reserved status line').toBeCloseTo(10, 0);
+    expect.soft(row.before, 'facts under the name').toBeCloseTo(rows[0].before, 0);
+    expect.soft(row.bottom, 'no reserved status line').toBeCloseTo(rows[0].bottom, 0);
   }
 }
 
@@ -820,7 +817,8 @@ test('rows, grid and last right-hand menu fit at both text sizes', async ({
         const unpriced = cards.first().locator('.unpriced');
         await expect(unpriced).toHaveText('3 unpriced');
         if (scale === 2) {
-          const facts = (await cards.first().locator('.deck-facts').boundingBox())!;
+          // A wrapped note starts where the first fact starts: under the name.
+          const facts = (await cards.first().locator('.deck-facts > :first-child').boundingBox())!;
           const note = (await unpriced.boundingBox())!;
           expect(note.x, where).toBeCloseTo(facts.x, 0);
         }

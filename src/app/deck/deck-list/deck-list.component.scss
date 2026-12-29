@@ -51,6 +51,10 @@
       flex: 1 1 25ch;
       max-width: 480px;
     }
+    // The folder button, once collapsed, stays beside the sort and not across its spare room.
+    .folder-bar {
+      justify-content: flex-end;
+    }
   }
 }
 .folder-bar {

@@ -557,9 +557,11 @@ for (const [name, button, panel] of [
     context,
   }, info) => {
     test.skip(info.project.name !== 'desktop-1280');
-    await open(page, context, 1024, 544);
+    // 560, not 544: the header takes two lines at 1024 (MtgEngine#1098), and at 544 under
+    // 240 px are left below the button, where a panel goes to the top of the screen by design.
+    await open(page, context, 1024, 560);
     await page.locator(button).click();
-    for (const height of [540, 544]) {
+    for (const height of [540, 560]) {
       await resize(page, { width: 1024, height });
       await settle(page);
       const at = (await page.locator(button).boundingBox())!;
