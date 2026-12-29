@@ -15,6 +15,8 @@ import { DeckCommanders } from '../deck-commanders';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { FocusFollowsMove } from '../../shared/focus-follows-move';
+import { placeMenu } from '../../shared/menu-placement';
+import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import {
   closesDrawer,
   DeckDrawer,
@@ -331,6 +333,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     else if (id === 'published') void this.router.navigate(['/community/forum']);
     else if (id === 'rename') this.startRename(deck);
     this.cdr.markForCheck();
+  }
+
+  /** The header's Insights button closes whichever of its two drawers is open. */
+  toggleInsights(): void {
+    if (this.showManaSuggestPanel) this.toggleManaSuggestPanel();
+    else this.openSidePanel('stats');
   }
 
   /** The Insights switch: the two drawers change places at once, and focus follows. */
@@ -3467,6 +3475,31 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   toggleFormatMenu(): void {
     this.showFormatMenu = !this.showFormatMenu;
     this.cdr.markForCheck();
+    if (this.showFormatMenu) {
+      afterNextRender(() => this.placeFormatMenu(), { injector: this.injector });
+    }
+  }
+
+  /** Inside the screen and under the top bar, wherever the header put the button. */
+  private placeFormatMenu(): void {
+    const menu = this.host.nativeElement.querySelector<HTMLElement>('#format-menu');
+    const wrap = menu?.parentElement;
+    if (!menu || !wrap) return;
+    const anchor = wrap.getBoundingClientRect();
+    const safe = safeAreaBox(document);
+    safe.top = Math.max(safe.top, navBarBottom(document));
+    // offset sizes: the entry animation scales the box it draws.
+    const size = { width: menu.offsetWidth, height: menu.offsetHeight };
+    const at = placeMenu(anchor, size, safe);
+    const height = Math.min(size.height, at.maxHeight);
+    const top = at.bottom === null ? at.top : at.bottom - height;
+    Object.assign(menu.style, {
+      left: `${at.left - anchor.left}px`,
+      right: 'auto',
+      top: `${top - anchor.top}px`,
+      maxWidth: `${at.maxWidth}px`,
+      maxHeight: `${height}px`,
+    });
   }
 
   setFormat(format: string | null): void {

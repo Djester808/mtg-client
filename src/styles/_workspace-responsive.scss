@@ -470,6 +470,10 @@
     app-deck-detail .groups-area.is-list .card-list {
       max-width: 47.5rem;
     }
+    // A row's thumbnail starts on its group heading's edge; its hover keeps the inset.
+    app-deck-detail .groups-area.is-list .card-row {
+      margin-left: calc(-1 * var(--space-2));
+    }
     // Short names ("Main (95)") where the long ones would crowd the search field.
     app-deck-detail .board-row app-board-switch {
       flex: none;

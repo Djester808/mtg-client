@@ -262,6 +262,15 @@ app-select-menu.sort-select-menu {
 .phone-word {
   display: none;
 }
+// A short screen at large text has no height for the three lines the summary takes.
+@media (max-height: $bp-short) {
+  :host-context(html[data-large-text]) .view-trigger > .full-words {
+    display: none;
+  }
+  :host-context(html[data-large-text]) .view-trigger > .phone-word {
+    display: inline;
+  }
+}
 @include upto($bp-phone) {
   .view-trigger {
     padding-inline: 6px;

@@ -6506,6 +6506,13 @@ html.reduce-motion *::after {
 app-deck-detail .deck-building .detail-body {
   position: relative;
 }
+// Build stands over the page on computers; a drawer opened from its header stays on top.
+@include from($bp-nav) {
+  app-deck-detail .deck-building .detail-body .side-panel.is-open {
+    position: relative;
+    z-index: layers.$z-page-header-open;
+  }
+}
 @include short-landscape {
   app-deck-detail > .detail-shell.deck-building {
     > .detail-header {

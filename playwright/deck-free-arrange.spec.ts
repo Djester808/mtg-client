@@ -186,7 +186,9 @@ for (const [width, height, scale] of [
         const count = await target.locator('.free-card').count();
         const a = (await source.boundingBox())!;
         const b = (await target.boundingBox())!;
-        await page.mouse.move(a.x + a.width / 2, a.y + 8);
+        // Press where the card is on screen: at large text the next column only peeks in.
+        const onScreen = page.viewportSize()!.width - 40;
+        await page.mouse.move(Math.min(a.x + a.width / 2, onScreen), a.y + 8);
         await page.mouse.down();
         await page.mouse.move(b.x + b.width / 2, a.y + 8, { steps: 8 });
         await page.mouse.up();

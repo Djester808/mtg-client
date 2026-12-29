@@ -110,6 +110,14 @@ const screens: Screen[] = [
       route,
       panel: { trigger: '.view-trigger', scope: '.view-panel' },
     })),
+  // What a phone header keeps behind More (MtgEngine#848).
+  ...routes
+    .filter((r) => r.id === 'deck-detail')
+    .map((route) => ({
+      id: 'deck more',
+      route,
+      panel: { trigger: '.deck-more-btn', scope: '.tile-menu' },
+    })),
   // The checks, problems and card marks of a deck that breaks its rules (MtgEngine#848).
   ...routes
     .filter((r) => r.id === 'deck-violations')
@@ -132,6 +140,7 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
   return {
     'deck filters': [6, 6],
     'deck rules': [8, 3],
+    'deck more': phone ? [6, 6] : [4, 4],
     'shared deck filters': [6, 6],
     home: phone ? [10, 8] : [29, 32],
     login: [9, 4],
@@ -147,7 +156,7 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     deck: [10, 7],
     // A phone header keeps Publish, tags and the other tools behind More (MtgEngine#848).
     'deck-detail': phone ? [16, 13] : [22, 16],
-    'deck-violations': phone ? [15, 13] : [30, 19],
+    'deck-violations': phone ? [15, 13] : [27, 19],
     'commander-detail': [160, 38],
     'forum-post': [40, 10],
     explore: [28, 19],
