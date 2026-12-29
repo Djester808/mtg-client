@@ -46,6 +46,34 @@ export class CollectionSelectBarComponent implements AfterViewInit {
 
   @Input({ required: true }) count!: number;
   @Input({ required: true }) total!: number;
+  private off: 'loading' | 'failed' | '' = '';
+  /** Why Move to… and Edit… are off while the list is read again, or ''. */
+  @Input() set hold(value: 'loading' | 'failed' | '') {
+    // A button going off drops focus, and a window closing cannot give it back to one.
+    if (value && !this.off) setTimeout(() => this.keepFocus());
+    this.off = value;
+  }
+  get hold(): 'loading' | 'failed' | '' {
+    return this.off;
+  }
+  @Output() retry = new EventEmitter<void>();
+
+  tryAgain(): void {
+    // Try again leaves while the list is read, so focus moves on first.
+    this.doneButton()?.focus();
+    this.retry.emit();
+  }
+
+  private keepFocus(): void {
+    const active = document.activeElement;
+    if (!active || active === document.body || active.matches('.select-bar button:disabled'))
+      this.doneButton()?.focus();
+  }
+
+  private doneButton(): HTMLButtonElement | null {
+    return this.host.nativeElement.querySelector('.select-done');
+  }
+
   @Output() selectAll = new EventEmitter<void>();
   @Output() clear = new EventEmitter<void>();
   @Output() move = new EventEmitter<void>();

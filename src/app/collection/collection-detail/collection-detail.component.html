@@ -460,6 +460,8 @@
     *ngIf="moves.selectMode && collection() as selCol"
     [count]="selectedTiles(selCol)"
     [total]="filteredCards(selCol).length"
+    [hold]="selectionHold"
+    (retry)="paging.retry()"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
     (clear)="moves.clearSelection()"
     (move)="openBulkMove(selCol)"

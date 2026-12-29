@@ -173,6 +173,23 @@ export class CardFilters {
     return this.hasFacets || !!this.query.trim();
   }
 
+  /**
+   * A filter that two printings of one card can answer differently, so it may hide some of a
+   * card's rows. Colour, type and mana value are the card's own, the same on every printing.
+   */
+  get splitsPrintings(): boolean {
+    return (
+      !!this.location ||
+      !!this.finish ||
+      !!this.condition ||
+      !!this.language ||
+      !!this.tag ||
+      this.duplicatesOnly ||
+      this.rarities.size > 0 ||
+      this.set !== null
+    );
+  }
+
   /** Any filter other than the name search: facets, set, finish, tag and the rest. */
   get hasFacets(): boolean {
     return (

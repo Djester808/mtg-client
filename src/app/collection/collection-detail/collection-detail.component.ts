@@ -189,14 +189,29 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
    * that arrived behind a window is left out of that window, and in once it has closed.
    */
   openBulkEdit(col: CollectionDetailDto): void {
+    if (this.selectionHold) return;
     this.moves.completeTiles(this.filteredCards(col));
     this.bulkDetailsOpen = true;
+  }
+  /**
+   * Why Move to… and Edit… are off, or ''. With printings merged a tile stands for every row
+   * of its card, and only the page asked for says which rows those are (MtgEngine#1033).
+   */
+  get selectionHold(): '' | 'loading' | 'failed' {
+    return this.groupSameCard ? this.paging.hold : '';
+  }
+  /** A window already open counted rows that no longer stand for the whole card. */
+  private closeHeldWindows(): void {
+    if (!this.selectionHold) return;
+    this.bulkDetailsOpen = false;
+    this.moves.closeBulkMove();
   }
   closeBulkEdit(col: CollectionDetailDto): void {
     this.bulkDetailsOpen = false;
     this.moves.completeTiles(this.filteredCards(col));
   }
   openBulkMove(col: CollectionDetailDto): void {
+    if (this.selectionHold) return;
     this.moves.completeTiles(this.filteredCards(col));
     this.moves.openBulkMove();
   }
@@ -211,7 +226,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
   /** A merged tile whose rows a filter may split: the ones it hides are not acted on. */
   get mayHideCopies(): boolean {
-    return this.groupSameCard && this.filters.hasFacets;
+    return this.groupSameCard && this.filters.splitsPrintings;
   }
   /** Reload in the move dialog: nothing was moved, so the selection stands. */
   reloadAfterRefusedMove(): void {
@@ -332,6 +347,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       col,
       this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode),
     );
+    this.closeHeldWindows();
     if (!this.moves.selectedIds.size) return;
     const view = this.gridView(col);
     this.moves.retainVisible(view.matching);
@@ -536,13 +552,20 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.events
       .pipe(
-        ofType(CollectionActions.refreshCollection, CollectionActions.refreshCollectionFailure),
+        ofType(
+          CollectionActions.refreshCollection,
+          CollectionActions.refreshCollectionFailure,
+          CollectionActions.loadCollectionSuccess,
+        ),
         takeUntil(this.destroy$),
       )
-      .subscribe(({ id, type }) => {
-        if (id !== this.collectionId) return;
-        if (type === CollectionActions.refreshCollection.type) this.paging.begin();
+      .subscribe((action) => {
+        const read = action.type === CollectionActions.loadCollectionSuccess.type;
+        if ((read ? action.collection.id : action.id) !== this.collectionId) return;
+        if (action.type === CollectionActions.refreshCollection.type) this.paging.begin();
+        else if (read) this.paging.loaded();
         else this.paging.fail();
+        this.closeHeldWindows();
         this.cdr.markForCheck();
       });
     this.collectionId = this.route.snapshot.paramMap.get('id')!;

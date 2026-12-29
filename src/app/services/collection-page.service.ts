@@ -13,15 +13,33 @@ export class CollectionPageService {
   /** Includes the debounce, when the old page still belongs to the previous selection. */
   pending = false;
   failed = false;
+  /** A new page was asked for and has not arrived: the rows shown answer an older query. */
+  private behind = false;
+  private lost = false;
+  /**
+   * Why the rows shown cannot stand for a whole card, or ''. An edit in place rebuilds the
+   * page data, which ends `pending` and `failed`; only a page that was read ends this.
+   */
+  get hold(): '' | 'loading' | 'failed' {
+    if (!this.behind) return '';
+    return this.lost ? 'failed' : 'loading';
+  }
   begin(): void {
     this.failed = false;
     this.pending = true;
+    this.behind = true;
+    this.lost = false;
   }
   fail(): void {
     // A failure from the old request cannot settle a newer debounced selection.
     if (this.timer) return;
     this.pending = false;
     this.failed = true;
+    this.lost = true;
+  }
+  /** The page asked for was read. An older one, under a newer debounce, does not count. */
+  loaded(): void {
+    if (!this.timer) this.behind = false;
   }
   retry(): void {
     this.schedule();
@@ -93,6 +111,7 @@ export class CollectionPageService {
     this.timer = null;
     this.pending = false;
     this.failed = false;
+    this.behind = false;
     this.refresh = null;
     this.queries.reset();
   }

@@ -4014,11 +4014,25 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
   let fixture: ComponentFixture<CollectionDetailComponent>;
   let page: CollectionDetailComponent;
   let store: MockStore;
+  let actions: Subject<Action>;
 
   afterEach(() => TestBed.resetTestingModule());
 
+  /** The page asked for is read: after the debounce, as the server's answer. */
+  async function arrive(cards: CollectionCardDto[]) {
+    await new Promise((done) => setTimeout(done, 200));
+    show2(cards);
+    actions.next(CollectionActions.loadCollectionSuccess({ collection: pagedCollection(cards) }));
+    fixture.detectChanges();
+  }
+  const off = () =>
+    ['.select-move-btn', '.select-edit-btn'].map(
+      (s) => document.querySelector<HTMLButtonElement>(s)!.disabled,
+    );
+
   async function open(cards: CollectionCardDto[] = [first, second], merged = true) {
-    await setupTestBed();
+    actions = new Subject<Action>();
+    await setupTestBed(new Actions(actions));
     store = TestBed.inject(MockStore);
     store.setState({
       collection: {
@@ -4032,11 +4046,17 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     fixture.detectChanges();
     if (merged) page.toggleGroupSameCard();
     fixture.detectChanges();
+    if (merged) await arrive(cards);
     click('.collection-select');
   }
+  const targets = [{ id: 'col-2', name: 'Trade', cardCount: 0 }] as never;
   function show2(cards: CollectionCardDto[]) {
     store.setState({
-      collection: { ...INITIAL_STATE.collection, activeCollection: pagedCollection(cards) },
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: targets,
+        activeCollection: pagedCollection(cards),
+      },
     });
     fixture.detectChanges();
   }
@@ -4165,7 +4185,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     // The server answers a finish filter with the matching row alone.
     page.filters.finish = 'etched';
     page.onFiltersChanged();
-    show2([second]);
+    await arrive([second]);
     expect(ids()).toEqual(['second']);
     await openEdit();
     click('.bulk-remove');
@@ -4178,7 +4198,7 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await open();
     page.filters.finish = 'etched';
     page.onFiltersChanged();
-    show2([second]);
+    await arrive([second]);
     click('.tile-select');
     click('.select-move-btn');
     expect(text('.picker-lead')).toContain('Copies hidden by filters stay here.');
@@ -4194,5 +4214,137 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(text('.picker-error')).toBe('Too many to change at once. Select fewer cards.');
     click('.picker-target input');
     expect(document.querySelector<HTMLButtonElement>('.picker-confirm')!.disabled).toBeTrue();
+  });
+
+  it('takes the foil, sideboard and maybe rows of a tile, each as it was seen', async () => {
+    const row = (id: string, more: Partial<CollectionCardDto>) =>
+      makeCollectionCard({ id, scryfallId: 'scry-' + id, cardDetails: details, ...more });
+    await open([
+      first,
+      row('foil', { quantity: 0, quantityFoil: 2 }),
+      row('side', { board: 'side' }),
+      row('maybe', { board: 'maybe' }),
+    ]);
+    click('.tile-select');
+    expect(ids()).toEqual(['first', 'foil', 'maybe', 'side']);
+    await openEdit();
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog h2')).toBe('Remove 5 copies of 1 card?');
+    click('app-confirm-dialog .confirm-ok');
+    const [, sent, , , , , seen] = bulk.calls.mostRecent().args;
+    expect(Object.fromEntries(sent.map((id, i) => [id, seen![i]]))).toEqual({
+      first: seenFirst,
+      foil: { ...seenFirst, quantity: 0, quantityFoil: 2 },
+      side: { ...seenFirst, board: 'side' },
+      maybe: { ...seenFirst, board: 'maybe' },
+    });
+  });
+
+  it('keeps every row selected when Merge printings is switched off', async () => {
+    await open();
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    await arrive([first, second]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(text('.select-count')).toBe('2 selected');
+    expect(off()).toEqual([false, false]);
+  });
+
+  it('keeps Move and Edit off while the merged page is still on its way', async () => {
+    await open([first], false);
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    expect(text('.select-hold [role="status"]')).toBe(
+      'Move and Edit are off while the list loads.',
+    );
+    await arrive([first, second]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(off()).toEqual([false, false]);
+    expect(text('.select-hold [role="status"]')).toBe('');
+  });
+
+  it('offers Try again after the merged page fails, and an edit in place does not lift it', async () => {
+    await open([first], false);
+    click('.tile-select');
+    page.toggleGroupSameCard();
+    await new Promise((done) => setTimeout(done, 200));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    expect(text('.select-hold [role="status"]')).toBe(
+      'Move and Edit are off. The list did not load.',
+    );
+    // A count changed on a tile rebuilds the page data from the same old rows.
+    show2([first]);
+    expect(off()).toEqual([true, true]);
+    const retry = spyOn(page.paging, 'retry').and.callThrough();
+    click('.select-retry');
+    expect(retry).toHaveBeenCalledTimes(1);
+    expect(off()).toEqual([true, true]);
+    await arrive([first, second]);
+    expect(off()).toEqual([false, false]);
+  });
+
+  it('keeps Move and Edit off while a filter switched off is still loading', async () => {
+    await open();
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+    page.filters.finish = '';
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    await arrive([first, second]);
+    expect(ids()).toEqual(['first', 'second']);
+    expect(off()).toEqual([false, false]);
+  });
+
+  it('closes an open window when its rows are being read again', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('.bulk-panel')).toBeNull();
+    await arrive([first, second]);
+    click('.select-move-btn');
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('.picker-modal')).toBeNull();
+  });
+
+  for (const [name, filter] of [
+    ['colour', (f: CollectionDetailComponent['filters']) => f.colors.add('R')],
+    ['type', (f: CollectionDetailComponent['filters']) => f.types.add('Instant')],
+    ['mana value', (f: CollectionDetailComponent['filters']) => (f.cmc = '1')],
+  ] as const)
+    it(`says all copies under a ${name} filter, which every printing answers alike`, async () => {
+      await open();
+      filter(page.filters);
+      page.onFiltersChanged();
+      await arrive([first, second]);
+      click('.tile-select');
+      await openEdit();
+      click('.bulk-remove');
+      expect(text('app-confirm-dialog')).toContain('All copies of the selected cards');
+    });
+
+  it('says hidden copies stay under a rarity filter, which printings can differ in', async () => {
+    await open();
+    page.filters.rarities.add('rare');
+    page.onFiltersChanged();
+    await arrive([second]);
+    click('.tile-select');
+    await openEdit();
+    click('.bulk-remove');
+    expect(text('app-confirm-dialog')).toContain('Copies hidden by filters stay.');
   });
 });

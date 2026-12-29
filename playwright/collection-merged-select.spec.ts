@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BrowserContext, Page, Route } from '@playwright/test';
+import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import {
   capture,
   expect,
@@ -46,11 +46,35 @@ interface Writes {
   body: Record<string, unknown>;
 }
 
+/** The two printings with 99 other cards between: unmerged, the second is past row 100. */
+function spreadRows(): Row[] {
+  const [first, second, other] = startRows();
+  const id = (n: number) => `20330000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const fillers = Array.from({ length: 99 }, (_, i) => ({
+    ...other,
+    id: id(i),
+    oracleId: id(i),
+  }));
+  return [first, ...fillers, second];
+}
+
+/** How the merged query answers: held back until `gate` settles, or refused. */
+interface Control {
+  gate?: Promise<void>;
+  fail?: boolean;
+}
+
 /** The API for one binder. `writes` records what the page sent. */
-async function server(page: Page, context: BrowserContext, writes: Writes[]) {
+async function server(
+  page: Page,
+  context: BrowserContext,
+  writes: Writes[],
+  control: Control,
+  start: Row[],
+) {
   if (process.env['CAPTURE_DIR'])
     await context.route(/^https:\/\/cards\.scryfall\.io\//, (r) => r.continue());
-  let rows = startRows();
+  let rows = start;
   let before = rows;
   const expiry = '2099-01-01T00:00:00Z';
   const cors = {
@@ -81,15 +105,28 @@ async function server(page: Page, context: BrowserContext, writes: Writes[]) {
     });
 
   await page.route('**/api/storage-locations', (r) => r.fulfill({ json: [] }));
-  await page.route('**/api/collections/*/query', (r) => {
-    const request = r.request().postDataJSON() as { groupSameCard?: boolean; finish?: string };
+  await page.route('**/api/collections/*/query', async (r) => {
+    const request = r.request().postDataJSON() as {
+      groupSameCard?: boolean;
+      finish?: string;
+      page?: number;
+    };
+    if (request.groupSameCard) await control.gate;
+    if (request.groupSameCard && control.fail) return r.fulfill({ status: 500, json: {} });
     const shown = request.finish === 'etched' ? rows.filter((x) => x.quantityEtched > 0) : rows;
-    const total = request.groupSameCard ? new Set(shown.map((x) => x.oracleId)).size : shown.length;
+    // As the API pages: 100 to a page, counted in cards when printings are merged.
+    const units = new Map<string, Row[]>();
+    for (const row of shown) {
+      const key = request.groupSameCard ? row.oracleId : row.id;
+      units.set(key, [...(units.get(key) ?? []), row]);
+    }
+    const number = request.page ?? 1;
+    const cards = [...units.values()].slice((number - 1) * 100, number * 100).flat();
     return r.fulfill({
       json: {
         ...binder,
-        cards: shown,
-        pageData: { ...binder.pageData, total, totalRows: rows.length },
+        cards,
+        pageData: { ...binder.pageData, page: number, total: units.size, totalRows: rows.length },
       },
     });
   });
@@ -135,6 +172,8 @@ async function server(page: Page, context: BrowserContext, writes: Writes[]) {
     });
   });
   await page.route('**/api/collections/undo/*', (r) => {
+    if (!new URL(r.request().url()).pathname.endsWith('/undo-1033'))
+      return r.fulfill({ status: 404, headers: cors });
     rows = before;
     return r.fulfill({ status: 204, headers: cors });
   });
@@ -144,7 +183,7 @@ async function server(page: Page, context: BrowserContext, writes: Writes[]) {
 async function selectMergedTile(page: Page, context: BrowserContext, scale: 1 | 2 = 1) {
   const writes: Writes[] = [];
   await openScreen(page, context, 'binder');
-  await server(page, context, writes);
+  await server(page, context, writes, {}, startRows());
   await page.reload();
   await page.locator('.intro-skip').press('Enter');
   await expect(page.locator('.card-wrap')).toHaveCount(3);
@@ -163,6 +202,124 @@ async function shot(page: Page, name: string) {
   await settle(page);
   await capture(page, name);
 }
+
+/** Opens the spread binder unmerged, in select mode, with the first printing selected. */
+async function openSpread(page: Page, context: BrowserContext, control: Control) {
+  const writes: Writes[] = [];
+  await openScreen(page, context, 'binder');
+  await server(page, context, writes, control, spreadRows());
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.card-wrap')).toHaveCount(100);
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  return writes;
+}
+
+async function mergeOn(page: Page) {
+  await page.locator('.view-trigger').click();
+  await page.getByRole('switch', { name: 'Merge printings' }).click();
+  await page.locator('.view-panel').getByRole('button', { name: 'Done' }).click();
+}
+
+async function expectOff(page: Page, reason: string) {
+  await expect.soft(page.locator('.select-hold [role="status"]')).toHaveText(reason);
+  await expect.soft(page.locator('.select-move-btn')).toBeDisabled();
+  await expect.soft(page.locator('.select-edit-btn')).toBeDisabled();
+}
+
+/** The dock at 100% and 200% text, with nothing pushed sideways. */
+async function dockShots(page: Page, name: string) {
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await noHorizontalScroll(page, `${name} at ${scale}00%`);
+    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 1 });
+    await shot(page, `${name}-x${scale}`);
+  }
+  await textScale(page, 1);
+}
+
+/** Both printings are removed once the list has been read, the second from past row 100. */
+async function removesBoth(page: Page, writes: Writes[]) {
+  await expect(page.locator('.select-edit-btn')).toBeEnabled();
+  await expect(page.locator('.select-hold [role="status"]')).toHaveText('');
+  await page.locator('.select-edit-btn').press('Enter');
+  await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 3 copies');
+  await page.locator('.bulk-remove').click();
+  await page.locator('.confirm-ok').click();
+  await expect.poll(() => writes.length).toBe(1);
+  // In the order selected, which the filter changes; the mock checks `seen` against each id.
+  expect([...(writes[0].body['cardIds'] as string[])].sort()).toEqual(ids().slice(0, 2).sort());
+  // The 99 other cards are all that is left.
+  await expect(page.locator('.card-wrap')).toHaveCount(99);
+}
+
+test('Move and Edit stay off while the merged page is on its way', async ({ page, context }) => {
+  const control: Control = {};
+  const writes = await openSpread(page, context, control);
+  let answer!: () => void;
+  control.gate = new Promise((done) => (answer = done));
+  await mergeOn(page);
+  await expectOff(page, 'Move and Edit are off while the list loads.');
+  await dockShots(page, 'loading');
+  answer();
+  await removesBoth(page, writes);
+});
+
+test('a merged page that fails keeps them off and offers Try again', async ({ page, context }) => {
+  const control: Control = { fail: true };
+  const writes = await openSpread(page, context, control);
+  await mergeOn(page);
+  await expectOff(page, 'Move and Edit are off. The list did not load.');
+  await dockShots(page, 'failed');
+  control.fail = false;
+  await page.locator('.select-retry').press('Enter');
+  await expect(page.locator('.select-done')).toBeFocused();
+  await removesBoth(page, writes);
+});
+
+test('a filter switched off keeps them off until the hidden printing is read', async ({
+  page,
+  context,
+}) => {
+  const control: Control = {};
+  const writes = await openSpread(page, context, control);
+  await mergeOn(page);
+  await expect(page.locator('.select-edit-btn')).toBeEnabled();
+  const etched = page
+    .locator('.binder-panel [data-chips=finish]')
+    .getByRole('button', { name: 'Etched' });
+  await page.locator('.filters-trigger').click();
+  await etched.click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.card-wrap')).toHaveCount(1);
+  await page.locator('.select-clear').click();
+  await page.locator('.tile-select').first().press('Space');
+  let answer!: () => void;
+  control.gate = new Promise((done) => (answer = done));
+  await page.locator('.filters-trigger').click();
+  await etched.click();
+  await page.keyboard.press('Escape');
+  await expectOff(page, 'Move and Edit are off while the list loads.');
+  answer();
+  await removesBoth(page, writes);
+});
+
+/** How many words the last line of a label holds: one alone reads as a mistake. */
+const lastLineWords = (label: Locator) =>
+  label.evaluate((element) => {
+    const tops: number[] = [];
+    const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node; node = walker.nextNode())
+      for (const word of Array.from(node.textContent!.matchAll(/\S+/g))) {
+        const range = document.createRange();
+        range.setStart(node, word.index!);
+        range.setEnd(node, word.index! + word[0].length);
+        tops.push(range.getBoundingClientRect().top);
+      }
+    const last = Math.max(...tops);
+    return tops.filter((top) => last - top < 4).length;
+  });
 
 const ids = () => startRows().map((r) => r.id);
 /** The two printings' own counts, as the page showed them: never the tile's total. */
@@ -266,9 +423,12 @@ test('the windows fit at 200% text', async ({ page, context }) => {
   await page.locator('.bulk-remove').click();
   await noHorizontalScroll(page, 'confirm at 200%');
   await shot(page, 'x2-remove-confirm');
+  expect.soft(await lastLineWords(page.locator('.confirm-modal h2'))).toBeGreaterThan(1);
+  expect.soft(await lastLineWords(page.locator('.confirm-ok'))).toBeGreaterThan(1);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Escape');
   await page.locator('.select-move-btn').press('Enter');
   await noHorizontalScroll(page, 'move at 200%');
   await shot(page, 'x2-move');
+  expect.soft(await lastLineWords(page.locator('.picker-modal h2'))).toBeGreaterThan(1);
 });
