@@ -344,7 +344,10 @@ button:focus-visible {
   .row-name {
     display: block;
   }
+  // The owned count stands over the button, so every button in the grid is as wide.
   .choice {
     margin-top: auto;
+    flex-direction: column;
+    align-items: stretch;
   }
 }

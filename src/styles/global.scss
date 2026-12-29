@@ -5338,7 +5338,8 @@ app-deck-detail {
     // pushed the controls to y=662 of a 667px viewport. Capped, the label, the card, its
     // buttons and the notes all land above the fold.
     // The card is capped and centred; the buttons under it keep the panel's one left edge.
-    @include upto($bp-phone) {
+    // Below the nav breakpoint: a tablet or a phone held sideways has the full-width sheet too.
+    @include upto($bp-nav) {
       .cp-portrait {
         max-width: 240px;
         margin-inline: auto;

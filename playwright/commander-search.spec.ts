@@ -235,6 +235,13 @@ async function pictures(page: Page, name: string) {
         const art = await page.locator('.commander-result app-tile-art').boundingBox();
         const choose = await page.locator('.commander-result .add-result-btn').boundingBox();
         expect(choose!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 1);
+        // An owned count never narrows the button beside its neighbours.
+        expect(choose!.width).toBeGreaterThanOrEqual(art!.width - 1);
+      }
+      if (name === 'partners' && width < 900) {
+        // The first commander's card is not blown up to the width of a sheet.
+        const portrait = await page.locator('.cp-portrait').boundingBox();
+        expect(portrait!.width).toBeLessThanOrEqual(241);
       }
       const button = page
         .locator(name === 'find' ? '.commander-result .add-result-btn' : '.partner-row')
@@ -371,6 +378,13 @@ test('commander Filters sends Vehicle and keeps format and eligibility', async (
     'Vehicle',
     'Spacecraft',
   ]);
+  if (page.viewportSize()!.width >= 900) {
+    // The panel is too narrow for three switches in a row: they stand in one column.
+    const lefts = await sheet
+      .locator('.flag-row button')
+      .evaluateAll((all) => all.map((el) => Math.round(el.getBoundingClientRect().left)));
+    expect(new Set(lefts).size).toBe(1);
+  }
   await sheet.getByText('Vehicle', { exact: true }).click();
   // The kit freezes Date.now. Advance past the second query's RxJS debounce too.
   await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);

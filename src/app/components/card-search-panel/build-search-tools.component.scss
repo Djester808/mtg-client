@@ -161,6 +161,11 @@ button.filters {
     width: auto;
     padding-inline: var(--ctl-pad-x);
   }
+  // Find Commander keeps the switches in Filters; three do not fit its row, so none is left over.
+  :host-context(.find-commander) .filter-sheet .flag-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
 }
 @include from($bp-nav) {
   .shade {
