@@ -753,10 +753,20 @@ app-collection-insights {
 // The Undo line comes up over the foot of the list (MtgEngine#1087). An empty list keeps room
 // for it under its words at all times, so they can be scrolled clear of it and nothing moves
 // when it comes or goes. Sideways the Select dock lies over the cards too, hence its height.
+// A filtered list already ends with 84px under its words, so it needs that much less.
 .detail-shell .empty-state.empty-state {
-  padding-bottom: calc(100px * var(--text-scale, 1));
+  --undo-room: calc(100px * var(--text-scale, 1));
+  padding-bottom: var(--undo-room);
+
+  &.no-results {
+    padding-bottom: calc(var(--undo-room) - 84px);
+  }
 
   @include short-landscape {
-    padding-bottom: calc(100px * var(--text-scale, 1) + var(--selection-height, 0px));
+    padding-bottom: calc(var(--undo-room) + var(--selection-height, 0px));
+
+    &.no-results {
+      padding-bottom: calc(var(--undo-room) - 84px + var(--selection-height, 0px));
+    }
   }
 }

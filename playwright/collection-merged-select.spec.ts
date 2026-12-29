@@ -636,6 +636,32 @@ test('a Finish filter that fails to read holds Edit with printings not merged', 
   await shot(page, 'held-unmerged');
 });
 
+test('an empty filter result on a phone scrolls no further than the Undo line needs', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binder');
+  await server(page, context, [], { none: true }, startRows());
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await page.locator('.filters-trigger').click();
+  await page
+    .locator('.binder-panel [data-chips=finish]')
+    .getByRole('button', { name: 'Etched' })
+    .click();
+  await page.keyboard.press('Escape');
+  const clear = page.locator('.no-results button').last();
+  await expect(clear).toBeVisible();
+  const area = page.locator('.grid-area');
+  const scroll = await area.evaluate((node) => node.scrollHeight - node.clientHeight);
+  expect.soft(scroll).toBeLessThan(60);
+  // Scrolled to the end, the button stands above the line: 16px, its 70px and a gap.
+  await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
+  const box = (await clear.boundingBox())!;
+  expect(box.y + box.height).toBeLessThan(667 - 86);
+});
+
 /** The Undo line stays for 5 s: held, so it is still up at every size a test looks at. */
 const holdUndo = (page: Page) =>
   page.addInitScript(() => {

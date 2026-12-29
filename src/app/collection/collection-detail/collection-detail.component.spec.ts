@@ -3,7 +3,7 @@ import { CardGridFilterService } from '../../services/card-grid-filter.service';
 import { finishQuantity, finishTotal } from '../../models/card-finishes';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
@@ -21,7 +21,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { Actions } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
-import { NEVER, of, Subject, throwError } from 'rxjs';
+import { firstValueFrom, NEVER, of, Subject, throwError } from 'rxjs';
 import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
@@ -4624,6 +4624,40 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await arrive([second]);
     click('.tile-select');
     expect(off()).toEqual([false, false]);
+  });
+
+  /** A toast raised before Select was pressed repeats what the bar then says (MtgEngine#1087). */
+  async function selectAfterFailure(merged: boolean, finish: string) {
+    await open([first, second], merged);
+    click('.collection-select');
+    page.filters.finish = finish;
+    page.onFiltersChanged();
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    await new Promise((done) => setTimeout(done, 250));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+    const toast = TestBed.inject(ToastService);
+    toast.error(STALE_TOAST);
+    toast.error(`${STALE_TOAST} Try again at the top of the list.`);
+    toast.show('Card added.');
+    click('.collection-select');
+    return (await firstValueFrom(toast.toasts$)).map((t) => t.message);
+  }
+  for (const [name, merged, finish] of [
+    ['merged', true, ''],
+    ['not merged, under a Finish filter', false, 'etched'],
+  ] as const)
+    it(`takes the failed-refresh toast down when Select says it, printings ${name}`, async () => {
+      expect(await selectAfterFailure(merged, finish)).toEqual(['Card added.']);
+      click('.select-done');
+      const left = await firstValueFrom(TestBed.inject(ToastService).toasts$);
+      expect(left.map((t) => t.message)).not.toContain(STALE_TOAST);
+    });
+
+  it('leaves the failed-refresh toast up where the Select bar does not say it', async () => {
+    expect(await selectAfterFailure(false, '')).toContain(STALE_TOAST);
   });
 
   it('leaves a refused query to the filter bar', async () => {

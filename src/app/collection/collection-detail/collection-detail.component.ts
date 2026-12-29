@@ -168,6 +168,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   bulkDetailsOpen = false;
   @ViewChild('selectToggle') private selectToggle?: ElementRef<HTMLButtonElement>;
 
+  /** The Select button. A bar that says the failed refresh takes its toast down (#1087). */
+  toggleSelect(): void {
+    this.moves.toggleSelectMode();
+    if (this.moves.selectMode && this.selectionHold === 'failed')
+      this.toast.dismissStarting(STALE_TOAST);
+  }
+
   // Check overlays before their document listeners close them and restore focus.
   @HostListener('document:keydown.escape', ['$event'])
   leaveSelection(event?: KeyboardEvent): void {

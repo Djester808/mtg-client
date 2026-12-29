@@ -596,7 +596,7 @@
       class="collection-select"
       type="button"
       [attr.aria-pressed]="moves.selectMode"
-      (click)="moves.toggleSelectMode()"
+      (click)="toggleSelect()"
       appNeedsConnection
       [keepOnOffline]="moves.selectMode"
       title="Select several cards to move at once"
