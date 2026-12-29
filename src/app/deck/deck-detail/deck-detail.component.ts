@@ -75,6 +75,9 @@ import {
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
+import { SaveStatusComponent } from '../../components/save-status/save-status.component';
+import { PendingSave, toldRename } from '../../store/pending-save';
+import { injectSaveAnswer } from '../../store/save-answer';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/card.models';
 import { HttpResponse } from '@angular/common/http';
@@ -227,6 +230,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     CardOpenDirective,
     LoadErrorComponent,
     NeedsConnectionDirective,
+    SaveStatusComponent,
     DeckStatusPanelComponent,
     DeckInsightsTabsComponent,
     DeckPriceComponent,
@@ -541,6 +545,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   showPublishModal = false;
   private readonly publicationDrafts = inject(OwnerDraftsService);
   private readonly toast = inject(ToastService);
+  private readonly sendSave = injectSaveAnswer();
+  readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
   private publicationText = '';
   get publishDescription(): string {
     return this.publicationText;
@@ -3446,7 +3452,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   startRename(deck: DeckDetailDto): void {
     // The name's double-click reaches here too, past the disabled pencil (MtgEngine#445).
-    if (this.offline()) return;
+    if (this.offline() || this.rename.busy) return;
+    this.rename.reset();
     this.renameDraft = deck.name;
     this.isRenaming = true;
     // Drawn now, inside the tap, so a phone raises its keyboard for the field.
@@ -3461,16 +3468,41 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     field.scrollLeft = 0;
   }
 
-  commitRename(deck: DeckDetailDto): void {
+  /**
+   * Saves the draft. The field stays, with what was typed, until the server accepts it
+   * (MtgEngine#1091). `left` is a save by blur.
+   */
+  commitRename(deck: DeckDetailDto, left = false): void {
+    if (this.rename.busy) return;
     const name = this.renameDraft.trim();
-    if (name && name !== deck.name) {
-      this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, name }));
+    if (!name || name === deck.name) {
+      this.endRename();
+      if (!left) this.focusRenameOpener();
+      return;
     }
-    this.isRenaming = false;
-    this.cdr.markForCheck();
+    this.rename.run(
+      name,
+      (ticket) => DeckActions.updateDeckMeta({ id: this.deckId, name, ticket }),
+      (gone) => {
+        if (gone) return;
+        const field = this.host.nativeElement.querySelector('.rename-input');
+        const here = document.activeElement === field;
+        this.endRename();
+        if (here) this.focusRenameOpener();
+      },
+      left,
+    );
   }
 
+  /** Not while saving: the answer is on its way, and the typed name must outlive a failure. */
   cancelRename(): void {
+    const name = this.renameDraft.trim();
+    if (this.rename.busy && !this.rename.release(toldRename(this.toast, name))) return;
+    this.endRename();
+    this.focusRenameOpener();
+  }
+
+  private endRename(): void {
     this.isRenaming = false;
     this.cdr.markForCheck();
   }
@@ -3483,25 +3515,49 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
-  addTag(deck: DeckDetailDto, tag: string): void {
-    const t = tag.trim().toLowerCase();
-    if (!t || (deck.tags ?? []).includes(t)) return;
-    const tags = [...(deck.tags ?? []), t];
-    this.saveTagToHistory(t);
-    this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
-  }
-
   removeTag(deck: DeckDetailDto, tag: string): void {
     const tags = (deck.tags ?? []).filter((t) => t !== tag);
     this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
   }
 
+  /** Tags refused since the field was last sent, and what of them the field was given back. */
+  private readonly refusedTags = new Set<string>();
+  private restoredTags = '';
+
+  /** A comma ends a tag, so several given back go out again as several. */
   commitTagInput(deck: DeckDetailDto): void {
-    const tag = this.tagDraft.trim();
-    if (tag) {
-      this.addTag(deck, tag);
-      this.tagDraft = '';
-    }
+    const typed = this.tagDraft.split(',').map((t) => t.trim().toLowerCase());
+    const added = [...new Set(typed)].filter((t) => t && !(deck.tags ?? []).includes(t));
+    this.tagDraft = this.restoredTags = '';
+    this.refusedTags.clear();
+    if (!added.length) return;
+    added.forEach((t) => this.saveTagToHistory(t));
+    const tags = [...(deck.tags ?? []), ...added];
+    this.sendSave(
+      (ticket) => DeckActions.updateDeckMeta({ id: deck.id, tags, ticket }),
+      (error, gone) => {
+        if (gone) return;
+        if (error) {
+          this.toast.error(error);
+          added.forEach((t) => this.refusedTags.add(t));
+        }
+        this.giveBackRefusedTags();
+      },
+    );
+  }
+
+  /**
+   * Refused tags go back into the field (MtgEngine#1091), except those the deck has by now and
+   * unless the reader is typing something else there.
+   */
+  private giveBackRefusedTags(): void {
+    if (this.tagDraft !== this.restoredTags) return;
+    this.deck$.pipe(take(1)).subscribe((deck) => {
+      const has = deck?.tags ?? [];
+      this.restoredTags = [...this.refusedTags].filter((t) => !has.includes(t)).join(', ');
+      this.tagDraft = this.restoredTags;
+      this.cdr.markForCheck();
+    });
   }
 
   // ---- Detail cover picker ----------------------------------

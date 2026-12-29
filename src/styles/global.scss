@@ -3028,20 +3028,18 @@ app-deck-detail {
   }
 
   .rename-input {
+    @include ctl-field;
+    // The shared height is the least here: large text is taller, and must not be cut.
+    height: auto;
+    min-height: var(--ctl-h);
     flex: 1;
     // A field's own width would run it under More on a phone.
     min-width: 0;
     width: 100%;
-    background: var(--bg-raised);
-    border: 1px solid rgba(167, 139, 250, 0.5);
-    border-radius: 6px;
-    color: var(--text-primary);
     font-family: var(--font-display);
     font-size: calc(17px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.07em;
-    padding: 6px 12px;
-    outline: none;
   }
 
   .header-center {

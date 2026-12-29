@@ -29,6 +29,9 @@ import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, filter, take } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { ActionsSubject } from '@ngrx/store';
+import { sessionChanges } from '../../store/session-boundary';
+import { toldRename } from '../../store/pending-save';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
@@ -49,6 +52,10 @@ import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { SaveStatusComponent } from '../../components/save-status/save-status.component';
+import { ToastService } from '../../services/toast.service';
+import { PendingSave } from '../../store/pending-save';
+import { injectSaveAnswer } from '../../store/save-answer';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { DeckFormatPickerComponent } from './deck-format-picker.component';
@@ -77,6 +84,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     NameClampToggleComponent,
     LoadErrorComponent,
     NeedsConnectionDirective,
+    SaveStatusComponent,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
@@ -115,6 +123,12 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
+  private readonly toast = inject(ToastService);
+  private readonly actions = inject(ActionsSubject);
+  private readonly sendSave = injectSaveAnswer();
+  readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
+  readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
+
   // ---- Import modal state --------------------------------
   showImportModal = false;
   importTab: 'text' | 'url' = 'text';
@@ -150,6 +164,12 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.store.dispatch(DeckActions.loadDecks());
+    sessionChanges(this.actions)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.create.forget();
+        this.rename.forget();
+      });
 
     this.list.foldersRead.pipe(takeUntil(this.destroy$)).subscribe(() => this.closeGoneStep());
     this.list.loadFolders();
@@ -304,27 +324,63 @@ export class DeckListComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
+  /** While a save is unanswered the window reopens on it, so it is never written twice. */
   openCreateForm(): void {
-    this.createForm.reset({ name: '', format: null });
+    if (!this.create.busy) {
+      // A failure nobody saw comes back with what was typed.
+      if (!this.create.unseen) {
+        this.createForm.reset({ name: '', format: null });
+        this.create.reset();
+      }
+      this.create.unseen = false;
+    }
     this.showCreateForm = true;
   }
 
+  /** Stays while saving, but not for ever: a save that is never answered must not trap anyone. */
   closeCreateForm(): void {
-    this.showCreateForm = false;
+    if (!this.create.busy || this.create.slow) this.closeWindow();
   }
 
   submitCreate(): void {
     if (this.createForm.invalid) return;
-    const { name, format } = this.createForm.value;
-    this.store.dispatch(
-      DeckActions.createDeck({
-        ...(this.list.folder() ? { folderId: this.list.folder() } : {}),
-        name: name.trim(),
-        coverUri: null,
-        format: format ?? null,
-      }),
+    const name = this.createForm.value.name.trim();
+    const format = this.createForm.value.format ?? null;
+    this.create.run(
+      name,
+      (ticket) =>
+        DeckActions.createDeck({
+          ...(this.list.folder() ? { folderId: this.list.folder() } : {}),
+          name,
+          coverUri: null,
+          format,
+          ticket,
+        }),
+      (gone) => {
+        if (gone || !this.showCreateForm) this.toast.show(`Created “${name}”.`, 'success');
+        else this.closeWindow();
+      },
+      false,
+      (error) => {
+        if (this.showCreateForm) return;
+        this.create.unseen = true;
+        this.toast.error(`“${name}” wasn’t created. ${error}`);
+      },
     );
+  }
+
+  /**
+   * The dialog hands focus back as it goes, but the opener is off while the connection is, and
+   * still off when it returns with the answer: once drawn it is offered focus again, and the
+   * page's heading takes it if the opener cannot.
+   */
+  private closeWindow(): void {
     this.showCreateForm = false;
+    this.cdr.detectChanges();
+    if (document.activeElement !== document.body) return;
+    focusListCreateButton(this.host.nativeElement);
+    if (document.activeElement === document.body)
+      this.host.nativeElement.querySelector<HTMLElement>('.list-header h1')?.focus();
   }
 
   // ---- Format modal --------------------------------------
@@ -447,6 +503,14 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   startRename(deck: DeckDto): void {
     this.menuDeckId = null;
+    if (this.rename.busy) {
+      if (deck.id === this.renamingDeckId) return;
+      if (!this.freeRename()) {
+        this.toast.showOnce('Wait until the other name is saved.');
+        return;
+      }
+    }
+    this.rename.reset();
     this.renamingDeckId = deck.id;
     this.renameDraft = deck.name;
     // The field replaces the menu item that had focus; `autofocus` only works on page load.
@@ -455,23 +519,40 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Saves the draft. Focus goes back to the tile's menu button unless the user sent it to
-   * another control (`returnFocus` false, a blur with a target). Enter and Escape move focus
-   * and the field's blur then calls this again: once the rename has ended, that call must not
-   * save (or save twice).
+   * Saves the draft. The field stays, with what was typed, until the server accepts it
+   * (MtgEngine#1091). Focus then goes back to the tile's menu button unless the user sent it to
+   * another control. `left` is a save by blur, and `returnFocus` false a blur with a target.
    */
-  commitRename(deck: DeckDto, returnFocus = true): void {
-    if (this.renamingDeckId !== deck.id) return;
+  commitRename(deck: DeckDto, returnFocus = true, left = false): void {
+    if (this.renamingDeckId !== deck.id || this.rename.busy) return;
     const name = this.renameDraft.trim();
-    if (name && name !== deck.name) {
-      this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, name }));
+    if (!name || name === deck.name) {
+      this.endRename(deck.id, returnFocus);
+      return;
     }
-    this.endRename(deck.id, returnFocus);
+    this.rename.run(
+      name,
+      (ticket) => DeckActions.updateDeckMeta({ id: deck.id, name, ticket }),
+      (gone) => {
+        if (gone) return;
+        const here = document.activeElement;
+        const field = this.host.nativeElement.querySelector('.rename-input');
+        this.endRename(deck.id, returnFocus && (here === field || here === document.body));
+      },
+      left,
+    );
   }
 
+  /** Not while saving, until the save has gone unanswered for 5 seconds. */
   cancelRename(): void {
     // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
-    if (this.renamingDeckId !== null) this.endRename(this.renamingDeckId, true);
+    if (this.renamingDeckId !== null && (!this.rename.busy || this.freeRename())) {
+      this.endRename(this.renamingDeckId, true);
+    }
+  }
+
+  private freeRename(): boolean {
+    return this.rename.release(toldRename(this.toast, this.renameDraft.trim()));
   }
 
   private endRename(id: string, returnFocus: boolean): void {

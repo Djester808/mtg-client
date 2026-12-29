@@ -42,6 +42,7 @@ import { ToastService } from '../../services/toast.service';
 import { DeckBuildComponent } from '../deck-build/deck-build.component';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { answerSave } from '../../testing/answer-save';
 
 function makeDeckCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -821,9 +822,143 @@ describe('DeckDetailComponent — rename', () => {
     component.renameDraft = 'New Deck Name';
     component.commitRename(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Deck Name' }),
+      jasmine.objectContaining(DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Deck Name' })),
     );
+    answerSave(store.dispatch as jasmine.Spy);
     expect(component.isRenaming).toBeFalse();
+  });
+
+  it('keeps the rename field, the typed name and the reason when the save is refused', async () => {
+    const { component, fixture, store } = await setup();
+    component.startRename(makeDeck());
+    component.renameDraft = 'New Deck Name';
+    component.commitRename(makeDeck());
+    component.cancelRename();
+    component.commitRename(makeDeck());
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+    fixture.detectChanges();
+    component.commitRename(makeDeck(), true);
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(component.isRenaming).toBeTrue();
+    expect(component.renameDraft).toBe('New Deck Name');
+    expect(el.querySelector('.header-rename-status [role=alert]')!.textContent!.trim()).toBe(
+      'Server broke',
+    );
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says Saving only after half a second, and Escape frees the field after 5', async () => {
+    const { component, fixture, store } = await setup();
+    const shown = spyOn(TestBed.inject(ToastService), 'show');
+    jasmine.clock().install();
+    try {
+      component.startRename(makeDeck());
+      component.renameDraft = 'New Deck Name';
+      component.commitRename(makeDeck());
+      const line = () => {
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).querySelector('.header-rename-status')!;
+      };
+      jasmine.clock().tick(499);
+      expect(line().textContent!.trim()).toBe('');
+      expect(line().classList).toContain('is-quiet');
+      jasmine.clock().tick(1);
+      expect(line().textContent!.trim()).toBe('Saving…');
+      expect(line().classList).not.toContain('is-quiet');
+      component.cancelRename();
+      expect(component.isRenaming).toBeTrue();
+
+      jasmine.clock().tick(4500);
+      component.cancelRename();
+      expect(component.isRenaming).toBeFalse();
+      answerSave(store.dispatch as jasmine.Spy);
+
+      expect(shown).toHaveBeenCalledOnceWith('Renamed to “New Deck Name”.', 'success');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('puts a refused tag back in its field and says why', async () => {
+    const { component, store } = await setup();
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    component.tagDraft = 'Combo';
+    component.commitTagInput(makeDeck());
+    expect(component.tagDraft).toBe('');
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+
+    expect(component.tagDraft).toBe('combo');
+    expect(toast).toHaveBeenCalledOnceWith('Server broke');
+  });
+
+  const tagged = (tags: string[]) => ({
+    ...INITIAL_STATE,
+    deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck(), tags } },
+  });
+
+  it('does not put back a tag the deck has by the time it is refused', async () => {
+    const { component, store } = await setup();
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    store.setState(tagged(['combo']));
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+
+    expect(component.tagDraft).toBe('');
+  });
+
+  it('gives back both of two refused tags, and Enter sends both', async () => {
+    const { component, store } = await setup();
+    const dispatch = store.dispatch as jasmine.Spy;
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    component.tagDraft = 'ram';
+    component.commitTagInput({ ...makeDeck(), tags: ['combo'] });
+
+    // The second write is still on its way, so the deck shows both.
+    store.setState(tagged(['combo', 'ram']));
+    answerSave(dispatch, 'Server broke', 0);
+    store.setState(tagged([]));
+    answerSave(dispatch, 'Server broke', 1);
+    expect(component.tagDraft).toBe('combo, ram');
+
+    component.commitTagInput(makeDeck());
+
+    expect(dispatch.calls.mostRecent().args[0].tags).toEqual(['combo', 'ram']);
+    expect(component.tagDraft).toBe('');
+  });
+
+  it('puts focus on Rename once the server accepts a name entered with Enter', async () => {
+    const { component, fixture, store } = await setup();
+    store.setState(tagged([]));
+    fixture.detectChanges();
+    component.startRename(makeDeck());
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(el);
+    el.querySelector<HTMLInputElement>('.rename-input')!.focus();
+    component.renameDraft = 'New Deck Name';
+    component.commitRename(makeDeck());
+
+    answerSave(store.dispatch as jasmine.Spy);
+
+    expect(document.activeElement?.matches('.rename-btn, .deck-more-btn')).toBeTrue();
+    el.remove();
+  });
+
+  it('leaves a tag typed since alone when an earlier one is refused', async () => {
+    const { component, store } = await setup();
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    component.tagDraft = 'ram';
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+
+    expect(component.tagDraft).toBe('ram');
   });
 
   it('commitRename does not dispatch when name is unchanged', async () => {
@@ -3749,12 +3884,15 @@ describe('DeckDetailComponent — tagHistory', () => {
     expect(component.tagHistory).toEqual(['aggro', 'combo']);
   });
 
-  it('addTag and removeTag dispatch only the new tag list', async () => {
+  it('adding and removing a tag dispatch only the new tag list', async () => {
     const { component, store } = await setup();
     const deck = { ...makeDeck(), tags: ['combo'] };
-    component.addTag(deck, 'Ramp');
+    component.tagDraft = 'Ramp';
+    component.commitTagInput(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', tags: ['combo', 'ramp'] }),
+      jasmine.objectContaining(
+        DeckActions.updateDeckMeta({ id: 'deck-1', tags: ['combo', 'ramp'] }),
+      ),
     );
     component.removeTag(deck, 'combo');
     expect(store.dispatch).toHaveBeenCalledWith(
@@ -3775,9 +3913,10 @@ describe('DeckDetailComponent — tagHistory', () => {
     );
   });
 
-  it('addTag saves tag to localStorage and prepends to tagHistory', async () => {
+  it('adding a tag saves it to localStorage and prepends to tagHistory', async () => {
     const { component } = await setup();
-    component.addTag(makeDeck(), 'ramp');
+    component.tagDraft = 'ramp';
+    component.commitTagInput(makeDeck());
     expect(component.tagHistory[0]).toBe('ramp');
     expect(JSON.parse(localStorage.getItem('mtg-tag-history') || '[]')[0]).toBe('ramp');
   });
@@ -3785,7 +3924,8 @@ describe('DeckDetailComponent — tagHistory', () => {
   it('tagHistory deduplicates: re-adding a tag moves it to front', async () => {
     localStorage.setItem('mtg-tag-history', JSON.stringify(['ramp', 'aggro']));
     const { component } = await setup();
-    component.addTag(makeDeck(), 'aggro');
+    component.tagDraft = 'aggro';
+    component.commitTagInput(makeDeck());
     expect(component.tagHistory[0]).toBe('aggro');
     expect(component.tagHistory.filter((t) => t === 'aggro')).toHaveSize(1);
   });

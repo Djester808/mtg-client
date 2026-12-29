@@ -6,6 +6,7 @@ import {
   ChangeDetectorRef,
   ElementRef,
   Signal,
+  inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
@@ -19,7 +20,10 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, take } from 'rxjs';
+import { Observable, Subject, take, takeUntil } from 'rxjs';
+import { ActionsSubject } from '@ngrx/store';
+import { sessionChanges } from '../../store/session-boundary';
+import { toldRename } from '../../store/pending-save';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import {
@@ -43,6 +47,10 @@ import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile
 import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { flyCardGhost } from '../../shared/fly-card';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { SaveStatusComponent } from '../../components/save-status/save-status.component';
+import { ToastService } from '../../services/toast.service';
+import { PendingSave } from '../../store/pending-save';
+import { injectSaveAnswer } from '../../store/save-answer';
 
 @Component({
   selector: 'app-collection-list',
@@ -62,6 +70,7 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
     NameClampDirective,
     NameClampToggleComponent,
     NeedsConnectionDirective,
+    SaveStatusComponent,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],
@@ -99,6 +108,12 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
+  private readonly toast = inject(ToastService);
+  private readonly actions = inject(ActionsSubject);
+  private readonly sendSave = injectSaveAnswer();
+  readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
+  readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
+
   constructor(
     private store: Store<AppState>,
     private router: Router,
@@ -117,6 +132,12 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    sessionChanges(this.actions)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.create.forget();
+        this.rename.forget();
+      });
     this.store.dispatch(CollectionActions.loadCollections());
   }
 
@@ -134,24 +155,56 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   /** Stable identity so the grid animates only the tiles that actually changed. */
   trackById = (_: number, col: CollectionDto): string => col.id;
 
+  /** While a save is unanswered the window reopens on it, so it is never written twice. */
   openCreateForm(): void {
-    this.createForm.reset({ name: '', description: '' });
+    if (!this.create.busy) {
+      // A failure nobody saw comes back with what was typed.
+      if (!this.create.unseen) {
+        this.createForm.reset({ name: '', description: '' });
+        this.create.reset();
+      }
+      this.create.unseen = false;
+    }
     this.showCreateForm = true;
   }
 
+  /** Stays while saving, but not for ever: a save that is never answered must not trap anyone. */
   closeCreateForm(): void {
-    this.showCreateForm = false;
+    if (!this.create.busy || this.create.slow) this.closeWindow();
   }
 
   submitCreate(): void {
     if (this.createForm.invalid) return;
-    const { name, description } = this.createForm.value;
-    this.store.dispatch(
-      CollectionActions.createCollection({
-        request: { name: name.trim(), description: description?.trim() || null },
-      }),
+    const name = this.createForm.value.name.trim();
+    const description = this.createForm.value.description?.trim() || null;
+    this.create.run(
+      name,
+      (ticket) => CollectionActions.createCollection({ request: { name, description }, ticket }),
+      (gone) => {
+        if (gone || !this.showCreateForm) this.toast.show(`Created “${name}”.`, 'success');
+        else this.closeWindow();
+      },
+      false,
+      (error) => {
+        if (this.showCreateForm) return;
+        this.create.unseen = true;
+        this.toast.error(`“${name}” wasn’t created. ${error}`);
+      },
     );
+  }
+
+  /**
+   * The dialog hands focus back as it goes, but the opener is off while the connection is, and
+   * still off when it returns with the answer: once drawn it is offered focus again, and the
+   * page's heading takes it if the opener cannot.
+   */
+  private closeWindow(): void {
     this.showCreateForm = false;
+    this.cdr.detectChanges();
+    if (document.activeElement !== document.body) return;
+    focusListCreateButton(this.host.nativeElement);
+    if (document.activeElement === document.body)
+      this.host.nativeElement.querySelector<HTMLElement>('.list-header h1')?.focus();
   }
 
   // ---- Delete --------------------------------------------
@@ -224,6 +277,14 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   startRename(col: CollectionDto): void {
     this.menuColId = null;
+    if (this.rename.busy) {
+      if (col.id === this.renamingColId) return;
+      if (!this.freeRename()) {
+        this.toast.showOnce('Wait until the other name is saved.');
+        return;
+      }
+    }
+    this.rename.reset();
     this.renamingColId = col.id;
     this.renameDraft = col.name;
     // The tile menu has already given focus back to its trigger, and `autofocus` only fires when
@@ -233,29 +294,47 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Saves the draft. Focus goes back to the tile's menu button unless the user sent it to
-   * another control (`returnFocus` false, a blur with a target). Once the rename has ended
-   * this does nothing, so the blur that Enter or Escape causes cannot save a second time.
+   * Saves the draft. The field stays, with what was typed, until the server accepts it
+   * (MtgEngine#1091). Focus then goes back to the tile's menu button unless the user sent it to
+   * another control. `left` is a save by blur, and `returnFocus` false a blur with a target.
    */
-  commitRename(col: CollectionDto, returnFocus = true): void {
-    if (this.renamingColId !== col.id) return;
+  commitRename(col: CollectionDto, returnFocus = true, left = false): void {
+    if (this.renamingColId !== col.id || this.rename.busy) return;
     const name = this.renameDraft.trim();
-    if (name && name !== col.name) {
-      this.store.dispatch(
+    if (!name || name === col.name) {
+      this.endRename(col.id, returnFocus);
+      return;
+    }
+    this.rename.run(
+      name,
+      (ticket) =>
         CollectionActions.updateCollectionMeta({
           id: col.id,
           name,
           description: col.description ?? null,
           coverUri: col.coverUri ?? null,
+          ticket,
         }),
-      );
-    }
-    this.endRename(col.id, returnFocus);
+      (gone) => {
+        if (gone) return;
+        const here = document.activeElement;
+        const field = this.host.nativeElement.querySelector('.rename-input');
+        this.endRename(col.id, returnFocus && (here === field || here === document.body));
+      },
+      left,
+    );
   }
 
+  /** Not while saving, until the save has gone unanswered for 5 seconds. */
   cancelRename(): void {
     // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
-    if (this.renamingColId !== null) this.endRename(this.renamingColId, true);
+    if (this.renamingColId !== null && (!this.rename.busy || this.freeRename())) {
+      this.endRename(this.renamingColId, true);
+    }
+  }
+
+  private freeRename(): boolean {
+    return this.rename.release(toldRename(this.toast, this.renameDraft.trim()));
   }
 
   private endRename(id: string, returnFocus: boolean): void {

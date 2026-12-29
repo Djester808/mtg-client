@@ -181,6 +181,17 @@
     }
   }
 
+  // Last and full width, so it wraps under the line.
+  .header-rename-status {
+    order: 1;
+    flex: 0 0 100%;
+
+    // With nothing to show it takes no line, and so no gap, but stays there to be announced.
+    &.is-quiet {
+      position: absolute;
+    }
+  }
+
   .header-name {
     @include header-name;
     @include title-fit(19px, $rename-reserve);
