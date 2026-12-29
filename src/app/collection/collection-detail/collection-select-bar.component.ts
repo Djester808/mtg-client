@@ -1,5 +1,6 @@
 import {
   AfterViewInit,
+  ChangeDetectorRef,
   Component,
   DestroyRef,
   ElementRef,
@@ -22,6 +23,10 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
 export class CollectionSelectBarComponent implements AfterViewInit {
   private readonly host = inject(ElementRef<HTMLElement>);
   private readonly destroy = inject(DestroyRef);
+
+  constructor() {
+    this.destroy.onDestroy(() => clearTimeout(this.waiting));
+  }
 
   ngAfterViewInit(): void {
     // At large text sizes the header can fill the shell. Show the grid above the dock.
@@ -47,14 +52,38 @@ export class CollectionSelectBarComponent implements AfterViewInit {
   @Input({ required: true }) count!: number;
   @Input({ required: true }) total!: number;
   private off: 'loading' | 'failed' | '' = '';
+  /** The buttons have been off long enough to say the list is loading. */
+  private waited = false;
+  private waiting?: ReturnType<typeof setTimeout>;
+  private readonly changes = inject(ChangeDetectorRef);
   /** Why Move to… and Edit… are off while the list is read again, or ''. */
   @Input() set hold(value: 'loading' | 'failed' | '') {
-    // A button going off drops focus, and a window closing cannot give it back to one.
-    if (value && !this.off) setTimeout(() => this.keepFocus());
+    if (value && !this.off) {
+      // A button going off drops focus, and a window closing cannot give it back to one.
+      setTimeout(() => this.keepFocus());
+      // Most lists answer sooner: a line shown for them only made the bar jump.
+      this.waiting = setTimeout(() => {
+        this.waited = true;
+        this.changes.markForCheck();
+      }, 600);
+    }
+    if (!value) {
+      clearTimeout(this.waiting);
+      this.waited = false;
+    }
     this.off = value;
   }
   get hold(): 'loading' | 'failed' | '' {
     return this.off;
+  }
+  /** The tooltip of a button that is off for the list, or ''. */
+  get offTitle(): string {
+    if (this.off === 'failed') return 'Off: the list did not load';
+    return this.off ? 'Off until the list loads' : '';
+  }
+  /** What the line says: a failure at once, loading only once it has lasted. */
+  get line(): 'loading' | 'failed' | '' {
+    return this.off === 'failed' || this.waited ? this.off : '';
   }
   @Output() retry = new EventEmitter<void>();
 

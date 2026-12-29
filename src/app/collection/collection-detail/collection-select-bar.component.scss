@@ -21,8 +21,11 @@
 }
 
 // The reason takes lines of its own: at 200% text on a phone, Done must not scroll out below it.
-:host:has(.select-hold.is-on) {
-  max-height: 75dvh;
+// A short sideways screen keeps the usual limit, so cards stay in view and the dock scrolls.
+@media (orientation: portrait) {
+  :host:has(.select-hold.is-on) {
+    max-height: 75dvh;
+  }
 }
 
 // Rises from the bottom at every width, phones included; reduced motion shows it at once.

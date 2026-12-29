@@ -233,8 +233,19 @@ async function dockShots(page: Page, name: string) {
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await noHorizontalScroll(page, `${name} at ${scale}00%`);
-    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 1 });
+    const { width, height } = page.viewportSize()!;
     await shot(page, `${name}-x${scale}`);
+    if (width > height && height < 500) {
+      // Sideways the dock keeps under half the screen, cards above it, and scrolls to Done.
+      const dock = (await page.locator('.select-bar').boundingBox())!;
+      expect.soft(dock.height).toBeLessThan(height / 2);
+      const card = page.locator('.card-wrap').first();
+      await card.evaluate((element) => element.scrollIntoView({ block: 'start' }));
+      expect.soft((await card.boundingBox())!.y).toBeLessThan(dock.y - 40);
+      await shot(page, `${name}-x${scale}-cards`);
+      await page.locator('.select-done').scrollIntoViewIfNeeded();
+    }
+    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 1 });
   }
   await textScale(page, 1);
 }
@@ -329,7 +340,10 @@ const SEEN = [
 ];
 
 test.beforeEach(({}, info) => {
-  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'one phone and one desktop');
+  // The dock's height matters most on a short sideways phone, so its two tests run there too.
+  const dock = /stay off|fails keeps/.test(info.title);
+  const projects = ['se-375', 'desktop-1280', ...(dock ? ['phone-landscape'] : [])];
+  test.skip(!projects.includes(info.project.name), 'one phone and one desktop');
 });
 
 test('a merged tile is removed whole, and Undo brings every printing back', async ({

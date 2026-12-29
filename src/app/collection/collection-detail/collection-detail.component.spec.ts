@@ -1,7 +1,7 @@
 import { makeCard } from '../../testing/test-factories';
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
 import { finishQuantity, finishTotal } from '../../models/card-finishes';
-import { provideHttpClient } from '@angular/common/http';
+import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
@@ -4257,6 +4257,9 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     page.toggleGroupSameCard();
     fixture.detectChanges();
     expect(off()).toEqual([true, true]);
+    // The line waits, so a quick answer does not make the bar jump.
+    await new Promise((done) => setTimeout(done, 650));
+    fixture.detectChanges();
     expect(text('.select-hold [role="status"]')).toBe(
       'Move and Edit are off while the list loads.',
     );
@@ -4303,6 +4306,28 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await arrive([first, second]);
     expect(ids()).toEqual(['first', 'second']);
     expect(off()).toEqual([false, false]);
+  });
+
+  it('keeps Edit open while its Remove is being sent, so a refusal is read', async () => {
+    await open();
+    click('.tile-select');
+    await openEdit();
+    const answer = new Subject<never>();
+    spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.returnValue(answer);
+    click('.bulk-remove');
+    click('app-confirm-dialog .confirm-ok');
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(document.querySelector('.bulk-panel')).not.toBeNull();
+    answer.error(
+      new HttpErrorResponse({
+        status: 409,
+        error: { detail: 'Some cards changed. Reload and try again.' },
+      }),
+    );
+    fixture.detectChanges();
+    expect(text('.bulk-body [role="alert"]')).toBe('Some cards changed. Reload and try again.');
   });
 
   it('closes an open window when its rows are being read again', async () => {

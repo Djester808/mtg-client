@@ -1,13 +1,13 @@
 <!-- The status stays in the page so a screen reader hears it fill. -->
-<div class="select-hold" [class.is-on]="hold">
+<div class="select-hold" [class.is-on]="line">
   <span role="status">{{
-    hold === 'loading'
+    line === 'loading'
       ? 'Move and Edit are off while the list loads.'
-      : hold === 'failed'
+      : line === 'failed'
         ? 'Move and Edit are off. The list did not load.'
         : ''
   }}</span>
-  @if (hold === 'failed') {
+  @if (line === 'failed') {
     <button type="button" class="select-retry" [appNeedsConnection]="false" (click)="tryAgain()">
       Try again
     </button>
@@ -33,13 +33,7 @@
     type="button"
     class="select-move-btn"
     [appNeedsConnection]="!count || !!hold"
-    [title]="
-      hold
-        ? 'Off until the list loads'
-        : count
-          ? 'Move to another collection'
-          : 'Select cards first'
-    "
+    [title]="offTitle || (count ? 'Move to another collection' : 'Select cards first')"
     (click)="move.emit()"
   >
     <i class="bi bi-folder-symlink" aria-hidden="true"></i> Move to…
@@ -49,13 +43,7 @@
     type="button"
     class="select-edit-btn"
     [appNeedsConnection]="!count || !!hold"
-    [title]="
-      hold
-        ? 'Off until the list loads'
-        : count
-          ? 'Edit or remove the selected cards'
-          : 'Select cards first'
-    "
+    [title]="offTitle || (count ? 'Edit or remove the selected cards' : 'Select cards first')"
     (click)="edit.emit()"
   >
     <i class="bi bi-pencil" aria-hidden="true"></i> Edit…

@@ -200,10 +200,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   get selectionHold(): '' | 'loading' | 'failed' {
     return this.groupSameCard ? this.paging.hold : '';
   }
-  /** A window already open counted rows that no longer stand for the whole card. */
+  @ViewChild(CollectionBulkToolsComponent) private bulkTools?: CollectionBulkToolsComponent;
+  /**
+   * A window already open counted rows that no longer stand for the whole card. One that is
+   * sending stays, as the move window does, so a refusal is read.
+   */
   private closeHeldWindows(): void {
     if (!this.selectionHold) return;
-    this.bulkDetailsOpen = false;
+    if (!this.bulkTools?.busy()) this.bulkDetailsOpen = false;
     this.moves.closeBulkMove();
   }
   closeBulkEdit(col: CollectionDetailDto): void {
