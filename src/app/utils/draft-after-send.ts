@@ -71,7 +71,10 @@ export function keepComment(
   else drafts.remove(scope, id);
 }
 
-type Sent = NonNullable<TypedComment['sent']>;
+type Sent = NonNullable<TypedComment['sent']> & {
+  /** Storage was full as the send began: the slot holds what it held before. */
+  unsaved?: boolean;
+};
 
 /**
  * The new comments this tab itself sent and has not heard the end of. The stored draft is one
@@ -100,9 +103,11 @@ export function markSent(
   // still marked, so that an unanswered one still warns.
   const apart = scope === 'comment' && draft.text.trim() !== text;
   const sent = { text, at: Date.now(), apart };
-  const key = scope === 'comment' ? drafts.key(scope, id) : null;
-  if (key) tabSends.set(drafts, (tabSends.get(drafts) ?? new Map()).set(key, sent));
   keepComment(drafts, scope, id, { ...draft, sent });
+  const key = scope === 'comment' ? drafts.key(scope, id) : null;
+  if (!key) return;
+  const own = { ...sent, unsaved: !drafts.saved() };
+  tabSends.set(drafts, (tabSends.get(drafts) ?? new Map()).set(key, own));
 }
 
 /** The server answered that the send failed. */
@@ -126,7 +131,19 @@ export function settleSent(
 ): void {
   const draft = readComment(drafts, scope, id);
   if (scope === 'comment') {
+    const own = ownSend(drafts, id);
     forgetOwnSend(drafts, id);
+    // Storage was full as this send began, so the slot may still hold an older part of what
+    // went. Removing needs no room.
+    if (
+      own?.unsaved &&
+      own.text === sent &&
+      draft?.sent?.at !== own.at &&
+      sent.startsWith(draft?.text.trim() ?? '')
+    ) {
+      drafts.remove(scope, id);
+      return;
+    }
     // Only typing in the sending box carries its mark. Never strip a shared prefix
     // from another tab's independent draft.
     if (draft?.sent && draft.sent.text !== sent) return;

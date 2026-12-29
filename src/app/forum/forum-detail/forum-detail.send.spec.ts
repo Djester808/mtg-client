@@ -1033,6 +1033,58 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     expect(warning()).toBe('');
   });
 
+  for (const [what, sent, corrected] of [
+    ['a full stop added', 'Nice deck', 'Nice deck.'],
+    ['a typo corrected', 'Nice dekc, add lands', 'Nice deck, add lands'],
+  ]) {
+    it('warns after a timeout with ' + what + ' during the send', async () => {
+      await send(sent);
+      await type(box(), corrected);
+      await timeOut();
+      expect(box().value).toBe(corrected);
+      expect(warning()).toBe(WARNING);
+    });
+  }
+
+  it('warns after a reload when the box was corrected during the send', async () => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ text: 'Nice deck.', sent: { ...sending.sent, apart: false } }),
+    );
+    await reopen();
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('brings nothing posted back when storage was full through an accepted send', async () => {
+    await type(box(), 'Nice deck');
+    const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'Nice deck more');
+    await press(postButton());
+    await accept();
+    expect(box().value).toBe('');
+    full.and.callThrough();
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
+  it('keeps another tab’s words when storage was full for the send', async () => {
+    await type(box(), 'Nice deck');
+    writeOther('Different');
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await press(postButton());
+    await accept();
+    expect(stored()).toEqual({ text: 'Different' });
+  });
+
+  it('keeps what one account sent to itself', async () => {
+    await send('Nice deck');
+    await timeOut();
+    localStorage.setItem(draftKey('comment', 'p1', 'other'), JSON.stringify({ text: 'Nice deck' }));
+    await signOutAndIn('other');
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe('');
+  });
+
   // ---- Where the focus goes after Load more ---------------------------------------
 
   const more = () => el().querySelector<HTMLButtonElement>('.load-more-comments')!;

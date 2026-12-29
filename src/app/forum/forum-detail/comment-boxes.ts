@@ -50,6 +50,8 @@ export abstract class CommentBoxes {
   }
   /** A new comment that was sent from this box and never answered. */
   private unanswered: TypedComment['sent'];
+  /** The box holds words another tab left in the shared draft, put back here. */
+  private borrowed = false;
   /** Whether the last "Load more" of comments was pressed with a key. */
   protected pressedByKey = false;
   private account: string | null = null;
@@ -62,6 +64,7 @@ export abstract class CommentBoxes {
   }
   set commentDraft(text: string) {
     this.commentText = text;
+    this.borrowed = false;
     // While it is on its way the mark stays; typing after that means the reader has seen it.
     const onItsWay = this.sending.comments.includes(this.postId);
     const mark = onItsWay ? ownSend(this.drafts, this.postId) : undefined;
@@ -88,12 +91,17 @@ export abstract class CommentBoxes {
     });
   }
 
-  /** Whether the box holds, or begins with, a text that was sent and may have arrived. */
+  /**
+   * Whether the box may hold what was sent and may have arrived. This box's own words warn
+   * however they were changed meanwhile; another tab's only when they are, or begin with,
+   * what was sent.
+   */
   maybePosted(): boolean {
     const sent = this.unanswered;
     return (
       !!sent &&
-      draftAfterSend(this.commentText, sent.text) !== this.commentText &&
+      !!this.commentText.trim() &&
+      (!this.borrowed || draftAfterSend(this.commentText, sent.text) !== this.commentText) &&
       !this.sending.comments.includes(this.postId)
     );
   }
@@ -153,7 +161,10 @@ export abstract class CommentBoxes {
   protected restoreTyped(): void {
     const draft = readComment(this.drafts, 'comment', this.postId);
     this.commentText = draft?.text ?? '';
-    this.unanswered = this.lastSend();
+    const sent = this.lastSend();
+    this.unanswered = sent;
+    // Without this send's mark, or marked over other words, the draft is another tab's.
+    this.borrowed = !!sent && (draft?.sent?.at !== sent.at || !!draft.sent.apart);
     this.lookForIt();
   }
 
@@ -167,12 +178,9 @@ export abstract class CommentBoxes {
     if (!sent || post?.id !== this.postId || this.sending.comments.includes(post.id)) return;
     if (!hasArrived(post.comments, this.account ?? '', sent)) return;
     const warned = this.maybePosted();
-    const kept = readComment(this.drafts, 'comment', post.id);
-    // Words another tab left in the shared draft, now in this box: kept whole.
-    const theirs =
-      kept?.text === this.commentText && (kept.sent?.at !== sent.at || !!kept.sent.apart);
     settleSent(this.drafts, 'comment', post.id, sent.text);
-    if (!theirs || this.commentText.trim() === sent.text)
+    // Another tab's words are kept whole.
+    if (!this.borrowed || this.commentText.trim() === sent.text)
       this.commentText = draftAfterSend(this.commentText, sent.text);
     this.unanswered = undefined;
     this.view.markForCheck();
