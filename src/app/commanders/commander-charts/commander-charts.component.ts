@@ -19,6 +19,8 @@ import { CardType } from '../../models/card.models';
 import { ManaLabelPipe } from '../../components/collection-insights/mana-label.pipe';
 
 import { ChartTypeToggleComponent } from '../../components/chart-type-toggle/chart-type-toggle.component';
+import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { loadFailure } from '../../utils/http-error.utils';
 
 const vertical = { type: 'bar-v', name: 'Vertical bars', icon: 'bi-bar-chart-fill' } as const;
 const horizontal = {
@@ -33,7 +35,13 @@ type HistoryMode = 'bar-v' | 'area';
 @Component({
   selector: 'app-commander-charts',
   standalone: true,
-  imports: [CommonModule, RouterModule, ManaLabelPipe, ChartTypeToggleComponent],
+  imports: [
+    CommonModule,
+    RouterModule,
+    ManaLabelPipe,
+    ChartTypeToggleComponent,
+    LoadErrorComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './commander-charts.component.html',
   styleUrls: ['./commander-charts.component.scss'],
@@ -49,6 +57,8 @@ export class CommanderChartsComponent implements OnChanges, OnDestroy {
   similar: SimilarCommander[] = [];
   historyLoading = true;
   similarLoading = true;
+  historyFailed: { message: string } | null = null;
+  similarFailed: { message: string } | null = null;
 
   manaCurveData: { name: string; value: number }[] = [];
   typeDistData: { name: string; value: number }[] = [];
@@ -154,36 +164,48 @@ export class CommanderChartsComponent implements OnChanges, OnDestroy {
       this.similar = [];
       this.historyLoading = true;
       this.similarLoading = true;
-      this.loadRemote();
+      this.historyFailed = null;
+      this.similarFailed = null;
+      this.loadHistory();
+      this.loadSimilar();
     }
     this.buildLocalCharts();
   }
 
-  private loadRemote(): void {
+  loadHistory(): void {
+    this.historyLoading = true;
     this.api
       .getCommanderHistory(this.oracleId)
       .pipe(takeUntil(this.cancel$))
       .subscribe({
         next: (h) => {
           this.history = h;
+          this.historyFailed = null;
           this.historyLoading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
+          this.historyFailed = loadFailure(err);
           this.historyLoading = false;
           this.cdr.markForCheck();
         },
       });
+  }
+
+  loadSimilar(): void {
+    this.similarLoading = true;
     this.api
       .getSimilarCommanders(this.oracleId)
       .pipe(takeUntil(this.cancel$))
       .subscribe({
         next: (s) => {
           this.similar = s;
+          this.similarFailed = null;
           this.similarLoading = false;
           this.cdr.markForCheck();
         },
-        error: () => {
+        error: (err) => {
+          this.similarFailed = loadFailure(err);
           this.similarLoading = false;
           this.cdr.markForCheck();
         },

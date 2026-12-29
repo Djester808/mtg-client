@@ -106,6 +106,8 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   fineTuneResult: ManaFineTuneDto | null = null;
 
   failureReason = '';
+  /** A Try again is out: its panel stays, busy, so focus stays on the button. */
+  retrying = false;
 
   private readonly deckChange$ = new Subject<DeckDetailDto | null>();
   private readonly retry$ = new Subject<void>();
@@ -128,11 +130,12 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
           if (!deck || a.isEmpty) {
             this.fineTuneState = 'idle';
             this.fineTuneResult = null;
+            this.retrying = false;
             this.cdr.markForCheck();
             return EMPTY;
           }
 
-          this.fineTuneState = 'loading';
+          if (!this.retrying) this.fineTuneState = 'loading';
           this.fineTuneResult = null;
           this.cdr.markForCheck();
 
@@ -152,6 +155,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
               catchError((err) => {
                 this.failureReason = loadFailure(err, true).message;
                 this.fineTuneState = 'error';
+                this.retrying = false;
                 this.cdr.markForCheck();
                 return EMPTY;
               }),
@@ -162,6 +166,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
         next: (result) => {
           this.fineTuneResult = result;
           this.fineTuneState = 'done';
+          this.retrying = false;
           this.cdr.markForCheck();
         },
         error: () => {
@@ -209,6 +214,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
 
   /** Asks again for the deck as it is; the change stream alone drops an unchanged deck. */
   retry(): void {
+    this.retrying = true;
     this.retry$.next();
   }
 

@@ -141,6 +141,23 @@ describe('AiDeckBuilderComponent', () => {
     expect(page.modalLoading).toBeFalse();
   });
 
+  for (const [kind, why] of [
+    ['a 500', 'The server had a fault. Try again in a moment.'],
+    ['offline', 'You are offline. Reconnect, then try again.'],
+  ] as const) {
+    it(`says why a card did not open after ${kind}`, () => {
+      const page = create().componentInstance;
+      page.openCard('first');
+      const card = http.expectOne('/api/cards/first');
+      http.expectOne('/api/cards/first/printings').flush([]);
+      if (kind === 'offline') {
+        spyOnProperty(navigator, 'onLine').and.returnValue(false);
+        card.error(new ProgressEvent('error'));
+      } else card.flush({}, { status: 500, statusText: 'Server Error' });
+      expect(toasts).toEqual([`error:Could not load that card. ${why}`]);
+    });
+  }
+
   it('restores a complete proposal without generating another paid plan', () => {
     localStorage.setItem('auth_token', 'x.' + btoa(JSON.stringify({ sub: 'plan-owner' })) + '.x');
     const first = create();

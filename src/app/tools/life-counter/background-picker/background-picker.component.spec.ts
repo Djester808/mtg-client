@@ -114,8 +114,39 @@ describe('BackgroundPickerComponent', () => {
       .expectOne((r) => r.url === '/api/cards/search')
       .flush(null, { status: 500, statusText: 'Server Error' });
 
-    expect(component.error).toBe('Card search is not answering.');
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('app-load-error')).not.toBeNull();
+    expect(fixture.nativeElement.textContent).not.toContain('Nothing matched');
   }));
+
+  for (const [kind, why] of [
+    ['a 500', 'The server had a fault. Try again in a moment.'],
+    ['offline', 'You are offline. Reconnect, then try again.'],
+  ] as const) {
+    it(`says why the card search failed after ${kind}, and Try again searches again`, fakeAsync(() => {
+      const host = fixture.nativeElement as HTMLElement;
+      component.onQuery('ashaya');
+      tick(400);
+      const search = http.expectOne((r) => r.url === '/api/cards/search');
+      if (kind === 'offline') {
+        spyOnProperty(navigator, 'onLine').and.returnValue(false);
+        search.error(new ProgressEvent('error'));
+      } else search.flush({}, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(host.querySelector('app-load-error .empty-title')?.textContent).toContain(
+        "Search didn't work",
+      );
+      expect(host.querySelector('app-load-error .empty-sub')?.textContent?.trim()).toBe(why);
+
+      host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+      tick(400);
+      http.expectOne((r) => r.url === '/api/cards/search').flush([card('Ashaya')]);
+      fixture.detectChanges();
+      expect(host.querySelector('app-load-error')).toBeNull();
+      expect(host.querySelectorAll('.art-tile').length).toBe(1);
+      tick(2000);
+    }));
+  }
 
   it('emits null to clear a backdrop', () => {
     component.clear();

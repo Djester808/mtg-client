@@ -45,6 +45,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { PrintingsService } from '../../services/printings.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 import {
@@ -113,7 +114,33 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   );
   @Input() commanderOracleId: string | null = null;
   @Input() card: CardDto | null = null;
-  @Input() printings: PrintingDto[] = [];
+  private readonly printingsApi = inject(PrintingsService);
+  private given: PrintingDto[] = [];
+
+  /** The host's list; after a Try again here, the one that load brought. */
+  @Input() set printings(list: PrintingDto[]) {
+    this.given = list;
+  }
+  get printings(): PrintingDto[] {
+    if (this.given.length || !this.card) return this.given;
+    return this.printingsApi.cached(this.card.oracleId) ?? this.given;
+  }
+
+  printingsLoading = false;
+
+  get printingsFailed(): { message: string } | null {
+    return this.printings.length || !this.card
+      ? null
+      : this.printingsApi.failure(this.card.oracleId);
+  }
+
+  loadPrintings(oracleId: string): void {
+    this.printingsLoading = true;
+    this.printingsApi.get(oracleId).subscribe(() => {
+      this.printingsLoading = false;
+      this.cdr.markForCheck();
+    });
+  }
 
   /** Two-way: which printing is being viewed. */
   @Input() viewedScryfallId: string | null = null;

@@ -57,13 +57,14 @@ export class StorageLocationsService {
   load(force = false) {
     if (this.loading() || (!force && this.list())) return;
     this.loading.set(true);
-    this.error.set('');
+    // The error stays until the answer: its panel stays up, so focus stays on its button.
     this.http
       .get<StorageLocation[]>(this.endpoint)
       .pipe(takeUntil(this.changed))
       .subscribe({
         next: (items) => {
           this.list.set(items);
+          this.error.set('');
           this.loading.set(false);
         },
         error: (error) => {

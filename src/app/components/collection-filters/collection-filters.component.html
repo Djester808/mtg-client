@@ -236,7 +236,7 @@
                 >
                 <small
                   class="location-problem"
-                  role="status"
+                  role="alert"
                   *ngIf="
                     !choices.data()?.location && !offline && boxes.catalog()?.error() as problem
                   "
@@ -281,11 +281,24 @@
                     <p
                       class="tag-status"
                       role="status"
-                      [textContent]="offline ? 'Tag suggestions need a connection.' : tagStatus()"
+                      [textContent]="
+                        offline
+                          ? 'Tag suggestions need a connection.'
+                          : choices.unavailable() && choices.reason()
+                            ? tagStatus().replace(choices.reason(), tagHold.text())
+                            : tagStatus()
+                      "
                     ></p>
-                    @if (choices.unavailable() && !offline) {
-                      <button type="button" (click)="retryTags($event)">Try again</button>
-                    }
+                    <!-- Held for the wait a 429 names; kept in the DOM so the hold is one hold. -->
+                    <button
+                      type="button"
+                      [style.display]="choices.unavailable() && !offline ? null : 'none'"
+                      [appRetryHold]="choices.unavailable() ? choices.reason() : ''"
+                      #tagHold="retryHold"
+                      (click)="tagHold.held() || retryTags($event)"
+                    >
+                      Try again
+                    </button>
                   </div>
                 </app-select-menu>
               </div>
