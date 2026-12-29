@@ -79,6 +79,12 @@ describe('listDropGap', () => {
     rows[1] = { ...rows[1], left: 3 };
     expect(listDropGap(rows, 90, 60)).toBe(1);
   });
+
+  it('keeps a row still sliding a few pixels low in its visual row', () => {
+    const rows = boxes(7, 3);
+    rows[1] = { ...rows[1], top: 3 };
+    expect(listDropGap(rows, 300, 20)).toBe(3);
+  });
 });
 
 describe('slotCopy', () => {

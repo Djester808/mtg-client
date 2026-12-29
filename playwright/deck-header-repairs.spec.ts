@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
-import { DECK_READY, openCommander, openMore } from './support/deck-page';
+import { DECK_READY, openCommander, openMore, openRules } from './support/deck-page';
 import { capture, expect, openRoute, routeFixtures, settle, test, textScale } from './support/kit';
 
 // Renaming, the menus and the header's edges on the new deck page (MtgEngine#848).
@@ -177,6 +177,72 @@ for (const project of ['se-375', 'desktop-1280']) {
     expect(await type('app-secondary-commander app-select-menu button')).toBe(
       await type('.format-btn'),
     );
+  });
+}
+
+const [first] = deck.cards;
+const tooMany = {
+  format: 'commander',
+  commanderOracleId: null,
+  legality: {
+    isLegal: false,
+    cardCount: 16,
+    issues: ['NoCommander'],
+    cards: [
+      {
+        oracleId: first.oracleId,
+        name: first.cardDetails.name,
+        copies: 4,
+        issues: ['TooManyCopies'],
+        outsideColors: [],
+        limit: 1,
+      },
+    ],
+    minCards: 100,
+    maxCards: 100,
+  },
+};
+
+const focusInDrawer = (page: Page) =>
+  page.evaluate(() => !!document.activeElement?.closest('app-deck-detail .side-panel'));
+
+test('the rules thumbnail keeps a card’s proportions', async ({ page, context }, info) => {
+  await openDeck(page, context, tooMany);
+  const panel = await openRules(page);
+  const image = (await panel.locator('.status-thumb img').boundingBox())!;
+  expect([Math.round(image.width), Math.round(image.height)], info.project.name).toEqual([36, 50]);
+});
+
+test('the commander fix leaves focus in the drawer it opens', async ({ page, context }) => {
+  await openDeck(page, context, tooMany);
+  const panel = await openRules(page);
+  await panel.getByRole('button', { name: 'Choose commander' }).press('Enter');
+  await expect(page.locator('app-secondary-commander')).toBeVisible();
+  await expect.poll(() => focusInDrawer(page)).toBe(true);
+});
+
+for (const fix of ['Keep 1', 'To Maybe']) {
+  test(`a double press on ${fix} leaves focus in the drawer`, async ({ page, context }) => {
+    await openDeck(page, context, tooMany);
+    const legal = { ...tooMany.legality, issues: [], cards: [] };
+    let changed = false;
+    await page.route('**/api/decks/' + deck.id + '/cards/**', async (route) => {
+      changed = true;
+      await route.fulfill({ json: { ...first, ...route.request().postDataJSON() } });
+    });
+    await page.route('**/api/decks/' + deck.id + '/legality', (route) =>
+      route.fulfill({ json: legal }),
+    );
+    await page.route('**/api/decks/' + deck.id, (route) =>
+      changed
+        ? route.fulfill({ json: { ...deck, ...tooMany, legality: legal, cards: [] } })
+        : route.fallback(),
+    );
+    const panel = await openRules(page);
+    await panel.getByRole('button', { name: fix }).dblclick();
+    await expect.poll(() => changed).toBe(true);
+    await settle(page);
+    expect(await focusInDrawer(page)).toBe(true);
   });
 }
 

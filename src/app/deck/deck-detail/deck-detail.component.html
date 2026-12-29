@@ -961,7 +961,8 @@
         (pick)="showInsights($event)"
       />
       <ng-container *ngIf="deck$ | async as deck">
-        <div class="side-panel-body">
+        <!-- A press on a place a fix has just emptied stays in the Rules drawer. -->
+        <div class="side-panel-body" [attr.tabindex]="sideTab === 'rules' ? -1 : null">
           <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
           <ng-container *ngIf="sideTab === 'rules'">
             <app-deck-status-panel

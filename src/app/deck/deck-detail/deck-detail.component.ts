@@ -378,15 +378,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       return;
     }
     if (fix === 'commander') {
-      this.openSidePanel('commander');
+      // The pressed button leaves with the Rules drawer; focus follows into the new one.
+      this.openSidePanel('commander', () => this.focusDrawerClose());
       return;
     }
     const oracleId = problem.card!.oracleId;
+    // The pressed button leaves with its problem; keep focus in the drawer.
+    this.focusDrawerClose();
     // A second press waits for the server's next verdict, so one press is one change.
     if (this.fixing.get(oracleId) === deck.legality) return;
     this.fixing.set(oracleId, deck.legality);
-    // The pressed button leaves with its problem; keep focus in the drawer.
-    this.host.nativeElement.querySelector<HTMLElement>('.side-panel-close')?.focus();
     if (fix === 'maybe') {
       this.moveToMaybe(deck, oracleId);
       return;
@@ -402,6 +403,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
             }),
       );
     }
+  }
+
+  private focusDrawerClose(): void {
+    this.host.nativeElement.querySelector<HTMLElement>('.side-panel-close')?.focus();
   }
 
   /** The verdict each card's fix was pressed under. */
@@ -2836,7 +2841,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.closeDrawer(drawer);
   }
 
-  openSidePanel(tab: SideTab): void {
+  /** `opened` runs once the drawer is drawn open. */
+  openSidePanel(tab: SideTab, opened?: () => void): void {
     if (this.sideTab === tab && this.showSidePanel) {
       this.showSidePanel = false;
       this.cdr.markForCheck();
@@ -2859,6 +2865,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.sideTab = tab;
       this.showSidePanel = true;
       this.cdr.markForCheck();
+      if (opened) {
+        this.cdr.detectChanges();
+        opened();
+      }
     };
     if (hadAny) {
       setTimeout(open, 300);

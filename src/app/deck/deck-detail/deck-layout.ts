@@ -58,7 +58,8 @@ export function listDropGap(
   const first = rows.findIndex((row) => y < row.top + (oneColumn ? row.height / 2 : row.height));
   if (first < 0 || oneColumn) return first < 0 ? rows.length : first;
   let gap = first;
-  while (gap < rows.length && rows[gap].top - rows[first].top < 1) {
+  // A row still easing from a hover sits a few pixels low; the next visual row is a full one.
+  while (gap < rows.length && rows[gap].top - rows[first].top < rows[first].height / 2) {
     if (x < rows[gap].left + rows[gap].width / 2) break;
     gap++;
   }
