@@ -40,6 +40,23 @@ function rateLimitMessage(detail: string, headers: HttpHeaders): string {
   return `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
 }
 
+/**
+ * A wait of two minutes or more is said in minutes, and from two hours in hours
+ * (MtgEngine#1066), rounded up so the sentence never promises an earlier try.
+ */
+function inLargerUnits(message: string): string {
+  return message.replace(
+    /(\btry again in )(\d+) seconds\b/i,
+    (said, lead: string, count: string) => {
+      const seconds = Number(count);
+      if (seconds < 120) return said;
+      return seconds < 7200
+        ? `${lead}${Math.ceil(seconds / 60)} minutes`
+        : `${lead}${Math.ceil(seconds / 3600)} hours`;
+    },
+  );
+}
+
 /** ASP.NET model binding and generated validation rules name types, paths and DTO fields. */
 function fieldMessage(errors: ProblemDetails['errors'], fallback: string): string {
   for (const messages of Object.values(errors ?? {})) {
@@ -132,7 +149,8 @@ function reason(err: HttpErrorResponse, ai: boolean): string {
   if (err.status === 0 && !navigator.onLine) return 'You are offline. Reconnect, then try again.';
   if (err.status === 0) return UNREACHABLE;
   if (err.status === 429 || err.status === 502) return describeHttpError(err, undefined, ai);
-  // The API's 504 names the AI provider for every timeout, so only an AI call may say so.
+  // Since MtgEngine#1071 only a model call's timeout names the AI; a read that calls no model
+  // says the plain sentence, whatever stands in front of the API.
   if (err.status === 504) return ai ? describeHttpError(err, undefined, ai) : TOO_SLOW;
   if (err.status === 408) return TOO_SLOW;
   // A 503 is an answer, so the reader's connection is fine, whatever its body is.
@@ -162,7 +180,7 @@ export function loadFailure(err: unknown, ai = false): { message: string } {
  * or a body that is not the API's is never shown (MtgEngine#1059).
  */
 export function describeRefusal(err: HttpErrorResponse, failed: string): string {
-  // As for a read: the API's 504 names the AI provider, and neither action calls it.
+  // As for a read: neither action calls a model, so neither names the AI (MtgEngine#1071).
   if (err.status === 504) return TOO_SLOW;
   if (neverReachedApi(err)) return `${failed} Check your connection and try again.`;
   const retry = `${failed} Try again.`;
@@ -188,8 +206,10 @@ const deadlines = new Map<string, number>();
 /** For tests: a wait outlives the spec that started it, and the next spec has its own clock. */
 export const forgetWaits = (): void => deadlines.clear();
 
-function timed(err: HttpErrorResponse, message: string): string {
-  const ms = askedMs(message);
+function timed(err: HttpErrorResponse, asked: string): string {
+  // The hold is the wait asked; the sentence may round it up to larger units.
+  const ms = askedMs(asked);
+  const message = inLargerUnits(asked);
   if (ms) {
     const until = failures.get(err) ?? Date.now() + ms;
     failures.set(err, until);
