@@ -306,7 +306,15 @@ that keep a run from hitting the import rate limit.
   slow suite. The HTML report is the `playwright-report` artifact, merged from the shards' blobs.
 - **A draft pull request runs `build-test` only** (MtgEngine#1044). The shards and the mutation
   gate start when it is marked ready. On a draft no check called `visual` exists, so the required
-  check reads "Expected"; `tools/ci-workflows.test.js` holds that.
+  check reads "Expected"; `tools/ci-workflows.test.js` holds that. `quality-bar` also runs on
+  drafts. A ready pull request that is turned back to a draft keeps its earlier `visual` result
+  for that commit; a commit pushed to the draft has none.
+- **All pushes to master share one concurrency group** (MtgEngine#1050): a newer merge cancels the
+  older master run, so only the newest master gets a full run. Do not re-run an old master run
+  while a newer one is going: it joins the group and cancels the newer one. A pull request reads
+  only its own caches and master's, so the short `master-cache` job fills the npm and Playwright
+  caches on every push to master. The browser key names the runner image (`ubuntu-24.04`):
+  change it in both jobs when you change `runs-on`.
 - **New endpoint on a snapshotted route?** Add its answer to the table in
   `playwright/support/mock-api.ts`, shaped from the DTO in `src/app/models`.
 
