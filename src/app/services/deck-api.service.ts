@@ -1,3 +1,4 @@
+import { SeenCard, seenParams } from '../utils/seen-cards';
 import { finishTotal } from '../models/card-finishes';
 import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
@@ -356,10 +357,13 @@ export class DeckApiService {
       );
   }
 
-  removeCard(deckId: string, cardId: string, name = 'Card'): Observable<void> {
+  removeCard(deckId: string, cardId: string, name = 'Card', seen?: SeenCard): Observable<void> {
     const owner = storedAuth('auth_username');
     return this.http
-      .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, { observe: 'response' })
+      .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, {
+        params: seenParams(seen),
+        observe: 'response',
+      })
       .pipe(
         tap((r) => this.undo.accept(r.headers, owner, name + ' removed', cardId)),
         map(() => undefined),

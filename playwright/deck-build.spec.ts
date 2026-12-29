@@ -720,13 +720,16 @@ test('Build rapid adds roll back just one failed press, remove to zero and Undo'
   await page.route('**/api/decks/*/cards/*', (r) => {
     if (
       r.request().method() !== 'DELETE' ||
-      !r
-        .request()
-        .url()
-        .endsWith('/' + removed.id) ||
+      !new URL(r.request().url()).pathname.endsWith('/' + removed.id) ||
       data.cards[1] !== removed
     )
       return r.fulfill({ status: 404 });
+    expect(Object.fromEntries(new URL(r.request().url()).searchParams)).toEqual({
+      'seen.board': removed.board ?? 'main',
+      'seen.quantity': String(removed.quantity),
+      'seen.quantityFoil': '0',
+      'seen.quantityEtched': '0',
+    });
     data.cards.splice(1, 1);
     data.legality.cardCount--;
     data.legality.cards = verdict(data.cards, data.cards[1]);

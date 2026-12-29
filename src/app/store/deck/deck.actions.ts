@@ -78,7 +78,7 @@ export const DeckActions = createActionGroup({
       cardId: string;
       request: UpdateCollectionCardRequest;
     }>(),
-    'Update Card Success': props<{ deckId: string; card: CollectionCardDto }>(),
+    'Update Card Success': props<{ restore?: boolean; deckId: string; card: CollectionCardDto }>(),
     'Update Card Failure': props<{ deckId: string; error: string }>(),
 
     // Remove card

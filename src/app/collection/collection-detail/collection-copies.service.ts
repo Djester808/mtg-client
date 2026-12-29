@@ -32,11 +32,14 @@ export class CollectionCopiesService {
     counts[finish] += delta;
 
     if (counts.normal + counts.foil + counts.etched === 0) {
-      this.store.dispatch(CollectionActions.removeCard({ collectionId, cardId: entry.id }));
+      this.store.dispatch(
+        CollectionActions.removeCard({ row: entry, collectionId, cardId: entry.id }),
+      );
       return;
     }
     this.store.dispatch(
       CollectionActions.updateCard({
+        row: entry,
         collectionId,
         cardId: entry.id,
         // Normal and foil changes leave etched out of the request, so the server keeps it.
