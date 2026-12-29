@@ -39,7 +39,7 @@ const routes: SnapshotRoute[] = [
   {
     id: 'deck-violations',
     path: '/deck/' + deck.id,
-    ready: '.vbar-legend-row .cp-legend-item',
+    ready: '.detail-header .deck-status-btn',
     signedIn: true,
   },
   COMMANDER_ROUTE,
@@ -110,6 +110,14 @@ const screens: Screen[] = [
       route,
       panel: { trigger: '.view-trigger', scope: '.view-panel' },
     })),
+  // The checks, problems and card marks of a deck that breaks its rules (MtgEngine#848).
+  ...routes
+    .filter((r) => r.id === 'deck-violations')
+    .map((route) => ({
+      id: 'deck rules',
+      route,
+      panel: { trigger: '.deck-status-btn', scope: '.side-panel.is-open' },
+    })),
   { id: 'binder' },
   { id: 'Insights', panel: { trigger: '.insights-btn', scope: '.collection-insights' } },
   { id: 'Add cards', panel: { trigger: '.add-btn', scope: 'app-card-search-panel.is-open' } },
@@ -123,6 +131,7 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
   const phone = size === '375';
   return {
     'deck filters': [6, 6],
+    'deck rules': [8, 3],
     'shared deck filters': [6, 6],
     home: phone ? [10, 8] : [29, 32],
     login: [9, 4],

@@ -129,6 +129,9 @@ for (const drawer of DRAWERS) {
       await open(page, drawer);
       await press(page, drawer);
       await expect(openRegion(page, drawer)).toHaveCount(0);
+      // One drawer takes another's place after 300 ms (openSidePanel): wait it out, or the gap
+      // between the two reads as closed.
+      await page.waitForTimeout(600);
       await expect(page.locator('.side-panel.is-open, .mana-panel-wrap.is-open')).toHaveCount(0);
       await expect.poll(() => focused(page)).toBe(from);
     });

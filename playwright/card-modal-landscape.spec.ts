@@ -13,6 +13,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { DECK_READY, openAddCards, openDeckDrawer } from './support/deck-page';
 import { openSerraAngel } from './support/serra-angel';
 import { openFirstCard } from './support/open-card-modal';
 import {
@@ -409,12 +410,12 @@ for (const host of ['suggestions', 'add']) {
       await openRoute(page, context, {
         id: 'deck-detail',
         path: '/deck/' + deck.id,
-        ready: '.vbar-add-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
       if (host === 'add') {
         if (!(await page.locator('app-card-search-panel.is-open').isVisible()))
-          await page.locator('.vbar-add-btn').first().click();
+          await openAddCards(page);
         const query = page.waitForRequest(
           (req) =>
             req.url().includes('/api/cards/search') &&
@@ -426,7 +427,7 @@ for (const host of ['suggestions', 'add']) {
         expect((await query).method()).toBe('GET');
       } else {
         const stream = page.waitForRequest('**/api/decks/suggestions/stream');
-        await page.locator('.tool-btn--suggest:visible').first().click({ timeout: 10000 });
+        await openDeckDrawer(page, 'suggest');
         await page.locator('.sugg-generate-btn').click();
         const request = await stream;
         expect(request.method()).toBe('POST');
