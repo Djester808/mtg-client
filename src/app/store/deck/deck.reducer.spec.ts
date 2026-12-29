@@ -596,10 +596,10 @@ describe('Build pending copies', () => {
 
   it('leaves an untouched deck alone when an Undo reload fails before the first step', () => {
     const failed = deckReducer(
-      start,
+      { ...start, activeDeck: makeDeckDetail({ cards: [card] }) },
       DeckActions.buildRecoveryFailed({ deckId, error: 'Offline' }),
     );
-    expect(cards(failed)).toEqual([]);
+    expect(cards(failed)).toEqual([card]);
   });
 
   it('projects three immediate presses, replacing only the failed delta after earlier replies', () => {

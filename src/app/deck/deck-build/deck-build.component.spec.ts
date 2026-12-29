@@ -150,28 +150,21 @@ describe('DeckBuildComponent', () => {
   });
 
   it('tracks the visual viewport inset until Build is destroyed', () => {
+    const view = window.visualViewport!;
+    // Karma has no on-screen keyboard: the browser's viewport height is what gets faked.
+    let covered = 130;
+    spyOnProperty(view, 'height').and.callFake(() => innerHeight - covered);
+    spyOnProperty(view, 'scale').and.returnValue(1);
     fixture.detectChanges();
     const area = host.querySelector<HTMLElement>('.workspace')!;
-    const view = window.visualViewport!;
-    // A horizontal scrollbar shortens Chrome's real visual viewport without changing innerHeight.
-    const style = document.createElement('style');
-    style.textContent =
-      'html:root, body { overflow-x: scroll !important; scrollbar-width:auto!important; } html:root::-webkit-scrollbar, body::-webkit-scrollbar { height: 130px !important; }';
-    document.head.append(style);
-    try {
-      expect(innerHeight - view.height).toBe(130);
-      view.dispatchEvent(new Event('resize'));
-      fixture.detectChanges();
-      expect(area.style.getPropertyValue('--keyboard-height')).toBe('130px');
-      expect(area.classList.contains('typing')).toBeTrue();
-      fixture.destroy();
-      style.textContent = 'html:root, body { overflow-x: hidden !important; }';
-      expect(view.height).toBe(innerHeight);
-      view.dispatchEvent(new Event('resize'));
-      expect(build.keyboard()).toBe(130);
-    } finally {
-      style.remove();
-    }
+    view.dispatchEvent(new Event('resize'));
+    fixture.detectChanges();
+    expect(area.style.getPropertyValue('--keyboard-height')).toBe('130px');
+    expect(area.classList.contains('typing')).toBeTrue();
+    fixture.destroy();
+    covered = 0;
+    view.dispatchEvent(new Event('resize'));
+    expect(build.keyboard()).toBe(130);
   });
 
   it('creates the phone Back entry even when navigation state is null', () => {
@@ -236,11 +229,21 @@ describe('DeckBuildComponent', () => {
       cardDetails: { ...card, name, oracleId: name, cardId: name },
       quantity: i === 0 ? 2 : 1,
     }));
-    fixture.componentRef.setInput('deck', { ...deck, cards });
-    fixture.detectChanges();
+    TestBed.inject(Store).dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards } }));
+    followStore();
     click('[aria-controls="build-deck"]');
     return Array.from(host.querySelectorAll<HTMLElement>('.deck-list app-deck-build-row'));
   }
+
+  // The deck page hands Build the store's deck again after every step.
+  function followStore() {
+    const active = TestBed.inject(Store).selectSignal(selectActiveDeck);
+    fixture.componentRef.setInput('deck', active());
+    fixture.detectChanges();
+  }
+
+  const listed = () =>
+    Array.from(host.querySelectorAll('.deck-list .row-name'), (name) => name.textContent?.trim());
 
   function pressStep(item: HTMLElement, step: 'first' | 'last' = 'first') {
     const button = item.querySelector<HTMLButtonElement>('.steps button:' + step + '-child')!;
@@ -264,7 +267,10 @@ describe('DeckBuildComponent', () => {
       expect(before).toBeGreaterThan(0);
       pressStep(rows[index]);
       expect(list.scrollTop).toBe(before);
-      expect(document.activeElement).toBe(rows[target].querySelector('.details'));
+      const focused = rows[target].querySelector('.details');
+      followStore();
+      expect(listed()).toEqual(['Forest', index === 1 ? 'Swamp' : 'Island']);
+      expect(document.activeElement).toBe(focused);
     });
   }
 
@@ -278,6 +284,8 @@ describe('DeckBuildComponent', () => {
     expect(before).toBeGreaterThan(0);
     pressStep(host.querySelector('.deck-list app-deck-build-row')!);
     expect(workspace.scrollTop).toBe(before);
+    followStore();
+    expect(listed()).toEqual([]);
     expect(document.activeElement).toBe(host.querySelector('.tools input'));
   });
 

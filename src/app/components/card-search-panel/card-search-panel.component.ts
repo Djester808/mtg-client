@@ -312,7 +312,6 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   /** Optional deck workspace around this same search, filter block and preview. */
   @Input() workspace: TemplateRef<unknown> | null = null;
   @HostBinding('class.workspace-panel') get customLayout() {
-    // mutation-gate equivalent `this.workspace`: Only the workspace class binding reads this. Both values have the same truthiness.
     return !!this.workspace;
   }
 

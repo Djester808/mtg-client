@@ -129,9 +129,8 @@ describe('DeckEffects Build queue', () => {
 
     for (const failed of [false, true]) {
       it(
-        'reports a ' +
-          (failed ? 'failed' : 'successful') +
-          ' reload when Undo precedes any Build presses',
+        (failed ? 'says the deck could not be reloaded' : 'shows the restored count, silently,') +
+          ' after an Undo with no Build presses waiting',
         () => {
           saveAuth('token', 'Owner');
           const service = TestBed.inject(CollectionUndoService);
