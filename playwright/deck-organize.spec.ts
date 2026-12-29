@@ -842,6 +842,9 @@ test('rows, grid and last right-hand menu fit at both text sizes', async ({
           'Commander',
           '95 cards',
           '$377.35+',
+          // The verdict and the unpriced count are facts of the same line (MtgEngine#1098).
+          '4 to fix',
+          '3 unpriced',
         ]);
         const empty = cards.nth(7);
         await expect(empty.locator('.card-count')).toHaveText('0 cards');

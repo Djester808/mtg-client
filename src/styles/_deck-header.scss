@@ -179,7 +179,9 @@
     // Room for the longest verdict, so a check does not move what follows it (#1024). Not on a
     // phone, whose line has no width to spare: there the reserve put the card count on two lines.
     @include from($bp-phone) {
-      min-width: 16ch;
+      // In em, not ch: a ch is wider in some faces (DejaVu), and 16ch then put the header's
+      // actions on a second line at 1280 (MtgEngine#1098, as #780 did for the tag field).
+      min-width: 9em;
     }
     &.is-failed {
       border-color: var(--warning-yellow);
