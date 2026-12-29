@@ -1,3 +1,4 @@
+@use '../../../styles/filter-rows';
 @use '../../../styles/controls' as *;
 @use '../../../styles/layers';
 @use '../../../styles/breakpoints' as *;
@@ -182,7 +183,6 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
 }
 header,
 .heading,
-.facet,
 .colors,
 .pair,
 .owned-filters {
@@ -306,26 +306,6 @@ small,
   border-top: 1px solid var(--ctl-border);
   padding-top: 10px;
 }
-.facets {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 10px;
-  &:empty {
-    display: none;
-  }
-}
-.facet {
-  flex-direction: column;
-  // A wrapping column sizes its rows at their narrowest, where the color modes stack, and
-  // keeps that height after they stretch: blank space above and below them.
-  flex-wrap: nowrap;
-  gap: 4px;
-  max-width: 100%;
-  > span,
-  .color-line > span {
-    color: var(--text-secondary);
-  }
-}
 .pair {
   gap: 10px 16px;
   flex-direction: column;
@@ -375,18 +355,6 @@ button[aria-disabled='true'] {
   --asm-button-max: max(240px, 18em);
 }
 @include from($bp-phone) {
-  .facet {
-    display: grid;
-    --label: max(96px, 7.3em);
-    grid-template-columns: var(--label) minmax(0, 1fr);
-    align-items: start;
-    gap: 0;
-    > span {
-      display: flex;
-      align-items: center;
-      min-height: var(--ctl-h);
-    }
-  }
   .pair {
     flex-direction: row;
   }

@@ -13,10 +13,7 @@
       [class.is-expanded]="expandedId === card.id"
       (click)="onRowClick(card)"
     >
-      <div
-        class="row-art"
-        [style.backgroundImage]="art(card) ? 'url(' + art(card) + ')' : 'none'"
-      ></div>
+      <app-tile-art class="row-art" [src]="art(card)" />
       <div class="row-scrim"></div>
 
       <span class="row-qty" *ngIf="!foilMode">{{ qty(card) }}x</span>
@@ -107,14 +104,7 @@
       [class.is-closing]="closingId === card.id"
       (click)="onRowClick(card)"
     >
-      <img
-        class="row-card-img"
-        *ngIf="fullImage(card)"
-        [src]="fullImage(card)"
-        [alt]="name(card)"
-        draggable="false"
-      />
-      <div class="row-card-placeholder" *ngIf="!fullImage(card)">◈</div>
+      <app-tile-art class="row-card-img card-face" [name]="name(card)" [src]="fullImage(card)" />
     </div>
   </div>
 

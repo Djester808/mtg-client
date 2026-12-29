@@ -1,4 +1,8 @@
+import { ColorModeComponent } from '../filter-facets/color-mode.component';
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { ColorMode } from '../../utils/color-filter';
+import { setOption } from '../collection-filters/filter-rows';
+import type { SetSummaryDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CopyLanguagePickerComponent } from '../copy-language-picker/copy-language-picker.component';
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
@@ -69,7 +73,7 @@ import { CardSearchBase, SortBy } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
-import { COLOR_CHIPS, RARITY_CHIPS, SORT_CHIPS } from '../filter-chips/filter-chip-sets';
+import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
 interface PanelAdd {
@@ -82,7 +86,16 @@ interface PanelAdd {
 const NOT_BUSY: readonly CardFinish[] = [];
 const NO_COPIES: FinishCounts = { quantity: 0, quantityFoil: 0, quantityEtched: 0 };
 
-const BUILD_SORT_CHIPS = [{ code: 'popular', label: 'Popular' }, ...SORT_CHIPS];
+const BUILD_SORT_CHIPS = [
+  { code: 'popular', label: 'Popular' },
+  { code: 'name', label: 'Name' },
+  { code: 'cmc', label: 'Mana value' },
+];
+const directions = {
+  popular: ['', ' (reverse)'],
+  name: [' (A-Z)', ' (Z-A)'],
+  cmc: [' (low first)', ' (high first)'],
+};
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
 /** What a failed card search says, in place of "No cards found". */
@@ -146,6 +159,8 @@ export function setMenuPlacement(
     SetIconComponent,
     FilterChipsComponent,
     FilterFacetsComponent,
+    ColorModeComponent,
+    TileArtComponent,
     OracleSymbolsPipe,
     FinishCounterComponent,
     TileQtySheetComponent,
@@ -334,6 +349,22 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     const untyped = (this.searchText.value ?? '').trim().length < 2;
     return this.offersPopular && (this.pickedPopular ?? untyped) ? 'popular' : this.sortBy;
   }
+  readonly buildOrders = BUILD_SORT_CHIPS.flatMap(({ code, label }) =>
+    directions[code as keyof typeof directions].map((suffix, i) => ({
+      value: code + '-' + (i ? 'desc' : 'asc'),
+      label: code === 'popular' && i ? 'Least popular' : label + suffix,
+      buttonPrefix: 'Sort:',
+      buttonLabel: code === 'popular' && i ? 'Least popular' : label + (i ? ' ↓' : ''),
+    })),
+  );
+  get order() {
+    return this.askedSort + '-' + this.sortDir;
+  }
+  chooseOrder(order: string) {
+    const [field, direction] = order.split('-');
+    this.sortDir = direction === 'desc' ? 'desc' : 'asc';
+    this.setSortBy(field as SortBy | 'popular');
+  }
   get offeredSorts() {
     return this.offersPopular ? BUILD_SORT_CHIPS : this.sortChips;
   }
@@ -351,6 +382,54 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   override clearFilters(): void {
     this.pickedPopular = null;
     super.clearFilters();
+  }
+  /** What narrows the cards themselves. A sort and the match switches do not. */
+  get hasNarrowing(): boolean {
+    return !!(
+      this.selectedColors.size ||
+      this.selectedTypes.size ||
+      this.selectedRarities.size ||
+      this.selectedCmc !== null ||
+      this.activeSet !== null
+    );
+  }
+  /** Everything a phone's Filters holds that differs from how Build opens. */
+  get hasChanges(): boolean {
+    return (
+      this.hasNarrowing ||
+      this.pickedPopular === false ||
+      this.sortDir === 'desc' ||
+      this.matchCase ||
+      this.matchWord ||
+      this.useRegex
+    );
+  }
+  /** Build's Set menu, which its Back closes first. */
+  @ViewChild('setChoice') setChoice?: SelectMenuComponent;
+  private setMemo?: { sets: SetSummaryDto[]; options: SelectMenuOption[] };
+  /** Build's Set list: the shared select menu's rows. Empty after a failure, to offer a retry. */
+  get setOptions(): SelectMenuOption[] {
+    if (this.setsFailed) return [];
+    if (this.setMemo?.sets !== this.allSets)
+      this.setMemo = {
+        sets: this.allSets,
+        options: [
+          { value: '', label: 'All sets' },
+          ...this.allSets.map((s) => ({ ...setOption(s.code, s.name), detail: s.cardCount })),
+        ],
+      };
+    return this.setMemo.options;
+  }
+  /** The closed button's words, also while the list is loading or does not hold the set. */
+  get chosenSet(): SelectMenuOption {
+    const code = this.activeSet;
+    if (!code) return { value: '', label: 'All sets' };
+    return setOption(code, this.activeSetName);
+  }
+  chooseSet(code: string): void {
+    this.activeSet = code || null;
+    this.filterChange$.next();
+    this.cdr.markForCheck();
   }
 
   @HostBinding('class.is-board') get boardClass() {

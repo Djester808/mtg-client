@@ -31,6 +31,8 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { CardDto, CollectionCardDto } from '../../models/card.models';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
+import { SEARCH_OPTIONS } from '../../components/collection-filters/filter-tokens';
+import { placeUnderTrigger } from '../../shared/menu-placement';
 import { DeckBuildService } from './deck-build.service';
 import { DeckBuildRowComponent } from './deck-build-row.component';
 import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
@@ -84,6 +86,15 @@ export class DeckBuildComponent implements OnInit {
   @ViewChild(CardSearchPanelComponent) panel!: CardSearchPanelComponent;
   @ViewChild(SelectMenuComponent) private boardMenu?: SelectMenuComponent;
   readonly boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
+  readonly searchOptions = SEARCH_OPTIONS;
+  flagOn(key: (typeof SEARCH_OPTIONS)[number]['key']): boolean {
+    return key === 'regex' ? this.panel.useRegex : this.panel[key];
+  }
+  toggleFlag(key: (typeof SEARCH_OPTIONS)[number]['key']) {
+    if (key === 'matchCase') this.panel.toggleMatchCase();
+    else if (key === 'matchWord') this.panel.toggleMatchWord();
+    else this.panel.toggleUseRegex();
+  }
   readonly options = computed(() =>
     Object.entries(this.boards).map(([value, name]) => {
       const label = name + ' (' + this.counts()[value as BoardKey] + ')';
@@ -104,6 +115,15 @@ export class DeckBuildComponent implements OnInit {
   @ViewChild('shade') set shade(ref: ElementRef<HTMLDialogElement> | undefined) {
     this.dialog = ref?.nativeElement;
     this.dialog?.showModal();
+    this.placeFilters();
+  }
+  /** A desktop's Filters opens under its button, as the binder's panel does. */
+  private placeFilters() {
+    const button = this.host.nativeElement.querySelector('.tools .filters');
+    if (!this.dialog || this.phone() || this.sheet() !== 'Filters' || !button) return;
+    const panel = this.dialog.querySelector<HTMLElement>('.sheet')!;
+    placeUnderTrigger(panel, button);
+    panel.style.setProperty('--anchor', button.getBoundingClientRect().left + 'px');
   }
   closeSheet() {
     // Release native modal focus before appDialogFocus returns it to the opener.
@@ -126,11 +146,12 @@ export class DeckBuildComponent implements OnInit {
   }
   @HostListener('window:resize') resize() {
     this.narrow.set(innerWidth < 360);
+    this.placeFilters();
     if (this.phone() && !this.pushed) this.pushEntry();
   }
   private dismissLayer() {
     if (this.boardMenu?.open) this.boardMenu.dismiss();
-    else if (this.panel.setDropOpen) this.panel.closeSetDrop();
+    else if (this.panel.setChoice?.open) this.panel.setChoice.dismiss();
     else if (this.sheet()) this.closeSheet();
     else if (this.panel.previewCard) this.panel.closePreview();
     else return false;

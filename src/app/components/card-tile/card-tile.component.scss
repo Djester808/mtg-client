@@ -44,7 +44,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(30, 27, 75, 0.9));
+    background: var(--bg-raised);
   }
 }
 
@@ -61,9 +61,7 @@
   text-align: center;
   overflow-wrap: anywhere;
   span {
-    font-size: 16px;
-    line-height: 1;
-    color: var(--text-secondary);
+    color: var(--text-primary);
   }
 }
 
@@ -75,12 +73,14 @@
   }
   .ct-placeholder {
     width: 100%;
-    flex-direction: row;
+    flex-direction: column;
     align-items: baseline;
     text-align: left;
     padding: 7px 10px;
-    span {
-      font-size: inherit;
-    }
   }
+}
+
+// A name strip keeps its height whether its picture loads or not.
+:host(.density-name) .picture-note {
+  display: none;
 }

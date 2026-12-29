@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -26,7 +27,13 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
 @Component({
   selector: 'app-card-side-list',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent, FinishPipe, NeedsConnectionDirective],
+  imports: [
+    TileArtComponent,
+    CommonModule,
+    ManaCostComponent,
+    FinishPipe,
+    NeedsConnectionDirective,
+  ],
   templateUrl: './card-side-list.component.html',
   styleUrls: ['./card-side-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
