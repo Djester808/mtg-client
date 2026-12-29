@@ -95,10 +95,9 @@ describe('Commander Deck Validation Bar', () => {
     expect(checks[2]).toContain('bad-singleton');
   });
 
-  test('singleton check label shows violation count in parentheses', async () => {
-    const singletonCheck = await driver.findElements(page.cpCheck).then(els => els[2]);
-    const text = await singletonCheck.getText();
-    expect(text).toMatch(/Singleton.*\(\d+\)/);
+  test('the rules drawer lists each card over the singleton limit', async () => {
+    expect(await page.countProblems('copies. The limit is 1.')).toBeGreaterThan(0);
+    await page.closeRulesDrawer();
   });
 
   // ── Color identity violation ──────────────────────────────────────────────
@@ -115,10 +114,9 @@ describe('Commander Deck Validation Bar', () => {
     expect(checks[3]).toContain('bad-color-id');
   });
 
-  test('color-id check label shows violation count', async () => {
-    const colorCheck = await driver.findElements(page.cpCheck).then(els => els[3]);
-    const text = await colorCheck.getText();
-    expect(text).toMatch(/Color ID.*\(\d+\)/);
+  test('the rules drawer lists each card outside the commander colors', async () => {
+    expect(await page.countProblems("Outside your commander's colors")).toBeGreaterThan(0);
+    await page.closeRulesDrawer();
   });
 
   // ── Banned card violation ─────────────────────────────────────────────────
@@ -135,10 +133,9 @@ describe('Commander Deck Validation Bar', () => {
     expect(checks[4]).toContain('bad-banned');
   });
 
-  test('banned check label shows violation count', async () => {
-    const bannedCheck = await driver.findElements(page.cpCheck).then(els => els[4]);
-    const text = await bannedCheck.getText();
-    expect(text).toMatch(/Banned.*\(\d+\)/);
+  test('the rules drawer lists each banned card', async () => {
+    expect(await page.countProblems('Banned in Commander.')).toBeGreaterThan(0);
+    await page.closeRulesDrawer();
   });
 
   // ── Multiple violations simultaneously ───────────────────────────────────
@@ -177,7 +174,8 @@ describe('Commander Deck Validation Bar', () => {
     await page.waitForDeckQtyBadge(8000);
     await page.closeSearchPanel();
 
-    // Game changer badge appears only when gameChangerCards().length > 0
+    // The note appears in the rules drawer only when the deck holds a Game Changer
+    await page.openRulesDrawer();
     await driver.wait(async () => {
       const present = await page.isPresent(page.cpGameChanger, 1000);
       return present;
@@ -191,6 +189,7 @@ describe('Commander Deck Validation Bar', () => {
     const gcEl = await driver.findElement(page.cpGameChanger);
     const text = await gcEl.getText();
     expect(text).toMatch(/Game Changers\s*\(\d+\)/);
+    await page.closeRulesDrawer();
   });
 
   test('bracket is at least 3 when a game-changer card is present', async () => {
@@ -203,24 +202,20 @@ describe('Commander Deck Validation Bar', () => {
 
   // ── Violation panel interaction ───────────────────────────────────────────
 
-  test('clicking singleton check opens violation panel', async () => {
-    const checks = await driver.findElements(page.cpCheck);
-    await driver.executeScript('arguments[0].click()', checks[2]);
-    await driver.sleep(400);
-    const panel = await page.isPresent(By.css('.violation-panel'), 2000);
+  test('the status button opens the rules drawer', async () => {
+    await page.openRulesDrawer();
+    const panel = await page.isPresent(By.css('.side-panel.is-open app-deck-status-panel'), 2000);
     expect(panel).toBe(true);
   });
 
-  test('violation panel lists the singleton-violating cards', async () => {
-    const items = await driver.findElements(By.css('.vp-card-item'));
+  test('the rules drawer lists the cards that break a rule', async () => {
+    const items = await driver.findElements(By.css('.status-problem'));
     expect(items.length).toBeGreaterThan(0);
   });
 
-  test('closing violation panel removes it from DOM', async () => {
-    const closeBtn = await driver.findElement(By.css('.vp-close'));
-    await closeBtn.click();
-    await driver.sleep(300);
-    const panel = await page.isPresent(By.css('.violation-panel'), 1000);
+  test('closing the rules drawer hides it', async () => {
+    await page.closeRulesDrawer();
+    const panel = await page.isPresent(By.css('.side-panel.is-open'), 1000);
     expect(panel).toBe(false);
   });
 

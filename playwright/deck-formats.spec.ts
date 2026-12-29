@@ -18,6 +18,8 @@ import {
 } from './support/kit';
 import { deck100 } from './support/deck-100';
 import deckFixture from './fixtures/deck-detail.json';
+import { DECK_READY, moreItem, openCommander, openInsights, pickMore } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 
 // MtgEngine#844: a deck without a commander can add cards and keep notes, Stats marks the size
 // its own format allows, and every place that sets a format offers the same list.
@@ -90,13 +92,13 @@ async function openDeck(page: Page, context: BrowserContext, { format, count, na
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.tool-row',
+    ready: DECK_READY,
     signedIn: true,
   });
   return saved;
 }
 
-const addCards = (page: Page) => page.getByRole('button', { name: 'Add Cards', exact: true });
+const addCards = (page: Page) => page.getByRole('button', { name: 'Add cards', exact: true });
 
 /** Whole inside the window, and the topmost thing at its centre. */
 async function reachable(page: Page, button: ReturnType<typeof addCards>) {
@@ -134,9 +136,7 @@ test('a Modern deck with cards adds cards', async ({ page, context }, info) => {
 
 test('a Modern deck reads and saves its notes', async ({ page, context }) => {
   const saved = await openDeck(page, context, { format: 'modern', count: 61 });
-  const open = page.locator('.tool-btn--cmdr');
-  await expect(open).toHaveText(/Notes/);
-  await open.click();
+  await pickMore(page, 'Notes');
   const notes = page.getByRole('textbox', { name: 'Notes' });
   await expect(notes).toHaveValue('Keep a two-drop hand.');
   await expect(page.locator('.side-panel-title')).toHaveText(/Notes/);
@@ -152,7 +152,8 @@ test('a Modern deck reads and saves its notes', async ({ page, context }) => {
 
 test('a deck with no format saves its notes from the keyboard', async ({ page, context }) => {
   const saved = await openDeck(page, context, { format: null, count: 3 });
-  await page.locator('.tool-btn--cmdr').press('Enter');
+  await page.locator('.deck-more-btn').press('Enter');
+  await moreItem(page.locator('#deck-more-menu'), 'Notes').press('Enter');
   const notes = page.getByRole('textbox', { name: 'Notes' });
   await notes.focus();
   await page.keyboard.press('Control+a');
@@ -163,14 +164,13 @@ test('a deck with no format saves its notes from the keyboard', async ({ page, c
 
 test('a Commander deck keeps its Commander drawer', async ({ page, context }) => {
   await openDeck(page, context, { format: 'commander', count: 100 });
-  const open = page.locator('.tool-btn--cmdr');
-  await expect(open).toHaveText(/Commander/);
-  await open.click();
+  await openCommander(page);
+  await expect(page.locator('.side-panel-title')).toHaveText(/Commander/);
   await expect(page.locator('.side-panel .cp-portrait-wrap')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible();
-  // One Add Cards button, the validation bar's.
+  // One button that adds cards, the header's.
   await page.getByRole('button', { name: 'Close commander' }).click();
-  await expect(page.getByRole('button', { name: /^Add (Cards|Commander)$/ })).toHaveCount(1);
+  await expect(page.getByRole('button', { name: /^Add (cards|commander)$/ })).toHaveCount(1);
 });
 
 for (const [format, count, says, over] of [
@@ -185,7 +185,7 @@ for (const [format, count, says, over] of [
 ] as const) {
   test(`Stats shows ${count} cards in ${format ?? 'no format'}`, async ({ page, context }) => {
     await openDeck(page, context, { format, count });
-    await page.getByRole('button', { name: 'Stats' }).click();
+    await openInsights(page);
     const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
     await expect(total).toHaveText(says);
     // The mark is a colour and a glyph, so it does not rest on colour alone.
@@ -240,41 +240,6 @@ async function chooseFormat(page: Page, label: string) {
   await page.getByRole('menuitemradio', { name: label, exact: true }).click();
 }
 
-// Commander's strip has the same five drawer buttons with a longer name among them, and no Add
-// Cards: a deck without a commander must not need more height for its tools than that one.
-test('the board row is no taller than a Commander deck, with each drawer', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'desktop-1280');
-  test.setTimeout(180_000);
-  const drawers = [null, 'Stats', 'Notes', 'Mana analysis', 'Card suggestions', 'Refine deck'];
-  const heights: Record<string, number[]> = {};
-  // The faces outermost: a face set on the page stays for the decks opened after it.
-  for (const face of ['system', 'dejavu'] as const) {
-    for (const format of ['commander', 'modern']) {
-      await openDeck(page, context, { format, count: 61 });
-      if (face === 'dejavu') await fonts(page, 'dejavu');
-      for (const width of [1000, 1280, 1366, 1440]) {
-        await page.setViewportSize({ width, height: 800 });
-        for (const drawer of drawers) {
-          const title = drawer === 'Notes' && format === 'commander' ? 'Commander' : drawer;
-          const open = title ? page.locator(`.tool-btn[title="${title}"]`) : null;
-          await open?.click();
-          await settle(page);
-          (heights[format] ??= []).push((await page.locator('.board-row').boundingBox())!.height);
-          await open?.click();
-          await settle(page);
-        }
-      }
-    }
-  }
-  const taller = heights['modern']
-    .map((h, i) => ({ at: i, modern: h, commander: heights['commander'][i] }))
-    .filter((r) => r.modern > r.commander + 1);
-  expect(taller).toEqual([]);
-});
-
 for (const fails of [false, true]) {
   test(`a new format is not judged by the old limits ${fails ? 'and a refused save restores them' : 'while the save is out'}`, async ({
     page,
@@ -287,11 +252,11 @@ for (const fails of [false, true]) {
       // Held: never answered.
     });
     await chooseFormat(page, 'Modern');
-    await page.getByRole('button', { name: 'Stats' }).click();
+    await openInsights(page);
     const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
     if (fails) {
       // The deck is Commander again, so Commander's limit is the right one.
-      await expect(page.locator('.format-btn')).toHaveText(/CMD/);
+      await expect(page.locator('.format-btn')).toHaveText(/Commander/);
       await expect(total).toHaveText('61 of 100');
       return;
     }
@@ -307,7 +272,7 @@ test('the Notes drawer stays open between two formats without a commander', asyn
   // A finger's drawer covers the header, so the format cannot be changed under it.
   test.skip(!!info.project.use.hasTouch);
   await openDeck(page, context, { format: 'modern', count: 3 });
-  await page.locator('.tool-btn--cmdr').click();
+  await pickMore(page, 'Notes');
   await chooseFormat(page, 'Pauper');
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible();
   await expect
@@ -349,13 +314,14 @@ test('Add Cards keeps its width, and takes focus back from the search panel', as
   const width = (await button.boundingBox())!.width;
   await button.click();
   await expect(button).toHaveAccessibleName('Close');
+  await expect(button).toHaveAttribute('aria-expanded', 'true');
   expect((await button.boundingBox())!.width).toBeCloseTo(width, 0);
   await page.getByRole('button', { name: 'Close search' }).press('Enter');
   await expect(button).toBeFocused();
 });
 
 // The header is a row taller with Add Cards in it: what opens from under it must still fit.
-test('the Filters menu still opens whole at 320 px and 200% text', async ({
+test('the View panel still opens whole at 320 px and 200% text', async ({
   page,
   context,
 }, info) => {
@@ -364,12 +330,13 @@ test('the Filters menu still opens whole at 320 px and 200% text', async ({
   await openDeck(page, context, { format: 'modern', count: 61 });
   await page.setViewportSize({ width: 320, height: 667 });
   await textScale(page, 2);
-  await page.locator('.cgf-menu-btn').click();
+  const panel = await openDeckView(page);
   await settle(page);
-  await capture(page, 'filters-320-200');
-  for (const part of ['.sort-select-menu .asm-btn', '.layout-line .sort-btn']) {
-    const el = page.locator(`.cgf-clusters ${part}`).last();
-    await el.scrollIntoViewIfNeeded();
+  await capture(page, 'view-320-200');
+  const controls = await panel.locator('button:visible:enabled').all();
+  expect(controls.length).toBeGreaterThan(3);
+  for (const el of controls) {
+    await el.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await reachable(page, el);
   }
 });
@@ -406,14 +373,15 @@ test('the deck page fits at every size and text size', async ({ page, context },
         await capture(page, `add-${count}-${where.replace(/[^\w]+/g, '-')}`);
         const box = await reachable(page, add);
         expect(box.height, label).toBeGreaterThanOrEqual(ctlHeight(touch, width) - 0.5);
-        await noCutText(page, '.header-actions', { where: label });
-        await noOverlappingText(page, '.header-actions', { where: label });
-        if (width < 640) await noCutText(page, '.header-top-end', { where: label });
+        const actions =
+          '.detail-header :is(.back-btn, .deck-insights-btn, .deck-more-btn, .publish-btn, .header-add-btn)';
+        await noCutText(page, actions, { where: label });
+        await noOverlappingText(page, '.detail-header', { where: label });
         // At 320 px and 200% text the longest name's header fills the screen and nothing under
         // it can be scrolled to, the whole strip included: the header's own fault (#848).
         if (name && width === 320 && scale === 2) return;
         await capture(page, `fit-${count}-${where.replace(/[^\w]+/g, '-')}`);
-        await page.locator('.tool-btn--cmdr').click();
+        await pickMore(page, 'Notes');
         await settle(page);
         await noHorizontalScroll(page, label);
         await noCutText(page, '.side-panel', { where: label });
@@ -562,7 +530,7 @@ for (const [name, opener] of [
   });
 }
 
-// ── A phone's header: Add Cards beside the back button and Format ────────────────────────
+// ── A phone's header: Add cards ──────────────────────────────────────────────────────────
 
 const LONG_NAME = 'A very long deck name that keeps going for quite a while indeed';
 
@@ -572,7 +540,7 @@ for (const { format, tags, name } of [
   { format: null, tags: ['aggro', 'budget', 'burn', 'mono-red'], name: LONG_NAME },
   { format: 'commander', tags: ['aggro'], name: undefined },
 ]) {
-  test(`the phone header keeps Add Cards on the back button's row: ${format ?? 'no format'}`, async ({
+  test(`the phone header keeps Add cards whole and in reading order: ${format ?? 'no format'}`, async ({
     page,
     context,
   }, info) => {
@@ -580,11 +548,8 @@ for (const { format, tags, name } of [
     test.setTimeout(180_000);
     await fonts(page, 'dejavu');
     await openDeck(page, context, { format, count: 3, name, tags });
-    const adds = format !== 'commander';
     const back = page.locator('.detail-header .back-btn');
     const add = page.locator('.header-add-btn');
-    const chooser = page.locator('.format-btn');
-    const heading = page.locator('.header-name-wrap');
     for (const width of [320, 360, 375, 430]) {
       for (const scale of [1, 2] as const) {
         const where = `${width} px, ${scale * 100}%`;
@@ -592,46 +557,32 @@ for (const { format, tags, name } of [
         await textScale(page, scale);
         await capture(page, `header-${format ?? 'none'}-${width}-${scale}`);
         await noHorizontalScroll(page, where);
-        await noCutText(page, '.detail-header .header-actions', { where });
-        const [b, f, h] = await Promise.all(
-          [back, chooser, heading].map(async (el) => (await el.boundingBox())!),
+        await noCutText(
+          page,
+          '.detail-header :is(.back-btn, .deck-more-btn, .deck-insights-btn, .header-add-btn)',
+          { where },
         );
-        const row = (r: { y: number; height: number }) => r.y + r.height / 2;
-        const below = (r: { y: number }, o: { y: number; height: number }) =>
-          r.y >= o.y + o.height - 0.5;
-        if (!adds) {
-          await expect(add).toHaveCount(0);
-          expect(Math.abs(row(f) - row(b)), `${where}: format on the back row`).toBeLessThan(2);
-          continue;
-        }
-        await expect(add).toHaveAccessibleName('Add Cards');
+        await noOverlappingText(page, '.detail-header', { where });
+        await expect(add).toHaveAccessibleName(/^Add (cards|commander)$/);
         const a = await reachable(page, add);
         expect(a.height, where).toBeGreaterThanOrEqual(43.5);
-        await noCutText(page, '.header-top-end', { where });
-        await noOverlappingText(page, '.header-top-end', { where });
-        expect(below(h, a) && below(h, f), `${where}: the name is under both`).toBe(true);
-        if (scale === 1) {
-          expect(Math.abs(row(a) - row(b)), `${where}: Add Cards on the back row`).toBeLessThan(2);
-          expect(Math.abs(row(f) - row(b)), `${where}: Format on the back row`).toBeLessThan(2);
-          expect(a.x, `${where}: after Decks`).toBeGreaterThanOrEqual(b.x + b.width + 4);
-          expect(f.x, `${where}: before Format`).toBeGreaterThanOrEqual(a.x + a.width + 4);
-          expect(h.y - (b.y + b.height), `${where}: no extra row`).toBeLessThanOrEqual(8);
-        } else {
-          // Together under the back button: side by side, or one over the other, both filling.
-          expect(below(a, b) && below(f, b), `${where}: under Decks`).toBe(true);
-          const end = (await page.locator('.header-top-end').boundingBox())!;
-          expect(a.x, `${where}: from the left edge`).toBeCloseTo(end.x, 0);
-          expect(f.x + f.width, `${where}: to the right edge`).toBeCloseTo(end.x + end.width, 0);
-        }
-        // Tab meets them in the order the eye does: Decks, Add Cards, Format, then the name.
+        // Tab from Decks reaches Add cards in the order the eye reads: no stop goes back up.
         await back.focus();
-        await page.keyboard.press('Tab');
-        await expect(add).toBeFocused();
-        await page.keyboard.press('Tab');
-        await expect(chooser).toBeFocused();
-        await page.keyboard.press('Tab');
-        const next = await page.evaluate(() => document.activeElement!.getBoundingClientRect().top);
-        expect(next, `${where}: the next stop is lower`).toBeGreaterThanOrEqual(f.y + f.height - 6);
+        let previous = (await back.boundingBox())!.y;
+        for (let stop = 0; stop < 20; stop++) {
+          await page.keyboard.press('Tab');
+          const at = await page.evaluate(() => {
+            const r = document.activeElement!.getBoundingClientRect();
+            return { top: r.top + scrollY, bottom: r.bottom + scrollY };
+          });
+          expect(
+            at.bottom,
+            `${where}: stop ${stop + 1} is not above the one before`,
+          ).toBeGreaterThan(previous);
+          previous = at.top;
+          if (await add.evaluate((el) => el === document.activeElement)) break;
+        }
+        await expect(add, where).toBeFocused();
       }
     }
     await textScale(page, 1);

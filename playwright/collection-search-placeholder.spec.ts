@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { textScale } from './support/kit';
 import { openAddCardsPanel } from './support/add-cards-panel';
+import { DECK_READY } from './support/deck-page';
 import { forumPost } from './support/forum-post';
 import { openRoute } from './support/open-route';
 import { settleLayout } from './support/settle';
@@ -150,7 +151,7 @@ const HOSTS: Host[] = [
       await openRoute(page, context, {
         id: 'deck-detail',
         path: '/deck/d0000000-0000-4000-8000-000000000103',
-        ready: '.tool-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
       await setType(page, t);

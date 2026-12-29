@@ -70,15 +70,16 @@ interface ListShape {
   splitWords: string[];
   /** Distinct sizes (w x h) of the image rows' - / + buttons. */
   buttons: string[];
-  /** Distinct right edges of the rows' - / + controls. */
-  rightEdges: number[];
+  /** For each column of rows, the distinct right edges of its - / + controls. */
+  rightEdges: number[][];
 }
 
 /** Measures every image row of the list as drawn. */
 const shape = (page: Page) =>
   page.locator(ROW).evaluateAll((rows): ListShape => {
     const buttons = new Set<string>();
-    const rightEdges = new Set<number>();
+    // Keyed by the row's left edge: a wide screen lays the list in columns.
+    const rightEdges = new Map<number, Set<number>>();
     const ownLine: string[] = [];
     const pipColumns: string[] = [];
     const splitWords: string[] = [];
@@ -86,7 +87,11 @@ const shape = (page: Page) =>
     for (const row of rows) {
       total += row.getBoundingClientRect().height;
       const ctl = row.querySelector('.card-actions')!.getBoundingClientRect();
-      rightEdges.add(Math.round(ctl.right));
+      const column = Math.round(row.getBoundingClientRect().left);
+      rightEdges.set(
+        column,
+        (rightEdges.get(column) ?? new Set<number>()).add(Math.round(ctl.right)),
+      );
       for (const b of Array.from(row.querySelectorAll('.card-actions button'))) {
         const r = b.getBoundingClientRect();
         buttons.add(`${Math.round(r.width)}x${Math.round(r.height)}`);
@@ -101,8 +106,10 @@ const shape = (page: Page) =>
         const pips = Array.from(manaEl.querySelectorAll('i')).map((p) => p.getBoundingClientRect());
         const lines = new Set(pips.map((p) => Math.round(p.top))).size;
         const body = row.querySelector('.card-body')!.getBoundingClientRect().width;
-        const beside = ctl.top < mana.bottom - 0.5 && ctl.bottom > mana.top + 0.5;
-        if (!beside && lines === 1 && mana.width + 8 + ctl.width <= body - 0.5) ownLine.push(name);
+        // On a line of its own the control is under the cost. Beside a name and type that wrap it
+        // is centred above the cost's line, which is still beside the cost's column.
+        const under = ctl.top >= mana.bottom - 0.5;
+        if (under && lines === 1 && mana.width + 8 + ctl.width <= body - 0.5) ownLine.push(name);
         // A cost of two or more pips never stands one pip a line (a cell squeezed beside the
         // control at 320 px, 200% text and zoom 2 did that to Nicol Bolas' five).
         if (pips.length > 1 && lines === pips.length) pipColumns.push(name);
@@ -126,7 +133,7 @@ const shape = (page: Page) =>
       pipColumns,
       splitWords,
       buttons: [...buttons],
-      rightEdges: [...rightEdges],
+      rightEdges: Array.from(rightEdges.values(), (edges) => Array.from(edges)),
     };
   });
 
@@ -151,7 +158,10 @@ test('deck image list: the - / + buttons are the 44 px tap target on touch or a 
         const side = touch || width < 640 ? 44 : 36;
         const { buttons, rightEdges } = await shape(page);
         expect(buttons, `${where}, zoom ${zoom}: - / + sizes`).toEqual([`${side}x${side}`]);
-        expect(rightEdges, `${where}, zoom ${zoom}: one right edge down the list`).toHaveLength(1);
+        expect(
+          rightEdges.filter((edges) => edges.length > 1),
+          `${where}, zoom ${zoom}: one right edge down each column`,
+        ).toEqual([]);
       },
     });
   }
