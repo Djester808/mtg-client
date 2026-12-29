@@ -2064,19 +2064,33 @@ app-card-search-panel {
     @include drawer-title(#a78bfa);
   }
 
-  .panel-cmdr-badge {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #a78bfa;
-    background: rgba(167, 139, 250, 0.12);
-    border: 1px solid rgba(167, 139, 250, 0.3);
-    border-radius: 4px;
-    padding: 2px 6px;
+  &.find-commander {
+    // Fill the space allocated to Sort when the toolbar wraps on a narrow sheet.
+    .tools .sort button.asm-btn[aria-expanded] {
+      width: 100%;
+      max-width: 100%;
+    }
+    .commander-result .choice .add-result-btn {
+      flex: 1;
+    }
+    .results-count {
+      font-size: calc(var(--type-min) * var(--text-scale, 1));
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    .results-list {
+      padding-inline: 16px;
+      @include from($bp-nav) {
+        @include build-results-grid;
+      }
+    }
+    app-owned-card-badge:empty {
+      display: none;
+    }
+    .load-more-btn {
+      @include ctl-button;
+    }
   }
-
   .panel-close {
     @include drawer-close;
   }
@@ -2856,12 +2870,11 @@ app-card-search-panel,
 
     // Commander mode carries a label — the action sets the commander, not just an add.
     &.is-labeled {
+      @include ctl-button;
       width: auto;
-      gap: 5px;
-      padding: 0 10px;
-      font-size: calc(11px * var(--text-scale, 1));
-      font-weight: 600;
-      white-space: nowrap;
+      height: auto;
+      min-height: var(--ctl-h);
+      white-space: normal;
     }
   }
 
@@ -6640,13 +6653,18 @@ app-deck-list .deck-tools app-select-menu.sort-select-menu button.asm-btn[aria-e
   font: inherit;
 }
 // Build's Sort stands beside Filters: the same text and, at rest, the same edge.
-app-deck-build app-select-menu.sort button.asm-btn[aria-expanded] {
+app-build-search-tools app-select-menu.sort button.asm-btn[aria-expanded] {
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   &:not(.is-open) {
     border-color: var(--ctl-border);
   }
 }
+// The full hint fits the narrow drawer even when touch fields scale from 16 px.
+html[data-large-text] app-secondary-commander .si-input::placeholder {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+app-card-search-panel.find-commander,
 app-deck-build app-card-search-panel.workspace-panel {
   .tools .search-flag-btn {
     font-family: inherit;

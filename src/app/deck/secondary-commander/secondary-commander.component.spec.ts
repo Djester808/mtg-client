@@ -1,7 +1,9 @@
-import { TestBed } from '@angular/core/testing';
-import { By } from '@angular/platform-browser';
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
+
 import { SecondaryCommanderComponent } from './secondary-commander.component';
-import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
+
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { CollectionCardDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
@@ -19,9 +21,123 @@ function card(id: string, legendary = true, board = 'main'): CollectionCardDto {
 }
 
 describe('SecondaryCommanderComponent', () => {
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+  });
+  function open(format = 'commander') {
+    const fixture = TestBed.createComponent(SecondaryCommanderComponent);
+    const first = '0000cccc-0000-4000-8000-000000000001';
+    fixture.componentRef.setInput('deck', {
+      commanderOracleId: first,
+      format,
+      cards: [card(first)],
+    });
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const request = (q = '', offset = 0) =>
+      TestBed.inject(HttpTestingController).expectOne(
+        '/api/commanders/' +
+          first +
+          '/partners?format=' +
+          format +
+          '&q=' +
+          q +
+          '&limit=20&offset=' +
+          offset,
+      );
+    return { root, fixture, request };
+  }
+
+  it('pins the named partner, then legal main-deck matches only', () => {
+    const { root, fixture, request } = open();
+    const first = fixture.componentInstance.deck.cards[0];
+    first.cardDetails!.oracleText = 'Partner with Zed (Reminder)';
+    fixture.componentRef.setInput('deck', {
+      ...fixture.componentInstance.deck,
+      cards: [first, card('second'), card('side', true, 'side'), card('unrelated')],
+    });
+    fixture.detectChanges();
+    request().flush({
+      canPair: true,
+      total: 4,
+      cards: ['Zed', 'Alpha', 'side', 'second'].map((oracleId) =>
+        makeCard({ oracleId, name: oracleId }),
+      ),
+    });
+    fixture.detectChanges();
+    const rows = Array.from(root.querySelectorAll('.partner-row'));
+    expect(rows.map((row) => row.querySelector('.partner-name')?.textContent?.trim())).toEqual([
+      'Zed',
+      'second',
+      'Alpha',
+      'side',
+    ]);
+    expect(rows[1].textContent).toContain('In deck');
+    expect(root.querySelector('app-select-menu')).toBeNull();
+  });
+  it('keeps the named partner first, pages by offset and retries the typed name', fakeAsync(() => {
+    const { root, fixture, request } = open();
+    const cards = Array.from({ length: 20 }, (_, i) =>
+      makeCard({ oracleId: String(i), name: i ? 'A ' + i : 'Zed' }),
+    );
+    expect(root.textContent).toContain('Loading');
+    request().flush({ canPair: true, total: 21, cards });
+    fixture.detectChanges();
+    const names = () =>
+      Array.from(root.querySelectorAll('.partner-name'), (row) => row.textContent!.trim());
+    const shown = names().length;
+    expect([8, 20]).toContain(shown);
+    expect(names()).toEqual(cards.slice(0, shown).map((c) => c.name));
+    for (let n = shown; n < 20; n += 8) {
+      root.querySelector<HTMLButtonElement>('.load-more-btn')!.click();
+      fixture.componentRef.setInput('saving', false);
+      fixture.detectChanges();
+    }
+    expect(names()).toEqual(cards.map((c) => c.name));
+    root.querySelector<HTMLButtonElement>('.load-more-btn')!.click();
+    request('', 20).flush({
+      canPair: true,
+      total: 21,
+      cards: [makeCard({ oracleId: '21', name: 'Zoe' })],
+    });
+    fixture.detectChanges();
+    expect(names().at(-1)).toBe('Zoe');
+    expect(root.querySelector('.load-more-btn')).toBeNull();
+    tick(); // Let the initial ngModel value reach the field before typing.
+    const input = root.querySelector('input')!;
+    input.value = 'Zoe';
+    input.dispatchEvent(new Event('input'));
+    tick(300);
+    request('Zoe').flush({}, { status: 500, statusText: 'Failed' });
+    fixture.detectChanges();
+    expect(names()).toEqual([]);
+    Array.from(root.querySelectorAll('button'))
+      .find((el) => el.textContent?.trim() === 'Try again')!
+      .click();
+    request('Zoe').flush({ canPair: true, total: 0, cards: [] });
+    fixture.detectChanges();
+    expect(input.value).toBe('Zoe');
+    expect(root.textContent).toContain('No partners found');
+    tick();
+  }));
+
+  it('explains why Brawl has no second search', () => {
+    const { root, fixture, request } = open('brawl');
+    request().flush({ canPair: false, total: 0, cards: [] });
+    fixture.detectChanges();
+    expect(root.textContent).toContain('Brawl allows only one commander.');
+    expect(root.querySelector('input,app-select-menu')).toBeNull();
+    const solo = open();
+    solo.request().flush({ canPair: false, total: 0, cards: [] });
+    solo.fixture.detectChanges();
+    expect(solo.root.textContent).toContain('This commander can’t pair with another card.');
+    expect(solo.root.querySelector('input,app-select-menu')).toBeNull();
+  });
+
   it('offers unique main-deck legendary cards other than the primary commander', () => {
-    const component = new SecondaryCommanderComponent();
-    component.deck = {
+    const deck = {
       commanderOracleId: 'first',
       cards: [
         card('first'),
@@ -31,8 +147,7 @@ describe('SecondaryCommanderComponent', () => {
         card('side', true, 'side'),
       ],
     } as DeckDetailDto;
-    expect(component.options.map((option) => option.value)).toEqual(['', 'second']);
-    expect(component.card).toBeUndefined();
+    expect(DeckCommanders.candidates(deck).map((c) => c.oracleId)).toEqual(['second']);
   });
 
   it('emits selection, removal and card details through the shared controls', () => {
@@ -45,13 +160,10 @@ describe('SecondaryCommanderComponent', () => {
     fixture.detectChanges();
     const selected = spyOn(fixture.componentInstance.selected, 'emit');
     const details = spyOn(fixture.componentInstance.details, 'emit');
-    const menu = fixture.debugElement.query(By.directive(SelectMenuComponent))
-      .componentInstance as SelectMenuComponent;
-    menu.valueChange.emit('second');
-    expect(selected).toHaveBeenCalledWith('second');
-    menu.valueChange.emit('');
+    const root: HTMLElement = fixture.nativeElement;
+    root.querySelector<HTMLButtonElement>('.actions button:last-child')!.click();
     expect(selected).toHaveBeenCalledWith(null);
-    fixture.debugElement.query(By.css('button:not(.asm-btn)')).nativeElement.click();
+    root.querySelector<HTMLButtonElement>('.partner-row')!.click();
     expect(details).toHaveBeenCalledWith(second);
   });
 
@@ -68,12 +180,8 @@ describe('SecondaryCommanderComponent', () => {
       return (fixture.nativeElement as HTMLElement).querySelector('p')?.textContent?.trim();
     };
     // Before the server has judged the deck there is nothing to warn about.
-    expect(text(null)).toBe(
-      'Choose a legendary card already in this deck. Both need matching partner abilities.',
-    );
-    expect(text(['DeckSize'])).toBe(
-      'Choose a legendary card already in this deck. Both need matching partner abilities.',
-    );
+    expect(text(null)).toBeUndefined();
+    expect(text(['DeckSize'])).toBeUndefined();
     expect(text(['IncompatiblePair'])).toBe(
       'These two cannot be commanders together: their partner abilities do not match.',
     );

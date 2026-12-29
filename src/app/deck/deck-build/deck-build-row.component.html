@@ -17,7 +17,7 @@
       class="card-face"
       [src]="art() ?? null"
       [lazy]="true"
-      [name]="tile() ? name() : ''"
+      [name]="tile() && !choosing() ? name() : ''"
       #picture
     >
       <i class="bi bi-image" aria-hidden="true"></i>
@@ -33,7 +33,9 @@
         @if (search()) {
           <span>{{ card()?.cardTypes?.[0] }}</span>
         }
-        <ng-container *ngTemplateOutlet="costLabel" />
+        @if (!choosing()) {
+          <ng-container *ngTemplateOutlet="costLabel" />
+        }
       </span>
     }
     @if (!tile() && (warnings().length || (unowned() && !showCost()))) {
@@ -61,28 +63,36 @@
 @if (tile() && warnings().length) {
   <ng-container *ngTemplateOutlet="warning" />
 }
-<div class="steps">
-  @if (tile()) {
-    <ng-container *ngTemplateOutlet="costLabel" />
-  }
-  <div class="quantity">
-    @if (count()) {
-      <button appNeedsConnection [attr.aria-label]="'Remove one ' + name()" (click)="step.emit(-1)">
-        <i class="bi bi-dash-lg" aria-hidden="true"></i>
-      </button>
-      @if (!compact()) {
-        <b>{{ count() }}</b>
-      }
+@if (choosing()) {
+  <div class="choice"><ng-content /></div>
+} @else {
+  <div class="steps">
+    @if (tile()) {
+      <ng-container *ngTemplateOutlet="costLabel" />
     }
-    <button
-      appNeedsConnection
-      [attr.aria-label]="'Add one ' + name() + ' to ' + board()"
-      (click)="step.emit(1)"
-    >
-      <i class="bi bi-plus-lg" aria-hidden="true"></i>
-    </button>
+    <div class="quantity">
+      @if (count()) {
+        <button
+          appNeedsConnection
+          [attr.aria-label]="'Remove one ' + name()"
+          (click)="step.emit(-1)"
+        >
+          <i class="bi bi-dash-lg" aria-hidden="true"></i>
+        </button>
+        @if (!compact()) {
+          <b>{{ count() }}</b>
+        }
+      }
+      <button
+        appNeedsConnection
+        [attr.aria-label]="'Add one ' + name() + ' to ' + board()"
+        (click)="step.emit(1)"
+      >
+        <i class="bi bi-plus-lg" aria-hidden="true"></i>
+      </button>
+    </div>
   </div>
-</div>
+}
 <ng-template #costLabel>
   <span class="price">{{ price() == null ? '—' : (price() | currency: 'USD') }}</span>
 </ng-template>

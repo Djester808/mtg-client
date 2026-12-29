@@ -1,0 +1,383 @@
+import type { Page } from '@playwright/test';
+import {
+  capture,
+  expect,
+  fonts,
+  noHorizontalScroll,
+  openRoute,
+  resize,
+  routeFixtures,
+  settleLayout,
+  test,
+  textScale,
+} from './support/kit';
+import { deck100 } from './support/deck-100';
+import { openAddCards, openCommander, DECK_READY } from './support/deck-page';
+
+async function panel(
+  page: Page,
+  format = 'commander',
+  existing = false,
+  add = false,
+  owned = false,
+) {
+  await routeFixtures(page);
+  if (owned)
+    await page.route('**/api/collections/owned', (r) =>
+      r.fulfill({
+        json: [
+          {
+            oracleId: '0000aaaa-0000-4000-8001-000000000001',
+            scryfallId: null,
+            language: 'en',
+            quantity: 1,
+            quantityFoil: 1,
+            quantityEtched: 0,
+          },
+        ],
+      }),
+    );
+
+  if (process.env['CAPTURE_DIR'] && process.env['REAL_ART'])
+    await page.route('https://cards.scryfall.io/**', (r) => r.continue());
+  const deck = deck100();
+  const first = deck.cards[0];
+  const background = deck.cards.pop()!;
+  for (const row of [...deck.cards, background])
+    Object.assign(row.cardDetails, { cardId: row.oracleId, commanderFormats: [] });
+  const legendary = { supertypes: ['Legendary'] };
+  Object.assign(
+    first.cardDetails,
+    legendary,
+    {
+      imageUriNormal:
+        'https://cards.scryfall.io/normal/front/d/f/dfe0daf8-43da-484b-baa1-76f8313c5a0c.jpg?1783922700',
+    },
+    { name: 'Wilson, Refined Grizzly', cardTypes: ['Creature'], commanderFormats: [format] },
+  );
+  Object.assign(background.cardDetails, legendary, {
+    name: 'Raised by Giants',
+    cardTypes: ['Enchantment'],
+    subtypes: ['Background'],
+    colorIdentity: ['G'],
+  });
+  if (existing) deck.cards.push(background);
+  const data = {
+    ...deck,
+    name: 'Bear country',
+    format,
+    commanderOracleId: first.oracleId,
+    secondaryCommanderOracleId: null,
+    legality: { isLegal: false, issues: ['DeckSize'], cards: [], cardCount: deck.cards.length },
+  };
+  const writes: unknown[] = [];
+  await page.route('**/api/decks/' + deck.id, (r) => {
+    if (r.request().method() === 'PUT') {
+      const patch = r.request().postDataJSON();
+      writes.push(patch);
+      Object.assign(data, patch);
+    }
+    return r.fulfill({ json: data });
+  });
+  await page.route('**/api/decks/' + deck.id + '/cards', (r) => {
+    const body = r.request().postDataJSON();
+    writes.push(body);
+    if (body.oracleId !== background.oracleId || deck.cards.includes(background))
+      return r.fulfill({ status: 409 });
+    deck.cards.push(background);
+    data.legality = { isLegal: true, issues: [], cards: [], cardCount: 100 };
+    return r.fulfill({ json: background });
+  });
+  await page.route('**/api/decks/*/legality', (r) => r.fulfill({ json: data.legality }));
+  await page.route('**/api/commanders/' + first.oracleId + '/partners*', (r) => {
+    const p = new URL(r.request().url()).searchParams;
+    const q = p.get('q')?.trim().toLowerCase() ?? '';
+    const limit = Number(p.get('limit') ?? 20),
+      offset = Number(p.get('offset'));
+    if (
+      p.get('format') !== format ||
+      limit < 1 ||
+      limit > 60 ||
+      offset < 0 ||
+      offset > 10000 ||
+      q.length > 200
+    )
+      return r.fulfill({ status: 400 });
+    const canPair = format === 'commander';
+    const names = [
+      'Raised by Giants',
+      'Acolyte of Bahamut',
+      'Agent of the Iron Throne',
+      'Candlekeep Sage',
+      'Clan Crafter',
+      'Cloakwood Hermit',
+      'Criminal Past',
+      'Dragon Cultist',
+      'Folk Hero',
+      'Guild Artisan',
+      'Haunted One',
+      'Inspiring Leader',
+    ];
+    const cards = canPair
+      ? names
+          .map((name, i) => {
+            const cardId = i
+              ? '0000aaaa-0000-4000-8000-' + String(i).padStart(12, '0')
+              : background.oracleId;
+            return {
+              ...background.cardDetails,
+              commanderFormats: undefined,
+              cardId,
+              oracleId: cardId,
+              name,
+              colorIdentity: [
+                ['G'],
+                ['G'],
+                ['B'],
+                ['U'],
+                ['U'],
+                ['G'],
+                ['B'],
+                ['R'],
+                ['W'],
+                ['R'],
+                ['B'],
+                ['W'],
+              ][i],
+            };
+          })
+          .sort((a, b) => a.name.localeCompare(b.name))
+          .filter((c) => c.name.toLowerCase().includes(q))
+      : [];
+    return r.fulfill({
+      json: { canPair, total: cards.length, cards: cards.slice(offset, offset + limit) },
+    });
+  });
+  const queries: string[] = [];
+  await page.route('**/api/cards/search*', (r) => {
+    const p = new URL(r.request().url()).searchParams;
+    const q = p.get('q') ?? '';
+    queries.push(q);
+    const card = (i: number, name: string, type: string, commanderFormats: string[]) => {
+      const oracleId = '0000aaaa-0000-4000-8001-' + String(i).padStart(12, '0');
+      return {
+        ...first.cardDetails,
+        imageUriNormal:
+          'https://cards.scryfall.io/normal/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999',
+        imageUriSmall:
+          'https://cards.scryfall.io/small/front/9/6/969ac7dd-f3aa-4888-9ff0-d16a31b5e7a9.jpg?1783923999',
+        cardId: oracleId,
+        oracleId,
+        name,
+        cardTypes: [type],
+        subtypes: type === 'Artifact' ? ['Vehicle'] : [],
+        commanderFormats,
+      };
+    };
+    const cards = [
+      card(1, 'Shorikai, Genesis Engine', 'Artifact', ['commander']),
+      card(2, 'Jace Beleren', 'Planeswalker', ['brawl']),
+      background.cardDetails,
+    ];
+    return r.fulfill({
+      json:
+        ['t:legendary f:commander', 't:vehicle t:legendary f:commander'].includes(q) &&
+        !Number(p.get('offset'))
+          ? cards
+          : [],
+    });
+  });
+  await page.route('**/api/cards/*/printings', (r) =>
+    r.fulfill({
+      json: [
+        {
+          scryfallId: first.scryfallId,
+          setCode: 'NEC',
+          setName: 'Neon Dynasty Commander',
+          collectorNumber: '4',
+        },
+      ],
+    }),
+  );
+  await fonts(page, 'dejavu');
+  await openRoute(page, page.context(), {
+    id: 'commander-search',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  if (add) await openAddCards(page);
+  else await openCommander(page);
+  if (!add) await expect(page.locator('.cp-search-btn')).toBeVisible();
+  return { writes, queries, id: background.oracleId };
+}
+
+async function pictures(page: Page, name: string) {
+  const size = page.viewportSize()!;
+  for (const width of size.width === 375 ? [375, 320, 667] : [1280, 744, 1920]) {
+    await resize(page, { width, height: width === 667 ? 375 : width < 640 ? 667 : 800 });
+    for (const scale of [1, 2] as const) {
+      await textScale(page, scale);
+      await settleLayout(page);
+      if (name === 'partners')
+        await page
+          .locator('app-secondary-commander')
+          .evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      if (name === 'find')
+        await page.locator('.commander-result .add-result-btn').scrollIntoViewIfNeeded();
+      const surface = page.locator(name === 'find' ? 'app-card-search-panel' : '.side-panel-body');
+      expect(await surface.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(
+        1,
+      );
+      await capture(page, name + '-' + width + '-' + scale);
+      await noHorizontalScroll(page, name);
+      if (name === 'find' && width >= 900) {
+        const art = await page.locator('.commander-result app-tile-art').boundingBox();
+        const choose = await page.locator('.commander-result .add-result-btn').boundingBox();
+        expect(choose!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 1);
+      }
+      const button = page
+        .locator(name === 'find' ? '.commander-result .add-result-btn' : '.partner-row')
+        .first();
+      await expect(button).toBeInViewport();
+      expect(await button.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
+      if (width === 375 && scale === 1) {
+        await page.emulateMedia({ forcedColors: 'active' });
+        await capture(page, name + '-forced');
+        await page.emulateMedia({ forcedColors: 'none' });
+      }
+    }
+  }
+  await resize(page, size);
+  await textScale(page, 1);
+}
+
+test('Find Commander offers a Vehicle but excludes an unmarked planeswalker and Background', async ({
+  page,
+}) => {
+  const { queries } = await panel(page, 'commander', false, false, true);
+  await page.locator('.cp-search-btn').click();
+  const search = page.locator('app-card-search-panel');
+  await expect(search.locator('.panel-title')).toContainText('Find Commander');
+  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+  await expect.poll(() => queries).toEqual(['t:legendary f:commander']);
+  await expect(search.locator('.commander-result')).toHaveCount(1);
+  await expect(search).toContainText('Shorikai');
+  await expect(search.locator('.results-count')).toHaveText('1 commander');
+  await expect(
+    search.getByRole('button', { name: 'Make commander: Shorikai, Genesis Engine' }),
+  ).toBeVisible();
+  await expect(search.locator('app-owned-card-badge')).toHaveText('Owned 2');
+  await pictures(page, 'find');
+  await search.locator('.tools input').press('Escape');
+  await expect(page.locator('.tool-btn--cmdr:focus,.deck-more-btn:focus')).toHaveCount(1);
+  await expect(search.locator('.panel-close')).not.toBeInViewport();
+});
+
+for (const existing of [false, true]) {
+  test(
+    'choosing a Background ' +
+      (existing ? 'already in the deck' : 'adds one copy') +
+      ' at 200% text',
+    async ({ page }) => {
+      const { writes, id } = await panel(page, 'commander', existing);
+      const partners = page.locator('app-secondary-commander');
+      const input = partners.getByRole('textbox', { name: 'Search partners' });
+      await expect(input).toBeVisible();
+      if (!existing) await pictures(page, 'partners');
+      await textScale(page, 2);
+      await input.fill('Giants');
+      const row = partners.locator('.partner-row');
+      await expect(row).toHaveCount(1);
+      await expect(row).toContainText('Raised by Giants');
+      await row.click();
+      await expect(partners.locator('input')).toHaveCount(0);
+      await expect(partners.locator('.partner-row')).toContainText('Raised by Giants');
+      expect(writes).toEqual([
+        ...(existing ? [] : [{ oracleId: id, quantity: 1, board: 'main' }]),
+        { secondaryCommanderOracleId: id },
+      ]);
+      await page.goBack();
+      await expect(page.locator('.side-panel')).not.toHaveClass(/is-open/);
+      await expect(page.locator('.tool-btn--cmdr:focus,.deck-more-btn:focus')).toHaveCount(1);
+    },
+  );
+}
+
+test('Brawl explains why pairing is unavailable', async ({ page }) => {
+  await panel(page, 'brawl');
+  const partners = page.locator('app-secondary-commander');
+  await expect(partners).toContainText('Brawl allows only one commander.');
+  await expect(partners.locator('input,app-select-menu')).toHaveCount(0);
+  await partners.scrollIntoViewIfNeeded();
+  await capture(page, 'solo');
+});
+
+test('ordinary Add cards retains its original field and facets', async ({ page }) => {
+  await panel(page, 'commander', false, true);
+  const search = page.locator('app-card-search-panel.is-open');
+  await expect(search.locator('.search-wrap input')).toBeVisible();
+  await expect(search.locator('.panel-filters app-filter-facets')).toBeVisible();
+  await expect(search.locator('.tools')).toHaveCount(0);
+  await settleLayout(page);
+  await capture(page, 'add-' + (process.env['BEFORE'] ? 'before' : 'after'));
+});
+test('In deck comes first and keyboard selection, change and removal move focus', async ({
+  page,
+}) => {
+  const { writes, id } = await panel(page, 'commander', true);
+  const partners = page.locator('app-secondary-commander');
+  const first = partners.locator('.partner-row').first();
+  await expect(first).toContainText('Raised by Giants');
+  await expect(first).toContainText('In deck');
+  await expect(first).toContainText('Background');
+  await expect(first.locator('app-tile-art')).toHaveCount(1);
+  await expect(partners.locator('app-select-menu')).toHaveCount(0);
+  if (page.viewportSize()!.width === 1280) {
+    await expect(partners.locator('.partner-row')).toHaveCount(8);
+    await partners.getByText('Show more').click();
+    await expect(partners.locator('.partner-row')).toHaveCount(12);
+  }
+  await first.press('Enter');
+  const change = partners.getByRole('button', { name: 'Change' });
+  await expect(change).toBeFocused();
+  await capture(page, 'chosen');
+  await change.press('Enter');
+  await expect(partners.locator('input')).toBeFocused();
+  await first.press('Enter');
+  await expect(change).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(partners.getByRole('button', { name: 'Remove' })).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(partners.locator('input')).toBeFocused();
+  await expect
+    .poll(() => writes)
+    .toEqual([{ secondaryCommanderOracleId: id }, { secondaryCommanderOracleId: null }]);
+});
+test('commander Filters sends Vehicle and keeps format and eligibility', async ({ page }) => {
+  const { queries } = await panel(page);
+  await page.locator('.cp-search-btn').click();
+  const search = page.locator('app-card-search-panel');
+  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+  await expect.poll(() => queries).toEqual(['t:legendary f:commander']);
+  await expect(search.locator('.tools .sort')).toContainText('Name');
+  const filters = search.locator('.tools .filters');
+  await expect(filters).toHaveAttribute('aria-expanded', 'false');
+  await filters.click();
+  const sheet = search.locator('.filter-sheet');
+  await expect(sheet.locator('[data-chips=types] button')).toHaveText([
+    'Creature',
+    'Planeswalker',
+    'Vehicle',
+    'Spacecraft',
+  ]);
+  await sheet.getByText('Vehicle', { exact: true }).click();
+  // The kit freezes Date.now. Advance past the second query's RxJS debounce too.
+  await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+  await capture(page, 'filters');
+  await sheet.getByText('Done').click();
+  await expect(filters).toBeFocused();
+  await expect.poll(() => queries.at(-1)).toBe('t:vehicle t:legendary f:commander');
+  await expect(search.locator('.results-count')).toHaveText('1 commander');
+  await expect(search).not.toContainText('Owned');
+});

@@ -1,8 +1,7 @@
+@use '../../../styles/add-controls' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/layers';
-@use '../../../styles/filter-bar' as filters;
-@use '../../../styles/filter-rows';
 :host {
   position: fixed;
   inset: 0;
@@ -50,7 +49,6 @@ button.rules.checking {
   color: var(--text-secondary);
   border-color: var(--border-subtle);
 }
-button.filters,
 button.rules {
   @include ctl-open-states;
 }
@@ -65,9 +63,7 @@ button.rules {
   overscroll-behavior: contain;
 }
 .summary,
-.tools,
-.side-list-header > div,
-.sheet header {
+.side-list-header > div {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -96,37 +92,6 @@ h3 span {
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-secondary);
   font-weight: 400;
-}
-.tools {
-  flex: none;
-  // Controls that share a row share its height, also when large text grows one of them.
-  align-items: stretch;
-}
-.tools app-select-menu,
-.tools app-search-input {
-  display: flex;
-}
-.tools app-search-input {
-  flex: 1;
-  min-width: 0;
-}
-.tools app-select-menu {
-  flex: none;
-  max-width: 100%;
-}
-.filters,
-.sheet header .icon {
-  @include ctl-square;
-}
-.active-dot {
-  @include filters.filter-active-dot;
-  @media (forced-colors: active) {
-    background: ButtonText;
-  }
-}
-.tools .filters {
-  height: auto;
-  min-height: var(--ctl-h);
 }
 .results,
 aside {
@@ -183,24 +148,12 @@ h3 span {
   flex: 1 1 17em;
   min-width: 0;
 }
-.sideways .tools {
-  flex: 1 1 22em;
-  min-width: 0;
-  max-width: 100%;
-}
 :host-context(html[data-large-text]) {
-  .tools {
-    flex-wrap: wrap;
-  }
-  .workspace:not(.sideways) .tools app-search-input {
-    flex-basis: 100%;
-  }
   .summary {
     flex-wrap: wrap;
     justify-content: flex-end;
   }
-  .sideways .summary,
-  .sideways .tools {
+  .sideways .summary {
     flex: 1 1 100%;
     min-width: 0;
   }
@@ -232,75 +185,6 @@ h3 span {
   text-align: center;
   overflow-wrap: anywhere;
   padding-block: 16px;
-}
-.shade {
-  border: 0;
-  padding: 0;
-  margin: 0;
-  width: 100%;
-  height: 100%;
-  max-width: none;
-  max-height: none;
-  color: inherit;
-  &::backdrop {
-    background: transparent;
-  }
-  position: fixed;
-  inset: 0;
-  z-index: layers.$z-dialog;
-  display: grid;
-  align-items: end;
-  background: var(--scrim-90);
-}
-.sheet {
-  background: var(--bg-deep);
-  padding: 0 16px calc(16px + var(--safe-bottom));
-  max-height: calc(100dvh - var(--safe-top));
-  scroll-padding-top: calc(var(--ctl-h) + 16px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  overflow-wrap: anywhere;
-}
-.sheet header {
-  position: sticky;
-  top: 0;
-  padding-block: 8px;
-  flex-wrap: wrap;
-  background: var(--bg-deep);
-  z-index: layers.$z-sticky-tabs;
-  b {
-    flex: 1;
-  }
-}
-// Filters wears the binder's panel: its surface, type, width, row gap and head.
-.filter-sheet {
-  background: var(--bg-surface);
-  font: 600 calc(13px * var(--text-scale, 1))/1.35 var(--font-body);
-  header {
-    background: var(--bg-surface);
-    padding-block: 12px 10px;
-    // One word, never broken: at large text the buttons wrap under it, to the right.
-    justify-content: flex-end;
-    flex-wrap: wrap;
-    b {
-      font-size: 1.25em;
-      flex: 1 0 auto;
-    }
-  }
-  .search-facet {
-    margin-bottom: 10px;
-  }
-  .flag-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  // The binder's worded switches.
-  .ctl-switch {
-    @include ctl-switch;
-    white-space: normal;
-    min-width: 0;
-  }
 }
 // A tablet upright has room for two rows of cards side by side.
 @include from($bp-phone) {
@@ -336,30 +220,6 @@ h3 span {
     border: 0;
     padding-left: var(--page-x);
     padding-bottom: 12px;
-  }
-  .tools app-select-menu {
-    --asm-button-max: max(240px, 11em);
-  }
-  :host-context(html[data-large-text]) .tools {
-    @include upto($bp-wide) {
-      app-search-input {
-        flex-basis: 100%;
-      }
-    }
-    @include from($bp-wide) {
-      flex-wrap: nowrap;
-    }
-  }
-  .tools app-search-input {
-    max-width: 480px;
-  }
-  .workspace:not(.sideways) .tools app-search-input {
-    flex-basis: 0;
-  }
-  .tools .filters {
-    flex: none;
-    width: auto;
-    padding-inline: var(--ctl-pad-x);
   }
   .side-list-header .context {
     margin-block: 8px 0;
@@ -399,49 +259,21 @@ h3 span {
   }
   .results {
     padding-left: var(--page-x);
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(min(calc(91px + 4.6em), 100%), 1fr));
-    gap: 20px 12px;
+    @include build-results-grid;
     h2 {
       margin: 6px 0 -14px;
     }
-    align-content: start;
-    grid-auto-rows: max-content;
-
-    // A short screen has no room for a wide tile: keep one whole card and its button in view.
-    @include short-landscape {
-      grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
-    }
-  }
-  .results > :not(app-deck-build-row) {
-    grid-column: 1/-1;
-  }
-  .shade {
-    place-items: center;
-  }
-  .sheet {
-    width: min(740px, 95%);
-    max-height: 90dvh;
-    border-radius: var(--ctl-radius);
-  }
-  // Under its button and over lit cards, like the binder's panel: nothing is dimmed.
-  .shade:has(.filter-sheet) {
-    display: block;
-    background: transparent;
-  }
-  .filter-sheet {
-    position: fixed;
-    top: var(--top);
-    left: min(var(--anchor), 100vw - min(616px, 100vw - 16px) - 8px);
-    width: min(616px, 100vw - 16px);
-    max-height: var(--room);
-    border: 1px solid var(--ctl-border);
-    border-radius: var(--ctl-popover-radius);
-    box-shadow: var(--ctl-popover-shadow);
   }
 }
 @media (forced-colors: active) {
   [role='tab'][aria-selected='true'] {
     border-top: 3px solid Highlight;
   }
+}
+
+// Projected board selector shares the search row's height.
+.build-head app-select-menu {
+  display: flex;
+  flex: none;
+  max-width: 100%;
 }

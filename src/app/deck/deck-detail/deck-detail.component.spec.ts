@@ -2964,6 +2964,47 @@ describe('DeckDetailComponent — Commander format', () => {
 describe('DeckDetailComponent — eligibleCommanders', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('accepts a marked Vehicle drop and explains a refused planeswalker drop', async () => {
+    const fixture = await configure([provideStore({ deck: deckReducer, forum: forumReducer })]);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const store = TestBed.inject(Store);
+    const ship = makeDeckCard({
+      id: 'ship',
+      oracleId: 'ship',
+      cardDetails: {
+        ...makeCard({ cardTypes: [CardType.Artifact] }),
+        commanderFormats: ['commander'],
+      },
+    });
+    const walker = makeDeckCard({
+      id: 'walker',
+      oracleId: 'walker',
+      cardDetails: {
+        ...makeCard({ supertypes: ['Legendary'], cardTypes: [CardType.Planeswalker] }),
+        commanderFormats: ['brawl'],
+      },
+    });
+    const deck = makeDeck([ship, walker], 'commander');
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+    let message = '';
+    TestBed.inject(ToastService).toasts$.subscribe(
+      (list) => (message = list.at(-1)?.message ?? ''),
+    );
+    for (const id of ['walker', 'ship']) {
+      page.dragCardId = id;
+      const over = new DragEvent('dragover', { cancelable: true });
+      page.onCpSlotDragOver(over, deck);
+      expect(over.defaultPrevented).toBeTrue();
+      expect(page.cpSlotDragOver).toBe(id === 'ship');
+      page.onCpSlotDrop(deck, new DragEvent('drop'));
+      expect(page.currentDeck?.commanderOracleId).toBe(id === 'ship' ? 'ship' : null);
+    }
+    expect(message).toBe('This card can’t be a commander in this format.');
+    expect(page.eligibleCommanders({ ...deck, format: 'brawl' })).toEqual([walker]);
+  });
+
   it('includes legendary creatures', async () => {
     const { component } = await setup();
     const card = makeDeckCard({

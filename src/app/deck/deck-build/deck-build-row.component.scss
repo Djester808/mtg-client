@@ -305,3 +305,46 @@ button:focus-visible {
     grid-area: 2/2;
   }
 }
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+:host(.tile) .choice {
+  justify-content: space-between;
+}
+
+// Keep the name available even if the printing is a placeholder, and the action below it.
+:host(.commander-result) .details {
+  font-size: inherit;
+}
+:host(.tile.commander-result) {
+  display: flex;
+  flex-direction: column;
+  .details {
+    flex: none;
+  }
+  app-tile-art.no-cover {
+    display: grid;
+    place-items: center;
+  }
+  .details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  app-tile-art {
+    flex: none;
+  }
+  .row-name {
+    display: block;
+  }
+  .choice {
+    margin-top: auto;
+  }
+}

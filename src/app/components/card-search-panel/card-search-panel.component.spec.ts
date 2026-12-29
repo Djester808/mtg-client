@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { Component, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, signal } from '@angular/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { Action } from '@ngrx/store';
 import { Actions } from '@ngrx/effects';
@@ -19,12 +19,11 @@ import {
 } from './card-search-panel.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
-import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { CardModalComponent } from '../card-modal/card-modal.component';
 import { CollectionOwnershipService } from '../../services/collection-ownership.service';
 import { mountStyled, setPointer, styledFrame } from '../../testing/styled-frame';
 import { makeCard } from '../../testing/test-factories';
-import { CardDto, CollectionCardDto } from '../../models/card.models';
+import { CardDto, CardType, CollectionCardDto } from '../../models/card.models';
 import { PrintingDto } from '../../models/collection.models';
 
 /**
@@ -99,7 +98,7 @@ function buildModule(
     ],
   })
     .overrideComponent(CardSearchPanelComponent, {
-      remove: { imports: [ManaCostComponent, CardModalComponent] },
+      remove: { imports: [CardModalComponent] },
     })
     .compileComponents();
 }
@@ -419,6 +418,154 @@ describe('CardSearchPanelComponent — search flags (API args)', () => {
 });
 
 // ── Pagination ────────────────────────────────────────────────────────────────
+
+describe('Find Commander', () => {
+  let component: CardSearchPanelComponent;
+  let fixture: ComponentFixture<CardSearchPanelComponent>;
+  let http: HttpTestingController;
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideNoopAnimations()],
+    });
+    fixture = TestBed.createComponent(CardSearchPanelComponent);
+    component = fixture.componentInstance;
+    component.isDeckContext = true;
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  function search(format: string) {
+    component.deckFormat = format;
+    component.isOpen = true;
+    component.commanderFilter = true;
+    initComponent(fixture);
+    http.expectOne((r) => r.url.endsWith('/cards/sets')).flush([]);
+    return (offset: number) => {
+      const req = http.expectOne((r) => r.url === '/api/cards/search');
+      expect(req.request.params.get('q')).toBe('t:legendary f:' + format);
+      expect(req.request.params.get('limit')).toBe('20');
+      expect(req.request.params.get('offset')).toBe(String(offset));
+      return req;
+    };
+  }
+
+  for (const format of ['commander', 'brawl']) {
+    it(
+      'fills sparse pages with marked ' + format + ' cards and keeps older answers usable',
+      fakeAsync(() => {
+        const legendary = { supertypes: ['Legendary'] };
+        const walker = {
+          ...makeCard({ ...legendary, oracleId: 'walker', cardTypes: [CardType.Planeswalker] }),
+          commanderFormats: ['brawl'],
+        };
+        const vehicle = {
+          ...makeCard({
+            ...legendary,
+            oracleId: 'ship',
+            cardTypes: [CardType.Artifact],
+            subtypes: ['Vehicle'],
+          }),
+          commanderFormats: ['commander', 'brawl'],
+        };
+        const legacy = makeCard({
+          ...legendary,
+          oracleId: 'older',
+          cardTypes: [CardType.Creature],
+        });
+        const denied = makeCards(19).map((card) => ({
+          ...card,
+          ...legendary,
+          commanderFormats: [],
+        }));
+        const page = search(format);
+        page(0).flush([walker, ...denied]);
+        expect(component.results).toEqual([]);
+        page(20).flush([vehicle, legacy]);
+        expect(component.results).toEqual(
+          format === 'brawl' ? [walker, vehicle, legacy] : [vehicle, legacy],
+        );
+        expect(component.hasMore).toBeFalse();
+        for (const card of component.results)
+          http
+            .expectOne('/api/cards/' + card.oracleId + '/printings')
+            .flush([makePrinting('print-' + card.oracleId)]);
+        http.verify();
+        const sent: boolean[] = [];
+        component.cardAdd.subscribe((event) => sent.push(event.isCommanderEligible));
+        component.addCard(vehicle);
+        expect(sent).toEqual([true]);
+        const transfer = new DataTransfer();
+        const button = document.createElement('button');
+        button.ondragstart = (e) => component.onDragStart(vehicle, e);
+        button.dispatchEvent(new DragEvent('dragstart', { dataTransfer: transfer }));
+        expect(transfer.getData('application/x-commander-card')).toBe('1');
+      }),
+    );
+  }
+
+  it('aligns the visible Sort button with the right edge of the commander search field on a phone', fakeAsync(() => {
+    search('commander')(0).flush([]);
+    fixture.detectChanges();
+    styledFrame(375, 667).then((frame) => {
+      try {
+        setPointer(frame, 'touch');
+        const html = frame.doc.documentElement;
+        html.style.cssText = '--font-body: "DejaVu Sans"; --font-display: "DejaVu Sans"';
+        const pane = mountStyled(frame, 'app-card-search-panel', fixture.nativeElement.innerHTML);
+        pane.classList.add('is-open', 'find-commander');
+        pane.style.transition = 'none';
+        const rect = (selector: string) => pane.querySelector(selector)!.getBoundingClientRect();
+        for (const width of [375, 320]) {
+          frame.frame.style.width = width + 'px';
+          for (const scale of [1, 2]) {
+            html.toggleAttribute('data-large-text', scale === 2);
+            html.style.setProperty('--text-scale', String(scale));
+            const field = rect('.tools input'),
+              sort = rect('.tools .sort button');
+            expect(field.width).toBeGreaterThan(200);
+            expect(sort.right)
+              .withContext(width + ' at ' + scale)
+              .toBeCloseTo(field.right, 0);
+            expect(rect('.tools .filters').left).toBeCloseTo(field.left, 0);
+          }
+        }
+      } finally {
+        frame.frame.remove();
+      }
+    });
+    flush();
+  }));
+  it('names only eligible commanders in the count and offers commander types', fakeAsync(() => {
+    search('commander')(0).flush([]);
+    component.results = [makeCard()];
+    component.hasMore = false;
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const count = () => root.querySelector('.results-count')?.textContent?.trim();
+    expect(count()).toBe('1 commander');
+    component.results = [makeCard(), makeCard({ oracleId: 'another' })];
+    component.hasMore = true;
+    fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    expect(count()).toBe('2 commanders shown');
+    component.hasMore = false;
+    fixture.debugElement.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    expect(count()).toBe('2 commanders');
+    expect(root.querySelector('.tools .filters')).toBeTruthy();
+    expect(root.querySelector('.panel-filters')).toBeNull();
+    tick();
+  }));
+  it('stops when a server repeats an unmarked page', fakeAsync(() => {
+    const page = makeCards(20).map((card) => ({ ...card, commanderFormats: [] }));
+    const read = search('commander');
+    read(0).flush(page);
+    read(20).flush(page);
+    http.verify();
+    expect(component.results).toEqual([]);
+    expect(component.hasMore).toBeFalse();
+    expect(component.loading).toBeFalse();
+  }));
+});
 
 describe('CardSearchPanelComponent — pagination', () => {
   let fixture: ComponentFixture<CardSearchPanelComponent>;

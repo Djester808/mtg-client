@@ -1000,6 +1000,10 @@
          focus cannot land in it while it is still sliding out (MtgEngine#645). -->
     <aside
       class="side-panel"
+      appDialogFocus="inline"
+      [dialogActive]="sidePanelOpen && sideTab === 'commander'"
+      [trapFocus]="breakpoints.isNavCollapsed()"
+      [attr.aria-labelledby]="sidePanelOpen ? 'side-panel-title' : null"
       [class.is-open]="sidePanelOpen"
       [attr.inert]="sidePanelOpen ? null : ''"
       (keydown.escape)="onDrawerKeydown($event, sideTab)"
@@ -1142,6 +1146,9 @@
               </div>
 
               <app-secondary-commander
+                [active]="sidePanelOpen"
+                [saving]="addingPartner"
+                (picked)="choosePartner($event)"
                 [deck]="deck"
                 (selected)="setSecondaryCommander($event)"
                 (details)="openCard($event)"
@@ -1398,13 +1405,18 @@
     <!-- The regular Add Cards and commander drawer. Build hosts the same search pipeline. -->
     <app-card-search-panel
       [isOpen]="showSearchPanel"
-      *ngIf="!swapMode"
+      *ngIf="!swapMode || commanderSearchMode"
+      appDialogFocus="inline"
+      [dialogActive]="commanderSearchMode && showSearchPanel"
+      [trapFocus]="breakpoints.isNavCollapsed()"
+      (keydown.escape)="onDrawerKeydown($event, 'search')"
       [ownedCards]="(deck$ | async)?.cards ?? []"
       [deckCards]="(deck$ | async)?.cards ?? []"
       [isDeckContext]="true"
       [deckFormat]="(deck$ | async)?.format ?? null"
+      [class.find-commander]="commanderSearchMode"
       [commanderFilter]="commanderSearchMode"
-      [commanderCard]="commanderCardDetails$ | async"
+      [commanderCard]="commanderSearchMode ? null : (commanderCardDetails$ | async)"
       (cardAdd)="onPanelCardAdd($event)"
       (cardRemove)="removeSuggestedCard($event)"
       (fitRequested)="onFitRequested($event)"
