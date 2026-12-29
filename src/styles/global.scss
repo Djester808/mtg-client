@@ -6577,6 +6577,14 @@ app-deck-detail .deck-building .detail-body {
     @include trigger-beside-search;
   }
 }
+// The sort reads at the size of the folder button beside it, label and arrow, at every width
+// (MtgEngine#1018).
+app-deck-list .deck-tools app-select-menu.sort-select-menu button.asm-btn[aria-expanded] {
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  .asm-chev {
+    font-size: inherit;
+  }
+}
 :where(app-deck-build) :where(button, select) {
   font: inherit;
 }

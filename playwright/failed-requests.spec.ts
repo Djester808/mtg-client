@@ -29,6 +29,18 @@ async function advance(page: Page) {
   await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
 }
 
+// A failure's live region is full for one second only, which a slow run can miss between two looks,
+// so the page notes on each region what it has held. The observer is outside the fake clock.
+function noteAlerts() {
+  new MutationObserver(() => {
+    const regions = document.querySelectorAll<HTMLElement>('app-load-error [role=alert]');
+    for (const region of Array.from(regions)) {
+      const text = region.textContent?.trim();
+      if (text) region.dataset['held'] = text;
+    }
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+}
+
 // The second failure must keep the actual keyboard target, including across a pending response.
 async function failures(page: Page, path: string | RegExp, answer: unknown) {
   const requests: string[] = [];
@@ -66,6 +78,8 @@ async function recover(
   await expect(button).toHaveAccessibleName('Try again');
   if (name === 'add') {
     const alert = panel.getByRole('alert');
+    // Empty is also how the region starts: read only once it has been full and emptied again.
+    await expect(alert).toHaveAttribute('data-held', heading + ' Try again in a moment.');
     await expect(alert).toBeEmpty();
     const tree = await panel.ariaSnapshot();
     for (const phrase of [heading, 'Try again in a moment.']) {
@@ -128,6 +142,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
         test.skip(!info.title.startsWith('/forum/'));
       await fonts(page, 'dejavu');
       await routeFixtures(page);
+      await page.addInitScript(noteAlerts);
     });
     const scale = (page: Page) => textScale(page, variant.endsWith('large') ? 2 : 1);
 
