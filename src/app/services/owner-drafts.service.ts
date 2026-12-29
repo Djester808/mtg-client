@@ -1,11 +1,24 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { Store } from '@ngrx/store';
 import { storedAuth } from './auth-storage';
 @Injectable({ providedIn: 'root' })
 export class OwnerDraftsService {
   readonly saved = signal(true);
-  private key(scope: string, id: string): string | null {
+  /**
+   * The session this page shows. Another tab can sign in someone else and replace the stored
+   * token, and what is typed here must not be filed under them (MtgEngine#1090).
+   */
+  private page?: { token: string | null };
+  constructor() {
+    inject(Store, { optional: true })
+      ?.select((state: { auth?: { token: string | null } } | undefined) => state?.auth)
+      .subscribe((auth) => (this.page = auth));
+  }
+  /** Where a draft of this page's account is kept; null when nobody is signed in. */
+  key(scope: string, id: string): string | null {
     try {
-      const token = storedAuth('auth_token');
+      // With no session state at all (a test of one part), the stored token is all there is.
+      const token = this.page ? this.page.token : storedAuth('auth_token');
       if (!token) return null;
       const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
       const owner =
