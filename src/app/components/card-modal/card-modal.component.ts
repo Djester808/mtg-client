@@ -126,7 +126,17 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     return this.printingsApi.cached(this.card.oracleId) ?? this.given;
   }
 
-  printingsLoading = false;
+  /** Cards whose retry is out: one that hangs must not hold the next card's button. */
+  private readonly retrying = new Set<string>();
+
+  get printingsLoading(): boolean {
+    return !!this.card && this.retrying.has(this.card.oracleId);
+  }
+
+  /** The list arrived, empty or not. */
+  get printingsKnown(): boolean {
+    return !!this.card && !!this.printingsApi.cached(this.card.oracleId);
+  }
 
   get printingsFailed(): { message: string } | null {
     return this.printings.length || !this.card
@@ -135,9 +145,9 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   }
 
   loadPrintings(oracleId: string): void {
-    this.printingsLoading = true;
+    this.retrying.add(oracleId);
     this.printingsApi.get(oracleId).subscribe(() => {
-      this.printingsLoading = false;
+      this.retrying.delete(oracleId);
       this.cdr.markForCheck();
     });
   }

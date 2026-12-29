@@ -12,6 +12,7 @@ import {
   noCutText,
   noHorizontalScroll,
   routeFixtures,
+  openDialog,
 } from './support/kit';
 import { openFirstCard } from './support/open-card-modal';
 
@@ -141,4 +142,35 @@ test('a card whose price history or printings do not load says so', async ({ pag
   await broken(page, '**/api/cards/*/printings');
   await page.locator('.ct-art .card-open').nth(1).press('Enter');
   await judge(page, "Printings didn't load", 'card-printings');
+});
+
+test('the Filters location line shows that Try again was pressed', async ({ page, context }) => {
+  await routeFixtures(page);
+  await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
+  let answer = () => {};
+  let asked = 0;
+  await page.route('**/api/storage-locations', async (r) => {
+    if (asked++ === 0) return r.fulfill({ status: 500, json: {} });
+    await new Promise<void>((done) => (answer = done));
+    return r.fulfill({ json: [] });
+  });
+  await openRoute(page, context, {
+    id: 'binder',
+    path: '/collection/c0000000-0000-4000-8000-000000000001',
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  await openDialog(page, 'Filters');
+  const line = page.locator('.location-problem');
+  await expect(line).toContainText(FAULT);
+  await line.scrollIntoViewIfNeeded();
+  await capture(page, 'filters-location-failed');
+  await line.getByRole('button', { name: 'Try again' }).press('Enter');
+  const busy = line.getByRole('button', { name: 'Trying again…' });
+  await expect(busy).toHaveAttribute('aria-busy', 'true');
+  await expect(page.locator('.location-field')).not.toContainText('Loading locations…');
+  await capture(page, 'filters-location-busy');
+  answer();
+  await expect(line).toHaveCount(0);
+  await expect(page.locator('.location-field button').first()).toBeFocused();
 });

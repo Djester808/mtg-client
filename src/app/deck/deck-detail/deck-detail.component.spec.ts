@@ -97,7 +97,7 @@ function breakpoints(
 }
 
 async function configure(providers: (Provider | EnvironmentProviders)[]) {
-  const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get']);
+  const printings = jasmine.createSpyObj('PrintingsService', ['cached', 'has', 'get', 'failure']);
   printings.cached.and.returnValue(null);
   printings.has.and.returnValue(false);
   printings.get.and.returnValue(of([]));

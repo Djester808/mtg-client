@@ -141,7 +141,7 @@
       </ng-container>
 
       <!-- ---- Glossary ---- -->
-      <ng-container *ngIf="!searchQuery && tab === 'glossary'">
+      <div #glossaryList class="contents" *ngIf="!searchQuery && tab === 'glossary'">
         <button
           class="sidebar-item"
           *ngFor="let entry of glossary; trackBy: trackByTerm"
@@ -150,15 +150,25 @@
         >
           <span class="item-label">{{ entry.term }}</span>
         </button>
+        <app-load-error
+          inline
+          *ngIf="glossaryFailed as failure"
+          heading="Glossary didn't load"
+          [message]="failure.message"
+          [busy]="glossaryLoading"
+          [focusTarget]="glossaryList.parentElement"
+          focusNew=".sidebar-item"
+          (action)="loadMoreGlossary()"
+        />
         <button
           class="kb-more"
           type="button"
-          *ngIf="glossary.length < glossaryTotal"
+          *ngIf="glossary.length < glossaryTotal && !glossaryFailed"
           (click)="loadMoreGlossary()"
         >
           Load more ({{ glossary.length }} of {{ glossaryTotal }})
         </button>
-      </ng-container>
+      </div>
     </aside>
 
     <!-- Detail panel -->
@@ -175,7 +185,7 @@
       </button>
 
       <app-load-error
-        inline
+        class="detail-failed"
         *ngIf="detailFailed as failure"
         [heading]="failure.heading"
         [message]="failure.message"

@@ -80,7 +80,8 @@ export interface KeywordCategoryGroup {
 export class KbComponent implements OnInit, OnDestroy {
   private readonly destroyed = new Subject<void>();
   private selectionRequest?: Subscription;
-  private glossaryLoading = false;
+  glossaryLoading = false;
+  glossaryFailed: { message: string } | null = null;
   @ViewChild('sidebar') sidebarRef?: ElementRef<HTMLElement>;
 
   meta: RulesMeta | null = null;
@@ -383,9 +384,13 @@ export class KbComponent implements OnInit, OnDestroy {
           this.glossaryPage = next;
           this.glossary = [...this.glossary, ...result.entries];
           this.glossaryTotal = result.total;
+          this.glossaryFailed = null;
           this.cdr.markForCheck();
         },
-        error: () => this.cdr.markForCheck(),
+        error: (err) => {
+          this.glossaryFailed = loadFailure(err);
+          this.cdr.markForCheck();
+        },
       });
   }
 

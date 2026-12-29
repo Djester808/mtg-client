@@ -21,6 +21,8 @@ import { CollectionValueChartComponent } from '../components/collection-value-ch
 import { KeywordSheetComponent } from '../components/keyword-sheet/keyword-sheet.component';
 import { CardHistoryPanelComponent } from '../components/card-history-panel/card-history-panel.component';
 import { PrintingsService } from '../services/printings.service';
+import { BackgroundPickerComponent } from '../tools/life-counter/background-picker/background-picker.component';
+import { LocationSelectComponent } from '../components/location-select/location-select.component';
 import { selectIsLoggedIn, selectUsername } from '../store/auth/auth.selectors';
 import { forgetWaits } from '../utils/http-error.utils';
 import { makeCard } from './test-factories';
@@ -209,6 +211,142 @@ describe('Failed loads (MtgEngine#1035)', () => {
       f.destroy();
     });
   }
+
+  const fail500 = (url: string) =>
+    request(url).flush({}, { status: 500, statusText: 'Server Error' });
+
+  describe('an old failure does not outlive what it was about', () => {
+    it('another commander drops the last one’s failures', () => {
+      const f = mount(CommanderChartsComponent, { oracleId: 'o1' });
+      fail500('/api/commanders/o1/history');
+      fail500('/api/commanders/o1/similar');
+      f.detectChanges();
+      expect(said(el(f)).length).toBe(2);
+      f.componentRef.setInput('oracleId', 'o2');
+      f.detectChanges();
+      expect(said(el(f))).toEqual([]);
+    });
+
+    it('another profile drops the last one’s comment failure', () => {
+      const f = mount(UserProfileComponent);
+      request('/api/users/Nissa');
+      f.componentInstance.commentsFailed = { message: FAULT };
+      const route = TestBed.inject(ActivatedRoute).paramMap as BehaviorSubject<unknown>;
+      route.next(convertToParamMap({ username: 'Chandra' }));
+      expect(f.componentInstance.commentsFailed).toBeNull();
+    });
+
+    it('another price range drops the panel while it loads', () => {
+      const f = mount(CardPricesPanelComponent, { viewedScryfallId: 's1' });
+      fail500('/api/cards/printings/s1/price-history');
+      f.detectChanges();
+      const ranges = el(f).querySelectorAll<HTMLButtonElement>('[role=radio]');
+      ranges[ranges.length - 1].click();
+      f.detectChanges();
+      expect(said(el(f))).toEqual([]);
+      request('/api/cards/printings/s1/price-history').flush([]);
+    });
+
+    it('backdrop search keeps its panel, busy, while Try again is out', () => {
+      const f = mount(BackgroundPickerComponent);
+      const picker = f.componentInstance;
+      picker.onQuery('forest');
+      picker.searchFailed = { message: FAULT };
+      picker.onQuery('forest');
+      expect(picker.searchFailed).not.toBeNull();
+      picker.onQuery('island');
+      expect(picker.searchFailed).toBeNull();
+      f.destroy();
+    });
+
+    it('printings that arrive empty clear the failure and say there are none', () => {
+      const service = TestBed.inject(PrintingsService);
+      service.get('o1').subscribe();
+      fail500('/api/cards/o1/printings');
+      const f = mount(CardModalComponent, { card: makeCard({ oracleId: 'o1' }), printings: [] });
+      retryIn(el(f).querySelector('.modal-printings-failed')!).click();
+      request('/api/cards/o1/printings').flush([]);
+      f.detectChanges();
+      expect(service.failure('o1')).toBeNull();
+      expect(el(f).querySelector('.modal-printings-failed')).toBeNull();
+      expect(el(f).querySelector('.modal-printings-loading')!.textContent).toContain('none found');
+      f.destroy();
+    });
+  });
+
+  it('a retry that hangs does not hold the next card’s Try again', () => {
+    const service = TestBed.inject(PrintingsService);
+    for (const id of ['o1', 'o2']) {
+      service.get(id).subscribe();
+      fail500(`/api/cards/${id}/printings`);
+    }
+    const f = mount(CardModalComponent, { card: makeCard({ oracleId: 'o1' }), printings: [] });
+    retryIn(el(f).querySelector('.modal-printings-failed')!).click();
+    f.componentRef.setInput('card', makeCard({ oracleId: 'o2' }));
+    f.detectChanges();
+    expect(f.componentInstance.printingsLoading).toBeFalse();
+    f.destroy();
+  });
+
+  it('a keyword that fails to load still names itself', () => {
+    const f = mount(KeywordSheetComponent);
+    f.componentInstance.show('Flying');
+    f.detectChanges();
+    fail500('/api/rules/keywords/Flying');
+    f.detectChanges();
+    expect(el(f).querySelector('.kws-title')!.textContent!.trim()).toBe('Flying');
+    f.destroy();
+  });
+
+  it('more of the glossary that fails to load says why and can be asked again', () => {
+    const f = mount(KbComponent);
+    request('/api/rules').flush({ meta: {}, sections: [], keywords: [] });
+    const kb = f.componentInstance;
+    kb.setTab('glossary');
+    for (const r of http.match((r) => r.url === '/api/rules/glossary')) {
+      r.flush({ entries: [{ term: 'Ante', definition: 'x' }], total: 2 });
+    }
+    f.detectChanges();
+    const more = () => el(f).querySelector<HTMLButtonElement>('.kb-more');
+    more()!.click();
+    fail500('/api/rules/glossary');
+    f.detectChanges();
+    expect(said(el(f))).toEqual([`Glossary didn't load | ${FAULT}`]);
+    expect(more()).toBeNull();
+    retryIn(el(f)).click();
+    request('/api/rules/glossary').flush({
+      entries: [{ term: 'APNAP', definition: 'y' }],
+      total: 2,
+    });
+    f.detectChanges();
+    expect(said(el(f))).toEqual([]);
+    expect(el(f).textContent).toContain('APNAP');
+  });
+
+  it('Location picker: Try again shows it was pressed, then focus is on the search field', () => {
+    TestBed.inject(MockStore).overrideSelector(selectUsername, 'me');
+    const f = mount(LocationSelectComponent);
+    document.body.appendChild(el(f));
+    el(f).querySelector<HTMLButtonElement>('app-select-menu button')!.click();
+    fail500('/api/storage-locations');
+    f.detectChanges();
+    const retry = () =>
+      Array.from(document.querySelectorAll<HTMLButtonElement>('[role=alert] button')).find((b) =>
+        /again/.test(b.textContent!),
+      );
+    const button = retry()!;
+    button.focus();
+    button.click();
+    f.detectChanges();
+    expect(button.textContent!.trim()).toBe('Trying again…');
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    request('/api/storage-locations').flush([]);
+    f.detectChanges();
+    expect(retry()).toBeUndefined();
+    expect(document.activeElement!.tagName).toBe('INPUT');
+    el(f).remove();
+    f.destroy();
+  });
 
   function comment(id: string) {
     return {

@@ -32,11 +32,11 @@ export class BinderLocations {
     groups: CardSection[];
   };
 
-  load() {
+  load(...loaded: [(() => void)?]) {
     if (!this.enabled()) return;
     const catalog = this.injector.get(StorageLocationsService);
     this.catalog.set(catalog);
-    catalog.load(true);
+    catalog.load(true, ...loaded);
   }
 
   label(id: string) {

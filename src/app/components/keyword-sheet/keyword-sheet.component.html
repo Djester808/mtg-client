@@ -11,7 +11,7 @@
     <header class="kws-header">
       <div class="kws-heading">
         <span class="kws-eyebrow" *ngIf="keyword">{{ keyword.category }}</span>
-        <h2 #title class="kws-title">{{ keyword?.name || loadingName }}</h2>
+        <h2 #title class="kws-title">{{ shownName }}</h2>
       </div>
       <button type="button" class="kws-close" (click)="close()" aria-label="Close">
         <i class="bi bi-x"></i>

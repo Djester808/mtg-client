@@ -231,7 +231,13 @@
                   [value]="filters.location"
                   (valueChange)="filters.location = $event; apply()"
                 />
-                <small role="status" *ngIf="!choices.data()?.location && boxes.catalog()?.loading()"
+                <small
+                  role="status"
+                  *ngIf="
+                    !choices.data()?.location &&
+                    boxes.catalog()?.loading() &&
+                    !boxes.catalog()?.error()
+                  "
                   >Loading locations…</small
                 >
                 <small
@@ -241,14 +247,15 @@
                     !choices.data()?.location && !offline && boxes.catalog()?.error() as problem
                   "
                 >
-                  {{ boxHold.text() || problem }}
+                  {{ boxes.catalog()!.loading() ? '' : boxHold.text() || problem }}
                   <button
                     type="button"
                     [appRetryHold]="problem"
                     #boxHold="retryHold"
-                    (click)="boxHold.held() || boxes.load()"
+                    [attr.aria-busy]="boxes.catalog()!.loading() || null"
+                    (click)="boxHold.held() || retryBox($event, boxes)"
                   >
-                    Try again
+                    {{ boxes.catalog()!.loading() ? 'Trying again…' : 'Try again' }}
                   </button>
                 </small>
               </div>
@@ -278,17 +285,7 @@
                   (valueChange)="tag($event); tagMenu.dismiss()"
                 >
                   <div class="tag-state" [class.alone]="!tagOptions(r.tag).length">
-                    <p
-                      class="tag-status"
-                      role="status"
-                      [textContent]="
-                        offline
-                          ? 'Tag suggestions need a connection.'
-                          : choices.unavailable() && choices.reason()
-                            ? tagStatus().replace(choices.reason(), tagHold.text())
-                            : tagStatus()
-                      "
-                    ></p>
+                    <p class="tag-status" role="status" [textContent]="tagLine(tagHold.text())"></p>
                     <!-- Held for the wait a 429 names; kept in the DOM so the hold is one hold. -->
                     <button
                       type="button"

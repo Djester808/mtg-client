@@ -437,6 +437,7 @@
 
 <ng-template #printingsStrip>
   <app-card-printings
+    [loaded]="printingsKnown"
     [printings]="printings"
     [oracleId]="card?.oracleId ?? null"
     [viewedScryfallId]="viewedScryfallId"

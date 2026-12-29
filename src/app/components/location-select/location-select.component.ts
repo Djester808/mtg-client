@@ -125,6 +125,16 @@ export class LocationSelectComponent implements OnInit {
     this.menu?.dismiss();
   }
 
+  /** The line goes when the list loads: focus then goes to the search field, not the page. */
+  retry(event: Event) {
+    const button = event.target as HTMLElement;
+    const field = button.closest('section')!.querySelector('input')!;
+    this.locations.load(false, () => {
+      const at = document.activeElement;
+      if (at === button || at === document.body) field.focus();
+    });
+  }
+
   cancelCreate() {
     // Reset before the next opening measures the choices.
     this.edit('');

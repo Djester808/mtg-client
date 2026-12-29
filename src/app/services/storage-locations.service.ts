@@ -54,7 +54,8 @@ export class StorageLocationsService {
       });
   }
 
-  load(force = false) {
+  /** `loaded` runs when the list arrives, for a Try again that has to place focus. */
+  load(force = false, loaded?: () => void) {
     if (this.loading() || (!force && this.list())) return;
     this.loading.set(true);
     // The error stays until the answer: its panel stays up, so focus stays on its button.
@@ -66,6 +67,7 @@ export class StorageLocationsService {
           this.list.set(items);
           this.error.set('');
           this.loading.set(false);
+          loaded?.();
         },
         error: (error) => {
           this.list.set(null);
