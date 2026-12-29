@@ -85,11 +85,17 @@ const tabSends = new WeakMap<OwnerDraftsService, Map<string, Sent>>();
 /** The last text this tab itself got into each post's slot. */
 const tabStored = new WeakMap<OwnerDraftsService, Map<string, string>>();
 
+/** The slot's text is this tab's own: a box put it back, or an accepted send left it. */
+export function adoptStored(drafts: OwnerDraftsService, id: string, text: string): void {
+  const key = drafts.key('comment', id);
+  if (key) tabStored.set(drafts, (tabStored.get(drafts) ?? new Map()).set(key, text));
+}
+
 /** Called after a box has kept its own text; a write that failed stored nothing. */
 export function rememberStored(drafts: OwnerDraftsService, id: string, text: string): void {
   const key = drafts.key('comment', id);
   if (!key || !drafts.saved()) return;
-  tabStored.set(drafts, (tabStored.get(drafts) ?? new Map()).set(key, text));
+  adoptStored(drafts, id, text);
   // What is typed during a send is newer than the send, not an old draft.
   delete tabSends.get(drafts)?.get(key)?.stale;
 }
@@ -149,6 +155,7 @@ export function settleSent(
     // The slot still holds this tab's own older draft: what went replaces it. Removing needs
     // no room. Anything else in the slot is another tab's, and stays.
     if (own?.text === sent && own.stale !== undefined && draft?.text === own.stale) {
+      drafts.write(scope, id, { text: '', posted: sent });
       drafts.remove(scope, id);
       return;
     }
@@ -160,6 +167,9 @@ export function settleSent(
     // Other tabs hear that it was posted from this write; nothing else says so.
     drafts.write(scope, id, { text, posted: sent });
     keepComment(drafts, scope, id, { text });
+    // Only what the slot really holds now: with full storage the write may have failed.
+    if (own && !draft?.sent?.apart && (readComment(drafts, scope, id)?.text ?? '') === text)
+      adoptStored(drafts, id, text);
   } else if (draft) {
     const text = draft.text.trim() === sent ? '' : draft.text;
     keepComment(drafts, scope, id, { ...draft, text, began: sent, sent: undefined });

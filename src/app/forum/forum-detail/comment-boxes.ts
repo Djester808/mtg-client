@@ -19,6 +19,7 @@ import {
   ownSend,
   forgetOwnSend,
   rememberStored,
+  adoptStored,
 } from '../../utils/draft-after-send';
 
 type AddedComment = ReturnType<typeof ForumActions.addCommentSuccess>;
@@ -167,6 +168,8 @@ export abstract class CommentBoxes {
     this.unanswered = sent;
     // Without this send's mark, or marked over other words, the draft is another tab's.
     this.borrowed = !!sent && (draft?.sent?.at !== sent.at || !!draft.sent.apart);
+    // The words put back are this box's from here on.
+    if (draft && !this.borrowed) adoptStored(this.drafts, this.postId, draft.text);
     this.lookForIt();
   }
 

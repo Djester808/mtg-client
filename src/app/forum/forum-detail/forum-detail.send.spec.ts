@@ -1096,6 +1096,33 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     });
   }
 
+  it('drops an old draft it put back after a page load, and tells other tabs', async () => {
+    writeOther('Nice dekc');
+    await reopen();
+    const write = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'Nice deck more');
+    write.and.callThrough();
+    await press(postButton());
+    await accept();
+    const told = write.calls.allArgs().map(([, value]) => JSON.parse(value).posted);
+    expect(told).toContain('Nice deck more');
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
+  it('drops what an accepted send left, once a later send over it is accepted', async () => {
+    await send('First');
+    await type(box(), 'First\nsecnd');
+    await accept();
+    const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'second');
+    await press(postButton());
+    await accept(1);
+    full.and.callThrough();
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
   it('keeps another tab’s shorter draft when storage was full for the send', async () => {
     await type(box(), 'Nice deck');
     writeOther('Nice');
