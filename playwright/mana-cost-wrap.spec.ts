@@ -470,3 +470,44 @@ for (const face of ['system', 'dejavu'] as const) {
     });
   });
 }
+
+// The same fade and mark at every width the name pans at, with 8 px before what follows it.
+test('a long title name is marked and stands clear of the next control', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['phone-landscape', 'se-375'].includes(info.project.name));
+  await routeFixtures(page);
+  await fonts(page, 'dejavu');
+  const name = 'Asmoranomardicadaistinaculdacar, the Underworld Cookbookery';
+  expect(name).toHaveLength(59);
+  await openFirstCard(page, context, 'collection', undefined, (row) => ({
+    ...row,
+    cardDetails: { ...row.cardDetails, name },
+  }));
+  await sweep(page, {
+    widths: [320, 375, 519, 640].map((width) => ({ width, height: 800 })),
+    scales: [1],
+    each: async ({ where }) => {
+      await expect
+        .soft(async () => {
+          const found = await page.locator('.modal-drag').evaluate((bar) => {
+            const el = bar.querySelector<HTMLElement>('.modal-drag-name')!;
+            const box = el.getBoundingClientRect();
+            const next = Array.from(bar.querySelectorAll('.modal-added-chip,.modal-title-actions'))
+              .map((other) => other.getBoundingClientRect())
+              .filter((r) => r.top < box.bottom && r.bottom > box.top)
+              .map((r) => r.left - box.right);
+            return {
+              over: el.scrollWidth > el.clientWidth,
+              fade: getComputedStyle(el).maskImage !== 'none',
+              mark: getComputedStyle(bar, '::before').content === '"›"',
+              clear: Math.min(...next) >= 7.5,
+            };
+          });
+          expect(found).toEqual({ over: true, fade: true, mark: true, clear: true });
+        }, where)
+        .toPass({ timeout: 1500 });
+    },
+  });
+});

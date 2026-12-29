@@ -196,6 +196,29 @@ test.describe('card modal compact title bar on the sheet', () => {
     await expect(sheet(page)).toHaveCount(0);
   });
 
+  test('a second quick Shift+Tab, while the bar slides away, stays in the window', async ({
+    page,
+    context,
+  }) => {
+    await openFirstCard(page, context, 'deck');
+    await look(page, 2);
+    await scrollArtTo(page, -1);
+    await barIn(page);
+    const add = page.getByRole('button', { name: 'Add Another' });
+    await add.evaluate((e: HTMLElement) => e.focus({ preventScroll: true }));
+    await expect(add).toBeFocused();
+    await expect(sheet(page)).toHaveClass(/is-title-out/);
+    const inside = () => sheet(page).evaluate((m) => m.contains(document.activeElement));
+
+    await page.keyboard.press('Shift+Tab');
+    // Inside the bar's 280 ms slide: it is still on the screen.
+    await page.waitForTimeout(120);
+    await page.keyboard.press('Shift+Tab');
+    // Past the slide, when a button that was leaving has gone and taken its focus with it.
+    await page.waitForTimeout(400);
+    expect(await inside(), 'focus after the second Shift+Tab').toBe(true);
+  });
+
   test('the bar slides in and out, and with reduced motion it comes and goes without the slide', async ({
     page,
     context,

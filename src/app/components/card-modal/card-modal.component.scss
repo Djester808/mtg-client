@@ -319,6 +319,26 @@
       display: none;
     }
   }
+
+  // A name that runs on fades and takes the compact bar's "›", never a cut through a letter.
+  // The mark hangs in the gap after the name and takes no more room than itself.
+  .modal-drag-name {
+    order: -2;
+    @include scroll-edge-fade(16px);
+  }
+
+  .modal-drag:has(.modal-drag-name.can-scroll-right)::before {
+    content: '›';
+    order: -1;
+    width: 8px;
+    margin: 0 8px 0 -8px;
+    text-align: center;
+    color: var(--text-secondary);
+  }
+
+  html:not([data-large-text]) :host .card-modal:not(.is-sideways) .modal-drag-name {
+    margin-right: 8px;
+  }
 }
 
 // At phone width the name, the Added chip and the title actions (Move to… is 44 px tall on
@@ -380,20 +400,9 @@
         content: none;
       }
 
-      // The name gives up its room and pans, rather than sending the actions down: a fade and
-      // the compact bar's "›" say there is more.
+      // The name gives up its room and pans, rather than sending the actions down.
       .modal-drag-name {
-        order: -2;
         min-width: 0;
-        @include scroll-edge-fade(16px);
-      }
-
-      .modal-drag:has(.modal-drag-name.can-scroll-right)::before {
-        content: '›';
-        order: -1;
-        width: 8px;
-        text-align: center;
-        color: var(--text-secondary);
       }
 
       // The date alone, so the name keeps its room. The full text stays for a screen reader
@@ -401,7 +410,8 @@
       .modal-drag .modal-added-chip {
         position: relative;
         order: 0;
-        margin: 0 8px;
+        // The name's own margin is the room before it.
+        margin: 0 8px 0 0;
       }
 
       .modal-drag .modal-added-full {
@@ -496,6 +506,12 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   transition:
     transform var(--dur-bar) var(--ease-out),
     visibility 0s linear var(--dur-bar);
+}
+
+// The bar stays on screen for its slide out, but its Close goes at once: left visible, the
+// window's focus trap still counted it and a quick second Shift+Tab walked out.
+.card-modal:not(.is-title-out) .modal-compact-close {
+  visibility: hidden;
 }
 
 .card-modal.is-title-out .modal-compact-bar {
