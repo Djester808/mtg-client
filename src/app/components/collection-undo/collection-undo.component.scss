@@ -33,8 +33,10 @@
   // sentence had 125px, broke "Removed" apart and made the line 266px tall (MtgEngine#1087).
   flex-wrap: wrap;
   span {
-    flex: 1 1 10em;
-    min-width: 0;
+    flex: 1 1 0;
+    // In viewport units, not %: a % floor is left out when the box is sized to its content,
+    // and a short sentence then lost Undo to a second row. 66px: the margins, padding, border.
+    min-width: min(10em, 100vw - 66px - var(--safe-left) - var(--safe-right));
     max-height: calc(100dvh - 58px - var(--safe-bottom) - var(--selection-dock, 0px));
     overflow-y: auto;
     overflow-wrap: anywhere;

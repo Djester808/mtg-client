@@ -763,6 +763,9 @@ app-collection-insights {
   }
 
   @include short-landscape {
+    // Wide enough here for the line to stay one row, so the room does not grow with the text:
+    // a scaled one took the button off the top of the list at the end of the scroll.
+    --undo-room: 100px;
     padding-bottom: calc(var(--undo-room) + var(--selection-height, 0px));
 
     // The dock and the line leave 166px of a sideways screen. At 200% text in DejaVu the

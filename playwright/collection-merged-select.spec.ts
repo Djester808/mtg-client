@@ -751,6 +751,9 @@ async function emptyUnderLine(page: Page, name: string) {
         if (scroll) await shot(page, `${picture}-scrolled`);
         const last = (await page.locator('.empty-state button').last().boundingBox())!;
         expect.soft(last.y + last.height, `${at}: button at the end`).toBeLessThanOrEqual(line.y);
+        // And no more room than that: more would take the button off the top of the list.
+        const list = (await page.locator('.grid-area').boundingBox())!;
+        expect.soft(last.y, `${at}: button still in the list`).toBeGreaterThanOrEqual(list.y);
         await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
       }
   }
@@ -830,6 +833,71 @@ test('an emptied binder keeps its words clear of the Undo line', async ({ page, 
   await expect.poll(() => writes.length).toBe(1);
   await expect(page.locator('.empty-state .empty-title')).toHaveText('No cards yet');
   await emptyUnderLine(page, 'binder');
+});
+
+/** How an Undo box lays out: its height, and whether its button stands beside the sentence. */
+const lineLayout = (box: Locator, message?: string) =>
+  box.evaluate((node, text) => {
+    const sentence = node.querySelector('span') ?? node.firstChild!;
+    if (text) sentence.textContent = text;
+    const drawn = document.createRange();
+    drawn.selectNodeContents(sentence);
+    const words = drawn.getBoundingClientRect();
+    const button = node.querySelector('button')!.getBoundingClientRect();
+    const middle = button.top + button.height / 2;
+    return {
+      beside: button.left >= words.right && middle > words.top && middle < words.bottom,
+      height: node.getBoundingClientRect().height,
+    };
+  }, message);
+
+test('at 100% text the Undo and Close buttons stay on their sentence’s row', async ({
+  page,
+  context,
+}) => {
+  await selectMergedTile(page, context, 1, startRows(), holdUndo);
+  const detail = 'These cards changed after the edit, so it cannot be undone. Reload to see them.';
+  await page.route('**/api/collections/undo/*', (r) =>
+    r.fulfill({
+      status: 409,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 409, detail }),
+    }),
+  );
+  await page.locator('.select-edit-btn').press('Enter');
+  await page.locator('.bulk-remove').click();
+  await page.locator('.confirm-ok').click();
+  const banner = page.locator('.collection-undo-banner');
+  await expect(banner).toBeVisible();
+  const sizes = [
+    [1280, 800],
+    [375, 667],
+  ];
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      for (const message of ['Card moved', 'Removed 1 copy']) {
+        const at = `${face} ${width} ${message}`;
+        const line = await lineLayout(banner, message);
+        expect.soft(line.beside, at).toBe(true);
+        expect.soft(line.height, at).toBeLessThan(76);
+        await shot(page, `short-${face}-${width}-${message.replace(/ /g, '-')}`);
+      }
+    }
+  }
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  const error = page.locator('.collection-undo-error');
+  await expect(error).toContainText(detail);
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      expect.soft((await lineLayout(error)).beside, `${face} ${width} error`).toBe(true);
+      await shot(page, `error-${face}-${width}`);
+    }
+  }
 });
 
 test('a Condition filter names the finish it leaves out', async ({ page, context }) => {
