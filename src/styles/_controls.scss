@@ -253,19 +253,6 @@
       }
     }
 
-    // The violation's own ink identifies the problem even while its list is open.
-    &.cp-check {
-      --open-ink: var(--check-ink);
-      --open-edge: var(--check-ink);
-      --open-tint: var(--bg-void);
-
-      @include can-hover {
-        &:hover:not(:disabled):not([aria-disabled='true']) {
-          --open-tint: var(--bg-raised);
-        }
-      }
-    }
-
     > :is(.format-caret, .cp-check-caret, .set-trigger-arrow) {
       transform: rotate(180deg);
     }

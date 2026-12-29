@@ -501,7 +501,7 @@ for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
             : {
                 id: 'deck-detail',
                 path: '/deck/' + deck.id,
-                ready: '.vbar-add-btn',
+                ready: '.header-add-btn',
                 signedIn: true,
               },
         );
@@ -509,7 +509,7 @@ for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
       await fonts(page, 'dejavu');
 
       if (add)
-        await page.locator(host === 'add' ? '.header-actions .add-btn' : '.vbar-add-btn').click();
+        await page.locator(host === 'add' ? '.header-actions .add-btn' : '.header-add-btn').click();
     });
     // At 12 px the hint wraps on a narrow phone, and must stay centred with the rest of the header.
     if (home) await expect(page.locator('.search-hint')).toHaveCSS('text-align', 'center');

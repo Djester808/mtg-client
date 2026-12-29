@@ -19,6 +19,8 @@ import {
   faintInks,
 } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
+import { DECK_READY, openDeckDrawer } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 import posts from './fixtures/forum-posts.json';
 import deck from './fixtures/deck-detail.json';
 import { signetCard } from './support/arcane-signet';
@@ -38,6 +40,9 @@ function noteAlerts() {
     }
   }).observe(document, { subtree: true, childList: true, characterData: true });
 }
+
+// What a 503 with no reason of its own says under each heading (MtgEngine#1010).
+const UNAVAILABLE = 'The server is unavailable. Try again in a moment.';
 
 // The second failure must keep the actual keyboard target, including across a pending response.
 async function failures(page: Page, path: string | RegExp, answer: unknown) {
@@ -77,10 +82,10 @@ async function recover(
   if (name === 'add') {
     const alert = panel.getByRole('alert');
     // Empty is also how the region starts: read only once it has been full and emptied again.
-    await expect(alert).toHaveAttribute('data-held', heading + ' Try again in a moment.');
+    await expect(alert).toHaveAttribute('data-held', heading + ' ' + UNAVAILABLE);
     await expect(alert).toBeEmpty();
     const tree = await panel.ariaSnapshot();
-    for (const phrase of [heading, 'Try again in a moment.']) {
+    for (const phrase of [heading, UNAVAILABLE]) {
       expect(tree.split(phrase).length - 1, tree).toBe(1);
     }
     await expect(panel.locator('.le-text')).not.toHaveAttribute('aria-hidden', 'true');
@@ -404,11 +409,11 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       await openRoute(page, context, {
         id: 'deck',
         path: '/deck/' + deck.id,
-        ready: '.tool-btn--suggest',
+        ready: DECK_READY,
         signedIn: true,
       });
       await scale(page);
-      await page.locator('.tool-btn--suggest').first().click();
+      await openDeckDrawer(page, 'suggest');
       await page.locator('.sugg-generate-btn').click();
       // Enter, not click: at 200% text on 1280x800 the drawer's sticky category header
       // covers this button (MtgEngine#940), which is about the drawer, not the retry.
@@ -431,13 +436,11 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       await openRoute(page, context, {
         id: 'deck',
         path: '/deck/' + deck.id,
-        ready: '.tool-btn--suggest',
+        ready: DECK_READY,
         signedIn: true,
       });
       await scale(page);
-      const build = page.locator('app-card-grid-filters app-build-toggle button');
-      if (!(await build.isVisible())) await page.locator('.cgf-menu-btn').click();
-      await build.click();
+      await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
       const results = page.locator('app-deck-build .results');
       await page.getByRole('textbox', { name: 'Search cards' }).fill('signet');
       await advance(page);

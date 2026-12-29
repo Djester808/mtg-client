@@ -20,7 +20,9 @@ import {
   textScale,
   noHorizontalScroll,
   capture,
+  findContrast,
 } from './support/kit';
+import { DECK_READY, openRules } from './support/deck-page';
 import type { Locator, BrowserContext, Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }, info) => {
@@ -46,7 +48,7 @@ for (const host of ['binder', 'deck'] as const)
     await resize(page, { width: 375, height: 667 });
     if (host === 'binder') await openScreen(page, context, host);
     else await openDeck(page, context);
-    await page.locator(host === 'binder' ? '.header-actions .add-btn' : '.vbar-add-btn').click();
+    await page.locator(host === 'binder' ? '.header-actions .add-btn' : '.header-add-btn').click();
     const panel = page.locator('app-card-search-panel.is-open');
     await expect(panel).toBeVisible();
     const toggle = panel.locator('.fx-toggle');
@@ -127,20 +129,15 @@ for (const scheme of ['light', 'dark'] as const)
     );
   });
 
-async function hover(button: Locator, check: boolean) {
+async function hover(button: Locator) {
   await button.scrollIntoViewIfNeeded();
   await settle(button.page());
   const before = await button.boundingBox();
   await button.hover();
   await settle(button.page());
   expect(await button.boundingBox()).toEqual(before);
-  await expect(button).toHaveCSS('background-color', check ? 'rgb(38, 38, 44)' : 'rgb(50, 50, 58)');
-  if (check)
-    await expect(button).toHaveCSS(
-      'border-top-color',
-      await button.evaluate((b) => getComputedStyle(b).color),
-    );
-  else await expect(button).toHaveCSS('box-shadow', 'rgb(196, 184, 168) 0px 0px 0px 1px inset');
+  await expect(button).toHaveCSS('background-color', 'rgb(50, 50, 58)');
+  await expect(button).toHaveCSS('box-shadow', 'rgb(196, 184, 168) 0px 0px 0px 1px inset');
 }
 test('finish hover outlines the count', async ({ page, context }) => {
   await page.route('**/api/preferences', (r) => r.fulfill({ json: {} }));
@@ -163,7 +160,7 @@ test('finish hover outlines the count', async ({ page, context }) => {
   }, width);
   // Keep the strip raised even when check moves the mouse away.
   await tile.locator('.card-open').focus();
-  await hover(tile.locator('.fc-pick'), false);
+  await hover(tile.locator('.fc-pick'));
 });
 async function openDeck(page: Page, context: BrowserContext) {
   await routeFixtures(page);
@@ -174,6 +171,8 @@ async function openDeck(page: Page, context: BrowserContext) {
     cards: [
       {
         oracleId: sprite.oracleId,
+        name: sprite.cardDetails.name,
+        copies: 2,
         issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
         outsideColors: ['U'],
       },
@@ -206,38 +205,21 @@ async function openDeck(page: Page, context: BrowserContext) {
   await openRoute(page, context, {
     id: 'commander-deck',
     path: '/deck/' + deck.id,
-    ready: '.tool-btn--cmdr',
+    ready: DECK_READY,
     signedIn: true,
   });
 }
-test('checks hover with their own ink', async ({ page, context }) => {
-  await openDeck(page, context);
-  for (const kind of ['singleton', 'banned', 'color-id'])
-    await hover(page.locator('.cp-check.bad-' + kind), true);
-});
-test('hovered checks keep readable text in high contrast', async ({ page, context }) => {
+test('hovered rule problems keep readable text in high contrast', async ({ page, context }) => {
   await openDeck(page, context);
   await page.evaluate(() => document.documentElement.classList.add('high-contrast'));
-  for (const kind of ['singleton', 'banned', 'color-id']) {
-    const check = page.locator('.cp-check.bad-' + kind);
-    await check.hover();
+  const panel = await openRules(page);
+  const controls = panel.locator('button.status-name, button.status-fix:not(.is-icon)');
+  await expect(controls.first()).toBeVisible();
+  for (const control of await controls.all()) {
+    await control.hover();
     await settle(page);
-    const ratio = await check.evaluate((el) => {
-      function luminance(rgb: string) {
-        const [r, g, b] = rgb
-          .match(/\d+/g)!
-          .map(Number)
-          .map((channel) => {
-            const c = channel / 255;
-            return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-          });
-        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      }
-      const style = getComputedStyle(el);
-      const ink = luminance(style.color);
-      const fill = luminance(style.backgroundColor);
-      return (Math.max(ink, fill) + 0.05) / (Math.min(ink, fill) + 0.05);
-    });
-    expect.soft(ratio, kind).toBeGreaterThanOrEqual(4.5);
+    expect
+      .soft(await findContrast(page, '.side-panel.is-open .status-problems', { minText: 1 }))
+      .toEqual([]);
   }
 });

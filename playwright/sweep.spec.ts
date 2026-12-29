@@ -44,7 +44,7 @@ const routes: SnapshotRoute[] = [
   {
     id: 'deck-violations',
     path: '/deck/' + deck.id,
-    ready: '.vbar-legend-row .cp-legend-item',
+    ready: '.detail-header .deck-status-btn',
     signedIn: true,
   },
   COMMANDER_ROUTE,
@@ -62,12 +62,13 @@ interface Screen {
   dialog?: DialogName;
   panel?: { trigger: string; scope: string };
 }
-async function checkPanelRows(labels: Locator, size: Size, isDeck: boolean) {
+/** The shared deck's controls menu, in rows. The deck page has the View panel instead. */
+async function checkPanelRows(labels: Locator, size: Size) {
   const groups = await labels.evaluateAll((nodes) =>
     nodes.map((label) => {
       const controls = Array.from(
         label.parentElement!.querySelectorAll(
-          '.sort-group,.build-toggle,.set-filter-menu .asm-btn,.zoom-group,.density-picker,.sort-select-menu .asm-btn',
+          '.sort-group,.build-toggle,.set-filter-menu .asm-btn,.zoom-group,.sort-select-menu .asm-btn',
         ),
       );
       return {
@@ -83,17 +84,9 @@ async function checkPanelRows(labels: Locator, size: Size, isDeck: boolean) {
   );
   const target = size === '375' ? 44 : 36;
   const rows =
-    size === '375'
-      ? groups.map((g) => [g.name])
-      : isDeck
-        ? // The deck's Set filter is in the Filters panel.
-          [
-            ['Group by', 'Layout'],
-            ['Zoom', 'Display'],
-          ]
-        : [['Group by', 'Layout', 'Set'], ['Zoom']];
-  // Off the deck, a phone drops one of the four.
-  expect(groups.length).toBe(4 - (size === '375' && !isDeck ? 1 : 0));
+    size === '375' ? groups.map((g) => [g.name]) : [['Group by', 'Layout', 'Set'], ['Zoom']];
+  // A phone drops one of the four.
+  expect(groups.length).toBe(4 - (size === '375' ? 1 : 0));
   for (const row of rows) {
     const columns = groups.filter((g) => row.includes(g.name));
     expect(columns).toHaveLength(row.length);
@@ -113,11 +106,30 @@ const gridPanel = { trigger: '.cgf-menu-btn', scope: '.cgf-clusters' };
 const screens: Screen[] = [
   ...routes.map((route) => ({ id: route.id, route })),
   ...routes
-    .filter((r) => r.id === 'deck-detail' || r.id === 'forum-post')
+    .filter((r) => r.id === 'forum-post')
+    .map((route) => ({ id: 'shared deck filters', route, panel: gridPanel })),
+  ...routes
+    .filter((r) => r.id === 'deck-detail')
     .map((route) => ({
-      id: route.id === 'deck-detail' ? 'deck filters' : 'shared deck filters',
+      id: 'deck filters',
       route,
-      panel: gridPanel,
+      panel: { trigger: '.view-trigger', scope: '.view-panel' },
+    })),
+  // What a phone header keeps behind More (MtgEngine#848).
+  ...routes
+    .filter((r) => r.id === 'deck-detail')
+    .map((route) => ({
+      id: 'deck more',
+      route,
+      panel: { trigger: '.deck-more-btn', scope: '.tile-menu' },
+    })),
+  // The checks, problems and card marks of a deck that breaks its rules (MtgEngine#848).
+  ...routes
+    .filter((r) => r.id === 'deck-violations')
+    .map((route) => ({
+      id: 'deck rules',
+      route,
+      panel: { trigger: '.deck-status-btn', scope: '.side-panel.is-open' },
     })),
   { id: 'binder' },
   { id: 'Insights', panel: { trigger: '.insights-btn', scope: '.collection-insights' } },
@@ -132,6 +144,8 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
   const phone = size === '375';
   return {
     'deck filters': [6, 6],
+    'deck rules': [8, 3],
+    'deck more': phone ? [6, 6] : [4, 4],
     'shared deck filters': [6, 6],
     home: phone ? [10, 8] : [29, 32],
     login: [9, 4],
@@ -145,8 +159,9 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     'life-counter': [18, 12],
     collection: [8, 5],
     deck: [10, 7],
-    'deck-detail': [22, 16],
-    'deck-violations': [30, 19],
+    // A phone header keeps Publish, tags and the other tools behind More (MtgEngine#848).
+    'deck-detail': phone ? [16, 13] : [22, 16],
+    'deck-violations': phone ? [15, 13] : [27, 19],
     'commander-detail': [160, 38],
     'forum-post': [40, 10],
     explore: [28, 19],
@@ -367,7 +382,7 @@ test.describe('main screen sweep', () => {
         const labels = page.locator(scope + ' .cgf-label:visible');
         await capture(page, id);
 
-        await checkPanelRows(labels, size, route?.id === 'deck-detail');
+        await checkPanelRows(labels, size);
         await expect(labels.first()).toHaveText('Group by');
         await expect(page.locator(scope + ' .zoom-label')).toHaveCSS('font-size', '12px');
         // CLAUDE.md, "Text fields, dropdowns and lists": 13 px, and 16 px on touch.
@@ -386,8 +401,7 @@ test.describe('main screen sweep', () => {
           if (size === '375') expect([transform, spacing]).toEqual(['none', 'normal']);
         }
         // DejaVu content heights before #826. Allow the larger labels, less than one extra row.
-        const previous =
-          route?.id === 'deck-detail' ? { 375: 357, 1280: 406 } : { 375: 272, 1280: 243 };
+        const previous = { 375: 272, 1280: 243 };
         expect(await page.locator(scope).evaluate((n) => n.scrollHeight)).toBeLessThanOrEqual(
           previous[size] + 12,
         );
@@ -502,13 +516,15 @@ test('the Rules tabs stay whole inside the sidebar at every text size', async ({
       await capture(page, `rules-tabs-${width}-${scale}`);
     },
   });
-  // The keys still work on stacked tabs.
+  // The keys still work on stacked tabs: one tab stop, and the arrows move and choose.
   await resize(page, rulesSizes[0]);
   await tabs.nth(0).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
   await expect(tabs.nth(1)).toBeFocused();
-  await page.keyboard.press('Enter');
   await expect(tabs.nth(1)).toHaveClass(/active/);
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.nth(1)).toHaveAttribute('tabindex', '0');
+  await expect(tabs.nth(0)).toHaveAttribute('tabindex', '-1');
 });
 
 test('long names in the Rules sidebar wrap instead of running out of their row', async ({

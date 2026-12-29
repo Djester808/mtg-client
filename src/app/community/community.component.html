@@ -9,21 +9,40 @@
     scrollEdgesChosen=".community-tab.active"
     scrollEdgesFollowFocus
   >
-    <a class="community-tab" routerLink="forum" routerLinkActive="active">
+    <a
+      class="community-tab"
+      routerLink="forum"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+    >
       <i class="bi bi-collection-fill" aria-hidden="true"></i>
       <!-- "Community" is dropped on a phone rather than the whole label being scrolled
            off: four tabs fit across 320px only if the longest one gives up its
            redundant word — you are already on the Community page. -->
       <span class="tab-word-optional">Community </span>Decks
     </a>
-    <a class="community-tab" routerLink="commanders" routerLinkActive="active">
+    <a
+      class="community-tab"
+      routerLink="commanders"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+    >
       <i class="bi bi-shield-fill" aria-hidden="true"></i>
       Commanders
     </a>
-    <a class="community-tab" routerLink="explore" routerLinkActive="active"
+    <a
+      class="community-tab"
+      routerLink="explore"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
       ><i class="bi bi-compass" aria-hidden="true"></i>Explore</a
     >
-    <a class="community-tab" routerLink="players" routerLinkActive="active">
+    <a
+      class="community-tab"
+      routerLink="players"
+      routerLinkActive="active"
+      ariaCurrentWhenActive="page"
+    >
       <i class="bi bi-people-fill" aria-hidden="true"></i>
       Players
     </a>

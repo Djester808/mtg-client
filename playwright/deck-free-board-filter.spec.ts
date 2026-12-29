@@ -1,7 +1,12 @@
 import type { Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
-import { deckViolations } from './support/deck-violations';
+import {
+  closeDeckView,
+  openDeckView,
+  pickDeckLayout,
+  type DeckLayoutName,
+} from './support/deck-view';
 import {
   capture,
   expect,
@@ -11,7 +16,6 @@ import {
   resize,
   routeFixtures,
   settle,
-  settleLayout,
   sweepFixtures,
   test,
   textScale,
@@ -32,11 +36,13 @@ async function setLayout(page: Page, mode: 'free' | 'list' | 'visual') {
 
 for (const [mode, card, limit] of [
   // The approved bar has Filters and View on their own row under the search on a phone.
-  ['free', '.free-card', 456],
+  // Free arrange also has its tools above the columns, and each column's name has its line
+  // under it (MtgEngine#847). Measured in DejaVu: 544px.
+  ['free', '.free-card', 545],
   ['list', '.list-drag-row', 456],
   ['visual', '.visual-card', 456],
 ] as const) {
-  test(`Phone ${mode} leaves room for cards below the board and tools`, async ({
+  test(`Phone ${mode} leaves room for cards below the board switch`, async ({
     page,
     context,
   }, info) => {
@@ -61,66 +67,24 @@ for (const [mode, card, limit] of [
     const tabs = page.getByRole('radiogroup', { name: 'Board' }).getByRole('radio');
     for (const [i, name] of ['Mainboard (85)', 'Sideboard (10)', 'Maybeboard (5)'].entries())
       await expect(tabs.nth(i)).toHaveAccessibleName(name);
-    const tools = page.locator('.board-row .tool-btn');
     for (const width of [375, 320]) {
       await resize(page, { width, height: 667 });
       for (const scale of [1, 2] as const) {
         await textScale(page, scale);
         await capture(page, `deck-rows-${mode}-${width}-x${scale}`);
         await noHorizontalScroll(page);
-        for (const [buttons, count] of [
-          [tabs, 3],
-          [tools, 5],
-        ] as const) {
-          await expect(buttons).toHaveCount(count);
-          const boxes = await buttons.evaluateAll((els) =>
-            els.map((el) => {
-              const { top, width, height } = el.getBoundingClientRect();
-              const label = el.querySelector('span')?.getBoundingClientRect().width ?? 0;
-              return { top, width, height, label, overflow: el.scrollWidth - el.clientWidth };
-            }),
-          );
-          for (const box of boxes) {
-            if (buttons === tools || scale === 1) expect(box.top).toBe(boxes[0].top);
-            // Stats is shortest. Only the label plus tight padding and borders
-            // can require a wider track.
-            const minimum = buttons === tools ? box.label + 2 * (6 + 1) : 0;
-            expect(box.width).toBeCloseTo(Math.max(boxes[0].width, minimum), 1);
-            if (buttons === tools) expect(box.height).toBe(boxes[0].height);
-            expect(box.height).toBeGreaterThanOrEqual(44);
-            expect(box.overflow).toBeLessThanOrEqual(0);
-          }
-        }
-        if (width === 375 && scale === 1) {
-          for (const tool of await tools.all()) await expect(tool).toBeInViewport({ ratio: 1 });
-        }
-        await tools.nth(3).press('Tab');
-        await expect(tools.last()).toBeFocused();
-        await expect(tools.last()).toBeInViewport({ ratio: 0.99 });
-        await noHorizontalScroll(page);
-        await tools.first().focus();
-        if (width === 320 && scale === 2) {
-          // Click the visible part directly. Locator.click() would first scroll
-          // the whole button into view, hiding the lost click on mousedown.
-          const mana = page.locator('.board-row .tool-btn--mana');
-          // Cut at the strip's start: a deck with no Commander says Notes, which is narrow
-          // enough that Mana fits whole inside the end (MtgEngine#844).
-          const edge = await mana.evaluate((button) => {
-            const strip = button.closest('.vbar-panel-btns')!;
-            const left = strip.getBoundingClientRect().left;
-            const box = button.getBoundingClientRect();
-            strip.scrollLeft += box.left + box.width / 2 - left;
-            return left;
-          });
-          const box = (await mana.boundingBox())!;
-          expect(box.x).toBeLessThan(edge);
-          expect(box.x + box.width).toBeGreaterThan(edge);
-          await page.mouse.click((edge + box.x + box.width) / 2, box.y + box.height / 2);
-          const drawer = page.locator('.mana-panel-wrap.is-open app-mana-suggest-panel');
-          await expect(drawer).toBeVisible();
-          await drawer.locator('.mana-close').click();
-          await expect(drawer).toHaveCount(0);
-          await settle(page);
+        await expect(tabs).toHaveCount(3);
+        const boxes = await tabs.evaluateAll((els) =>
+          els.map((el) => {
+            const { top, width, height } = el.getBoundingClientRect();
+            return { top, width, height, overflow: el.scrollWidth - el.clientWidth };
+          }),
+        );
+        for (const box of boxes) {
+          if (scale === 1) expect(box.top).toBe(boxes[0].top);
+          expect(box.width).toBeCloseTo(boxes[0].width, 1);
+          expect(box.height).toBeGreaterThanOrEqual(44);
+          expect(box.overflow).toBeLessThanOrEqual(0);
         }
       }
     }
@@ -131,8 +95,8 @@ for (const [mode, card, limit] of [
         [1280, 800],
       ]) {
         await resize(page, { width, height });
-        const home = width === 667 ? '.detail-header' : '.board-row';
-        await expect(page.locator(home + ' .tool-btn')).toHaveCount(5);
+        // A short landscape screen keeps the board switch in the header's rail.
+        const home = width === 667 ? '.detail-header .deck-board' : '.deck-board';
         await expect(page.locator(home + ' .board-tab')).toHaveCount(3);
         for (const scale of [1, 2] as const) {
           await textScale(page, scale);
@@ -143,101 +107,6 @@ for (const [mode, card, limit] of [
     }
   });
 }
-
-for (const mode of ['list', 'free'] as const) {
-  test(`Scrolled ${mode} View menu follows its button`, async ({ page, context }, info) => {
-    test.skip(info.project.name !== 'se-375');
-    await resize(page, { width: 375, height: 667 });
-    await fonts(page, 'dejavu');
-    await routeFixtures(page);
-    // Enough cards to scroll either board.
-    const cards = Array.from({ length: 32 }, (_, i) => {
-      const base = deck.cards[i === 0 ? 0 : 1];
-      return {
-        ...base,
-        id: 'card-' + i,
-        oracleId: 'oracle-' + i,
-        quantity: 1,
-        cardDetails: { ...base.cardDetails, name: base.cardDetails.name + ' ' + i },
-      };
-    });
-    await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: { ...deck, cards } }));
-    await setLayout(page, mode);
-    const card = mode === 'list' ? '.list-drag-row' : '.free-card';
-    await openRoute(page, context, { id: 'deck', path: DECK, ready: card, signedIn: true });
-    await expect(page.locator(card)).toHaveCount(cards.length);
-    const board = page.locator('.groups-area');
-    const trigger = board.locator('.cgf-menu-btn');
-    const panel = board.locator('.cgf-clusters.is-open');
-    const scroll = async (top: number) => {
-      await board.evaluate((el, y) => (el.scrollTop = y), top);
-      await settleLayout(page);
-      await expect(board).toHaveJSProperty('scrollTop', top);
-    };
-    const open = async () => {
-      await scroll(100);
-      // A locator click could scroll a partly visible button back into view.
-      const b = (await trigger.boundingBox())!;
-      await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2);
-      await expect(panel).toBeVisible();
-      await settle(page);
-      await expect(board).toHaveJSProperty('scrollTop', 100);
-    };
-    const checkGap = async () => {
-      const b = (await trigger.boundingBox())!;
-      await expect(panel).toHaveCSS('position', 'fixed');
-      const p = (await panel.boundingBox())!;
-      expect(p.y - b.y - b.height).toBeCloseTo(8, 1);
-      expect(p.y + p.height).toBeLessThanOrEqual(667);
-    };
-    await open();
-    await checkGap();
-    await capture(page, 'deck-filter-scrolled-' + mode);
-    await scroll(150);
-    if (
-      await trigger.evaluate(
-        (el) =>
-          el.getBoundingClientRect().bottom <=
-          el.closest('.groups-area')!.getBoundingClientRect().top,
-      )
-    ) {
-      await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-      await open();
-    } else {
-      await checkGap();
-    }
-  });
-}
-
-test('Deck filters open eight pixels above the button on a short wide screen', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'desktop-1280');
-  await resize(page, { width: 1024, height: 550 });
-  await fonts(page, 'dejavu');
-  await routeFixtures(page);
-  await deckViolations(page);
-  await openRoute(page, context, {
-    id: 'deck',
-    path: DECK,
-    ready: '.cgf-menu-btn',
-    signedIn: true,
-  });
-  await textScale(page, 2);
-  const trigger = page.locator('.cgf-menu-btn');
-  await trigger.evaluate((el) => el.scrollIntoView({ block: 'end', behavior: 'instant' }));
-  await settleLayout(page);
-  await trigger.click();
-  await settle(page);
-  const panel = page.locator('.cgf-clusters.is-open.opens-up');
-  await expect(panel).toHaveCSS('position', 'fixed');
-  const b = (await trigger.boundingBox())!;
-  const p = (await panel.boundingBox())!;
-  expect(b.y - p.y - p.height).toBeCloseTo(8, 1);
-  expect(p.y).toBeGreaterThanOrEqual(0);
-  await capture(page, 'deck-filter-opens-up');
-});
 
 test('Free arrange filters all three boards and saves full slots across List and reload', async ({
   page,
@@ -270,20 +139,14 @@ test('Free arrange filters all three boards and saves full slots across List and
     key,
     layout,
   });
-  const menu = page.locator('.cgf-menu-btn');
-  const free = page.getByTitle('Free arrange');
-  const controls = async () => {
-    if (!(await free.isVisible())) await menu.click();
+  const layoutTo = async (name: DeckLayoutName) => {
+    await pickDeckLayout(page, name);
     await settle(page);
   };
   const reload = async () => {
     await page.reload();
     await page.locator('.intro-skip').press('Enter');
     await expect(page.locator('.brand-intro')).toHaveCount(0);
-  };
-  const close = async () => {
-    if ((await menu.getAttribute('aria-expanded')) === 'true') await page.keyboard.press('Escape');
-    await settle(page);
   };
   const search = page.getByLabel('Search cards in this deck');
   const query = async (value: string) => {
@@ -296,9 +159,7 @@ test('Free arrange filters all three boards and saves full slots across List and
   const board = page.locator('.groups-list.is-free');
   const counts = page.locator('.free-col .group-count');
   await query('forest');
-  await controls();
-  await free.click();
-  await close();
+  await layoutTo('Free arrange');
   await capture(page, 'free-filtered');
   await expect(counts).toHaveText(['1', '1']);
   await expect(search).toHaveValue('forest');
@@ -326,7 +187,6 @@ test('Free arrange filters all three boards and saves full slots across List and
   await expect(page.locator('.free-empty')).toHaveText(
     '2 cards hidden by the filter or on another board',
   );
-  await controls();
   await page.locator('.free-save-btn').click();
   const saved = [
     { ...layout[0], cardIds: ['side', 'hidden'] },
@@ -334,14 +194,11 @@ test('Free arrange filters all three boards and saves full slots across List and
   ];
   const read = () => page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key);
   expect(await read()).toEqual(saved);
-  await controls();
-  await page.getByTitle('List view').click();
+  await layoutTo('List');
   await expect.poll(() => prefs.deckLayout).toBe('list');
   await reload();
   await expect(page.locator('.list-drag-row').first()).toBeVisible();
-  await controls();
-  await free.click();
-  await close();
+  await layoutTo('Free arrange');
   await expect(counts).toHaveText(['1', '2']);
   await reload();
   await expect(counts).toHaveText(['1', '2']);
@@ -351,26 +208,23 @@ test('Free arrange filters all three boards and saves full slots across List and
   for (const width of info.project.use.hasTouch ? [viewport.width, 320] : [viewport.width]) {
     await resize(page, { width, height: width === 320 ? 667 : viewport.height });
     await textScale(page, 2);
-    await controls();
+    const view = await openDeckView(page);
     if (info.project.name === 'desktop-1280') {
-      await expect(menu).toHaveAttribute('aria-expanded', 'true');
-      for (const picker of ['sort-select-menu']) {
-        const trigger = page.locator('.cgf-clusters .' + picker).getByRole('combobox');
-        await trigger.click();
-        const options = page.locator('.asm-menu').getByRole('option');
-        await options.last().click({ trial: true });
-        await capture(page, 'free-large-' + picker);
-        await page.keyboard.press('Escape');
-        await expect(trigger).toBeFocused();
-        await expect(options).toHaveCount(0);
-      }
+      const trigger = view.getByRole('combobox', { name: /^Group by/ });
+      await trigger.click();
+      const options = page.locator('.asm-menu').getByRole('option');
+      await options.last().click({ trial: true });
+      await capture(page, 'free-large-group-by');
+      await page.keyboard.press('Escape');
+      await expect(trigger).toBeFocused();
+      await expect(options).toHaveCount(0);
     }
-    for (const title of ['Free arrange', 'List view', 'Visual view'])
-      await page.getByTitle(title).click({ trial: true });
+    for (const name of ['List', 'Grid', 'Stacks', 'Free arrange'])
+      await view.getByRole('radio', { name, exact: true }).click({ trial: true });
     await capture(page, 'free-controls-large-' + width);
-    await close();
+    await closeDeckView(page);
     if (info.project.name === 'desktop-1280')
-      await page.locator('.board-row .tool-btn[title="Stats"]').click({ trial: true });
+      await page.locator('.deck-insights-btn').click({ trial: true });
     await search.click({ trial: true });
     await tabs.last().click({ trial: true });
     await board.evaluate((b) => b.scrollIntoView({ block: 'start' }));

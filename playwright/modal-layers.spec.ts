@@ -1,6 +1,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { capture, expect, fonts, openRoute, routeFixtures, settle, test } from './support/kit';
 import { DECK, openUnsavedDialog } from './support/deck-layout-dialogs';
+import { DECK_READY, openInsights } from './support/deck-page';
 import { openFirstCard } from './support/open-card-modal';
 
 // Every modal dims and blocks the navbar, and what opens from inside a modal draws above it
@@ -96,10 +97,10 @@ test.describe('modal layers (MtgEngine#706)', () => {
     // The scale keeps drawers under the bar on purpose: a phone sheet is inset under it, and
     // the menu has to open over the sheet. A drawer raised over the bar would hide the menu.
     await routeFixtures(page);
-    await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
+    await openRoute(page, context, { id: 'deck', path: DECK, ready: DECK_READY, signedIn: true });
     const toggle = page.locator('app-navbar [aria-controls="mobile-nav"]');
     test.skip(!(await toggle.isVisible()), 'the bar has no menu button at this width');
-    await page.getByRole('button', { name: /Mana$/ }).first().click();
+    await openInsights(page, 'Mana');
     await expect(page.locator('.mana-panel-wrap.is-open')).toBeVisible();
     await settle(page);
     const onToggle = await hitAtCentre(page, toggle);
@@ -125,7 +126,7 @@ test.describe('modal layers (MtgEngine#706)', () => {
       await openRoute(page, context, {
         id: 'deck',
         path: DECK,
-        ready: '.tool-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
       const dialog = await openUnsavedDialog(page, which);

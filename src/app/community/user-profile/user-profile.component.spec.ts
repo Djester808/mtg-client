@@ -116,8 +116,11 @@ describe('UserProfileComponent', () => {
       ]);
       fixture.detectChanges();
       expect(menu(fixture)).not.toBeNull();
-      expect(fixture.nativeElement.querySelector('.up-blocked')?.textContent).toContain(
-        'You blocked this player',
+      // MtgEngine#994: the block also takes their comments off your decks for everyone.
+      expect(
+        fixture.nativeElement.querySelector('.up-blocked')?.textContent.replace(/\s+/g, ' ').trim(),
+      ).toBe(
+        'You blocked this player. Their decks and comments are hidden from you, and their comments are off your decks for everyone.',
       );
       fixture.componentInstance.blockChanged(false);
       fixture.detectChanges();

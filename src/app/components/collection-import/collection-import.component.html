@@ -60,6 +60,7 @@
           <p
             class="import-summary"
             role="status"
+            [attr.aria-live]="quietSummary() ? 'off' : null"
             tabindex="-1"
             data-step-focus
             *ngIf="preview() as p"
@@ -210,13 +211,14 @@
                         (keydown.enter)="find(row)"
                         maxlength="200"
                         autocomplete="off"
-                        [disabled]="fix.busy"
+                        [readonly]="fix.busy"
                     /></label>
+                    <!-- Not disabled while it looks, which would drop focus; find() waits. -->
                     <button
                       type="button"
                       class="import-secondary"
                       (click)="find(row)"
-                      [disabled]="fix.busy"
+                      [attr.aria-disabled]="fix.busy || null"
                     >
                       {{ fix.busy ? 'Finding…' : 'Find card' }}
                     </button>
@@ -366,7 +368,21 @@
 
     <footer class="import-actions" [ngSwitch]="step()">
       <!-- Beside the action that failed: in the body it scrolled out of sight under a long list. -->
-      <p class="import-error" role="alert" *ngIf="footerError() as message">{{ message }}</p>
+      <div class="import-notice" *ngIf="footerError() || footerNote() || bulkLabel()">
+        <p class="import-error" role="alert" *ngIf="footerError() as message">{{ message }}</p>
+        <!-- Seen here, said by the status below, which is there before its words arrive. -->
+        <p class="import-footnote" aria-hidden="true" *ngIf="footerNote() as note">{{ note }}</p>
+        <button
+          type="button"
+          class="import-secondary import-bulk"
+          *ngIf="bulkLabel() as label"
+          (click)="leaveOutAll()"
+          [attr.aria-disabled]="busy() || null"
+        >
+          {{ label }}
+        </button>
+      </div>
+      <p class="sr-only" role="status">{{ footerNote() }}</p>
       <ng-container *ngSwitchCase="'choose'">
         <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
           Cancel
@@ -401,7 +417,8 @@
           type="button"
           class="import-primary"
           (click)="commit()"
-          [disabled]="busy() || looking() || !tally().ready || overLimit()"
+          [disabled]="!busy() && (looking() || !tally().ready || overLimit())"
+          [attr.aria-disabled]="busy() || null"
         >
           {{
             busy()

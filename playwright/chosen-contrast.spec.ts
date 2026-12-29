@@ -5,6 +5,8 @@ import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
+import { DECK_READY, openAddCards } from './support/deck-page';
+import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import { FORUM_POST } from './support/forum-post';
 import {
   capture,
@@ -29,7 +31,11 @@ async function paint(option: Locator) {
     };
     // What is on screen behind the label: each translucent fill over the ones under it.
     const layers = [];
-    for (let el: Element | null = button; el; el = el.parentElement) {
+    // A segmented control fills its choice with a thumb that slides under the label.
+    const thumb = button.parentElement!.querySelector(':scope > .ctl-seg-thumb');
+    if (thumb && button.getAttribute('aria-checked') === 'true')
+      layers.unshift(rgba(getComputedStyle(thumb).backgroundColor));
+    for (let el: Element | null = button; el && layers[0]?.a !== 1; el = el.parentElement) {
       const layer = rgba(getComputedStyle(el).backgroundColor);
       if (layer.a > 0) layers.unshift(layer);
       if (layer.a === 1) break;
@@ -120,28 +126,24 @@ for (const id of ['home', 'forum', 'forum-post', 'deck-detail']) {
     const route = ROUTES.find((r) => r.id === id) ?? {
       id,
       path: id === 'forum-post' ? `/forum/${FORUM_POST}` : `/deck/${deck.id}`,
-      ready:
-        id === 'forum-post'
-          ? 'app-forum-detail h1'
-          : 'app-deck-detail .cgf-menu-btn:visible, app-deck-detail .cgf-controls-line:visible',
+      ready: id === 'forum-post' ? 'app-forum-detail h1' : DECK_READY,
       signedIn: true,
     };
     await openRoute(page, context, route);
-    await menu(page);
+    if (id !== 'deck-detail') await menu(page);
     const check = async (...names: string[]) => {
       for (const name of names) await solidChoice(page, radios(page, name), name);
     };
     if (id === 'home') return check('Sort');
     if (id === 'forum') return check('Sort', 'Layout');
     if (id === 'forum-post') return check('Layout');
-    for (const [view, ...names] of [
-      ['List view', 'Layout', 'List display'],
-      ['Visual view', 'Layout', 'Card density', 'Group direction'],
-      ['Free arrange', 'Layout', 'Card density'],
-    ]) {
-      await page.getByRole('radio', { name: view }).click();
-      await menu(page);
-      await check(...names);
+    // The deck's board switch, then every layout and what it shows, in the View panel.
+    await check('Board');
+    for (const layout of ['List', 'Grid', 'Stacks', 'Free arrange'] as const) {
+      await pickDeckLayout(page, layout);
+      await openDeckView(page);
+      await check('Layout', 'Show');
+      await closeDeckView(page);
     }
   });
 }
@@ -289,11 +291,7 @@ for (const host of ['home', 'card-search']) {
         ? ROUTES.find((r) => r.id === 'home')!
         : { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.format-btn', signedIn: true },
     );
-    if (host === 'card-search')
-      await page
-        .getByRole('button', { name: /Add Cards/ })
-        .first()
-        .click();
+    if (host === 'card-search') await openAddCards(page);
     const scope = page.locator(host === 'home' ? 'app-home' : 'app-card-search-panel.is-open');
     const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
     if (await toggle.isVisible()) await toggle.click();

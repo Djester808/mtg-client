@@ -14,6 +14,8 @@ import { type Locator, type Page } from '@playwright/test';
 import collection from './fixtures/collection-detail.json';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
+import { DECK_READY, openCommander, openDeckDrawer } from './support/deck-page';
+import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import {
   capture,
   expect,
@@ -30,7 +32,6 @@ import {
   sweepFixtures,
   test,
   textScale,
-  tokenDump,
 } from './support/kit';
 
 // #776. Measure the painted control, including when the visible badge is smaller
@@ -368,12 +369,6 @@ function checkPaint(
       expect.soft(active.shadow).not.toBe(closed.shadow);
     }
     if (name === 'set-list') {
-      expect.soft(active.caret).toBe('up');
-      expect.soft(closed.caret).toBe('down');
-    }
-    if (['Singleton', 'Identity', 'Legality'].includes(name)) {
-      expect.soft(active.ink).toBe(closed.ink);
-      expect.soft(active.edge).toBe(closed.ink);
       expect.soft(active.caret).toBe('up');
       expect.soft(closed.caret).toBe('down');
     }
@@ -799,17 +794,13 @@ test.describe('mouse including folded layouts', () => {
 
   const deckButtons = {
     Format: '.format-btn',
-    Singleton: '.cp-check.bad-singleton',
-    Legality: '.cp-check.bad-banned',
-    Identity: '.cp-check.bad-color-id',
+    Rules: '.deck-status-btn',
     Bracket: '.cp-bracket',
-    Grid: '.cgf-menu-btn',
-    AddCards: '.vbar-add-btn',
-    Stats: '.tool-btn[title="Stats"]',
+    Grid: '.view-trigger',
+    AddCards: '.header-add-btn',
+    Stats: '.deck-insights-btn',
     Commander: '.tool-btn--cmdr',
-    Mana: '.tool-btn--mana',
-    Refine: '.tool-btn--refine',
-    Suggest: '.tool-btn--suggest',
+    More: '.deck-more-btn',
     Keep: '.rf-keep',
     Suggestions: '.sugg-chip[aria-pressed]',
     Build: '.build-toggle',
@@ -824,6 +815,8 @@ test.describe('mouse including folded layouts', () => {
         cards: [
           {
             oracleId: sprite.oracleId,
+            name: sprite.cardDetails.name,
+            copies: 2,
             issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
             outsideColors: ['U'],
           },
@@ -856,40 +849,19 @@ test.describe('mouse including folded layouts', () => {
       await openRoute(page, context, {
         id: 'commander-deck',
         path: '/deck/' + deck.id,
-        ready: '.tool-btn--cmdr',
+        ready: DECK_READY,
         signedIn: true,
       });
       if (name === 'Grid') await phone(page);
-      if (name === 'Singleton') {
-        const desktop = page.viewportSize()!;
-        await resize(page, { width: 320, height: 667 });
-        await settleLayout(page);
-        const row = page.locator('.vbar-checks');
-        const [sibling] = await tokenDump(row.locator('span.cp-check').first());
-        const chips = await tokenDump(row.locator('button.cp-check'), 'deck-validation-320');
-        const available = await row.evaluate((el) => el.clientWidth);
-        expect(chips).toHaveLength(3);
-        for (const chip of chips) {
-          expect.soft(chip.fontSize, chip.element).toBe(sibling.fontSize);
-          expect.soft(chip.box.height, chip.element).toBe(sibling.box.height);
-          expect.soft(chip.box.width, chip.element).toBeLessThanOrEqual(available);
-        }
-        await resize(page, desktop);
-        await settleLayout(page);
-      }
-      if (
-        name === 'Build' &&
-        !(await page.locator('app-card-grid-filters .build-toggle').isVisible())
-      )
-        await page.locator('.cgf-menu-btn').click();
-      if (name === 'Bracket') await page.locator('.tool-btn--cmdr:visible').first().click();
+      if (name === 'Build') await openDeckView(page);
+      if (name === 'Bracket') await openCommander(page);
       if (name === 'Keep') {
         await page.route('**/api/decks/*/ai-refine', (r) =>
           r.fulfill({
             json: { deckSizeBefore: 5, swaps: [{ out: 'Island', in: 'Swamp', why: 'Mana' }] },
           }),
         );
-        await page.locator('.tool-btn--refine:visible').first().click();
+        await openDeckDrawer(page, 'refine');
         await page.locator('.rf-intro button').click();
       }
       if (name === 'Suggestions') {
@@ -913,7 +885,7 @@ test.describe('mouse including folded layouts', () => {
           }),
         );
         await page.route('**/api/decks/synergy/batch', (r) => r.fulfill({ json: [] }));
-        await page.locator('.tool-btn--suggest:visible').first().click();
+        await openDeckDrawer(page, 'suggest');
         await page.locator('.sugg-generate-btn').click();
         await page.locator('.sugg-more-btn').first().click();
       }
@@ -1099,7 +1071,14 @@ async function chosenLooksChosen(page: Page, names: string[]) {
         if (matchMedia('(forced-colors: active)').matches) {
           const probe = radio.appendChild(document.createElement('i'));
           probe.style.cssText = 'forced-color-adjust: none; color: Highlight';
-          paint = String(s.backgroundColor === getComputedStyle(probe).color);
+          // A segmented control fills its choice with a thumb that slides under the label.
+          const thumb = radio.getAttribute('aria-checked') === 'true';
+          const under = thumb
+            ? radio.parentElement!.querySelector(':scope > .ctl-seg-thumb')
+            : null;
+          paint = String(
+            getComputedStyle(under ?? radio).backgroundColor === getComputedStyle(probe).color,
+          );
           probe.remove();
         }
         return { chosen: radio.getAttribute('aria-checked') === 'true', paint };
@@ -1123,10 +1102,7 @@ for (const id of ['home', 'forum', 'forum-post', 'deck-detail']) {
     const route = ROUTES.find((r) => r.id === id) ?? {
       id,
       path: id === 'forum-post' ? `/forum/${FORUM_POST}` : `/deck/${deck.id}`,
-      ready:
-        id === 'forum-post'
-          ? 'app-forum-detail h1'
-          : 'app-deck-detail .cgf-menu-btn:visible, app-deck-detail .cgf-controls-line:visible',
+      ready: id === 'forum-post' ? 'app-forum-detail h1' : DECK_READY,
       signedIn: true,
     };
     await openRoute(page, context, route);
@@ -1136,18 +1112,17 @@ for (const id of ['home', 'forum', 'forum-post', 'deck-detail']) {
       if ((await button.isVisible()) && (await button.getAttribute('aria-expanded')) !== 'true')
         await button.click();
     };
-    await menu();
+    if (id !== 'deck-detail') await menu();
     if (id === 'home') return chosenLooksChosen(page, ['Sort']);
     if (id === 'forum') return chosenLooksChosen(page, ['Sort', 'Layout']);
     if (id === 'forum-post') return chosenLooksChosen(page, ['Layout']);
-    await page.getByRole('radio', { name: 'List view' }).click();
-    await menu();
-    await chosenLooksChosen(page, ['Layout', 'List display']);
-    await page.getByRole('radio', { name: 'Visual view' }).click();
-    await menu();
-    await chosenLooksChosen(page, ['Layout', 'Card density', 'Group direction']);
-    await page.getByRole('radio', { name: 'Free arrange' }).click();
-    await menu();
-    await chosenLooksChosen(page, ['Layout', 'Card density']);
+    // The deck's board switch, then every layout and what it shows, in the View panel.
+    await chosenLooksChosen(page, ['Board']);
+    for (const layout of ['List', 'Grid', 'Stacks', 'Free arrange'] as const) {
+      await pickDeckLayout(page, layout);
+      await openDeckView(page);
+      await chosenLooksChosen(page, ['Layout', 'Show']);
+      await closeDeckView(page);
+    }
   });
 }

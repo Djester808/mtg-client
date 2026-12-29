@@ -26,8 +26,11 @@ export async function deckViolations(
         legality: {
           isLegal: false,
           issues: [],
-          cards: bad.map(({ oracleId }) => ({
+          // As the server sends them: the Rules drawer names each card and counts its copies.
+          cards: bad.map(({ oracleId, quantity, cardDetails }) => ({
             oracleId,
+            name: cardDetails.name,
+            copies: quantity,
             issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
             outsideColors: ['U'],
           })),

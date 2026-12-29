@@ -12,10 +12,7 @@ import {
   Output,
   ViewChild,
 } from '@angular/core';
-import type {
-  CollectionDensity,
-  CollectionLayout,
-} from '../../collection/collection-detail/collection-detail.component';
+import type { CollectionDensity } from '../../collection/collection-detail/collection-detail.component';
 import { SortBy, SortDir } from '../../models/card-filters';
 import { CARD_GROUP_OPTIONS } from '../../services/card-grid-filter.service';
 import { BinderGroup, BinderLocations } from '../../services/binder-locations';
@@ -34,6 +31,22 @@ const SORTS: Record<SortBy, string> = {
   added: 'Added',
 };
 
+/** One choice of the Layout group. */
+export interface ViewLayoutOption {
+  value: string;
+  label: string;
+  icon: string;
+}
+
+const BINDER_LAYOUTS: ViewLayoutOption[] = [
+  { value: 'list', label: 'List', icon: 'bi-list' },
+  { value: 'visual', label: 'Grid', icon: 'bi-grid' },
+];
+
+/**
+ * The View panel of a card page. The defaults are a binder's; the deck page passes its own
+ * layouts, groupings, sorts and words (MtgEngine#847).
+ */
 @Component({
   selector: 'app-collection-view',
   standalone: true,
@@ -43,7 +56,8 @@ const SORTS: Record<SortBy, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class CollectionViewComponent implements OnChanges, OnDestroy {
-  @Input({ required: true }) layout!: CollectionLayout;
+  /** The layout on show: one of `layouts`. */
+  @Input({ required: true }) layout!: string;
   @Input({ required: true }) group!: BinderGroup;
   @Input({ required: true }) sort!: SortBy;
   @Input({ required: true }) direction!: SortDir;
@@ -53,7 +67,23 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) merged!: boolean;
   /** Whether the page is in Build: the Build toggle's pressed state (MtgEngine#451). */
   @Input() building = false;
-  @Output() layoutChange = new EventEmitter<CollectionLayout>();
+  @Input() layouts = BINDER_LAYOUTS;
+  /** The one word the button shows on a phone instead of its summary; left out, the summary. */
+  @Input() phoneWord = '';
+  /** The groupings offered; left out, the binder's. */
+  @Input() groupOptions: SelectMenuOption[] | null = null;
+  @Input() sorts: SelectMenuOption[] = Object.entries(SORTS).map(([value, label]) => ({
+    value,
+    label,
+  }));
+  /** Sort works inside each group, instead of turning off while grouped. */
+  @Input() sortInGroups = false;
+  /** Why the sort is off on this layout, or null while it works. */
+  @Input() sortOff: string | null = null;
+  @Input() showMerge = true;
+  @Input() footer = 'Your account remembers layout, grouping, card size and Build mode';
+  @Input() buildHint = 'Build opens card search beside the binder.';
+  @Output() layoutChange = new EventEmitter<string>();
   @Output() build = new EventEmitter<void>();
   @Output() groupChange = new EventEmitter<BinderGroup>();
   @Output() sortChange = new EventEmitter<SortBy>();
@@ -69,12 +99,10 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   private readonly locations = inject(BinderLocations, { optional: true });
   private readonly binderGroups = [...CARD_GROUP_OPTIONS, { value: 'location', label: 'Location' }];
   get groups() {
-    return this.locations?.enabled() ? this.binderGroups : CARD_GROUP_OPTIONS;
+    return (
+      this.groupOptions ?? (this.locations?.enabled() ? this.binderGroups : CARD_GROUP_OPTIONS)
+    );
   }
-  readonly sorts: SelectMenuOption[] = Object.entries(SORTS).map(([value, label]) => ({
-    value,
-    label,
-  }));
   readonly densities = ['full', 'half', 'name'] as const;
   summary = '';
   /** The two halves of the summary: a narrow bar drops the word and keeps its icon. */
@@ -83,6 +111,10 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   // mutation-gate equivalent `"Stryker was here!"`: ngOnChanges sets it before the first render (the one host binds every input).
   order = '';
   displayIndex = 0;
+  icon = '';
+  layoutIndex = 0;
+  /** Why the sort is off, or null while it works. */
+  sortReason: string | null = null;
   expanded = false;
   /** Where the panel's top goes when it fits: 8 px under the trigger. */
   private start = 0;
@@ -91,16 +123,27 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   private readonly resize = new ResizeObserver(() => this.place());
 
   ngOnChanges(): void {
-    this.layoutWord = this.layout === 'list' ? 'List' : 'Grid';
+    this.layoutIndex = this.layouts.findIndex((option) => option.value === this.layout);
+    const shown = this.layouts[this.layoutIndex];
+    this.layoutWord = shown.label;
+    this.icon = shown.icon;
+    this.sortReason =
+      this.sortOff ??
+      (this.sortInGroups || this.group === 'none' ? null : 'Groups set their own order');
     // Named from every binder grouping, not only those the picker offers now, so a saved
     // location grouping never reads "by undefined" while locations are off.
-    const group = this.binderGroups.find((option) => option.value === this.group);
-    this.order =
-      this.group === 'none'
+    // The offered wording first: a deck calls a grouping something else.
+    const group = [...this.groups, ...this.binderGroups].find(
+      (option) => option.value === this.group,
+    );
+    // A layout that turns the sort off (Free arrange) is named alone.
+    this.order = this.sortOff
+      ? ''
+      : this.group === 'none'
         ? SORTS[this.sort] + (this.direction === 'desc' ? ' ↓' : ' ↑')
         : // mutation-gate equivalent `group.label`: binderGroups names every BinderGroup value.
           'by ' + group?.label;
-    this.summary = this.layoutWord + ' · ' + this.order;
+    this.summary = [this.layoutWord, this.order].filter(Boolean).join(' · ');
     this.displayIndex =
       this.layout === 'list'
         ? Number(this.text)
@@ -163,6 +206,8 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   @HostListener('document:focusin', ['$event'])
   outside(event: Event): void {
     if (!this.expanded) return;
+    // A tap on an open list's backdrop focuses the page first; that tap is the list's to spend.
+    if (event.type === 'focusin' && SelectMenuComponent.isAnyOpen()) return;
     const node = event.target as Node;
     if (!this.panel.nativeElement.contains(node) && !this.trigger.nativeElement.contains(node))
       this.close(event.type === 'pointerdown');

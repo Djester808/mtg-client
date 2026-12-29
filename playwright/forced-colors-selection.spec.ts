@@ -1,5 +1,6 @@
 import { ROUTES } from './routes';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
+import { DECK_READY, openInsights } from './support/deck-page';
 import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
 import { resize, sweepFixtures, textScale } from './support/kit';
@@ -204,10 +205,10 @@ test('chart type toggles show the chosen chart', async ({ page, context }) => {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.tool-btn[title="Stats"]').first().click();
+  await openInsights(page);
   const groups = page.locator('.side-panel app-chart-type-toggle').getByRole('radiogroup');
   await expect(groups.first()).toBeVisible();
   await settle(page);
@@ -218,7 +219,7 @@ test('the board switch shows the chosen board', async ({ page, context }) => {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   await expectChoiceShows(page.locator('.board-tabs').first(), 'board switch');
@@ -592,7 +593,7 @@ for (const scheme of ['light', 'dark'] as const)
     await openRoute(page, context, {
       id: 'deck-detail',
       path: DECK,
-      ready: '.tool-btn',
+      ready: DECK_READY,
       signedIn: true,
     });
     // A segmented option (its label opts out) ...
@@ -745,7 +746,7 @@ for (const scheme of ['light', 'dark'] as const)
     await openRoute(page, context, {
       id: 'deck-detail',
       path: DECK,
-      ready: '.tool-btn',
+      ready: DECK_READY,
       signedIn: true,
     });
     await expectBarPaintsCanvas(page.locator('.board-row').first(), null, 'board row');
@@ -857,13 +858,10 @@ test('filter proof deck and forum actions retain their edges', async ({ page, co
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.vbar-add-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await edge('.vbar-add-btn');
-  expect
-    .soft(await page.locator('.vbar-add-btn').evaluate((e) => getComputedStyle(e).padding))
-    .toBe('6px 13px');
+  await edge('.header-add-btn');
   await page.locator('.publish-btn').first().click({ timeout: 3000 });
   await edge('.publish-modal-submit');
   await sweepFixtures(page, 'forum-post');

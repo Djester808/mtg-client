@@ -167,12 +167,15 @@ async function openDeck(page: Page, context: BrowserContext, preferences: object
 
 async function deckZoom(page: Page, context: BrowserContext) {
   await openDeck(page, context, {});
-  const buttons = page.locator('.cgf-zoom .zoom-btn');
-  // The bar's controls sit behind its own toggle until it is opened.
+  // The deck's zoom is in its View panel (MtgEngine#847).
   await expect(page.locator('.ctrl-row').first()).toBeAttached();
-  if (!(await buttons.first().isVisible()))
-    await page.getByRole('button', { name: 'Grid controls and filters' }).click();
-  await centred(page, buttons, 'deck zoom', 2);
+  await page.getByRole('button', { name: /^View:/ }).click();
+  await centred(
+    page,
+    page.getByRole('dialog', { name: 'View', exact: true }).locator('.zoom-btn'),
+    'deck zoom',
+    2,
+  );
 }
 
 async function deckList(page: Page, context: BrowserContext) {
