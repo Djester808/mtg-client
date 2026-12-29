@@ -16,6 +16,7 @@ import { FormsModule } from '@angular/forms';
 import { CollectionDto } from '../../models/card.models';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { FinishPipe } from '../../pipes/finish.pipe';
 
 /**
@@ -29,7 +30,7 @@ import { FinishPipe } from '../../pipes/finish.pipe';
 @Component({
   selector: 'app-collection-picker-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective, FinishPipe],
+  imports: [CommonModule, FormsModule, DialogFocusDirective, FinishPipe, TabKeysDirective],
   templateUrl: './collection-picker-dialog.component.html',
   styleUrls: ['./collection-picker-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -128,6 +129,12 @@ export class CollectionPickerDialogComponent implements OnChanges {
   get visibleTargets(): CollectionDto[] {
     if (this.bulk) return this.matches;
     return this.matches.slice(0, CollectionPickerDialogComponent.VISIBLE_LIMIT);
+  }
+
+  /** The radio that is the list's one Tab stop: the chosen row if it is listed, else the first. */
+  get radioStop(): string | undefined {
+    const rows = this.visibleTargets;
+    return (rows.find((t) => t.id === this.selectedId) ?? rows[0])?.id;
   }
 
   get hiddenCount(): number {

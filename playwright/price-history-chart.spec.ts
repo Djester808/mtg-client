@@ -116,6 +116,43 @@ for (const host of ['prices', 'insights']) {
           await expect(chart.locator('.chart-end-label')).toHaveText(
             name === 'large' ? '$12,481' : '$0.22',
           );
+        if (info.project.use.forcedColors === 'active' && name === 'cents') {
+          await textScale(page, 1);
+          for (const colorScheme of ['light', 'dark'] as const) {
+            await page.emulateMedia({ forcedColors: 'active', colorScheme });
+            await settleLayout(page);
+            await capture(page, host + '-forced-' + colorScheme, chart);
+            const ink = await chart.evaluate((svg) => {
+              const colors = (selector: string, property: 'stroke' | 'fill') => [
+                ...new Set(
+                  Array.from(
+                    svg.querySelectorAll(selector),
+                    (el) => getComputedStyle(el)[property],
+                  ),
+                ),
+              ];
+              return {
+                axis: colors('.chart-axis-text text', 'fill'),
+                end: colors('.chart-end-label text', 'fill'),
+                line: colors('path[stroke]', 'stroke'),
+                markers: colors('.chart-marker', 'fill'),
+              };
+            });
+            const expected = [
+              await page.locator('body').evaluate((el) => getComputedStyle(el).color),
+            ];
+            const { line, markers, ...labels } = ink;
+            expect.soft(labels, colorScheme).toEqual({
+              axis: expected,
+              end: insights ? [] : expected,
+            });
+            // Insights has one series. The card chart's finishes are told apart by colour.
+            for (const drawn of [line, markers]) {
+              if (insights) expect.soft(drawn, colorScheme).toEqual(expected);
+              else expect.soft(drawn, colorScheme).not.toEqual(expected);
+            }
+          }
+        }
         await sweep(page, {
           widths: sizes,
           height: 667,

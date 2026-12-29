@@ -16,7 +16,7 @@
         class="sugg-card-art"
         *ngIf="artOf(commanderCard) as src"
         [src]="src"
-        [alt]="commanderCard.name"
+        alt=""
         (load)="onImageSettled(src)"
         (error)="onImageSettled(src)"
       />
@@ -142,7 +142,7 @@
             class="sugg-card-art"
             *ngIf="artOf(s.card) as src; else artPlaceholder"
             [src]="src"
-            [alt]="s.name"
+            alt=""
             (load)="onImageSettled(src)"
             (error)="onImageSettled(src)"
           />
@@ -348,7 +348,7 @@
             class="sugg-card-art"
             *ngIf="artOf(c.card) as src; else morePlaceholder"
             [src]="src"
-            [alt]="c.card.name"
+            alt=""
             (load)="onImageSettled(src)"
             (error)="onImageSettled(src)"
           />

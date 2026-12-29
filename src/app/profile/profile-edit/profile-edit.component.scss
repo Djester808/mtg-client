@@ -233,6 +233,12 @@
   cursor: pointer;
   text-align: left;
 
+  // The shared pressed paint keeps this card's own picked look: gold edge, faint fill.
+  --open-edge: var(--gold);
+  --open-surface: rgba(184, 0, 224, 0.12);
+  --open-ink: var(--text-primary);
+  --open-shadow: none;
+
   &.is-picked {
     border-color: var(--gold);
     background: rgba(184, 0, 224, 0.12);
