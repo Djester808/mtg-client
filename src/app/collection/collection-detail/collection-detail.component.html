@@ -145,11 +145,11 @@
         ></ng-container>
       </ng-container>
 
-      <!-- The cards below answer an older search. The selection bar says it for merged tiles. -->
+      <!-- The cards below answer an older search. The selection bar says it where it holds. -->
       <app-load-error
         *ngIf="
           paging.hold === 'failed' &&
-          !(moves.selectMode && groupSameCard) &&
+          !(moves.selectMode && selectionHold) &&
           (queryNotice$ | async) === ''
         "
         class="stale-rows"

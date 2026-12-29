@@ -749,3 +749,14 @@ app-collection-insights {
 .back-btn {
   @include ctl-wrap;
 }
+
+// The Undo line comes up over the foot of the list (MtgEngine#1087). An empty list keeps room
+// for it under its words at all times, so they can be scrolled clear of it and nothing moves
+// when it comes or goes. Sideways the Select dock lies over the cards too, hence its height.
+.detail-shell .empty-state.empty-state {
+  padding-bottom: calc(100px * var(--text-scale, 1));
+
+  @include short-landscape {
+    padding-bottom: calc(100px * var(--text-scale, 1) + var(--selection-height, 0px));
+  }
+}

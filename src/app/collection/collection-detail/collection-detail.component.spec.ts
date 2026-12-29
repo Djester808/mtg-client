@@ -4603,6 +4603,29 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     expect(dispatch).toHaveBeenCalledWith(CollectionActions.refreshCollection({ id: 'col-1' }));
   });
 
+  // The chip is on but the rows on screen are not its answer: Remove would take them whole.
+  it('holds Move and Edit while a Finish filter is read, unmerged, and after it fails', async () => {
+    await open([first, second], false);
+    click('.tile-select');
+    page.filters.finish = 'etched';
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    await new Promise((done) => setTimeout(done, 250));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+    expect(off()).toEqual([true, true]);
+    expect(text('.select-hold [role="status"]')).toContain('The list did not load.');
+    // The bar says it, so the page does not say it again above the cards.
+    expect(document.querySelector('.stale-rows')).toBeNull();
+    click('.select-retry');
+    await arrive([second]);
+    click('.tile-select');
+    expect(off()).toEqual([false, false]);
+  });
+
   it('leaves a refused query to the filter bar', async () => {
     await open([first], false);
     click('.select-done');

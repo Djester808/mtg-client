@@ -114,7 +114,8 @@ async function server(
       page?: number;
     };
     if (request.groupSameCard) await control.gate;
-    if (request.groupSameCard && control.fail) return r.fulfill({ status: 500, json: {} });
+    if ((request.groupSameCard || request.finish) && control.fail)
+      return r.fulfill({ status: 500, json: {} });
     const shown = request.finish === 'etched' ? rows.filter((x) => x.quantityEtched > 0) : rows;
     // As the API pages: 100 to a page, counted in cards when printings are merged.
     const units = new Map<string, Row[]>();
@@ -608,6 +609,33 @@ test('with printings not merged, a Finish filter limits Remove to that finish to
   await expect(page.locator('.card-wrap')).toHaveCount(1);
 });
 
+test('a Finish filter that fails to read holds Edit with printings not merged', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'binder');
+  await server(page, context, [], { fail: true }, startRows());
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.card-wrap')).toHaveCount(3);
+  await page.locator('.filters-trigger').click();
+  await page
+    .locator('.binder-panel [data-chips=finish]')
+    .getByRole('button', { name: 'Etched' })
+    .click();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.stale-rows')).toBeVisible();
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  // The old list is still up: Remove would take these rows whole under the Etched chip.
+  await expectOff(
+    page,
+    'Move and Edit are off. The list did not load. The server had a fault. Try again in a moment.',
+  );
+  await expect(page.locator('.stale-rows')).toHaveCount(0);
+  await shot(page, 'held-unmerged');
+});
+
 /** The Undo line stays for 5 s: held, so it is still up at every size a test looks at. */
 const holdUndo = (page: Page) =>
   page.addInitScript(() => {
@@ -616,28 +644,72 @@ const holdUndo = (page: Page) =>
       real(run, ms === 5000 ? 600_000 : ms, ...args)) as typeof window.setTimeout;
   });
 
-/** The empty list's words and button that the filter bar, the Undo line or the dock cover. */
-const hidden = (page: Page) =>
-  page.locator('.no-results').evaluate((empty) => {
+/**
+ * The empty list's words and button that the Undo line or the dock cover, with each scrolled to
+ * the middle first when `scroll` is set.
+ */
+const hidden = (page: Page, scroll: boolean) =>
+  page.locator('.empty-state').evaluate((empty, scrolled) => {
     const line = document.querySelector('.collection-undo-banner');
     if (!line) return ['the Undo line is gone'];
-    const banner = line.getBoundingClientRect();
     return Array.from(empty.querySelectorAll('.empty-title, .empty-sub, button'))
       .filter((part) => part.checkVisibility())
       .filter((part) => {
-        const box = part.getBoundingClientRect();
-        const under =
-          box.bottom > banner.top &&
-          box.top < banner.bottom &&
-          box.right > banner.left &&
-          box.left < banner.right;
-        const seen = part.contains(
-          document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
-        );
-        return under || !seen;
+        const covered = () => {
+          const box = part.getBoundingClientRect();
+          const banner = line.getBoundingClientRect();
+          const under =
+            box.bottom > banner.top &&
+            box.top < banner.bottom &&
+            box.right > banner.left &&
+            box.left < banner.right;
+          const seen = part.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          );
+          return under || !seen;
+        };
+        if (!scrolled) return covered();
+        // Clear at some place a reader can scroll it to.
+        return (['center', 'start', 'end'] as const).every((block) => {
+          part.scrollIntoView({ block });
+          return covered();
+        });
       })
       .map((part) => part.textContent!.trim());
-  });
+  }, scroll);
+
+/**
+ * The empty list with the Undo line up, at each size: the line stands at the bottom, above the
+ * dock, and the words are clear of both (MtgEngine#1087).
+ */
+async function emptyUnderLine(page: Page, name: string) {
+  const sizes = test.info().project.use.hasTouch
+    ? [
+        [320, 568],
+        [375, 667],
+        [667, 375],
+      ]
+    : [[1280, 800]];
+  for (const [width, height] of sizes)
+    for (const scale of [1, 2] as const) {
+      await page.setViewportSize({ width, height });
+      await textScale(page, scale);
+      // Where the reader is while selecting: the header parked above the cards.
+      await page.locator('.detail-shell').evaluate((shell) => (shell.scrollTop = 1e6));
+      await shot(page, `${name}-${width}-x${scale}`);
+      const at = `${width} at ${scale}00%`;
+      const line = (await page.locator('.collection-undo-banner').boundingBox())!;
+      const dock = page.locator('.select-bar');
+      const docked = (await dock.count()) ? (await dock.boundingBox())!.height : 0;
+      expect.soft(Math.abs(height - line.y - line.height - 16 - docked), at).toBeLessThan(2);
+      // Upright at 375 and on a desktop it stands clear; elsewhere a scroll may be needed.
+      const scroll = scale === 2 || (width !== 375 && width !== 1280);
+      expect.soft(await hidden(page, scroll), at).toEqual([]);
+      if (scroll) await shot(page, `${name}-${width}-x${scale}-scrolled`);
+      await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
+    }
+  await textScale(page, 1);
+}
 
 test('under a Finish filter Remove takes only that finish, and Undo brings it back', async ({
   page,
@@ -695,39 +767,22 @@ test('under a Finish filter Remove takes only that finish, and Undo brings it ba
   const all = page.locator('.select-all');
   await expect.soft(all).toHaveText('Select all');
   await expect.soft(all).toBeDisabled();
-  // The empty list's words and button are in view: not under the filter bar, nor under the
-  // Undo line.
-  const sizes = test.info().project.use.hasTouch
-    ? [
-        [320, 568],
-        [375, 667],
-        [667, 375],
-      ]
-    : [[1280, 800]];
-  for (const [width, height] of sizes)
-    for (const scale of [1, 2] as const) {
-      await page.setViewportSize({ width, height });
-      await textScale(page, scale);
-      // Where the reader is while selecting: the header parked above the cards.
-      await page.locator('.detail-shell').evaluate((shell) => (shell.scrollTop = 1e6));
-      await shot(page, `removed-${width}-x${scale}`);
-      const covered = await hidden(page);
-      // At 200% on the two smallest screens the rest is a short scroll away, not behind the line.
-      if (scale === 2 && (width === 320 || height === 375)) {
-        expect.soft(covered, `${width} at 200%`).not.toContain('No cards match these filters');
-        const clear = page.locator('.no-results button').last();
-        await clear.scrollIntoViewIfNeeded();
-        // Scrolled into view, it can stand a few pixels short of whole.
-        await expect.soft(clear).toBeInViewport({ ratio: 0.95 });
-        await shot(page, `removed-${width}-x2-scrolled`);
-      } else expect.soft(covered, `${width} at ${scale}00%`).toEqual([]);
-      await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
-    }
-  await textScale(page, 1);
+  await emptyUnderLine(page, 'filtered');
 
   await banner.getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.card-wrap')).toHaveCount(1);
   await expect(page.locator('app-count-tab').first()).toContainText('2');
+});
+
+test('an emptied binder keeps its words clear of the Undo line', async ({ page, context }) => {
+  const writes = await selectMergedTile(page, context, 1, startRows(), holdUndo);
+  await page.locator('.select-all').click();
+  await page.locator('.select-edit-btn').press('Enter');
+  await page.locator('.bulk-remove').click();
+  await page.locator('.confirm-ok').click();
+  await expect.poll(() => writes.length).toBe(1);
+  await expect(page.locator('.empty-state .empty-title')).toHaveText('No cards yet');
+  await emptyUnderLine(page, 'binder');
 });
 
 test('a Condition filter names the finish it leaves out', async ({ page, context }) => {

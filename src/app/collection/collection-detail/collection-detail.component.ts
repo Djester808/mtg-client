@@ -210,10 +210,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
   /**
    * Why Move to… and Edit… are off, or ''. With printings merged a tile stands for every row
-   * of its card, and only the page asked for says which rows those are (MtgEngine#1033).
+   * of its card, and only the page asked for says which rows those are (MtgEngine#1033). The
+   * same under a Finish filter: rows the old page still shows may hold no copy of the finish,
+   * and Remove would take them whole (MtgEngine#1087).
    */
   get selectionHold(): '' | 'loading' | 'failed' {
-    return this.groupSameCard ? this.paging.hold : '';
+    return this.groupSameCard || this.filters.finish ? this.paging.hold : '';
   }
   @ViewChild(CollectionBulkToolsComponent) private bulkTools?: CollectionBulkToolsComponent;
   /**
