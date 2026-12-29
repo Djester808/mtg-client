@@ -155,6 +155,25 @@ export function loadFailure(err: unknown, ai = false): { message: string } {
   return { message };
 }
 
+/**
+ * The sentence for an action the reader asked for that did not happen (hide, block, report).
+ * The server's safe reason when it refused (a 4xx, a limit, a timed wait), the connection
+ * advice only when the API never answered, and otherwise just "try again": a crash's detail
+ * or a body that is not the API's is never shown (MtgEngine#1059).
+ */
+export function describeRefusal(err: HttpErrorResponse, failed: string): string {
+  // As for a read: the API's 504 names the AI provider, and neither action calls it.
+  if (err.status === 504) return TOO_SLOW;
+  if (neverReachedApi(err)) return `${failed} Check your connection and try again.`;
+  const retry = `${failed} Try again.`;
+  // A gateway's 429 may be text; describeHttpError words that from Retry-After.
+  if (err.status !== 429 && (typeof err.error === 'string' || isCrash(err.status))) return retry;
+  return describeHttpError(err, retry);
+}
+
+/** Any 5xx may carry a fault's or a gateway's own text (a 504 is answered before this). */
+const isCrash = (status: number): boolean => status >= 500;
+
 const WAIT_UNITS: Record<string, number> = { second: 1000, minute: 60_000, hour: 3_600_000 };
 
 const WAIT = /\btry again in (\d+|an?|one) (second|minute|hour)s?\b/i;

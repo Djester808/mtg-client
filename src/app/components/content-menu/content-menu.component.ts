@@ -13,15 +13,17 @@ import {
 } from '@angular/core';
 import { DOCUMENT, NgIf } from '@angular/common';
 import { Router } from '@angular/router';
+import { HttpErrorResponse } from '@angular/common/http';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { ReportDialogComponent } from '../report-dialog/report-dialog.component';
 import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
 import { SafetyApiService } from '../../services/safety-api.service';
-import { ToastService } from '../../services/toast.service';
+import { ERROR_TOAST_MS, ToastService } from '../../services/toast.service';
 import { ContentKind } from '../../models/safety.models';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
+import { describeRefusal } from '../../utils/http-error.utils';
 
 let nextId = 0;
 
@@ -100,6 +102,8 @@ export class ContentMenuComponent implements OnDestroy {
   align: 'start' | 'end' = 'end';
   dialog: 'report' | 'block' | null = null;
   busy = false;
+  /** The toast that reported the last failed request. */
+  private failure?: number;
 
   constructor(
     private host: ElementRef<HTMLElement>,
@@ -249,7 +253,8 @@ export class ContentMenuComponent implements OnDestroy {
 
   hide(): void {
     if (this.kind === 'Profile' || this.busy) return;
-    this.close(false);
+    // The trigger takes focus, so a failure finds the reader where they were.
+    this.close();
     this.run(this.api.hide(this.kind, this.targetId), () => {
       this.toast.show(`Hidden. Account & security can bring the ${this.noun} back.`, 'success');
       this.removed.emit();
@@ -286,6 +291,8 @@ export class ContentMenuComponent implements OnDestroy {
 
   private run(request: ReturnType<SafetyApiService['block']>, done: () => void): void {
     this.busy = true;
+    // The last try's reason is no longer true while this one runs.
+    if (this.failure !== undefined) this.toast.dismiss(this.failure);
     this.cdr.markForCheck();
     request.subscribe({
       next: () => {
@@ -293,9 +300,10 @@ export class ContentMenuComponent implements OnDestroy {
         done();
         this.cdr.markForCheck();
       },
-      error: () => {
+      error: (err: HttpErrorResponse) => {
         this.busy = false;
-        this.toast.error('That did not go through. Check your connection and try again.');
+        const reason = describeRefusal(err, 'That did not go through.');
+        this.failure = this.toast.show(reason, 'error', ERROR_TOAST_MS);
         this.cdr.markForCheck();
       },
     });
