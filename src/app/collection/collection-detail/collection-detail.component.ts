@@ -168,6 +168,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   bulkDetailsOpen = false;
   @ViewChild('selectToggle') private selectToggle?: ElementRef<HTMLButtonElement>;
 
+  /** The Select button. A bar that says the failed refresh takes its toast down (#1087). */
+  toggleSelect(): void {
+    this.moves.toggleSelectMode();
+    if (this.moves.selectMode && this.selectionHold === 'failed')
+      this.toast.dismissStarting(STALE_TOAST);
+  }
+
   // Check overlays before their document listeners close them and restore focus.
   @HostListener('document:keydown.escape', ['$event'])
   leaveSelection(event?: KeyboardEvent): void {
@@ -192,7 +199,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       close();
       this.cdr.detectChanges();
     });
-    if (!seen) this.toast.error(STALE_TOAST);
+    // The line with Try again is out of sight here, and a toast holds no button.
+    if (!seen) this.toast.error(`${STALE_TOAST} Try again at the top of the list.`);
   }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
@@ -209,10 +217,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
   /**
    * Why Move to… and Edit… are off, or ''. With printings merged a tile stands for every row
-   * of its card, and only the page asked for says which rows those are (MtgEngine#1033).
+   * of its card, and only the page asked for says which rows those are (MtgEngine#1033). The
+   * same under a Finish filter: rows the old page still shows may hold no copy of the finish,
+   * and Remove would take them whole (MtgEngine#1087).
    */
   get selectionHold(): '' | 'loading' | 'failed' {
-    return this.groupSameCard ? this.paging.hold : '';
+    return this.groupSameCard || this.filters.finish ? this.paging.hold : '';
   }
   @ViewChild(CollectionBulkToolsComponent) private bulkTools?: CollectionBulkToolsComponent;
   /**

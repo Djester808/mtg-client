@@ -73,6 +73,12 @@ export class ToastService {
     this.runClocks();
   }
 
+  /** Takes down the toasts whose message begins with `start`, shown or waiting, and no other. */
+  dismissStarting(start: string): void {
+    for (const toast of this._toasts$.value)
+      if (toast.message.startsWith(start)) this.dismiss(toast.id);
+  }
+
   /** Whether the toast at `index` of `count` is waiting for its turn rather than shown. */
   isQueued(index: number, count: number): boolean {
     return this.oneAtATime() && index < count - 1;
