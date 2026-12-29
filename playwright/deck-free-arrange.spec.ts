@@ -213,7 +213,8 @@ for (const [width, height, scale] of [
               .soft(bounds.height, String(viewport.width))
               .toBeGreaterThanOrEqual((await area.evaluate((el) => el.clientHeight)) / 2);
             await expect(board).toBeInViewport({ ratio: 0.99 });
-            expect.soft(bounds.y + bounds.height).toBeCloseTo(viewport.height, 0);
+            // Within 1 px: scrollTop stops on whole pixels, and large-text heights above do not.
+            expect.soft(Math.abs(bounds.y + bounds.height - viewport.height)).toBeLessThan(1);
           }
         }
         const toolbar = await page.locator('.filter-bar').boundingBox();
@@ -228,7 +229,8 @@ for (const [width, height, scale] of [
           }),
         );
         const box = (await board.boundingBox())!;
-        expect.soft(box.y + box.height).toBeCloseTo(height, 0);
+        // Within 1 px, for the same whole-pixel scroll as above.
+        expect.soft(Math.abs(box.y + box.height - height)).toBeLessThan(1);
         expect(await board.evaluate((b) => b.scrollWidth - b.clientWidth)).toBeGreaterThan(100);
         await board.evaluate((b) => b.scrollTo(100, 100));
         await settle(page);

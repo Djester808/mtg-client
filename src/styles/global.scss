@@ -3446,11 +3446,6 @@ app-deck-detail {
     overflow-wrap: anywhere;
   }
 
-  // In List a row's fill keeps its inset, so the heading above insets the same (MtgEngine#599).
-  .groups-list:not(.is-visual, .is-free) .group-header {
-    padding-inline: var(--space-2);
-  }
-
   .card-list {
     display: flex;
     flex-direction: column;
@@ -3460,6 +3455,12 @@ app-deck-detail {
     &::-webkit-scrollbar {
       display: none;
     }
+  }
+
+  // A List row's thumbnail starts on its group heading's edge; its fill keeps the inset.
+  // The list clips its rows, so it reaches out with them.
+  .groups-area.is-list .card-list {
+    margin-left: calc(-1 * var(--space-2));
   }
 
   // ---- Card row --------------------------------------------

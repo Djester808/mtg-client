@@ -121,7 +121,8 @@ function measure(page: Page, view: (typeof VIEWS)[number]): Promise<Edges> {
       'board tabs': left(q('.board-row .board-tabs')),
       'filter control': filter,
       'first group heading': left(q('.group-header')),
-      'first row': left(q(`:is(${rowSel})`)),
+      // A list row's fill reaches out past its thumbnail, so its content starts the block.
+      'first row': left(q(leadSel ?? `:is(${rowSel})`)),
     };
     const box = rail ? area : header;
     const pageX = parseFloat(getComputedStyle(box).getPropertyValue('--page-x'));
