@@ -19,6 +19,7 @@ import {
   faintInks,
 } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
+import { openDeckView } from './support/deck-view';
 import posts from './fixtures/forum-posts.json';
 import deck from './fixtures/deck-detail.json';
 import { signetCard } from './support/arcane-signet';
@@ -409,9 +410,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
         signedIn: true,
       });
       await scale(page);
-      const build = page.locator('app-card-grid-filters app-build-toggle button');
-      if (!(await build.isVisible())) await page.locator('.cgf-menu-btn').click();
-      await build.click();
+      await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
       const results = page.locator('app-deck-build .results');
       await page.getByRole('textbox', { name: 'Search cards' }).fill('signet');
       await advance(page);

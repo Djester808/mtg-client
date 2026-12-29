@@ -14,6 +14,7 @@ import { type Locator, type Page } from '@playwright/test';
 import collection from './fixtures/collection-detail.json';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
+import { openDeckView } from './support/deck-view';
 import {
   capture,
   expect,
@@ -775,7 +776,7 @@ test.describe('mouse including folded layouts', () => {
     Legality: '.cp-check.bad-banned',
     Identity: '.cp-check.bad-color-id',
     Bracket: '.cp-bracket',
-    Grid: '.cgf-menu-btn',
+    Grid: '.view-trigger',
     AddCards: '.vbar-add-btn',
     Stats: '.tool-btn[title="Stats"]',
     Commander: '.tool-btn--cmdr',
@@ -849,11 +850,7 @@ test.describe('mouse including folded layouts', () => {
         await resize(page, desktop);
         await settleLayout(page);
       }
-      if (
-        name === 'Build' &&
-        !(await page.locator('app-card-grid-filters .build-toggle').isVisible())
-      )
-        await page.locator('.cgf-menu-btn').click();
+      if (name === 'Build') await openDeckView(page);
       if (name === 'Bracket') await page.locator('.tool-btn--cmdr:visible').first().click();
       if (name === 'Keep') {
         await page.route('**/api/decks/*/ai-refine', (r) =>

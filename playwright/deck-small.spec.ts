@@ -18,6 +18,7 @@ import {
   textScale,
   settle,
 } from './support/kit';
+import { openDeckView } from './support/deck-view';
 
 for (const count of [0, 3, 4]) {
   test('deck tags clear both actions with ' + count + ' tags', async ({ page, context }) => {
@@ -121,8 +122,7 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
     ready: '.tool-btn',
     signedIn: true,
   });
-  await page.locator('.cgf-menu-btn').click();
-  await page.locator('.cgf-clusters .build-toggle').click();
+  await openBuild(page);
   await page.getByRole('tab', { name: 'Deck (60)' }).click();
   const rows = page.locator('.deck-list app-deck-build-row');
   await expect(rows).toHaveCount(60);
@@ -265,7 +265,11 @@ async function deckPage(page: Page, context: BrowserContext, tall = false) {
     signedIn: true,
   });
   if (tall) await expect(page.locator('.detail-header .deck-tag')).toHaveCount(4);
-  await page.locator('.cgf-menu-btn').click();
+}
+
+/** Build, the way a reader reaches it: through the deck's View panel. */
+async function openBuild(page: Page) {
+  await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
 }
 
 for (const tall of [false, true]) {
@@ -275,7 +279,7 @@ for (const tall of [false, true]) {
     async ({ page, context }, info) => {
       test.skip(!['se-375', 'forced-colors'].includes(info.project.name));
       await deckPage(page, context, tall);
-      await page.locator('.cgf-clusters .build-toggle').click();
+      await openBuild(page);
       const toggle = page.locator('.build-head .filters');
       const sheet = page.getByRole('dialog', { name: 'Filters' });
       await sweep(page, {
@@ -558,7 +562,7 @@ for (const host of ['shared', 'build', 'home', 'binder']) {
       }
     } else {
       await deckPage(page, context);
-      if (host === 'build') await page.locator('.cgf-clusters .build-toggle').click();
+      if (host === 'build') await openBuild(page);
     }
     const facets = page.locator(
       (host === 'build' || host === 'binder' ? 'app-card-search-panel.is-open ' : '') +
@@ -759,7 +763,7 @@ test('grid menu gap follows text size', async ({ page, context }) => {
 test('landscape flags share Filters and leave room to type', async ({ page, context }, info) => {
   await resize(page, { width: 667, height: 375 });
   await deckPage(page, context);
-  await page.locator('.cgf-clusters .build-toggle').click();
+  await openBuild(page);
   const build = page.locator('app-deck-build');
   const input = build.getByRole('textbox', { name: 'Search cards' });
   const toggle = build.getByRole('button', { name: 'Filters', exact: true });

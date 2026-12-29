@@ -1,5 +1,6 @@
 import { BINDER } from './support/arcane-signet';
 import { DECK } from './support/deck-layout-dialogs';
+import { openDeckView } from './support/deck-view';
 import {
   capture,
   expect,
@@ -29,9 +30,7 @@ for (const deck of [true, false]) {
         signedIn: true,
       });
       if (deck) {
-        const build = page.locator('app-card-grid-filters app-build-toggle button');
-        if (!(await build.isVisible())) await page.locator('.cgf-menu-btn').click();
-        await build.click();
+        await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
       } else {
         await page.getByRole('button', { name: /^View:/ }).click();
         await page

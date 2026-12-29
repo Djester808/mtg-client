@@ -4051,11 +4051,11 @@ app-deck-detail {
       display: none;
     }
     .free-bar-tools {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 6px;
       width: 100%;
+      // Equal shares of one row; large text wraps a button onto a second line, never cuts it.
       > button {
+        flex: 1 0 auto;
         padding-inline: 4px;
         i {
           display: none;
@@ -4070,12 +4070,11 @@ app-deck-detail {
     @include free-bar-compact;
   }
 
-  // A column is narrow: its count and price take one line under its name, in every column
-  // alike, so the cards start at one height.
-  .free-col .group-meta {
+  // A column is narrow: its count stays beside its name, and the price takes the line under
+  // them, after the header's buttons, in every column alike.
+  .free-col-header .group-price {
+    order: 1;
     flex: 1 0 100%;
-    flex-wrap: nowrap;
-    justify-content: flex-start;
   }
 
   // A group's number of cards and its price, together at the heading's end; a narrow column
@@ -4096,7 +4095,8 @@ app-deck-detail {
     overflow-wrap: anywhere;
   }
 
-  .group-header {
+  // A Free arrange column's header spaces and wraps itself (below).
+  .group-header:not(.free-col-header) {
     flex-wrap: wrap;
     column-gap: 4px;
   }

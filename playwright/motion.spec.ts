@@ -9,6 +9,7 @@ import {
   textScale,
 } from './support/kit';
 import { DECK } from './support/deck-layout-dialogs';
+import { openDeckView } from './support/deck-view';
 import { FORUM_POST, forumPost } from './support/forum-post';
 
 for (const menu of [false, true]) {
@@ -290,8 +291,7 @@ for (const [host, selector, panel] of [
         ready: '.tool-btn',
         signedIn: true,
       });
-      if (['select', 'route'].includes(host) && !(await page.locator(selector).isVisible()))
-        await page.locator('.cgf-menu-btn').click();
+      if (['select', 'route'].includes(host)) await openDeckView(page);
     } else if (['view', 'choose', 'reopen'].includes(host)) {
       await openScreen(page, context, 'binder');
       await page.getByRole('button', { name: /^View:/ }).click();

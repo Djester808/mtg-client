@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { DECK, openUnsavedDialog, type LayoutDialog } from './support/deck-layout-dialogs';
+import { viewTrigger } from './support/deck-view';
 import {
   capture,
   expect,
@@ -170,15 +171,9 @@ for (const which of DIALOGS) {
       () => document.activeElement?.closest('[role="alertdialog"]') === null,
     );
     expect(where, 'focus left the dialog').toBe(true);
-    // Back on the control that opened it. Below the toolbar's breakpoint that control sits in
-    // the bar's folded menu, which has closed, so the menu button takes focus instead of the
-    // page body (MtgEngine#734).
-    const opener =
-      which === 'Reset Layout?'
-        ? page.locator('app-select-menu.sort-select-menu button').first()
-        : page.getByTitle('List view');
-    const menu = page.locator('.cgf-menu-btn');
-    await expect((await opener.isVisible()) ? opener : menu).toBeFocused();
+    // Back on View, which opened it: its panel has shut, so the button takes focus instead of
+    // the page body (MtgEngine#734, #847).
+    await expect(viewTrigger(page)).toBeFocused();
     expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe('BODY');
   });
 }

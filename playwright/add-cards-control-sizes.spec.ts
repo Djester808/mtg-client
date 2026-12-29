@@ -18,6 +18,7 @@ import {
   resize,
 } from './support/kit';
 import { servePrintings, signetCard, ORACLE, OLD_FRAME } from './support/arcane-signet';
+import { openDeckView } from './support/deck-view';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
 
@@ -245,11 +246,7 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
       button = mana ? '.mana-land-add' : '.sugg-add-btn';
       scope = mana ? 'app-mana-suggest-panel' : 'app-deck-suggestions-panel';
     } else {
-      if (build) {
-        if (!(await page.locator('.build-toggle').first().isVisible()))
-          await page.locator('.cgf-menu-btn').click();
-        await page.locator('.build-toggle:visible').first().click();
-      }
+      if (build) await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
       if (host === 'commander') {
         await page.locator('.tool-btn--cmdr:visible').first().click();
         await page.locator('.cp-portrait.no-art').first().click();

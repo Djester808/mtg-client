@@ -1118,7 +1118,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   onGroupsListMouseDown(event: MouseEvent): void {
     this.dragSelectJustEnded = false;
-    if ((event.target as Element).closest('.free-card, .free-col-header, .add-col-wrap')) return;
+    if ((event.target as Element).closest('.free-card, .free-col-header')) return;
     const listEl = event.currentTarget as HTMLElement;
     const rect = listEl.getBoundingClientRect();
     this.dragSelectMode = this.isInHeaderZone(listEl, event.clientY) ? 'column' : 'card';

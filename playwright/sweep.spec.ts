@@ -57,7 +57,8 @@ interface Screen {
   dialog?: DialogName;
   panel?: { trigger: string; scope: string };
 }
-async function checkPanelRows(labels: Locator, size: Size, isDeck: boolean) {
+/** The shared deck's controls menu, in rows. The deck page has the View panel instead. */
+async function checkPanelRows(labels: Locator, size: Size) {
   const groups = await labels.evaluateAll((nodes) =>
     nodes.map((label) => {
       const controls = Array.from(
@@ -78,17 +79,9 @@ async function checkPanelRows(labels: Locator, size: Size, isDeck: boolean) {
   );
   const target = size === '375' ? 44 : 36;
   const rows =
-    size === '375'
-      ? groups.map((g) => [g.name])
-      : isDeck
-        ? // The deck's Set filter is in the Filters panel.
-          [
-            ['Group by', 'Layout'],
-            ['Zoom', 'Display'],
-          ]
-        : [['Group by', 'Layout', 'Set'], ['Zoom']];
-  // Off the deck, a phone drops one of the four.
-  expect(groups.length).toBe(4 - (size === '375' && !isDeck ? 1 : 0));
+    size === '375' ? groups.map((g) => [g.name]) : [['Group by', 'Layout', 'Set'], ['Zoom']];
+  // A phone drops one of the four.
+  expect(groups.length).toBe(4 - (size === '375' ? 1 : 0));
   for (const row of rows) {
     const columns = groups.filter((g) => row.includes(g.name));
     expect(columns).toHaveLength(row.length);
@@ -108,11 +101,14 @@ const gridPanel = { trigger: '.cgf-menu-btn', scope: '.cgf-clusters' };
 const screens: Screen[] = [
   ...routes.map((route) => ({ id: route.id, route })),
   ...routes
-    .filter((r) => r.id === 'deck-detail' || r.id === 'forum-post')
+    .filter((r) => r.id === 'forum-post')
+    .map((route) => ({ id: 'shared deck filters', route, panel: gridPanel })),
+  ...routes
+    .filter((r) => r.id === 'deck-detail')
     .map((route) => ({
-      id: route.id === 'deck-detail' ? 'deck filters' : 'shared deck filters',
+      id: 'deck filters',
       route,
-      panel: gridPanel,
+      panel: { trigger: '.view-trigger', scope: '.view-panel' },
     })),
   { id: 'binder' },
   { id: 'Insights', panel: { trigger: '.insights-btn', scope: '.collection-insights' } },
@@ -362,7 +358,7 @@ test.describe('main screen sweep', () => {
         const labels = page.locator(scope + ' .cgf-label:visible');
         await capture(page, id);
 
-        await checkPanelRows(labels, size, route?.id === 'deck-detail');
+        await checkPanelRows(labels, size);
         await expect(labels.first()).toHaveText('Group by');
         await expect(page.locator(scope + ' .zoom-label')).toHaveCSS('font-size', '12px');
         // CLAUDE.md, "Text fields, dropdowns and lists": 13 px, and 16 px on touch.
@@ -381,8 +377,7 @@ test.describe('main screen sweep', () => {
           if (size === '375') expect([transform, spacing]).toEqual(['none', 'normal']);
         }
         // DejaVu content heights before #826. Allow the larger labels, less than one extra row.
-        const previous =
-          route?.id === 'deck-detail' ? { 375: 357, 1280: 406 } : { 375: 272, 1280: 243 };
+        const previous = { 375: 272, 1280: 243 };
         expect(await page.locator(scope).evaluate((n) => n.scrollHeight)).toBeLessThanOrEqual(
           previous[size] + 12,
         );

@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
+import { viewTrigger } from './support/deck-view';
 import {
   expect,
   openRoute,
@@ -50,12 +51,12 @@ async function open(page: Page, context: BrowserContext, width: number, height: 
   await openRoute(page, context, {
     id: 'deck',
     path: DECK,
-    ready: '.cgf-menu-btn',
+    ready: '.view-trigger',
     signedIn: true,
   });
 }
 
-const view = (page: Page) => page.getByRole('button', { name: 'View', exact: true });
+const view = viewTrigger;
 
 /** The old bar once drew its controls over the search field on a wide screen. */
 for (const width of [1440, 1504, 1600, 1920, 2560])
@@ -68,7 +69,7 @@ for (const width of [1440, 1504, 1600, 1920, 2560])
       await open(page, context, width, 1080);
       await textScale(page, scale);
       await settle(page);
-      const groupBy = page.getByText('Group by', { exact: true });
+      const groupBy = page.getByRole('combobox', { name: /^Group by/ });
       await expect(groupBy).toBeHidden();
       const covered = await page
         .getByRole('combobox', { name: 'Search cards in this deck' })
@@ -92,17 +93,14 @@ for (const [width, height] of [
   [1024, 600],
   [900, 700],
 ] as const)
-  test(`View opened upward stays on the screen at ${width}x${height}, 200%`, async ({
-    page,
-    context,
-  }, info) => {
+  test(`View stays on the screen at ${width}x${height}, 200%`, async ({ page, context }, info) => {
     desktopOnly(info);
     await open(page, context, width, height);
     await textScale(page, 2);
     await settle(page);
     await view(page).click();
     await settle(page);
-    const box = (await page.locator('.cgf-clusters').boundingBox())!;
+    const box = (await page.locator('.view-panel').boundingBox())!;
     expect(box.x).toBeGreaterThanOrEqual(0);
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(box.y).toBeGreaterThanOrEqual(0);
