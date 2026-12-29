@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  ChangeDetectorRef,
+  Component,
+  Input,
+  ElementRef,
+  inject,
+  NgZone,
+  OnDestroy,
+  signal,
+  ViewChild,
+} from '@angular/core';
+import { TileRetryQueue } from './tile-retry-queue';
 
 /** The surrounding link or card button already supplies the accessible name.
  * One native image request gives both the artwork and a reliable failure signal. */
@@ -7,16 +19,30 @@ import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (image) {
-      <img
-        [attr.loading]="lazy ? 'lazy' : null"
-        [src]="image"
-        alt=""
-        draggable="false"
-        (error)="image = null"
-      />
-    } @else {
-      <ng-content />
+    @for (attempt of attempts; track attempt) {
+      @if (name || !failed() || retrying()) {
+        <!-- A retry is a new image for the same address, so the picture server's cache serves it. -->
+        <img
+          #img
+          [attr.loading]="lazy && !attempt ? 'lazy' : null"
+          [src]="url"
+          alt=""
+          draggable="false"
+          [class.pending]="missing"
+        />
+      }
+    }
+    @if (missing) {
+      @if (name) {
+        <span class="message"
+          ><b>{{ name }}</b>
+          @if (failed()) {
+            <span>Picture didn't load</span>
+          }
+        </span>
+      } @else {
+        <ng-content />
+      }
     }
   `,
   styles: `
@@ -25,15 +51,42 @@ import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular
       overflow: hidden;
       pointer-events: none;
     }
+
+    :host(.no-cover.card-face) {
+      background: var(--bg-raised);
+    }
+    .message {
+      width: 100%;
+      display: grid;
+      gap: 4px;
+      padding: 10px;
+      font-size: calc(12px * var(--text-scale, 1));
+      color: var(--text-secondary);
+      font-weight: 400;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+      text-align: left;
+    }
+    b {
+      color: var(--text-primary);
+      font-size: 1.1em;
+    }
+    /* Out of the flow where it stands: the host is not always a positioned box. */
+    img.pending {
+      visibility: hidden;
+      position: absolute;
+      width: 1px;
+      height: 1px;
+    }
     img {
       display: block;
       width: 100%;
       height: 100%;
       object-fit: cover;
-      object-position: center top;
+      object-position: var(--tile-position, center top);
     }
     /* Match the card-art-crop treatment on both faces. */
-    :host(.card-face) img {
+    :host(.card-face) img:not(.pending) {
       width: 108%;
       max-width: none;
       height: 108%;
@@ -44,17 +97,110 @@ import { ChangeDetectionStrategy, Component, HostBinding, Input } from '@angular
     }
   `,
 })
-export class TileArtComponent {
+export class TileArtComponent implements OnDestroy {
   @Input() lazy = false;
-  protected image: string | null = null;
-  @HostBinding('attr.aria-hidden') readonly decorative = true;
+  /** Small thumbnails use the name already beside them. Covers project their own fallback. */
+  @Input() name = '';
+  private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
+  private readonly queue = inject(TileRetryQueue);
+  private readonly zone = inject(NgZone);
+  private readonly view = inject(ChangeDetectorRef);
+  protected url = '';
+  /** One entry per attempt: its number keys the image, so each attempt draws a new one. */
+  protected attempts: number[] = [];
+  readonly failed = signal(false);
+  protected readonly retrying = signal(false);
+  private readonly slow = signal(false);
+  private image?: HTMLImageElement;
+  private timer?: ReturnType<typeof setTimeout>;
 
-  @HostBinding('class.no-cover') get missing(): boolean {
-    return !this.image;
+  constructor() {
+    this.host.setAttribute('aria-hidden', 'true');
+  }
+
+  get missing(): boolean {
+    return !this.url || this.failed() || this.slow();
   }
 
   /** A changed printing, cover or face gets its own attempt after a failed load. */
   @Input({ required: true }) set src(url: string | null) {
-    this.image = url;
+    this.stop();
+    this.url = url?.trim() ? url : '';
+    this.attempts = this.url ? [0] : [];
+    this.failed.set(false);
+    this.paint();
+    // A cache hit finishes before the loading label would paint.
+    if (this.url && (this.name || this.host.classList.contains('card-face')))
+      this.zone.runOutsideAngular(() => {
+        this.timer = setTimeout(() => {
+          this.slow.set(true);
+          this.redraw();
+        }, 120);
+      });
+  }
+
+  /** Listened to outside Angular: a picture that loads in time changes nothing on the page. */
+  @ViewChild('img') private set img(ref: ElementRef<HTMLImageElement> | undefined) {
+    const image = ref?.nativeElement;
+    this.image = image;
+    if (!image) return;
+    this.zone.runOutsideAngular(() => {
+      image.addEventListener('load', () => image === this.image && this.loaded());
+      image.addEventListener('error', () => image === this.image && this.error());
+    });
+  }
+
+  private loaded() {
+    const changed = this.failed() || this.slow();
+    const failed = this.failed();
+    this.queue.loaded(this.host);
+    this.stop();
+    if (!changed) return;
+    if (failed) this.announce(false);
+    else this.redraw();
+  }
+
+  private error() {
+    clearTimeout(this.timer);
+    this.retrying.set(false);
+    if (!this.failed()) this.announce(true);
+    else this.redraw();
+    this.queue.failed(this.host, this.retry);
+  }
+
+  private readonly retry = () => {
+    this.retrying.set(true);
+    this.attempts = [this.attempts[0] + 1];
+    this.redraw();
+  };
+
+  /** The hosts read `failed`, so only a change of it is told to the whole app. */
+  private announce(failed: boolean) {
+    this.zone.run(() => {
+      this.failed.set(failed);
+      this.paint();
+      this.view.markForCheck();
+    });
+  }
+
+  private redraw() {
+    this.paint();
+    this.view.detectChanges();
+  }
+
+  private paint() {
+    this.host.classList.toggle('no-cover', this.missing);
+  }
+
+  private stop() {
+    clearTimeout(this.timer);
+    this.queue.forget(this.host);
+    this.retrying.set(false);
+    this.slow.set(false);
+  }
+
+  ngOnDestroy() {
+    this.image = undefined;
+    this.stop();
   }
 }

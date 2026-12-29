@@ -1,0 +1,38 @@
+@use 'breakpoints' as *;
+.facets {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  &:empty {
+    display: none;
+  }
+}
+.facet {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  // A wrapping column sizes its rows at their narrowest, where the color modes stack, and
+  // keeps that height after they stretch: blank space above and below them.
+  flex-wrap: nowrap;
+  gap: 4px;
+  max-width: 100%;
+  > span,
+  .color-line > span {
+    color: var(--text-secondary);
+  }
+}
+
+@include from($bp-phone) {
+  .facet {
+    display: grid;
+    --label: max(96px, 7.3em);
+    grid-template-columns: var(--label) minmax(0, 1fr);
+    align-items: start;
+    gap: 0;
+    > span {
+      display: flex;
+      align-items: center;
+      min-height: var(--ctl-h);
+    }
+  }
+}

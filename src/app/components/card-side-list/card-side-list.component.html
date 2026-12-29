@@ -13,10 +13,7 @@
       [class.is-expanded]="expandedId === card.id"
       (click)="onRowClick(card)"
     >
-      <div
-        class="row-art"
-        [style.backgroundImage]="art(card) ? 'url(' + art(card) + ')' : 'none'"
-      ></div>
+      <app-tile-art class="row-art" [src]="art(card)" />
       <div class="row-scrim"></div>
 
       <span class="row-qty" *ngIf="!foilMode">{{ qty(card) }}x</span>
@@ -41,6 +38,7 @@
         <ng-container *ngIf="!foilMode">
           <button
             class="row-btn row-dec"
+            appNeedsConnection
             (click)="rowDec.emit(card)"
             title="Remove one"
             aria-label="Remove one"
@@ -49,6 +47,7 @@
           </button>
           <button
             class="row-btn row-inc"
+            appNeedsConnection
             (click)="rowInc.emit(card)"
             title="Add one"
             aria-label="Add one"
@@ -59,6 +58,7 @@
         <ng-container *ngIf="foilMode">
           <button
             class="row-btn row-dec"
+            appNeedsConnection
             (click)="rowDec.emit(card)"
             title="Remove regular"
             aria-label="Remove regular"
@@ -67,6 +67,7 @@
           </button>
           <button
             class="row-btn row-inc"
+            appNeedsConnection
             (click)="rowInc.emit(card)"
             title="Add regular"
             aria-label="Add regular"
@@ -76,6 +77,7 @@
           <span class="row-ctrl-sep" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
           <button
             class="row-btn row-dec"
+            appNeedsConnection
             (click)="rowDecFoil.emit(card)"
             title="Remove foil"
             aria-label="Remove foil"
@@ -84,6 +86,7 @@
           </button>
           <button
             class="row-btn row-inc"
+            appNeedsConnection
             (click)="rowIncFoil.emit(card)"
             title="Add foil"
             aria-label="Add foil"
@@ -101,14 +104,7 @@
       [class.is-closing]="closingId === card.id"
       (click)="onRowClick(card)"
     >
-      <img
-        class="row-card-img"
-        *ngIf="fullImage(card)"
-        [src]="fullImage(card)"
-        [alt]="name(card)"
-        draggable="false"
-      />
-      <div class="row-card-placeholder" *ngIf="!fullImage(card)">◈</div>
+      <app-tile-art class="row-card-img card-face" [name]="name(card)" [src]="fullImage(card)" />
     </div>
   </div>
 

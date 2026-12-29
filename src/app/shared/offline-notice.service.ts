@@ -1,5 +1,5 @@
 import { DOCUMENT } from '@angular/common';
-import { computed, DestroyRef, inject, Injectable } from '@angular/core';
+import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { ToastService } from '../services/toast.service';
 
 /** The shell status line and controls share one offline state, including server outages. */
@@ -9,6 +9,30 @@ export class OfflineNoticeService {
   readonly offline = computed(() => this.toasts.status() !== null);
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly destroyRef = inject(DestroyRef);
+  private readonly held = signal(false);
+  private readonly answer = signal(false);
+
+  /** A saved copy is on screen: the line stays, and controls stay off, until it is let go. */
+  readonly holding = this.held.asReadonly();
+  /** The server, or the network, came back while the line was held. */
+  readonly answered = this.answer.asReadonly();
+
+  /** True when a page that arrives now cannot have come from the server. */
+  cutOff(): boolean {
+    return this.toasts.status() !== null && !this.answer();
+  }
+
+  /** The rows on screen are a saved copy: writing from their counts would undo newer ones. */
+  hold(): void {
+    this.held.set(true);
+  }
+
+  /** A page was really read, or the saved rows left the screen. */
+  release(): void {
+    if (!this.held()) return;
+    this.held.set(false);
+    if (this.answer()) this.cameBack();
+  }
 
   watch(): void {
     const win = this.window;
@@ -30,6 +54,7 @@ export class OfflineNoticeService {
    * "offline" only when the device is; otherwise the server is what could not be reached.
    */
   showingSaved(savedAt: number): void {
+    this.answer.set(false);
     // No-break spaces keep the date and time on one line: "Dec 16, 2026," wrapped away from
     // "10:08 AM" on a phone (MtgEngine#448).
     const time = new Date(savedAt)
@@ -56,6 +81,7 @@ export class OfflineNoticeService {
    * already up, the saved copy's with its time, stays.
    */
   serverUnreachable(): void {
+    this.answer.set(false);
     // A device with no connection is told so, not that the server is down.
     // mutation-gate equivalent `this.window.navigator`: a browser always has its window
     if (this.window?.navigator.onLine === false) return this.wentOffline();
@@ -64,12 +90,15 @@ export class OfflineNoticeService {
   }
 
   private wentOffline(): void {
+    this.answer.set(false);
     if (this.toasts.status() !== null) return;
     this.toasts.setStatus('You’re offline. Changes won’t save until you reconnect.');
   }
 
   private cameBack(): void {
     if (this.toasts.status() === null) return;
+    // Held: the line stays until the saved rows are read again.
+    if (this.held()) return this.answer.set(true);
     this.toasts.setStatus(null);
     this.toasts.show('Back online.', 'success');
   }

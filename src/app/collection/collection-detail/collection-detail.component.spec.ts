@@ -4,7 +4,7 @@ import { finishQuantity, finishTotal } from '../../models/card-finishes';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
-import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
@@ -26,7 +26,7 @@ import { CollectionMetadataApiService } from '../../services/collection-metadata
 import { CollectionDensity, CollectionDetailComponent } from './collection-detail.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
-import { PreferencesApiService } from '../../services/preferences-api.service';
+import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { StorageLocationsService } from '../../services/storage-locations.service';
 import { BinderLocations } from '../../services/binder-locations';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
@@ -42,6 +42,10 @@ import { SCRIM_GUARD_MS } from '../../components/tile-qty-sheet/tile-qty-sheet.c
 import { radioGroup, radios } from '../../testing/radio-group';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { CollectionQueryState } from '../../services/collection-query-state';
+import { CardFilters } from '../../models/card-filters';
+import { CollectionChoices } from '../../services/collection-api.service';
+import { keepFilters, restoreFilters } from '../../services/kept-filters';
+import { signedInAs } from '../../services/kept-filters.spec';
 
 function makeCollectionCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -122,13 +126,17 @@ async function setupTestBed(actions: Actions = new Actions(NEVER)) {
   const preferencesApi = jasmine.createSpyObj<PreferencesApiService>('PreferencesApiService', [
     'load',
     'save',
+    'cached',
   ]);
   preferencesApi.load.and.returnValue(of({}));
+  preferencesApi.cached.and.returnValue({});
 
   const collectionApi = {
+    filterChoices: jasmine.createSpy('filterChoices').and.returnValue(NEVER),
     exportCollection: jasmine.createSpy('exportCollection'),
     lookupRows: jasmine.createSpy('lookupRows').and.returnValue(of([])),
     getValueHistory: jasmine.createSpy('getValueHistory').and.returnValue(of([])),
+    savedFirstPage: jasmine.createSpy('savedFirstPage').and.returnValue(of(null)),
   };
 
   await TestBed.configureTestingModule({
@@ -2425,6 +2433,9 @@ describe('CollectionDetailComponent — location view', () => {
       { id: 'b', name: 'Binder' },
       { id: 'd', name: 'Deck' },
     ],
+    // A location filter alone now loads the names (#1081), so the panel reads these.
+    loading: () => false,
+    error: () => '',
     load: jasmine.createSpy('load'),
   };
   const cards = [
@@ -2460,7 +2471,8 @@ describe('CollectionDetailComponent — location view', () => {
   });
   it('keeps boxes distinct offline and refreshes names on re-entry after reconnect', () => {
     let offline = true;
-    TestBed.overrideProvider(OfflineNoticeService, { useValue: { offline: () => offline } });
+    const notice = { offline: () => offline, answered: signal(false), release: () => undefined };
+    TestBed.overrideProvider(OfflineNoticeService, { useValue: notice });
     const col = makeCollection(cards);
     show(TestBed.inject(MockStore), col);
     const page = TestBed.createComponent(CollectionDetailComponent).componentInstance;
@@ -4831,5 +4843,491 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await new Promise((done) => setTimeout(done));
     expect(scroll.calls.mostRecent()?.object).toBe(document.querySelector('.stale-rows')!);
     expect(scroll.calls.mostRecent()?.args).toEqual([{ block: 'start' }]);
+  });
+});
+
+// ── Kept filters (MtgEngine#1081) ────────────────────────────────────────────
+
+describe('CollectionDetailComponent — kept filters', () => {
+  let actions: Subject<Action>;
+  let store: MockStore;
+  let dispatch: jasmine.Spy;
+  let stubs: Awaited<ReturnType<typeof setupTestBed>>;
+
+  beforeEach(async () => {
+    sessionStorage.clear();
+    signedInAs('ann');
+    actions = new Subject<Action>();
+    stubs = await setupTestBed(new Actions(actions));
+    store = TestBed.inject(MockStore);
+    store.setState({ collection: { ...INITIAL_STATE.collection, activeCollection: null } });
+    dispatch = spyOn(store, 'dispatch');
+  });
+  afterEach(() => sessionStorage.clear());
+
+  function keep(change: (f: CardFilters) => void): void {
+    const f = new CardFilters();
+    change(f);
+    keepFilters('ann', 'binder', 'col-1', f);
+  }
+  function kept(): CardFilters {
+    const f = new CardFilters();
+    restoreFilters('ann', 'binder', 'col-1', f);
+    return f;
+  }
+  function open() {
+    const fixture = TestBed.createComponent(CollectionDetailComponent);
+    fixture.detectChanges();
+    return { fixture, page: fixture.componentInstance };
+  }
+  const asked = () => TestBed.inject(CollectionQueryState).get('col-1');
+  const reads = (type: string) => dispatch.calls.allArgs().filter(([a]) => a.type === type).length;
+  const refresh = () => reads(CollectionActions.refreshCollection.type);
+
+  it('asks for the filtered page first, and not a second time', fakeAsync(() => {
+    keep((f) => {
+      f.toggleType('Land');
+      f.sort = 'cmc';
+    });
+    stubs.preferencesApi.cached.and.returnValue({ collectionGroup: 'type' });
+    stubs.preferencesApi.load.and.returnValue(of({ collectionGroup: 'type' }));
+    const { fixture, page } = open();
+    expect(asked()).toEqual(
+      jasmine.objectContaining({ types: ['Land'], sort: 'cmc', group: 'type', page: 1 }),
+    );
+    expect([...page.filters.types]).toEqual(['Land']);
+    show(store, pagedCollection([makeCollectionCard()]));
+    fixture.detectChanges();
+    tick(180);
+    expect(refresh()).toBe(0);
+    fixture.destroy();
+  }));
+
+  it('asks for the whole binder in Build, then filters once Build is left', fakeAsync(() => {
+    keep((f) => f.toggleType('Land'));
+    stubs.preferencesApi.cached.and.returnValue({ collectionSwapMode: true });
+    stubs.preferencesApi.load.and.returnValue(of({ collectionSwapMode: true }));
+    const { fixture, page } = open();
+    expect(asked().types).toEqual([]);
+    show(store, pagedCollection([makeCollectionCard()]));
+    page.toggleSwapMode();
+    tick(180);
+    expect(asked().types).toEqual(['Land']);
+    expect(refresh()).toBe(1);
+    fixture.destroy();
+  }));
+
+  it('keeps each change and forgets on Clear all', () => {
+    show(store, pagedCollection());
+    const { page } = open();
+    page.filters.query = 'elf';
+    page.onFiltersChanged();
+    expect(kept().query).toBe('elf');
+    page.filters.clearFilters();
+    page.onFiltersChanged();
+    expect(sessionStorage.length).toBe(1);
+  });
+
+  it('forgets a location deleted while the binder is open', () => {
+    keep((f) => (f.location = 'box-1'));
+    const { page } = open();
+    page.locationRemoved('box-1');
+    expect(kept().location).toBe('');
+  });
+
+  it('loads the location names a kept location chip needs', () => {
+    keep((f) => (f.location = 'box-1'));
+    const { fixture } = open();
+    const locations = fixture.debugElement.injector.get(BinderLocations);
+    const load = spyOn(locations, 'load');
+    show(store, pagedCollection());
+    fixture.detectChanges();
+    expect(load).toHaveBeenCalled();
+  });
+
+  it('drops a set the binder no longer has and reads the page again', fakeAsync(() => {
+    keep((f) => {
+      f.selectSet('zen');
+      f.toggleType('Land');
+    });
+    const choices = new Subject<CollectionChoices>();
+    stubs.collectionApi.filterChoices.and.returnValue(choices);
+    const { fixture, page } = open();
+    expect(stubs.collectionApi.filterChoices).toHaveBeenCalledOnceWith('col-1', '');
+    show(store, pagedCollection());
+    choices.next({ types: [], tags: [], set: [{ code: 'm11', name: 'Magic 2011' }] });
+    tick(180);
+    expect(page.filters.set).toBeNull();
+    expect(kept().set).toBeNull();
+    expect(asked()).toEqual(jasmine.objectContaining({ set: null, types: ['Land'] }));
+    expect(refresh()).toBe(1);
+    fixture.destroy();
+  }));
+
+  it('leaves a set the binder has, and asks for no choices when none is named', () => {
+    keep((f) => f.selectSet('m11'));
+    stubs.collectionApi.filterChoices.and.returnValue(
+      of({ types: [], tags: [], set: [{ code: 'm11', name: 'Magic 2011' }] }),
+    );
+    expect(open().page.filters.set).toBe('m11');
+    stubs.collectionApi.filterChoices.calls.reset();
+    keep((f) => f.toggleType('Land'));
+    open();
+    expect(stubs.collectionApi.filterChoices).not.toHaveBeenCalled();
+  });
+
+  const failed = (status: number, id = 'col-1') =>
+    actions.next(CollectionActions.loadCollectionFailure({ id, status }));
+
+  it('forgets what was kept when the server refuses the first read, and reads all', () => {
+    keep((f) => (f.query = '('));
+    const { page } = open();
+    dispatch.calls.reset();
+    failed(400);
+    expect(page.filters.query).toBe('');
+    expect(sessionStorage.length).toBe(1);
+    expect(asked().query).toBeUndefined();
+    expect(dispatch.calls.allArgs()).toContain([CollectionActions.loadCollection({ id: 'col-1' })]);
+    // Nothing is left to drop: a second refusal stays an error, with no loop.
+    dispatch.calls.reset();
+    failed(400);
+    expect(reads(CollectionActions.loadCollection.type)).toBe(0);
+  });
+
+  it('keeps the filters through a failure that is not a refusal of them', () => {
+    keep((f) => (f.query = 'elf'));
+    const { page } = open();
+    dispatch.calls.reset();
+    failed(500);
+    failed(400, 'col-2');
+    expect(page.filters.query).toBe('elf');
+    expect(reads(CollectionActions.loadCollection.type)).toBe(0);
+  });
+
+  const answerLate = () => {
+    const answer = new Subject<UserPreferences>();
+    stubs.preferencesApi.load.and.returnValue(answer);
+    return answer;
+  };
+
+  it('plans no filtered read while Build, known on this device, waits for the account', fakeAsync(() => {
+    keep((f) => f.toggleType('Land'));
+    stubs.preferencesApi.cached.and.returnValue({ collectionSwapMode: true });
+    const answer = answerLate();
+    const { fixture, page } = open();
+    show(store, pagedCollection([makeCollectionCard()]));
+    fixture.detectChanges();
+    tick(180);
+    answer.next({ collectionSwapMode: true });
+    tick(180);
+    expect(refresh()).toBe(0);
+    expect(asked().types).toEqual([]);
+    expect(page.swapMode).toBeTrue();
+    fixture.destroy();
+  }));
+
+  it('cancels the waiting filtered read when the account turns Build on', fakeAsync(() => {
+    keep((f) => f.toggleType('Land'));
+    // Preferences that change the query, so a filtered read is waiting when Build turns on.
+    stubs.preferencesApi.cached.and.returnValue({ collectionGroup: 'type' });
+    const answer = answerLate();
+    const { fixture } = open();
+    show(store, pagedCollection([makeCollectionCard()]));
+    fixture.detectChanges();
+    answer.next({ collectionSwapMode: true });
+    tick(180);
+    expect(asked().types).toEqual([]);
+    expect(refresh()).toBe(1);
+    fixture.destroy();
+  }));
+
+  it('replaces a filtered first read still in flight when the account turns Build on', fakeAsync(() => {
+    keep((f) => f.toggleType('Land'));
+    const answer = answerLate();
+    const { fixture } = open();
+    dispatch.calls.reset();
+    answer.next({ collectionSwapMode: true });
+    expect(asked().types).toEqual([]);
+    expect(dispatch.calls.allArgs()).toContain([CollectionActions.loadCollection({ id: 'col-1' })]);
+    fixture.destroy();
+  }));
+
+  it('closes Build’s search panel when the account says Build is off after all', fakeAsync(() => {
+    keep((f) => f.toggleType('Land'));
+    stubs.preferencesApi.cached.and.returnValue({ collectionSwapMode: true });
+    const answer = answerLate();
+    const { fixture, page } = open();
+    expect(page.showSearchPanel).toBeTrue();
+    show(store, pagedCollection([makeCollectionCard()]));
+    answer.next({ collectionSwapMode: false });
+    tick(180);
+    expect(page.showSearchPanel).toBeFalse();
+    expect(asked().types).toEqual(['Land']);
+    expect(refresh()).toBe(1);
+    fixture.destroy();
+  }));
+
+  const plain = () => pagedCollection([makeCollectionCard()]);
+  const clearButton = (el: HTMLElement) =>
+    el.querySelector<HTMLButtonElement>('app-load-error .le-second');
+
+  const notice = () => TestBed.inject(OfflineNoticeService);
+  /** What a page that arrives tells the component. */
+  const arrived = () =>
+    actions.next(CollectionActions.loadCollectionSuccess({ collection: plain() }));
+
+  /** A first read with kept filters that failed, with the plain page saved on this device. */
+  function failedOpen(status: number, cutOff = true, saved = plain()) {
+    keep((f) => f.toggleType('Land'));
+    stubs.collectionApi.savedFirstPage.and.returnValue(of(saved));
+    const opened = open();
+    dispatch.calls.reset();
+    // As the store does, a dispatched page reaches the component before the dispatch returns.
+    dispatch.and.callFake(((action: Action) => {
+      if (action.type === CollectionActions.loadCollectionSuccess.type) actions.next(action);
+    }) as never);
+    if (cutOff) notice().serverUnreachable();
+    actions.next(CollectionActions.loadCollectionFailure({ id: 'col-1', status }));
+    return opened;
+  }
+
+  for (const [name, status] of [
+    ['no connection', 0],
+    ['a proxy in front of a stopped server', 502],
+  ] as const) {
+    it(`shows the saved plain page, said to be unfiltered, with ${name}`, () => {
+      const { fixture, page } = failedOpen(status);
+      expect(dispatch.calls.allArgs()).toEqual([
+        [CollectionActions.loadCollectionSuccess({ collection: plain() })],
+      ]);
+      show(store, plain());
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      const line = el.querySelector('app-load-error.stale-rows')!;
+      expect(line.querySelector('.empty-sub')!.textContent!.trim()).toContain(
+        'Showing your saved copy, without your filters, search or sort.',
+      );
+      expect(line.querySelector('.le-action')!.textContent!.trim()).toBe('Try again');
+      expect(clearButton(el)!.textContent!.trim()).toBe('Clear filters');
+      // The choices are kept: only the reader takes them off.
+      expect([...page.filters.types]).toEqual(['Land']);
+      expect([...kept().types]).toEqual(['Land']);
+    });
+  }
+
+  for (const [name, status, cutOff] of [
+    ['429', 429, false],
+    ['500', 500, false],
+    ['a timeout while the server answers', 0, false],
+    ['429 with the line still up', 429, true],
+  ] as const) {
+    it(`shows no saved copy after ${name}: the error offers Try again and Clear filters`, () => {
+      const { fixture } = failedOpen(status, cutOff);
+      expect(stubs.collectionApi.savedFirstPage).not.toHaveBeenCalled();
+      expect(dispatch.calls.allArgs()).toEqual([]);
+      store.setState({
+        collection: {
+          ...INITIAL_STATE.collection,
+          activeCollection: null,
+          detailError: { id: 'col-1', status },
+        },
+      });
+      fixture.detectChanges();
+      const el = fixture.nativeElement as HTMLElement;
+      expect(el.querySelector('app-load-error .le-action')!.textContent!.trim()).toBe('Try again');
+      expect(clearButton(el)!.textContent!.trim()).toBe('Clear filters');
+    });
+  }
+
+  it('keeps changes off on a saved copy until a page is really read', fakeAsync(() => {
+    const { fixture, page } = failedOpen(0);
+    show(store, plain());
+    dispatch.calls.reset();
+    // Something else is answered: the server is back, but these rows are still the old ones.
+    notice().reachedServer();
+    expect(page.offline()).toBeTrue();
+    fixture.detectChanges();
+    tick();
+    // So the page is read again by itself.
+    expect(refresh()).toBe(1);
+    expect(page.offline()).toBeTrue();
+    notice().reachedServer();
+    arrived();
+    expect(page.offline()).toBeFalse();
+    fixture.destroy();
+    flush();
+  }));
+
+  it('keeps changes off on a saved copy of the plain page, with nothing kept', () => {
+    const { page } = open();
+    notice().serverUnreachable();
+    arrived();
+    notice().reachedServer();
+    expect(page.offline()).toBeTrue();
+  });
+
+  it('files the filters under the account the page shows, not one another tab signed in', () => {
+    const token = sessionStorage.getItem('auth_token');
+    store.setState({
+      collection: { ...INITIAL_STATE.collection, activeCollection: null },
+      auth: { token },
+    });
+    const { page } = open();
+    signedInAs('bob');
+    page.filters.query = 'elf';
+    page.onFiltersChanged();
+    const keys = Object.keys(sessionStorage).filter((k) => k.includes('.binder.'));
+    expect(keys).toEqual(['compleat.filters.v1.ann.binder.col-1']);
+  });
+
+  it('puts no saved copy up once the server has answered while it was being read', () => {
+    keep((f) => f.toggleType('Land'));
+    const copy = new Subject<CollectionDetailDto>();
+    stubs.collectionApi.savedFirstPage.and.returnValue(copy);
+    const { fixture, page } = open();
+    dispatch.calls.reset();
+    notice().serverUnreachable();
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        activeCollection: null,
+        detailError: { id: 'col-1', status: 0 },
+      },
+    });
+    failed(0);
+    notice().reachedServer();
+    copy.next(plain());
+    fixture.detectChanges();
+    expect(dispatch.calls.allArgs()).toEqual([]);
+    expect(page.offline()).toBeFalse();
+    // The failed read is still said, with its ways on.
+    const el = fixture.nativeElement as HTMLElement;
+    expect(el.querySelector('app-load-error .le-action')!.textContent!.trim()).toBe('Try again');
+    expect(clearButton(el)!.textContent!.trim()).toBe('Clear filters');
+    fixture.destroy();
+  });
+
+  it('takes the hold off when the binder is left, and no more than that', () => {
+    const first = failedOpen(0);
+    first.fixture.destroy();
+    expect(notice().offline()).withContext('nothing answered yet').toBeTrue();
+    notice().reachedServer();
+    expect(notice().offline()).toBeFalse();
+
+    const second = failedOpen(0);
+    notice().reachedServer();
+    second.fixture.destroy();
+    expect(notice().offline()).toBeFalse();
+  });
+
+  it('says in Build that the list is a saved copy, with its steppers off', fakeAsync(() => {
+    stubs.preferencesApi.cached.and.returnValue({ collectionSwapMode: true });
+    stubs.preferencesApi.load.and.returnValue(of({ collectionSwapMode: true }));
+    const { fixture } = open();
+    const el = fixture.nativeElement as HTMLElement;
+    notice().serverUnreachable();
+    show(store, plain());
+    arrived();
+    fixture.detectChanges();
+    expect(el.querySelector('.side-saved')!.textContent!.trim()).toBe(
+      'Saved copy. Changes won’t save.',
+    );
+    expect(el.querySelector<HTMLButtonElement>('.row-inc')!.disabled).toBeTrue();
+    expect(el.querySelector<HTMLButtonElement>('.row-dec')!.disabled).toBeTrue();
+    notice().reachedServer();
+    arrived();
+    fixture.detectChanges();
+    expect(el.querySelector('.side-saved')).toBeNull();
+    expect(el.querySelector<HTMLButtonElement>('.row-inc')!.disabled).toBeFalse();
+    fixture.destroy();
+    flush();
+  }));
+
+  it('takes the filters off from a saved copy of an empty binder, which has no filter bar', () => {
+    const empty = pagedCollection();
+    const { fixture, page } = failedOpen(0, true, empty);
+    show(store, empty);
+    fixture.detectChanges();
+    expect(page.gridFilters).toBeUndefined();
+    dispatch.calls.reset();
+    clearButton(fixture.nativeElement)!.click();
+    expect(page.filters.types.size).toBe(0);
+    expect(dispatch.calls.allArgs()).toContain([CollectionActions.loadCollection({ id: 'col-1' })]);
+    fixture.destroy();
+  });
+
+  it('says it dropped filters the server refused, and keeps the sort', async () => {
+    keep((f) => {
+      f.query = '(';
+      f.sort = 'cmc';
+      f.sortDir = 'desc';
+    });
+    const { page } = open();
+    dispatch.calls.reset();
+    failed(400);
+    expect(page.filters.query).toBe('');
+    expect([kept().sort, kept().sortDir]).toEqual(['cmc', 'desc']);
+    expect(page.filters.sort).toBe('cmc');
+    const shown = await firstValueFrom(TestBed.inject(ToastService).toasts$);
+    expect(shown.map((t) => t.message)).toEqual(['Your filters didn’t work and were cleared.']);
+  });
+
+  it('goes on saying so after a failed Try again, and stops once a page is read', fakeAsync(() => {
+    const { fixture, page } = failedOpen(0);
+    show(store, plain());
+    tick(180);
+    page.paging.retry();
+    tick(180);
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    expect(page.staleMessage).toContain('without your filters');
+    arrived();
+    expect(page.savedUnfiltered).toBeFalse();
+    fixture.destroy();
+  }));
+
+  it('does not call the saved copy unfiltered once nothing is chosen', () => {
+    const { page } = failedOpen(0);
+    page.filters.clearFilters();
+    expect(page.savedUnfiltered).toBeFalse();
+    page.filters.sort = 'cmc';
+    expect(page.savedUnfiltered).toBeTrue();
+  });
+
+  it('offers Clear filters on the error panel when nothing is saved, and reads all', () => {
+    keep((f) => f.toggleType('Land'));
+    const { fixture, page } = open();
+    store.setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        activeCollection: null,
+        detailError: { id: 'col-1', status: 500 },
+      },
+    });
+    failed(500);
+    fixture.detectChanges();
+    dispatch.calls.reset();
+    clearButton(fixture.nativeElement)!.click();
+    expect(page.filters.types.size).toBe(0);
+    expect(sessionStorage.length).toBe(1);
+    expect(asked().types).toBeUndefined();
+    expect(dispatch.calls.allArgs()).toContain([CollectionActions.loadCollection({ id: 'col-1' })]);
+    fixture.destroy();
+  });
+
+  it('looks for no saved copy when the binder is gone, or nothing was kept', () => {
+    keep((f) => f.toggleType('Land'));
+    open();
+    failed(404);
+    failed(500, 'col-2');
+    expect(stubs.collectionApi.savedFirstPage).not.toHaveBeenCalled();
+    sessionStorage.removeItem(Object.keys(sessionStorage).find((k) => k.includes('.binder.'))!);
+    open();
+    stubs.collectionApi.savedFirstPage.calls.reset();
+    notice().serverUnreachable();
+    failed(0);
+    // The first page is still listening: it alone asks.
+    expect(stubs.collectionApi.savedFirstPage).toHaveBeenCalledTimes(1);
   });
 });
