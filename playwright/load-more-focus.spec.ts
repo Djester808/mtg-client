@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BrowserContext, Locator, Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { signetCard } from './support/arcane-signet';
 import { DECK_READY } from './support/deck-page';
@@ -122,14 +122,14 @@ const posts = (count: number, from = 0) =>
     publishedAt: '2026-06-12T18:00:00Z',
   }));
 
-async function openForum(page: Page, context: BrowserContext) {
+async function serveForum(page: Page) {
   await page.route('**/api/forum?*', (r) => r.fulfill({ json: posts(50) }));
   await page.route('**/api/forum', (r) => r.fulfill({ json: posts(50) }));
 }
 
 for (const by of ['wheel', 'PageUp'] as const) {
   test(`Community decks: a failure after ${by} leaves the page`, async ({ page, context }) => {
-    await openForum(page, context);
+    await serveForum(page);
     const fail = await heldPage(page, '**/api/forum?*', offset);
     await openRoute(page, context, { id: 'forum', path: '/community/forum', ready: 'main h1' });
     const more = page.getByRole('button', { name: 'Load more decks' });
@@ -153,7 +153,7 @@ test('Community decks: a second press waits, the last page takes the focus', asy
   page,
   context,
 }) => {
-  await openForum(page, context);
+  await serveForum(page);
   let asked = 0;
   let arrive!: () => void;
   const arrived = new Promise<void>((resolve) => (arrive = resolve));

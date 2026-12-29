@@ -1,4 +1,12 @@
-import { Directive, ElementRef, HostListener, inject, Input, OnDestroy } from '@angular/core';
+import {
+  Directive,
+  ElementRef,
+  HostBinding,
+  HostListener,
+  inject,
+  Input,
+  OnDestroy,
+} from '@angular/core';
 import { focusHeading } from '../../shared/route-focus.service';
 
 /** A press of "Load more" that the reader is still waiting on. */
@@ -24,13 +32,16 @@ let waiting: Press | null = null;
 @Directive({
   selector: 'button[appLoadMore]',
   standalone: true,
-  host: { '[attr.aria-disabled]': "loading ? 'true' : null" },
 })
 export class LoadMoreDirective implements OnDestroy {
   /** The next page is on the way. */
   @Input('appLoadMore') loading: boolean | '' | null = false;
   /** Selects one entry of the list the button adds to. */
   @Input() entries = '';
+
+  @HostBinding('attr.aria-disabled') get off(): 'true' | null {
+    return this.loading ? 'true' : null;
+  }
 
   private readonly button = inject<ElementRef<HTMLButtonElement>>(ElementRef).nativeElement;
 
