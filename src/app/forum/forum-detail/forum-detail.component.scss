@@ -770,6 +770,28 @@ app-card-grid-filters.cgf-covering .cgf-group {
   gap: 8px;
 }
 
+.comment-note {
+  margin: 0 0 8px;
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+
+  &:empty {
+    margin: 0;
+  }
+}
+
+.comment-edit .comment-note {
+  margin: 0;
+}
+
+.comment-older {
+  display: block;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
+}
+
 .comment-edit-actions {
   display: flex;
   flex-wrap: wrap;

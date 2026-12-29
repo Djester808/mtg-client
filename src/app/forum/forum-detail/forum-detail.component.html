@@ -331,6 +331,12 @@
                   [(ngModel)]="editDraft"
                   rows="3"
                 ></textarea>
+                <p class="comment-note" role="status">
+                  @if (olderEdit !== null) {
+                    This comment changed after you typed this, so it was not put back:
+                    <span class="comment-older">{{ olderEdit }}</span>
+                  }
+                </p>
                 <div class="comment-edit-actions">
                   <button
                     class="comment-submit-btn comment-save-btn"
@@ -386,6 +392,9 @@
               rows="3"
             >
             </textarea>
+            <p class="comment-note" role="status">
+              {{ maybePosted() ? 'This may already be posted. Check the comments first.' : '' }}
+            </p>
             <!-- aria-disabled, not disabled: a disabled button drops the focus it holds. -->
             <button
               class="comment-submit-btn"

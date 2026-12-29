@@ -3,18 +3,23 @@ import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
-import { catchError, map, concatMap, of, switchMap, tap, takeUntil, repeat } from 'rxjs';
+import {
+  Observable,
+  catchError,
+  map,
+  concatMap,
+  of,
+  switchMap,
+  tap,
+  takeUntil,
+  repeat,
+} from 'rxjs';
 import { AuthActions } from '../auth/auth.actions';
 import { ForumActions } from './forum.actions';
 import { ForumApiService } from '../../services/forum-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
-import {
-  CommentDraft,
-  draftAfterSend,
-  keepComment,
-  readComment,
-} from '../../utils/draft-after-send';
+import { CommentDraft, clearSent, markSent, settleSent } from '../../utils/draft-after-send';
 
 @Injectable()
 export class ForumEffects {
@@ -23,10 +28,18 @@ export class ForumEffects {
   );
   private readonly drafts = inject(OwnerDraftsService);
 
-  /** The server has `sent`: only what was typed after it is still a draft. */
-  private dropDraft(scope: CommentDraft, id: string, sent: string): void {
-    const draft = readComment(this.drafts, scope, id);
-    if (draft !== null) keepComment(this.drafts, scope, id, draftAfterSend(draft, sent));
+  /**
+   * Marks the draft as sent and unanswered, then as answered. Here, not in the page: the reader
+   * may have left it. A failure with no status is no answer, so its mark stays.
+   */
+  private marked<T>(scope: CommentDraft, id: string, text: string, send$: Observable<T>) {
+    markSent(this.drafts, scope, id, text);
+    return send$.pipe(
+      tap({
+        next: () => settleSent(this.drafts, scope, id, text),
+        error: (err) => err.status && clearSent(this.drafts, scope, id),
+      }),
+    );
   }
 
   loadPosts$ = createEffect(() =>
@@ -149,6 +162,7 @@ export class ForumEffects {
       ofType(ForumActions.deletePost),
       concatMap(({ id }) =>
         this.api.deletePost(id).pipe(
+          tap(() => this.drafts.remove('comment', id)),
           takeUntil(
             this.actions$.pipe(
               ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),
@@ -178,9 +192,7 @@ export class ForumEffects {
     this.actions$.pipe(
       ofType(ForumActions.addComment),
       concatMap(({ postId, content }) =>
-        this.api.addComment(postId, content).pipe(
-          // Here, not in the page: the reader may have left it.
-          tap(() => this.dropDraft('comment', postId, content)),
+        this.marked('comment', postId, content, this.api.addComment(postId, content)).pipe(
           takeUntil(
             this.actions$.pipe(
               ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),
@@ -199,8 +211,12 @@ export class ForumEffects {
     this.actions$.pipe(
       ofType(ForumActions.updateComment),
       concatMap(({ postId, commentId, content }) =>
-        this.api.updateComment(postId, commentId, content).pipe(
-          tap(() => this.dropDraft('comment-edit', commentId, content)),
+        this.marked(
+          'comment-edit',
+          commentId,
+          content,
+          this.api.updateComment(postId, commentId, content),
+        ).pipe(
           takeUntil(
             this.actions$.pipe(
               ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),
@@ -222,6 +238,7 @@ export class ForumEffects {
       ofType(ForumActions.deleteComment),
       concatMap(({ postId, commentId }) =>
         this.api.deleteComment(postId, commentId).pipe(
+          tap(() => this.drafts.remove('comment-edit', commentId)),
           takeUntil(
             this.actions$.pipe(
               ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),

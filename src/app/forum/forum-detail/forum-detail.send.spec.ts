@@ -16,6 +16,7 @@ import { PreferencesApiService } from '../../services/preferences-api.service';
 import { ToastService } from '../../services/toast.service';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { authReducer } from '../../store/auth/auth.reducer';
+import { ForumActions } from '../../store/forum/forum.actions';
 import { ForumEffects } from '../../store/forum/forum.effects';
 import { forumReducer } from '../../store/forum/forum.reducer';
 import { ForumDetailComponent } from './forum-detail.component';
@@ -58,9 +59,13 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     return call.answer as Observable<ForumComment>;
   };
 
-  /** Drafts are filed under the account of the stored session token. */
-  const signInAs = (owner: string) =>
-    localStorage.setItem('auth_token', `h.${btoa(JSON.stringify({ sub: owner }))}.s`);
+  /** The comments the server holds; `getPost` answers with them. */
+  let server: ForumComment[];
+  const tokenOf = (owner: string) => `h.${btoa(JSON.stringify({ sub: owner }))}.s`;
+  /** The stored session token, which another tab can change under this page. */
+  const signInAs = (owner: string) => localStorage.setItem('auth_token', tokenOf(owner));
+  const draftKey = (scope: string, id: string, owner = 'me') =>
+    `compleat.draft.v1.${owner}.${scope}.${id}`;
   let tokenBefore: string | null;
   const dropDrafts = () =>
     Object.keys(localStorage)
@@ -79,8 +84,11 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     adds = [];
     edits = [];
     route = new BehaviorSubject({ get: () => 'p1' });
+    server = [comment('c1', 'First'), comment('c2', 'Second')];
     const api = {
-      getPost: (id: string) => of(post(id, [comment('c1', 'First'), comment('c2', 'Second')])),
+      getPost: (id: string) => of(post(id, [...server])),
+      deleteComment: () => of(undefined),
+      deletePost: () => of(undefined),
       addComment: (postId: string, content: string) =>
         held(adds, { postId, content, answer: new Subject<ForumComment>() }),
       updateComment: (_: string, commentId: string, content: string) =>
@@ -111,7 +119,9 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
         },
       })
       .compileComponents();
-    TestBed.inject(Store).dispatch(AuthActions.loginSuccess({ token: 't', username: 'me' }));
+    TestBed.inject(Store).dispatch(
+      AuthActions.loginSuccess({ token: tokenOf('me'), username: 'me' }),
+    );
     fixture = TestBed.createComponent(ForumDetailComponent);
     document.body.appendChild(fixture.nativeElement);
     await settle();
@@ -258,7 +268,7 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     store.dispatch(AuthActions.logout());
     await settle();
     signInAs(username);
-    store.dispatch(AuthActions.loginSuccess({ token: 't', username }));
+    store.dispatch(AuthActions.loginSuccess({ token: tokenOf(username), username }));
     await settle();
     await reopen();
   }
@@ -394,9 +404,7 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     await goTo('p2');
     await acceptEdit('Changed');
     await goTo('p1');
-    await press(editButton());
-    // The stub post still reads "First": a kept draft would show "Changed" instead.
-    expect(editor()!.value).toBe('First');
+    expect(localStorage.getItem(draftKey('comment-edit', 'c1'))).toBeNull();
   });
 
   it('forgets an edit the reader cancelled', async () => {
@@ -413,5 +421,187 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     edits[0].answer.next(comment('c1', 'Changed'));
     await settle();
     expect(editor()!.value).toBe('Changed again');
+  });
+
+  // ---- An edit's draft is the whole comment, so it is never shortened --------------
+
+  it('keeps a longer edit whole after the shorter one is saved', async () => {
+    await saveEdit('Changed');
+    await type(editor()!, 'Changed and more');
+    server = [comment('c1', 'Changed'), server[1]];
+    await acceptEdit('Changed');
+    await goTo('p2');
+    await goTo('p1');
+    await press(editButton());
+    expect(editor()!.value).toBe('Changed and more');
+  });
+
+  it('counts what is typed after a save as an edit of the saved text', async () => {
+    await saveEdit('Changed');
+    await type(editor()!, 'Changed and more');
+    server = [comment('c1', 'Changed'), server[1]];
+    await acceptEdit('Changed');
+    await type(editor()!, 'Changed and even more');
+    await goTo('p2');
+    await goTo('p1');
+    await press(editButton());
+    expect(editor()!.value).toBe('Changed and even more');
+    expect(older()).toBeNull();
+  });
+
+  // ---- A send that was never answered ---------------------------------------------
+
+  const WARNING = 'This may already be posted. Check the comments first.';
+  const warning = () => el().querySelector('.comment-form [role="status"]')?.textContent?.trim();
+  const older = () => el().querySelector('.comment-older')?.textContent?.trim() ?? null;
+  const mine = (text: string, at = Date.now()) => ({
+    ...comment('sent', text),
+    createdAt: new Date(at).toISOString(),
+  });
+
+  it('gives an unanswered comment back with a warning, gone on typing', async () => {
+    await send('Nice deck');
+    await signOutAndIn('me');
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe(WARNING);
+    await type(box(), 'Nice deck!');
+    expect(warning()).toBe('');
+  });
+
+  it('takes the warning away when the reader posts anyway', async () => {
+    await send('Nice deck');
+    await signOutAndIn('me');
+    await press(postButton());
+    expect(warning()).toBe('');
+    expect(adds.length).toBe(2);
+    await refuse(1);
+    expect(warning()).toBe('');
+  });
+
+  it('drops an unanswered comment the server has, by a clock five minutes behind', async () => {
+    await send('Nice deck');
+    server = [...server, mine('Nice deck', Date.now() - 5 * 60_000)];
+    await signOutAndIn('me');
+    expect(box().value).toBe('');
+    expect(warning()).toBe('');
+    expect(localStorage.getItem(draftKey('comment', 'p1'))).toBeNull();
+  });
+
+  it('does not take an older or another account’s same words for the sent one', async () => {
+    await send('Nice deck');
+    server = [
+      ...server,
+      mine('Nice deck', Date.now() - 60 * 60_000),
+      { ...mine('Nice deck'), id: 'theirs', authorUsername: 'other' },
+    ];
+    await signOutAndIn('me');
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('drops the text once a later page of comments turns out to hold it', async () => {
+    await send('Nice deck');
+    await signOutAndIn('me');
+    TestBed.inject(Store).dispatch(
+      ForumActions.loadMoreCommentsSuccess({ id: 'p1', offset: 2, comments: [mine('Nice deck')] }),
+    );
+    await settle();
+    expect(box().value).toBe('');
+    expect(warning()).toBe('');
+  });
+
+  it('gives no warning once the server has answered that the send failed', async () => {
+    await send('Nice deck');
+    await refuse();
+    await signOutAndIn('me');
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe('');
+  });
+
+  it('warns after a dropped connection, which answers nothing', async () => {
+    await send('Nice deck');
+    adds[0].answer.error(new HttpErrorResponse({ status: 0 }));
+    await settle();
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('opens an unanswered edit the server has as the saved comment, with no line', async () => {
+    await saveEdit('Changed');
+    server = [comment('c1', 'Changed'), server[1]];
+    await signOutAndIn('me');
+    await press(editButton());
+    expect(editor()!.value).toBe('Changed');
+    expect(older()).toBeNull();
+    expect(localStorage.getItem(draftKey('comment-edit', 'c1'))).toBeNull();
+  });
+
+  // ---- A draft of an edit and a newer comment -------------------------------------
+
+  it('shows a newer comment in the editor, and the older draft beneath it', async () => {
+    await press(editButton());
+    await type(editor()!, 'My old words');
+    server = [comment('c1', 'Rewritten elsewhere'), server[1]];
+    await reopen();
+    await press(editButton());
+    expect(editor()!.value).toBe('Rewritten elsewhere');
+    expect(older()).toBe('My old words');
+    await press(cancel());
+    await press(editButton());
+    expect(older()).toBeNull();
+  });
+
+  it('drops the draft of a deleted comment', async () => {
+    await press(editButton());
+    await type(editor()!, 'Half written');
+    TestBed.inject(Store).dispatch(ForumActions.deleteComment({ postId: 'p1', commentId: 'c1' }));
+    await settle();
+    expect(localStorage.getItem(draftKey('comment-edit', 'c1'))).toBeNull();
+  });
+
+  it('drops the draft of a deleted post', async () => {
+    await type(box(), 'Half written');
+    TestBed.inject(Store).dispatch(ForumActions.deletePost({ id: 'p1' }));
+    await settle();
+    expect(localStorage.getItem(draftKey('comment', 'p1'))).toBeNull();
+  });
+
+  // ---- Two tabs -------------------------------------------------------------------
+
+  /** What this tab is told when another one rewrites this post's draft. */
+  async function otherTab(before: object, after: object | null) {
+    window.dispatchEvent(
+      new StorageEvent('storage', {
+        key: draftKey('comment', 'p1'),
+        oldValue: JSON.stringify(before),
+        newValue: after && JSON.stringify(after),
+      }),
+    );
+    await settle();
+  }
+  const sending = { text: 'Nice deck', sent: { text: 'Nice deck', at: Date.now() } };
+
+  it('empties the box when another tab posts the same text', async () => {
+    await type(box(), 'Nice deck');
+    await otherTab(sending, null);
+    expect(box().value).toBe('');
+  });
+
+  it('keeps a text the reader changed, when another tab posts the first one', async () => {
+    await type(box(), 'Nice deck, and more');
+    await otherTab(sending, null);
+    expect(box().value).toBe('Nice deck, and more');
+  });
+
+  it('keeps the text when another tab’s send fails', async () => {
+    await type(box(), 'Nice deck');
+    await otherTab(sending, { text: 'Nice deck' });
+    expect(box().value).toBe('Nice deck');
+  });
+
+  it('never files the text under an account another tab signed in', async () => {
+    signInAs('other');
+    await type(box(), 'Only mine');
+    expect(localStorage.getItem(draftKey('comment', 'p1', 'other'))).toBeNull();
+    expect(localStorage.getItem(draftKey('comment', 'p1'))).toContain('Only mine');
   });
 });

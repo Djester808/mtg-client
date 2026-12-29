@@ -99,6 +99,9 @@ test('at twice the text size no button is cut, and saving does not move the row'
     await capture(page, `load-more-${size.width}-200`);
   }
 
+  // A row that wraps does not, and one that does not wrap stretches both to the taller: each
+  // button is measured at its own height.
+  await page.locator('.comment-edit-actions').evaluate((el) => (el.style.alignItems = 'start'));
   const before = await boxes();
   expect(before[1].height, 'Cancel as tall as Save').toBe(before[0].height);
   await save.click();
@@ -152,6 +155,41 @@ async function open(page: Page, context: Parameters<typeof openRoute>[1], body =
     signedIn: true,
   });
 }
+
+test('after a reload, an unanswered comment warns and an older edit is not put back', async ({
+  page,
+  context,
+}, info) => {
+  await open(page, context);
+  const next = await holdRequests(page, `**/api/forum/${FORUM_POST}/comments`, 'POST');
+  const phone = info.project.name === 'se-375';
+  const box = page.locator('.comment-form textarea');
+  const line = page.locator('.comment-form [role="status"]');
+  const editor = page.locator('.comment-edit textarea');
+  const edit = page.locator('.comment-actions').first().getByRole('button', { name: 'Edit' });
+
+  await box.fill(TEXT);
+  await page.locator('.comment-form button').click();
+  await next(1);
+  await edit.click();
+  await editor.fill(EDITED);
+  const changed = { ...post, comments: [comment('c1', 'Changed on another device.')] };
+  await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill(json(changed)));
+  await page.reload();
+
+  await expect(box).toHaveValue(TEXT);
+  await expect(line).toHaveText('This may already be posted. Check the comments first.');
+  await edit.click();
+  await expect(editor).toHaveValue('Changed on another device.');
+  await expect(page.locator('.comment-older')).toHaveText(EDITED);
+  await pictures(page, 'maybe-posted', '.comment-form', phone);
+  await pictures(page, 'older-edit', '.comment-edit', phone);
+  if (phone) await page.setViewportSize({ width: 320, height: 568 });
+  await textScale(page, 2);
+  await noCutText(page, '.comments-block .comment-form', { where: 'the warning at 200%' });
+  await noCutText(page, '.comments-block .comment-edit', { where: 'the older edit at 200%' });
+  await noClippedControls(page, '.detail-content');
+});
 
 test('a comment survives a 500 and a dropped connection, then posts once', async ({
   page,
