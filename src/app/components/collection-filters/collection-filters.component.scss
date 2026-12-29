@@ -165,6 +165,8 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
     width: max-content;
     max-width: min(616px, 100vw - 16px);
     --limit: calc(100dvh - 16px);
+    // No taller than the room under its button, where it scrolls (placeUnderTrigger).
+    max-height: min(var(--limit), var(--room, var(--limit)));
     border-radius: var(--ctl-popover-radius);
     transform-origin: top left;
     // "Loading choices…" takes the widest panel's width. Loaded, it is as wide as its content.

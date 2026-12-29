@@ -260,7 +260,7 @@ test('the Filters panel stays with its button as cards disappear', async ({
 // A picked colour adds "Includes / Only / Exactly" and Clear all. A panel only as wide as two
 // chips then grew to the left, and a second click at the same point picked the next colour
 // (MtgEngine#1083).
-for (const where of ['binder', 'deck'] as const)
+for (const where of ['binder', 'one-page binder', 'deck'] as const)
   for (const width of [744, 900, 1280])
     for (const scale of [1, 2] as const)
       test(`a second click takes a chip off again, ${where} at ${width}px, ${scale * 100}%`, async ({
@@ -269,7 +269,7 @@ for (const where of ['binder', 'deck'] as const)
       }, info) => {
         test.skip(info.project.name !== 'desktop-1280');
         if (where === 'deck') await open(page, context, width, 800);
-        else await openFewChoices(page, context, width, 800);
+        else await openFewChoices(page, context, width, 800, where === 'binder' ? 300 : 2);
         await textScale(page, scale);
         await settle(page);
         await page.locator('.filters-trigger:visible').first().click();
@@ -283,22 +283,96 @@ for (const where of ['binder', 'deck'] as const)
           await settle(page);
           const box = (await chip.boundingBox())!;
           const before = await across();
+          const top = (await panel.boundingBox())!.y;
           for (const click of ['first', 'second']) {
             await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
             await settle(page);
             expect.soft(await across(), `${row}: chips after the ${click} click`).toEqual(before);
+            expect.soft((await panel.boundingBox())!.y, `${row}: panel top`).toBeCloseTo(top, 0);
+            // The colour mode switch stands a little taller than the chips on its line.
+            expect
+              .soft(
+                Math.abs((await chip.boundingBox())!.y - box.y),
+                `${row}: down after the ${click} click`,
+              )
+              .toBeLessThanOrEqual(3);
           }
-          // At 200% the growing panel can be lifted to stay on the screen, so the second
-          // click may miss: only the sideways hold is promised there.
-          if (scale === 1)
-            await expect
-              .soft(panel.locator('[data-chips] button[aria-pressed="true"]'), `${row}: left on`)
-              .toHaveCount(0);
+          await expect
+            .soft(panel.locator('[data-chips] button[aria-pressed="true"]'), `${row}: left on`)
+            .toHaveCount(0);
         }
       });
 
-/** A large binder whose cards differ only in two colours and two rarities. */
-async function openFewChoices(page: Page, context: BrowserContext, width: number, height: number) {
+// The deck's View panel was taller than the room below its button and slid up over View and
+// Filters (MtgEngine#1089).
+for (const [width, height] of [
+  [1280, 800],
+  [1280, 720],
+  [1366, 768],
+  [1024, 768],
+] as const)
+  for (const scale of [1, 2] as const)
+    test(`View's panel stays under its button at ${width}x${height}, ${scale * 100}%`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'desktop-1280');
+      await open(page, context, width, height);
+      await textScale(page, scale);
+      await settle(page);
+      await view(page).click();
+      const panel = page.locator('.view-panel');
+      await settle(page);
+      const button = (await view(page).boundingBox())!;
+      const box = (await panel.boundingBox())!;
+      expect.soft(box.y, 'panel top').toBeGreaterThanOrEqual(button.y + button.height);
+      expect.soft(box.y + box.height, 'panel foot').toBeLessThanOrEqual(height);
+      await expect.soft(view(page)).toBeInViewport({ ratio: 1 });
+      const done = panel.getByRole('button', { name: 'Done' });
+      const last = panel.getByRole('button', { name: 'Reset view' });
+      await last.scrollIntoViewIfNeeded();
+      // A fraction of a pixel of the last control can stay under the panel's padding.
+      await expect.soft(last).toBeInViewport({ ratio: 0.98 });
+      // The head stays with the panel scrolled to its end.
+      await expect.soft(done).toBeInViewport({ ratio: 1 });
+      await done.click({ timeout: 2000 });
+      await expect(panel).toBeHidden();
+    });
+
+// The panel's place was stored once, at opening (MtgEngine#1089).
+for (const [name, button, panel] of [
+  ['Filters', '.filters-trigger', '.binder-panel'],
+  ['View', '.view-trigger', '.view-panel'],
+] as const)
+  test(`${name}'s panel follows its button after a resize and a turned iPad`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await open(page, context, 1280, 800);
+    await page.locator(button).click();
+    for (const [width, height] of [
+      [964, 800],
+      [744, 1133],
+      [1133, 744],
+    ] as const) {
+      await resize(page, { width, height });
+      await settle(page);
+      const at = (await page.locator(button).boundingBox())!;
+      expect
+        .soft((await page.locator(panel).boundingBox())!.y, `${width}x${height}: panel top`)
+        .toBeCloseTo(at.y + at.height + 8, 0);
+    }
+  });
+
+/** A binder whose cards differ only in two colours and two rarities. */
+async function openFewChoices(
+  page: Page,
+  context: BrowserContext,
+  width: number,
+  height: number,
+  cards: number,
+) {
   await resize(page, { width, height });
   await page.route('**/api/collections/*/query', (r) =>
     r.fulfill({
@@ -306,10 +380,10 @@ async function openFewChoices(page: Page, context: BrowserContext, width: number
         ...binder,
         pageData: {
           ...binder.pageData,
-          total: 300,
-          matchingCopies: 300,
-          totalRows: 300,
-          valuation: { ...binder.pageData.valuation, copies: 300 },
+          total: cards,
+          matchingCopies: cards,
+          totalRows: cards,
+          valuation: { ...binder.pageData.valuation, copies: cards },
         },
       },
     }),

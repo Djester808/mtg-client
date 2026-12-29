@@ -23,9 +23,8 @@
   }
 }
 // The popover's frame is the control system's (MtgEngine#369, #451): the control radius, the
-// popover shadow and the page surface every menu wears. Its top is set by place(): under the
-// trigger, lifted only as far as keeps the whole panel on screen, so Reset view is never
-// below the fold when the screen can hold the panel.
+// popover shadow and the page surface every menu wears. Its top and height are set by
+// placeUnderTrigger: under the button, scrolling in the room there, its head with Done kept.
 .view-panel:popover-open {
   @include ctl-popover-motion;
   box-sizing: border-box;
@@ -39,7 +38,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   width: min(360px, 100vw - 16px);
-  max-height: calc(100dvh - 16px);
+  max-height: var(--room, calc(100dvh - 16px));
   padding: 16px;
   border: 1px solid var(--ctl-border);
   border-radius: var(--ctl-radius);
@@ -59,6 +58,20 @@ footer,
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+// The head stays while the panel scrolls; a phone's sheet has its own, below.
+@include from($bp-phone) {
+  .view-panel:popover-open {
+    scroll-padding-top: calc(var(--ctl-h) + 24px);
+  }
+  header {
+    position: sticky;
+    top: -16px;
+    z-index: layers.local(2);
+    margin: -16px 0 -4px;
+    padding: 16px 0 4px;
+    background: var(--bg-surface);
+  }
 }
 header {
   font-size: 1.25em;
