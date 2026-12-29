@@ -46,19 +46,6 @@
   @include ctl-square;
 }
 
-.value-error {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: calc(12px * var(--text-scale, 1));
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.value-error button {
-  @include ctl-button;
-}
 .latest {
   &.is-loading {
     opacity: 0.45;

@@ -142,6 +142,10 @@ button {
   @include ctl-button;
   @include ctl-wrap;
 }
+button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
 .collection-insights > button {
   flex-basis: 100%;
 }

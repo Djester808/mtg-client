@@ -1,6 +1,6 @@
 <section class="card-community" aria-label="Community usage">
   <h3>Community <small>EDHREC</small></h3>
-  <p *ngIf="loading()" role="status">Loading community usage…</p>
+  <p *ngIf="loading() && !data()?.failed" role="status">Loading community usage…</p>
   <ng-container *ngIf="data() as usage">
     <ng-container *ngIf="usage.global as page"
       ><p *ngIf="page.hasPage && page.deckCount != null">
@@ -23,9 +23,14 @@
     <p *ngIf="usage.contextRequested && !usage.context && !usage.failed">
       This card is not listed on this commander’s community page.
     </p>
-    <p *ngIf="usage.failed">
-      Community usage could not be loaded. <button type="button" (click)="retry()">Retry</button>
-    </p>
+    <app-load-error
+      inline
+      *ngIf="usage.failed"
+      heading="Community usage didn't load"
+      [message]="usage.reason"
+      [busy]="loading()"
+      (action)="retry()"
+    />
     <ng-container *ngIf="usage.commanders.length"
       ><h4>Commanders using this card</h4>
       <ul>

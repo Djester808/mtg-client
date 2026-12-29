@@ -21,6 +21,7 @@ import { SelectMenuComponent } from '../select-menu/select-menu.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { RetryHoldDirective } from '../load-error/retry-hold';
 
 interface Choice {
   id: string | null;
@@ -31,7 +32,13 @@ interface Choice {
 @Component({
   selector: 'app-location-select',
   standalone: true,
-  imports: [CommonModule, SelectMenuComponent, LocationManagerComponent, NeedsConnectionDirective],
+  imports: [
+    CommonModule,
+    SelectMenuComponent,
+    LocationManagerComponent,
+    NeedsConnectionDirective,
+    RetryHoldDirective,
+  ],
   templateUrl: './location-select.component.html',
   styleUrls: ['./location-select.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -42,8 +42,10 @@ describe('Commander directory screen', () => {
       .expectOne('/api/explore/directory')
       .flush('offline', { status: 502, statusText: 'Unavailable' });
     f.detectChanges();
-    expect(page.failed()).toBeTrue();
-    expect(f.nativeElement.querySelector('[role=alert]').textContent).toContain('could not load');
+    expect(page.failed()).toBe('The server is unavailable. Try again in a moment.');
+    expect(f.nativeElement.querySelector('app-load-error').textContent).toContain(
+      "The directory didn't load",
+    );
     page.retry();
     http
       .expectOne('/api/explore/directory')

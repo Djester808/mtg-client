@@ -124,12 +124,12 @@ describe('Explore', () => {
     expect(c.page()).toBe(page);
     api.page.and.returnValue(throwError(() => new Error('offline')));
     params.next(convertToParamMap({ id: 'other' }));
-    expect(c.error()).toContain('unavailable');
+    expect(c.error()).toContain("didn't load");
     expect(c.page()).toBeNull();
     api.search.and.returnValue(throwError(() => new Error('offline')));
     c.searchText = 'Ring';
     c.search();
-    expect(c.error()).toContain('search');
+    expect(c.error()).toContain('Search');
     const router = TestBed.inject(Router);
     spyOn(router, 'navigate').and.resolveTo(true);
     c.changeVariant('budget');

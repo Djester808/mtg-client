@@ -943,7 +943,12 @@ describe('DeckDetailComponent — offline', () => {
     for (const status of [0, 403, 405, 500]) {
       const retry = fail(status);
       expect(el.textContent).toContain("This deck didn't load");
-      expect(el.textContent).toContain('Check your connection and try again. Your deck is safe.');
+      // A failure with a general reason (offline, a fault) shows it (MtgEngine#1010).
+      expect(el.textContent).toContain(
+        status === 0 || status === 500
+          ? 'Not found'
+          : 'Check your connection and try again. Your deck is safe.',
+      );
       expect(retry.textContent!.trim()).toBe('Try again');
       (store.dispatch as jasmine.Spy).calls.reset();
       retry.click();
