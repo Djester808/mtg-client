@@ -450,6 +450,30 @@ app-select-menu {
   }
 }
 
+// At large text "Import 502 cards" breaks onto two lines on the narrowest phones, and on a phone
+// on its side it pushes itself under the other two buttons (MtgEngine#1070). There the noun is
+// hidden from sight only, so the button keeps its full name.
+@mixin noun-unseen {
+  :host-context([data-large-text]) .import-noun {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@include upto(360px) {
+  @include noun-unseen;
+}
+
+@include short {
+  @include upto($bp-nav) {
+    @include noun-unseen;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .import-backdrop,
   .import-sheet {

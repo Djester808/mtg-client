@@ -520,7 +520,7 @@ for (const scale of [1, 2] as const) {
       await dialog.getByRole('button', { name: `Import ${refused + 1} cards` }).click();
       await expect(dialog.locator('[data-line="2"]')).toBeFocused();
       const taken = Math.min(refused, 500);
-      await expect(bulk).toHaveText(`Leave out all ${taken}`);
+      await expect(bulk).toHaveText(`Leave out ${taken}`);
 
       const sizes =
         page.viewportSize()!.width === 375
@@ -542,10 +542,29 @@ for (const scale of [1, 2] as const) {
           await noCutText(page, '.import-actions', { where });
           await noSmallText(page, '.import-actions', { where });
           if (size.width === 320 && scale === 2) {
-            const widths = await footer
+            // Back and "Import 7" may share a row (MtgEngine#1070): the block's edges still line up.
+            const [first, ...rest] = await footer.locator('button').evaluateAll((all) =>
+              all.map((b) => {
+                const r = b.getBoundingClientRect();
+                return [Math.round(r.left), Math.round(r.right)];
+              }),
+            );
+            expect(
+              [Math.min(...rest.map((r) => r[0])), Math.max(...rest.map((r) => r[1]))],
+              `${where}: the buttons under the first`,
+            ).toEqual(first);
+          }
+          // MtgEngine#1070: on a phone on its side the three share one row, and on the
+          // narrowest phone Import stays one line high.
+          if (size.width === 667 && scale === 2 && state === 'bulk') {
+            const tops = await footer
               .locator('button')
-              .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().width)));
-            expect(widths, `${where}: the stacked buttons`).toEqual(Array(3).fill(widths[1]));
+              .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
+            expect(tops, `${where}: one row of buttons`).toEqual(Array(3).fill(tops[0]));
+          }
+          if (size.width === 320 && scale === 2) {
+            const box = (await footer.locator('.import-primary').boundingBox())!;
+            expect(Math.round(box.height), `${where}: Import's height`).toBe(44);
           }
           if (size.width === 1280) {
             // As wide as its words: what is left beside them is the padding and border.
@@ -572,7 +591,7 @@ for (const scale of [1, 2] as const) {
 
       await expect(bulk).toHaveText('Undo');
       await expect(bulk).toBeFocused();
-      const note = `Left out ${taken} rows.${refused > 500 ? ' More may follow after the next try.' : ''}`;
+      const note = `Left out ${taken} rows.${refused > 500 ? ' More may follow.' : ''}`;
       await expect(footer.getByRole('status')).toHaveText(note);
       await expect(dialog.locator('.import-row.is-refused')).toHaveCount(0);
       expect(sent).toHaveLength(1);

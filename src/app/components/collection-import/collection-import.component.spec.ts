@@ -1510,6 +1510,31 @@ describe('Collection import sheet', () => {
         expect(group.open).toBeTrue();
       });
 
+      // MtgEngine#1070: the API names why each line is refused.
+      it('words each line by its reason, and keeps it through Leave out and Undo', () => {
+        const pick = importRow({ line: 4, status: 'ambiguous', candidates: [clb, m11] });
+        only([given(1, 'foil'), given(2, 'nonfoil'), given(3, 'etched'), pick]);
+        sheet.choose(pick, 'm11');
+        flushDom();
+        const body = refusedBody([0, 1, 2, 3]);
+        const reasons = ['tags', 'finish', undefined, 'tags'];
+        body.refusedLines = body.refusedLines.map((l, i) => ({ ...l, reason: reasons[i] }));
+        answer(body);
+
+        const tags = 'Your copy has over 20 tags, too many for a new finish.';
+        const said = [
+          `${tags} Leave it out, or remove some tags first.`,
+          "Doesn't come in regular. Leave it out, or fix the file.",
+          "Doesn't come in etched. Leave it out, or fix the file.",
+        ];
+        expect([1, 2, 3].map(why)).toEqual(said);
+        expect(why(4)).toBe(`${tags} Choose another printing or skip it.`);
+
+        click('Leave out 4');
+        click('Undo');
+        expect([1, 2, 3].map(why)).toEqual(said);
+      });
+
       it('reads an index as the place in the sent lines, past skipped, bad and left out rows', () => {
         only([
           importRow({ line: 1, status: 'ambiguous', candidates: [clb, m11] }),
@@ -2209,7 +2234,7 @@ describe('Collection import sheet', () => {
       sheet.choose(picked, 'm11');
       fixture.detectChanges();
       expect(marks()).toEqual([4, 5, 6, 7, 8, 9]);
-      expect(bulk()!.textContent!.trim()).toBe('Leave out all 6');
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 6');
 
       const button = bulk()!;
       press();
@@ -2230,7 +2255,7 @@ describe('Collection import sheet', () => {
       expect(footer()).toBe('Nothing imported. 6 rows need a change, from line 4.');
       expect(said()).toBe('');
       expect(document.activeElement).toBe(button);
-      expect(button.textContent!.trim()).toBe('Leave out all 6');
+      expect(button.textContent!.trim()).toBe('Leave out 6');
 
       press();
       const request = send();
@@ -2255,11 +2280,11 @@ describe('Collection import sheet', () => {
         501,
       );
       expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
-      expect(bulk()!.textContent!.trim()).toBe('Leave out all 500');
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 500');
 
       press();
 
-      expect(said()).toBe('Left out 500 rows. More may follow after the next try.');
+      expect(said()).toBe('Left out 500 rows. More may follow.');
       expect(footer()).toBeNull();
       expect(sheet.dropped().size).toBe(500);
       const request = send();
@@ -2366,6 +2391,22 @@ describe('Collection import sheet', () => {
       press();
       expect(summary().getAttribute('aria-live')).toBe('off');
       sheet.leaveOut(ready(2));
+      fixture.detectChanges();
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+    });
+
+    it('speaks the summary again after a Find card that fails (MtgEngine#1070)', () => {
+      const lost = importRow({ line: 4, status: 'unmatched', name: 'Lightnig Bolt' });
+      readFile('', preview({ rows: [ready(1), ready(2), lost] }));
+      refuse([0]);
+      press();
+      const summary = () => el().querySelector('.import-summary')!;
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      click('Fix name');
+      click('Find card');
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush(null, { status: 404, statusText: 'x' });
       fixture.detectChanges();
       expect(summary().hasAttribute('aria-live')).toBeFalse();
     });

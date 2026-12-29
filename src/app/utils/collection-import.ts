@@ -133,10 +133,26 @@ export function withReaderWords(preview: CollectionImportPreviewDto): Collection
   };
 }
 
-/** The lines a commit refused for their finish (MtgEngine#998). */
+/**
+ * Why a row is marked: the finish its printing does not come in, or `tags`, the API's word for a
+ * new finish that the row's own tags are too many for (MtgEngine#1070).
+ */
+export type ImportMark = CardFinish | 'tags';
+
+/** The sentence under a marked row; `choosable` when the row has a printing picker. */
+export function importMarkText(mark: ImportMark, choosable: boolean): string {
+  const tags = mark === 'tags';
+  const why = tags
+    ? 'Your copy has over 20 tags, too many for a new finish.'
+    : `Doesn't come in ${finishInfo(mark).short}.`;
+  if (choosable) return `${why} Choose another printing or skip it.`;
+  return `${why} Leave it out, or ${tags ? 'remove some tags first' : 'fix the file'}.`;
+}
+
+/** The lines a commit refused (MtgEngine#998, #1070). */
 export interface ImportRefusal {
-  /** The rows to mark, by file line, each with the finish it was sent in. */
-  lines: ReadonlyMap<number, CardFinish>;
+  /** The rows to mark, by file line, each with why. */
+  lines: ReadonlyMap<number, ImportMark>;
   /** Refused lines the API counted but did not list: it lists 500 (MtgEngine#1023). */
   unlisted: number;
 }
@@ -163,9 +179,9 @@ export function listedRefusal(
   const answer = body as { refusedLines?: unknown; refusedLineCount?: unknown } | null;
   const listed = answer?.refusedLines;
   if (!Array.isArray(listed)) return null;
-  const lines = new Map<number, CardFinish>();
+  const lines = new Map<number, ImportMark>();
   let readable = 0;
-  for (const entry of listed as ({ index?: unknown } | null)[]) {
+  for (const entry of listed as ({ index?: unknown; reason?: unknown } | null)[]) {
     const index = entry?.index;
     // A string such as "length" would read a property of the array.
     const row = typeof index === 'number' ? sent[index] : undefined;
@@ -173,7 +189,8 @@ export function listedRefusal(
     readable++;
     const same = now.find((n) => n.line === row.line);
     if (same?.scryfallId === row.scryfallId && same.finish === row.finish)
-      lines.set(row.line, row.finish);
+      // An API before MtgEngine#1070 gives no reason: every line it lists is for its finish.
+      lines.set(row.line, entry!.reason === 'tags' ? 'tags' : row.finish);
   }
   if (!readable) return null;
   const count = answer?.refusedLineCount;

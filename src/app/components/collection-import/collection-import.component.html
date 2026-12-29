@@ -140,10 +140,9 @@
                   <span class="import-row-name">{{ row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
                   <span class="import-row-reason">{{ reason(row) }}</span>
-                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >Doesn't come in {{ refusedWord(row.line) }}. Choose another printing or skip
-                    it.</span
-                  >
+                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)">{{
+                    markText(row.line, true)
+                  }}</span>
                 </div>
                 <div class="import-row-actions">
                   <app-select-menu
@@ -197,10 +196,9 @@
                       >{{ reason(row) }} Fix it, or it is skipped.</span
                     >
                   </ng-template>
-                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >Doesn't come in {{ refusedWord(row.line) }}. Choose another printing or skip
-                    it.</span
-                  >
+                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)">{{
+                    markText(row.line, true)
+                  }}</span>
                 </div>
                 <ng-container *ngIf="fixes().get(row.line) as fix; else fixButton">
                   <div class="import-fix">
@@ -300,10 +298,9 @@
                   <span class="import-row-name">{{ row.match?.name ?? row.name }}</span>
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
                   <span class="import-row-reason" *ngIf="reason(row) as why">{{ why }}</span>
-                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >Doesn't come in {{ refusedWord(row.line) }}. Leave it out, or fix the
-                    file.</span
-                  >
+                  <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)">{{
+                    markText(row.line, false)
+                  }}</span>
                 </div>
                 <div class="import-row-actions" *ngIf="refused()?.lines?.has(row.line)">
                   <button
@@ -420,11 +417,13 @@
           [disabled]="!busy() && (looking() || !tally().ready || overLimit())"
           [attr.aria-disabled]="busy() || null"
         >
-          {{
-            busy()
-              ? 'Importing…'
-              : 'Import ' + tally().copies + (tally().copies === 1 ? ' card' : ' cards')
-          }}
+          <!-- One span: the button is a flex box, which would drop the space before "cards". -->
+          <span
+            >{{ busy() ? 'Importing…' : 'Import ' + tally().copies
+            }}<span class="import-noun" *ngIf="!busy()">{{
+              tally().copies === 1 ? ' card' : ' cards'
+            }}</span></span
+          >
         </button>
         <!-- aria-disabled while reading, as Preview import: a disabled button drops focus. -->
         <ng-template #readAgain>
