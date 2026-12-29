@@ -157,6 +157,34 @@ async function expectReachable(control: Locator) {
     .toBe(true);
 }
 
+/**
+ * Refuses a commit as the API does (MtgEngine#1023): every line after the first, listed by its
+ * place in the request (500 at most), with the total and the sentence of CollectionImportService.
+ */
+async function refuseLines(page: Page, refused: number) {
+  await page.route(/\/api\/collections\/[^/]+\/import$/, (route) => {
+    const lines: { scryfallId: string; finish: string }[] = route.request().postDataJSON().lines;
+    // The sentence names the first refused line, which the tests below make a regular Wastes.
+    const sentence = "Wastes (CMM 1056) doesn't come in nonfoil.";
+    return answer(
+      route,
+      {
+        title: 'Invalid request',
+        status: 400,
+        detail: refused === 1 ? sentence : `${refused} lines can't be imported. First: ${sentence}`,
+        refusedLines: lines.slice(1, 501).map((line, i) => ({
+          index: i + 1,
+          scryfallId: line.scryfallId,
+          finish: line.finish,
+          finishes: ['nonfoil'],
+        })),
+        refusedLineCount: refused,
+      },
+      400,
+    );
+  });
+}
+
 /** A label may break between words, never inside one ("M11 / #14 / 9"). */
 async function wholeWords(label: Locator) {
   const lines = await label.evaluate((el) => {
@@ -374,4 +402,58 @@ for (const scale of [1, 2] as const) {
     await expect(dialog.locator('.import-summary')).toContainText('No finish given: 1 foil.');
     await capture(page, `one-row-${scale}`);
   });
+
+  for (const refused of [1, 6, 501]) {
+    test(`Import marks ${refused} refused rows from one answer ${at}`, async ({ page }) => {
+      test.slow();
+      const kinds = [wastes, omo, longName, solRing];
+      const rows = [
+        { ...wastes, line: 1 },
+        ...Array.from({ length: refused }, (_, i) => ({ ...kinds[i % 4], line: i + 2 })),
+      ];
+      await refuseLines(page, refused);
+      const dialog = await openImport(page, rows, scale);
+      await dialog.getByRole('button', { name: `Import ${refused + 1} cards` }).click();
+      const footer = dialog.getByRole('alert');
+      await expect(footer).toBeVisible();
+      await capture(page, `listed-${refused}-${scale}`);
+
+      const listed = Math.min(refused, 500);
+      await expect(footer).toHaveText(
+        refused === 1
+          ? 'Nothing imported. See line 2.'
+          : refused === 6
+            ? 'Nothing imported. 6 rows need a change, from line 2.'
+            : 'Nothing imported. 501 rows need a change. 500 are marked, from line 2.',
+      );
+      const marked = dialog.locator('.import-row.is-refused');
+      await expect(marked).toHaveCount(listed);
+      const words = ['regular', 'etched', 'regular', 'foil'];
+      const reasons = await marked.locator('.import-row-error').allTextContents();
+      expect(reasons.map((reason) => reason.trim())).toEqual(
+        Array.from(
+          { length: listed },
+          (_, i) => `Doesn't come in ${words[i % 4]}. Leave it out, or fix the file.`,
+        ),
+      );
+      const first = dialog.locator('[data-line="2"]');
+      await expect(first).toBeFocused();
+      await expectReachable(first.getByRole('button'));
+      await expect(dialog.locator('[data-line="1"]')).not.toHaveClass(/is-refused/);
+      await expect(dialog.getByRole('button', { name: 'Back' })).toBeInViewport({ ratio: 1 });
+      await noHorizontalScroll(page, `with ${refused} refused rows`);
+      if (refused < 501) await fits(page, `with ${refused} refused rows`);
+
+      // The last marked row, then one fewer on the footer once it is left out.
+      const last = marked.last();
+      await last.getByRole('button').scrollIntoViewIfNeeded();
+      await expectReachable(last.getByRole('button'));
+      await capture(page, `listed-${refused}-last-${scale}`);
+      if (refused === 6) {
+        await last.getByRole('button').click();
+        await expect(footer).toHaveText('Nothing imported. 5 rows need a change, from line 2.');
+        await expect(first).toBeFocused();
+      }
+    });
+  }
 }
