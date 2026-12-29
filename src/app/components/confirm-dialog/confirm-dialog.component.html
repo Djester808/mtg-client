@@ -15,9 +15,27 @@
       <div [id]="descriptionId">
         <p class="confirm-subject" *ngIf="subject" dir="auto">{{ subject }}</p>
         <p class="confirm-lead">{{ message }}</p>
+        <p class="confirm-lead confirm-note" *ngIf="note">{{ note }}</p>
       </div>
+      <button
+        *ngIf="linkLabel"
+        type="button"
+        class="confirm-link"
+        [attr.autofocus]="linkFocus ? '' : null"
+        (click)="linkFollowed.emit()"
+      >
+        {{ linkLabel }}
+      </button>
       <div class="confirm-actions">
-        <button type="button" class="confirm-cancel" (click)="cancelled.emit()">Cancel</button>
+        <!-- Cancel is where focus starts, also when a link stands before it. -->
+        <button
+          type="button"
+          class="confirm-cancel"
+          [attr.autofocus]="linkLabel && !linkFocus ? '' : null"
+          (click)="cancelled.emit()"
+        >
+          Cancel
+        </button>
         <button
           *ngIf="discardLabel"
           type="button"

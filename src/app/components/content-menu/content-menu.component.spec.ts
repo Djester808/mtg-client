@@ -759,4 +759,141 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     );
     req.flush(null);
   });
+
+  // MtgEngine#994: a block takes the player's comments off your own decks for everyone, and
+  // while it stands they can't be reported.
+  describe('what blocking does, and reporting first (MtgEngine#994)', () => {
+    const lead = () => document.querySelector('.confirm-lead')!.textContent!.trim();
+    const link = () => document.querySelector<HTMLButtonElement>('.confirm-link');
+    const cancel = () => document.querySelector<HTMLButtonElement>('.confirm-cancel')!;
+    const escape = () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      fixture.detectChanges();
+    };
+    const note = () => document.querySelector('.confirm-note')?.textContent!.trim() ?? null;
+    const BLOCK =
+      "You won't see their decks or comments, and they can't comment on your decks. " +
+      'Their comments leave your decks for everyone and come back when you unblock them in Account & security. ' +
+      "They aren't told.";
+
+    const openBlock = (kind: ContentKind) => {
+      create(kind);
+      document.body.appendChild(fixture.nativeElement);
+      open();
+      item('Block').click();
+      fixture.detectChanges();
+    };
+    const sendReport = async () => {
+      await fixture.whenStable();
+      document.querySelector<HTMLInputElement>('.report-reason input')!.click();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      document.querySelector<HTMLButtonElement>('.report-send')!.click();
+      const req = http.expectOne('/api/safety/reports');
+      expect(req.request.body).toEqual(
+        jasmine.objectContaining({ kind: 'Comment', targetId: 'id-1' }),
+      );
+      req.flush(null);
+      fixture.detectChanges();
+    };
+
+    afterEach(() => (fixture.nativeElement as HTMLElement).remove());
+
+    it('opened from a comment, says so and offers to report that comment first', () => {
+      openBlock('Comment');
+      expect(lead()).toBe(BLOCK);
+      expect(note()).toBe(
+        "If a moderator should see this comment, report it first: you can't while they're blocked.",
+      );
+      expect(link()!.textContent!.trim()).toBe('Report this comment first');
+      // Cancel still takes focus: Enter on arrival changes nothing.
+      expect(document.activeElement).toBe(cancel());
+    });
+
+    for (const kind of ['Post', 'Profile'] as const) {
+      it(`opened from a ${kind}, gives the advice without a report button`, () => {
+        openBlock(kind);
+        expect(lead()).toBe(BLOCK);
+        expect(note()).toBe(
+          "If a moderator should see one of their comments, report it first: you can't while they're blocked.",
+        );
+        expect(link()).toBeNull();
+      });
+    }
+
+    it('opens the one report dialog for that comment, and Escape steps back to the question', () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      expect(document.querySelectorAll('app-report-dialog').length).toBe(1);
+      expect(document.querySelector('[role=alertdialog]')).toBeNull();
+      expect(document.querySelector('.report-subject')!.textContent).toContain('alice');
+
+      escape();
+      expect(document.querySelector('app-report-dialog')).toBeNull();
+      expect(document.querySelector('[role=alertdialog]')).not.toBeNull();
+      expect(document.activeElement).toBe(link());
+
+      escape();
+      expect(document.querySelector('[role=alertdialog]')).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+      expect(removed).toBe(0);
+      http.expectNone(() => true);
+    });
+
+    it('a sent report returns to the question, without the advice, and Block still blocks', async () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      await sendReport();
+      expect(toasts).toEqual(['Report sent. Thanks for flagging it.']);
+      // The comment stays on the page until the question is answered: its menu holds the dialog.
+      expect(removed).toBe(0);
+      expect(lead()).toBe(BLOCK);
+      expect(note()).toBeNull();
+      expect(link()).toBeNull();
+      expect(document.activeElement).toBe(cancel());
+
+      document.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(trigger());
+      http.expectOne('/api/safety/blocks/alice').flush(null);
+      expect(blocked).toEqual([true]);
+      expect(removed).toBe(1);
+    });
+
+    it('cancelling after a sent report takes the reported comment away', async () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      await sendReport();
+      cancel().click();
+      fixture.detectChanges();
+      expect(removed).toBe(1);
+      expect(blocked).toEqual([]);
+
+      // The next block question starts fresh.
+      open();
+      item('Block').click();
+      fixture.detectChanges();
+      expect(link()).not.toBeNull();
+      cancel().click();
+      expect(removed).toBe(1);
+    });
+
+    it('a report from the menu after that closes on Escape and asks nothing about blocking', () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      escape();
+      escape();
+      open();
+      item('Report').click();
+      fixture.detectChanges();
+      escape();
+      expect(document.querySelector('[role=alertdialog]')).toBeNull();
+      expect(document.activeElement).toBe(trigger());
+    });
+  });
 });

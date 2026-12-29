@@ -50,6 +50,25 @@
   text-wrap: pretty;
 }
 
+.confirm-note {
+  margin-top: 12px;
+}
+
+// A way off the question (report first), not an answer to it: quiet, underlined, and its words
+// on the message's left edge.
+.confirm-link {
+  @include ctl-button(quiet);
+  height: auto;
+  min-height: var(--ctl-h);
+  margin: 4px 0 0 calc(-1 * var(--ctl-pad-x));
+  padding-block: 4px;
+  line-height: 1.4;
+  color: var(--accent-text);
+  text-align: left;
+  text-decoration: underline;
+  white-space: normal;
+}
+
 .confirm-actions {
   @include dialog-actions-pair;
 }

@@ -54,7 +54,17 @@ export class ConfirmDialogComponent {
   @Input() discardLabel: string | null = null;
   /** Asked from inside another sheet that sits above the page's dialogs (the location manager). */
   @Input() raised = false;
+  /** A second paragraph, for advice that would be lost inside the message. */
+  @Input() note: string | null = null;
+  /**
+   * A quiet text button under the message for something to do before answering ("Report this
+   * comment first"). Cancel still takes focus, unless `linkFocus` says the reader is coming
+   * back from where the link took them.
+   */
+  @Input() linkLabel: string | null = null;
+  @Input() linkFocus = false;
 
+  @Output() linkFollowed = new EventEmitter<void>();
   @Output() confirmed = new EventEmitter<void>();
   @Output() discarded = new EventEmitter<void>();
   @Output() cancelled = new EventEmitter<void>();
