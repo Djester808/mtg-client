@@ -34,6 +34,9 @@ import {
   PrintingDto,
 } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
+import { CardFilters } from '../../models/card-filters';
+import { keepFilters, restoreFilters } from '../../services/kept-filters';
+import { signedInAs } from '../../services/kept-filters.spec';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
 import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
@@ -183,6 +186,75 @@ async function setup(extraProviders: Provider[] = []) {
   (store.dispatch as jasmine.Spy).calls.reset();
   return { component, fixture, store };
 }
+
+// ── Kept filters (MtgEngine#1081) ────────────────────────────────────────────
+
+describe('DeckDetailComponent — kept filters', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    signedInAs('ann');
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+  });
+
+  function keep(change: (f: CardFilters) => void): void {
+    const f = new CardFilters();
+    change(f);
+    keepFilters('ann', 'deck', 'deck-1', f);
+  }
+  function kept(): CardFilters {
+    const f = new CardFilters();
+    restoreFilters('ann', 'deck', 'deck-1', f);
+    return f;
+  }
+  const card = (setCode: string) =>
+    makeDeckCard({ cardDetails: makeCard({ setCode: setCode.toUpperCase() }) });
+
+  /** The page, then its deck arriving from the API. */
+  async function arrive(cards: CollectionCardDto[]) {
+    const fixture = await configure([
+      provideMockStore({
+        initialState: { ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: null } },
+      }),
+      breakpoints(signal(false)),
+    ]);
+    fixture.detectChanges();
+    const deck = { ...makeDeck(cards), id: 'deck-1' };
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: deck },
+    });
+    return fixture.componentInstance;
+  }
+
+  it('opens with this deck as it was left, and keeps each change', async () => {
+    keep((f) => (f.query = 'elf'));
+    const { component } = await setup();
+    expect(component.filters.query).toBe('elf');
+    component.filters.query = 'ogre';
+    component.onFiltersChanged();
+    expect(kept().query).toBe('ogre');
+  });
+
+  it('keeps a set that a card of the deck is from', async () => {
+    keep((f) => f.selectSet('neo'));
+    expect((await arrive([card('m11'), card('neo')])).filters.set).toBe('neo');
+  });
+
+  it('drops a set no card of the deck is from any more', async () => {
+    keep((f) => f.selectSet('zen'));
+    expect((await arrive([card('m11')])).filters.set).toBeNull();
+    expect(kept().set).toBeNull();
+  });
+
+  it('judges no set while a card has no details', async () => {
+    keep((f) => f.selectSet('zen'));
+    const bare = makeDeckCard({ id: 'bare', cardDetails: null });
+    expect((await arrive([card('m11'), bare])).filters.set).toBe('zen');
+  });
+});
 
 describe('DeckDetailComponent — Build and board edits', () => {
   const island = makeDeckCard({ cardDetails: makeCard({ name: 'Island' }) });

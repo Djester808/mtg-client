@@ -19,6 +19,7 @@
         title-action
         class="modal-title-btn"
         *ngIf="viewedEntry(modalCol, card) as viewed"
+        appNeedsConnection
         (click)="move.emit(viewed)"
         title="Move this card to another collection"
       >
