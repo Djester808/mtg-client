@@ -5,7 +5,7 @@
     [returnFocusTo]="
       bulk && busy
         ? '.select-done, app-collection-select-bar button:last-child'
-        : stale
+        : bulk || stale
           ? '.select-move-btn:not(:disabled), .select-done'
           : null
     "

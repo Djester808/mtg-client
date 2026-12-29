@@ -53,6 +53,37 @@ describe('CollectionSelectBarComponent — the reason they are off', () => {
     expect(said()).toBe('');
   }));
 
+  it('starts the 600 ms again when another request goes out', fakeAsync(() => {
+    hold('loading');
+    pass(400);
+    fixture.componentRef.setInput('request', 2);
+    fixture.detectChanges();
+    pass(599);
+    expect(said()).toBe('');
+    pass(1);
+    expect(said()).toBe('Move and Edit are off while the list loads.');
+    // The line is already up: a further request leaves it there.
+    fixture.componentRef.setInput('request', 3);
+    fixture.detectChanges();
+    expect(said()).toBe('Move and Edit are off while the list loads.');
+    hold('');
+  }));
+
+  it('waits for no line while the buttons are on', fakeAsync(() => {
+    fixture.componentRef.setInput('request', 2);
+    fixture.detectChanges();
+    pass(700);
+    expect(said()).toBe('');
+    // A timer started here would be left running and fail this fakeAsync test.
+  }));
+
+  it('stops the wait for the line when the bar goes', fakeAsync(() => {
+    hold('loading');
+    pass(1);
+    fixture.destroy();
+    // fakeAsync fails a test that leaves a timer behind.
+  }));
+
   it('says at once that the list did not load, in the line and the tooltips', fakeAsync(() => {
     hold('loading');
     hold('failed');

@@ -57,6 +57,44 @@ describe('Server collection paging', () => {
     expect(service.hold).toBe('');
     service.destroy();
   }));
+  it('keeps the hold when an older page arrives during the wait for a newer one', fakeAsync(() => {
+    const queries = new CollectionQueryState(),
+      service = new CollectionPageService(queries);
+    service.bind('owned', () => undefined);
+    service.rows(fixture(), queries.from(EMPTY_FILTER, false));
+    service.rows(fixture(), queries.from({ ...EMPTY_FILTER, finish: 'foil' }, false));
+    service.loaded();
+    expect(service.hold).toBe('loading');
+    tick(180);
+    service.loaded();
+    expect(service.hold).toBe('');
+    service.destroy();
+  }));
+  it('names the page of the cards shown when the next one fails', fakeAsync(() => {
+    const queries = new CollectionQueryState(),
+      service = new CollectionPageService(queries);
+    service.bind('owned', () => undefined);
+    service.rows(fixture(), queries.from(EMPTY_FILTER, false));
+    service.go(1);
+    expect(service.index).toBe(1);
+    tick(180);
+    service.fail();
+    expect(service.index).toBe(0);
+    // Try again still asks for the page that was wanted.
+    expect(queries.get('owned').page).toBe(2);
+    service.destroy();
+  }));
+  it('counts a failure with an empty reason as a failure', fakeAsync(() => {
+    const queries = new CollectionQueryState(),
+      service = new CollectionPageService(queries);
+    service.bind('owned', () => undefined);
+    service.retry();
+    tick(180);
+    service.fail('');
+    expect(service.failed).toBeTrue();
+    expect(service.hold).toBe('failed');
+    service.destroy();
+  }));
   it('refreshes the first page with a restored mana filter', fakeAsync(() => {
     const queries = new CollectionQueryState();
     const service = new CollectionPageService(queries);

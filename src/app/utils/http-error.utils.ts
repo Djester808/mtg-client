@@ -1,4 +1,5 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
+import { TimeoutError } from 'rxjs';
 import { readerFinishWords } from '../models/card-finishes';
 
 /**
@@ -169,6 +170,8 @@ function reason(err: HttpErrorResponse, ai: boolean): string {
  * failure the server gave no general reason for (a 403, a 404), so a screen's advice stands.
  */
 export function loadFailure(err: unknown, ai = false): { message: string } {
+  // A request given up on at its own time limit: the server never answered (MtgEngine#1046).
+  if (err instanceof TimeoutError) return { message: TOO_SLOW };
   const message = err instanceof HttpErrorResponse && saysMore(err.status) ? reason(err, ai) : '';
   return { message };
 }
