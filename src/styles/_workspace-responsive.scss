@@ -222,13 +222,13 @@
   }
 }
 
-/// The deck's one toolbar line: the search field grows, to 860 px at most, and Filters and View
-/// end where the header's Add cards ends.
+/// The deck's one toolbar line: the search field fills the row up to Filters, and Filters and
+/// View end where the header's Add cards ends (MtgEngine#1083).
 @mixin deck-toolbar-line($room: 520px) {
   @container cgf (min-width: #{$room}) {
     .cgf-row {
-      grid-template-areas: 'center . facets view';
-      grid-template-columns: minmax(180px, 860px) minmax(0, 1fr) max-content max-content;
+      grid-template-areas: 'center facets view';
+      grid-template-columns: minmax(180px, 1fr) max-content max-content;
       gap: 8px;
     }
     // The column sets the field's width here, not the shared search's own 480 px cap.
@@ -453,6 +453,51 @@
     }
   }
 
+  // From $bp-nav the search line ends where the header does, also below $bp-wide and with
+  // large text, and Filters opens its panel under its own button, right edges in line
+  // (MtgEngine#1083). A browser without CSS anchors keeps the panel under the search field.
+  @include from($bp-nav) {
+    // Through .groups-area, to outweigh the bar's own 480 px search column.
+    app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
+      @include deck-toolbar-line(640px);
+    }
+    // Large text makes Filters and View wider. Where one line would cut the field's words,
+    // the field takes a row and the two keep its right end.
+    html[data-large-text] app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
+      @container cgf (min-width: 640px) {
+        .cgf-row {
+          grid-template-areas: 'center center center' '. facets view';
+          grid-template-columns: minmax(0, 1fr) max-content max-content;
+        }
+        .cgf-row .filter-wrap {
+          max-width: none;
+        }
+      }
+      @include deck-toolbar-line(1000px);
+    }
+    // Only where the lines above hold the button at the right end.
+    @supports (anchor-name: --deck-filters) {
+      app-deck-detail app-card-grid-filters .filters-trigger {
+        anchor-name: --deck-filters;
+      }
+      app-deck-detail app-collection-filters section.binder-panel[role='dialog']:not([hidden]) {
+        @container cgf (min-width: 640px) {
+          position-anchor: --deck-filters;
+          // Against the button, and narrower where it stands too near the left edge for
+          // the whole width.
+          left: 8px;
+          right: anchor(right);
+          margin-left: auto;
+          // `auto` fills the room up to the button; a percentage would measure the window.
+          width: auto;
+          max-width: 616px;
+          min-width: 0;
+          transform-origin: top right;
+        }
+      }
+    }
+  }
+
   // One row on a computer, as the mock-up draws it: the board switch, then search, Filters
   // and View, also beside an open panel. Large text and narrower windows fold as before.
   @include from($bp-wide) {
@@ -488,11 +533,6 @@
         }
         @include deck-toolbar-line;
       }
-    }
-    // Large text folds the board switch onto its own line; the search line still ends where
-    // the header does.
-    html[data-large-text] app-deck-detail app-card-grid-filters.filter-bar.has-owned {
-      @include deck-toolbar-line(1000px);
     }
     // The switch is as tall as the controls beside it; each option's target reaches over
     // the frame.

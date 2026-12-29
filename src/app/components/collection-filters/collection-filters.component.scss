@@ -160,13 +160,23 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
 
   @include from($bp-phone) {
     inset: var(--top, 8px) auto auto;
-    left: clamp(8px, var(--anchor), max(8px, 100vw - var(--panel-width, 616px) - 8px));
+    // Held by its right edge, where the widest panel from the search field ends: a narrow
+    // panel and the widest one have Done in the same place (MtgEngine#1083).
+    right: max(8px, 100% - var(--anchor) - min(616px, 100% - 16px));
     min-width: 360px;
     width: max-content;
     max-width: min(616px, 100vw - 16px);
     --limit: calc(100dvh - 16px);
     border-radius: var(--ctl-popover-radius);
     transform-origin: top left;
+    // "Loading choices…" is as wide as the answer will be. Few filters draw it narrower.
+    // A panel with a Tag field keeps that width too: typing there must not move its button
+    // from under the open list.
+    &.waiting,
+    &.first-open,
+    &:has(.tag-field) {
+      width: min(616px, 100vw - 16px);
+    }
   }
 }
 header,
