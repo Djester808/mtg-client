@@ -6,6 +6,7 @@ import {
   ChangeDetectorRef,
   ElementRef,
   Signal,
+  inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
@@ -43,6 +44,10 @@ import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile
 import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { flyCardGhost } from '../../shared/fly-card';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { SaveStatusComponent } from '../../components/save-status/save-status.component';
+import { ToastService } from '../../services/toast.service';
+import { PendingSave } from '../../store/pending-save';
+import { injectSaveAnswer } from '../../store/save-answer';
 
 @Component({
   selector: 'app-collection-list',
@@ -62,6 +67,7 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
     NameClampDirective,
     NameClampToggleComponent,
     NeedsConnectionDirective,
+    SaveStatusComponent,
   ],
   templateUrl: './collection-list.component.html',
   styleUrls: ['./collection-list.component.scss'],
@@ -98,6 +104,11 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   private bumpTimer: ReturnType<typeof setTimeout> | null = null;
 
   private destroy$ = new Subject<void>();
+
+  private readonly toast = inject(ToastService);
+  private readonly sendSave = injectSaveAnswer();
+  readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
+  readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
 
   constructor(
     private store: Store<AppState>,
@@ -136,22 +147,27 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   openCreateForm(): void {
     this.createForm.reset({ name: '', description: '' });
+    this.create.reset();
     this.showCreateForm = true;
   }
 
+  /** Stays while saving, so the answer finds the window and nobody creates it twice. */
   closeCreateForm(): void {
-    this.showCreateForm = false;
+    if (!this.create.busy) this.showCreateForm = false;
   }
 
   submitCreate(): void {
     if (this.createForm.invalid) return;
-    const { name, description } = this.createForm.value;
-    this.store.dispatch(
-      CollectionActions.createCollection({
-        request: { name: name.trim(), description: description?.trim() || null },
-      }),
+    const name = this.createForm.value.name.trim();
+    const description = this.createForm.value.description?.trim() || null;
+    this.create.run(
+      name,
+      (ticket) => CollectionActions.createCollection({ request: { name, description }, ticket }),
+      (gone) => {
+        if (gone) this.toast.show(`Created “${name}”.`, 'success');
+        else this.showCreateForm = false;
+      },
     );
-    this.showCreateForm = false;
   }
 
   // ---- Delete --------------------------------------------
@@ -224,6 +240,8 @@ export class CollectionListComponent implements OnInit, OnDestroy {
 
   startRename(col: CollectionDto): void {
     this.menuColId = null;
+    if (this.rename.busy) return;
+    this.rename.reset();
     this.renamingColId = col.id;
     this.renameDraft = col.name;
     // The tile menu has already given focus back to its trigger, and `autofocus` only fires when
@@ -233,29 +251,43 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Saves the draft. Focus goes back to the tile's menu button unless the user sent it to
-   * another control (`returnFocus` false, a blur with a target). Once the rename has ended
-   * this does nothing, so the blur that Enter or Escape causes cannot save a second time.
+   * Saves the draft. The field stays, with what was typed, until the server accepts it
+   * (MtgEngine#1091). Focus then goes back to the tile's menu button unless the user sent it to
+   * another control. `left` is a save by blur, and `returnFocus` false a blur with a target.
    */
-  commitRename(col: CollectionDto, returnFocus = true): void {
-    if (this.renamingColId !== col.id) return;
+  commitRename(col: CollectionDto, returnFocus = true, left = false): void {
+    if (this.renamingColId !== col.id || this.rename.busy) return;
     const name = this.renameDraft.trim();
-    if (name && name !== col.name) {
-      this.store.dispatch(
+    if (!name || name === col.name) {
+      this.endRename(col.id, returnFocus);
+      return;
+    }
+    this.rename.run(
+      name,
+      (ticket) =>
         CollectionActions.updateCollectionMeta({
           id: col.id,
           name,
           description: col.description ?? null,
           coverUri: col.coverUri ?? null,
+          ticket,
         }),
-      );
-    }
-    this.endRename(col.id, returnFocus);
+      (gone) => {
+        if (gone) return;
+        const here = document.activeElement;
+        const field = this.host.nativeElement.querySelector('.rename-input');
+        this.endRename(col.id, returnFocus && (here === field || here === document.body));
+      },
+      left,
+    );
   }
 
+  /** Not while saving: the answer is on its way, and the typed name must outlive a failure. */
   cancelRename(): void {
     // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
-    if (this.renamingColId !== null) this.endRename(this.renamingColId, true);
+    if (this.renamingColId !== null && !this.rename.busy) {
+      this.endRename(this.renamingColId, true);
+    }
   }
 
   private endRename(id: string, returnFocus: boolean): void {

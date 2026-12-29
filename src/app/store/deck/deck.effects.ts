@@ -282,10 +282,12 @@ export class DeckEffects {
   createDeck$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.createDeck),
-      concatMap(({ type: _type, ...request }) =>
+      concatMap(({ type: _type, ticket, ...request }) =>
         this.api.createDeck(request).pipe(
-          map((deck) => DeckActions.createDeckSuccess({ deck })),
-          catchError((err) => of(DeckActions.createDeckFailure({ error: describeHttpError(err) }))),
+          map((deck) => DeckActions.createDeckSuccess({ deck, answers: ticket })),
+          catchError((err) =>
+            of(DeckActions.createDeckFailure({ error: describeHttpError(err), answers: ticket })),
+          ),
         ),
       ),
       restartOnSessionChange(this.actions$),
@@ -296,14 +298,16 @@ export class DeckEffects {
     this.actions$.pipe(
       ofType(DeckActions.updateDeckMeta),
       // Only the fields the caller set travel: the server keeps anything left out.
-      concatMap(({ id, type: _type, ...patch }) =>
-        this.api.updateDeck(id, patch).pipe(
-          map((deck) => DeckActions.updateDeckMetaSuccess({ deck })),
+      concatMap(({ id, type: _type, ticket, ...patch }) => {
+        // Only a write somebody waits for names its answer.
+        const waited = ticket ? { answers: ticket } : {};
+        return this.api.updateDeck(id, patch).pipe(
+          map((deck) => DeckActions.updateDeckMetaSuccess({ deck, ...waited })),
           catchError((err) =>
-            of(DeckActions.updateDeckMetaFailure({ error: describeHttpError(err) })),
+            of(DeckActions.updateDeckMetaFailure({ error: describeHttpError(err), ...waited })),
           ),
-        ),
-      ),
+        );
+      }),
       restartOnSessionChange(this.actions$),
     ),
   );
@@ -416,6 +420,8 @@ export class DeckEffects {
           DeckActions.updateCardFailure,
           DeckActions.removeCardFailure,
         ),
+        // Whoever waits for this write says the reason where the reader is (save-answer.ts).
+        filter((failure) => !('answers' in failure && failure.answers)),
         tap(({ error }) => this.toast.error(error)),
       ),
     { dispatch: false },

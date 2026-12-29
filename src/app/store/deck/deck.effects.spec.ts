@@ -674,6 +674,19 @@ describe('DeckEffects updateDeckMeta$', () => {
     expect(received).toEqual([DeckActions.updateDeckMetaSuccess({ deck })]);
     sub.unsubscribe();
   });
+
+  it('keeps the ticket off the wire and names it on the answer (MtgEngine#1091)', () => {
+    const deck = { id: 'deck-1' } as DeckDetailDto;
+    api.updateDeck.and.returnValue(of(deck));
+    const received: unknown[] = [];
+    const sub = TestBed.inject(DeckEffects).updateDeckMeta$.subscribe((a) => received.push(a));
+
+    actions$.next(DeckActions.updateDeckMeta({ id: 'deck-1', name: 'Renamed', ticket: 7 }));
+
+    expect(api.updateDeck).toHaveBeenCalledOnceWith('deck-1', { name: 'Renamed' });
+    expect(received).toEqual([DeckActions.updateDeckMetaSuccess({ deck, answers: 7 })]);
+    sub.unsubscribe();
+  });
 });
 
 describe('DeckEffects deleteDeck$', () => {

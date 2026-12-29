@@ -220,11 +220,16 @@ export class CollectionEffects {
   createCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.createCollection),
-      concatMap(({ request }) =>
+      concatMap(({ request, ticket: answers }) =>
         this.api.createCollection(request).pipe(
-          map((collection) => CollectionActions.createCollectionSuccess({ collection })),
+          map((collection) => CollectionActions.createCollectionSuccess({ collection, answers })),
           catchError((err) =>
-            of(CollectionActions.createCollectionFailure({ error: describeHttpError(err) })),
+            of(
+              CollectionActions.createCollectionFailure({
+                error: describeHttpError(err),
+                answers,
+              }),
+            ),
           ),
         ),
       ),
@@ -248,11 +253,18 @@ export class CollectionEffects {
   updateCollectionMeta$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.updateCollectionMeta),
-      concatMap(({ id, name, description, coverUri }) =>
+      concatMap(({ id, name, description, coverUri, ticket: answers }) =>
         this.api.updateCollection(id, { name, description, coverUri }).pipe(
-          map((collection) => CollectionActions.updateCollectionMetaSuccess({ collection })),
+          map((collection) =>
+            CollectionActions.updateCollectionMetaSuccess({ collection, answers }),
+          ),
           catchError((err) =>
-            of(CollectionActions.updateCollectionMetaFailure({ error: describeHttpError(err) })),
+            of(
+              CollectionActions.updateCollectionMetaFailure({
+                error: describeHttpError(err),
+                answers,
+              }),
+            ),
           ),
         ),
       ),
@@ -528,6 +540,8 @@ export class CollectionEffects {
           CollectionActions.moveCardFailure,
           CollectionActions.mergeCollectionsFailure,
         ),
+        // Whoever waits for this write says the reason where the reader is (save-answer.ts).
+        filter((failure) => !('answers' in failure && failure.answers)),
         tap(({ error }) => this.toast.error(error)),
       ),
     { dispatch: false },

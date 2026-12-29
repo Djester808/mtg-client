@@ -54,15 +54,23 @@
             <i class="bi bi-pencil" aria-hidden="true"></i>
           </button>
         </div>
-        <div class="header-name-wrap" *ngIf="isRenaming">
+        <div class="header-name-wrap is-renaming" *ngIf="isRenaming">
           <input
             class="rename-input"
             aria-label="Deck name"
             [(ngModel)]="renameDraft"
+            [readonly]="rename.busy"
+            [attr.aria-invalid]="rename.error ? true : null"
+            [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
             autocomplete="off"
-            (keydown.enter)="$event.preventDefault(); commitRename(deck); focusRenameOpener()"
-            (keydown.escape)="cancelRename(); focusRenameOpener()"
-            (blur)="isRenaming && commitRename(deck)"
+            (keydown.enter)="$event.preventDefault(); commitRename(deck)"
+            (keydown.escape)="cancelRename()"
+            (blur)="isRenaming && commitRename(deck, true)"
+          />
+          <app-save-status
+            errorId="deck-rename-error"
+            [busyText]="rename.busy ? 'Saving…' : ''"
+            [error]="rename.error"
           />
         </div>
 

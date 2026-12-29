@@ -45,9 +45,10 @@ export const CollectionActions = createActionGroup({
     'Refresh Insights Success': props<{ id: string; summary: CollectionSummary }>(),
 
     // Create
-    'Create Collection': props<{ request: CreateCollectionRequest }>(),
-    'Create Collection Success': props<{ collection: CollectionDetailDto }>(),
-    'Create Collection Failure': props<{ error: string }>(),
+    // `ticket` and `answers` pair a write with its answer for a caller that waits (save-answer.ts).
+    'Create Collection': props<{ request: CreateCollectionRequest; ticket?: number }>(),
+    'Create Collection Success': props<{ collection: CollectionDetailDto; answers?: number }>(),
+    'Create Collection Failure': props<{ error: string; answers?: number }>(),
 
     // Delete
     // `name` is what the undo banner says was deleted.
@@ -70,9 +71,13 @@ export const CollectionActions = createActionGroup({
       name: string;
       description: string | null;
       coverUri: string | null;
+      ticket?: number;
     }>(),
-    'Update Collection Meta Success': props<{ collection: CollectionDetailDto }>(),
-    'Update Collection Meta Failure': props<{ error: string }>(),
+    'Update Collection Meta Success': props<{
+      collection: CollectionDetailDto;
+      answers?: number;
+    }>(),
+    'Update Collection Meta Failure': props<{ error: string; answers?: number }>(),
 
     // Requests outside the store share the same refresh gate as card actions.
     'Write Started': props<{ ids: string[] }>(),

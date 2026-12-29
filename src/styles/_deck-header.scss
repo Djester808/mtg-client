@@ -179,6 +179,13 @@
         flex-basis: 22rem;
       }
     }
+
+    // The field, then what it says about its save (MtgEngine#1091).
+    &.is-renaming {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0;
+    }
   }
 
   .header-name {

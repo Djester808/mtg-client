@@ -73,6 +73,18 @@ describe('deckReducer', () => {
       expect(state.decks[0].secondaryCommanderOracleId).toBe(secondaryCommanderOracleId);
     }
   });
+  it('does not copy the save ticket into the deck (MtgEngine#1091)', () => {
+    const base: DeckState = { ...initialState(), activeDeck: makeDeckDetail() };
+
+    const state = deckReducer(
+      base,
+      DeckActions.updateDeckMeta({ id: base.activeDeck!.id, name: 'Renamed', ticket: 7 }),
+    );
+
+    expect(state.activeDeck!.name).toBe('Renamed');
+    expect('ticket' in state.activeDeck!).toBeFalse();
+  });
+
   // ---- legality (#129) ----------------------------------------------
 
   const ILLEGAL = { isLegal: false, cardCount: 1, issues: ['DeckSize' as const], cards: [] };

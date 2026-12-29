@@ -49,6 +49,10 @@ import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { SaveStatusComponent } from '../../components/save-status/save-status.component';
+import { ToastService } from '../../services/toast.service';
+import { PendingSave } from '../../store/pending-save';
+import { injectSaveAnswer } from '../../store/save-answer';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { DeckFormatPickerComponent } from './deck-format-picker.component';
@@ -77,6 +81,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     NameClampToggleComponent,
     LoadErrorComponent,
     NeedsConnectionDirective,
+    SaveStatusComponent,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
@@ -114,6 +119,11 @@ export class DeckListComponent implements OnInit, OnDestroy {
   dragOverDeckId: string | null = null;
 
   private destroy$ = new Subject<void>();
+
+  private readonly toast = inject(ToastService);
+  private readonly sendSave = injectSaveAnswer();
+  readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
+  readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
 
   // ---- Import modal state --------------------------------
   showImportModal = false;
@@ -306,25 +316,34 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   openCreateForm(): void {
     this.createForm.reset({ name: '', format: null });
+    this.create.reset();
     this.showCreateForm = true;
   }
 
+  /** Stays while saving, so the answer finds the window and nobody creates it twice. */
   closeCreateForm(): void {
-    this.showCreateForm = false;
+    if (!this.create.busy) this.showCreateForm = false;
   }
 
   submitCreate(): void {
     if (this.createForm.invalid) return;
-    const { name, format } = this.createForm.value;
-    this.store.dispatch(
-      DeckActions.createDeck({
-        ...(this.list.folder() ? { folderId: this.list.folder() } : {}),
-        name: name.trim(),
-        coverUri: null,
-        format: format ?? null,
-      }),
+    const name = this.createForm.value.name.trim();
+    const format = this.createForm.value.format ?? null;
+    this.create.run(
+      name,
+      (ticket) =>
+        DeckActions.createDeck({
+          ...(this.list.folder() ? { folderId: this.list.folder() } : {}),
+          name,
+          coverUri: null,
+          format,
+          ticket,
+        }),
+      (gone) => {
+        if (gone) this.toast.show('Created ' + name + '.', 'success');
+        else this.showCreateForm = false;
+      },
     );
-    this.showCreateForm = false;
   }
 
   // ---- Format modal --------------------------------------
@@ -447,6 +466,8 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   startRename(deck: DeckDto): void {
     this.menuDeckId = null;
+    if (this.rename.busy) return;
+    this.rename.reset();
     this.renamingDeckId = deck.id;
     this.renameDraft = deck.name;
     // The field replaces the menu item that had focus; `autofocus` only works on page load.
@@ -455,23 +476,36 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Saves the draft. Focus goes back to the tile's menu button unless the user sent it to
-   * another control (`returnFocus` false, a blur with a target). Enter and Escape move focus
-   * and the field's blur then calls this again: once the rename has ended, that call must not
-   * save (or save twice).
+   * Saves the draft. The field stays, with what was typed, until the server accepts it
+   * (MtgEngine#1091). Focus then goes back to the tile's menu button unless the user sent it to
+   * another control. `left` is a save by blur, and `returnFocus` false a blur with a target.
    */
-  commitRename(deck: DeckDto, returnFocus = true): void {
-    if (this.renamingDeckId !== deck.id) return;
+  commitRename(deck: DeckDto, returnFocus = true, left = false): void {
+    if (this.renamingDeckId !== deck.id || this.rename.busy) return;
     const name = this.renameDraft.trim();
-    if (name && name !== deck.name) {
-      this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, name }));
+    if (!name || name === deck.name) {
+      this.endRename(deck.id, returnFocus);
+      return;
     }
-    this.endRename(deck.id, returnFocus);
+    this.rename.run(
+      name,
+      (ticket) => DeckActions.updateDeckMeta({ id: deck.id, name, ticket }),
+      (gone) => {
+        if (gone) return;
+        const here = document.activeElement;
+        const field = this.host.nativeElement.querySelector('.rename-input');
+        this.endRename(deck.id, returnFocus && (here === field || here === document.body));
+      },
+      left,
+    );
   }
 
+  /** Not while saving: the answer is on its way, and the typed name must outlive a failure. */
   cancelRename(): void {
     // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
-    if (this.renamingDeckId !== null) this.endRename(this.renamingDeckId, true);
+    if (this.renamingDeckId !== null && !this.rename.busy) {
+      this.endRename(this.renamingDeckId, true);
+    }
   }
 
   private endRename(id: string, returnFocus: boolean): void {
