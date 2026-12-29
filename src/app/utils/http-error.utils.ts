@@ -124,6 +124,22 @@ export function describeAiError(err: unknown, fallback: string): string {
 export const saysMore = (status: number | undefined): boolean =>
   status === 429 || status === 502 || status === 504;
 
+/**
+ * The sentence for an action the reader asked for that did not happen (hide, block, report).
+ * The server's safe reason when it refused (a 4xx, a limit, a timed wait), the connection
+ * advice only when the API never answered, and otherwise just "try again": a crash's detail
+ * or a body that is not the API's is never shown (MtgEngine#1059).
+ */
+export function describeRefusal(err: HttpErrorResponse, failed: string): string {
+  if (neverReachedApi(err)) return `${failed} Check your connection and try again.`;
+  const retry = `${failed} Try again.`;
+  // A gateway's 429 may be text; describeHttpError words that from Retry-After.
+  if (err.status !== 429 && (typeof err.error === 'string' || isCrash(err.status))) return retry;
+  return describeHttpError(err, retry);
+}
+
+const isCrash = (status: number): boolean => status >= 500 && !saysMore(status);
+
 /** Keep the screen's own recovery advice unless the server gives a specific wait or outage. */
 export function loadFailure(err: unknown, ai = false): { message: string } {
   const message =
