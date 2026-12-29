@@ -601,7 +601,12 @@
       (action)="loadMore()"
     />
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
-      <button class="load-more-btn" (click)="loadMore()" [disabled]="loadingMore">
+      <button
+        [appLoadMore]="loadingMore"
+        entries=".result-cell, .result-row"
+        class="load-more-btn"
+        (click)="loadMore()"
+      >
         {{ loadingMore ? 'Loading…' : 'Load more' }}
       </button>
     </div>

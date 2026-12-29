@@ -10,6 +10,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../components/load-error/load-more.directive';
 import { CommonModule, Location } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
 import {
@@ -75,6 +76,7 @@ export interface KeywordCategoryGroup {
   standalone: true,
   imports: [
     LoadErrorComponent,
+    LoadMoreDirective,
     CommonModule,
     SearchInputComponent,
     RuleBlockComponent,

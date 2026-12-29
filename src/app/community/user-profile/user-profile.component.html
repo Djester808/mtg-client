@@ -303,10 +303,11 @@
           (action)="loadMoreComments()"
         />
         <button
+          [appLoadMore]="commentsLoading"
+          entries=".up-comment-row"
           type="button"
           class="up-more"
           *ngIf="hasMoreComments && !commentsFailed"
-          [disabled]="commentsLoading"
           (click)="loadMoreComments()"
         >
           {{ commentsLoading ? 'Loading…' : 'Load more' }}

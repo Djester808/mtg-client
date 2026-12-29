@@ -2887,11 +2887,11 @@ app-card-search-panel,
       color 0.15s,
       border-color 0.15s;
 
-    &:hover:not(:disabled) {
+    &:hover:not([aria-disabled='true']) {
       color: var(--accent-text);
       border-color: var(--gold-dim);
     }
-    &:disabled {
+    &[aria-disabled='true'] {
       opacity: 0.4;
       cursor: default;
     }

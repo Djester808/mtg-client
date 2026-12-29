@@ -122,15 +122,21 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     if (open.filter((w) => w.trapFocus).pop() !== this) return;
     const host = this.host.nativeElement;
     const active = this.document.activeElement!;
-    // Focus in a window, or in a menu lifted out of one, has its own keys.
+    // Focus in a window, or in a menu lifted out of one, has its own keys. A window or a popover
+    // around this one does not count where focus is on what holds this one: a click on the
+    // words of Build's filters sheet focuses its `<dialog>`, which lies inside Build
+    // (MtgEngine#1094), and one on the title of a list in Filters focuses the Filters popover.
+    const menu = active.closest('[popover], [role="menu"]');
     if (
       host.contains(event.target as Node) ||
-      open.some((w) => w.host.nativeElement.contains(active)) ||
-      active.closest('[popover], [role="menu"]')
+      (!active.contains(host) && open.some((w) => w.host.nativeElement.contains(active))) ||
+      (menu && !menu.contains(host))
     )
       return;
     if (event.key === 'Tab') {
       event.preventDefault();
+      // What holds this window must not move the focus again.
+      if (active.contains(host)) event.stopPropagation();
       this.goOn(event.shiftKey);
       return;
     }
@@ -186,6 +192,8 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
       ),
     ).filter(
       (element) =>
+        // An unchecked radio and the like: Tab does not stop on it.
+        element.getAttribute('tabindex') !== '-1' &&
         element.getClientRects().length > 0 &&
         getComputedStyle(element).visibility === 'visible' &&
         !element.closest('[inert]'),

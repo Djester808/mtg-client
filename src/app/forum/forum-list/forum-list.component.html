@@ -320,9 +320,10 @@
     />
     <ng-container *ngIf="pagination$ | async as paging">
       <button
+        [appLoadMore]="loading$ | async"
+        entries=".post-card, .post-row"
         class="publish-btn load-more-decks"
         *ngIf="paging.more && (failure$ | async) == null"
-        [disabled]="loading$ | async"
         (click)="loadMore(paging.offset)"
       >
         Load more decks
