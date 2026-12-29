@@ -6613,11 +6613,11 @@ app-deck-detail .deck-building .detail-body {
     > app-collection-undo {
       display: none;
     }
-    app-toast-container.at-top {
+    app-toast-container .toast-layer.at-top {
       top: auto;
       bottom: calc(var(--safe-bottom) + 74px);
     }
-    &:has(app-deck-build .collection-undo-banner) app-toast-container {
+    &:has(app-deck-build .collection-undo-banner) app-toast-container .toast-layer {
       bottom: calc(var(--safe-bottom) + 156px);
     }
     app-toast-container .status-line {

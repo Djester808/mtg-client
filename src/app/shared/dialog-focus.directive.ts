@@ -126,7 +126,8 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     // around this one does not count where focus is on what holds this one: a click on the
     // words of Build's filters sheet focuses its `<dialog>`, which lies inside Build
     // (MtgEngine#1094), and one on the title of a list in Filters focuses the Filters popover.
-    const menu = active.closest('[popover], [role="menu"]');
+    // The toast layer is a popover but no menu: its keys are the window's to take.
+    const menu = active.closest('[popover]:not(.toast-layer), [role="menu"]');
     if (
       host.contains(event.target as Node) ||
       (!active.contains(host) && open.some((w) => w.host.nativeElement.contains(active))) ||
@@ -140,8 +141,9 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
       this.goOn(event.shiftKey);
       return;
     }
-    // Escape only from nowhere (the page, or what holds the window): a toast keeps its own.
-    if (!active.contains(host)) return;
+    // Escape from nowhere (the page, or what holds the window), and from a toast, which leaves
+    // an open window to close first (MtgEngine#1078).
+    if (!active.contains(host) && !active.closest('.toast-layer')) return;
     // Sent again from the window, so whatever closes it hears it, and hears it once.
     event.stopPropagation();
     const again = new KeyboardEvent('keydown', {
