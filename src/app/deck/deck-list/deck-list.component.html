@@ -273,7 +273,11 @@
                     ></app-deck-price>
                   }
                 </div>
-                @if (
+                @if (deck.legalityChecking) {
+                  <span class="verdict checking"
+                    ><i aria-hidden="true" class="bi bi-hourglass-split"></i> Checking…</span
+                  >
+                } @else if (
                   deck.brokenRuleCount != null &&
                   (deck.brokenRuleCount > 0 ||
                     (deck.format &&

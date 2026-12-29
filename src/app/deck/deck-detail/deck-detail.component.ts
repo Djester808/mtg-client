@@ -11,6 +11,8 @@ import {
   DeckFixRequest,
   DeckStatusPanelComponent,
 } from '../deck-status/deck-status-panel.component';
+import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
+import { DeckCheckVoice } from '../deck-status/deck-check-voice.service';
 import {
   DeckInsightsTabsComponent,
   InsightsTab,
@@ -232,6 +234,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     NeedsConnectionDirective,
     SaveStatusComponent,
     DeckStatusPanelComponent,
+    DeckCheckAnnouncerComponent,
     DeckInsightsTabsComponent,
     DeckPriceComponent,
     TileMenuComponent,
@@ -239,7 +242,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
-  providers: [DeckViewState],
+  providers: [DeckViewState, DeckCheckVoice],
 })
 export class DeckDetailComponent implements OnInit, OnDestroy {
   /** The open board, its filters and what follows from them. */
@@ -286,6 +289,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
    */
   get compactHeader(): boolean {
     return this.isPhone || this.toolsInRail;
+  }
+
+  /** Build over the whole screen says the deck check itself, so the page does not say it too. */
+  get buildSpeaks(): boolean {
+    return this.swapMode && this.breakpoints.isNavCollapsed();
   }
 
   // ---- Header, status and More (MtgEngine#848) -----------------
@@ -407,6 +415,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
             }),
       );
     }
+  }
+
+  /** "Try again" after a check that did not finish; its button leaves, so focus stays here. */
+  recheck(): void {
+    this.focusDrawerClose();
+    this.store.dispatch(DeckActions.recheckLegality({ deckId: this.deckId }));
   }
 
   private focusDrawerClose(): void {

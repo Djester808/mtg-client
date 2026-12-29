@@ -41,14 +41,21 @@
     [attr.aria-modal]="phone() ? true : null"
     (keydown.escape)="escape($event)"
   >
+    <!-- A phone's Build is a dialog, so the page behind is not heard: it says the check here. -->
+    @if (phone()) {
+      <app-deck-check-announcer [deckId]="state.deck().id" [status]="state.status()" />
+    }
     <header class="build-head">
       @if (phone()) {
         <div class="summary">
-          <div class="name" aria-live="polite">
+          <div class="name">
             <strong>{{ state.deck().name }}</strong
             ><span
-              >{{ counts().main
-              }}{{ state.deck().format === 'commander' ? ' of 100' : '' }} cards</span
+              ><!-- Only the count is live: the check mark beside it would say every press twice. -->
+              <span class="count" aria-live="polite"
+                >{{ counts().main
+                }}{{ state.deck().format === 'commander' ? ' of 100' : '' }} cards</span
+              >{{ state.check() === 'pending' ? ' · Checking…' : '' }}</span
             >
           </div>
           <ng-container *ngTemplateOutlet="rules" />
@@ -272,6 +279,7 @@
     @if (sheet(); as title) {
       <dialog #shade class="shade" [attr.aria-label]="title" (click)="closeSheet()">
         <section
+          #sheetBox
           class="sheet"
           aria-modal="true"
           [attr.aria-label]="title"
@@ -289,6 +297,16 @@
             <app-collection-undo [localBanner]="true" />
           }
           @if (title === 'Rules') {
+            @if (state.check() === 'failed') {
+              <app-load-error
+                heading="Deck check didn't finish"
+                [message]="state.deck().legalityError ?? ''"
+                [focusTarget]="sheetBox"
+                (action)="state.recheck()"
+              />
+            } @else if (state.check()) {
+              <p role="status">Checking the deck…</p>
+            }
             @for (rule of state.rules(); track rule) {
               <p>{{ rule }}</p>
             }
@@ -304,14 +322,35 @@
   </section>
 
   <ng-template #rules>
-    @if (state.rules().length; as n) {
+    @if (state.check() === 'failed') {
       <button
-        class="rules"
-        [attr.aria-label]="n + (n === 1 ? ' broken rule' : ' broken rules')"
+        class="rules failed"
+        aria-label="Deck check failed"
         [attr.aria-expanded]="sheet() === 'Rules'"
         (click)="sheet.set('Rules')"
       >
-        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ n }}
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>?
+      </button>
+    } @else if (state.rules().length) {
+      <button
+        class="rules"
+        [attr.aria-label]="
+          state.rules().length + (state.rules().length === 1 ? ' broken rule' : ' broken rules')
+        "
+        [attr.aria-expanded]="sheet() === 'Rules'"
+        (click)="sheet.set('Rules')"
+      >
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ state.rules().length }}
+      </button>
+    } @else if (state.check() && state.rulesShown()) {
+      <!-- The broken-rules button keeps its place, without its old count (#1024). -->
+      <button
+        class="rules checking"
+        aria-label="Checking the deck"
+        [attr.aria-expanded]="sheet() === 'Rules'"
+        (click)="sheet.set('Rules')"
+      >
+        <i class="bi bi-hourglass-split" aria-hidden="true"></i>…
       </button>
     }
   </ng-template>

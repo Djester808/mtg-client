@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { HostChoices } from '../../components/collection-filters/collection-filters.component';
-import { CardFilters } from '../../models/card-filters';
+import { CardFilters, NO_BROKEN_CARD_HINT } from '../../models/card-filters';
+import { deckStatus, judgedRows } from '../deck-status/deck-status';
 import { CollectionCardDto } from '../../models/card.models';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
@@ -72,14 +73,49 @@ export class DeckViewState {
 
   private brokenMemo?: { deck: DeckDetailDto; ids: Set<string> };
 
-  /** Cards the page marks as against a rule of the deck's format. */
+  /** The last list a verdict gave, with the deck and format it was for. */
+  private judged?: { key: string; ids: Set<string> };
+
+  /**
+   * Cards the page marks as against a rule of the deck's format: in Commander the server's verdict,
+   * elsewhere the card data and the server's cards together. While the deck is checked the last
+   * list of the same format stands. A check still out or failed leaves the card data, which needs
+   * no server and which only the other formats are read from (#1024).
+   */
   private broken(deck: DeckDetailDto): Set<string> {
     if (this.brokenMemo?.deck === deck) return this.brokenMemo.ids;
-    const ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
-    for (const card of deck.cards)
-      if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
+    const key = `${deck.id} ${deck.format}`;
+    const ids = this.ruledOut(deck);
+    if (!deck.legalityCheck) this.judged = { key, ids };
+    else if (deck.legalityCheck === 'pending' && this.judged?.key === key)
+      for (const id of this.judged.ids) ids.add(id);
     this.brokenMemo = { deck, ids };
     return ids;
+  }
+
+  /** What the deck as it stands rules out, before any memory of an earlier verdict. */
+  private ruledOut(deck: DeckDetailDto): Set<string> {
+    const ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
+    // Both are empty while a Commander deck is checked: its card marks are the verdict's.
+    for (const card of deck.cards)
+      if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
+    // Outside Commander the card data does not know every rule (copies, restricted, colours),
+    // so the server's cards are listed too. A Commander deck's are marked above.
+    if (deck.format !== 'commander')
+      for (const { oracleId } of deck.legality?.cards ?? [])
+        for (const card of judgedRows(deck, oracleId)) ids.add(card.id);
+    return ids;
+  }
+
+  /**
+   * What stands in for "No card here breaks a rule." when the deck breaks one all the same, or
+   * was not fully checked: the drawer's own words.
+   */
+  ruleNotes(deck: DeckDetailDto): string[] {
+    if (this.filters.filterHint !== NO_BROKEN_CARD_HINT) return [];
+    const status = deckStatus(deck);
+    if (status?.state === 'fix') return status.problems.map((p) => `${p.title}: ${p.note}`);
+    return status?.state === 'unchecked' ? [status.uncheckedNote] : [];
   }
 
   private countMemo?: { cards: CollectionCardDto[]; copies: number };

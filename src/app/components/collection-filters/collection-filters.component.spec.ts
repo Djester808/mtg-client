@@ -851,6 +851,8 @@ describe('Collection filters in the binder', () => {
               '</app-collection-filters></app-card-grid-filters>';
             const panel = doc.querySelector<HTMLElement>('.binder-panel')!;
             panel.style.animation = 'none';
+            // A static copy: nothing placed it, so it has no button to take its room from.
+            panel.style.removeProperty('--room');
             panel.showPopover();
             for (const [width, height] of [
               [320, 568],
@@ -991,7 +993,7 @@ describe('Collection filters in the binder', () => {
     }
   });
 
-  it('opens 8 px under Filters, and lifts only as far as keeps the whole panel on screen', async () => {
+  it('opens 8 px under Filters, stays there as its content grows, and follows a resize', async () => {
     // The popover grows in from scale(.98); measure the box it settles on.
     const frames = async () => {
       await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
@@ -1018,33 +1020,39 @@ describe('Collection filters in the binder', () => {
     expect(base).toBeLessThan(innerHeight - trigger.bottom - 16);
     expect(box().top).toBeCloseTo(trigger.bottom + 8, 0);
 
-    // Too tall for the room under Filters but not for the screen: slides up, no inner scroll.
-    await grow(innerHeight - 26 - base);
-    expect(box().bottom).toBeCloseTo(innerHeight - 8, 0);
-    expect(box().top).toBeLessThan(trigger.bottom);
-    expect(panel().scrollHeight).toBe(panel().clientHeight);
-
-    // Taller than the screen: 8 px from both edges, and only then does it scroll.
+    // Taller than the room below: it keeps its place and scrolls, 8 px above the bottom.
     await grow(innerHeight);
-    expect(box().top).toBeCloseTo(8, 0);
+    expect(box().top).toBeCloseTo(trigger.bottom + 8, 0);
     expect(box().bottom).toBeCloseTo(innerHeight - 8, 0);
     expect(panel().scrollHeight).toBeGreaterThan(panel().clientHeight);
 
-    // Closed, it is left where it was: nothing keeps measuring a hidden panel.
+    query('.filters-trigger').style.top = '48px';
+    window.dispatchEvent(new Event('resize'));
+    await frames();
+    expect(box().top).toBeCloseTo(trigger.bottom + 40, 0);
+
+    // Closed, it is left where it was: a resize moves nothing.
     const placed = panel().style.getPropertyValue('--top');
     click('header .done');
-    await frames();
+    query('.filters-trigger').style.top = '16px';
+    window.dispatchEvent(new Event('resize'));
     expect(panel().style.getPropertyValue('--top')).toBe(placed);
+  });
 
-    // Nor once the page that held it is gone with the panel still open.
+  it('is lifted once where there is too little room under Filters, and then stays', async () => {
+    const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    query('.filters-trigger').style.cssText = `position: fixed; top: ${innerHeight - 100}px`;
     expand();
     await frames();
-    const open = panel();
-    const left = open.style.getPropertyValue('--top');
-    expect(left).toBe(placed);
-    fixture.destroy();
+    const panel = query('.binder-panel');
+    const top = panel.style.getPropertyValue('--top');
+    expect(parseFloat(top)).toBeLessThan(innerHeight - 100);
+    const growth = document.createElement('div');
+    growth.style.height = innerHeight + 'px';
+    query('.binder-panel header').after(growth);
     await frames();
-    expect(open.style.getPropertyValue('--top')).toBe(left);
+    expect(panel.style.getPropertyValue('--top')).toBe(top);
+    expect(panel.offsetTop + panel.offsetHeight).toBeLessThanOrEqual(innerHeight - 8);
   });
 });
 

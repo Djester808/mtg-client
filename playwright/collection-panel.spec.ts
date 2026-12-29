@@ -877,8 +877,12 @@ test('keeps the bar packed, View on one line and Filters unscrolled from 320 to 
     const fit = await panel.evaluate((el) => {
       const box = el.getBoundingClientRect();
       const tag = el.querySelector('.tag-field button')!.getBoundingClientRect();
+      // From 640 px the room is what lies under the button (MtgEngine#1089).
+      const button = document.querySelector('.filters-trigger')!.getBoundingClientRect();
       return {
-        fits: el.scrollHeight <= (innerWidth < 640 ? innerHeight * 0.88 - 2 : innerHeight - 18),
+        fits:
+          el.scrollHeight <=
+          (innerWidth < 640 ? innerHeight * 0.88 - 2 : innerHeight - 18 - button.bottom),
         inner: el.scrollHeight - el.clientHeight,
         top: box.top,
         bottom: box.bottom,

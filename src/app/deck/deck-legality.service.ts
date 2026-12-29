@@ -75,7 +75,8 @@ export class DeckLegalityService {
         ? []
         : mainCards.filter((c) => {
             const leg = c.cardDetails?.legalities?.[fmt];
-            return !!leg && leg !== 'legal';
+            // One copy of a restricted card is allowed; the server reports more than that.
+            return !!leg && leg !== 'legal' && leg !== 'restricted';
           });
 
     const bannedIds = new Set(banned.map((c) => c.id));
