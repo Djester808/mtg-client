@@ -25,6 +25,8 @@
     </header>
     <form class="bulk-form" (ngSubmit)="apply()">
       <div class="bulk-body">
+        <!-- What a change reaches comes first: a short screen shows the top. -->
+        <p *ngIf="editNote">{{ editNote }}</p>
         <div role="tablist" aria-label="Edit action" class="actions">
           <button
             *ngFor="let choice of tabs; index as i"
@@ -43,7 +45,6 @@
           </button>
         </div>
         <p role="alert" *ngIf="tooMany">{{ tooManyText }}</p>
-        <p *ngIf="mayHideCopies">Copies hidden by filters are not changed.</p>
         <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
         <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
           <label *ngIf="action === 'tag'"

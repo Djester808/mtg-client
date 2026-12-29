@@ -516,13 +516,15 @@ test('the Rules tabs stay whole inside the sidebar at every text size', async ({
       await capture(page, `rules-tabs-${width}-${scale}`);
     },
   });
-  // The keys still work on stacked tabs.
+  // The keys still work on stacked tabs: one tab stop, and the arrows move and choose.
   await resize(page, rulesSizes[0]);
   await tabs.nth(0).focus();
-  await page.keyboard.press('Tab');
+  await page.keyboard.press('ArrowRight');
   await expect(tabs.nth(1)).toBeFocused();
-  await page.keyboard.press('Enter');
   await expect(tabs.nth(1)).toHaveClass(/active/);
+  await expect(tabs.nth(1)).toHaveAttribute('aria-selected', 'true');
+  await expect(tabs.nth(1)).toHaveAttribute('tabindex', '0');
+  await expect(tabs.nth(0)).toHaveAttribute('tabindex', '-1');
 });
 
 test('long names in the Rules sidebar wrap instead of running out of their row', async ({

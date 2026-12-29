@@ -50,6 +50,8 @@ export class CardPrintingsComponent implements OnChanges, AfterViewInit, OnDestr
   private readonly cdr = inject(ChangeDetectorRef);
 
   @Input() printings: PrintingDto[] = [];
+  /** The list has arrived, so an empty one is the answer and not a wait. */
+  @Input() loaded = false;
   /** The card the printings belong to; the strip starts again at its first page on a new one. */
   @Input() oracleId: string | null = null;
   @Input() viewedScryfallId: string | null = null;

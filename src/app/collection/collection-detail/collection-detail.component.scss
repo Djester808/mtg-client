@@ -496,6 +496,13 @@ app-collection-insights {
   cursor: pointer;
 }
 
+// The finish tooltip opens under the check mark's box, not over it (MtgEngine#1046). The box
+// starts one tab height under the tab's foot, so the two heights clear it. A class, not
+// :has(): that restyled every drawn tile on each insert (MtgEngine#552).
+.card-wrap.is-selecting app-count-tab {
+  --count-tab-tip-top: calc(100% + var(--count-tab-h) * var(--count-tab-scale) + var(--ctl-h));
+}
+
 .card-tile.is-selected {
   border-color: var(--accent);
   // Paint over the image edge. An inset outline beneath the art leaves just 1px.

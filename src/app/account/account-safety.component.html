@@ -1,5 +1,5 @@
 <section aria-labelledby="account-safety-heading">
-  <h2 id="account-safety-heading">Hidden and blocked</h2>
+  <h2 #heading id="account-safety-heading">Hidden and blocked</h2>
   <p class="safety-lead">
     Blocked players' decks and comments don't appear for you in the forum, and they can't comment on
     your decks. Their comments leave your decks for everyone until you unblock them. Nobody is told
@@ -13,6 +13,7 @@
     heading="Hidden and blocked didn't load"
     [message]="loadReason() ?? ''"
     [busy]="loading()"
+    [focusTarget]="heading"
     (action)="load(true)"
   />
   <p class="safety-error" role="alert" *ngIf="error()">{{ error() }}</p>

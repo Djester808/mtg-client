@@ -126,6 +126,222 @@ describe('ToastContainerComponent', () => {
     });
   });
 
+  describe('text and placement clear of the page (MtgEngine#1066)', () => {
+    const root = document.documentElement.style;
+    const added: HTMLElement[] = [];
+    const insets = ['--nav-top', '--safe-top', '--safe-right', '--safe-bottom', '--safe-left'];
+    beforeEach(() =>
+      insets.forEach((k) => root.setProperty(k, k === '--nav-top' ? '52px' : '0px')),
+    );
+    afterEach(() => {
+      [...insets, '--text-scale'].forEach((k) => root.removeProperty(k));
+      added.splice(0).forEach((e) => e.remove());
+    });
+
+    const LONG = 'Could not save layout. Allow site storage or free up space and try again.';
+    /** A box pinned where a page element would be, on the body so focus and queries reach it. */
+    const place = (tag: string, css: string, parent: HTMLElement = document.body) => {
+      const el = document.createElement(tag);
+      el.style.cssText = `position:fixed;${css}`;
+      parent.appendChild(el);
+      added.push(el);
+      return el;
+    };
+    const atTop = 'top:56px;left:0;right:0;height:120px';
+    const atBottom = 'bottom:100px;right:0;width:400px;height:120px';
+    const mount = (phone: boolean) => {
+      TestBed.overrideProvider(BreakpointsService, { useValue: { isPhone: signal(phone) } });
+      const fixture = TestBed.createComponent(ToastContainerComponent);
+      document.body.appendChild(fixture.nativeElement);
+      added.push(fixture.nativeElement);
+      fixture.detectChanges();
+      return fixture;
+    };
+    const show = (fixture: ReturnType<typeof mount>, message = LONG): DOMRect => {
+      TestBed.inject(ToastService).show(message, 'error', 0);
+      fixture.detectChanges();
+      const toasts = fixture.nativeElement.querySelectorAll('.toast:not(.is-queued)');
+      return toasts[toasts.length - 1].getBoundingClientRect();
+    };
+    const low = () => window.innerHeight - 100;
+
+    it('grows its text and close mark with the reader’s text size, 13 px at least', () => {
+      const fixture = mount(false);
+      show(fixture);
+      const size = (selector: string) =>
+        parseFloat(getComputedStyle(fixture.nativeElement.querySelector(selector)).fontSize);
+      const at100 = ['.toast-msg', '.toast-icon', '.toast-close'].map(size);
+      expect(Math.min(...at100)).toBeGreaterThanOrEqual(13);
+      root.setProperty('--text-scale', '2');
+      expect(['.toast-msg', '.toast-icon', '.toast-close'].map(size)).toEqual(
+        at100.map((px) => px * 2),
+      );
+    });
+
+    it('wraps a long message and an unbroken word inside the toast at 200%', () => {
+      root.setProperty('--text-scale', '2');
+      const fixture = mount(true);
+      show(fixture, `${LONG} ${'x'.repeat(120)}`);
+      const toast: HTMLElement = fixture.nativeElement.querySelector('.toast');
+      const msg = toast.querySelector<HTMLElement>('.toast-msg')!;
+      expect(msg.scrollWidth).toBeLessThanOrEqual(msg.clientWidth);
+      expect(toast.getBoundingClientRect().right).toBeLessThanOrEqual(window.innerWidth);
+    });
+
+    it('on a phone moves to the bottom when the field in use is under the navbar', () => {
+      place('input', atTop).focus();
+      const fixture = mount(true);
+      expect(show(fixture).top).toBeGreaterThan(window.innerHeight / 2);
+    });
+
+    it('on a phone moves to the bottom rather than cover the page title', () => {
+      // A few lines only: clipped words still have boxes, and must not reach the bottom edge.
+      title('MMMMMMMMMM '.repeat(6));
+      const fixture = mount(true);
+      expect(show(fixture).top).toBeGreaterThan(window.innerHeight / 2);
+    });
+
+    it('on a wider screen moves up rather than cover a comment box', () => {
+      place('textarea', atBottom);
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('keeps clear of the field last used once its button has focus', () => {
+      const field = place('input', atBottom);
+      const fixture = mount(false);
+      field.focus();
+      place('button', 'top:300px;left:0').focus();
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('returns to its usual corner for the next toast once the way is clear', () => {
+      const box = place('textarea', atBottom);
+      const fixture = mount(false);
+      show(fixture);
+      box.remove();
+      expect(show(fixture).bottom).toBeGreaterThan(low() - 60);
+    });
+
+    it('moves a toast already up when focus lands under it', () => {
+      const fixture = mount(false);
+      show(fixture);
+      place('input', atBottom).focus();
+      const toast = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      expect(toast.top).toBe(52 + 8);
+    });
+
+    it('stays where it was when both places would cover the field', () => {
+      place('textarea', 'top:0;bottom:0;right:0;width:400px');
+      const fixture = mount(false);
+      expect(window.innerHeight - show(fixture).bottom).toBe(130);
+    });
+
+    it('ignores the page behind an open dialog, and keeps off what is inside it', () => {
+      const main = place('main', 'top:0;left:0');
+      place('h1', atTop, main);
+      const dialog = place('div', 'top:0;left:0');
+      dialog.setAttribute('aria-modal', 'true');
+      const fixture = mount(true);
+      expect(show(fixture).top).toBe(52 + 8);
+      place('textarea', atTop, dialog);
+      expect(show(fixture).top).toBeGreaterThan(window.innerHeight / 2);
+    });
+
+    const banner = () => {
+      const el = place('div', atBottom);
+      el.className = 'collection-undo-banner';
+      return el;
+    };
+    const title = (words: string) => {
+      const h1 = place('h1', atTop, place('main', 'top:0;left:0'));
+      h1.style.cssText += ';margin:0;font:40px/40px monospace;overflow:hidden';
+      h1.textContent = words;
+    };
+
+    it('leaves the Undo banner free, measuring the title’s words and not its block', () => {
+      title('Hi');
+      banner();
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('covers the title’s words before Undo, which runs out', () => {
+      title('MMMMMMMMMM '.repeat(6));
+      banner();
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('sits directly above the Undo banner when neither edge is free', () => {
+      place('textarea', 'top:56px;right:0;width:400px;height:120px').focus();
+      const undo = banner();
+      const fixture = mount(false);
+      expect(show(fixture).bottom).toBe(undo.getBoundingClientRect().top - 8);
+      undo.remove();
+      expect(window.innerHeight - show(fixture).bottom).toBe(130);
+    });
+
+    it('takes a hidden dialog, as the collection screens keep one, as not open', () => {
+      place('section', 'display:none').setAttribute('aria-modal', 'true');
+      banner();
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('sits directly under the Undo banner when there is no room above it', () => {
+      const undo = place('div', 'top:100px;right:0;width:400px;bottom:160px');
+      undo.className = 'collection-undo-banner';
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(undo.getBoundingClientRect().bottom + 8);
+    });
+
+    it('does not move a toast on a later check of the view, only a new one is placed', () => {
+      const fixture = mount(false);
+      show(fixture);
+      place('textarea', atBottom);
+      fixture.detectChanges();
+      const toast = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      expect(window.innerHeight - toast.bottom).toBe(130);
+    });
+
+    it('leaves a moved toast at the other edge once the way back is clear', () => {
+      const box = place('textarea', atBottom);
+      const fixture = mount(false);
+      show(fixture);
+      box.remove();
+      fixture.componentInstance.keepClear();
+      const toast = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      expect(toast.top).toBe(52 + 8);
+    });
+
+    it('still places a toast where the browser has no visual viewport', () => {
+      spyOnProperty(window, 'visualViewport', 'get').and.returnValue(null);
+      place('textarea', atBottom);
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
+    it('looks again a frame after a resize, when the new layout is in place', async () => {
+      const fixture = mount(false);
+      show(fixture);
+      window.dispatchEvent(new Event('resize'));
+      place('textarea', atBottom);
+      await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+      const toast = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      expect(toast.top).toBe(52 + 8);
+    });
+
+    it('stays above the part of the screen a keyboard covers', () => {
+      place('input', atTop).focus();
+      spyOnProperty(window.visualViewport!, 'height', 'get').and.returnValue(
+        window.innerHeight / 2,
+      );
+      const fixture = mount(true);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+  });
+
   describe('status line', () => {
     // The shell's tokens as a phone without a notch has them; --nav-top is global.scss's own.
     const root = document.documentElement.style;

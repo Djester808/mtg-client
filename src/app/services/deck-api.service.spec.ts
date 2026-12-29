@@ -111,7 +111,10 @@ describe('DeckApiService deleteDeck', () => {
 
 describe('DeckApiService getSuggestionsStream', () => {
   // MtgEngine#75: a failure after the stream started arrives as `{ status, title, detail }`.
-  async function stream(text: string, response?: Response): Promise<SuggestionStreamEvent[]> {
+  async function stream(
+    text: string,
+    response?: Response | TypeError,
+  ): Promise<SuggestionStreamEvent[]> {
     TestBed.configureTestingModule({
       providers: [
         provideHttpClient(),
@@ -126,7 +129,9 @@ describe('DeckApiService getSuggestionsStream', () => {
         controller.close();
       },
     });
-    spyOn(window, 'fetch').and.resolveTo(response ?? new Response(body));
+    const fetched = spyOn(window, 'fetch');
+    if (response instanceof TypeError) fetched.and.rejectWith(response);
+    else fetched.and.resolveTo(response ?? new Response(body));
 
     const seen: SuggestionStreamEvent[] = [];
     await new Promise<void>((done) =>
@@ -149,6 +154,20 @@ describe('DeckApiService getSuggestionsStream', () => {
     );
     expect(seen).toEqual([
       { type: 'error', message: 'Too many requests. Try again in 23 seconds.' },
+    ]);
+  });
+
+  // The same sentences a failed read shows, never the browser's "Failed to fetch".
+  it('says the reader is offline when the request never leaves', async () => {
+    spyOnProperty(navigator, 'onLine').and.returnValue(false);
+    expect(await stream('', new TypeError('Failed to fetch'))).toEqual([
+      { type: 'error', message: 'You are offline. Reconnect, then try again.' },
+    ]);
+  });
+
+  it('says the server had a fault for a 500', async () => {
+    expect(await stream('', new Response(null, { status: 500 }))).toEqual([
+      { type: 'error', message: 'The server had a fault. Try again in a moment.' },
     ]);
   });
 

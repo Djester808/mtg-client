@@ -140,7 +140,9 @@ export class ForumEffects {
             ),
           ),
           map((post) => ForumActions.publishDeckSuccess({ post })),
-          catchError((err) => of(ForumActions.publishDeckFailure({ error: err.message }))),
+          catchError((err) =>
+            of(ForumActions.publishDeckFailure({ error: describeHttpError(err) })),
+          ),
         ),
       ),
       takeUntil(this.sessionBoundary$),
@@ -202,7 +204,9 @@ export class ForumEffects {
             ),
           ),
           map((comment) => ForumActions.addCommentSuccess({ comment, postId })),
-          catchError((err) => of(ForumActions.addCommentFailure({ error: err.message }))),
+          catchError((err) =>
+            of(ForumActions.addCommentFailure({ error: describeHttpError(err) })),
+          ),
         ),
       ),
       takeUntil(this.sessionBoundary$),

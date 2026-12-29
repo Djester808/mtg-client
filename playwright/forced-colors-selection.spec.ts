@@ -1,4 +1,5 @@
 import { ROUTES } from './routes';
+import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
 import { DECK_READY, openInsights } from './support/deck-page';
 import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
@@ -456,6 +457,19 @@ test('the profile tabs show the chosen tab', async ({ page, context }) => {
   await expectUnderlineShows(page.locator('.up-tabs'), 'profile tabs');
 });
 
+test('the commander card type and sort choices show', async ({ page, context }) => {
+  await routeFixtures(page);
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  await expectChoiceShows(page.locator('.cd-type-tabs'), 'commander card type');
+  await expectChoiceShows(page.locator('.cd-sort-options'), 'commander sort');
+});
+
+test('the rules reference shows the chosen list', async ({ page, context }) => {
+  await openRoute(page, context, { id: 'rules', path: '/kb', ready: '.kb-tabs' });
+  await expectChoiceShows(page.locator('.kb-tabs'), 'reference tabs');
+});
+
 /**
  * A saved Build with AI draft at the review step: three cards, one per tab, and `extra` more,
  * spread over the tabs, when a test needs the list to be taller than the screen.
@@ -779,7 +793,7 @@ test('filter proof menu and chosen sort and CMC', async ({ page, context }) => {
     await toggle.click();
   }
   await page.locator('.fx-toggle').click();
-  await expectChoiceShows(page.locator('.filter-group:has(.sort-btn)'), 'sort');
+  await expectChoiceShows(page.getByRole('radiogroup', { name: 'Sort' }), 'sort');
   await page.locator('.fx-cmc button').first().click();
   await settle(page.locator('.fx-cmc'));
   await expectChoiceShows(page.locator('.fx-cmc .chip-row'), 'CMC');
