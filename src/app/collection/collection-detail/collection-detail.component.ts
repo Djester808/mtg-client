@@ -179,8 +179,15 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       SelectMenuComponent.isAnyOpen()
     )
       return;
+    const barSaidFailure = this.selectionHold === 'failed';
     this.moves.toggleSelectMode();
     this.selectToggle?.nativeElement.focus();
+    // The line takes over from the bar, perhaps off screen. Draw it first: its height decides
+    // the scroll, and its foot holds Try again.
+    if (barSaidFailure) {
+      this.cdr.detectChanges();
+      this.host.nativeElement.querySelector('.stale-rows')?.scrollIntoView({ block: 'end' });
+    }
   }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
@@ -601,8 +608,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
     this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
-    // Rows behind the list asked for get a line on the page (MtgEngine#1046).
-    this.queries.pageSaysFailure = (id) => id === this.collectionId && this.paging.hold !== '';
+    // The bar is a toast's worth where it is; anywhere else the toast says it (MtgEngine#1046).
+    this.queries.barSaysFailure = (id) =>
+      id === this.collectionId &&
+      this.moves.selectMode &&
+      !this.swapMode &&
+      this.selectionHold !== '';
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -626,7 +637,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.queries.pageSaysFailure = null;
+    this.queries.barSaysFailure = null;
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();

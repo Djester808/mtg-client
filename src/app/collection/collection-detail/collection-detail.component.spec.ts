@@ -4674,15 +4674,49 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     );
   });
 
-  it('claims a failed refresh only while the page says it', async () => {
-    await open([first], false);
-    const queries = TestBed.inject(CollectionQueryState);
-    // A re-read of the same list leaves the rows right: the toast says that one.
-    expect(queries.pageSaysFailure?.('col-1')).toBeFalse();
+  /** Whether the toast for a failed re-read is held back, as the effect asks. */
+  const barSays = (id = 'col-1') => TestBed.inject(CollectionQueryState).barSaysFailure?.(id);
+  function failRead() {
     actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
-    expect(queries.pageSaysFailure?.('col-1')).toBeTrue();
-    expect(queries.pageSaysFailure?.('col-2')).toBeFalse();
+    actions.next(
+      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+    );
+    fixture.detectChanges();
+  }
+
+  it('holds the toast only while the selection bar says the failure, and drops the line', async () => {
+    await open([first]);
+    failRead();
+    expect(barSays()).toBeTrue();
+    expect(barSays('col-2')).toBeFalse();
+    expect(document.querySelector('.select-retry')).not.toBeNull();
+    expect(document.querySelector('.stale-rows')).toBeNull();
+    click('.select-done');
+    expect(barSays()).toBeFalse();
+    expect(document.querySelector('.stale-rows')).not.toBeNull();
     fixture.destroy();
-    expect(queries.pageSaysFailure).toBeNull();
+    expect(TestBed.inject(CollectionQueryState).barSaysFailure).toBeNull();
+  });
+
+  for (const [where, go] of [
+    ['with the cards scrolled, outside Select', () => click('.select-done')],
+    ['in Build, where there is no grid', () => page.toggleSwapMode()],
+    ['with printings not merged, where the bar says nothing', () => page.toggleGroupSameCard()],
+  ] as const)
+    it(`leaves the toast on for a failed re-read ${where}`, async () => {
+      await open([first]);
+      go();
+      fixture.detectChanges();
+      actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+      expect(barSays()).toBeFalse();
+    });
+
+  it('brings the line into view when Done makes it appear', async () => {
+    await open([first]);
+    failRead();
+    const scroll = spyOn(Element.prototype, 'scrollIntoView');
+    click('.select-done');
+    await new Promise((done) => setTimeout(done));
+    expect(scroll.calls.mostRecent()?.object).toBe(document.querySelector('.stale-rows')!);
   });
 });

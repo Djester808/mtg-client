@@ -70,6 +70,20 @@ describe('Server collection paging', () => {
     expect(service.hold).toBe('');
     service.destroy();
   }));
+  it('names the page of the cards shown when the next one fails', fakeAsync(() => {
+    const queries = new CollectionQueryState(),
+      service = new CollectionPageService(queries);
+    service.bind('owned', () => undefined);
+    service.rows(fixture(), queries.from(EMPTY_FILTER, false));
+    service.go(1);
+    expect(service.index).toBe(1);
+    tick(180);
+    service.fail();
+    expect(service.index).toBe(0);
+    // Try again still asks for the page that was wanted.
+    expect(queries.get('owned').page).toBe(2);
+    service.destroy();
+  }));
   it('counts a failure with an empty reason as a failure', fakeAsync(() => {
     const queries = new CollectionQueryState(),
       service = new CollectionPageService(queries);

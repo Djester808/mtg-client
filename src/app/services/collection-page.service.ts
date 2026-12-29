@@ -40,6 +40,8 @@ export class CollectionPageService {
     if (this.timer) return;
     this.pending = false;
     this.failed = message || true;
+    // The cards on screen are still the last page read: name that one.
+    this.index = (this.acceptedPage?.page ?? 1) - 1;
   }
   /** The page asked for was read. An older one, under a newer debounce, does not count. */
   loaded(): void {

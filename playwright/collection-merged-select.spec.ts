@@ -329,10 +329,21 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
     // "N selected" sits beside Done, so the bar is a row shorter.
     if (page.viewportSize()!.width === 375)
       expect.soft((await page.locator('.select-bar').boundingBox())!.height).toBeLessThan(290);
+    const full = page.viewportSize()!;
+    if (full.width === 375) await page.setViewportSize({ width: 320, height: 568 });
     await page.locator('.select-done').click();
-    await expect.soft(page.locator('.stale-rows .le-action')).toBeVisible();
+    // Done brings the line into view: Try again is on top where it stands.
+    await expect
+      .poll(() =>
+        page.locator('.stale-rows .le-action').evaluate((button) => {
+          const box = button.getBoundingClientRect();
+          return button.contains(
+            document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
+          );
+        }),
+      )
+      .toBe(true);
     await noHorizontalScroll(page, 'failed list after Done at 200%');
-    await page.locator('.stale-rows').evaluate((el) => el.scrollIntoView({ block: 'center' }));
     await shot(page, 'failed-x2-done');
     await page.locator('.collection-select').press('Enter');
     await page.locator('.tile-select').first().press('Space');

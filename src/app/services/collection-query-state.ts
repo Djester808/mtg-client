@@ -32,10 +32,10 @@ export class CollectionQueryState {
   private id = '';
   private request: CollectionPageRequest = { page: 1, pageSize: COLLECTION_PAGE_SIZE };
   /**
-   * Set by the page on screen: whether it says itself that this collection's refresh failed,
-   * so the toast would only repeat it over the page (MtgEngine#1046).
+   * Set by the page on screen: whether its selection bar says that this collection's refresh
+   * failed, so the toast would only repeat it over the search field (MtgEngine#1046).
    */
-  pageSaysFailure: ((id: string) => boolean) | null = null;
+  barSaysFailure: ((id: string) => boolean) | null = null;
   get(id: string): CollectionPageRequest {
     return id === this.id ? this.request : { page: 1, pageSize: COLLECTION_PAGE_SIZE };
   }
