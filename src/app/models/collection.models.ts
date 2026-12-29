@@ -226,6 +226,8 @@ export interface UpdateCollectionCardRequest {
   quantityFoil: number;
   scryfallId?: string | null;
   notes?: string | null;
+  /** Moves the row's copies to another board of a deck; `seen` must go with it. */
+  board?: 'main' | 'side' | 'maybe';
 }
 
 /**

@@ -1,0 +1,17 @@
+@use '../../../styles/controls' as *;
+
+:host {
+  display: block;
+  flex: 0 0 auto;
+  padding: 12px 16px 0;
+}
+
+.insights-tabs {
+  @include ctl-segmented;
+  width: 100%;
+  --seg-count: 2;
+
+  &:has([data-tab='mana'][aria-checked='true']) {
+    --seg-index: 1;
+  }
+}

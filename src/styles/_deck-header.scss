@@ -1,0 +1,199 @@
+@use 'breakpoints' as *;
+@use 'controls' as *;
+@use 'detail-page' as *;
+
+/// The top of the deck page (MtgEngine#848): two short lines on a wide screen; on a phone
+/// title and More, format and status, count and price, then Insights and Add Cards.
+/// Included under `app-deck-detail` in global.scss.
+@mixin deck-header {
+  .detail-header {
+    flex-direction: column;
+    flex-shrink: 0;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px var(--page-x);
+
+    @include upto($bp-phone) {
+      padding-block: 8px;
+
+      // A narrow and short window (split screen, zoom): the header scrolls in its own box
+      // so it never pushes the board off the screen.
+      @include short {
+        max-height: 55%;
+        overflow-y: auto;
+      }
+
+      // At large text the four lines wrap: close them up so the board keeps its room.
+      html[data-large-text] & {
+        gap: 4px;
+        padding-block: 4px;
+      }
+    }
+  }
+
+  .deck-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .deck-line-break {
+    flex-basis: 100%;
+    // The break takes no line of its own: give back the gap above or below it.
+    margin-top: -8px;
+  }
+
+  // Every button of the header is the one outlined control.
+  .deck-btn {
+    @include ctl-frame;
+    @include ctl-press;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ctl-icon-gap);
+    max-width: 100%;
+    padding: 4px var(--ctl-pad-x);
+    height: auto;
+    min-height: var(--ctl-h);
+    cursor: pointer;
+    text-decoration: none;
+
+    &.is-bumped {
+      border-color: var(--accent);
+    }
+  }
+
+  .deck-status-btn {
+    &.is-fix {
+      color: var(--danger-text);
+      border-color: var(--danger-text);
+    }
+    &.is-legal {
+      color: var(--value-up);
+      border-color: var(--value-up);
+    }
+  }
+
+  .deck-cmdr-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .publish-btn.is-published {
+    color: var(--value-up);
+  }
+
+  .header-add-btn {
+    min-height: var(--ctl-h);
+    padding: 4px 12px;
+    @include ctl-filled-forced(4px, 12px);
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    column-gap: var(--ctl-icon-gap);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .back-btn {
+    @include back-btn(var(--gold), var(--type-min));
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ctl-icon-gap);
+    min-width: var(--ctl-h);
+    min-height: var(--ctl-h);
+    border-radius: var(--ctl-radius);
+    padding-block: 0;
+  }
+
+  .deck-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 52px;
+    height: var(--ctl-h);
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--ctl-radius);
+    background: var(--bg-raised) center / cover no-repeat;
+    color: var(--text-secondary);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    // Forced colours drop background images; the frame still says it is a button.
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      border-color: ButtonText;
+    }
+  }
+
+  .header-name-wrap {
+    @include title-box;
+    flex: 1 1 8rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .header-name {
+    @include header-name;
+    @include title-fit(19px, $rename-reserve);
+    white-space: normal;
+    line-height: 1.25;
+    cursor: default;
+
+    @include upto($bp-phone) {
+      @include title-fit(16px, 0px);
+    }
+  }
+
+  .deck-count {
+    font-size: calc(13px * var(--text-scale, 1));
+    color: var(--text-secondary);
+    white-space: nowrap;
+
+    &.is-wrong {
+      color: var(--danger-text);
+    }
+  }
+
+  .deck-price {
+    font-size: calc(13px * var(--text-scale, 1));
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .deck-more-btn {
+    min-width: var(--ctl-h);
+  }
+
+  // A tag stays a small chip; its remove control takes a full-size target around the mark.
+  // The wide gap keeps one chip's target off the next chip.
+  .deck-tags-row {
+    padding-left: 0;
+    gap: 16px;
+  }
+
+  .deck-tag-remove {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--ctl-h);
+      height: var(--ctl-h);
+      transform: translate(-50%, -50%);
+    }
+  }
+}

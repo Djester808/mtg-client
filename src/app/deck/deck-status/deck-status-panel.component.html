@@ -1,0 +1,85 @@
+<div class="status-body">
+  <p class="status-lead" *ngIf="status.state === 'fix'">
+    Nothing is blocked. You can save and publish while you fix these.
+  </p>
+  <p class="status-lead" *ngIf="status.state === 'legal'">This deck follows every rule below.</p>
+  <p class="status-lead" *ngIf="status.state === 'unchecked'">
+    This deck is not fully checked. Check your connection and reload.
+  </p>
+
+  <ul class="status-problems" *ngIf="status.problems.length">
+    <li class="status-problem" *ngFor="let p of status.problems; trackBy: trackProblem">
+      <button
+        *ngIf="p.card && image(p.card) as src; else mark"
+        type="button"
+        class="status-thumb"
+        [attr.aria-label]="'View ' + p.title"
+        (click)="openCard.emit(p.card!)"
+      >
+        <img [src]="src" alt="" />
+      </button>
+      <ng-template #mark>
+        <span class="status-mark" aria-hidden="true"
+          ><i class="bi bi-exclamation-triangle-fill"></i
+        ></span>
+      </ng-template>
+      <div class="status-text">
+        <button
+          *ngIf="p.card; else plain"
+          type="button"
+          class="status-name"
+          (click)="openCard.emit(p.card!)"
+        >
+          {{ p.title }}
+        </button>
+        <ng-template #plain
+          ><strong class="status-name">{{ p.title }}</strong></ng-template
+        >
+        <span class="status-note">{{ p.note }}</span>
+      </div>
+      <div class="status-fixes" *ngIf="p.fixes.length">
+        <button
+          *ngFor="let f of p.fixes"
+          type="button"
+          class="status-fix"
+          appNeedsConnection
+          [attr.data-fix]="f"
+          [class.is-icon]="f === 'remove'"
+          [attr.aria-label]="label(f, p) + ': ' + p.title"
+          [attr.title]="f === 'remove' ? 'Remove from deck' : null"
+          (click)="fix.emit({ fix: f, problem: p })"
+        >
+          <i class="bi bi-trash3" aria-hidden="true" *ngIf="f === 'remove'; else words"></i>
+          <ng-template #words>{{ label(f, p) }}</ng-template>
+        </button>
+      </div>
+    </li>
+  </ul>
+
+  <ng-container *ngIf="status.checks.length">
+    <h3 class="status-heading">What is checked</h3>
+    <ul class="status-checks">
+      <li class="status-check" *ngFor="let c of status.checks" [class.is-bad]="!c.ok">
+        <i
+          class="bi"
+          [class.bi-check-circle-fill]="c.ok"
+          [class.bi-x-circle-fill]="!c.ok"
+          aria-hidden="true"
+        ></i>
+        <span>{{ c.label }}</span>
+        <span class="sr-only">{{ c.ok ? ': passed' : ': broken' }}</span>
+      </li>
+    </ul>
+  </ng-container>
+
+  <p class="status-note" *ngIf="gameChangers.length">
+    <i class="bi bi-fire" aria-hidden="true"></i>
+    Game Changers ({{ gameChangers.length }}): {{ gameChangers.join(', ') }}
+  </p>
+  <ul class="status-legend" *ngIf="commander && status.problems.length" aria-label="Card marks">
+    <li><span class="status-dot dot-singleton"></span>Too many</li>
+    <li><span class="status-dot dot-color-id"></span>Wrong color</li>
+    <li><span class="status-dot dot-both"></span>Both</li>
+    <li><span class="status-dot dot-banned"></span>Not legal</li>
+  </ul>
+</div>

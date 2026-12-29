@@ -44,36 +44,14 @@
       @include detail-rail;
       grid-row: 1 / span 2;
     }
-    // The deck's commander checks read as part of its header, so they join the rail.
-    &:has(> .validation-bar) > .detail-header {
-      grid-row: 1;
-    }
-    > .validation-bar {
-      @include detail-rail;
-      grid-row: 2;
-    }
     // Everything else is the cards' side: Insights, a load error, the dialogs' hosts.
-    > :not(.detail-header, .validation-bar) {
+    > :not(.detail-header) {
       grid-column: 2;
     }
     > .detail-body {
       grid-row: 1 / span 2;
       @include detail-rail-content;
     }
-  }
-}
-
-/// The deck's drawer buttons as full rows: whole buttons wrap, each row's buttons share its
-/// width, and a label never breaks. On tablets and in the short-landscape rail.
-@mixin drawer-buttons-rows {
-  flex: 1 1 100%;
-  justify-content: stretch;
-  margin-left: 0;
-  .tool-btn {
-    flex: 1 1 auto;
-    justify-content: center;
-    min-height: $tap-min;
-    padding: 0 8px;
   }
 }
 
@@ -395,17 +373,6 @@
         width: 100%;
       }
     }
-    .detail-header {
-      flex-wrap: wrap;
-    }
-    .header-name-wrap {
-      // Give the title twice the spare space of the header spacer.
-      flex: 2 1 240px;
-    }
-    .header-name {
-      white-space: normal;
-      @include title-fit(19px, $rename-reserve);
-    }
     .rename-btn {
       opacity: 1;
       min-width: $tap-min;
@@ -473,310 +440,17 @@
 
     app-deck-detail {
       .detail-header {
-        display: grid;
-        // fit-content caps the right column, so at a large text size Export and Publish
-        // stack (see .header-actions) instead of squeezing the tag chip under them.
-        grid-template-columns: minmax(0, 1fr) fit-content(60%);
-        // The page gutter at the sides, as the board below it (MtgEngine#599).
         padding: 8px var(--page-x);
-        gap: 6px 10px;
-        > .back-btn {
-          display: inline-flex;
-          grid-column: 1;
-          grid-row: 1;
-          width: max-content;
-          min-height: var(--ctl-h);
-          padding: 0 10px;
-        }
-        > .header-spacer {
-          display: none;
-        }
-        .header-name-wrap {
-          grid-column: 1 / -1;
-          grid-row: 2;
-        }
-        .header-name {
-          @include title-fit(16px, $rename-reserve);
-          line-height: 1.25;
-        }
-        .header-labeled-group:has(.format-caret) {
-          grid-column: 2;
-          grid-row: 1;
-          // Right edge, over the actions, now that two buttons make the column wider.
-          justify-self: end;
-        }
-        .header-labeled-group:has(.deck-tag-input) {
-          grid-column: 1;
-          grid-row: 3;
-          min-width: 0;
-        }
-        .deck-tags-row {
-          min-width: 0;
-          // Use the grid's 6px gutters for the transparent part of the hit area.
-          &:has(.deck-tag) {
-            margin-block: -6px;
 
-            .tag-input-wrap {
-              margin-block: -6px;
-            }
-          }
-        }
-        .header-label {
-          display: none;
-        }
-        .header-actions {
-          grid-column: 2;
-          grid-row: 3;
-          margin-left: 0;
-          flex-wrap: wrap;
-          justify-content: flex-end;
-        }
-        // At large type a single tag can be wider than the space beside Publish.
-        @include upto($bp-phone) {
-          html[data-large-text] &:has(.deck-tag) {
-            .header-labeled-group:has(.deck-tag-input),
-            .header-actions {
-              grid-column: 1 / -1;
-            }
-            // The tag input's touch area reaches past its row; keep it off Export.
-            .header-actions {
-              grid-row: 4;
-              margin-top: 6px;
-              .export-btn,
-              .publish-btn {
-                flex: 1 1 auto;
-                justify-content: center;
-              }
-            }
-          }
-        }
-        .header-actions > * {
-          @include ctl-caption;
-          min-height: var(--ctl-h);
-          padding: 6px 10px;
-        }
-        // A phone's Add Cards and Format share the back button's row (MtgEngine#844), so Add
-        // Cards costs the cards no height.
-        > .header-top-end {
-          grid-column: 1 / -1;
-          grid-row: 1;
-          justify-self: end;
-          display: flex;
-          gap: 8px;
-          .header-add-btn {
-            @include ctl-caption;
-            padding: 6px 10px;
-          }
-        }
-        // On the narrowest phones "Add Cards" does not fit beside the other two: the button
-        // shows "Add" and keeps its full name. "Close" is then the wider of its two words.
+        // On the narrowest phones "Add Cards" keeps its full name and "Close" is the wider word.
         @include upto(360px) {
-          .add-noun {
-            position: absolute;
-            width: 1px;
-            height: 1px;
-            overflow: hidden;
-            clip-path: inset(50%);
-            white-space: nowrap;
-          }
           .header-add-btn .ctl-toggle-label::before {
             content: 'Close';
           }
         }
-        // At large text the back button leaves no room beside it: the two take a full row of
-        // their own, together, and the rows under them move down one.
-        @include upto($bp-phone) {
-          html[data-large-text] &:has(.header-top-end .header-add-btn) {
-            > .header-top-end {
-              grid-row: 2;
-              justify-self: stretch;
-              flex-wrap: wrap;
-              > * {
-                flex: 1 1 auto;
-              }
-              .header-add-btn,
-              .format-btn {
-                justify-content: center;
-              }
-              .format-wrap,
-              .format-btn {
-                width: 100%;
-              }
-            }
-            .header-name-wrap {
-              grid-row: 3;
-            }
-            .header-labeled-group:has(.deck-tag-input) {
-              grid-row: 4;
-            }
-            .header-actions {
-              grid-row: 4;
-            }
-            &:has(.deck-tag) .header-actions {
-              grid-row: 5;
-            }
-          }
-        }
       }
-      .validation-bar {
-        min-height: 0;
-        max-height: 22dvh;
-        overflow-y: auto;
-        // A backdrop filter would anchor the fixed dialog to the bar instead of the viewport.
-        &:has(.violation-panel) {
-          z-index: layers.$z-page-header-open;
-          backdrop-filter: none;
-        }
-        .violation-panel {
-          position: fixed;
-          top: auto;
-          bottom: 0;
-          max-height: calc(100dvh - var(--nav-top));
-          overflow-y: auto;
-          overscroll-behavior: contain;
-          // Opaque, so cards cannot show through the header that stays over them.
-          background: var(--bg-surface);
-          padding-top: 0;
-          @include safe-area-padding(right left, $gap: 20px);
-          @include safe-area-padding(bottom, $gap: 14px);
-        }
-        // Title and Close share the first line, so large text cannot push Close off the sheet.
-        .vp-header {
-          position: sticky;
-          top: 0;
-          z-index: layers.local(1);
-          flex-wrap: wrap;
-          row-gap: 4px;
-          margin-bottom: 0;
-          padding-block: 12px;
-          background: inherit;
-        }
-        .vp-close,
-        .vp-remove-btn {
-          min-height: $tap-min;
-        }
-        .vp-close {
-          min-width: $tap-min;
-        }
-        .vp-title {
-          flex: 1;
-          min-width: 0;
-          overflow-wrap: anywhere;
-        }
-        .vp-hint {
-          order: 1;
-          flex-basis: 100%;
-        }
-        // A short sheet has height for one header line and a small picture, so that the
-        // first card shows whole, its delete button included. Large text keeps the layout above.
-        @include short-landscape {
-          html:not([data-large-text]) & {
-            .vp-title {
-              flex: none;
-            }
-            .vp-hint {
-              order: 0;
-              flex: 1;
-            }
-            .vp-card-item {
-              width: 116px;
-            }
-            .vp-thumb {
-              width: 50px;
-              height: 70px;
-            }
-          }
-        }
-        // The commander problem is a sentence the builder must read, not scroll to.
-        &:has(.cp-problem) {
-          max-height: none;
-        }
-      }
-      .vbar-cover-group,
-      .vbar-section-label {
-        display: none;
-      }
-      .vbar-right {
-        container-type: inline-size;
-        padding: 8px 16px;
-        min-width: 0;
-        gap: 6px;
-      }
-      .vbar-checks {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        @container (min-width: 338px) {
-          grid-template-columns: repeat(3, minmax(0, 1fr));
-        }
-        grid-auto-rows: 1fr;
-        align-items: stretch;
-        gap: 14px 4px;
-        .check-long {
-          display: none;
-        }
-        span.check-short {
-          display: inline;
-        }
-        .cp-check,
-        .vbar-add-btn {
-          min-width: 0;
-          min-height: 32px;
-          position: relative;
-          padding: 0 6px;
-          line-height: 1.1;
-          &::before {
-            content: '';
-            position: absolute;
-            inset: -7px -1px;
-          }
-        }
-        .check-slot .cp-check::before {
-          inset: -6px 0;
-        }
-        // Regular weight is what lets the labels fit, the banned chip's included.
-        .cp-check,
-        .cp-check.bad-banned {
-          font-weight: 400;
-          text-align: center;
-        }
-        .vbar-add-btn {
-          @include ctl-caption;
-          white-space: normal;
-          margin-left: 0;
-        }
-        html[data-large-text] & {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          .cp-check {
-            flex-direction: column;
-          }
-          .cp-check-caret {
-            position: absolute;
-            right: 6px;
-            top: 0;
-          }
-        }
-        // In a column too narrow for cross, label, count and arrow on one line, the arrow
-        // goes: the cross and the count already say the chip has a list to open.
-        @container (min-width: 338px) and (max-width: 399px) {
-          html:not([data-large-text]) & .cp-check-caret {
-            display: none;
-          }
-        }
-        @container (max-width: 259px) {
-          html:not([data-large-text]) & .cp-check-caret {
-            display: none;
-          }
-        }
-        // At 320 px and large text "Commander" is wider than its column: the grid takes
-        // half of the side padding back so the word is never broken or shortened.
-        @container (max-width: 299px) {
-          html[data-large-text] & {
-            margin-inline: -8px;
-          }
-        }
-      }
-      .vbar-legend-row {
-        flex-wrap: wrap;
+      .deck-line--actions > * {
+        flex: 1 1 0;
       }
       .board-row {
         z-index: layers.local(1);
@@ -789,19 +463,11 @@
       app-board-switch {
         flex-basis: 100%;
       }
-      .vbar-panel-btns {
-        @include drawer-buttons-rows;
-      }
       app-card-grid-filters.filter-bar {
         --cgf-sticky-top: 0px;
         position: relative !important;
         top: auto !important;
       }
-    }
-
-    // Search is the primary task in build mode; validation returns with the board.
-    app-deck-detail .detail-shell:has(app-card-search-panel.is-board.is-open) .validation-bar {
-      display: none;
     }
     // Search and the owned-card list share the viewport in build mode.
     :is(app-collection-detail, app-deck-detail)
@@ -1010,65 +676,13 @@
     app-deck-detail > .detail-shell > .detail-header {
       --page-x: var(--page-x-phone);
     }
-    // Share the two grid gutters with the input. The pencil alone needs the
-    // remaining 12px (4px with a mouse) below a single line of title text.
+    // The board switch joins the rail under the header lines (deck-detail `toolsInRail`,
+    // MtgEngine#555): over the cards at 200% text it pushed the first card off the screen.
+    // A rail taller than the screen scrolls the page while the cards stay pinned beside it.
     app-deck-detail > .detail-shell > .detail-header {
-      .header-labeled-group:has(.deck-tag-input) {
-        grid-column: 1 / -1;
-      }
-      .deck-tags-row:not(:has(.deck-tag)) {
-        margin-block: -6px;
-      }
-      .deck-tags-row:has(.deck-tag) {
-        padding-left: 0;
-        .tag-input-wrap {
-          margin-bottom: 0;
-        }
-      }
-      &:has(.deck-tag-input):not(:has(.deck-tag)) {
-        --rename-overhang: calc(var(--ctl-h) - 32px);
-        .rename-btn {
-          // Over the tags row, which comes later and would take the overhanging edge.
-          position: relative;
-          z-index: layers.local(1);
-          margin-left: auto;
-          margin-bottom: calc(-1 * var(--rename-overhang));
-        }
-        .header-name {
-          margin-top: var(--rename-overhang);
-        }
-      }
-    }
-    // In the rail Export and Publish stacked at the right edge beside a lone "+ tag". They
-    // take a row of their own under the tags, sharing it, one over the other only when
-    // large text will not fit both.
-    app-deck-detail > .detail-shell > .detail-header .header-actions {
-      grid-column: 1 / -1;
-      grid-row: 4;
-      > * {
-        flex: 1 1 auto;
-        justify-content: center;
-      }
-    }
-    // The board switch and the drawer buttons join the rail under them (deck-detail
-    // `toolsInRail`, MtgEngine#555). Over the cards at 200% text the switch stacked three rows
-    // high and the five buttons took one row each, and the deck opened on no card. In the rail
-    // they take full rows, the buttons sharing theirs as on a tablet; a rail taller
-    // than the screen scrolls the page while the cards stay pinned beside it.
-    app-deck-detail > .detail-shell > .detail-header {
-      > app-board-switch,
-      > .vbar-panel-btns {
-        grid-column: 1 / -1;
-        flex: 1 1 100%;
-        order: 6;
-        min-width: 0;
-      }
       > app-board-switch {
-        grid-row: 5;
-      }
-      > .vbar-panel-btns {
-        @include drawer-buttons-rows;
-        grid-row: 6;
+        flex: none;
+        min-width: 0;
       }
     }
     @include upto($bp-nav) {
@@ -1379,47 +993,11 @@
     }
   }
 
-  app-deck-detail .tool-row {
-    display: contents;
-  }
-
   @include upto($bp-phone) {
     app-deck-detail .detail-body .groups-area {
       > .board-row {
         gap: 0;
         padding-block: 2px 0;
-      }
-
-      // Share the row equally until a label needs more room. Only the strip pans.
-      .vbar-panel-btns {
-        overflow-x: auto;
-        scrollbar-width: none;
-        @include scroll-edge-fade;
-
-        .tool-row {
-          display: grid;
-          grid-template-columns: repeat(5, minmax(max-content, 1fr));
-          width: 100%;
-          min-width: min-content;
-          flex-shrink: 0;
-        }
-
-        .tool-btn {
-          flex-direction: column;
-          gap: 4px;
-          padding-block: 1px;
-          padding-inline: var(--ctl-pad-x-tight);
-          text-transform: none;
-          letter-spacing: normal;
-
-          i {
-            display: flex;
-          }
-
-          &:focus-visible {
-            outline-offset: -2px;
-          }
-        }
       }
 
       > app-card-grid-filters.filter-bar {

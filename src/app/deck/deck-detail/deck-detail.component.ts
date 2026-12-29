@@ -1,4 +1,16 @@
-import { describeAiError } from '../../utils/http-error.utils';
+import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
+import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
+import {
+  DeckFixRequest,
+  DeckStatusPanelComponent,
+} from '../deck-status/deck-status-panel.component';
+import {
+  DeckInsightsTabsComponent,
+  InsightsTab,
+} from '../deck-insights-tabs/deck-insights-tabs.component';
+import { DeckPriceComponent } from '../deck-price/deck-price.component';
+import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
+import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { DeckCommanders } from '../deck-commanders';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
@@ -10,7 +22,6 @@ import {
   returnFocusFromDrawer,
 } from './deck-drawer-focus';
 import {
-  AfterViewChecked,
   Component,
   ElementRef,
   OnInit,
@@ -45,7 +56,7 @@ import { HeightVarDirective } from '../../directives/height-var.directive';
 import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, switchMap, takeUntil, of, catchError, map, take } from 'rxjs';
+import { Observable, Subject, switchMap, takeUntil, of, catchError, concat, map, take } from 'rxjs';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
@@ -114,13 +125,11 @@ import { finishTotal } from '../../models/card-finishes';
 
 export type ViewMode = 'list' | 'visual' | 'free';
 
-/** A validation check that lists the cards breaking it. */
-export type ViolationType = 'banned' | 'singleton' | 'color-id';
+/** What the side drawer holds. */
+type SideTab = 'stats' | 'commander' | 'notes' | 'rules';
 
-export interface ViolationCheck {
-  type: ViolationType;
-  label: string;
-  count: number;
+function isSideTab(drawer: DeckDrawer): boolean {
+  return drawer === 'stats' || drawer === 'commander' || drawer === 'notes' || drawer === 'rules';
 }
 
 export interface FreeColumn {
@@ -154,9 +163,9 @@ function isFreeColumns(v: unknown): v is FreeColumn[] {
   );
 }
 
-/** The board switch's tabs and the drawer buttons: the `#boardTools` template's controls, in
- * either of its two homes (not the swap-mode side list's own switch). */
-const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)';
+/** The board switch's tabs: the `#boardTools` template's control, in either of its two homes
+ * (not the swap-mode side list's own switch). */
+const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
 
 @Component({
   selector: 'app-deck-detail',
@@ -193,13 +202,17 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)'
     CardOpenDirective,
     LoadErrorComponent,
     NeedsConnectionDirective,
+    DeckStatusPanelComponent,
+    DeckInsightsTabsComponent,
+    DeckPriceComponent,
+    TileMenuComponent,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
   providers: [DeckViewState],
 })
-export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked {
+export class DeckDetailComponent implements OnInit, OnDestroy {
   /** The open board, its filters and what follows from them. */
   readonly view = inject(DeckViewState);
   deck$: Observable<DeckDetailDto | null>;
@@ -224,17 +237,160 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
 
   get drawerName(): string {
-    if (this.sideTab === 'stats') return 'Stats';
-    return this.hasCommander ? 'Commander' : 'Notes';
+    if (this.sideTab === 'stats') return 'Insights';
+    if (this.sideTab === 'commander') return 'Commander';
+    if (this.sideTab === 'notes') return 'Notes';
+    return `${formatName(this.currentDeck?.format ?? null)} rules`;
   }
 
   get drawerIcon(): string {
     if (this.sideTab === 'stats') return 'bi-bar-chart-line';
-    return this.hasCommander ? 'bi-person-badge' : 'bi-journal-text';
+    if (this.sideTab === 'commander') return 'bi-person-badge';
+    return this.sideTab === 'notes' ? 'bi-journal-text' : 'bi-list-check';
+  }
+
+  // ---- Header, status and More (MtgEngine#848) -----------------
+  // Each answer is kept per deck object: a new object on every check would change a child's
+  // input, or a list's identity, during change detection.
+
+  readonly formatName = formatName;
+  private readonly statusMemo = new WeakMap<DeckDetailDto, DeckStatus | null>();
+  private readonly priceMemo = new WeakMap<DeckDetailDto, ReturnType<typeof deckPrice>>();
+  private readonly changersMemo = new WeakMap<DeckDetailDto, string[]>();
+  private moreMemo: { deck: DeckDetailDto; phone: boolean; items: TileMenuItem[] } | null = null;
+  /** The More button while its menu is open. */
+  moreAnchor: HTMLElement | null = null;
+
+  status(deck: DeckDetailDto): DeckStatus | null {
+    if (!this.statusMemo.has(deck)) this.statusMemo.set(deck, deckStatus(deck));
+    return this.statusMemo.get(deck)!;
+  }
+
+  price(deck: DeckDetailDto): ReturnType<typeof deckPrice> {
+    if (!this.priceMemo.has(deck)) this.priceMemo.set(deck, deckPrice(deck));
+    return this.priceMemo.get(deck)!;
+  }
+
+  gameChangerList(deck: DeckDetailDto): string[] {
+    let names = this.changersMemo.get(deck);
+    if (!names) {
+      names = this.gameChangerCards(deck).map((c) => c.cardDetails?.name ?? c.oracleId);
+      this.changersMemo.set(deck, names);
+    }
+    return names;
+  }
+
+  commanderName(deck: DeckDetailDto): string | null {
+    return this.commanderCard(deck)?.cardDetails?.name ?? null;
+  }
+
+  moreItems(deck: DeckDetailDto): TileMenuItem[] {
+    const phone = this.isPhone;
+    if (this.moreMemo?.deck !== deck || this.moreMemo.phone !== phone) {
+      this.moreMemo = { deck, phone, items: deckMoreItems(deck, phone) };
+    }
+    return this.moreMemo.items;
+  }
+
+  toggleMore(button: HTMLElement): void {
+    this.moreAnchor = this.moreAnchor ? null : button;
+  }
+
+  pickMore(id: string, deck: DeckDetailDto): void {
+    this.moreAnchor = null;
+    if (id === 'commander' || id === 'notes') this.openSidePanel(id);
+    else if (id === 'suggest') this.toggleSuggestionsPanel();
+    else if (id === 'refine') this.toggleRefinePanel();
+    else if (id === 'export') this.openExport(deck);
+    else if (id === 'cover') this.openDetailCoverPicker(deck);
+    else if (id === 'publish') this.openPublishModal();
+    else if (id === 'published') void this.router.navigate(['/community/forum']);
+    else if (id === 'rename') this.startRename(deck);
+    this.cdr.markForCheck();
+  }
+
+  /** The Insights switch: the two drawers change places at once, and focus follows. */
+  showInsights(tab: InsightsTab): void {
+    this.showManaSuggestPanel = tab === 'mana';
+    this.showSidePanel = tab === 'stats';
+    if (tab === 'stats') this.sideTab = 'stats';
+    this.cdr.markForCheck();
+    const region = tab === 'mana' ? '.mana-panel-wrap' : '.side-panel';
+    afterNextRender(
+      () =>
+        this.host.nativeElement
+          .querySelector<HTMLElement>(`${region} .insights-tab[aria-checked="true"]`)
+          ?.focus({ preventScroll: true }),
+      { injector: this.injector },
+    );
+  }
+
+  /** One of the rules panel's fixes. */
+  applyFix({ fix, problem }: DeckFixRequest, deck: DeckDetailDto): void {
+    if (fix === 'add') {
+      if (!this.showSearchPanel) this.toggleSearchPanel();
+      return;
+    }
+    if (fix === 'commander') {
+      this.openSidePanel('commander');
+      return;
+    }
+    const oracleId = problem.card!.oracleId;
+    // The pressed button leaves with its problem; keep focus in the drawer.
+    this.host.nativeElement.querySelector<HTMLElement>('.side-panel-close')?.focus();
+    if (fix === 'maybe') {
+      this.moveToMaybe(deck, oracleId);
+      return;
+    }
+    for (const { card, request } of keepCopies(deck, oracleId, fix === 'keep' ? problem.keep : 0)) {
+      this.store.dispatch(
+        request
+          ? DeckActions.updateCard({ deckId: this.deckId, cardId: card.id, request })
+          : DeckActions.removeCard({
+              deckId: this.deckId,
+              cardId: card.id,
+              name: card.cardDetails?.name,
+            }),
+      );
+    }
+  }
+
+  /** Moves every copy the rules count to Maybe. The server folds rows, so the deck is re-read. */
+  private moveToMaybe(deck: DeckDetailDto, oracleId: string): void {
+    const rows = deck.cards.filter((c) => c.oracleId === oracleId && c.board !== 'maybe');
+    const moves = rows.map((c) => {
+      const counts = {
+        quantity: c.quantity,
+        quantityFoil: c.quantityFoil,
+        quantityEtched: c.quantityEtched ?? 0,
+      };
+      return this.deckApi.updateCard(this.deckId, c.id, {
+        ...counts,
+        board: 'maybe',
+        seen: { board: this.boardOf(c), ...counts },
+      });
+    });
+    const reload = () => this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
+    concat(...moves)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        complete: reload,
+        error: (err) => {
+          this.toast.error(describeHttpError(err));
+          reload();
+        },
+      });
   }
 
   deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
     return this.legality.deckSize(deck, total);
+  }
+
+  /** The header's count: "95/100" where the format has one size, else the count alone. */
+  countText(deck: DeckDetailDto): string {
+    const { minCards: min, maxCards: max } = deck.legality ?? {};
+    const total = this.totalCount(deck);
+    return min != null && min === max ? `${total}/${min}` : `${total}`;
   }
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
@@ -292,9 +448,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   showManaSuggestPanel = false;
   showRefinePanel = false;
   showSidePanel = false;
-  sideTab: 'stats' | 'commander' = 'stats';
+  sideTab: SideTab = 'stats';
 
-  /** The Stats/Commander drawer is on screen: chosen, and not given up to the search panel. */
+  /** The side drawer is on screen: chosen, and not given up to the search panel. */
   get sidePanelOpen(): boolean {
     return this.showSidePanel && (this.swapMode || !this.showSearchPanel);
   }
@@ -506,9 +662,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     );
     // The phone header moves Format and Add Cards too, each in its own group: they swap places
     // in the DOM, so one shared index would hand focus to the other (MtgEngine#844).
-    this.movedFocus = [BOARD_TOOLS, '.format-btn', '.header-add-btn'].map(
-      (selector) => new FocusFollowsMove(host.nativeElement, selector, zone),
-    );
+    this.movedFocus = [
+      BOARD_TOOLS,
+      '.format-btn',
+      '.header-add-btn',
+      '.deck-insights-btn',
+      '.deck-more-btn',
+    ].map((selector) => new FocusFollowsMove(host.nativeElement, selector, zone));
     afterRender(() => this.movedFocus.forEach((group) => group.restore()));
   }
 
@@ -590,7 +750,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         this.cdr.markForCheck();
       }
       if (deck) this.loadTokenImages(deck);
-      if (deck && this.violationPanelType) this.closeEmptyViolationPanel(deck);
     });
 
     // A loading placeholder or the previous deck must never shrink a saved layout.
@@ -2459,7 +2618,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   closeDrawer(drawer: DeckDrawer): void {
     const host = this.host.nativeElement;
     const hadFocus = focusIsInDrawer(host, drawer);
-    if (drawer === 'stats' || drawer === 'commander') this.showSidePanel = false;
+    if (isSideTab(drawer)) this.showSidePanel = false;
     else if (drawer === 'mana') this.showManaSuggestPanel = false;
     else if (drawer === 'suggest') this.showSuggestionsPanel = false;
     else this.showRefinePanel = false;
@@ -2477,7 +2636,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.closeDrawer(drawer);
   }
 
-  openSidePanel(tab: 'stats' | 'commander'): void {
+  openSidePanel(tab: SideTab): void {
     if (this.sideTab === tab && this.showSidePanel) {
       this.showSidePanel = false;
       this.cdr.markForCheck();
@@ -3140,15 +3299,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   setFormat(format: string | null): void {
     this.showFormatMenu = false;
-    // Only the Commander drawer goes with its format; between two others it is Notes, and stays.
-    if (
-      this.hasCommander &&
-      format !== 'commander' &&
-      this.sideTab === 'commander' &&
-      this.showSidePanel
-    ) {
-      this.showSidePanel = false;
-    }
+    // The Commander drawer goes with its format, and the rules drawer with the last format.
+    const gone =
+      (this.sideTab === 'commander' && this.hasCommander && format !== 'commander') ||
+      (this.sideTab === 'rules' && !format);
+    if (gone) this.showSidePanel = false;
     // Only the format travels: whether the commanders stay is one server rule, the same for
     // the deck list's format modal (Commander and Brawl keep them, every other format clears).
     this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, format }));
@@ -3330,114 +3485,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   toggleBracketInfo(e: MouseEvent): void {
     e.stopPropagation();
-    this.violationPanelType = null;
     this.bracketInfoOpen = !this.bracketInfoOpen;
-  }
-
-  // ---- Violation detail panel ------------------------------------
-
-  violationPanelType: ViolationType | null = null;
-
-  private checksMemo: { deck: DeckDetailDto; checks: ViolationCheck[] } | null = null;
-
-  /** The three checks that can open a violation list, with how many cards break each. */
-  violationChecks(deck: DeckDetailDto): ViolationCheck[] {
-    if (this.checksMemo?.deck === deck) return this.checksMemo.checks;
-    const checks: ViolationCheck[] = [
-      { type: 'singleton', label: 'Singleton', count: this.singletonViolations(deck).length },
-      { type: 'color-id', label: 'Color ID', count: this.colorIdentityViolations(deck).length },
-      { type: 'banned', label: 'Legality', count: this.notLegalInCommander(deck).length },
-    ];
-    this.checksMemo = { deck, checks };
-    return checks;
-  }
-
-  trackCheck(_: number, check: ViolationCheck): ViolationType {
-    return check.type;
-  }
-
-  openViolationPanel(type: ViolationType, e: MouseEvent): void {
-    e.stopPropagation();
-    this.bracketInfoOpen = false;
-    this.violationPanelType = this.violationPanelType === type ? null : type;
-  }
-
-  closeViolationPanel(): void {
-    this.violationPanelType = null;
-  }
-
-  violationPanelCards(deck: DeckDetailDto): CollectionCardDto[] {
-    switch (this.violationPanelType) {
-      case 'banned':
-        return this.notLegalInCommander(deck);
-      case 'singleton':
-        return this.singletonViolations(deck);
-      case 'color-id':
-        return this.colorIdentityViolations(deck);
-      default:
-        return [];
-    }
-  }
-
-  violationPanelTitle(): string {
-    switch (this.violationPanelType) {
-      case 'banned':
-        return 'Not Legal in Commander';
-      case 'singleton':
-        return 'Singleton Violations';
-      case 'color-id':
-        return 'Color Identity Violations';
-      default:
-        return '';
-    }
-  }
-
-  colorIdViolationColors(card: CollectionCardDto, deck: DeckDetailDto): string {
-    return this.legality.outsideColors(card, deck);
-  }
-
-  /**
-   * Removing the last card a check lists leaves its dialog empty, and the check that opened
-   * it turns back into text, so the dialog has no control to return focus to. Close it, and
-   * move focus to the first check that still has violations or, when none has, to the
-   * checks group named "Validation" (MtgEngine#92 review).
-   */
-  private closeEmptyViolationPanel(deck: DeckDetailDto): void {
-    const open = this.violationChecks(deck).find((c) => c.type === this.violationPanelType);
-    if (!open || open.count > 0) return;
-    this.focusAfterFixed = open.type;
-    this.violationPanelType = null;
-    this.cdr.markForCheck();
-  }
-
-  /** The check whose last violation was just fixed, until the view has caught up. */
-  private focusAfterFixed: ViolationType | null = null;
-
-  ngAfterViewChecked(): void {
-    if (!this.focusAfterFixed) return;
-    const bar = this.host.nativeElement.querySelector<HTMLElement>('.validation-bar');
-    // This runs after every check, and the bar can still be showing the old deck: the
-    // panel's subscriber sees the new deck before the template's `deck$ | async` does.
-    // In the running app the panel closed one pass early, and focus went to the fixed
-    // check just before it turned into text. Wait until that check is text.
-    if (bar?.querySelector(`button[data-check="${this.focusAfterFixed}"]`)) return;
-    this.focusAfterFixed = null;
-    (
-      bar?.querySelector<HTMLElement>('button[data-check]') ??
-      bar?.querySelector<HTMLElement>('.vbar-checks')
-    )?.focus();
-  }
-
-  removeViolatingCard(card: CollectionCardDto): void {
-    // The card's row, and the button that was pressed, leave the list; keep focus in it.
-    this.host.nativeElement.querySelector<HTMLElement>('.violation-panel .vp-close')?.focus();
-    this.store.dispatch(
-      DeckActions.removeCard({
-        deckId: this.deckId,
-        cardId: card.id,
-        name: card.cardDetails?.name,
-      }),
-    );
   }
 
   singletonViolations(deck: DeckDetailDto): CollectionCardDto[] {
@@ -3452,32 +3500,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     return this.legality.colorIdentityViolations(deck);
   }
 
-  formatLabel(format: string | null): string {
-    return this.legality.formatLabel(format);
-  }
-
   /**
-   * The format button's accessible name (MtgEngine#92). The button shows a short label
-   * ("CMDR"), which a screen reader spells out letter by letter, so the name adds the whole
-   * format name. It starts with the shown label so that voice control can still say what it
-   * sees (WCAG 2.5.3, Label in Name).
+   * The format button's accessible name (MtgEngine#92): the name it shows, then what it is,
+   * so voice control can say what it sees (WCAG 2.5.3, Label in Name).
    */
   formatButtonName(format: string | null): string {
-    const shown = this.formatLabel(format);
-    if (!format) return `${shown}: none chosen`;
-    return `${shown}: ${format.charAt(0).toUpperCase() + format.slice(1)} format`;
-  }
-
-  hasFormatViolations(deck: DeckDetailDto): boolean {
-    return this.legality.hasFormatViolations(deck);
-  }
-
-  formatViolations(deck: DeckDetailDto): CollectionCardDto[] {
-    return this.legality.formatViolations(deck);
-  }
-
-  hasCommanderViolations(deck: DeckDetailDto): boolean {
-    return this.legality.hasCommanderViolations(deck);
+    return format ? `${formatName(format)} format` : `${formatName(format)}: none chosen`;
   }
 
   cardViolationType(card: CollectionCardDto, deck: DeckDetailDto): string | null {

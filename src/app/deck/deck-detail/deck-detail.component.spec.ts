@@ -27,7 +27,7 @@ import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
-import { CollectionCardDto, CardType, ManaColor } from '../../models/card.models';
+import { CardPricesDto, CollectionCardDto, CardType } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
 import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
@@ -819,12 +819,9 @@ describe('DeckDetailComponent — offline', () => {
       '.rename-btn',
       '.deck-tag-input',
       '.format-btn',
-      '.export-btn',
       '.publish-btn',
-      '.vbar-cover',
-      '.vbar-add-btn',
-      '.tool-btn--suggest',
-      '.tool-btn--refine',
+      '.deck-cover',
+      '.header-add-btn',
     ];
 
     for (const selector of writes) {
@@ -833,6 +830,16 @@ describe('DeckDetailComponent — offline', () => {
       expect(c.getAttribute('aria-disabled')).withContext(selector).toBe('true');
       expect(c.title).withContext(selector).toBe(NEEDS_CONNECTION);
     }
+  });
+
+  it('turns off the server writes in More, and keeps Notes', async () => {
+    const { el, fixture } = await offline();
+    el.querySelector<HTMLElement>('.deck-more-btn')!.click();
+    fixture.detectChanges();
+    const off = Array.from(document.querySelectorAll('.tile-menu .menu-item'))
+      .filter((i) => i.getAttribute('aria-disabled') === 'true')
+      .map((i) => i.getAttribute('data-id'));
+    expect(off).toEqual(['suggest', 'refine', 'export', 'cover']);
   });
 
   it('turns off the card steppers', async () => {
@@ -845,11 +852,11 @@ describe('DeckDetailComponent — offline', () => {
     expect(steppers.every((b) => b.disabled)).toBeTrue();
   });
 
-  it('keeps the views that need no server: the board tabs and Stats', async () => {
+  it('keeps the views that need no server: the board tabs and Insights', async () => {
     const { el } = await offline();
 
     expect((control(el, '.board-tab') as HTMLButtonElement).disabled).toBeFalse();
-    expect((control(el, '.tool-btn') as HTMLButtonElement).disabled).toBeFalse();
+    expect((control(el, '.deck-insights-btn') as HTMLButtonElement).disabled).toBeFalse();
   });
 
   it('does not start a rename from a double-click on the name', async () => {
@@ -978,9 +985,10 @@ describe('DeckDetailComponent — export', () => {
     });
     fixture.detectChanges();
 
-    (
-      fixture.nativeElement.querySelector('.header-actions .export-btn') as HTMLButtonElement
-    ).click();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLElement>('.deck-more-btn')!.click();
+    fixture.detectChanges();
+    document.querySelector<HTMLElement>('.tile-menu [data-id="export"]')!.click();
     fixture.detectChanges();
 
     const dialog = document.querySelector('app-export-dialog')!;
@@ -1000,9 +1008,10 @@ describe('DeckDetailComponent — export', () => {
     spyOn(HTMLAnchorElement.prototype, 'click').and.callFake(function (this: HTMLAnchorElement) {
       saved.push(this.download);
     });
-    (
-      fixture.nativeElement.querySelector('.header-actions .export-btn') as HTMLButtonElement
-    ).click();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLElement>('.deck-more-btn')!.click();
+    fixture.detectChanges();
+    document.querySelector<HTMLElement>('.tile-menu [data-id="export"]')!.click();
     fixture.detectChanges();
 
     (
@@ -1018,9 +1027,10 @@ describe('DeckDetailComponent — export', () => {
 
   it('closes the dialog when it asks to close', async () => {
     const { fixture } = await setup();
-    (
-      fixture.nativeElement.querySelector('.header-actions .export-btn') as HTMLButtonElement
-    ).click();
+    const host = fixture.nativeElement as HTMLElement;
+    host.querySelector<HTMLElement>('.deck-more-btn')!.click();
+    fixture.detectChanges();
+    document.querySelector<HTMLElement>('.tile-menu [data-id="export"]')!.click();
     fixture.detectChanges();
 
     (document.querySelector('app-export-dialog .modal-close-btn') as HTMLButtonElement).click();
@@ -1233,7 +1243,7 @@ describe('DeckDetailComponent — side panel', () => {
       expect(panel.hasAttribute('inert')).toBe(!open);
     });
 
-  it('stats tool-btn has is-active class when showSidePanel is true', async () => {
+  it('Insights is expanded when showSidePanel is true', async () => {
     const { component, fixture, store } = await setup();
     store.setState({
       deck: { decks: [], activeDeck: makeDeck([], 'commander'), loading: false, error: null },
@@ -1248,12 +1258,12 @@ describe('DeckDetailComponent — side panel', () => {
     });
     component.showSidePanel = true;
     fixture.detectChanges();
-    const btn: HTMLElement = fixture.nativeElement.querySelector('.tool-btn');
+    const btn: HTMLElement = fixture.nativeElement.querySelector('.deck-insights-btn');
     expect(btn).toBeTruthy();
-    expect(btn.classList.contains('is-active')).toBeTrue();
+    expect(btn.getAttribute('aria-expanded')).toBe('true');
   });
 
-  it('stats tool-btn does not have is-active class when showSidePanel is false', async () => {
+  it('Insights is not expanded when showSidePanel is false', async () => {
     const { component, fixture, store } = await setup();
     store.setState({
       deck: { decks: [], activeDeck: makeDeck([], 'commander'), loading: false, error: null },
@@ -1268,9 +1278,9 @@ describe('DeckDetailComponent — side panel', () => {
     });
     component.showSidePanel = false;
     fixture.detectChanges();
-    const btn: HTMLElement = fixture.nativeElement.querySelector('.tool-btn');
+    const btn: HTMLElement = fixture.nativeElement.querySelector('.deck-insights-btn');
     expect(btn).toBeTruthy();
-    expect(btn.classList.contains('is-active')).toBeFalse();
+    expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 
   // MtgEngine#494: the chart-type toggles were 22 px, named by a title alone, with no state.
@@ -2617,14 +2627,8 @@ describe('DeckDetailComponent — Commander format', () => {
       .withContext('"Select Commander" prompt should appear')
       .toBeTruthy();
 
-    expect(el.querySelectorAll('.cp-check').length)
-      .withContext('5 validation pills: size, commander, singleton, color ID, banned')
-      .toBe(5);
-
-    const formatBtn = el.querySelector<HTMLElement>('.format-btn');
-    expect(formatBtn?.textContent?.trim())
-      .withContext('format button should show CMDR label')
-      .toContain('CMDR');
+    expect(el.querySelector('.deck-status-btn')).not.toBeNull();
+    expect(el.querySelector('.format-btn')!.textContent!.trim()).toBe('Commander');
   }, 10000); // extend Jasmine timeout to allow the 2-second wait
 });
 
@@ -3008,6 +3012,10 @@ describe('DeckDetailComponent — where an added card lands', () => {
 
   it('bumps the header Commander button when the commander portrait is not on screen', async () => {
     const { component, fixture } = await setup();
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([], 'commander') },
+    });
     component.commanderSearchMode = true;
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.cp-portrait-wrap')).toBeNull();
@@ -3015,7 +3023,7 @@ describe('DeckDetailComponent — where an added card lands', () => {
     component.onPanelCardAdd({ ...drop, isCommanderEligible: true });
 
     expect(component.commanderBumped).toBeTrue();
-    expect(bumped(fixture, '.tool-btn--cmdr')).toEqual(['Notes']);
+    expect(bumped(fixture, '.tool-btn--cmdr')).toEqual(['Choose']);
     fixture.destroy();
   });
 });
@@ -3457,128 +3465,8 @@ describe('DeckDetailComponent — commanderBracket', () => {
 
 // ── Violation panel ───────────────────────────────────────────────────────────
 
-describe('DeckDetailComponent — violation panel', () => {
+describe('DeckDetailComponent — removing a suggested card', () => {
   afterEach(() => TestBed.resetTestingModule());
-
-  it('violationPanelTitle covers banned and never-legal cards', async () => {
-    const { component } = await setup();
-    component.violationPanelType = 'banned';
-    expect(component.violationPanelTitle()).toBe('Not Legal in Commander');
-  });
-
-  it('violationPanelTitle returns "Singleton Violations" for singleton', async () => {
-    const { component } = await setup();
-    component.violationPanelType = 'singleton';
-    expect(component.violationPanelTitle()).toBe('Singleton Violations');
-  });
-
-  it('violationPanelTitle returns "Color Identity Violations" for color-id', async () => {
-    const { component } = await setup();
-    component.violationPanelType = 'color-id';
-    expect(component.violationPanelTitle()).toBe('Color Identity Violations');
-  });
-
-  // The panel lists what the server's verdict names, per issue.
-  const judged = (cards: CollectionCardDto[]): DeckDetailDto => ({
-    ...makeDeck(cards, 'commander'),
-    legality: {
-      isLegal: false,
-      cardCount: 100,
-      issues: [],
-      cards: [
-        { oracleId: 'nl', name: 'nl', copies: 1, issues: ['NotLegal'], outsideColors: [] },
-        { oracleId: 'dup', name: 'dup', copies: 2, issues: ['TooManyCopies'], outsideColors: [] },
-        {
-          oracleId: 'off',
-          name: 'off',
-          copies: 1,
-          issues: ['ColorIdentity'],
-          outsideColors: [ManaColor.Red],
-        },
-      ],
-    },
-  });
-  const panelCards = [
-    makeDeckCard({ id: 'nl', oracleId: 'nl' }),
-    makeDeckCard({ id: 'dup', oracleId: 'dup' }),
-    makeDeckCard({ id: 'off', oracleId: 'off' }),
-    makeDeckCard({ id: 'ok', oracleId: 'ok' }),
-  ];
-
-  it('violationPanelCards lists each issue the server reports under its own panel', async () => {
-    const { component } = await setup();
-    const deck = judged(panelCards);
-    const ids = (type: 'banned' | 'singleton' | 'color-id') => {
-      component.violationPanelType = type;
-      return component.violationPanelCards(deck).map((c) => c.id);
-    };
-    expect(ids('banned')).toEqual(['nl']);
-    expect(ids('singleton')).toEqual(['dup']);
-    expect(ids('color-id')).toEqual(['off']);
-  });
-
-  it('renders the Legality check bad with its count and the not-legal note in the panel', async () => {
-    const { component, fixture, store } = await setup();
-    store.setState({
-      ...INITIAL_STATE,
-      deck: { ...INITIAL_STATE.deck, activeDeck: judged(panelCards) },
-    });
-    component.violationPanelType = 'banned';
-    fixture.detectChanges();
-    const text = (fixture.nativeElement as HTMLElement).textContent?.replace(/\s+/g, ' ') ?? '';
-    expect(text).toContain('Legality (1)');
-    expect(text).toContain('Not legal in Commander');
-  });
-
-  it('says why the commander check failed, as text on every screen size', async () => {
-    const { fixture, store } = await setup();
-    const deck = judged([]);
-    store.setState({
-      ...INITIAL_STATE,
-      deck: {
-        ...INITIAL_STATE.deck,
-        activeDeck: { ...deck, legality: { ...deck.legality!, issues: ['IneligibleCommander'] } },
-      },
-    });
-    fixture.detectChanges();
-    const problem = (fixture.nativeElement as HTMLElement).querySelector('.cp-problem');
-    expect(problem?.textContent?.trim()).toBe('This card cannot be a commander.');
-  });
-
-  it('violationPanelCards returns empty when type is null', async () => {
-    const { component } = await setup();
-    component.violationPanelType = null;
-    expect(component.violationPanelCards(makeDeck([]))).toHaveSize(0);
-  });
-
-  it('openViolationPanel sets type and closes bracket panel', async () => {
-    const { component } = await setup();
-    component.bracketInfoOpen = true;
-    component.openViolationPanel('banned', new MouseEvent('click'));
-    expect(component.violationPanelType).toBe('banned');
-    expect(component.bracketInfoOpen).toBeFalse();
-  });
-
-  it('openViolationPanel toggles off when same type clicked again', async () => {
-    const { component } = await setup();
-    component.openViolationPanel('singleton', new MouseEvent('click'));
-    component.openViolationPanel('singleton', new MouseEvent('click'));
-    expect(component.violationPanelType).toBeNull();
-  });
-
-  it('openViolationPanel switches type when a different type is clicked', async () => {
-    const { component } = await setup();
-    component.openViolationPanel('singleton', new MouseEvent('click'));
-    component.openViolationPanel('banned', new MouseEvent('click'));
-    expect(component.violationPanelType).toBe('banned');
-  });
-
-  it('closeViolationPanel sets type to null', async () => {
-    const { component } = await setup();
-    component.violationPanelType = 'banned';
-    component.closeViolationPanel();
-    expect(component.violationPanelType).toBeNull();
-  });
 
   it('removeSuggestedCard names the card it removes', async () => {
     const { component, store } = await setup();
@@ -3595,247 +3483,7 @@ describe('DeckDetailComponent — violation panel', () => {
       DeckActions.removeCard({ deckId: 'deck-1', cardId: 'c1', name: 'Sol Ring' }),
     );
   });
-
-  it('removeViolatingCard dispatches DeckActions.removeCard', async () => {
-    const { component, store } = await setup();
-    const card = makeDeckCard({ id: 'bad-card', cardDetails: makeCard({ name: 'Sol Ring' }) });
-    component.removeViolatingCard(card);
-    expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.removeCard({ deckId: 'deck-1', cardId: 'bad-card', name: 'Sol Ring' }),
-    );
-  });
-
-  // MtgEngine#243: the checks that open a list were spans with a click handler, so Tab
-  // skipped them and a keyboard could never see which cards broke the rule.
-  describe('by keyboard (MtgEngine#243)', () => {
-    async function judgedPage() {
-      const ctx = await setup();
-      ctx.store.setState({
-        ...INITIAL_STATE,
-        deck: { ...INITIAL_STATE.deck, activeDeck: judged(panelCards) },
-      });
-      ctx.fixture.detectChanges();
-      const el: HTMLElement = ctx.fixture.nativeElement;
-      const check = (type: string) =>
-        el.querySelector<HTMLButtonElement>(`.cp-check[data-check="${type}"]`)!;
-      return { ...ctx, el, check };
-    }
-    const escape = (target: Element) =>
-      target.dispatchEvent(
-        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }),
-      );
-
-    for (const [type, label, title] of [
-      ['singleton', 'Singleton (1)', 'Singleton Violations'],
-      ['color-id', 'Color ID (1)', 'Color Identity Violations'],
-      ['banned', 'Legality (1)', 'Not Legal in Commander'],
-    ]) {
-      it(`${label} is a button in the Tab order that opens its list and closes back to itself`, async () => {
-        const { el, fixture, check, component } = await judgedPage();
-        const btn = check(type);
-        expect(btn.tagName).toBe('BUTTON');
-        expect(btn.type).toBe('button');
-        expect(btn.tabIndex).toBe(0);
-        expect(btn.disabled).toBeFalse();
-        expect(btn.textContent!.replace(/\s+/g, ' ').trim()).toBe(label);
-        expect(btn.getAttribute('aria-expanded')).toBe('false');
-
-        // Enter and Space on a native button are a click: the browser guarantees it.
-        btn.focus();
-        btn.click();
-        fixture.detectChanges();
-
-        const panel = el.querySelector<HTMLElement>('#violation-panel')!;
-        expect(panel.getAttribute('role')).toBe('dialog');
-        expect(panel.getAttribute('aria-modal')).toBe('true');
-        expect(
-          el.querySelector('#' + panel.getAttribute('aria-labelledby'))!.textContent!.trim(),
-        ).toBe(title);
-        expect(btn.getAttribute('aria-expanded')).toBe('true');
-        expect(btn.getAttribute('aria-controls')).toBe('violation-panel');
-        expect(panel.contains(document.activeElement)).toBeTrue();
-
-        escape(document.activeElement!);
-        fixture.detectChanges();
-        expect(component.violationPanelType).toBeNull();
-        expect(el.querySelector('#violation-panel')).toBeNull();
-        expect(document.activeElement).toBe(check(type));
-        expect(check(type).getAttribute('aria-expanded')).toBe('false');
-      });
-    }
-
-    // The opener turns back into text when its count reaches 0, so the dialog has nothing to
-    // return focus to. It closes, and focus goes to a control that is still there.
-    it('removing the last card a list shows closes it and moves focus to the next failing check', async () => {
-      const { el, fixture, store, check, component } = await judgedPage();
-      const dispatch = store.dispatch as jasmine.Spy;
-      check('singleton').click();
-      fixture.detectChanges();
-      el.querySelector<HTMLButtonElement>('.violation-panel .vp-remove-btn')!.click();
-      expect(dispatch).toHaveBeenCalledWith(
-        jasmine.objectContaining({ type: DeckActions.removeCard.type, cardId: 'dup' }),
-      );
-
-      // The store answers with the deck without that card.
-      const withoutDup = judged(panelCards.filter((c) => c.id !== 'dup'));
-      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: withoutDup } });
-      fixture.detectChanges();
-
-      expect(component.violationPanelType).toBeNull();
-      expect(el.querySelector('#violation-panel')).toBeNull();
-      expect(check('singleton')).toBeNull();
-      expect(document.activeElement).toBe(check('color-id'));
-    });
-
-    // Not the "Validation" caption: a phone hides it, and a hidden element cannot take
-    // focus (in the running app at 375 focus fell to <body> that way). The checks group is
-    // shown at every width, and the caption still names it.
-    it('when no check is left failing, focus goes to the checks group named Validation', async () => {
-      const { el, fixture, store, check, component } = await judgedPage();
-      check('banned').click();
-      fixture.detectChanges();
-      const clean = judged(panelCards.filter((c) => c.id === 'ok'));
-      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: clean } });
-      fixture.detectChanges();
-
-      expect(component.violationPanelType).toBeNull();
-      const group = el.querySelector<HTMLElement>('.validation-bar [role="group"]')!;
-      expect(document.activeElement).toBe(group);
-      expect(group.tabIndex).toBe(-1);
-      const name = el.querySelector('#' + group.getAttribute('aria-labelledby'))!;
-      expect(name.textContent!.trim()).toBe('Validation');
-    });
-
-    // In the running app the panel's deck subscriber saw the new deck one change-detection
-    // pass before the template did: the dialog closed, focus went to the fixed check while
-    // it was still a button, and then it turned to text under the focus (<body>).
-    it('waits for the fixed check to turn into text before moving focus', async () => {
-      const { el, fixture, store, check, component } = await judgedPage();
-      check('banned').click();
-      fixture.detectChanges();
-      const clean = judged(panelCards.filter((c) => c.id === 'ok'));
-      // The subscriber runs; the template still shows the old deck.
-      (component as unknown as { closeEmptyViolationPanel(d: DeckDetailDto): void })[
-        'closeEmptyViolationPanel'
-      ](clean);
-      fixture.detectChanges();
-      expect(el.querySelector('#violation-panel')).toBeNull();
-
-      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: clean } });
-      fixture.detectChanges();
-      expect(document.activeElement).toBe(el.querySelector('.validation-bar [role="group"]'));
-    });
-
-    it('a list that still has cards stays open when the deck updates', async () => {
-      const { fixture, store, check, component } = await judgedPage();
-      check('singleton').click();
-      fixture.detectChanges();
-      store.setState({
-        ...INITIAL_STATE,
-        deck: { ...INITIAL_STATE.deck, activeDeck: { ...judged(panelCards) } },
-      });
-      fixture.detectChanges();
-      expect(component.violationPanelType).toBe('singleton');
-    });
-
-    // Removing a card or any other edit sends a new deck object. The check under the
-    // keyboard must be the same element afterwards, or focus drops to <body>.
-    it('keeps the focused check, and its focus, when the deck is replaced by an update', async () => {
-      const { fixture, store, check, component } = await judgedPage();
-      const before = check('color-id');
-      before.focus();
-      const first = component.violationChecks(judged(panelCards));
-      const updated = { ...judged(panelCards) };
-      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: updated } });
-      fixture.detectChanges();
-      expect(check('color-id')).toBe(before);
-      expect(document.activeElement).toBe(before);
-      // Worked out once per deck, not once per change detection.
-      expect(component.violationChecks(updated)).toBe(component.violationChecks(updated));
-      expect(component.violationChecks(updated)).not.toBe(first);
-    });
-
-    it('a check that passes is text, not a control', async () => {
-      const { el, store, fixture } = await judgedPage();
-      const deck = judged([makeDeckCard({ id: 'ok', oracleId: 'ok' })]);
-      store.setState({
-        ...INITIAL_STATE,
-        deck: {
-          ...INITIAL_STATE.deck,
-          activeDeck: { ...deck, legality: { ...deck.legality!, cards: [] } },
-        },
-      });
-      fixture.detectChanges();
-      const singleton = el.querySelector<HTMLElement>('.cp-check.ok:not([data-check])');
-      expect(singleton).not.toBeNull();
-      expect(el.querySelector('button.cp-check')).toBeNull();
-    });
-
-    it('names each card in the list: its name opens it, and Remove says which card it removes', async () => {
-      const { el, fixture, check } = await judgedPage();
-      check('singleton').click();
-      fixture.detectChanges();
-      const panel = el.querySelector<HTMLElement>('#violation-panel')!;
-      const remove = panel.querySelector<HTMLButtonElement>('.vp-remove-btn')!;
-      // The fixture card has no details, so its name falls back to the oracle id.
-      expect(remove.getAttribute('aria-label')).toBe('Remove dup from deck');
-      expect(panel.querySelector('.vp-card-name')!.tagName).toBe('BUTTON');
-      expect(panel.querySelector('.vp-card-name')!.textContent!.trim()).toBe('dup');
-      expect(panel.querySelector('.vp-thumb')!.getAttribute('aria-hidden')).toBe('true');
-      expect(panel.querySelector('.vp-close')!.getAttribute('aria-label')).toBe('Close');
-    });
-  });
-
-  it('shows the illegal colours the server judged against both partners (CR 702.124c)', async () => {
-    // Thrasios (G/U) + Tymna (W/B): black is legal, so Rakdos Charm (B/R) is illegal by red only.
-    // Measured against the first commander alone it would wrongly read "BR".
-    const { component, fixture, store } = await setup();
-    const thrasios = makeDeckCard({
-      id: 'thrasios',
-      oracleId: 'thrasios',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Green, ManaColor.Blue] }),
-    });
-    const tymna = makeDeckCard({
-      id: 'tymna',
-      oracleId: 'tymna',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.White, ManaColor.Black] }),
-    });
-    const charm = makeDeckCard({
-      id: 'charm',
-      oracleId: 'charm',
-      cardDetails: makeCard({ colorIdentity: [ManaColor.Black, ManaColor.Red] }),
-    });
-    const deck: DeckDetailDto = {
-      ...makeDeck([thrasios, tymna, charm], 'commander'),
-      commanderOracleId: 'thrasios',
-      secondaryCommanderOracleId: 'tymna',
-      legality: {
-        isLegal: false,
-        cardCount: 3,
-        issues: ['DeckSize'],
-        cards: [
-          {
-            oracleId: 'charm',
-            name: 'Rakdos Charm',
-            copies: 1,
-            issues: ['ColorIdentity'],
-            outsideColors: [ManaColor.Red],
-          },
-        ],
-      },
-    };
-    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
-    component.violationPanelType = 'color-id';
-    fixture.detectChanges();
-
-    const notes = Array.from(
-      (fixture.nativeElement as HTMLElement).querySelectorAll('.vp-card-note'),
-    ).map((n) => n.textContent?.replace(/\s+/g, ' ').trim());
-    expect(notes).toEqual(['Illegal colors: R']);
-  });
 });
-
-// ── tagHistory ────────────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — tagHistory', () => {
   afterEach(() => {
@@ -4011,40 +3659,6 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     expect(el.querySelector('.cp-clear-stale-btn')).toBeNull();
   });
 
-  /** The validation pill labelled exactly "Commander" (the others carry counts). */
-  function commanderPill(el: HTMLElement): HTMLElement {
-    return Array.from(el.querySelectorAll<HTMLElement>('.cp-check')).find(
-      (p) => p.textContent!.trim() === 'Commander',
-    )!;
-  }
-
-  // The server judges the designation (#129, CR 903.5a); the pill shows its verdict and why.
-  it('the validation bar fails Commander when the named card is not in the deck', async () => {
-    const { fixture } = await setup();
-    openCommanderPanel(fixture, {
-      ...makeDeck([], 'commander'),
-      commanderOracleId: 'orphaned-oracle',
-      legality: { isLegal: false, cardCount: 0, issues: ['CommanderNotInDeck'], cards: [] },
-    });
-
-    const pill = commanderPill(fixture.nativeElement);
-    expect(pill.classList)
-      .withContext('an oracle id with no card behind it is not a commander')
-      .toContain('bad');
-    expect(pill.classList).not.toContain('ok');
-    expect(pill.title).toBe('The commander is not in the main deck.');
-  });
-
-  it('the validation bar passes Commander when the card is in the deck', async () => {
-    const { fixture } = await setup();
-    openCommanderPanel(fixture, {
-      ...makeDeck([CMDR], 'commander'),
-      commanderOracleId: 'o-cmdr',
-    });
-
-    expect(commanderPill(fixture.nativeElement).classList).toContain('ok');
-  });
-
   // The placeholder is the only way in. A separate 'Add Commander' button beside it was a
   // second control for the same action, which reads as a second action.
   it('offers no button at all when no commander is set', async () => {
@@ -4120,8 +3734,8 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     // Starts with the label it shows, so voice control can say "CMDR" (WCAG 2.5.3).
-    expect(trigger.textContent!.trim()).toBe('CMDR');
-    expect(trigger.getAttribute('aria-label')).toBe('CMDR: Commander format');
+    expect(trigger.textContent!.trim()).toBe('Commander');
+    expect(trigger.getAttribute('aria-label')).toBe('Commander format');
     trigger.click();
     fixture.detectChanges();
 
@@ -4168,8 +3782,8 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   it('names the format button in words, also when the deck has no format', async () => {
     const { el } = await page(makeDeck([], null));
     const button = el.querySelector('.format-btn')!;
-    expect(button.textContent!.trim()).toBe('FORMAT');
-    expect(button.getAttribute('aria-label')).toBe('FORMAT: none chosen');
+    expect(button.textContent!.trim()).toBe('No format');
+    expect(button.getAttribute('aria-label')).toBe('No format: none chosen');
   });
 
   it('choosing a format closes the menu, sends that format, and leaves focus on the button', async () => {
@@ -4196,7 +3810,7 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(el.querySelector('.deck-tag-remove')!.getAttribute('aria-label')).toBe(
       'Remove tag tokens',
     );
-    const cover = el.querySelector<HTMLElement>('.vbar-cover')!;
+    const cover = el.querySelector<HTMLElement>('.deck-cover')!;
     expect(cover.tagName).toBe('BUTTON');
     expect(cover.getAttribute('aria-label')).toBe('Set a cover image');
   });
@@ -4608,125 +4222,6 @@ describe('DeckDetailComponent — Build toggle', () => {
   });
 });
 
-describe('DeckDetailComponent — Commander board controls', () => {
-  afterEach(() => {
-    TestBed.resetTestingModule();
-    localStorage.clear();
-  });
-
-  async function commanderBoard() {
-    const { component, fixture, store } = await setup([breakpoints(signal(false))]);
-    spyOnProperty(component, 'isPhone').and.returnValue(true);
-    const activeDeck = makeDeck([makeDeckCard({ cardDetails: makeCard() })], 'commander');
-    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
-    fixture.detectChanges();
-    return { component, fixture, root: fixture.nativeElement as HTMLElement, activeDeck };
-  }
-
-  it('lets a View control take a tap over Add Cards in each layout', async () => {
-    const { component, fixture, root, activeDeck } = await commanderBoard();
-    const frame = await styledFrame(375, 667);
-    const { doc } = frame;
-    try {
-      doc.documentElement.style.setProperty('--font-body', 'DejaVu Sans');
-      doc.documentElement.style.setProperty('--font-display', 'DejaVu Sans');
-      for (const mode of ['visual', 'list', 'free'] as const) {
-        component.setViewMode(mode, activeDeck);
-        fixture.detectChanges();
-        const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
-        const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
-        const area = host.querySelector<HTMLElement>('.groups-area')!;
-        const add = host.querySelector('.vbar-add-btn')!.getBoundingClientRect();
-        const trigger = host.querySelector('.cgf-menu-btn')!;
-        // Reproduce the 207px of room measured on the SE, independent of Karma's viewport.
-        panel.style.setProperty('--cgf-menu-room', '207px');
-        panel.classList.add('is-open', 'opens-up');
-        for (const animation of doc.getAnimations()) animation.cancel();
-        // This copy of the markup has no live placeMenu() or board scroll listener.
-        panel.style.setProperty(
-          '--cgf-menu-bottom',
-          667 - trigger.getBoundingClientRect().top + 8 + 'px',
-        );
-        // An inline-size container can trap fixed descendants in older Safari.
-        const bar = host.querySelector('.filter-bar')!;
-        expect(frame.win.getComputedStyle(area).containerType).withContext(mode).toBe('normal');
-        expect(frame.win.getComputedStyle(bar).containerType)
-          .withContext(mode + ' up')
-          .toBe('normal');
-        expect(trigger.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
-          .withContext(mode + ' above')
-          .toBeCloseTo(8, 1);
-        const chip = Array.from(panel.querySelectorAll('button')).find((button) => {
-          const box = button.getBoundingClientRect();
-          const x = box.left + box.width / 2;
-          return box.width && x > add.left && x < add.right;
-        })!;
-        expect(chip).withContext(mode).toBeDefined();
-        const box = chip.getBoundingClientRect();
-        panel.scrollTop += box.top + box.height / 2 - (add.top + add.height / 2);
-        const target = chip.getBoundingClientRect();
-        const x = target.left + target.width / 2;
-        const y = target.top + target.height / 2;
-        expect(y).withContext(mode).toBeGreaterThan(add.top);
-        expect(y).withContext(mode).toBeLessThan(add.bottom);
-        const hit = doc.elementFromPoint(x, y);
-        expect(chip.contains(hit))
-          .withContext(mode + ' hit ' + hit?.className)
-          .toBeTrue();
-
-        // A menu opened below can also cross the checks as the board scrolls.
-        panel.classList.remove('opens-up');
-        host.querySelector<HTMLElement>('.groups-list')!.style.minHeight = '1000px';
-        panel.style.setProperty(
-          '--cgf-menu-top',
-          trigger.getBoundingClientRect().bottom + 8 + 'px',
-        );
-        area.scrollTop = chip.getBoundingClientRect().top - add.top;
-        panel.style.setProperty(
-          '--cgf-menu-top',
-          trigger.getBoundingClientRect().bottom + 8 + 'px',
-        );
-        const scrolled = chip.getBoundingClientRect();
-        expect(frame.win.getComputedStyle(bar).containerType)
-          .withContext(mode + ' down')
-          .toBe('normal');
-        expect(panel.getBoundingClientRect().top - trigger.getBoundingClientRect().bottom)
-          .withContext(mode + ' below')
-          .toBeCloseTo(8, 1);
-        const after = doc.elementFromPoint(x, scrolled.top + scrolled.height / 2);
-        expect(chip.contains(after))
-          .withContext(mode + ' scrolled hit ' + after?.className)
-          .toBeTrue();
-        host.remove();
-      }
-    } finally {
-      frame.frame.remove();
-    }
-  });
-
-  it('keeps the phone tool strip the same width when Add Cards opens', async () => {
-    const { root, fixture } = await commanderBoard();
-    const frame = await styledFrame(375, 667);
-    try {
-      // Emulate the phone's overlay scrollbar in desktop Chrome.
-      const style = frame.doc.createElement('style');
-      style.textContent = 'app-deck-detail .groups-area { scrollbar-width: none; }';
-      frame.doc.head.appendChild(style);
-      const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
-      const width = () =>
-        host.querySelector('.board-row .vbar-panel-btns')!.getBoundingClientRect().width;
-      expect(width()).toBe(343);
-      root.querySelector<HTMLButtonElement>('.vbar-add-btn')!.click();
-      fixture.detectChanges();
-      host.innerHTML = root.innerHTML;
-      expect(host.querySelector('.groups-area.is-panel-open')).not.toBeNull();
-      expect(width()).toBe(343);
-    } finally {
-      frame.frame.remove();
-    }
-  });
-});
-
 // ── board switch and drawer buttons on a short landscape screen (MtgEngine#555) ──────────
 
 describe('DeckDetailComponent — board tools on a short landscape screen', () => {
@@ -4739,23 +4234,11 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     const el = fixture.nativeElement as HTMLElement;
     /** The titles of the boards and the drawer buttons inside `scope`, in document order. */
     const tools = (scope: string) =>
-      Array.from(el.querySelectorAll<HTMLElement>(`${scope} :is(.board-tab, .tool-btn)`)).map(
-        (b) => b.title,
-      );
+      Array.from(el.querySelectorAll<HTMLElement>(`${scope} .board-tab`)).map((b) => b.title);
     return { fixture, el, isShortLandscape, tools };
   }
 
-  const ALL = [
-    'View main deck cards',
-    'View sideboard cards',
-    'View maybeboard cards',
-    // No format: the drawer holds notes (MtgEngine#844).
-    'Stats',
-    'Notes',
-    'Mana analysis',
-    'Card suggestions',
-    'Refine deck',
-  ];
+  const ALL = ['View main deck cards', 'View sideboard cards', 'View maybeboard cards'];
 
   it('keeps the board switch and the drawer buttons above the cards on any other screen', async () => {
     const { tools } = await render(false);
@@ -4768,10 +4251,9 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     expect(tools('.detail-header')).toEqual(ALL);
     expect(el.querySelector('.board-row')).toBeNull();
     // After the header's own actions: the rail reads back, name, actions, then the boards.
-    const [switcher, buttons] = Array.from(el.querySelector('.detail-header')!.children).slice(-2);
+    const switcher = el.querySelector('.detail-header')!.lastElementChild!;
     expect(switcher.tagName).toBe('APP-BOARD-SWITCH');
-    expect(buttons.classList).toContain('vbar-panel-btns');
-    expect(switcher.previousElementSibling!.classList).toContain('header-actions');
+    expect(switcher.previousElementSibling!.classList).toContain('deck-line');
   });
 
   it('leaves them out of the rail in swap mode, where the side list carries the boards', async () => {
@@ -4815,17 +4297,21 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
       el.querySelector('.detail-header .board-tab[title="View sideboard cards"]'),
     );
     // From one button to another, and a frame later: the move is remembered, not forgotten.
-    el.querySelector<HTMLElement>('.detail-header .tool-btn[title="Mana analysis"]')!.focus();
+    el.querySelector<HTMLElement>(
+      '.detail-header .board-tab[title="View maybeboard cards"]',
+    )!.focus();
     await frame();
     turn(fixture, isShortLandscape, false);
     expect(document.activeElement).toBe(
-      el.querySelector('.board-row .tool-btn[title="Mana analysis"]'),
+      el.querySelector('.board-row .board-tab[title="View maybeboard cards"]'),
     );
   });
 
   it('does not pull focus back to a button the user had left', async () => {
     const { fixture, el, isShortLandscape } = await render(false);
-    const stats = el.querySelector<HTMLElement>('.board-row .tool-btn[title="Stats"]')!;
+    const stats = el.querySelector<HTMLElement>(
+      '.board-row .board-tab[title="View sideboard cards"]',
+    )!;
     stats.focus();
     stats.blur();
     await frame();
@@ -4835,7 +4321,7 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
 
   it('leaves focus where the page put it while the buttons moved', async () => {
     const { fixture, el, isShortLandscape } = await render(false);
-    el.querySelector<HTMLElement>('.board-row .tool-btn[title="Stats"]')!.focus();
+    el.querySelector<HTMLElement>('.board-row .board-tab[title="View sideboard cards"]')!.focus();
     // A dialog, outside the page, taking focus in the same pass as the turn.
     const dialog = document.body.appendChild(document.createElement('button'));
     try {
@@ -4850,25 +4336,15 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
   it('lets focus go quietly when the focused button leaves with no twin (swap mode)', async () => {
     const { fixture, el } = await render(true);
     const errors = spyOn(TestBed.inject(ErrorHandler), 'handleError');
-    el.querySelector<HTMLElement>('.detail-header .tool-btn[title="Stats"]')!.focus();
+    el.querySelector<HTMLElement>(
+      '.detail-header .board-tab[title="View sideboard cards"]',
+    )!.focus();
     fixture.componentInstance.swapMode = true;
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     TestBed.inject(ApplicationRef).tick();
-    expect(el.querySelector('.tool-btn[title="Stats"]')).toBeNull();
+    expect(el.querySelector('.detail-header .board-tab')).toBeNull();
     expect(errors).not.toHaveBeenCalled();
-  });
-
-  it('a drawer button in the rail still opens its drawer', async () => {
-    const { fixture, el } = await render(true);
-    const component = fixture.componentInstance;
-    el.querySelector<HTMLButtonElement>('.detail-header .tool-btn[title="Stats"]')!.click();
-    fixture.detectChanges();
-    expect(component.showSidePanel).toBeTrue();
-    expect(component.sideTab).toBe('stats');
-    expect(el.querySelector('.detail-header .tool-btn[title="Stats"]')!.classList).toContain(
-      'is-active',
-    );
   });
 });
 
@@ -4887,33 +4363,35 @@ describe('DeckDetailComponent — the phone header', () => {
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
-    /** Back, Add Cards, Format and Export, in the order Tab meets them. */
+    /** Back, Insights, Add Cards and Format, in the order Tab meets them. */
     const order = () =>
       Array.from(
         el.querySelectorAll<HTMLElement>(
-          '.detail-header :is(.back-btn, .header-add-btn, .format-btn, .export-btn)',
+          '.detail-header :is(.back-btn, .deck-insights-btn, .header-add-btn, .format-btn)',
         ),
-      ).map((b) => b.classList.item(b.classList.contains('add-btn') ? 1 : 0));
+      ).map((b) =>
+        ['back-btn', 'deck-insights-btn', 'header-add-btn', 'format-btn'].find((c) =>
+          b.classList.contains(c),
+        ),
+      );
     return { fixture, el, isPhone, order };
   }
 
-  it('on a phone, Add Cards and Format follow the back button', async () => {
+  it('on a phone, Format leads and Insights and Add Cards take the last line', async () => {
     const { el, order } = await render(true);
-    expect(order()).toEqual(['back-btn', 'header-add-btn', 'format-btn', 'export-btn']);
-    expect(el.querySelectorAll('.header-top-end :is(.header-add-btn, .format-btn)').length).toBe(2);
+    expect(order()).toEqual(['back-btn', 'format-btn', 'deck-insights-btn', 'header-add-btn']);
     expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add Cards');
   });
 
-  it('on a wider screen they stay where they were: Format, then the actions', async () => {
+  it('on a wider screen the actions are on the title line, above Format', async () => {
     const { el, order } = await render(false);
-    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn', 'header-add-btn']);
-    expect(el.querySelector('.header-top-end')).toBeNull();
-    expect(el.querySelector('.header-actions .header-add-btn')).not.toBeNull();
+    expect(order()).toEqual(['back-btn', 'deck-insights-btn', 'header-add-btn', 'format-btn']);
+    expect(el.querySelector('.deck-line--actions')).toBeNull();
   });
 
-  it('a Commander deck has no Add Cards in either place', async () => {
-    const { order } = await render(true, 'commander');
-    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn']);
+  it('a Commander deck has the same Add Cards button', async () => {
+    const { el } = await render(true, 'commander');
+    expect(el.querySelectorAll('.header-add-btn').length).toBe(1);
   });
 
   for (const control of ['.format-btn', '.header-add-btn']) {
@@ -4946,6 +4424,11 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
     // On the page, so focus is real.
     document.body.appendChild(fixture.nativeElement);
     el = fixture.nativeElement;
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([], 'commander') },
+    });
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
   });
 
@@ -4955,7 +4438,7 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
   });
 
   const OPENERS = [
-    { drawer: 'stats', opener: '.tool-btn[title="Stats"]' },
+    { drawer: 'stats', opener: '.deck-insights-btn' },
     { drawer: 'commander', opener: '.tool-btn--cmdr' },
   ] as const;
 
@@ -4999,9 +4482,9 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
   }
 
   it('a close that focus was not part of leaves focus where it is', () => {
-    opener('.tool-btn[title="Stats"]').click();
+    opener('.deck-insights-btn').click();
     fixture.detectChanges();
-    const elsewhere = opener('.tool-btn--mana');
+    const elsewhere = opener('.deck-status-btn');
     elsewhere.focus();
     fixture.componentInstance.closeDrawer('stats');
     fixture.detectChanges();
@@ -5009,11 +4492,11 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
   });
 
   it('falls back to another drawer button when the opener cannot take focus', () => {
-    openFocused('.tool-btn[title="Stats"]');
-    (opener('.tool-btn[title="Stats"]') as HTMLButtonElement).disabled = true;
+    openFocused('.deck-insights-btn');
+    (opener('.deck-insights-btn') as HTMLButtonElement).disabled = true;
     close().click();
     fixture.detectChanges();
-    expect(document.activeElement).toBe(opener('.tool-btn--cmdr'));
+    expect(document.activeElement).toBe(opener('.deck-more-btn'));
   });
 
   // The panels of these three are drawn by components of their own, so the page's close wiring
@@ -5033,11 +4516,11 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
     refine: '.refine-panel-wrap',
   } as const;
   const OPENER_OF = {
-    stats: '.tool-btn[title="Stats"]',
+    stats: '.deck-insights-btn',
     commander: '.tool-btn--cmdr',
-    mana: '.tool-btn--mana',
-    suggest: '.tool-btn--suggest',
-    refine: '.tool-btn--refine',
+    mana: '.deck-insights-btn',
+    suggest: '.deck-more-btn',
+    refine: '.deck-more-btn',
   } as const;
 
   for (const drawer of ['stats', 'commander', 'mana', 'suggest', 'refine'] as const) {
@@ -5066,7 +4549,7 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
   }
 
   it('Escape that closes a drawer keeps the free board selection; Escape on the board clears it', () => {
-    openFocused('.tool-btn[title="Stats"]');
+    openFocused('.deck-insights-btn');
     const component = fixture.componentInstance;
     component.viewMode = 'free';
     component.selectedFreeColId = 'col';
@@ -5080,7 +4563,7 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
   });
 
   it('Escape in a field inside the drawer leaves the drawer open', () => {
-    openFocused('.tool-btn[title="Stats"]');
+    openFocused('.deck-insights-btn');
     const field = close().parentElement!.appendChild(document.createElement('input'));
     field.focus();
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
@@ -5349,74 +4832,6 @@ describe('Free arrange — board and filter changes', () => {
     fixture.detectChanges();
     expect(keys()).toEqual(['L/1', 'L/3', 'L/4', 'R/1']);
     expect(root.querySelector('.empty-state')).toBeNull();
-  });
-
-  it('fits all five tools at 375px and lets only longer labels widen their tracks', async () => {
-    const { root, store, fixture } = await open('', [breakpoints(signal(false))]);
-    store.setState(
-      state(makeDeck([row('a', 'main', 85), row('s', 'side', 10), row('m', 'maybe', 5)])),
-    );
-    fixture.detectChanges();
-    for (const width of [320, 375]) {
-      const frame = await styledFrame(width, 667);
-      try {
-        const { doc, win } = frame;
-        doc.documentElement.style.setProperty('--font-body', 'DejaVu Sans');
-        doc.documentElement.style.setProperty('--font-display', 'DejaVu Sans');
-        const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
-        for (const animation of doc.getAnimations()) animation.cancel();
-        const tabs = host.querySelectorAll('.board-row .board-tab');
-        const tools = host.querySelectorAll('.board-row .tool-btn');
-        expect(tabs.length).toBe(3);
-        expect(tools.length).toBe(5);
-        const row = (buttons: NodeListOf<Element>) => {
-          const first = buttons[0].getBoundingClientRect();
-          for (const button of Array.from(buttons)) {
-            const box = button.getBoundingClientRect();
-            expect(box.top).withContext(String(width)).toBe(first.top);
-            const label = buttons === tools && button.querySelector('span');
-            // Stats is the shortest label. Wider tracks need only their own
-            // label, the tight padding and the two borders.
-            const minimum = label ? label.getBoundingClientRect().width + 2 * (6 + 1) : 0;
-            expect(box.width).toBeCloseTo(Math.max(first.width, minimum), 1);
-            expect(box.height).toBe(first.height);
-            expect(box.height).toBeGreaterThanOrEqual(44);
-            expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth);
-          }
-        };
-        row(tabs);
-        expect(host.querySelector('.board-tabs')!.getBoundingClientRect().height).toBe(44);
-        const top = host.querySelector('.detail-header')!.getBoundingClientRect().bottom;
-        const y = host.querySelector('.free-card')!.getBoundingClientRect().top;
-        // Two rows of bar on a phone: the search field, then Filters and View.
-        expect(y - top)
-          .withContext('height below header at ' + width)
-          .toBeLessThanOrEqual(240);
-        for (const scale of [1, 2]) {
-          doc.documentElement.style.setProperty('--text-scale', String(scale));
-          doc.documentElement.toggleAttribute('data-large-text', scale === 2);
-          row(tools);
-          if (width === 375 && scale === 1) {
-            const strip = host.querySelector('.board-row .vbar-panel-btns')!;
-            expect(strip.scrollWidth).withContext('all five tools').toBe(strip.clientWidth);
-          }
-          expect(
-            host.querySelector('.filter-input')!.getBoundingClientRect().height,
-          ).toBeGreaterThanOrEqual(44);
-          const label = tools[1].querySelector('span')!;
-          expect(parseFloat(win.getComputedStyle(label).fontSize)).toBeGreaterThanOrEqual(
-            12 * scale,
-          );
-          expect(tools[1].querySelector('i')!.getBoundingClientRect().bottom).toBeLessThanOrEqual(
-            label.getBoundingClientRect().top,
-          );
-          const area = host.querySelector('.groups-area')!;
-          expect(area.scrollWidth).toBe(area.clientWidth);
-        }
-      } finally {
-        frame.frame.remove();
-      }
-    }
   });
 
   it('restores old labels and full slots, counts only matching copies and distinguishes empty columns', async () => {
@@ -6304,5 +5719,159 @@ describe('Free arrange — board and filter changes', () => {
         frame.frame.remove();
       }
     }
+  });
+});
+
+describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const priced = (usd: number | null) =>
+    makeDeckCard({
+      id: usd === null ? 'unpriced' : 'priced',
+      oracleId: usd === null ? 'o-unpriced' : 'o-priced',
+      quantity: 2,
+      cardDetails: makeCard({
+        name: usd === null ? 'Lost Card' : 'Swan Song',
+        prices: { usd } as CardPricesDto,
+      }),
+    });
+
+  function legalDeck(over: Partial<DeckDetailDto> = {}): DeckDetailDto {
+    return {
+      ...makeDeck([priced(3)], 'commander'),
+      legality: {
+        isLegal: true,
+        cardCount: 100,
+        issues: [],
+        cards: [],
+        minCards: 100,
+        maxCards: 100,
+      },
+      ...over,
+    };
+  }
+
+  const broken = () =>
+    legalDeck({
+      legality: {
+        isLegal: false,
+        cardCount: 2,
+        issues: ['DeckSize'],
+        cards: [
+          {
+            oracleId: 'o-priced',
+            name: 'Swan Song',
+            copies: 2,
+            issues: ['TooManyCopies'],
+            outsideColors: [],
+          },
+        ],
+        minCards: 100,
+        maxCards: 100,
+      },
+    });
+
+  async function page(deck: DeckDetailDto, phone = false) {
+    const ctx = await setup([breakpoints(signal(false), signal(phone))]);
+    ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    ctx.fixture.detectChanges();
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const text = (selector: string) =>
+      el.querySelector(selector)?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const click = (selector: string) => {
+      el.querySelector<HTMLElement>(selector)!.click();
+      ctx.fixture.detectChanges();
+    };
+    return { ...ctx, el, text, click };
+  }
+
+  const menuRows = () =>
+    Array.from(document.querySelectorAll('.tile-menu .menu-item')).map((i) =>
+      i.textContent!.replace(/\s+/g, ' ').trim(),
+    );
+
+  it('draws no validation strip or tool row; the status button says Legal', async () => {
+    const { el, text } = await page(legalDeck());
+    expect(el.querySelector('.validation-bar')).toBeNull();
+    expect(el.querySelector('.tool-row')).toBeNull();
+    expect(text('.deck-status-btn')).toBe('Legal');
+  });
+
+  it('the status button counts the server verdict and its panel lists checks and cards', async () => {
+    const { text, click, el } = await page(broken());
+    expect(text('.deck-status-btn')).toBe('2 to fix');
+    click('.deck-status-btn');
+    expect(el.querySelector('.side-panel')!.classList).toContain('is-open');
+    expect(text('app-deck-status-panel')).toContain('2 copies. The limit is 1.');
+    expect(text('app-deck-status-panel')).toContain('2 cards. Commander needs exactly 100.');
+    expect(el.querySelectorAll('.status-check.is-bad').length).toBe(2);
+    expect(el.querySelectorAll('.status-check:not(.is-bad)').length).toBe(3);
+  });
+
+  it('Keep 1 lowers the row to one copy', async () => {
+    const { click, store } = await page(broken());
+    click('.deck-status-btn');
+    click('.status-fix[data-fix="keep"]');
+    expect(store.dispatch).toHaveBeenCalledWith(
+      DeckActions.updateCard({
+        deckId: 'deck-1',
+        cardId: 'priced',
+        request: { quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+      }),
+    );
+  });
+
+  it('More holds Notes, Suggest, Refine, Export and the cover', async () => {
+    const { click } = await page(legalDeck());
+    click('.deck-more-btn');
+    expect(menuRows()).toEqual([
+      'Notes',
+      'Suggest cards',
+      'Refine with AI',
+      'Export',
+      'Deck cover',
+    ]);
+  });
+
+  it('a phone moves Commander, Publish and Rename into More', async () => {
+    const { el, click } = await page(legalDeck(), true);
+    expect(el.querySelector('.tool-btn--cmdr')).toBeNull();
+    expect(el.querySelector('.publish-btn')).toBeNull();
+    click('.deck-more-btn');
+    expect(menuRows().slice(0, 3)).toEqual(['Commander', 'Publish', 'Rename']);
+  });
+
+  it('More opens the notes of a Commander deck on their own', async () => {
+    const { click, el, fixture } = await page(legalDeck());
+    click('.deck-more-btn');
+    Array.from(document.querySelectorAll<HTMLElement>('.tile-menu .menu-item'))
+      .find((i) => i.textContent!.includes('Notes'))!
+      .click();
+    fixture.detectChanges();
+    expect(el.querySelector('.side-panel #deck-notes')).not.toBeNull();
+    expect(el.querySelector('.side-panel .cp-portrait-wrap')).toBeNull();
+  });
+
+  it('Insights opens Stats, and its Mana tab opens the mana advice', async () => {
+    const { click, component } = await page(legalDeck());
+    click('.deck-insights-btn');
+    expect(component.showSidePanel).toBeTrue();
+    click('.side-panel .insights-tab[data-tab="mana"]');
+    expect(component.showManaSuggestPanel).toBeTrue();
+    expect(component.showSidePanel).toBeFalse();
+  });
+
+  it('shows the count against the format size and the price of the main board', async () => {
+    const { text } = await page(legalDeck());
+    expect(text('.deck-count')).toBe('2/100 cards, wrong deck size');
+    expect(text('.deck-price')).toBe('$6.00');
+  });
+
+  it('marks a partly unpriced deck and shows no price when nothing has one', async () => {
+    const some = await page(legalDeck({ cards: [priced(3), priced(null)] }));
+    expect(some.text('.deck-price')).toBe('$6.00+');
+    TestBed.resetTestingModule();
+    const none = await page(legalDeck({ cards: [priced(null)] }));
+    expect(none.el.querySelector('.deck-price')).toBeNull();
   });
 });

@@ -19,8 +19,6 @@ const DECK = '/deck/d0000000-0000-4000-8000-000000000103';
 const FORUM_POST = 'f0000000-0000-4000-8000-000000000001';
 
 const WIDTHS = Array.from({ length: (1920 - 320) / 20 + 1 }, (_, i) => 320 + i * 20);
-/** `$bp-nav` in src/styles/_breakpoints.scss: below it the workspace is tap-sized (`$tap-min`). */
-const BP_NAV = 900;
 const SCALES = [1, 2] as const;
 /** '' leaves the app's own system stack in place. */
 const FONTS = ['', "'DejaVu Sans'"];
@@ -43,7 +41,12 @@ async function openDeck(page: Page, context: Parameters<typeof openRoute>[1]): P
     const deck = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'deck-detail.json'), 'utf8'));
     await r.fulfill({ json: { ...deck, cards: threeBoards() } });
   });
-  await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.detail-header .deck-insights-btn',
+    signedIn: true,
+  });
 }
 
 async function openPost(page: Page, context: Parameters<typeof openRoute>[1]): Promise<void> {
@@ -94,15 +97,6 @@ function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<str
       const root = document.documentElement.style;
       const name = (el: HTMLElement) => el.title || el.textContent!.trim().replace(/\s+/g, ' ');
       const found: string[] = [];
-      const revealTool = (el: HTMLElement, at: string) => {
-        const strip = el.closest('.board-row .vbar-panel-btns');
-        if (!strip || strip.scrollWidth <= strip.clientWidth) return;
-        el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
-        const bounds = strip.getBoundingClientRect();
-        const button = el.getBoundingClientRect();
-        if (button.left < bounds.left - 1 || button.right > bounds.right + 1)
-          found.push(`${at}: ${name(el)} cannot scroll fully into view`);
-      };
       for (const font of fonts) {
         for (const prop of ['--font-body', '--font-display']) {
           if (font) root.setProperty(prop, font);
@@ -121,7 +115,6 @@ function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<str
               found.push(`${at}: ${name(boxes[i].el)} overlaps ${name(boxes[j].el)}`);
           }
         for (const { el } of boxes) {
-          revealTool(el, at);
           const r = el.getBoundingClientRect();
           if (r.left < -0.5 || r.right > innerWidth + 0.5)
             found.push(`${at}: ${name(el)} off screen`);
@@ -153,8 +146,9 @@ function sweepWidth(page: Page, scale: TextScale, selector: string): Promise<str
 }
 
 /** Sweeps 320-1920 px in 20 px steps, every look at each, and expects no defect. */
-async function sweep(page: Page, info: TestInfo, selector: string, count: number): Promise<void> {
-  await expect(page.locator(selector)).toHaveCount(count);
+async function sweep(page: Page, info: TestInfo, selector: string, count?: number): Promise<void> {
+  if (count !== undefined) await expect(page.locator(selector)).toHaveCount(count);
+  else await expect(page.locator(selector).first()).toBeVisible();
   // Load DejaVu Sans once, so no frame below is measured in a fallback face.
   await setLook(page, DEJAVU_200);
   const height = info.project.use.viewport?.height ?? 800;
@@ -169,18 +163,23 @@ async function sweep(page: Page, info: TestInfo, selector: string, count: number
   expect(failures).toEqual([]);
 }
 
-/** Where the deck puts its board switch and drawer buttons: the board row above the cards, or
- * the header rail on a short landscape screen (MtgEngine#555). */
+/** Where the deck puts its board switch: the board row above the cards, or the header rail on a
+ * short landscape screen (MtgEngine#555). */
 const DECK_HOME = 'app-deck-detail :is(.board-row, .detail-header)';
-const DECK_CONTROLS = `${DECK_HOME} :is(.board-tab, .tool-btn)`;
+/** The board switch and the header's own buttons (MtgEngine#848). */
+const DECK_CONTROLS =
+  `${DECK_HOME} .board-tab, ` +
+  'app-deck-detail .detail-header :is(.back-btn, .deck-cover, .deck-btn, .header-add-btn)';
 
-test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% and 200% text', async ({
+test('deck page: no board or header button overlaps another, 320-1920 px, 100% and 200% text', async ({
   page,
   context,
 }, info) => {
   test.setTimeout(180_000);
   await openDeck(page, context);
-  await sweep(page, info, DECK_CONTROLS, 8);
+  // Pauper: three boards, then back, cover, Insights, More, Publish, Add Cards and Format.
+  // Below the phone breakpoint Publish moves into More, so the count is read per width.
+  await sweep(page, info, DECK_CONTROLS);
 
   const dir = process.env['CAPTURE_DIR'];
   if (dir)
@@ -196,55 +195,6 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
         // The whole screen too: the taller buttons must not push the pinned bands over the cards.
         await page.screenshot({ path: `${name}-page.png` });
       }
-});
-
-// The drawer buttons are one control height (MtgEngine#545): 36 px with a mouse, 44 px on a
-// touch screen or below the nav breakpoint (BP_NAV, where the workspace is tap-sized). They
-// were 27-29 px with a mouse.
-// Only the unpinned phone strip needs extra height at 200% for the icon above its label.
-test('deck page: drawer buttons fit the control or the enlarged phone icon and label', async ({
-  page,
-  context,
-}, info) => {
-  test.setTimeout(180_000);
-  await openDeck(page, context);
-  await setLook(page, DEJAVU_200);
-  const touch = info.project.use.hasTouch === true;
-  const height = info.project.use.viewport?.height ?? 800;
-  const failures: string[] = [];
-  for (const scale of SCALES) {
-    await textScale(page, scale);
-    for (const width of WIDTHS) {
-      await resize(page, { width, height });
-      const expected = touch || width < BP_NAV ? 44 : 36;
-      const found = await page.evaluate(
-        async ({ fonts, scale, expected, home }) => {
-          await new Promise((r) => requestAnimationFrame(r));
-          const root = document.documentElement.style;
-          const out: string[] = [];
-          for (const font of fonts) {
-            for (const prop of ['--font-body', '--font-display']) {
-              if (font) root.setProperty(prop, font);
-              else root.removeProperty(prop);
-            }
-            const buttons = Array.from(document.querySelectorAll<HTMLElement>(`${home} .tool-btn`));
-            for (const el of buttons) {
-              const h = el.getBoundingClientRect().height;
-              const target = innerWidth < 640 && scale === 2 ? 58 : expected;
-              if (Math.abs(h - target) > 0.5)
-                out.push(
-                  `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}: ${el.title} is ${h}px, not ${target}`,
-                );
-            }
-          }
-          return out;
-        },
-        { fonts: FONTS, scale, expected, home: DECK_HOME },
-      );
-      failures.push(...found);
-    }
-  }
-  expect(failures).toEqual([]);
 });
 
 test('forum post: the three boards stay readable and apart, 320-1920 px, 100% and 200% text', async ({
@@ -529,7 +479,7 @@ test('deck page: scrolled, the pinned filter bar sits below the pinned board row
   expect(failures).toEqual([]);
 });
 
-test('deck page: Stats opens with one click at 200% text in DejaVu Sans', async ({
+test('deck page: Insights opens with one click at 200% text in DejaVu Sans', async ({
   page,
   context,
 }) => {
@@ -537,10 +487,10 @@ test('deck page: Stats opens with one click at 200% text in DejaVu Sans', async 
   await setLook(page, DEJAVU_200);
   // A covering button would take this click; a short timeout turns that into a failure
   // here instead of a 60 s actionability wait.
-  await page.locator('.tool-btn[title="Stats"]').click({ timeout: 2_000 });
+  await page.locator('.deck-insights-btn').click({ timeout: 2_000 });
   await expect(page.locator('.side-panel .chart-type-group').first()).toBeVisible();
   await settle(page);
-  await expect(page.locator('.tool-btn[title="Stats"]')).toHaveClass(/is-active/);
+  await expect(page.locator('.deck-insights-btn')).toHaveAttribute('aria-expanded', 'true');
 });
 
 // The swap view's side list stacks its header in a column. The switch's host grows along a

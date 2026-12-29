@@ -1,0 +1,176 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/breakpoints' as *;
+
+:host {
+  display: block;
+}
+
+.status-body {
+  padding: 16px;
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  color: var(--text-primary);
+}
+
+ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.status-lead {
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.status-problem {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 8px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border-dim);
+}
+
+.status-thumb {
+  @include ctl-in-field;
+  padding: 0;
+  width: 36px;
+  height: 50px;
+  border-radius: 4px;
+  overflow: hidden;
+
+  img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+
+.status-mark {
+  display: flex;
+  justify-content: center;
+  padding-top: 2px;
+  font-size: calc(18px * var(--text-scale, 1));
+  color: var(--warning-yellow);
+}
+
+.status-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-name {
+  font: inherit;
+  font-weight: 600;
+  color: inherit;
+  text-align: start;
+
+  // A card name opens the card: a full-height target without a taller line of text.
+  &:is(button) {
+    background: none;
+    border: 0;
+    padding: 0;
+    min-height: var(--ctl-h);
+    margin-block: calc((20px - var(--ctl-h)) / 2);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+  }
+}
+
+.status-note {
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+
+p.status-note {
+  margin: 16px 0 0;
+}
+
+.status-fixes {
+  grid-column: 2;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status-fix {
+  @include ctl-frame;
+  @include ctl-press;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 var(--ctl-pad-x);
+  cursor: pointer;
+
+  &.is-icon {
+    width: var(--ctl-h);
+    padding: 0;
+  }
+}
+
+.status-heading {
+  margin: 20px 0 4px;
+  font-size: calc(14px * var(--text-scale, 1));
+  font-weight: 700;
+}
+
+.status-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0;
+
+  i {
+    color: var(--value-up);
+  }
+
+  &.is-bad i {
+    color: var(--danger-text);
+  }
+}
+
+.status-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  margin-top: 16px;
+  color: var(--text-secondary);
+  font-size: calc(12px * var(--text-scale, 1));
+
+  li {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+}
+
+// The same four inks the tiles wear (styles/global.scss violation-*).
+.status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+
+  &.dot-singleton {
+    background: #f97316;
+  }
+  &.dot-color-id {
+    background: #818cf8;
+  }
+  &.dot-both {
+    background: #a855f7;
+  }
+  &.dot-banned {
+    background: #dc2626;
+  }
+}
