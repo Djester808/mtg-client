@@ -21,12 +21,21 @@
       class="nav-link py-1.5 px-3 font-display font-semibold tracking-[0.1em] uppercase text-parchment-muted no-underline rounded-md transition-[color,background] duration-150 hover:text-parchment hover:bg-raised"
       [routerLink]="link.path"
       routerLinkActive="active"
+      ariaCurrentWhenActive="page"
       [routerLinkActiveOptions]="{ exact: link.exact }"
       >{{ link.label }}</a
     >
   </div>
 
-  <a class="nav-settings" routerLink="/settings" aria-label="Settings" title="Settings">⚙</a>
+  <a
+    class="nav-settings"
+    routerLink="/settings"
+    routerLinkActive
+    ariaCurrentWhenActive="page"
+    aria-label="Settings"
+    title="Settings"
+    >⚙</a
+  >
   <div class="account-menu flex items-center gap-2 relative shrink-0">
     <ng-container *ngIf="isLoggedIn$ | async; else loggedOut">
       <button
@@ -76,9 +85,19 @@
         <a
           class="dropdown-item block w-full py-2 px-3 font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-muted no-underline bg-transparent border-none rounded-md cursor-pointer text-left transition-[background,color] duration-[120ms] hover:bg-raised hover:text-parchment"
           routerLink="/account"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: true }"
           >Profile</a
         >
-        <a class="dropdown-item" routerLink="/account/security">Account &amp; security</a>
+        <a
+          class="dropdown-item"
+          routerLink="/account/security"
+          routerLinkActive
+          ariaCurrentWhenActive="page"
+          [routerLinkActiveOptions]="{ exact: true }"
+          >Account &amp; security</a
+        >
         <div class="h-px bg-[rgba(255,255,255,0.06)] my-1"></div>
         <button
           class="dropdown-item danger block w-full py-2 px-3 font-body text-[length:calc(13px*var(--text-scale,1))] no-underline bg-transparent border-none rounded-md cursor-pointer text-left transition-[background,color] duration-[120ms]"
@@ -93,11 +112,15 @@
       <a
         class="nav-link py-1.5 px-3 font-display font-semibold tracking-[0.1em] uppercase text-parchment-muted no-underline rounded-md transition-[color,background] duration-150 hover:text-parchment hover:bg-raised"
         routerLink="/login"
+        routerLinkActive
+        ariaCurrentWhenActive="page"
         >Sign In</a
       >
       <a
         class="nav-btn py-[7px] px-4 bg-gold rounded-[7px] font-display font-bold tracking-[0.1em] uppercase text-[#ffffff] no-underline transition-[background,box-shadow] duration-150 hover:bg-[#ca33e9] hover:shadow-[0_2px_16px_rgba(184,0,224,0.3)]"
         routerLink="/register"
+        routerLinkActive
+        ariaCurrentWhenActive="page"
         >Create Account</a
       >
     </ng-template>
@@ -132,12 +155,20 @@
     class="mobile-nav-link"
     [routerLink]="link.path"
     routerLinkActive="active"
+    ariaCurrentWhenActive="page"
     [routerLinkActiveOptions]="{ exact: link.exact }"
     (click)="closeMenu()"
     >{{ link.label }}</a
   >
 
-  <a class="mobile-nav-link" routerLink="/settings" (click)="closeMenu()">Settings</a>
+  <a
+    class="mobile-nav-link"
+    routerLink="/settings"
+    routerLinkActive
+    ariaCurrentWhenActive="page"
+    (click)="closeMenu()"
+    >Settings</a
+  >
   <div class="mobile-nav-rule"></div>
 
   <ng-container *ngIf="isLoggedIn$ | async; else loggedOutMobile">
@@ -158,16 +189,42 @@
       (click)="closeMenu()"
       >Verify your email</a
     >
-    <a class="mobile-nav-link" routerLink="/account" (click)="closeMenu()">Profile</a>
-    <a class="mobile-nav-link" routerLink="/account/security" (click)="closeMenu()"
+    <a
+      class="mobile-nav-link"
+      routerLink="/account"
+      routerLinkActive
+      ariaCurrentWhenActive="page"
+      [routerLinkActiveOptions]="{ exact: true }"
+      (click)="closeMenu()"
+      >Profile</a
+    >
+    <a
+      class="mobile-nav-link"
+      routerLink="/account/security"
+      routerLinkActive
+      ariaCurrentWhenActive="page"
+      [routerLinkActiveOptions]="{ exact: true }"
+      (click)="closeMenu()"
       >Account &amp; security</a
     >
     <button type="button" class="mobile-nav-link danger" (click)="signOut()">Sign Out</button>
   </ng-container>
 
   <ng-template #loggedOutMobile>
-    <a class="mobile-nav-link" routerLink="/login" (click)="closeMenu()">Sign In</a>
-    <a class="mobile-nav-link accent" routerLink="/register" (click)="closeMenu()"
+    <a
+      class="mobile-nav-link"
+      routerLink="/login"
+      routerLinkActive
+      ariaCurrentWhenActive="page"
+      (click)="closeMenu()"
+      >Sign In</a
+    >
+    <a
+      class="mobile-nav-link accent"
+      routerLink="/register"
+      routerLinkActive
+      ariaCurrentWhenActive="page"
+      (click)="closeMenu()"
       >Create Account</a
     >
   </ng-template>
@@ -184,13 +241,19 @@
     *ngFor="let link of navLinks; let index = index"
     [routerLink]="link.path"
     routerLinkActive="active"
+    ariaCurrentWhenActive="page"
     [routerLinkActiveOptions]="{ exact: link.exact }"
     [attr.aria-label]="link.label"
     [attr.title]="link.label"
     ><span class="rail-symbol" aria-hidden="true">{{ navSymbols[index] }}</span
     ><span class="rail-label">{{ link.label }}</span></a
   >
-  <a routerLink="/settings" routerLinkActive="active" aria-label="Settings" title="Settings"
+  <a
+    routerLink="/settings"
+    routerLinkActive="active"
+    ariaCurrentWhenActive="page"
+    aria-label="Settings"
+    title="Settings"
     ><span class="rail-symbol" aria-hidden="true">⚙</span
     ><span class="rail-label">Settings</span></a
   >

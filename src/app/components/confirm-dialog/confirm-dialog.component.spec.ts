@@ -334,6 +334,19 @@ describe('ConfirmDialogComponent — a third answer and a primary confirm', () =
     );
   });
 
+  // The answers sit outside the scrolling words, so arrows pressed on them must still read on.
+  it('arrow keys on an answer scroll the words', () => {
+    const body = document.querySelector<HTMLElement>('app-confirm-dialog .confirm-body')!;
+    body.style.cssText = 'height:20px;overflow:auto';
+    const cancel = document.querySelector<HTMLElement>('app-confirm-dialog .confirm-cancel')!;
+    const press = (key: string) =>
+      cancel.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    press('ArrowDown');
+    expect(body.scrollTop).toBeGreaterThan(0);
+    press('ArrowUp');
+    expect(body.scrollTop).toBe(0);
+  });
+
   it('a plain yes/no has no Discard button', () => {
     const plain = TestBed.createComponent(ConfirmDialogComponent);
     plain.componentRef.setInput('heading', 'Delete?');
