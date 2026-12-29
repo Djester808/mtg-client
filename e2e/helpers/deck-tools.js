@@ -37,7 +37,9 @@ async function openDeckTool(driver, name) {
   await press(driver, By.css('.deck-more-btn'));
   await press(
     driver,
-    By.xpath(`//*[@id="deck-more-menu"]//*[@role="menuitem"][contains(normalize-space(),"${item}")]`),
+    By.xpath(
+      `//*[@id="deck-more-menu"]//*[@role="menuitem"][contains(normalize-space(),"${item}")]`,
+    ),
   );
 }
 
