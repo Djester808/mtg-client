@@ -6658,6 +6658,14 @@ app-deck-list .deck-tools app-select-menu.sort-select-menu button.asm-btn[aria-e
 :where(app-deck-build) :where(button, select) {
   font: inherit;
 }
+// Build's Sort stands beside Filters: the same text and, at rest, the same edge.
+app-deck-build app-select-menu.sort button.asm-btn[aria-expanded] {
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 600;
+  &:not(.is-open) {
+    border-color: var(--ctl-border);
+  }
+}
 app-deck-build app-card-search-panel.workspace-panel {
   .tools .search-flag-btn {
     font-family: inherit;

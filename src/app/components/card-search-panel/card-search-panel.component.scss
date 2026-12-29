@@ -13,28 +13,10 @@
     flex-wrap: wrap;
     gap: 6px;
   }
-  .sort-options button,
-  .set-trigger {
+  .sort-options button {
     @include ctl-button;
   }
-  // "All sets" is a choice like the others, not a dimmed hint: the ink and face of its button.
-  .set-trigger-placeholder,
-  .set-trigger-arrow {
-    font: inherit;
-    color: inherit;
-  }
-  // The picker rows use the body weight, separate from the facet headings.
-  .set-dropdown {
-    font-weight: 400;
-  }
-  .set-trigger-text,
-  .set-trigger-name {
-    white-space: normal;
-    overflow-wrap: anywhere;
-    overflow: visible;
-    font-size: inherit;
-  }
-  .set-dropdown-wrap {
+  .set-choice {
     justify-self: start;
     align-self: start;
     max-width: 100%;

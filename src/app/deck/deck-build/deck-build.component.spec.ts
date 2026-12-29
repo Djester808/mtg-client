@@ -386,7 +386,7 @@ describe('DeckBuildComponent', () => {
     const options = Array.from(document.querySelectorAll<HTMLElement>('.asm-menu [role=option]'));
     expect(options.map((o) => o.textContent?.trim())).toEqual([
       'Popular',
-      'Popular (reverse)',
+      'Least popular',
       'Name (A-Z)',
       'Name (Z-A)',
       'Mana value (low first)',
@@ -405,19 +405,26 @@ describe('DeckBuildComponent', () => {
   }));
 
   it('labels the match switches Search in the phone Filters and keeps them out of the desktop one', () => {
-    const labelled = () =>
-      host.querySelector('.sheet [role=group][aria-label=Search] app-search-toggles');
+    const group = () => host.querySelector('.sheet [role=group][aria-label=Search]');
     fixture.detectChanges();
     click('.filters');
-    expect(labelled()?.closest('.facet')?.querySelector(':scope > span')?.textContent).toBe(
-      'Search',
-    );
+    expect(group()?.querySelector(':scope > span')?.textContent).toBe('Search');
+    // The binder's worded switches, not the signs.
+    const switches = Array.from(group()!.querySelectorAll<HTMLButtonElement>('[role=switch]'));
+    expect(switches.map((s) => s.textContent!.trim())).toEqual([
+      'Match case',
+      'Whole word',
+      'Regular expression',
+    ]);
+    switches[0].click();
+    fixture.detectChanges();
+    expect(build.panel.matchCase).toBeTrue();
+    expect(switches[0].getAttribute('aria-checked')).toBe('true');
     click('.sheet header .done');
     phone.set(false);
     fixture.detectChanges();
     click('.filters');
-    expect(labelled()).toBeNull();
-    expect(host.querySelector('.sheet app-search-toggles')).toBeNull();
+    expect(group()).toBeNull();
   });
 
   it('shows a single missing card under the boards until it is owned', () => {
@@ -582,7 +589,7 @@ describe('DeckBuildComponent', () => {
     fixture.detectChanges();
     expect(
       host.querySelector('app-board-switch + .context')?.textContent?.replace(/\s+/g, ' ').trim(),
-    ).toBe('5 cards not owned $2.50 to buy · 3 without a price');
+    ).toBe('5 cards not owned $2.50 to buy, 3 without a price');
   });
 
   it('marks active filters and explains empty results without filtering the desktop deck', fakeAsync(() => {
@@ -600,45 +607,50 @@ describe('DeckBuildComponent', () => {
     expect(host.querySelector('.rules')?.getAttribute('aria-label')).toBe('1 broken rule');
   }));
 
-  it('positions the Set list above Filters in the top layer and dismisses it before the sheet', () => {
+  it('picks a set in the shared select menu, and Escape closes that list before the sheet', () => {
     fixture.detectChanges();
     click('.filters');
-    const trigger = host.querySelector<HTMLElement>('.set-trigger')!;
-    spyOn(trigger, 'getBoundingClientRect').and.returnValue(new DOMRect(0, 200, 150, 44));
-    spyOn(host.querySelector('.sheet')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 100, 375, 500),
-    );
-    spyOn(host.querySelector('.shade')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 0, 375, 667),
-    );
-    click('.set-trigger');
-    const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
-    expect(menu.matches(':popover-open')).toBeTrue();
-    // Leave 8 px below the trigger and another 8 px above the viewport floor.
-    expect(menu.style.maxHeight).toBe('407px');
-    expect(build.panel.setDropUp).toBeFalse();
-    for (const open of [true, false]) {
-      trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-      fixture.detectChanges();
-      expect(build.panel.setDropOpen).toBeFalse();
-      expect(!!build.sheet()).toBe(open);
-      expect(closes).toBe(0);
-    }
+    const trigger = () => host.querySelector<HTMLButtonElement>('.sheet .set-choice .asm-btn')!;
+    expect(trigger().textContent?.trim()).toBe('All sets');
+    build.panel.allSets = [{ code: 'm21', name: 'Core Set 2021', cardCount: 25 } as never];
+    trigger().click();
+    fixture.detectChanges();
+    trigger().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    fixture.detectChanges();
+    expect(trigger().getAttribute('aria-expanded')).toBe('false');
+    expect(build.sheet()).toBe('Filters');
+    build.panel.chooseSet('m21');
+    fixture.detectChanges();
+    expect(build.panel.activeSet).toBe('m21');
+    expect(trigger().textContent?.trim()).toBe('Core Set 2021');
   });
 
-  it('leaves 8 px above the Set list when it opens upward in a short window', () => {
+  it('counts a sort or a pressed switch as a changed filter on a phone only, and never renames the list', () => {
     fixture.detectChanges();
-    click('.filters');
-    spyOn(host.querySelector('.set-trigger')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 260, 150, 44),
-    );
-    spyOn(host.querySelector('.shade')!, 'getBoundingClientRect').and.returnValue(
-      new DOMRect(0, 0, 667, 375),
-    );
-    click('.set-trigger');
-    const menu = host.querySelector<HTMLElement>('.set-dropdown')!;
-    expect(menu.classList.contains('is-up')).toBeTrue();
-    expect(menu.style.maxHeight).toBe('244px');
+    const heading = () => host.querySelector('.results h2')!.textContent!.trim();
+    const label = () => host.querySelector('.tools .filters')!.getAttribute('aria-label');
+    const popular = heading();
+    for (const change of [
+      () => build.panel.chooseOrder('name-asc'),
+      () => build.panel.toggleMatchCase(),
+    ]) {
+      phone.set(false);
+      change();
+      fixture.detectChanges();
+      expect(label()).toBe('Filters');
+      expect(heading()).toBe(popular);
+      click('.filters');
+      expect(host.querySelector('.sheet header .clear')).toBeNull();
+      click('.sheet header .done');
+      phone.set(true);
+      fixture.detectChanges();
+      expect(label()).toBe('Filters, active');
+      expect(heading()).toBe(popular);
+      click('.filters');
+      click('.sheet header .clear');
+      expect(label()).toBe('Filters');
+      click('.sheet header .done');
+    }
   });
 
   it('returns focus to Filters when its sheet closes', () => {
@@ -665,9 +677,9 @@ describe('DeckBuildComponent', () => {
     expect(document.activeElement).toBe(host.querySelector('.asm-btn'));
     expect(closes).toBe(0);
     click('.filters');
-    click('.set-trigger');
+    click('.sheet .set-choice .asm-btn');
     back();
-    expect(build.panel.setDropOpen).toBeFalse();
+    expect(host.querySelector('.set-choice .asm-btn')?.getAttribute('aria-expanded')).toBe('false');
     expect(build.sheet()).toBe('Filters');
     back();
     expect(build.sheet()).toBeNull();

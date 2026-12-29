@@ -89,14 +89,18 @@
             (valueChange)="state.board.set($any($event))"
           />
         }
+        <!-- On a desktop the sort and the match switches stand beside Filters and show their own
+             state; a phone keeps them inside it, so there they count as changed filters. -->
         <button
           class="filters"
-          [attr.aria-label]="search.hasFilters ? 'Filters, active' : 'Filters'"
+          [attr.aria-label]="
+            (phone() ? search.hasChanges : search.hasNarrowing) ? 'Filters, active' : 'Filters'
+          "
           [attr.aria-expanded]="sheet() === 'Filters'"
           (click)="sheet.set('Filters')"
         >
           <i class="bi bi-funnel" aria-hidden="true"></i>
-          @if (search.hasFilters) {
+          @if (phone() ? search.hasChanges : search.hasNarrowing) {
             <span class="active-dot" aria-hidden="true"></span>
           }
           @if (!phone()) {
@@ -105,6 +109,7 @@
         </button>
         @if (!phone()) {
           <app-select-menu
+            class="sort"
             ariaLabel="Sort"
             [options]="search.buildOrders"
             [value]="search.order"
@@ -124,7 +129,7 @@
     >
       <h2>
         {{
-          search.searchText.value?.trim() || search.hasFilters
+          search.searchText.value?.trim() || search.hasNarrowing
             ? 'Results'
             : state.identity()
               ? 'Popular in your colors'
@@ -223,10 +228,13 @@
                 <div>
                   {{ missing.count }} {{ missing.count === 1 ? 'card' : 'cards' }} not owned&ngsp;
                 </div>
-                <span
-                  ><strong>{{ missing.cost | currency: 'USD' }}</strong> to buy
-                  @if (missing.unpriced) {
-                    · {{ missing.unpriced }} without a price
+                <span>
+                  @if (missing.unpriced === missing.count) {
+                    {{ missing.unpriced }} without a price
+                  } @else {
+                    <strong>{{ missing.cost | currency: 'USD' }}</strong> to buy{{
+                      missing.unpriced ? ', ' + missing.unpriced + ' without a price' : ''
+                    }}
                   }
                 </span>
               </div>
@@ -306,7 +314,7 @@
             <b>{{ title }}</b>
             <!-- Filters wears the binder panel's head: Clear all, then Done. The last button is
                  there from the start, so the sheet's first focus has somewhere to land. -->
-            @if (title === 'Filters' && search.hasFilters) {
+            @if (title === 'Filters' && (phone() ? search.hasChanges : search.hasNarrowing)) {
               <button
                 class="clear"
                 aria-label="Clear all filters"
@@ -352,7 +360,20 @@
               <div class="facets search-facet">
                 <div class="facet" role="group" aria-label="Search">
                   <span>Search</span>
-                  <div class="flag-row"><ng-container *ngTemplateOutlet="flags" /></div>
+                  <div class="flag-row">
+                    @for (option of searchOptions; track option.key) {
+                      <button
+                        type="button"
+                        class="ctl-switch"
+                        role="switch"
+                        [attr.aria-checked]="flagOn(option.key)"
+                        (click)="toggleFlag(option.key)"
+                      >
+                        <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span
+                        >{{ option.label }}
+                      </button>
+                    }
+                  </div>
                 </div>
               </div>
             }

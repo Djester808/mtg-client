@@ -218,7 +218,22 @@
           (toggled)="toggleRarity($any($event))"
         />
       </div>
-      <div class="facet"><span>Set</span><ng-container *ngTemplateOutlet="setPicker" /></div>
+      <div class="facet">
+        <span>Set</span>
+        <app-select-menu
+          #setChoice
+          class="set-choice"
+          ariaLabel="Set"
+          [options]="setOptions"
+          [value]="activeSet ?? ''"
+          [chosen]="chosenSet"
+          [loading]="setsLoading && !allSets.length"
+          [emptyLabel]="setsFailed ? 'Sets didn\'t load' : 'No sets to show'"
+          [emptyAction]="setsFailed ? 'Try again' : ''"
+          (action)="retrySets$.next()"
+          (valueChange)="chooseSet($event)"
+        />
+      </div>
       @if (breakpoints.isNavCollapsed()) {
         <div class="facet">
           <span>Sort</span>
