@@ -44,7 +44,7 @@ export class DeckBuildService {
   }
   readonly missing = computed(() => {
     const cards = this.deck().cards.filter(
-      (c) => (c.board ?? 'main') === 'main' && this.isUnowned(c.oracleId),
+      (c) => (c.board ?? 'main') === this.board() && this.isUnowned(c.oracleId),
     );
     const { copies, value, priced } = collectionValuation(cards);
     return { count: copies, cost: value, unpriced: copies - priced };

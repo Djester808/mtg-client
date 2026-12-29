@@ -1577,6 +1577,11 @@ describe('Card search result tiles by touch and by keyboard', () => {
     return { fixture, c, el, tile, fire, sheet };
   }
 
+  it('keeps a named card in Add cards when the image has no address', fakeAsync(() => {
+    const { tile } = render();
+    expect(tile(0).querySelector('app-tile-art')?.textContent).toContain('Card 0');
+  }));
+
   const touch = () => new PointerEvent('click', { pointerType: 'touch', bubbles: true });
   const mouse = () => new PointerEvent('click', { pointerType: 'mouse', bubbles: true, detail: 1 });
 

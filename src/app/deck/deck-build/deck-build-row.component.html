@@ -5,11 +5,23 @@
   class="details"
   (click)="preview.emit()"
   [attr.aria-label]="'View ' + name()"
-  [attr.aria-description]="warnings().join(', ') + (unowned() ? ' Not owned' : '')"
+  [attr.aria-description]="
+    warnings().join(', ') +
+    (unowned() ? ' Not owned' : '') +
+    (failed() ? ' Picture didn\'t load' : '')
+  "
   [disabled]="!card()"
 >
-  @if (!compact() && art(); as src) {
-    <img [src]="src" alt="" loading="lazy" (error)="picture.hidden = true" #picture />
+  @if (!compact()) {
+    <app-tile-art
+      class="card-face"
+      [src]="art() ?? null"
+      [lazy]="true"
+      [name]="tile() ? name() : ''"
+      #picture
+    >
+      <i class="bi bi-image" aria-hidden="true"></i>
+    </app-tile-art>
   }
   <span class="text">
     <span class="row-name">{{ name() }}</span>
@@ -53,17 +65,23 @@
   @if (tile()) {
     <ng-container *ngTemplateOutlet="costLabel" />
   }
-  @if (count()) {
-    <button appNeedsConnection [attr.aria-label]="'Remove one ' + name()" (click)="step.emit(-1)">
-      <i class="bi bi-dash-lg" aria-hidden="true"></i>
-    </button>
-    @if (!compact()) {
-      <b>{{ count() }}</b>
+  <div class="quantity">
+    @if (count()) {
+      <button appNeedsConnection [attr.aria-label]="'Remove one ' + name()" (click)="step.emit(-1)">
+        <i class="bi bi-dash-lg" aria-hidden="true"></i>
+      </button>
+      @if (!compact()) {
+        <b>{{ count() }}</b>
+      }
     }
-  }
-  <button appNeedsConnection [attr.aria-label]="'Add one ' + name()" (click)="step.emit(1)">
-    <i class="bi bi-plus-lg" aria-hidden="true"></i>
-  </button>
+    <button
+      appNeedsConnection
+      [attr.aria-label]="'Add one ' + name() + ' to ' + board()"
+      (click)="step.emit(1)"
+    >
+      <i class="bi bi-plus-lg" aria-hidden="true"></i>
+    </button>
+  </div>
 </div>
 <ng-template #costLabel>
   <span class="price">{{ price() == null ? '—' : (price() | currency: 'USD') }}</span>

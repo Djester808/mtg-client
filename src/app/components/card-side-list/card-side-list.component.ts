@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -25,7 +26,7 @@ import { finishTotal } from '../../models/card-finishes';
 @Component({
   selector: 'app-card-side-list',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent, FinishPipe],
+  imports: [TileArtComponent, CommonModule, ManaCostComponent, FinishPipe],
   templateUrl: './card-side-list.component.html',
   styleUrls: ['./card-side-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
