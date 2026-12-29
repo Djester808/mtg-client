@@ -814,6 +814,8 @@ test.describe('mouse including folded layouts', () => {
         cards: [
           {
             oracleId: sprite.oracleId,
+            name: sprite.cardDetails.name,
+            copies: 2,
             issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
             outsideColors: ['U'],
           },

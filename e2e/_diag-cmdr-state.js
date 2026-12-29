@@ -3,6 +3,7 @@ const { By, until } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { loginAs } = require('./helpers/auth');
 const { baseUrl } = require('./config');
+const { openDeckTool } = require('./helpers/deck-tools');
 const fs = require('fs');
 const path = require('path');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,9 +39,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     console.log('DECK:', JSON.stringify(deck));
 
     // Commander panel state
-    await d.executeScript(`
-      const b = Array.from(document.querySelectorAll('.tool-btn')).find(x => /commander/i.test(x.textContent));
-      if (b) b.click();`);
+    await openDeckTool(d, 'commander');
     await sleep(1800);
     const panel = await d.executeScript(`
       const q = (s) => document.querySelector(s);
@@ -60,9 +59,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     }
 
     // Suggestions empty-state button
-    await d.executeScript(`
-      const b = Array.from(document.querySelectorAll('.tool-btn')).find(x => /suggest/i.test(x.textContent));
-      if (b) b.click();`);
+    await openDeckTool(d, 'suggest');
     await sleep(1800);
     const btn = await d.executeScript(`
       const b = document.querySelector('.sugg-empty-btn');

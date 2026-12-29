@@ -7,10 +7,12 @@ class DeckDetailPage extends BasePage {
     this.backBtn        = By.css('.back-btn');
     this.filterInput    = By.css('.filter-input');
     this.sortSelect     = By.css('.sort-select');
-    this.addCardsBtn    = By.css('.add-btn');
-    this.statsBtn       = By.css('.tool-btn[title="Stats"]');
+    this.addCardsBtn    = By.css('.header-add-btn');
+    // Stats and Mana are the two tabs of Insights (MtgEngine#848).
+    this.statsBtn       = By.css('.deck-insights-btn');
     this.commanderBtn   = By.css('.tool-btn--cmdr');
-    this.manaBtn        = By.css('.tool-btn--mana');
+    this.manaBtn        = By.css('.deck-insights-btn');
+    this.manaTab        = By.xpath('//app-deck-insights-tabs//*[@role="radio"][normalize-space()="Mana"]');
     this.manaPanelHeader = By.css('.mana-header');
     this.sidePanel      = By.css('.side-panel');
     this.cardRows       = By.css('.card-row');
@@ -19,8 +21,9 @@ class DeckDetailPage extends BasePage {
     this.searchInput    = By.css('.search-input');
     this.resultRow      = By.css('.result-row');
     this.addResultBtn   = By.css('.add-result-btn');
-    this.validationBar  = By.css('.validation-bar');
-    this.cpCheck        = By.css('.cp-check');
+    // The header's status button opens the Rules drawer, which holds the checks.
+    this.validationBar  = By.css('.deck-status-btn');
+    this.cpCheck        = By.css('.status-check');
     this.qtyDec         = By.css('.qty-ctrl .list-btn.list-dec');
     this.qtyInc         = By.css('.qty-ctrl .list-btn.list-inc');
     this.listViewBtn    = By.css('.sort-btn[title="List view"]');
@@ -34,7 +37,7 @@ class DeckDetailPage extends BasePage {
     this.addColBtn      = By.css('.add-col-btn');
     this.textDensityBtn = By.css('.density-btn[title="Text list"]');
     this.filterBar      = By.css('.filter-bar');
-    this.cpGameChanger  = By.css('.cp-check.info-gc');
+    this.cpGameChanger  = By.xpath('//app-deck-status-panel//*[contains(@class,"status-note")][contains(.,"Game Changers")]');
     this.cpBracket      = By.css('.cp-bracket');
     this.ctrlDec        = By.css('.ctrl-btn.ctrl-dec');
     this.ctrlInc        = By.css('.ctrl-btn.ctrl-inc');
@@ -62,6 +65,8 @@ class DeckDetailPage extends BasePage {
     await this.closeManaSuggestPanel(); // ensure closed before opening fresh
     const el = await this.driver.findElement(this.manaBtn);
     await this.driver.executeScript('arguments[0].click()', el);
+    const tab = await this.waitForVisible(this.manaTab, 3000);
+    await this.driver.executeScript('arguments[0].click()', tab);
     await this.waitForVisible(this.manaPanelHeader, 3000);
     // Wait one extra tick for the async pipe to bind deck data to the component
     await this.driver.sleep(300);
@@ -264,18 +269,48 @@ class DeckDetailPage extends BasePage {
     }
   }
 
-  async waitForCheckAtIndex(index, cssClass, timeoutMs = 8000) {
-    await this.driver.wait(async () => {
-      const checks = await this.driver.findElements(this.cpCheck);
-      if (checks.length <= index) return false;
-      const classes = await checks[index].getAttribute('class');
-      return classes.includes(cssClass);
-    }, timeoutMs, `cp-check[${index}] never got class "${cssClass}"`);
+  async openRulesDrawer() {
+    if (await this.isPresent(By.css('.side-panel.is-open app-deck-status-panel'), 300)) return;
+    await this.driver.executeScript('arguments[0].click()', await this.waitForVisible(this.validationBar));
+    await this.waitForVisible(By.css('.side-panel.is-open app-deck-status-panel'), 3000);
   }
 
+  async closeRulesDrawer() {
+    const close = await this.driver.findElements(By.css('[aria-label="Close rules"]'));
+    if (close.length) await this.driver.executeScript('arguments[0].click()', close[0]);
+    await this.driver.sleep(400);
+  }
+
+  async waitForCheckAtIndex(index, cssClass, timeoutMs = 8000) {
+    await this.driver.wait(async () => {
+      const checks = await this.getCheckClasses();
+      return checks.length > index && checks[index].includes(cssClass);
+    }, timeoutMs, `check[${index}] never got class "${cssClass}"`);
+  }
+
+  /**
+   * One string per rules check, in the drawer's order (card count, commander, singleton, color
+   * identity, legality): "ok", or "bad" followed by the name of the rule broken.
+   */
   async getCheckClasses() {
+    await this.openRulesDrawer();
     const checks = await this.driver.findElements(this.cpCheck);
-    return Promise.all(checks.map(c => c.getAttribute('class')));
+    const names = ['', '', 'bad-singleton', 'bad-color-id', 'bad-banned'];
+    const classes = [];
+    for (const [i, check] of checks.entries()) {
+      const bad = (await check.getAttribute('class')).split(' ').includes('is-bad');
+      classes.push(bad ? `bad ${names[i] || ''}` : 'ok');
+    }
+    await this.closeRulesDrawer();
+    return classes;
+  }
+
+  /** How many problem rows of the open rules drawer say `note`. */
+  async countProblems(note) {
+    await this.openRulesDrawer();
+    const rows = await this.driver.findElements(By.css('.status-problem'));
+    const texts = await Promise.all(rows.map((r) => r.getText()));
+    return texts.filter((t) => t.includes(note)).length;
   }
 
   // ── View mode switching ──────────────────────────────────────────────────

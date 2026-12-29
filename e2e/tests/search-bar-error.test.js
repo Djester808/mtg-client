@@ -2,7 +2,7 @@
  * Diagnostic: "little error" popup on the search bar closes immediately.
  *
  * Tests four candidates:
- *   A) Violation-panel badge  (Singleton / Color-ID cp-check → .violation-panel)
+ *   A) Rules status button    (.deck-status-btn → the Rules drawer)
  *   B) Search-panel set-filter dropdown  (.set-trigger → .set-dropdown)
  *   C) Card-art preview modal  (.result-art-clickable → app-card-modal)
  *   D) Add-error badge stays visible  (.add-result-btn → .result-set-error)
@@ -51,7 +51,7 @@ async function getDeckDetailState(driver) {
       const comp = ng.getComponent(el);
       if (!comp) return null;
       return {
-        violationPanelType: comp.violationPanelType,
+        sideTab:            comp.sidePanelOpen ? comp.sideTab : null,
         showSearchPanel:    comp.showSearchPanel,
       };
     } catch(e) { return { error: e.message }; }
@@ -130,49 +130,32 @@ describe('Search-bar error popup — diagnostic', () => {
 
   // ── A: Violation-panel badge ─────────────────────────────────────────────
 
-  test('A — violation badge: panel opens and stays open at 600 ms', async () => {
-    const hasBar = await page.isPresent(By.css('.validation-bar'), 3000);
-    console.log('[A] validation-bar present:', hasBar);
-    if (!hasBar) { console.warn('[A] no validation bar'); return; }
-
-    const allBadges = await driver.findElements(By.css('.cp-check'));
-    const badgeInfo = await Promise.all(allBadges.map(async b => ({
-      text: await b.getText().catch(() => '?'),
-      cls:  await b.getAttribute('class'),
-    })));
-    console.log('[A] all cp-check badges:', JSON.stringify(badgeInfo));
-
-    const clickable = await driver.findElements(By.css('.cp-check.clickable'));
-    console.log('[A] clickable badges:', clickable.length);
-    if (clickable.length === 0) {
-      console.warn('[A] no clickable violation badges — check if singleton violations exist');
-      return;
-    }
-
-    const txt = await clickable[0].getText();
-    const cls = await clickable[0].getAttribute('class');
-    console.log('[A] clicking:', txt, '| classes:', cls);
+  test('A — rules status: drawer opens and stays open at 600 ms', async () => {
+    const status = await driver.findElements(By.css('.deck-status-btn'));
+    if (status.length === 0) { console.warn('[A] no rules status button'); return; }
 
     const before = await getDeckDetailState(driver);
     console.log('[A] state BEFORE click:', JSON.stringify(before));
 
-    await driver.executeScript('arguments[0].click()', clickable[0]);
+    await driver.executeScript('arguments[0].click()', status[0]);
 
     await driver.sleep(50);
     const s50 = await getDeckDetailState(driver);
-    const panel50 = (await driver.findElements(By.css('.violation-panel'))).length;
-    const overlay50 = (await driver.findElements(By.css('.violation-overlay'))).length;
     console.log('[A]  50ms — state:', JSON.stringify(s50));
-    console.log('[A]  50ms — .violation-panel:', panel50, ' .violation-overlay:', overlay50);
 
     await driver.sleep(550);
     const s600 = await getDeckDetailState(driver);
-    const panel600 = (await driver.findElements(By.css('.violation-panel'))).length;
+    const panel600 = (await driver.findElements(By.css('.side-panel.is-open app-deck-status-panel'))).length;
     console.log('[A] 600ms — state:', JSON.stringify(s600));
-    console.log('[A] 600ms — .violation-panel:', panel600);
 
-    expect(s600.violationPanelType).not.toBeNull();
+    expect(s600.sideTab).toBe('rules');
     expect(panel600).toBeGreaterThan(0);
+    // Closed again, so the drawer does not cover what the next cases click.
+    await driver.executeScript(
+      'arguments[0].click()',
+      await driver.findElement(By.css('[aria-label="Close rules"]')),
+    );
+    await driver.sleep(400);
   });
 
   // ── B: Set-filter dropdown ───────────────────────────────────────────────

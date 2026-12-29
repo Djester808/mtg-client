@@ -441,10 +441,14 @@ for (const tags of [
             .soft(
               await input.evaluate((n) => {
                 const pill = getComputedStyle(n.parentElement!, '::before');
-                return [pill.borderTopStyle, pill.height];
+                // The drawn pill stays inside the input's control-height hit area.
+                return [
+                  pill.borderTopStyle,
+                  parseFloat(pill.height) < n.getBoundingClientRect().height,
+                ];
               }),
             )
-            .toEqual(['dashed', scale === 1 ? '20px' : '34px']);
+            .toEqual(['solid', true]);
           expect.soft((await input.boundingBox())!.height, width + ' at ' + scale).toBe(h);
           expect
             .soft(
@@ -621,7 +625,7 @@ test('focused tag field shows a solid ring', async ({ page, context }) => {
       const s = getComputedStyle(n.parentElement!, '::before');
       return [s.borderTopStyle, s.borderTopWidth];
     });
-  expect(await ring()).toEqual(['dashed', '1px']);
+  expect(await ring()).toEqual(['solid', '1px']);
   await input.focus();
   await settle(page);
   await capture(page, 'tag-focused', page.locator(home));

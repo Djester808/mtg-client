@@ -171,6 +171,8 @@ async function openDeck(page: Page, context: BrowserContext) {
     cards: [
       {
         oracleId: sprite.oracleId,
+        name: sprite.cardDetails.name,
+        copies: 2,
         issues: ['TooManyCopies', 'Banned', 'ColorIdentity'],
         outsideColors: ['U'],
       },

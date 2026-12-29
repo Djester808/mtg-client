@@ -16,6 +16,7 @@ import {
 import type { Page, BrowserContext, Route } from '@playwright/test';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY, openRules } from './support/deck-page';
 import { openDeckView, viewTrigger } from './support/deck-view';
 
 // openRoute freezes Date.now. Advance it past the panel's RxJS debounce after each edit.
@@ -174,7 +175,7 @@ async function open(
   await openRoute(page, context, {
     id: 'deck-detail',
     path: DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   const area = page.locator('.groups-area');
@@ -417,9 +418,12 @@ async function checkVerdict(page: Page) {
     );
   expect.soft(rows).not.toContain('Acidic Slime');
   expect.soft(rows).not.toContain('Meren of Clan Nel Toth');
+  const rules = await openRules(page);
   await expect
-    .soft(page.locator('.validation-bar'))
-    .toContainText('Color ID (' + rows.length + ')');
+    .soft(rules.locator('.status-problem').filter({ hasText: "Outside your commander's colors" }))
+    .toHaveCount(rows.length);
+  await page.getByRole('button', { name: 'Close rules' }).click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
   const tiles = await page.locator('.results app-deck-build-row').evaluateAll((els) =>
     els.map((el) => ({
       name: el.querySelector('.row-name')!.textContent!.trim(),
@@ -962,7 +966,7 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
   await checkFonts(page);
   // The name stands in for art that is missing, never over art that loaded.
   await expect.soft(tiles.nth(4).locator('.row-name')).toBeHidden({ timeout: 500 });
-  await expect(page.locator('.validation-bar')).toBeVisible();
+  await expect(page.locator('.deck-status-btn')).toBeVisible();
   expect
     .soft(await page.getByRole('button', { name: /Done adding|Close Build/i }).allTextContents())
     .toHaveLength(1);
