@@ -25,11 +25,13 @@ export function heldRow(
 ): CollectionCardDto | null {
   if (entry?.scryfallId) return entry.scryfallId === viewedId ? entry : null;
   if (!unpinned || !viewedId) return entry;
-  // The card names the default by set and number. Without a match, compare nothing.
-  return viewed?.setCode === unpinned.setCode &&
-    viewed?.collectorNumber === unpinned.collectorNumber
-    ? entry
-    : null;
+  // Without a match, compare nothing.
+  return viewed && isDefaultPrinting(viewed, unpinned) ? entry : null;
+}
+
+/** A deck card names its default printing by set and number: the one its tile shows. */
+export function isDefaultPrinting(printing: PrintingDto, card: CardDto): boolean {
+  return printing.setCode === card.setCode && printing.collectorNumber === card.collectorNumber;
 }
 
 /** The Finish menu, the same list while the printing and the copies are the same. */

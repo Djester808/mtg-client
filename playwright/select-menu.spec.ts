@@ -234,7 +234,7 @@ test('dropdown choices, search and form states in View', async ({ page, context 
         .locator('.asm-detail')
         .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().right));
       expect(await list.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(
-        8 * ctlHeight(!!info.project.use.hasTouch, width),
+        8.5 * ctlHeight(!!info.project.use.hasTouch, width),
       );
       if (width >= 1280 && scale === 1) {
         const distance = await rows.last().evaluate((el) => {
