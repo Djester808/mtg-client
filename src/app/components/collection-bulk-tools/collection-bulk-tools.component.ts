@@ -274,8 +274,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
 
   get removeButtonLabel(): string {
     const take = this.take;
-    if (take) return `Remove ${take.copies} ${take.copies === 1 ? 'copy' : 'copies'}`;
-    return 'Remove ' + this.buttonCount;
+    return 'Remove ' + (take ? finishCopies(take.copies, take.finish) : this.buttonCount);
   }
 
   /** Remove under a Finish filter: a merged tile stands for that finish alone (MtgEngine#1077). */
@@ -288,8 +287,11 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     return take ? `Remove ${finishCopies(take.copies, take.finish)}?` : this.removeLabel + '?';
   }
 
+  /** The heading above it names the finish, so the confirm's button does not. */
   get confirmLabel(): string {
-    return this.take ? this.removeButtonLabel : this.removeLabel;
+    const take = this.take;
+    if (!take) return this.removeLabel;
+    return `Remove ${take.copies} ${take.copies === 1 ? 'copy' : 'copies'}`;
   }
 
   get removeMessage(): string {
@@ -316,7 +318,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     const out = this.leftOut;
     const hidden = this.mayHideCopies ? 'Copies hidden by filters are not changed.' : '';
     if (!out) return hidden;
-    const reach = `Every copy is changed, including ${out} copies your filters leave out.`;
+    // Beside a Remove that takes one finish, "every copy" must say it is about edits (#1077).
+    const reach = this.take
+      ? `Tags, condition and location change on every copy, including the ${out} copies your filters leave out.`
+      : `Every copy is changed, including ${out} copies your filters leave out.`;
     return hidden ? `${reach} Other printings hidden by filters are not changed.` : reach;
   }
 

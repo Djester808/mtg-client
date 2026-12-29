@@ -22,6 +22,16 @@
   .detail-shell:has(.select-bar) > .detail-body {
     min-height: calc(100% - var(--selection-height, 0px));
   }
+  // At 320 x 568 the dock and the Undo line leave one line under the filter bar: the heading
+  // that says why the list is empty takes it (MtgEngine#1077).
+  .detail-shell:has(.select-bar) .no-results {
+    padding: 0 4px 16px;
+
+    .empty-title {
+      margin: 0;
+      font-size: calc(15px * var(--text-scale, 1));
+    }
+  }
 }
 
 // Keep the same scroll range when Clear removes the strip above the cards.

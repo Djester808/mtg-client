@@ -509,7 +509,27 @@ test('under a Finish filter Remove takes only that finish, and Undo brings it ba
   await expect(page.locator('.card-wrap')).toHaveCount(1);
   await page.locator('.select-edit-btn').press('Enter');
   await shot(page, 'filtered-edit');
-  await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 1 copy');
+  await expect.soft(page.locator('.bulk-remove')).toHaveText('Remove 1 etched copy');
+  await expect
+    .soft(page.locator('.bulk-body > p').first())
+    .toContainText(
+      'Tags, condition and location change on every copy, including the Regular copies your filters leave out.',
+    );
+  if (test.info().project.use.hasTouch) {
+    for (const [width, height] of [
+      [320, 568],
+      [375, 667],
+    ]) {
+      await page.setViewportSize({ width, height });
+      for (const scale of [1, 2] as const) {
+        await textScale(page, scale);
+        await noHorizontalScroll(page, `edit ${width} at ${scale}00%`);
+        await shot(page, `edit-${width}-x${scale}`);
+      }
+    }
+    await textScale(page, 1);
+    await page.setViewportSize({ width: 320, height: 568 });
+  }
   await page.locator('.bulk-remove').click();
   await shot(page, 'filtered-remove-confirm');
   await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 1 etched copy?');
@@ -534,6 +554,17 @@ test('under a Finish filter Remove takes only that finish, and Undo brings it ba
   await expect.soft(banner).toContainText('Removed 1 etched copy');
   await expect(page.locator('.card-wrap')).toHaveCount(0);
   await shot(page, 'filtered-removed');
+  const all = page.locator('.select-all');
+  await expect.soft(all).toHaveText('Select all');
+  await expect.soft(all).toBeDisabled();
+  // The empty list's heading is in view: not under the filter bar, nor under the Undo line.
+  // The Undo line takes no pointer events, so this compares boxes rather than hit-testing.
+  if (test.info().project.use.hasTouch) await shot(page, 'removed-320');
+  const title = (await page.locator('.no-results .empty-title').boundingBox())!;
+  const bar = (await page.locator('app-card-grid-filters').boundingBox())!;
+  const undo = (await banner.boundingBox())!;
+  expect.soft(title.y + title.height).toBeLessThanOrEqual(undo.y);
+  expect.soft(title.y).toBeGreaterThanOrEqual(bar.y + bar.height);
 
   await banner.getByRole('button', { name: 'Undo' }).click();
   await expect(page.locator('.card-wrap')).toHaveCount(1);

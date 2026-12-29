@@ -77,16 +77,42 @@ describe('CollectionBulkToolsComponent, remove one finish', () => {
     http.match('/api/collections/owned').forEach((r) => r.flush([]));
   });
 
-  for (const [finish, heading, only, button] of [
-    ['foil', 'Remove 2 foil copies?', 'Only Foil', 'Remove 2 copies'],
-    ['nonfoil', 'Remove 1 regular copy?', 'Only Regular', 'Remove 1 copy'],
-    ['etched', 'Remove 2 etched copies?', 'Only Etched', 'Remove 2 copies'],
+  it('says an edit reaches every copy, apart from what Remove takes', async () => {
+    await open('foil');
+    expect(text('.bulk-body > p')).toBe(
+      'Tags, condition and location change on every copy, including the Regular and Etched ' +
+        'copies your filters leave out. Other printings hidden by filters are not changed.',
+    );
+  });
+
+  it('keeps the usual note where Remove takes whole rows', async () => {
+    await open('foil', { merged: false });
+    expect(text('.bulk-body > p')).toBe(
+      'Every copy is changed, including Regular and Etched copies your filters leave out.',
+    );
+  });
+
+  it('keeps the usual note where the finish leaves no other copy out', async () => {
+    await open('foil', { cards: [row('a', 0, 2)] });
+    expect(text('.bulk-body > p')).toBe('Copies hidden by filters are not changed.');
+  });
+
+  for (const [finish, heading, only, button, named] of [
+    ['foil', 'Remove 2 foil copies?', 'Only Foil', 'Remove 2 copies', 'Remove 2 foil copies'],
+    ['nonfoil', 'Remove 1 regular copy?', 'Only Regular', 'Remove 1 copy', 'Remove 1 regular copy'],
+    [
+      'etched',
+      'Remove 2 etched copies?',
+      'Only Etched',
+      'Remove 2 copies',
+      'Remove 2 etched copies',
+    ],
   ])
     it(`asks to remove only the ${finish} copies of the selected rows`, async () => {
       // Each case picks the rows that hold the finish, as the filtered list does.
       const rows = { foil: two, nonfoil: [two[0]], etched: [two[1]] }[finish]!;
       await open(finish, { cards: rows });
-      expect(text('.bulk-remove')).toBe(button);
+      expect(text('.bulk-remove')).toBe(named);
       click('.bulk-remove');
       expect(text('app-confirm-dialog h2')).toBe(heading);
       expect(text('app-confirm-dialog .confirm-lead')).toBe(

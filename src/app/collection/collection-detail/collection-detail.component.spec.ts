@@ -4629,8 +4629,8 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     await filtered();
     await openEdit();
     expect(text('.bulk-body > p')).toBe(
-      'Every copy is changed, including Regular copies your filters leave out.' +
-        ' Other printings hidden by filters are not changed.',
+      'Tags, condition and location change on every copy, including the Regular copies your' +
+        ' filters leave out. Other printings hidden by filters are not changed.',
     );
   });
 

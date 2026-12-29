@@ -35,6 +35,8 @@
   >
     @if (count && count === total) {
       Deselect all
+    } @else if (!total) {
+      Select all
     } @else {
       <!-- One box: the button lays its children out side by side. -->
       <span>Select all {{ total }} <span class="select-more">on this page</span></span>
