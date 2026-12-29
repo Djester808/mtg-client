@@ -1076,6 +1076,45 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     expect(stored()).toEqual({ text: 'Different' });
   });
 
+  for (const [when, roomAtPost, leaves] of [
+    ['through the send', false, false],
+    ['until Post', true, false],
+    ['through a send the reader left', false, true],
+  ] as const) {
+    it('drops its own older draft when storage was full ' + when, async () => {
+      await type(box(), 'Nice dekc');
+      const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+      await type(box(), 'Nice deck more');
+      if (roomAtPost) full.and.callThrough();
+      await press(postButton());
+      if (leaves) await goTo('p2');
+      await accept();
+      full.and.callThrough();
+      if (leaves) await goTo('p1');
+      else await reopen();
+      expect(box().value).toBe('');
+    });
+  }
+
+  it('keeps another tab’s shorter draft when storage was full for the send', async () => {
+    await type(box(), 'Nice deck');
+    writeOther('Nice');
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await press(postButton());
+    await accept();
+    expect(stored()).toEqual({ text: 'Nice' });
+  });
+
+  it('keeps another tab’s longer words in the box when the send is accepted', async () => {
+    await send('Nice deck');
+    await goTo('p2');
+    writeOther('Nice deck and theirs');
+    await goTo('p1');
+    await accept();
+    expect(box().value).toBe('Nice deck and theirs');
+    expect(stored()).toEqual({ text: 'Nice deck and theirs' });
+  });
+
   it('keeps what one account sent to itself', async () => {
     await send('Nice deck');
     await timeOut();

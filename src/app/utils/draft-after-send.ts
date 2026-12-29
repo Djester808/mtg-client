@@ -72,8 +72,8 @@ export function keepComment(
 }
 
 type Sent = NonNullable<TypedComment['sent']> & {
-  /** Storage was full as the send began: the slot holds what it held before. */
-  unsaved?: boolean;
+  /** This tab's own older draft, still in the slot as the send began: storage had been full. */
+  stale?: string;
 };
 
 /**
@@ -81,6 +81,18 @@ type Sent = NonNullable<TypedComment['sent']> & {
  * slot for every tab, and can be full, so the sending tab does not ask it (MtgEngine#1090).
  */
 const tabSends = new WeakMap<OwnerDraftsService, Map<string, Sent>>();
+
+/** The last text this tab itself got into each post's slot. */
+const tabStored = new WeakMap<OwnerDraftsService, Map<string, string>>();
+
+/** Called after a box has kept its own text; a write that failed stored nothing. */
+export function rememberStored(drafts: OwnerDraftsService, id: string, text: string): void {
+  const key = drafts.key('comment', id);
+  if (!key || !drafts.saved()) return;
+  tabStored.set(drafts, (tabStored.get(drafts) ?? new Map()).set(key, text));
+  // What is typed during a send is newer than the send, not an old draft.
+  delete tabSends.get(drafts)?.get(key)?.stale;
+}
 
 export function ownSend(drafts: OwnerDraftsService, id: string): Sent | undefined {
   const key = drafts.key('comment', id);
@@ -99,14 +111,15 @@ export function markSent(
   text: string,
 ): void {
   const draft = readComment(drafts, scope, id) ?? { text };
+  const key = scope === 'comment' ? drafts.key(scope, id) : null;
+  const differs = !!key && draft.text.trim() !== text;
+  const mine = !!key && tabStored.get(drafts)?.get(key) === draft.text;
   // Another tab may already have replaced this box's text before Post was pressed. The send is
   // still marked, so that an unanswered one still warns.
-  const apart = scope === 'comment' && draft.text.trim() !== text;
-  const sent = { text, at: Date.now(), apart };
+  const sent = { text, at: Date.now(), apart: differs && !mine };
   keepComment(drafts, scope, id, { ...draft, sent });
-  const key = scope === 'comment' ? drafts.key(scope, id) : null;
   if (!key) return;
-  const own = { ...sent, unsaved: !drafts.saved() };
+  const own = { ...sent, stale: differs && mine ? draft.text : undefined };
   tabSends.set(drafts, (tabSends.get(drafts) ?? new Map()).set(key, own));
 }
 
@@ -133,14 +146,9 @@ export function settleSent(
   if (scope === 'comment') {
     const own = ownSend(drafts, id);
     forgetOwnSend(drafts, id);
-    // Storage was full as this send began, so the slot may still hold an older part of what
-    // went. Removing needs no room.
-    if (
-      own?.unsaved &&
-      own.text === sent &&
-      draft?.sent?.at !== own.at &&
-      sent.startsWith(draft?.text.trim() ?? '')
-    ) {
+    // The slot still holds this tab's own older draft: what went replaces it. Removing needs
+    // no room. Anything else in the slot is another tab's, and stays.
+    if (own?.text === sent && own.stale !== undefined && draft?.text === own.stale) {
       drafts.remove(scope, id);
       return;
     }

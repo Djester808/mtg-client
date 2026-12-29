@@ -18,6 +18,7 @@ import {
   answeredInOtherTab,
   ownSend,
   forgetOwnSend,
+  rememberStored,
 } from '../../utils/draft-after-send';
 
 type AddedComment = ReturnType<typeof ForumActions.addCommentSuccess>;
@@ -72,6 +73,7 @@ export abstract class CommentBoxes {
     const sent = mark && { text: mark.text, at: mark.at };
     if (!onItsWay) this.forgetSend();
     keepComment(this.drafts, 'comment', this.postId, { text, sent });
+    rememberStored(this.drafts, this.postId, text);
   }
 
   get editDraft(): string {
@@ -261,8 +263,10 @@ export abstract class CommentBoxes {
   /** The server took a comment: its text leaves the box, if it is this post's. */
   private commentAccepted({ postId, comment }: AddedComment): void {
     if (postId !== this.postId) return;
-    // The effect has already settled storage, which may now hold another tab's words.
-    this.commentText = draftAfterSend(this.commentText, comment.content);
+    // The effect has already settled storage, which may now hold another tab's words. A box
+    // that shows another tab's words keeps them whole.
+    if (!this.borrowed || this.commentText.trim() === comment.content)
+      this.commentText = draftAfterSend(this.commentText, comment.content);
     this.view.markForCheck();
   }
 
