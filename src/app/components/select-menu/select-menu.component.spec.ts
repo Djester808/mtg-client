@@ -1844,12 +1844,6 @@ describe('Shared dropdown rules', () => {
     expect(panel().offsetHeight).toBe(height);
   });
 
-  it('remembers no opening height for a sheet without Find', () => {
-    onPhone();
-    make().open();
-    expect(panel().style.getPropertyValue('--opening-height')).toBe('');
-  });
-
   for (const event of ['resize', 'scroll']) {
     it(`lifts the sheet above the keyboard on a visual viewport ${event}`, () => {
       onPhone();
@@ -1863,7 +1857,6 @@ describe('Shared dropdown rules', () => {
       height.and.returnValue(500);
       viewport.dispatchEvent(new Event(event));
       f.detectChanges();
-      expect(menu().style.getPropertyValue('--keyboard-inset')).toBe('300px');
       expect(getComputedStyle(menu()).paddingBottom).toBe('300px');
     });
   }
@@ -1978,7 +1971,7 @@ describe('Shared dropdown rules', () => {
 
   it('measures its full height again, and moves above when it no longer fits below', async () => {
     touch.set(true);
-    const { c, btn, open } = make({ options: many(30) });
+    const { btn, open } = make({ options: many(30) });
     const at = park(btn, 'top:400px');
     token('--safe-top', at.top - 20 + 'px');
     roomBelow(btn, 150);
@@ -1988,14 +1981,14 @@ describe('Shared dropdown rules', () => {
     find().focus();
     token('--safe-top', '-2000px');
     roomBelow(btn, 200);
-    c.onResize();
+    window.dispatchEvent(new Event('resize'));
     await new Promise((resolve) => setTimeout(resolve));
     expect(menu().getBoundingClientRect().bottom).toBeCloseTo(at.top - 6, 0);
   });
 
   it('drops its upward anchoring when it moves below its button', async () => {
     touch.set(true);
-    const { c, btn, open } = make({ options: many(12) });
+    const { btn, open } = make({ options: many(12) });
     park(btn, 'top:400px');
     token('--safe-top', '0px');
     roomBelow(btn, 0);
@@ -2006,7 +1999,7 @@ describe('Shared dropdown rules', () => {
     find().focus();
     park(btn, 'top:20px');
     roomBelow(btn, 900);
-    c.onResize();
+    window.dispatchEvent(new Event('resize'));
     await new Promise((resolve) => setTimeout(resolve));
     const box = menu().getBoundingClientRect();
     expect(box.top).toBeCloseTo(btn.getBoundingClientRect().bottom + 6, 0);
@@ -2126,6 +2119,97 @@ describe('Shared dropdown rules', () => {
     expect(press(btn, 'Tab').defaultPrevented).toBeTrue();
     expect(press(emptyAction(), 'Tab').defaultPrevented).toBeFalse();
     expect(c.open).toBeFalse();
+  });
+
+  it('hears no scroll once it was destroyed while open', () => {
+    const { f, c, open } = make();
+    let touched = 0;
+    let dismissed = 0;
+    c.registerOnTouched(() => touched++);
+    c.dismissed.subscribe(() => dismissed++);
+    open();
+    f.destroy();
+    const behind = document.body.appendChild(document.createElement('div'));
+    restore.push(() => behind.remove());
+    behind.dispatchEvent(new Event('scroll'));
+    expect([touched, dismissed]).toEqual([0, 0]);
+  });
+
+  it('stops watching the box round it once it was destroyed while open', async () => {
+    const { f, c, host, open } = make({ customFind: 'Exact tag' });
+    let dismissed = 0;
+    c.dismissed.subscribe(() => dismissed++);
+    const box = document.createElement('div');
+    box.setAttribute('aria-modal', 'true');
+    box.style.cssText = 'position:fixed;top:40px;left:50px';
+    box.innerHTML = '<div style="height:90px"></div>';
+    box.appendChild(host);
+    document.body.appendChild(box);
+    restore.push(() => box.remove());
+    open();
+    await frames();
+    f.destroy();
+    (box.firstElementChild as HTMLElement).style.height = '20px';
+    await frames();
+    expect(dismissed).toBe(0);
+  });
+
+  it('shows the end of a row taller than the list when it is reached again from its start', () => {
+    const { btn, open } = make({ options: many(12) });
+    open();
+    press(btn, 'End');
+    const row = rows()[11];
+    list().style.maxHeight = row.offsetHeight - 8 + 'px';
+    list().scrollTop = row.offsetTop;
+    press(btn, 'End');
+    expect(list().scrollTop).toBe(row.offsetTop + row.offsetHeight - list().clientHeight);
+  });
+
+  it("opens a host's own list with no row active, even when one holds the value", () => {
+    const { f, c, open } = make({ customFind: 'Exact tag', value: '1' });
+    const chosen: string[] = [];
+    c.valueChange.subscribe((v) => chosen.push(v));
+    open();
+    expect(find().hasAttribute('aria-activedescendant')).toBeFalse();
+    press(find(), 'Enter');
+    f.detectChanges();
+    expect(chosen).toEqual([]);
+    expect(c.open).toBeTrue();
+  });
+
+  it('leaves the keys of a word still being composed to the input method', () => {
+    const { f, c, open } = make({ options: many(12), value: '1' });
+    const chosen: string[] = [];
+    c.valueChange.subscribe((v) => chosen.push(v));
+    open();
+    press(find(), 'ArrowDown');
+    f.detectChanges();
+    expect(press(find(), 'ArrowDown', { isComposing: true }).defaultPrevented).toBeFalse();
+    press(find(), 'Enter', { isComposing: true });
+    f.detectChanges();
+    expect(ringed()).toBe('Set 2');
+    expect(c.open).toBeTrue();
+    expect(chosen).toEqual([]);
+  });
+
+  it('takes the height of its new rows when it opened without Find', () => {
+    onPhone();
+    const { f, open } = make({ options: many(10, 'A very long name '.repeat(8)) });
+    token('--safe-top', '0px');
+    // A home indicator's room takes the sheet past the floor a sheet with Find keeps.
+    token('--safe-bottom', '40px');
+    open();
+    panel().style.animation = 'none';
+    // The height a sheet with Find keeps at least, as this window resolves it.
+    const probe = document.body.appendChild(document.createElement('div'));
+    restore.push(() => probe.remove());
+    probe.style.height = 'min(460px, 88dvh)';
+    const limit = probe.offsetHeight;
+    expect(panel().offsetHeight).toBeGreaterThan(limit + 1);
+    f.componentRef.setInput('options', many(12));
+    f.detectChanges();
+    type(f, 'Set 11');
+    expect(panel().offsetHeight).toBeLessThanOrEqual(limit + 1);
   });
 
   it('leaves a typed letter to the Find field', () => {

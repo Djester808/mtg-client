@@ -395,6 +395,89 @@ describe('LocationSelectComponent choices', () => {
     expect(trigger().textContent!.trim()).toBe('Location unavailable');
   });
 
+  /** Creates the typed name, which the server refuses. */
+  function refuseCreate(): void {
+    type('Vault');
+    options()[0].click();
+    http
+      .expectOne({ method: 'POST', url: endpoint })
+      .flush({ detail: 'Not that name.' }, { status: 409, statusText: 'Conflict' });
+    fixture.detectChanges();
+  }
+  const refusal = () =>
+    Array.from(list()!.querySelectorAll('[role=alert]'), (a) => a.textContent!.trim());
+
+  /** Opens for a location the loaded list does not hold, which reads the list again. */
+  function openForUnknown() {
+    fixture.componentRef.setInput('value', 'gone');
+    fixture.detectChanges();
+    http.expectOne(endpoint).flush(boxes);
+    fixture.detectChanges();
+    trigger().click();
+    fixture.detectChanges();
+    return http.expectOne(endpoint);
+  }
+
+  it('reads the list again when it opens for a location the list does not hold', () => {
+    openForUnknown().flush([...boxes, { id: 'gone', name: 'Vault' }]);
+    fixture.detectChanges();
+    expect(trigger().textContent!.trim()).toBe('Vault');
+  });
+
+  it('keeps a refusal, and offers no manager, when the list then fails to load', () => {
+    const reload = openForUnknown();
+    refuseCreate();
+    reload.flush(null, { status: 500, statusText: 'Server Error' });
+    fixture.detectChanges();
+    expect(refusal()).toContain('Not that name.');
+    expect(list()!.textContent).not.toContain('Manage locations…');
+  });
+
+  it('drops a refusal once another name is typed', () => {
+    open(null);
+    refuseCreate();
+    expect(refusal()).toContain('Not that name.');
+    type('Vaul');
+    expect(refusal()).toEqual([]);
+  });
+
+  it('files nothing when its list closed before the create answered', () => {
+    open(null);
+    type('Vault');
+    options()[0].click();
+    list()!
+      .querySelector('input')!
+      .dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }));
+    fixture.detectChanges();
+    expect(list()).toBeNull();
+    http
+      .match({ method: 'POST', url: endpoint })
+      .forEach((r) => r.cancelled || r.flush({ id: 'v', name: 'Vault' }));
+    expect(chosen).toEqual([]);
+  });
+
+  it('gives focus back to the opener its host named, rebuilt while the manager was open', async () => {
+    const opener = () => {
+      const button = document.body.appendChild(document.createElement('button'));
+      button.className = 'host-manage';
+      return button;
+    };
+    const first = opener();
+    first.focus();
+    fixture.detectChanges();
+    fixture.componentInstance.manage('.host-manage');
+    fixture.detectChanges();
+    http.match(endpoint).forEach((r) => r.flush(boxes));
+    fixture.detectChanges();
+    first.remove();
+    const rebuilt = opener();
+    document.querySelector<HTMLButtonElement>('[aria-label="Close manage locations"]')!.click();
+    fixture.detectChanges();
+    await new Promise((resolve) => setTimeout(resolve));
+    expect(document.activeElement).toBe(rebuilt);
+    rebuilt.remove();
+  });
+
   it('closes its open list when the account changes', () => {
     open(null);
     TestBed.inject(Store).dispatch(AuthActions.logout());

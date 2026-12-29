@@ -424,8 +424,6 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.boxObserver?.disconnect();
     window.visualViewport?.removeEventListener('resize', this.viewportChanged);
     window.visualViewport?.removeEventListener('scroll', this.viewportChanged);
-    // mutation-gate equivalent `""`: closeOnScroll does nothing once closed, and reopening adds it once
-    // mutation-gate equivalent `false`: closeOnScroll does nothing once closed, and reopening adds it once
     document.removeEventListener('scroll', this.closeOnScroll, true);
     document.removeEventListener('click', this.onDocClick, true);
     // mutation-gate equivalent `true`: only an open menu is released, and the open one is openInstance
@@ -660,7 +658,6 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     const room = Math.max(0, Math.min(fade, (menu.clientHeight - item.offsetHeight) / 2));
     const top = item.offsetTop - room;
     const bottom = item.offsetTop + item.offsetHeight + room - menu.clientHeight;
-    // mutation-gate equivalent `top <= menu.scrollTop`: at equality it sets the same scrollTop
     if (top < menu.scrollTop) menu.scrollTop = top;
     // mutation-gate equivalent `bottom >= menu.scrollTop`: at equality it sets the same scrollTop
     else if (bottom > menu.scrollTop) menu.scrollTop = bottom;

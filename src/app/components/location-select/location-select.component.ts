@@ -68,7 +68,6 @@ export class LocationSelectComponent implements OnInit {
   /** The manager sheet is open, from the cap message or the field's own link. */
   readonly managing = signal(false);
   /** A create was refused at the cap: the message offers the manager as the way to free a slot. */
-  // mutation-gate equivalent `this.locations.list().length`: a create, and so its refusal, needs the loaded list
   readonly capped = computed(
     () => !!this.problem() && (this.locations.list()?.length ?? 0) >= LOCATION_CAP,
   );
