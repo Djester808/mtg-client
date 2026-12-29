@@ -1,7 +1,16 @@
 // A comment that fails to post is not lost (MtgEngine#1090): the text stays through a 500 and a
 // dropped connection, Post is busy while it is on its way, and the retry posts it once.
 import type { Page, Route } from '@playwright/test';
-import { capture, ctlHeight, expect, openRoute, test, textScale } from './support/kit';
+import {
+  capture,
+  ctlHeight,
+  expect,
+  noClippedControls,
+  noCutText,
+  openRoute,
+  test,
+  textScale,
+} from './support/kit';
 
 const FORUM_POST = 'f0000000-0000-4000-8000-000000000001';
 const TEXT = 'Cut two lands for more card draw, and try Rhystic Study.';
@@ -36,7 +45,68 @@ const post = {
 };
 
 test.beforeEach(({}, info) => {
-  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'phone and desktop');
+  const projects = ['se-375', 'phone-landscape', 'desktop-1280'];
+  test.skip(!projects.includes(info.project.name), 'phone, landscape and desktop');
+});
+
+test('at twice the text size no button is cut, and saving does not move the row', async ({
+  page,
+  context,
+}, info) => {
+  const full = {
+    ...post,
+    comments: Array.from({ length: 50 }, (_, i) => comment(`c${i + 1}`, `Comment ${i + 1}`)),
+  };
+  await open(page, context, full);
+  await holdRequests(page, `**/api/forum/${FORUM_POST}/comments/c1`, 'PUT');
+  const phone = info.project.name === 'se-375';
+  const sizes = phone
+    ? [
+        { width: 320, height: 568 },
+        { width: 375, height: 667 },
+      ]
+    : [info.project.use.viewport!];
+  const more = page.getByRole('button', { name: 'Load more comments' });
+  const save = page.locator('.comment-edit .comment-submit-btn');
+  const cancel = page.locator('.comment-edit .comment-cancel-btn');
+  const boxes = async () => [(await save.boundingBox())!, (await cancel.boundingBox())!];
+
+  await page.locator('.comment-actions').first().getByRole('button', { name: 'Edit' }).click();
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await textScale(page, 2);
+    const where = `${size.width} at 200%`;
+    await noCutText(page, '.comments-block .comment-form', { where });
+    await noCutText(page, '.comments-block .comment-edit-actions', { where });
+    await noClippedControls(page, '.detail-content');
+    const cut = await page.locator('.detail-content button:visible').evaluateAll((all) =>
+      all
+        .filter((b) => {
+          const r = b.getBoundingClientRect();
+          const column = b.closest('.panel-block')?.getBoundingClientRect();
+          return (
+            b.matches('[class*="comment-"]') &&
+            (b.scrollWidth > b.clientWidth || (!!column && r.right > column.right))
+          );
+        })
+        .map((b) => b.textContent!.trim()),
+    );
+    expect(cut, where).toEqual([]);
+    const form = (await page.locator('.comment-form').boundingBox())!;
+    const load = (await more.boundingBox())!;
+    expect(Math.round(form.y - load.y - load.height), `gap, ${where}`).toBe(8);
+    await more.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    await capture(page, `load-more-${size.width}-200`);
+  }
+
+  const before = await boxes();
+  expect(before[1].height, 'Cancel as tall as Save').toBe(before[0].height);
+  await save.click();
+  await expect(save).toHaveAttribute('aria-busy', 'true');
+  const after = await boxes();
+  expect(after.map((b) => [b.width, b.height])).toEqual(before.map((b) => [b.width, b.height]));
+  expect(after[1].y - after[0].y, 'Cancel stays put').toBe(before[1].y - before[0].y);
+  await capture(page, 'edit-saving-row-200');
 });
 
 /** Holds each request until the test answers it. */
@@ -59,7 +129,7 @@ async function pictures(page: Page, name: string, form: string, phone: boolean) 
         { width: 375, height: 667 },
         { width: 320, height: 568 },
       ]
-    : [{ width: 1280, height: 800 }];
+    : [page.viewportSize()!];
   for (const size of sizes) {
     await page.setViewportSize(size);
     for (const scale of [1, 2] as const) {
@@ -72,8 +142,8 @@ async function pictures(page: Page, name: string, form: string, phone: boolean) 
   await page.setViewportSize(sizes[0]);
 }
 
-async function open(page: Page, context: Parameters<typeof openRoute>[1]) {
-  await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill(json(post)));
+async function open(page: Page, context: Parameters<typeof openRoute>[1], body = post) {
+  await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill(json(body)));
   await page.route('**/api/preferences', (r) => r.fulfill(json({})));
   await openRoute(page, context, {
     id: 'forum-post',

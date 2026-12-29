@@ -9,6 +9,12 @@ import { ForumActions } from './forum.actions';
 import { ForumApiService } from '../../services/forum-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import {
+  CommentDraft,
+  draftAfterSend,
+  keepComment,
+  readComment,
+} from '../../utils/draft-after-send';
 
 @Injectable()
 export class ForumEffects {
@@ -16,6 +22,13 @@ export class ForumEffects {
     ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),
   );
   private readonly drafts = inject(OwnerDraftsService);
+
+  /** The server has `sent`: only what was typed after it is still a draft. */
+  private dropDraft(scope: CommentDraft, id: string, sent: string): void {
+    const draft = readComment(this.drafts, scope, id);
+    if (draft !== null) keepComment(this.drafts, scope, id, draftAfterSend(draft, sent));
+  }
+
   loadPosts$ = createEffect(() =>
     this.actions$.pipe(
       ofType(ForumActions.loadPosts, ForumActions.loadMorePosts),
@@ -166,6 +179,8 @@ export class ForumEffects {
       ofType(ForumActions.addComment),
       concatMap(({ postId, content }) =>
         this.api.addComment(postId, content).pipe(
+          // Here, not in the page: the reader may have left it.
+          tap(() => this.dropDraft('comment', postId, content)),
           takeUntil(
             this.actions$.pipe(
               ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),
@@ -185,6 +200,7 @@ export class ForumEffects {
       ofType(ForumActions.updateComment),
       concatMap(({ postId, commentId, content }) =>
         this.api.updateComment(postId, commentId, content).pipe(
+          tap(() => this.dropDraft('comment-edit', commentId, content)),
           takeUntil(
             this.actions$.pipe(
               ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),

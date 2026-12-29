@@ -5,32 +5,56 @@ import { AppState } from '../../store';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { selectForumSending } from '../../store/forum/forum.selectors';
 import { ForumComment } from '../../models/forum.models';
-import { draftAfterSend } from './draft-after-send';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
+import { draftAfterSend, keepComment, readComment } from '../../utils/draft-after-send';
 
 type AddedComment = ReturnType<typeof ForumActions.addCommentSuccess>;
 type UpdatedComment = ReturnType<typeof ForumActions.updateCommentSuccess>;
 
 /**
  * The two boxes a reader types a comment into, new and edit. Each keeps its text until the
- * server has accepted it (MtgEngine#1090).
+ * server has accepted it (MtgEngine#1090), and as the account's draft meanwhile, so that
+ * leaving the page or losing the session does not lose it.
  */
 @Directive()
 export abstract class CommentBoxes {
   private readonly sends = inject<Store<AppState>>(Store);
   private readonly view = inject(ChangeDetectorRef);
   private readonly element = inject<ElementRef<HTMLElement>>(ElementRef);
+  private readonly drafts = inject(OwnerDraftsService);
   /** Absent under a mock store, where nothing is ever answered. */
   private readonly answers = inject(ScannedActionsSubject, { optional: true });
 
   protected postId = '';
-  commentDraft = '';
   editingCommentId: string | null = null;
-  editDraft = '';
+  private commentText = '';
+  private editText = '';
+  /** What the comment being edited said when its editor opened. */
+  private editOriginal = '';
   /** What is on its way to the server, from the store: it outlives this page. */
   sending: { comments: readonly string[]; edits: readonly string[] } = { comments: [], edits: [] };
-  /** The text this page sent from each box and is waiting to hear about. */
-  private sentComment: string | null = null;
-  private sentEdit: string | null = null;
+
+  get commentDraft(): string {
+    return this.commentText;
+  }
+  set commentDraft(text: string) {
+    this.commentText = text;
+    keepComment(this.drafts, 'comment', this.postId, text);
+  }
+
+  get editDraft(): string {
+    return this.editText;
+  }
+  set editDraft(text: string) {
+    this.editText = text;
+    if (this.editingCommentId)
+      keepComment(
+        this.drafts,
+        'comment-edit',
+        this.editingCommentId,
+        text === this.editOriginal ? '' : text,
+      );
+  }
 
   protected followSends(until: Observable<unknown>): void {
     this.sends
@@ -42,32 +66,38 @@ export abstract class CommentBoxes {
       });
     this.answers?.pipe(takeUntil(until)).subscribe((action) => {
       if (action.type === ForumActions.addCommentSuccess.type)
-        this.commentAccepted((action as AddedComment).postId);
+        this.commentAccepted(action as AddedComment);
       else if (action.type === ForumActions.updateCommentSuccess.type)
-        this.editAccepted((action as UpdatedComment).comment.id);
+        this.editAccepted((action as UpdatedComment).comment);
     });
   }
 
-  /** Empties both boxes: another post, or another account, must not see what was typed. */
+  /**
+   * Empties both boxes, and leaves the drafts: another post, or another account, must not
+   * see what was typed.
+   */
   protected forgetTyped(): void {
-    this.commentDraft = '';
-    this.sentComment = null;
+    this.commentText = '';
     this.cancelEdit();
+  }
+
+  /** Puts back what this account had typed under this post and not sent. */
+  protected restoreTyped(): void {
+    this.commentText = readComment(this.drafts, 'comment', this.postId) ?? '';
   }
 
   submitComment(postId: string): void {
     const content = this.commentDraft.trim();
     if (!content || this.sending.comments.includes(postId)) return;
-    this.sentComment = content;
     this.sends.dispatch(ForumActions.addComment({ postId, content }));
   }
 
   startEdit(comment: ForumComment): void {
-    // The open editor holds its text until the server has it.
-    if (this.savingEdit()) return;
-    this.sentEdit = null;
+    // The open editor keeps what is in it: on its own Edit, and while it is being saved.
+    if (comment.id === this.editingCommentId || this.savingEdit()) return;
+    this.editOriginal = comment.content;
     this.editingCommentId = comment.id;
-    this.editDraft = comment.content;
+    this.editText = readComment(this.drafts, 'comment-edit', comment.id) ?? comment.content;
   }
 
   savingEdit(): boolean {
@@ -75,23 +105,26 @@ export abstract class CommentBoxes {
   }
 
   cancelEdit(): void {
-    this.sentEdit = null;
     this.editingCommentId = null;
-    this.editDraft = '';
+    this.editText = '';
+  }
+
+  /** The reader's own Cancel: the text is not wanted any more. */
+  discardEdit(): void {
+    if (this.editingCommentId) this.drafts.remove('comment-edit', this.editingCommentId);
+    this.cancelEdit();
   }
 
   submitEdit(postId: string, commentId: string): void {
     const content = this.editDraft.trim();
     if (!content || this.savingEdit()) return;
-    this.sentEdit = content;
     this.sends.dispatch(ForumActions.updateComment({ postId, commentId, content }));
   }
 
-  /** The server took a comment: empty the box it came from, if this page sent it. */
-  private commentAccepted(postId: string): void {
-    if (postId !== this.postId || this.sentComment === null) return;
-    this.commentDraft = draftAfterSend(this.commentDraft, this.sentComment);
-    this.sentComment = null;
+  /** The server took a comment: its text leaves the box, if it is this post's. */
+  private commentAccepted({ postId, comment }: AddedComment): void {
+    if (postId !== this.postId) return;
+    this.commentDraft = draftAfterSend(this.commentDraft, comment.content);
     this.view.markForCheck();
   }
 
@@ -99,8 +132,8 @@ export abstract class CommentBoxes {
    * The server took an edit: the editor closes and focus goes back to that comment's Edit,
    * unless more was typed meanwhile.
    */
-  private editAccepted(commentId: string): void {
-    if (commentId !== this.editingCommentId || this.sentEdit !== this.editDraft.trim()) return;
+  private editAccepted(comment: ForumComment): void {
+    if (comment.id !== this.editingCommentId || this.editDraft.trim() !== comment.content) return;
     const host = this.element.nativeElement;
     const inEditor = !!host.querySelector('.comment-edit')?.contains(document.activeElement);
     this.cancelEdit();
@@ -108,7 +141,7 @@ export abstract class CommentBoxes {
     if (inEditor)
       setTimeout(() =>
         host
-          .querySelector<HTMLElement>(`[data-comment="${commentId}"] .comment-action-btn`)
+          .querySelector<HTMLElement>(`[data-comment="${comment.id}"] .comment-action-btn`)
           ?.focus(),
       );
   }

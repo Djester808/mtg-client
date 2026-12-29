@@ -184,6 +184,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
       this.copyState = 'idle';
       if (id) {
         this.postId = id;
+        this.restoreTyped();
         this.store.dispatch(ForumActions.loadPost({ id }));
       }
     });

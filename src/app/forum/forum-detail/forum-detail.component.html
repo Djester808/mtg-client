@@ -333,21 +333,23 @@
                 ></textarea>
                 <div class="comment-edit-actions">
                   <button
-                    class="comment-submit-btn"
+                    class="comment-submit-btn comment-save-btn"
                     [attr.aria-busy]="savingEdit() ? 'true' : null"
                     [attr.aria-disabled]="savingEdit() ? 'true' : null"
                     (click)="submitEdit(post.id, c.id)"
                   >
-                    @if (savingEdit()) {
-                      <span class="copy-spinner" aria-hidden="true"></span> Saving…
-                    } @else {
-                      Save
-                    }
+                    <span class="save-label">
+                      @if (savingEdit()) {
+                        <span class="copy-spinner" aria-hidden="true"></span> Saving…
+                      } @else {
+                        Save
+                      }
+                    </span>
                   </button>
                   <button
                     class="comment-cancel-btn"
                     [attr.aria-disabled]="savingEdit() ? 'true' : null"
-                    (click)="savingEdit() || cancelEdit()"
+                    (click)="savingEdit() || discardEdit()"
                   >
                     Cancel
                   </button>
@@ -368,7 +370,7 @@
 
           <ng-container *ngIf="pagination$ | async as paging">
             <button
-              class="comment-submit-btn"
+              class="comment-submit-btn load-more-comments"
               *ngIf="paging.more"
               [disabled]="paging.loading"
               (click)="loadMoreComments(post.id, paging.offset)"

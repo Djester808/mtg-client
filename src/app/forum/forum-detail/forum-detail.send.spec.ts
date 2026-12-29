@@ -58,7 +58,24 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     return call.answer as Observable<ForumComment>;
   };
 
+  /** Drafts are filed under the account of the stored session token. */
+  const signInAs = (owner: string) =>
+    localStorage.setItem('auth_token', `h.${btoa(JSON.stringify({ sub: owner }))}.s`);
+  let tokenBefore: string | null;
+  const dropDrafts = () =>
+    Object.keys(localStorage)
+      .filter((key) => key.startsWith('compleat.draft.'))
+      .forEach((key) => localStorage.removeItem(key));
+  beforeAll(() => (tokenBefore = localStorage.getItem('auth_token')));
+  afterAll(() => {
+    if (tokenBefore === null) localStorage.removeItem('auth_token');
+    else localStorage.setItem('auth_token', tokenBefore);
+  });
+  afterEach(dropDrafts);
+
   beforeEach(async () => {
+    dropDrafts();
+    signInAs('me');
     adds = [];
     edits = [];
     route = new BehaviorSubject({ get: () => 'p1' });
@@ -205,7 +222,7 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     await goTo('p2');
     await send('Twice');
     await goTo('p1');
-    expect(box().value).toBe('');
+    expect(box().value).toBe('Once');
     expect(postButton().textContent!.trim()).toBe('Posting…');
     await type(box(), 'Once');
     await press(postButton());
@@ -226,6 +243,59 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     await settle();
     expect(box().value).toBe('');
     expect(postButton().textContent!.trim()).toBe('Post Comment');
+  });
+
+  /** The page is left and opened again, as after /login. */
+  async function reopen() {
+    fixture.destroy();
+    fixture.nativeElement.remove();
+    fixture = TestBed.createComponent(ForumDetailComponent);
+    document.body.appendChild(fixture.nativeElement);
+    await settle();
+  }
+  async function signOutAndIn(username: string) {
+    const store = TestBed.inject(Store);
+    store.dispatch(AuthActions.logout());
+    await settle();
+    signInAs(username);
+    store.dispatch(AuthActions.loginSuccess({ token: 't', username }));
+    await settle();
+    await reopen();
+  }
+
+  it('still has the text when the send fails after the reader left the post', async () => {
+    await send('Nice deck');
+    await goTo('p2');
+    expect(box().value).toBe('');
+    await refuse();
+    await goTo('p1');
+    expect(box().value).toBe('Nice deck');
+    await goTo('p2');
+    expect(box().value).toBe('');
+  });
+
+  it('gives the text back after the session ended, to the same account only', async () => {
+    await send('Mine alone');
+    await signOutAndIn('other');
+    expect(box().value).toBe('');
+    await signOutAndIn('me');
+    expect(box().value).toBe('Mine alone');
+  });
+
+  it('drops the draft once the server has the comment, though the reader had left', async () => {
+    await send('Nice deck');
+    await goTo('p2');
+    await accept();
+    await goTo('p1');
+    expect(box().value).toBe('');
+  });
+
+  it('empties the box the reader came back to when the comment is accepted', async () => {
+    await send('Nice deck');
+    await goTo('p2');
+    await goTo('p1');
+    await accept();
+    expect(box().value).toBe('');
   });
 
   const editButton = (i = 0) =>
@@ -272,6 +342,69 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     expect(save().getAttribute('aria-disabled')).toBeNull();
     await press(save());
     expect(edits.length).toBe(2);
+  });
+
+  async function acceptEdit(text: string) {
+    edits[0].answer.next(comment('c1', text));
+    edits[0].answer.complete();
+    await settle();
+  }
+
+  it('opens the text being saved, not the old one, on return to the post', async () => {
+    await saveEdit('Changed');
+    await goTo('p2');
+    await goTo('p1');
+    await press(editButton());
+    expect(editor()!.value).toBe('Changed');
+    await acceptEdit('Changed');
+    expect(editor()).toBeNull();
+  });
+
+  it('keeps the typed text when Edit is pressed again on the open comment', async () => {
+    await press(editButton());
+    await type(editor()!, 'Half written');
+    await press(editButton());
+    expect(editor()!.value).toBe('Half written');
+  });
+
+  it('still has the edit when the save fails after the reader left the post', async () => {
+    await saveEdit('Changed');
+    await goTo('p2');
+    edits[0].answer.error(refused);
+    await settle();
+    await goTo('p1');
+    await press(editButton());
+    expect(editor()!.value).toBe('Changed');
+    await press(editButton(1));
+    expect(editor()!.value).toBe('Second');
+  });
+
+  it('keeps an edit draft from another account, and returns it to its own', async () => {
+    await press(editButton());
+    await type(editor()!, 'Half written');
+    await signOutAndIn('other');
+    signInAs('other');
+    await signOutAndIn('me');
+    await press(editButton());
+    expect(editor()!.value).toBe('Half written');
+  });
+
+  it('forgets an edit that was saved while the reader was away', async () => {
+    await saveEdit('Changed');
+    await goTo('p2');
+    await acceptEdit('Changed');
+    await goTo('p1');
+    await press(editButton());
+    // The stub post still reads "First": a kept draft would show "Changed" instead.
+    expect(editor()!.value).toBe('First');
+  });
+
+  it('forgets an edit the reader cancelled', async () => {
+    await press(editButton());
+    await type(editor()!, 'Half written');
+    await press(cancel());
+    await press(editButton());
+    expect(editor()!.value).toBe('First');
   });
 
   it('keeps the editor open when more was typed while the edit was saving', async () => {
