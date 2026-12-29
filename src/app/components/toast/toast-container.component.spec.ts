@@ -296,6 +296,32 @@ describe('ToastContainerComponent', () => {
       expect(show(fixture).top).toBe(undo.getBoundingClientRect().bottom + 8);
     });
 
+    it('does not move a toast on a later check of the view, only a new one is placed', () => {
+      const fixture = mount(false);
+      show(fixture);
+      place('textarea', atBottom);
+      fixture.detectChanges();
+      const toast = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      expect(window.innerHeight - toast.bottom).toBe(130);
+    });
+
+    it('leaves a moved toast at the other edge once the way back is clear', () => {
+      const box = place('textarea', atBottom);
+      const fixture = mount(false);
+      show(fixture);
+      box.remove();
+      fixture.componentInstance.keepClear();
+      const toast = fixture.nativeElement.querySelector('.toast').getBoundingClientRect();
+      expect(toast.top).toBe(52 + 8);
+    });
+
+    it('still places a toast where the browser has no visual viewport', () => {
+      spyOnProperty(window, 'visualViewport', 'get').and.returnValue(null);
+      place('textarea', atBottom);
+      const fixture = mount(false);
+      expect(show(fixture).top).toBe(52 + 8);
+    });
+
     it('looks again a frame after a resize, when the new layout is in place', async () => {
       const fixture = mount(false);
       show(fixture);
