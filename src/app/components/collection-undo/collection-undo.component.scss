@@ -29,11 +29,18 @@
   // Never taller than the room above the dock: a long location name at large text scrolls
   // inside its own span, so Undo stays on screen (it ran off the top at 320 px, 200% text).
   max-height: calc(100dvh - 32px - var(--safe-bottom) - var(--selection-dock, 0px));
+  // With under 10em for the sentence, Undo goes below it. Beside it at 320px, 200% text the
+  // sentence had 125px, broke "Removed" apart and made the line 266px tall (MtgEngine#1087).
+  flex-wrap: wrap;
   span {
+    flex: 1 1 10em;
     min-width: 0;
     max-height: calc(100dvh - 58px - var(--safe-bottom) - var(--selection-dock, 0px));
     overflow-y: auto;
     overflow-wrap: anywhere;
+  }
+  button {
+    margin-left: auto;
   }
 }
 // In Build's phone preview the body scrolls above this footer. At large text the

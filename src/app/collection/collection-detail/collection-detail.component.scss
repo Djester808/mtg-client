@@ -765,6 +765,17 @@ app-collection-insights {
   @include short-landscape {
     padding-bottom: calc(var(--undo-room) + var(--selection-height, 0px));
 
+    // The dock and the line leave 166px of a sideways screen. At 200% text in DejaVu the
+    // heading was 218px, hence the upright phone's cap, and the sentence a fraction over
+    // 166px, hence the closer rows.
+    .empty-title {
+      font-size: min(calc(15px * var(--text-scale, 1)), 20px);
+    }
+
+    .empty-sub {
+      line-height: 1.3;
+    }
+
     &.no-results {
       padding-bottom: calc(var(--undo-room) - 84px + var(--selection-height, 0px));
     }

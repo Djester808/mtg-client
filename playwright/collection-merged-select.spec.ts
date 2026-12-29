@@ -4,6 +4,7 @@ import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import {
   capture,
   expect,
+  fonts,
   noHorizontalScroll,
   openScreen,
   settle,
@@ -654,13 +655,21 @@ test('an empty filter result on a phone scrolls no further than the Undo line ne
   const clear = page.locator('.no-results button').last();
   await expect(clear).toBeVisible();
   const area = page.locator('.grid-area');
-  // Scrolled to the end, the button stands above the line (16px, its 70px and a gap) and no
-  // higher. The scroll length itself follows the font: a wider one wraps the heading.
-  await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
-  const box = (await clear.boundingBox())!;
-  const room = 667 - (box.y + box.height);
-  expect(room).toBeGreaterThan(86);
-  expect(room).toBeLessThan(110);
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    await area.evaluate((node) => (node.scrollTop = 0));
+    await settle(page);
+    // On screen as the page opens: no extra space above the words has pushed the button off.
+    const at = (await clear.boundingBox())!;
+    expect(at.y + at.height, `${face}: button on screen unscrolled`).toBeLessThanOrEqual(667);
+    // Scrolled to the end, the button stands above the line (16px, its 70px and a gap) and no
+    // higher. The scroll length itself follows the font: a wider one wraps the heading.
+    await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
+    const box = (await clear.boundingBox())!;
+    const room = 667 - (box.y + box.height);
+    expect(room, face).toBeGreaterThan(86);
+    expect(room, face).toBeLessThan(110);
+  }
 });
 
 /** The Undo line stays for 5 s: held, so it is still up at every size a test looks at. */
@@ -717,24 +726,35 @@ async function emptyUnderLine(page: Page, name: string) {
         [667, 375],
       ]
     : [[1280, 800]];
-  for (const [width, height] of sizes)
-    for (const scale of [1, 2] as const) {
-      await page.setViewportSize({ width, height });
-      await textScale(page, scale);
-      // Where the reader is while selecting: the header parked above the cards.
-      await page.locator('.detail-shell').evaluate((shell) => (shell.scrollTop = 1e6));
-      await shot(page, `${name}-${width}-x${scale}`);
-      const at = `${width} at ${scale}00%`;
-      const line = (await page.locator('.collection-undo-banner').boundingBox())!;
-      const dock = page.locator('.select-bar');
-      const docked = (await dock.count()) ? (await dock.boundingBox())!.height : 0;
-      expect.soft(Math.abs(height - line.y - line.height - 16 - docked), at).toBeLessThan(2);
-      // Upright at 375 and on a desktop it stands clear; elsewhere a scroll may be needed.
-      const scroll = scale === 2 || (width !== 375 && width !== 1280);
-      expect.soft(await hidden(page, scroll), at).toEqual([]);
-      if (scroll) await shot(page, `${name}-${width}-x${scale}-scrolled`);
-      await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
-    }
+  // CI's Linux font is DejaVu, about 18% wider: the line and the words wrap to more rows in it.
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    for (const [width, height] of sizes)
+      for (const scale of [1, 2] as const) {
+        await page.setViewportSize({ width, height });
+        await textScale(page, scale);
+        // Where the reader is while selecting: the header parked above the cards.
+        await page.locator('.detail-shell').evaluate((shell) => (shell.scrollTop = 1e6));
+        const picture = `${name}-${face}-${width}-x${scale}`;
+        await shot(page, picture);
+        const at = `${face} ${width} at ${scale}00%`;
+        const line = (await page.locator('.collection-undo-banner').boundingBox())!;
+        const dock = page.locator('.select-bar');
+        const docked = (await dock.count()) ? (await dock.boundingBox())!.height : 0;
+        expect.soft(Math.abs(height - line.y - line.height - 16 - docked), at).toBeLessThan(2);
+        // Upright at 375 and on a desktop it stands clear; elsewhere a scroll may be needed.
+        const scroll = scale === 2 || (width !== 375 && width !== 1280);
+        expect.soft(await hidden(page, scroll), at).toEqual([]);
+        // Scrolled to the end, the room under the words holds the whole line: the button, last
+        // of them, stands above it.
+        await page.locator('.grid-area').evaluate((area) => (area.scrollTop = area.scrollHeight));
+        if (scroll) await shot(page, `${picture}-scrolled`);
+        const last = (await page.locator('.empty-state button').last().boundingBox())!;
+        expect.soft(last.y + last.height, `${at}: button at the end`).toBeLessThanOrEqual(line.y);
+        await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
+      }
+  }
+  await fonts(page, 'system');
   await textScale(page, 1);
 }
 
