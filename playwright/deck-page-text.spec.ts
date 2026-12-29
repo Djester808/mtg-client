@@ -78,12 +78,6 @@ for (const host of ['deck', 'collection']) {
           await settle(page);
           await capture(page, 'grid-' + width + '-' + scale);
           await fits(panel);
-          const toggle = panel.locator('.fx-toggle[aria-expanded=false]');
-          if (await toggle.isVisible()) await toggle.click();
-          await settle(page);
-          await fits(panel);
-          await expect(panel.locator('.color-chip').first()).toBeVisible();
-          await capture(page, 'expanded-' + width + '-' + scale);
         }
       await page.locator('app-card-grid-filters app-build-toggle button').click();
     } else {

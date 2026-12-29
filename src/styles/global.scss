@@ -5546,6 +5546,14 @@ app-deck-detail {
     }
   }
 
+  // The same where the pinned rows would leave the cards under half the board, whatever
+  // made them that tall: appPinRoom measures it (MtgEngine#846).
+  .groups-area.is-unpinned > .board-row,
+  .groups-area.is-unpinned > app-card-grid-filters.filter-bar {
+    position: relative;
+    top: auto;
+  }
+
   // Right of the switch while there is room, whole buttons wrapping onto further lines
   // when there is not. A button's label never breaks.
   .vbar-panel-btns {

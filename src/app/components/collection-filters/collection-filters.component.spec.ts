@@ -1014,3 +1014,90 @@ describe('Collection filters in the binder', () => {
     expect(open.style.getPropertyValue('--top')).toBe(left);
   });
 });
+
+describe('Collection filters for a deck', () => {
+  let fixture: ComponentFixture<CollectionFiltersComponent>;
+  let filters: CardFilters;
+  let changes: number;
+  const query = (selector: string): HTMLElement => fixture.nativeElement.querySelector(selector);
+  const all = (selector: string): HTMLElement[] =>
+    Array.from(fixture.nativeElement.querySelectorAll(selector));
+  const text = (selector: string) => query(selector)?.textContent?.replace(/\s+/g, ' ').trim();
+  const local = {
+    choices: {
+      types: ['Creature', 'Instant'],
+      tags: [],
+      set: [{ code: 'mm3', name: 'MM3' }],
+      uniform: ['set'],
+    },
+    ownership: true,
+    rules: true,
+  };
+  const input = (key: string, value: unknown) => {
+    fixture.componentRef.setInput(key, value);
+    fixture.detectChanges();
+  };
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [CollectionFiltersComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    filters = new CardFilters();
+    changes = 0;
+    fixture = TestBed.createComponent(CollectionFiltersComponent);
+    fixture.componentInstance.changed.subscribe(() => changes++);
+    fixture.componentRef.setInput('filters', filters);
+    fixture.componentRef.setInput('variant', 'deck');
+    fixture.componentRef.setInput('copies', 17);
+    fixture.componentRef.setInput('matchingCopies', 17);
+    input('local', local);
+    query('.filters-trigger').click();
+    fixture.detectChanges();
+  });
+  // No binder is asked for its choices.
+  afterEach(() => TestBed.inject(HttpTestingController).verify());
+
+  it('offers the values the page hands it, with no sort', () => {
+    expect(all('[data-chips="types"] button').map((b) => b.textContent?.trim())).toEqual([
+      'Creature',
+      'Instant',
+    ]);
+    expect(query('.sort-field')).toBeNull();
+    expect(text('.same')).toBe('Same on every card: MM3');
+  });
+
+  it('chooses ownership with a radio group, and a token takes it off', () => {
+    const radios = () => all('.owned-choice [role="radio"]');
+    expect(radios().map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    radios()[2].click();
+    fixture.detectChanges();
+    expect(filters.owned).toBe('missing');
+    expect(radios().map((r) => r.getAttribute('tabindex'))).toEqual(['-1', '-1', '0']);
+    expect(changes).toBe(1);
+    query('[aria-label="Remove Missing"]').click();
+    fixture.detectChanges();
+    expect(filters.owned).toBe('');
+  });
+
+  it('narrows to rule breakers with a switch, and a token takes it off', () => {
+    query('.rule-switch').click();
+    fixture.detectChanges();
+    expect(filters.breaksRule).toBeTrue();
+    expect(query('.rule-switch').getAttribute('aria-checked')).toBe('true');
+    query('[aria-label="Remove Breaks a rule"]').click();
+    fixture.detectChanges();
+    expect(filters.breaksRule).toBeFalse();
+  });
+
+  it('drops both controls where the board cannot tell cards apart', () => {
+    input('local', { ...local, ownership: false, rules: false });
+    expect(query('.owned-choice')).toBeNull();
+    expect(query('.rule-switch')).toBeNull();
+  });
+
+  it('says so on a board with no cards', () => {
+    input('copies', 0);
+    expect(fixture.nativeElement.textContent).toContain('No cards on this board yet.');
+  });
+});

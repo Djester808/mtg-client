@@ -519,9 +519,8 @@
      The bar itself is app-card-grid-filters, shared with the deck grid. What is projected into
      it is what only this page has: the select / group / display cluster on the right.
 
-     ownableTypes: a collection holds what you own, and that includes tokens and art-series
-     cards, so it offers the same Token/Other chips Home's search does. The deck grid does
-     not — neither is legal in a deck. -->
+     panelBar: the collection's search field, Filters panel and token row, which the deck
+     grid wears too. -->
 <ng-template #filterBar let-col>
   <app-card-grid-filters
     class="grid-filters ctl-panel"
@@ -530,7 +529,7 @@
     [serverSearch]="!!col.pageData"
     [serverQueryError]="(queryNotice$ | async) || col.pageData?.queryError || ''"
     [facets]="true"
-    [ownableTypes]="true"
+    [panelBar]="true"
     [binderId]="col.id"
     [offline]="offline()"
     [matchingCopies]="paging.pending ? null : (col.pageData?.matchingCopies ?? undefined)"

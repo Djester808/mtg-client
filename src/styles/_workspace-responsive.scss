@@ -1193,7 +1193,9 @@
     @include upto($bp-phone) {
       @include fixed-deck-menu;
     }
-    &:has(.cgf-clusters.opens-up) {
+    // Not View's bar: its rows are container queries, so lifting them moved View, the menu
+    // turned back down, and it flipped without end (1024x768 at 200% text).
+    &:not(.has-view-menu):has(.cgf-clusters.opens-up) {
       @include fixed-deck-menu;
     }
   }
@@ -1208,6 +1210,19 @@
     @include upto($bp-phone) {
       left: 50%;
       translate: -50% 0;
+    }
+  }
+
+  // View's menu ends where View ends, as it does opening downward, and stays on the screen.
+  // Its downward margin is a share of the containing block: the whole window once fixed.
+  @include from($bp-phone) {
+    app-deck-detail .filter-bar.has-view-menu .cgf-clusters.opens-up {
+      margin-left: 0;
+      left: clamp(
+        8px,
+        var(--cgf-menu-right) - var(--view-menu-w),
+        100vw - var(--view-menu-w) - 8px
+      );
     }
   }
 
@@ -1430,7 +1445,12 @@
       }
 
       > app-card-grid-filters.filter-bar {
-        padding-block: 0 2px;
+        padding-block: 0 8px;
+
+        // At rest the first card must stay within 456px of the top of a phone.
+        &:has(.filter-tokens) {
+          padding-bottom: 12px;
+        }
       }
 
       > .filter-bar .filter-input {

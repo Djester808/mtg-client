@@ -66,27 +66,19 @@ async function shot(page: Page, name: string, selector: string) {
   await capture(page, test.info().project.name + '-' + name, page.locator(selector).first());
 }
 
-for (const host of ['home', 'binder', 'deck', 'add']) {
+// The deck page's filters are the collection's panel: 'binder' covers it.
+for (const host of ['home', 'binder', 'add']) {
   test(host + ' keeps symbols inside separate chips', async ({ page, context }) => {
     if (host === 'home') await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
-    else if (host === 'deck') await openDeck(page, context);
     else await openScreen(page, context, 'binder');
     await fonts(page, 'dejavu');
     if (host === 'binder') await openDialog(page, 'Filters');
     if (host === 'add') await page.locator('.header-actions .add-btn').click();
     const scope =
-      host === 'home'
-        ? 'app-home'
-        : host === 'binder'
-          ? 'app-collection-filters'
-          : host === 'deck'
-            ? 'app-card-grid-filters'
-            : panel;
+      host === 'home' ? 'app-home' : host === 'binder' ? 'app-collection-filters' : panel;
     const chips = page.locator(scope + ' .color-chip');
     async function reveal() {
       if (!(await chips.first().isVisible())) {
-        const menu = page.locator('.cgf-menu-btn[aria-expanded=false]');
-        if (host === 'deck' && (await menu.isVisible())) await menu.click();
         const toggle = page.locator(scope + ' .fx-toggle[aria-expanded=false]');
         if (await toggle.isVisible()) await toggle.click();
         await settleLayout(page);
