@@ -22,6 +22,7 @@ export class AccountIdentityComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly privacyReason = signal<string | null>(null);
+  readonly privacyLoading = signal(false);
   readonly notice = signal('');
   constructor(
     private api: AccountApiService,
@@ -32,10 +33,18 @@ export class AccountIdentityComponent implements OnInit {
   }
   loadPrivacy() {
     this.error.set('');
-    this.privacyReason.set(null);
+    // The reason stays until the answer: the panel stays up, busy, so focus stays on it.
+    this.privacyLoading.set(true);
     this.api.deckPrivacy().subscribe({
-      next: (p) => this.privacy.set(p.hideProfileDecks),
-      error: (e) => this.privacyReason.set(loadFailure(e).message),
+      next: (p) => {
+        this.privacy.set(p.hideProfileDecks);
+        this.privacyReason.set(null);
+        this.privacyLoading.set(false);
+      },
+      error: (e) => {
+        this.privacyReason.set(loadFailure(e).message);
+        this.privacyLoading.set(false);
+      },
     });
   }
   checkUsername() {

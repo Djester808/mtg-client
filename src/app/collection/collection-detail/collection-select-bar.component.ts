@@ -65,11 +65,7 @@ export class CollectionSelectBarComponent implements AfterViewInit {
     if (value && !this.off) {
       // A button going off drops focus, and a window closing cannot give it back to one.
       setTimeout(() => this.keepFocus());
-      // Most lists answer sooner: a line shown for them only made the bar jump.
-      this.waiting = setTimeout(() => {
-        this.waited = true;
-        this.changes.markForCheck();
-      }, 600);
+      this.startWait();
     }
     if (!value) {
       clearTimeout(this.waiting);
@@ -79,6 +75,18 @@ export class CollectionSelectBarComponent implements AfterViewInit {
   }
   get hold(): 'loading' | 'failed' | '' {
     return this.off;
+  }
+  /** Changes with each request for the list: the wait for the line starts again from it. */
+  @Input() set request(_: number) {
+    if (this.off === 'loading' && !this.waited) this.startWait();
+  }
+  /** Most lists answer sooner: a line shown for them only made the bar jump. */
+  private startWait(): void {
+    clearTimeout(this.waiting);
+    this.waiting = setTimeout(() => {
+      this.waited = true;
+      this.changes.markForCheck();
+    }, 600);
   }
   /** The tooltip of a button that is off for the list, or ''. */
   get offTitle(): string {

@@ -40,13 +40,21 @@ export class EmailVerificationService {
   /** Why it failed, for the message. */
   readonly loadReason = signal('');
 
+  /** A read is out. A failure stays until the answer, so its panel and focus stay. */
+  readonly loading = signal(false);
+
   refresh() {
-    this.loadFailed.set(false);
+    this.loading.set(true);
     this.api.get().subscribe({
-      next: (account) => this.account.set(account),
+      next: (account) => {
+        this.account.set(account);
+        this.loadFailed.set(false);
+        this.loading.set(false);
+      },
       error: (err) => {
         this.loadReason.set(loadFailure(err).message);
         this.loadFailed.set(true);
+        this.loading.set(false);
       },
     });
   }
@@ -69,6 +77,7 @@ export class EmailVerificationService {
 
   private clear() {
     this.account.set(null);
+    this.loadFailed.set(false);
     this.bannerDismissed.set(false);
   }
 }

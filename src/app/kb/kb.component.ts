@@ -12,7 +12,16 @@ import {
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 import { CommonModule, Location } from '@angular/common';
 import { Router, ActivatedRoute } from '@angular/router';
-import { Subject, Subscription, switchMap, catchError, of, takeUntil, finalize } from 'rxjs';
+import {
+  Subject,
+  Subscription,
+  Observable,
+  switchMap,
+  catchError,
+  of,
+  takeUntil,
+  finalize,
+} from 'rxjs';
 import { SearchInputComponent } from '../components/search-input/search-input.component';
 import { RuleBlockComponent } from '../components/rule-block/rule-block.component';
 import {
@@ -71,7 +80,8 @@ export interface KeywordCategoryGroup {
 export class KbComponent implements OnInit, OnDestroy {
   private readonly destroyed = new Subject<void>();
   private selectionRequest?: Subscription;
-  private glossaryLoading = false;
+  glossaryLoading = false;
+  glossaryFailed: { message: string } | null = null;
   @ViewChild('sidebar') sidebarRef?: ElementRef<HTMLElement>;
 
   meta: RulesMeta | null = null;
@@ -84,6 +94,8 @@ export class KbComponent implements OnInit, OnDestroy {
 
   tab: KbTab = 'rules';
   selected: KbSelection | null = null;
+  detailFailed: { key: string; heading: string; message: string; again: () => void } | null = null;
+  detailBusy = false;
 
   searchQuery = '';
   /**
@@ -193,34 +205,30 @@ export class KbComponent implements OnInit, OnDestroy {
   }
 
   selectGroup(number: number, highlight: string | null = null): void {
-    this.selectionRequest?.unsubscribe();
-    this.selectionRequest = this.api
-      .group(number)
-      .pipe(takeUntil(this.destroyed))
-      .subscribe({
-        next: (group) => {
-          this.selected = { kind: 'group', group, highlight };
-          this.cdr.markForCheck();
-          this.revealSelection();
-        },
-        error: () => this.cdr.markForCheck(),
-      });
+    this.open(
+      `group ${number}`,
+      "That section didn't load",
+      this.api.group(number),
+      (group) => {
+        this.selected = { kind: 'group', group, highlight };
+        this.revealSelection();
+      },
+      () => this.selectGroup(number, highlight),
+    );
   }
 
   selectKeyword(name: string): void {
-    this.selectionRequest?.unsubscribe();
-    this.selectionRequest = this.api
-      .keyword(name)
-      .pipe(takeUntil(this.destroyed))
-      .subscribe({
-        next: (keyword) => {
-          this.tab = 'keywords';
-          this.selected = { kind: 'keyword', keyword };
-          this.cdr.markForCheck();
-          this.revealSelection();
-        },
-        error: () => this.cdr.markForCheck(),
-      });
+    this.open(
+      `keyword ${name}`,
+      "That keyword didn't load",
+      this.api.keyword(name),
+      (keyword) => {
+        this.tab = 'keywords';
+        this.selected = { kind: 'keyword', keyword };
+        this.revealSelection();
+      },
+      () => this.selectKeyword(name),
+    );
   }
 
   /**
@@ -243,8 +251,39 @@ export class KbComponent implements OnInit, OnDestroy {
 
   selectGlossaryEntry(entry: GlossaryEntry): void {
     this.selectionRequest?.unsubscribe();
+    this.detailFailed = null;
     this.selected = { kind: 'glossary', entry };
     this.cdr.markForCheck();
+  }
+
+  /**
+   * Fills the detail pane from the server. A failure takes the pane (on a phone it replaces
+   * the list, with the way back above it) and stays, busy, while the same entry is asked again.
+   */
+  private open<T>(
+    key: string,
+    heading: string,
+    request: Observable<T>,
+    show: (value: T) => void,
+    again: () => void,
+  ): void {
+    this.selectionRequest?.unsubscribe();
+    if (this.detailFailed?.key !== key) this.detailFailed = null;
+    this.detailBusy = true;
+    this.selectionRequest = request.pipe(takeUntil(this.destroyed)).subscribe({
+      next: (value) => {
+        this.detailFailed = null;
+        this.detailBusy = false;
+        show(value);
+        this.cdr.markForCheck();
+      },
+      error: (err) => {
+        this.detailBusy = false;
+        this.selected = null;
+        this.detailFailed = { key, heading, message: loadFailure(err).message, again };
+        this.cdr.markForCheck();
+      },
+    });
   }
 
   /** Opens whatever a search hit points at, whichever list it came from. */
@@ -254,20 +293,16 @@ export class KbComponent implements OnInit, OnDestroy {
       return;
     }
     if (hit.kind === 'glossary') {
-      this.selectionRequest?.unsubscribe();
-      this.selectionRequest = this.api
-        .glossary(hit.ref, 1, 100)
-        .pipe(takeUntil(this.destroyed))
-        .subscribe({
-          next: (result) => {
-            const entry = result.entries.find((e) => e.term === hit.ref) ?? result.entries[0];
-            if (entry) {
-              this.selected = { kind: 'glossary', entry };
-            }
-            this.cdr.markForCheck();
-          },
-          error: () => this.cdr.markForCheck(),
-        });
+      this.open(
+        `glossary ${hit.ref}`,
+        "That definition didn't load",
+        this.api.glossary(hit.ref, 1, 100),
+        (result) => {
+          const entry = result.entries.find((e) => e.term === hit.ref) ?? result.entries[0];
+          if (entry) this.selected = { kind: 'glossary', entry };
+        },
+        () => this.openHit(hit),
+      );
       return;
     }
 
@@ -283,6 +318,7 @@ export class KbComponent implements OnInit, OnDestroy {
    */
   clearSelection(): void {
     this.selectionRequest?.unsubscribe();
+    this.detailFailed = null;
     this.selected = null;
     this.cdr.markForCheck();
   }
@@ -348,9 +384,13 @@ export class KbComponent implements OnInit, OnDestroy {
           this.glossaryPage = next;
           this.glossary = [...this.glossary, ...result.entries];
           this.glossaryTotal = result.total;
+          this.glossaryFailed = null;
           this.cdr.markForCheck();
         },
-        error: () => this.cdr.markForCheck(),
+        error: (err) => {
+          this.glossaryFailed = loadFailure(err);
+          this.cdr.markForCheck();
+        },
       });
   }
 

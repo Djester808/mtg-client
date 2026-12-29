@@ -90,7 +90,8 @@
 // (count-tab-yields-to-strip in _add-controls.scss, MtgEngine#715).
 .count-tab-tip {
   position: absolute;
-  top: calc(100% + var(--tile-gap));
+  // A tile that puts a control under the tab moves the tip below it (MtgEngine#1046).
+  top: var(--count-tab-tip-top, calc(100% + var(--tile-gap)));
   left: 0;
   z-index: layers.local(1);
   width: max-content;

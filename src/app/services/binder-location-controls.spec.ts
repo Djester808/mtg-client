@@ -99,10 +99,10 @@ describe('Binder location controls', () => {
     locations.enabled.set(true);
     error.set('Unavailable');
     const { fixture } = open();
-    expect(
-      fixture.nativeElement.querySelector('.location-field [role=status]').textContent,
-    ).toContain('Unavailable');
-    fixture.nativeElement.querySelector('.location-field [role=status] button').click();
+    expect(fixture.nativeElement.querySelector('.location-problem').textContent).toContain(
+      'Unavailable',
+    );
+    fixture.nativeElement.querySelector('.location-problem button').click();
     expect(load.calls.count()).toBe(2);
   });
   it('hides location for wishlists', () => {

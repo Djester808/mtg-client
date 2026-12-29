@@ -145,6 +145,20 @@
         ></ng-container>
       </ng-container>
 
+      <!-- The cards below answer an older search. The selection bar says it for merged tiles. -->
+      <app-load-error
+        *ngIf="
+          paging.hold === 'failed' &&
+          !(moves.selectMode && groupSameCard) &&
+          (queryNotice$ | async) === ''
+        "
+        class="stale-rows"
+        heading="Cards didn't load"
+        [message]="staleMessage"
+        [focusTarget]="results"
+        (action)="paging.retry()"
+      />
+
       <ng-container *ngIf="load$ | async as load">
         <!-- Loading skeleton -->
         <div class="loading-state" *ngIf="load.loading && !load.failure">Loading…</div>
@@ -264,6 +278,7 @@
               <div class="card-grid" *ngIf="!textStyle">
                 <div
                   class="card-wrap count-tab-cell"
+                  [class.is-selecting]="moves.selectMode"
                   *ngFor="let card of group.cards; trackBy: trackByCardId"
                   [attr.data-card-id]="card.id"
                   [attr.data-tile-key]="card.id"
@@ -464,6 +479,7 @@
     [count]="selectedTiles(selCol)"
     [total]="filteredCards(selCol).length"
     [hold]="selectionHold"
+    [request]="paging.requests"
     [failed]="paging.failed"
     (retry)="paging.retry()"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
@@ -480,11 +496,7 @@
     [heading]="moves.bulkMoveHeading"
     [busy]="moves.moveBusy"
     [error]="moves.moveError"
-    [lead]="
-      mayHideCopies
-        ? 'Choose where these copies go. Copies hidden by filters stay here.'
-        : 'Choose where these copies go.'
-    "
+    [lead]="moveWindowLead"
     [blocked]="moves.tooMany"
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
@@ -520,6 +532,9 @@
   [cards]="toolsCollection.cards"
   [merged]="groupSameCard"
   [mayHideCopies]="mayHideCopies"
+  [finishFilter]="filters.finish"
+  [conditionFilter]="filters.condition"
+  [tagFilter]="filters.tag"
   (applied)="moves.clearSelection()"
   (reload)="refreshDetails(toolsCollection.id)"
   (closed)="closeBulkEdit(toolsCollection)"

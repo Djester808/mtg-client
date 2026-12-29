@@ -17,6 +17,7 @@ import {
 import {
   isStaleSelection,
   MAX_BULK_ROWS,
+  leftOutFinishes,
   seenCards,
   selectionWords,
   TOO_MANY_ROWS,
@@ -85,6 +86,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @Input() merged = false;
   /** A filter may hide some of a selected card's rows, which this window leaves alone. */
   @Input() mayHideCopies = false;
+  /** The filters that work on each finish of a row. */
+  @Input() finishFilter = '';
+  @Input() conditionFilter = '';
+  @Input() tagFilter = '';
   @Output() readonly applied = new EventEmitter<void>();
   @Output() readonly closed = new EventEmitter<void>();
   /** The reader asked for the page to be read again after a refused remove. */
@@ -250,10 +255,32 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   }
 
   get removeMessage(): string {
-    const gone = this.mayHideCopies
+    const out = this.leftOut;
+    let gone = this.mayHideCopies
       ? 'Only the copies shown are removed. Copies hidden by filters stay.'
       : 'All copies of the selected cards will be removed from this collection.';
+    if (out) {
+      gone = `Every copy is removed, including ${out} copies your filters leave out.`;
+      if (this.mayHideCopies) gone += ' Other printings hidden by filters stay.';
+    }
     return `${gone} You can undo this for 5 seconds.`;
+  }
+
+  /** What Edit says about the copies a change reaches, or ''. */
+  get editNote(): string {
+    const out = this.leftOut;
+    const hidden = this.mayHideCopies ? 'Copies hidden by filters are not changed.' : '';
+    if (!out) return hidden;
+    const reach = `Every copy is changed, including ${out} copies your filters leave out.`;
+    return hidden ? `${reach} Other printings hidden by filters are not changed.` : reach;
+  }
+
+  private get leftOut(): string {
+    return leftOutFinishes(this.selectedIds, this.shown, {
+      finish: this.finishFilter,
+      condition: this.conditionFilter,
+      tag: this.tagFilter,
+    });
   }
 
   /** The submit button names the edit, and for a location how many cards it touches. */

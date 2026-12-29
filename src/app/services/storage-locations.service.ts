@@ -54,17 +54,20 @@ export class StorageLocationsService {
       });
   }
 
-  load(force = false) {
+  /** `loaded` runs when the list arrives, for a Try again that has to place focus. */
+  load(force = false, loaded?: () => void) {
     if (this.loading() || (!force && this.list())) return;
     this.loading.set(true);
-    this.error.set('');
+    // The error stays until the answer: its panel stays up, so focus stays on its button.
     this.http
       .get<StorageLocation[]>(this.endpoint)
       .pipe(takeUntil(this.changed))
       .subscribe({
         next: (items) => {
           this.list.set(items);
+          this.error.set('');
           this.loading.set(false);
+          loaded?.();
         },
         error: (error) => {
           this.list.set(null);
