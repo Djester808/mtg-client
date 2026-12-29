@@ -121,8 +121,13 @@ export class ForumEffects {
           map((post) =>
             ForumActions.loadMoreCommentsSuccess({ id, offset, comments: post.comments }),
           ),
-          catchError((err) =>
-            of(ForumActions.loadMoreCommentsFailure({ id, error: describeHttpError(err) })),
+          catchError(() =>
+            of(
+              ForumActions.loadMoreCommentsFailure({
+                id,
+                error: "More comments didn't load. Try again.",
+              }),
+            ),
           ),
           takeUntil(
             this.actions$.pipe(
@@ -282,6 +287,7 @@ export class ForumEffects {
           ForumActions.addCommentFailure,
           ForumActions.updateCommentFailure,
           ForumActions.deleteCommentFailure,
+          ForumActions.loadMoreCommentsFailure,
         ),
         tap(({ error }) => this.toast.error(error)),
       ),

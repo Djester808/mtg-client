@@ -9,7 +9,8 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { provideEffects } from '@ngrx/effects';
 import { provideStore, Store } from '@ngrx/store';
-import { BehaviorSubject, Observable, Subject, of } from 'rxjs';
+import { BehaviorSubject, Observable, Subject, of, throwError } from 'rxjs';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { ForumComment, ForumPostDetail } from '../../models/forum.models';
 import { ForumApiService } from '../../services/forum-api.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
@@ -61,6 +62,8 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
 
   /** The comments the server holds; `getPost` answers with them. */
   let server: ForumComment[];
+  /** A page of more comments fails. */
+  let failMore: boolean;
   const tokenOf = (owner: string) => `h.${btoa(JSON.stringify({ sub: owner }))}.s`;
   /** The stored session token, which another tab can change under this page. */
   const signInAs = (owner: string) => localStorage.setItem('auth_token', tokenOf(owner));
@@ -85,8 +88,12 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     edits = [];
     route = new BehaviorSubject({ get: () => 'p1' });
     server = [comment('c1', 'First'), comment('c2', 'Second')];
+    failMore = false;
     const api = {
-      getPost: (id: string, offset = 0) => of(post(id, server.slice(offset, offset + 50))),
+      getPost: (id: string, offset = 0) =>
+        offset && failMore
+          ? throwError(() => refused)
+          : of(post(id, server.slice(offset, offset + 50))),
       deleteComment: () => of(undefined),
       deletePost: () => of(undefined),
       addComment: (postId: string, content: string) =>
@@ -114,7 +121,7 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
       // The child parts are not under test; the template's own elements are.
       .overrideComponent(ForumDetailComponent, {
         set: {
-          imports: [CommonModule, FormsModule, OracleSymbolsPipe],
+          imports: [CommonModule, FormsModule, OracleSymbolsPipe, LoadMoreDirective],
           schemas: [NO_ERRORS_SCHEMA],
         },
       })
@@ -826,8 +833,9 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     expect(bodies().length).toBe(100);
     expect(document.activeElement).toBe(more());
     await press(more());
+    await new Promise((done) => setTimeout(done));
     expect(bodies().length).toBe(120);
-    expect(document.activeElement).toBe(box());
+    expect(document.activeElement!.getAttribute('data-comment')).toBe('100');
   });
 
   it('keeps the second tab text on refusal even if it signed out', async () => {
@@ -931,5 +939,146 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     await press(editButton());
     expect(editor()!.value).toBe('First');
     expect(older()).toBeNull();
+  });
+
+  // ---- What this tab sent is its own to remember ----------------------------------
+
+  const timeOut = async (i = 0) => {
+    adds[i].answer.error(new HttpErrorResponse({ status: 504 }));
+    await settle();
+  };
+
+  it('does not bring posted words back when another tab typed during the send', async () => {
+    await send('Nice deck');
+    writeOther('Different');
+    await type(box(), 'Nice deck\nand more');
+    await accept();
+    expect(box().value).toBe('and more');
+    expect(stored()).toEqual({ text: 'and more' });
+    await reopen();
+    expect(box().value).toBe('and more');
+  });
+
+  it('warns after a timeout when another tab typed during the send', async () => {
+    await send('Nice deck');
+    writeOther('Different');
+    await timeOut();
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('keeps the warning when another tab types and then an edit is saved here', async () => {
+    await send('Nice deck');
+    await timeOut();
+    writeOther('Different');
+    await saveEdit('Changed');
+    await acceptEdit('Changed');
+    expect(box().value).toBe('Nice deck');
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('still warns after a timeout when storage is full', async () => {
+    await type(box(), 'Nice deck');
+    spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await type(box(), 'Nice deck more');
+    await press(postButton());
+    await timeOut();
+    expect(box().value).toBe('Nice deck more');
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('warns while the box still begins with what was sent', async () => {
+    await send('Nice deck');
+    await type(box(), 'Nice deck\nand more');
+    await timeOut();
+    expect(warning()).toBe(WARNING);
+  });
+
+  it('does not warn about words that were not the ones sent', async () => {
+    localStorage.setItem(
+      key,
+      JSON.stringify({ text: 'Different', sent: { ...sending.sent, apart: true } }),
+    );
+    await reopen();
+    expect(box().value).toBe('Different');
+    expect(warning()).toBe('');
+  });
+
+  it('keeps another tab’s longer text whole on return to a send that arrived', async () => {
+    await send('Nice deck');
+    await goTo('p2');
+    writeOther('Nice deck and more from the other tab');
+    await timeOut();
+    server.push(mine('Nice deck'));
+    await goTo('p1');
+    expect(box().value).toBe('Nice deck and more from the other tab');
+    expect(warning()).toBe('');
+  });
+
+  it('forgets the send once the reader types again', async () => {
+    await send('Nice deck');
+    await timeOut();
+    await type(box(), 'Other words');
+    await type(box(), 'Nice deck');
+    expect(warning()).toBe('');
+    await reopen();
+    expect(warning()).toBe('');
+  });
+
+  it('forgets the send once the server has taken it', async () => {
+    await send('Nice deck');
+    await accept();
+    await type(box(), 'Nice deck');
+    await reopen();
+    expect(warning()).toBe('');
+  });
+
+  // ---- Where the focus goes after Load more ---------------------------------------
+
+  const more = () => el().querySelector<HTMLButtonElement>('.load-more-comments')!;
+  const nextTask = () => new Promise((done) => setTimeout(done));
+  /** A click made by a finger or a mouse has a click count; one made by a key has none. */
+  async function tap(button: HTMLButtonElement) {
+    button.focus();
+    button.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+    await settle();
+    await nextTask();
+  }
+  const focused = () => (document.activeElement as HTMLElement).getAttribute('data-comment');
+
+  it('goes to the first new comment after the last page, not to the field', async () => {
+    server = Array.from({ length: 60 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    await press(more());
+    await nextTask();
+    expect(bodies().length).toBe(60);
+    expect(focused()).toBe('50');
+  });
+
+  it('goes to the found comment, not the field, when a tap finds the send', async () => {
+    server = Array.from({ length: 50 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    await send('Nice deck');
+    await timeOut();
+    server.push(mine('Nice deck'));
+    const onField = spyOn(box(), 'focus').and.callThrough();
+    await tap(more());
+    expect(box().value).toBe('');
+    expect(onField).not.toHaveBeenCalled();
+    expect(focused()).toBe('sent');
+  });
+
+  it('says in one line that more comments did not load, and keeps the button', async () => {
+    server = Array.from({ length: 60 }, (_, i) => comment(String(i), 'Other'));
+    await reopen();
+    const said = spyOn(TestBed.inject(ToastService), 'error');
+    failMore = true;
+    await press(more());
+    expect(said).toHaveBeenCalledOnceWith("More comments didn't load. Try again.");
+    expect(more().getAttribute('aria-disabled')).toBeNull();
+    expect(document.activeElement).toBe(more());
+    failMore = false;
+    await press(more());
+    expect(bodies().length).toBe(60);
   });
 });

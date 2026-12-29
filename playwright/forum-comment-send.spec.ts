@@ -318,7 +318,8 @@ test('comment fields use the shared frame, captions and spacing', async ({
         font: css.fontSize,
         radius: css.borderRadius,
         expectedRadius: token('--ctl-radius'),
-        frame: [css.outlineWidth, css.outlineOffset, css.outlineColor, css.borderColor],
+        frame: [css.outlineWidth, css.outlineOffset, css.outlineColor],
+        weight: css.fontWeight,
         accent: color('--accent'),
         fill: css.backgroundColor,
         raised: color('--bg-raised'),
@@ -333,7 +334,10 @@ test('comment fields use the shared frame, captions and spacing', async ({
       .toBe(ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width) + 'px');
     expect.soft(style.font).toBe(info.project.use.hasTouch ? '16px' : '13px');
     expect.soft(style.radius).toBe(style.expectedRadius);
-    expect.soft(style.frame).toEqual(['2px', '-2px', style.accent, style.accent]);
+    expect.soft(style.frame).toEqual(['2px', '-2px', style.accent]);
+    // The border fades in, so it is waited for, not read once.
+    await expect.soft(field).toHaveCSS('border-color', style.accent);
+    expect.soft(style.weight, 'typed words are not bold').toBe('400');
     expect.soft(style.fill).toBe(style.raised);
     expect.soft(style.gap).toBe(8);
     await field.blur();
@@ -384,6 +388,108 @@ test('a plain Load more moves beside an uncertain send and checks the next page'
   await expect(box).toHaveValue('');
   await expect(box).toBeFocused();
   await expect(more).toHaveCount(0);
+});
+
+test('a key press on the last Load more rings the first new comment, clear of its words', async ({
+  page,
+  context,
+}) => {
+  const comments = Array.from({ length: 50 }, (_, i) => comment('c' + i, 'Comment ' + i));
+  await open(page, context, { ...post, comments });
+  const read = await holdRequests(page, `**/api/forum/${FORUM_POST}?*`, 'GET');
+  await page.locator('.load-more-comments').press('Enter');
+  await (await read(1)).fulfill(json({ ...post, comments: [comment('n0', 'The next one.')] }));
+  const next = page.locator('[data-comment="n0"]');
+  await expect(next).toBeFocused();
+  await expect(next).toHaveCSS('outline-offset', '4px');
+  await capture(page, 'ring-on-new-comment');
+});
+
+test('the comment buttons are one size, with Post and Save the main action', async ({
+  page,
+  context,
+}, info) => {
+  const comments = Array.from({ length: 50 }, (_, i) => comment('c' + i, 'Comment ' + i));
+  await open(page, context, { ...post, comments });
+  await page.locator('.comment-form textarea').fill(TEXT);
+  await page.locator('[data-comment="c49"]').getByRole('button', { name: 'Edit' }).click();
+  const looks = () =>
+    page
+      .locator(
+        '.comment-form .comment-submit-btn, .comment-save-btn, .comment-cancel-btn, .load-more-comments',
+      )
+      .evaluateAll((all) =>
+        Array.from(all, (b) => {
+          const css = getComputedStyle(b);
+          return {
+            name: b.textContent!.trim(),
+            size: [
+              css.minHeight,
+              css.fontSize,
+              css.fontWeight,
+              css.borderRadius,
+              css.letterSpacing,
+            ],
+            fill: css.backgroundColor,
+            height: b.getBoundingClientRect().height,
+          };
+        }),
+      );
+  const all = await looks();
+  const by = (name: string) => all.find((b) => b.name === name)!;
+  expect(all.map((b) => b.name).sort()).toEqual([
+    'Cancel',
+    'Load more comments',
+    'Post Comment',
+    'Save',
+  ]);
+  for (const b of all) {
+    expect.soft(b.size, b.name).toEqual(by('Save').size);
+    expect
+      .soft(b.height, b.name)
+      .toBe(ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width));
+  }
+  const accent = await page
+    .locator('.comment-save-btn')
+    .evaluate((el) => getComputedStyle(el).getPropertyValue('--accent').trim());
+  await page.evaluate((value) => document.body.style.setProperty('--probe', value), accent);
+  const filled = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--probe)';
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  for (const name of ['Post Comment', 'Save']) await expect.soft(by(name).fill, name).toBe(filled);
+  for (const name of ['Cancel', 'Load more comments'])
+    expect.soft(by(name).fill, name).not.toBe(filled);
+  await pictures(page, 'buttons-edit', '.comment-edit', info.project.name === 'se-375');
+  await pictures(page, 'buttons-post', '.comment-form', info.project.name === 'se-375');
+});
+
+test('a tap on the last Load more goes to the first new comment, and a failure says so', async ({
+  page,
+  context,
+}, info) => {
+  const comments = Array.from({ length: 50 }, (_, i) => comment('c' + i, 'Comment ' + i));
+  await open(page, context, { ...post, comments });
+  const more = page.locator('.load-more-comments');
+  const read = await holdRequests(page, `**/api/forum/${FORUM_POST}?*`, 'GET');
+  const press = () => (info.project.use.hasTouch ? more.tap() : more.click());
+  await press();
+  await (await read(1)).fulfill({ status: 500, body: '' });
+  await expect
+    .soft(page.locator('.toast.error'))
+    .toContainText("More comments didn't load. Try again.");
+  await expect(more).toHaveText('Load more comments');
+  await expect(more).not.toHaveAttribute('aria-disabled', 'true');
+  await capture(page, 'load-more-failed');
+  await press();
+  await (await read(2)).fulfill(json({ ...post, comments: [comment('n0', 'The next one.')] }));
+  await expect(more).toHaveCount(0);
+  await expect(page.locator('[data-comment="n0"]')).toBeFocused();
+  await expect(page.locator('.comment-form textarea')).not.toBeFocused();
+  await capture(page, 'after-last-load-more');
 });
 
 test('two tabs clear the refusal warning and keep independent typing through acceptance', async ({

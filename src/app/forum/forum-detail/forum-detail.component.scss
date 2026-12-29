@@ -7,10 +7,13 @@
 // The page's own buttons wear the control system (MtgEngine#500): the back link, Copy to My
 // Decks and Delete Post share one `ctl-button` rule, as the collection page does, and the
 // primary adds only its colours. Each separate include repeats the whole frame in the sheet.
-// A comment's Edit and Delete join them (MtgEngine#532).
+// A comment's Edit and Delete join them (MtgEngine#532), as do the buttons that send one, so
+// Post, Save, Cancel and Load more are one size with one label (MtgEngine#1092).
 .back-btn,
 .copy-deck-btn,
 .load-more-comments,
+.comment-submit-btn,
+.comment-cancel-btn,
 .comment-action-btn {
   @include ctl-button;
   // At 200% text on a 320 px phone "← Community Decks" and "Copy to My Decks" are wider than
@@ -678,6 +681,13 @@ app-card-grid-filters.cgf-covering .cgf-group {
     border-bottom: none;
     padding-bottom: 0;
   }
+
+  // Focus lands on a comment after the last "Load more": the ring stands clear of its words.
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
 }
 
 .comment-header {
@@ -806,41 +816,17 @@ app-card-grid-filters.cgf-covering .cgf-group {
   margin-bottom: 8px;
   resize: vertical;
   line-height: 1.5;
+  // The frame's 600 is a label's weight; what the reader types is running text.
+  font-weight: 400;
 }
 
+// Post and Save are the main action: the filled one.
 .comment-submit-btn {
-  padding: 8px 16px;
-  background: var(--accent);
-  border: none;
-  @include ctl-filled-forced(8px, 16px);
-  border-radius: 7px;
-  color: var(--on-accent);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 700;
-  font-family: var(--font-display);
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  transition: background 0.15s;
-  // At the control height; a long label wraps inside its column.
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: var(--ctl-h);
-  max-width: 100%;
-  line-height: 1.5;
-  text-align: center;
-  // The primary's hover fill, darker: the lighter #ca33e9 it used put the white label under 4.5:1.
-  &:hover:not(:disabled):not([aria-disabled='true']) {
-    background: var(--accent-hover);
-  }
-  &:disabled,
-  &[aria-disabled='true']:not([aria-busy='true']) {
-    opacity: 0.4;
-    cursor: not-allowed;
-  }
+  @include ctl-button-variant(primary);
+
   // Busy is held, not off: it keeps its full colour (global.scss).
   &[aria-busy='true'] {
+    opacity: 1;
     cursor: progress;
   }
 }
@@ -871,24 +857,6 @@ app-card-grid-filters.cgf-covering .cgf-group {
     content: 'Saving…';
     padding-left: 20px;
     visibility: hidden;
-  }
-}
-
-.comment-cancel-btn {
-  min-height: var(--ctl-h);
-  // With its 1px border, as tall as Save beside it.
-  padding: 7px 14px;
-  line-height: 1.5;
-  background: transparent;
-  border: 1px solid var(--ctl-border);
-  border-radius: 7px;
-  color: var(--text-dim);
-  font-size: calc(12px * var(--text-scale, 1));
-  cursor: pointer;
-  transition: all 0.15s;
-  &:hover:not([aria-disabled='true']) {
-    border-color: var(--ctl-border-hover);
-    color: var(--text-primary);
   }
 }
 

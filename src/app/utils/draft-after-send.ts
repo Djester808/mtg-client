@@ -15,6 +15,9 @@ import { OwnerDraftsService } from '../services/owner-drafts.service';
  * |                   | exactly this text                  | keeps it, Save lets it go         |
  * | deleted           | gone with its post                 | gone with its comment or post     |
  *
+ * The tab that sent a new comment also keeps what went in memory: another tab's typing clears
+ * the stored mark, and only the sender's memory outlives that.
+ *
  * "No answer" is a lost connection, a 502, a 504, a reload or a sign-out. A send made while the
  * browser is offline is not marked. "Deleted" is this reader's own delete.
  */
@@ -68,6 +71,24 @@ export function keepComment(
   else drafts.remove(scope, id);
 }
 
+type Sent = NonNullable<TypedComment['sent']>;
+
+/**
+ * The new comments this tab itself sent and has not heard the end of. The stored draft is one
+ * slot for every tab, and can be full, so the sending tab does not ask it (MtgEngine#1090).
+ */
+const tabSends = new WeakMap<OwnerDraftsService, Map<string, Sent>>();
+
+export function ownSend(drafts: OwnerDraftsService, id: string): Sent | undefined {
+  const key = drafts.key('comment', id);
+  return key ? tabSends.get(drafts)?.get(key) : undefined;
+}
+
+export function forgetOwnSend(drafts: OwnerDraftsService, id: string): void {
+  const key = drafts.key('comment', id);
+  if (key) tabSends.get(drafts)?.delete(key);
+}
+
 export function markSent(
   drafts: OwnerDraftsService,
   scope: CommentDraft,
@@ -78,11 +99,15 @@ export function markSent(
   // Another tab may already have replaced this box's text before Post was pressed. The send is
   // still marked, so that an unanswered one still warns.
   const apart = scope === 'comment' && draft.text.trim() !== text;
-  keepComment(drafts, scope, id, { ...draft, sent: { text, at: Date.now(), apart } });
+  const sent = { text, at: Date.now(), apart };
+  const key = scope === 'comment' ? drafts.key(scope, id) : null;
+  if (key) tabSends.set(drafts, (tabSends.get(drafts) ?? new Map()).set(key, sent));
+  keepComment(drafts, scope, id, { ...draft, sent });
 }
 
 /** The server answered that the send failed. */
 export function clearSent(drafts: OwnerDraftsService, scope: CommentDraft, id: string): void {
+  if (scope === 'comment') forgetOwnSend(drafts, id);
   const draft = readComment(drafts, scope, id);
   if (!draft) return;
   if (scope === 'comment-edit' && draft.text.trim() === draft.began) drafts.remove(scope, id);
@@ -101,6 +126,7 @@ export function settleSent(
 ): void {
   const draft = readComment(drafts, scope, id);
   if (scope === 'comment') {
+    forgetOwnSend(drafts, id);
     // Only typing in the sending box carries its mark. Never strip a shared prefix
     // from another tab's independent draft.
     if (draft?.sent && draft.sent.text !== sent) return;
@@ -167,6 +193,7 @@ export function removePostDrafts(
   postId: string,
   comments: readonly { id: string }[],
 ): void {
+  forgetOwnSend(drafts, postId);
   drafts.remove('comment', postId);
   for (const comment of comments) drafts.remove('comment-edit', comment.id);
   const prefix = drafts.key('comment-edit', '');

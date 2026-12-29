@@ -390,8 +390,9 @@
               @if (paging.more) {
                 <button
                   class="load-more-comments"
-                  [attr.aria-disabled]="paging.loading ? 'true' : null"
-                  (click)="paging.loading || loadMoreComments(post.id, paging.offset)"
+                  [appLoadMore]="paging.loading"
+                  entries=".comment"
+                  (click)="loadMoreComments(post.id, paging.offset, $event)"
                 >
                   {{ maybePosted() ? 'Load more' : 'Load more comments' }}
                 </button>
@@ -405,7 +406,6 @@
             <label class="comment-label" for="new-comment">Your comment</label>
             <textarea
               id="new-comment"
-              #commentBox
               class="comment-textarea"
               [(ngModel)]="commentDraft"
               placeholder="Leave a comment or suggestion..."

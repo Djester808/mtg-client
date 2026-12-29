@@ -16,6 +16,8 @@ import {
   settleSent,
   postedByOtherTab,
   answeredInOtherTab,
+  ownSend,
+  forgetOwnSend,
 } from '../../utils/draft-after-send';
 
 type AddedComment = ReturnType<typeof ForumActions.addCommentSuccess>;
@@ -48,6 +50,8 @@ export abstract class CommentBoxes {
   }
   /** A new comment that was sent from this box and never answered. */
   private unanswered: TypedComment['sent'];
+  /** Whether the last "Load more" of comments was pressed with a key. */
+  protected pressedByKey = false;
   private account: string | null = null;
   private shown: ForumPostDetail | null = null;
   /** What is on its way to the server, from the store: it outlives this page. */
@@ -60,10 +64,10 @@ export abstract class CommentBoxes {
     this.commentText = text;
     // While it is on its way the mark stays; typing after that means the reader has seen it.
     const onItsWay = this.sending.comments.includes(this.postId);
-    const mark = onItsWay ? readComment(this.drafts, 'comment', this.postId)?.sent : undefined;
+    const mark = onItsWay ? ownSend(this.drafts, this.postId) : undefined;
     // What is stored from here on is this box's own text.
     const sent = mark && { text: mark.text, at: mark.at };
-    if (!onItsWay) this.unanswered = undefined;
+    if (!onItsWay) this.forgetSend();
     keepComment(this.drafts, 'comment', this.postId, { text, sent });
   }
 
@@ -84,11 +88,26 @@ export abstract class CommentBoxes {
     });
   }
 
-  /** Whether the box holds text that was sent and may have arrived. */
+  /** Whether the box holds, or begins with, a text that was sent and may have arrived. */
   maybePosted(): boolean {
+    const sent = this.unanswered;
     return (
-      !!this.unanswered && !!this.commentText.trim() && !this.sending.comments.includes(this.postId)
+      !!sent &&
+      draftAfterSend(this.commentText, sent.text) !== this.commentText &&
+      !this.sending.comments.includes(this.postId)
     );
+  }
+
+  /** The send this post's box is waiting on: this tab's own, or else what the draft says. */
+  private lastSend(): TypedComment['sent'] {
+    return (
+      ownSend(this.drafts, this.postId) ?? readComment(this.drafts, 'comment', this.postId)?.sent
+    );
+  }
+
+  private forgetSend(): void {
+    this.unanswered = undefined;
+    forgetOwnSend(this.drafts, this.postId);
   }
 
   protected followSends(until: Observable<unknown>): void {
@@ -98,7 +117,7 @@ export abstract class CommentBoxes {
       .subscribe((sending) => {
         this.sending = sending;
         // A send that ended has had its mark cleared, unless nothing answered it.
-        this.unanswered = readComment(this.drafts, 'comment', this.postId)?.sent;
+        this.unanswered = this.lastSend();
         this.view.markForCheck();
       });
     this.sends
@@ -134,7 +153,7 @@ export abstract class CommentBoxes {
   protected restoreTyped(): void {
     const draft = readComment(this.drafts, 'comment', this.postId);
     this.commentText = draft?.text ?? '';
-    this.unanswered = draft?.sent;
+    this.unanswered = this.lastSend();
     this.lookForIt();
   }
 
@@ -147,12 +166,22 @@ export abstract class CommentBoxes {
     const sent = this.unanswered;
     if (!sent || post?.id !== this.postId || this.sending.comments.includes(post.id)) return;
     if (!hasArrived(post.comments, this.account ?? '', sent)) return;
+    const warned = this.maybePosted();
+    const kept = readComment(this.drafts, 'comment', post.id);
+    // Words another tab left in the shared draft, now in this box: kept whole.
+    const theirs =
+      kept?.text === this.commentText && (kept.sent?.at !== sent.at || !!kept.sent.apart);
     settleSent(this.drafts, 'comment', post.id, sent.text);
-    // A box holding another tab's words keeps them whole.
-    if (!sent.apart || this.commentText.trim() === sent.text)
+    if (!theirs || this.commentText.trim() === sent.text)
       this.commentText = draftAfterSend(this.commentText, sent.text);
     this.unanswered = undefined;
     this.view.markForCheck();
+    // The warning goes because the send was found: a keyboard reader who pressed the button
+    // under it goes on to write. Not after a tap, which would open a phone's keyboard.
+    if (warned && this.pressedByKey && document.activeElement?.matches('.load-more-comments'))
+      this.element.nativeElement
+        .querySelector<HTMLElement>('.comment-form textarea')
+        ?.focus({ preventScroll: true });
   }
 
   /** Another tab of this account heard back about a send this box still holds. */
@@ -162,14 +191,14 @@ export abstract class CommentBoxes {
     const posted = postedByOtherTab(event.newValue);
     if (posted !== null && this.commentText.trim() === posted) this.commentText = '';
     else if (!this.unanswered || !answeredInOtherTab(event, this.unanswered)) return;
-    this.unanswered = undefined;
+    this.forgetSend();
     this.view.markForCheck();
   }
 
   submitComment(postId: string): void {
     const content = this.commentDraft.trim();
     if (!content || this.sending.comments.includes(postId)) return;
-    this.unanswered = undefined;
+    this.forgetSend();
     this.sends.dispatch(ForumActions.addComment({ postId, content }));
   }
 
