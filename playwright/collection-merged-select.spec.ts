@@ -332,12 +332,12 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
     const full = page.viewportSize()!;
     if (full.width === 375) await page.setViewportSize({ width: 320, height: 568 });
     await page.locator('.select-done').click();
-    // Done brings the line into view: Try again is on top where it stands.
+    // Done brings the line into view: its heading is on top where it stands.
     await expect
       .poll(() =>
-        page.locator('.stale-rows .le-action').evaluate((button) => {
-          const box = button.getBoundingClientRect();
-          return button.contains(
+        page.locator('.stale-rows .empty-title').evaluate((heading) => {
+          const box = heading.getBoundingClientRect();
+          return heading.contains(
             document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2),
           );
         }),

@@ -545,8 +545,8 @@ export class CollectionEffects {
         withLatestFrom(this.store.select(selectCollections)),
         tap(([action, collections]) => {
           if (action.type === CollectionActions.refreshCollectionFailure.type) {
-            // The filter bar explains a refused query; the selection bar may already say the rest.
-            if (!action.queryNotice && !this.api.saysFailedRefresh?.(action.id))
+            // The page may word it already: its filter bar a refused query, its selection bar others.
+            if (!(this.api.saysFailedRefresh?.(action) ?? action.queryNotice))
               this.toast.error("This collection couldn't refresh. Showing what was last loaded.");
             // The detail page loads the list too, for its pickers. A failure there is not the
             // page's own, and the toast would sit over the page's error panel.

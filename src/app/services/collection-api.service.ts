@@ -274,9 +274,12 @@ export class CollectionApiService {
       q.duplicatesOnly
     );
   }
-  /** Whether the page on screen already says that this collection's refresh failed. */
-  saysFailedRefresh(id: string): boolean {
-    return !!this.queries.barSaysFailure?.(id);
+  /**
+   * Whether the page on screen already says that this collection's refresh failed. With no
+   * page to ask, a refused query is left to the filter bar that words it.
+   */
+  saysFailedRefresh({ id, queryNotice }: { id: string; queryNotice: string | null }): boolean {
+    return this.queries.pageSaysFailure?.(id, !!queryNotice) ?? !!queryNotice;
   }
 
   getCollection(id: string): Observable<CollectionDetailDto> {

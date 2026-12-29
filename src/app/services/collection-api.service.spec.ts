@@ -114,10 +114,16 @@ describe('CollectionApiService card changes and owned counts', () => {
   }));
 
   it('passes on whether the page on screen says the failed refresh itself', () => {
-    expect(api.saysFailedRefresh('col-1')).toBeFalse();
-    TestBed.inject(CollectionQueryState).barSaysFailure = (id) => id === 'col-1';
-    expect(api.saysFailedRefresh('col-1')).toBeTrue();
-    expect(api.saysFailedRefresh('col-9')).toBeFalse();
+    const says = (id: string, queryNotice: string | null = null) =>
+      api.saysFailedRefresh({ id, queryNotice });
+    // No page on screen: only a refused query counts as said.
+    expect(says('col-1')).toBeFalse();
+    expect(says('col-1', 'Wait.')).toBeTrue();
+    TestBed.inject(CollectionQueryState).pageSaysFailure = (id, refused) =>
+      id === 'col-1' && !refused;
+    expect(says('col-1')).toBeTrue();
+    expect(says('col-9')).toBeFalse();
+    expect(says('col-1', 'Wait.')).toBeFalse();
   });
 
   it('gives a page one minute, then drops the request so no late answer can land', fakeAsync(() => {

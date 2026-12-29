@@ -182,11 +182,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     const barSaidFailure = this.selectionHold === 'failed';
     this.moves.toggleSelectMode();
     this.selectToggle?.nativeElement.focus();
-    // The line takes over from the bar, perhaps off screen. Draw it first: its height decides
-    // the scroll, and its foot holds Try again.
+    // The line takes over from the bar, perhaps off screen. Draw it first, bring the card area
+    // to the screen, then unscroll it: the filter bar is stuck to its top and covers a heading
+    // scrolled under it.
     if (barSaidFailure) {
       this.cdr.detectChanges();
-      this.host.nativeElement.querySelector('.stale-rows')?.scrollIntoView({ block: 'end' });
+      const line = this.host.nativeElement.querySelector('.stale-rows');
+      line?.scrollIntoView({ block: 'start' });
+      line?.parentElement?.scrollTo({ top: 0 });
     }
   }
   refreshDetails(id: string): void {
@@ -608,12 +611,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
     this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
-    // The bar is a toast's worth where it is; anywhere else the toast says it (MtgEngine#1046).
-    this.queries.barSaysFailure = (id) =>
-      id === this.collectionId &&
-      this.moves.selectMode &&
-      !this.swapMode &&
-      this.selectionHold !== '';
+    // The filter bar words a refused query and the selection bar a failed list. Build shows
+    // neither, so the toast says it there, as it does anywhere else (MtgEngine#1046).
+    this.queries.pageSaysFailure = (id, refused) => {
+      if (id !== this.collectionId) return refused;
+      return !this.swapMode && (refused || (this.moves.selectMode && this.selectionHold !== ''));
+    };
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -637,7 +640,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    this.queries.barSaysFailure = null;
+    this.queries.pageSaysFailure = null;
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();
