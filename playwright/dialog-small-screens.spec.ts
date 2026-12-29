@@ -21,6 +21,7 @@ import {
 } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { answerWithLongList } from './support/long-list';
+import { DECK_READY, pickMore } from './support/deck-page';
 
 // Every centred dialog with a title bar, on the smallest screens and at 200% text (MtgEngine#709).
 // New Collection's panel was narrower than its content at 320 px: Close sat off the screen, the
@@ -571,10 +572,10 @@ test('secondary actions match on deck exports with both Copy and Download', asyn
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/d0000000-0000-4000-8000-000000000101',
-    ready: '.header-actions .export-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.header-actions .export-btn').click();
+  await pickMore(page, 'Export');
   const dialog = page.getByRole('dialog', { name: 'Export deck' });
   await expect(dialog).toBeVisible();
   await settle(page);

@@ -1,0 +1,247 @@
+@use 'breakpoints' as *;
+@use 'controls' as *;
+@use 'detail-page' as *;
+
+/// The top of the deck page (MtgEngine#848): two short lines on a wide screen; on a phone or
+/// its side rail, title and More, then format, status, count and price, then Insights and Add
+/// cards. Spacing is the approved mock-up's. Included under `app-deck-detail` in global.scss.
+@mixin deck-header {
+  // The shared page chrome (rule, fill, stacking over the board), laid out as lines.
+  .detail-header {
+    @include detail-header;
+    flex-direction: column;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 8px;
+    padding: 14px var(--page-x);
+
+    @include upto($bp-phone) {
+      flex-wrap: nowrap;
+      gap: 8px;
+      padding-block: 12px;
+    }
+  }
+
+  // The More menu floats over the page: its host takes no line, and so no gap, of the column.
+  .detail-header > app-tile-menu {
+    display: contents;
+  }
+
+  // A narrow and short window (split screen, zoom) has no room to hold the header above a
+  // scrolling board: the whole page scrolls instead. Build keeps its own split.
+  @include short {
+    @include upto($bp-phone) {
+      &:has(> .detail-shell:not(.deck-building)) {
+        height: auto;
+        min-height: 100%;
+        overflow: visible;
+
+        > .detail-shell.detail-shell {
+          height: auto;
+          min-height: 100%;
+          overflow: visible;
+
+          > .detail-body {
+            flex: none;
+          }
+        }
+      }
+    }
+  }
+
+  .deck-line {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  // 10 px under the title line.
+  .deck-line--facts {
+    margin-top: 2px;
+
+    @include upto($bp-phone) {
+      gap: 6px;
+
+      .deck-btn {
+        padding-inline: 10px;
+      }
+    }
+  }
+
+  .deck-totals {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  // Every button of the header is the one outlined control.
+  .deck-btn {
+    @include ctl-frame;
+    @include ctl-press;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--ctl-icon-gap);
+    max-width: 100%;
+    padding: 4px var(--ctl-pad-x);
+    height: auto;
+    min-height: var(--ctl-h);
+    cursor: pointer;
+    text-decoration: none;
+
+    &.is-bumped {
+      border-color: var(--accent);
+    }
+  }
+
+  .deck-status-btn {
+    &.is-fix {
+      color: var(--danger-text);
+      border-color: var(--danger-text);
+    }
+    &.is-legal {
+      color: var(--value-up);
+      border-color: var(--value-up);
+    }
+  }
+
+  .deck-cmdr-name {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: start;
+  }
+
+  .publish-btn.is-published {
+    color: var(--value-up);
+  }
+
+  // The way out and the main action are the binder header's controls (collection-detail):
+  // the shared button in sentence case, Add cards filled, a label wrapping in its cell.
+  .detail-header :is(.back-btn, .header-add-btn) {
+    @include ctl-button;
+    @include ctl-wrap;
+    min-width: var(--ctl-h);
+  }
+
+  .detail-header .header-add-btn {
+    @include ctl-button-variant(primary);
+  }
+
+  // The empty board's button says the same words the same way.
+  .detail-body .add-btn-primary {
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .deck-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    width: 52px;
+    height: var(--ctl-h);
+    padding: 0;
+    border: 1px solid var(--border-subtle);
+    border-radius: var(--ctl-radius);
+    background: var(--bg-raised) center / cover no-repeat;
+    color: var(--text-secondary);
+    cursor: pointer;
+
+    &:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+
+    // Forced colours drop background images; the frame still says it is a button.
+    @media (forced-colors: active) {
+      forced-color-adjust: none;
+      border-color: ButtonText;
+    }
+  }
+
+  .header-name-wrap {
+    @include title-box;
+    flex: 1 1 8rem;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+
+    // Back, cover, name and More share one line at 320 px.
+    @include upto($bp-phone) {
+      flex-basis: 6rem;
+    }
+    // At large text the header buttons give way before the name does.
+    @include from($bp-wide) {
+      html[data-large-text] & {
+        flex-basis: 22rem;
+      }
+    }
+  }
+
+  .header-name {
+    @include header-name;
+    @include title-fit(19px, $rename-reserve);
+    white-space: normal;
+    line-height: 1.25;
+    cursor: default;
+
+    @include upto($bp-phone) {
+      @include title-fit(16px, 0px);
+      // The mock-up never draws the name under 16 px; the fit's floor is the body size.
+      font-size: max(
+        16px,
+        clamp(calc(#{$text-body} * var(--text-scale, 1)), 12cqi, calc(16px * var(--text-scale, 1)))
+      );
+    }
+  }
+
+  .deck-count {
+    font-size: calc(13px * var(--text-scale, 1));
+    color: var(--text-primary);
+    white-space: nowrap;
+
+    &.is-over {
+      color: var(--danger-text);
+    }
+  }
+
+  .deck-price {
+    font-size: calc(13px * var(--text-scale, 1));
+    font-weight: 700;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .deck-more-btn {
+    min-width: var(--ctl-h);
+  }
+
+  // A tag stays a small chip; its remove control takes a full-size target around the mark.
+  // The wide gap keeps one chip's target off the next chip.
+  .deck-tags-row {
+    gap: 16px;
+  }
+
+  // In the header the chips start on the lines' own edge.
+  .detail-header .deck-tags-row {
+    padding-left: 0;
+  }
+
+  .deck-tag-remove {
+    position: relative;
+
+    &::after {
+      content: '';
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: var(--ctl-h);
+      // Never shorter than the pill, which is 26 px times the text size.
+      height: max(var(--ctl-h), calc(26px * var(--text-scale, 1)));
+      transform: translate(-50%, -50%);
+    }
+  }
+}

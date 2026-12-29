@@ -201,15 +201,15 @@
   },
   "src/styles/global.scss": {
     "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 23,
+      "count": 20,
       "reason": "todo #826"
     },
     "font-size: calc(10px * var(--text-scale, 1))": {
-      "count": 18,
+      "count": 15,
       "reason": "todo #826"
     },
     "font-size: calc(9px * var(--text-scale, 1))": {
-      "count": 6,
+      "count": 5,
       "reason": "todo #826"
     }
   }

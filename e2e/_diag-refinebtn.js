@@ -16,7 +16,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await d.wait(until.elementLocated(By.css('.groups-area')), 30000);
     await sleep(2500);
     console.log(JSON.stringify(await d.executeScript(`
-      return Array.from(document.querySelectorAll('.tool-btn')).map(function (b) {
+      return Array.from(document.querySelectorAll('.detail-header .deck-btn')).map(function (b) {
         const r = b.getBoundingClientRect();
         return { cls: b.className, text: b.textContent.trim(), w: Math.round(r.width), h: Math.round(r.height) };
       });

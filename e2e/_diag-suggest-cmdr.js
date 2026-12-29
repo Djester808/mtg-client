@@ -4,6 +4,7 @@ const { By, until } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { loginAs } = require('./helpers/auth');
 const { baseUrl } = require('./config');
+const { openDeckTool } = require('./helpers/deck-tools');
 const DEVICES = require('./devices');
 const fs = require('fs');
 const path = require('path');
@@ -31,10 +32,7 @@ const deviceId = process.env.DEVICE || 'desktop';
     await d.wait(async () => /\/deck\/[^/]+$/.test(await d.getCurrentUrl()), 20000);
     await sleep(3000);
 
-    await d.executeScript(`
-      const b = Array.from(document.querySelectorAll('.tool-btn')).find(x => /suggest/i.test(x.textContent));
-      if (b) b.click();
-    `);
+    await openDeckTool(d, 'suggest');
     await sleep(1800);
     await shot('suggest-empty');
     const before = await d.executeScript(`

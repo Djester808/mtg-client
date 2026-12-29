@@ -5,6 +5,7 @@ const root = path.resolve(__dirname, '..');
 const { By, until } = require(root + '/e2e/node_modules/selenium-webdriver');
 const { buildDriver } = require(root + '/e2e/helpers/driver');
 const devices = require(root + '/e2e/devices');
+const { openDeckTool } = require(root + '/e2e/helpers/deck-tools');
 const directory = path.join(__dirname, 'screenshots'),
   phase = 'responsive';
 let session = null;
@@ -170,7 +171,7 @@ const states = [
     'deck-add',
     'deck',
     async (d) => {
-      await click(d, '.vbar-add-btn');
+      await click(d, '.header-add-btn');
     },
   ],
   [
@@ -184,7 +185,7 @@ const states = [
     'deck-stats',
     'deck',
     async (d) => {
-      await click(d, 'button[title="Stats"]');
+      await openDeckTool(d, 'stats');
     },
   ],
   ['ai-builder', '/deck/build', async () => {}],
@@ -206,7 +207,7 @@ const audit = () => {
       : null;
   const selectors = [
     '.detail-header',
-    '.validation-bar',
+    '.deck-status-btn',
     '.grid-area',
     '.groups-area',
     '.grid-filters',
@@ -216,7 +217,6 @@ const audit = () => {
     '.filter-bar',
     '.cgf-clusters.is-open',
     '.results-list',
-    '.tool-row',
     '.side-panel.is-open',
     'app-card-search-panel.is-open',
     '.swap-board',
@@ -231,7 +231,7 @@ const audit = () => {
     areas: Object.fromEntries(selectors.map((s) => [s, rect(document.querySelector(s))])),
     controls: [
       ...document.querySelectorAll(
-        '.detail-header button,.tool-btn,.cgf-menu-btn,.panel-close-btn',
+        '.detail-header button,.cgf-menu-btn,.panel-close-btn',
       ),
     ]
       .filter(visible)
