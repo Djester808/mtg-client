@@ -135,9 +135,38 @@ describe('ToastContainerComponent over sheets', () => {
       'position:fixed;top:100px;left:0;width:200px;height:180px;box-sizing:border-box',
       dialog,
     );
+    make(
+      'input',
+      'position:fixed;top:300px;left:0;width:200px;height:40px;box-sizing:border-box',
+      dialog,
+    );
     const obstacles = toastObstacles(document, null);
     const cost = (top: number) => covered(new DOMRect(0, top, 200, 1), obstacles);
-    expect([100, 195, 196, 279].map(cost)).toEqual([200 * 3, 200 * 3, 200 * 2, 200 * 2]);
+    expect([100, 195, 196, 279, 300].map(cost)).toEqual(
+      [3, 3, 2, 2, 6].map((weight) => 200 * weight),
+    );
+  });
+
+  it('scores every message in the stack, not only the first', () => {
+    const dialog = make('div', FULL);
+    dialog.setAttribute('aria-modal', 'true');
+    const fixture = mount(false);
+    const first = show(fixture);
+    const second = show(fixture, 'Could not load the binder.');
+    const [a, b] = [first, second].map((toast) => toast.getBoundingClientRect());
+    const wide = 'position:fixed;left:0;width:100%;box-sizing:border-box';
+    // Under the head (60 px) only the second message would lie on this one.
+    const under = make(
+      'button',
+      `${wide};top:${60 + b.top - a.top}px;height:${b.height}px`,
+      dialog,
+    );
+    // And this one takes the usual edge, so a place between the edges is looked for.
+    const foot = make('button', `${wide};bottom:130px;height:${b.bottom - a.top}px`, dialog);
+    fixture.componentInstance.keepClear();
+    const obstacles = [under, foot].map((el): [DOMRect, number] => [el.getBoundingClientRect(), 1]);
+    const hits = [first, second].map((t) => covered(t.getBoundingClientRect(), obstacles));
+    expect(hits).toEqual([0, 0]);
   });
 
   it('counts only visible pixels of text areas and the active and last fields', () => {

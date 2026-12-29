@@ -29,9 +29,11 @@ function heads(document: Document): DOMRect[] {
 
 const ROWS = 'footer, [class*="-actions"], [class*="-footer"]';
 const FIELD_WEIGHT = 6;
-// A list box's first lines, where reading and typing start, weigh more than its foot and less
-// than a control. A message with no free place lies on the foot, not on a field, and on the
-// first lines before a button (MtgEngine#1104).
+// A list box's first lines (its first 96 visible px), where reading and typing start, weigh
+// more than the rest of it and less than a control. A place is ranked by covered area times
+// weight, so this is a preference, not a rule: a tall message can still lie on a field when
+// that costs less than the list, as on Import Deck's optional name at 320 x 568 and 200% text
+// (MtgEngine#1104).
 const LIST_HEAD = 96;
 const LIST_HEAD_WEIGHT = 3;
 const LIST_FOOT_WEIGHT = 2;

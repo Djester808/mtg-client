@@ -317,6 +317,8 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     const lowest = this.layer.getBoundingClientRect().top;
     // Every toast moves by the same distance. Score the whole stack without laying it
     // out again at every candidate.
+    // `top` is taken as measured from the screen: a `transform` or `filter` on an ancestor of a
+    // layer that is not a popover would break that.
     const boxes = drawn.map((toast) => toast.getBoundingClientRect());
     const spots = [from];
     for (let top = navBarBottom(this.document) + 2; top < lowest; top += 2) spots.push(top);
