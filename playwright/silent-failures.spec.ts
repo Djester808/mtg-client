@@ -46,7 +46,8 @@ async function judge(page: Page, heading: string, name: string) {
     await noCutText(page, 'app-load-error', { where: name });
     const retry = panel.getByRole('button', { name: 'Try again' });
     await retry.scrollIntoViewIfNeeded();
-    await expect(retry).toBeInViewport({ ratio: 1 });
+    // 0.99: a sub-pixel of layout rounding (375.16 of 375 on phone-landscape) is not cut off.
+    await expect(retry).toBeInViewport({ ratio: 0.99 });
   }
   await textScale(page, 1);
   return panel;
