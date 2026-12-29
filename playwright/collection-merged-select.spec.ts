@@ -245,7 +245,8 @@ async function dockShots(page: Page, name: string) {
       await shot(page, `${name}-x${scale}-cards`);
       await page.locator('.select-done').scrollIntoViewIfNeeded();
     }
-    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 1 });
+    // Scrolled into view, it can stand a fraction of a pixel past the edge.
+    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 0.99 });
   }
   await textScale(page, 1);
 }
