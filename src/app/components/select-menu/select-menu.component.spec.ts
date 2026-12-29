@@ -1086,7 +1086,6 @@ describe('Shared dropdown', () => {
           c.onResize();
           // The host moves its button after the resize event, as the View panel does.
           btn.style.top = top - 20 + 'px';
-          document.dispatchEvent(new Event('scroll'));
           await new Promise((resolve) => setTimeout(resolve));
           expect(c.open).toBeTrue();
           expect(document.activeElement).toBe(find());

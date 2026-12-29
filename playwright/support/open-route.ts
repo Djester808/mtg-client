@@ -22,8 +22,7 @@ export async function openRoute(
 ): Promise<ApiLedger> {
   const api = await isolate(context);
   if (route.signedIn) await signIn(context, FIXTURE_USER);
-  // A faked clock fakes `performance` and timers too; a history test wants the browser's own.
-  if (!('realClock' in route)) await page.clock.setFixedTime(NOW);
+  await page.clock.setFixedTime(NOW);
 
   await page.goto(route.path);
   // The intro plays on every load; its own Skip button is how the app leaves it. Pressed

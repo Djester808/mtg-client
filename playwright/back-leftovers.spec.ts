@@ -1,12 +1,48 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, openRoute, routeFixtures, sweepFixtures, test } from './support/kit';
 
-// Random walks over sheets and Back, on the browser's own history and clock and with real
-// reloads (MtgEngine#1006). Sheets leave entries behind, so a Back may do nothing. It must
-// never skip a page.
+// Random walks over sheets and Back, on the browser's own history and with real reloads
+// (MtgEngine#1006). Sheets leave entries behind, so a Back may do nothing. It must never
+// skip a page.
 
-/** Long enough for a Back, the router's navigation and a second Back to land. */
-const settle = (page: Page) => page.waitForTimeout(400);
+/** In the page: counts the traversals asked for, by the walk or the app, and not yet answered. */
+function countTraversals() {
+  let asked = 0;
+  addEventListener('popstate', () => (asked = Math.max(0, asked - 1)));
+  for (const name of ['back', 'forward', 'go'] as const) {
+    const native = history[name].bind(history) as (delta?: number) => void;
+    history[name] = (delta?: number) => {
+      asked++;
+      native(delta);
+    };
+  }
+  Object.assign(window, {
+    quiet: () => asked === 0 && !!document.querySelector('.brand-intro, router-outlet + *'),
+  });
+}
+
+/**
+ * Every traversal answered and the page drawn, two frames apart, so that what a popstate set
+ * off has had its turn. A Forward with nothing ahead of it is never answered: after two
+ * seconds the walk goes on.
+ */
+async function settle(page: Page) {
+  await page
+    .waitForFunction(
+      async () => {
+        const quiet = () => (window as unknown as { quiet?: () => boolean }).quiet?.();
+        if (!quiet()) return false;
+        await new Promise((done) =>
+          requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done))),
+        );
+        return quiet();
+      },
+      null,
+      { timeout: 2000 },
+    )
+    .catch(() => {});
+}
+
 /** A tap on a link, without moving the pointer over what the next step looks at. */
 const tap = (page: Page, link: string) =>
   page.evaluate((s) => document.querySelector<HTMLElement>(s)!.click(), link);
@@ -14,9 +50,12 @@ const tap = (page: Page, link: string) =>
 /** A reload, and a Back or Forward onto a page from before one, play the intro again. */
 async function land(page: Page) {
   await settle(page);
-  if (!(await page.locator('.brand-intro').count())) return;
-  await page.locator('.intro-skip').press('Enter');
-  await expect(page.locator('.brand-intro')).toHaveCount(0);
+  if (await page.locator('.brand-intro').count()) {
+    await page.locator('.intro-skip').press('Enter');
+    await expect(page.locator('.brand-intro')).toHaveCount(0);
+  }
+  // A new document's data, which a sheet that opens again waits for.
+  await page.waitForLoadState('networkidle');
   await settle(page);
 }
 
@@ -25,24 +64,26 @@ interface Walk {
   pages: string[];
   at: number;
   isOpen: () => Promise<boolean>;
+  /** Opens the sheet, on the page that has one. */
   open: () => Promise<void>;
   close: () => Promise<void>;
   change: (from: string) => Promise<void>;
 }
 
 /**
- * The model is only the pages: Back shows this one or the one before it, Forward this one or
- * the one after it, and closing a sheet or reloading shows this one.
+ * The model is only the pages: Back shows this one or the one before it, and this one if a
+ * sheet was open; Forward this one or the one after it; closing a sheet or reloading, this one.
  */
 async function walk(page: Page, seed: number, w: Walk) {
   let random = seed * 7919;
   const trail: string[] = [];
   const path = () => new URL(page.url()).pathname;
   async function move(delta: -1 | 1) {
+    const open = delta === -1 && (await w.isOpen());
     await page.evaluate((d) => history.go(d), delta);
     await land(page);
     const next = w.pages[w.at + delta];
-    if (path() === next) w.at += delta;
+    if (!open && path() === next) w.at += delta;
     expect(path(), trail.join(' ')).toBe(w.pages[w.at]);
   }
   for (let step = 0; step < 25; step++) {
@@ -61,16 +102,18 @@ async function walk(page: Page, seed: number, w: Walk) {
       continue;
     }
     if (action === 'open') await w.open();
-    else if (action === 'close') await w.close();
-    else if (action === 'escape') await page.keyboard.press('Escape');
     else if (action === 'reload') await page.reload();
-    else {
+    else if (action === 'change') {
       const from = w.pages[w.at];
       await w.change(from);
       // The list's cards are still loading right after a reload.
       await expect.poll(path).not.toBe(from);
       await settle(page);
       w.pages.splice(++w.at, w.pages.length, path());
+    } else {
+      if (action === 'close') await w.close();
+      else await page.keyboard.press('Escape');
+      await expect.poll(w.isOpen, trail.join(' ')).toBe(false);
     }
     await land(page);
     expect(path(), trail.join(' ')).toBe(w.pages[w.at]);
@@ -87,8 +130,9 @@ async function walk(page: Page, seed: number, w: Walk) {
 async function accountWalk(page: Page, context: BrowserContext): Promise<Walk> {
   await routeFixtures(page);
   await sweepFixtures(page, 'account');
+  await page.addInitScript(countTraversals);
   const route = { id: 'account', signedIn: true, path: '/account', ready: '.pe-select' };
-  await openRoute(page, context, { ...route, realClock: true } as typeof route);
+  await openRoute(page, context, route);
   await tap(page, 'a.nav-settings');
   await expect(page).toHaveURL(/\/settings$/);
   await tap(page, 'a[href="/account"]');
@@ -101,7 +145,9 @@ async function accountWalk(page: Page, context: BrowserContext): Promise<Walk> {
     at: 2,
     isOpen: async () => (await sheet.count()) > 0,
     open: async () => {
-      if (new URL(page.url()).pathname === '/account') await format.click();
+      if (new URL(page.url()).pathname !== '/account') return;
+      await format.click();
+      await expect(sheet).toHaveCount(1);
     },
     close: () => sheet.getByRole('button', { name: 'Close' }).click(),
     change: (from) => tap(page, from === '/account' ? 'a.nav-settings' : 'a[href="/account"]'),
@@ -111,13 +157,14 @@ async function accountWalk(page: Page, context: BrowserContext): Promise<Walk> {
 /** A binder, after the list, and its Filters panel, which opens again after a reload. */
 async function binderWalk(page: Page, context: BrowserContext): Promise<Walk> {
   await routeFixtures(page);
+  await page.addInitScript(countTraversals);
   const route = {
     id: 'collection',
     signedIn: true,
     path: '/collection',
     ready: '.collection-card',
   };
-  await openRoute(page, context, { ...route, realClock: true } as typeof route);
+  await openRoute(page, context, route);
   await page.locator('.collection-card').first().click();
   await expect(page).toHaveURL(/\/collection\/[^/]+$/);
   await settle(page);
@@ -128,10 +175,15 @@ async function binderWalk(page: Page, context: BrowserContext): Promise<Walk> {
     at: 1,
     isOpen: () => panel.isVisible(),
     open: async () => {
-      if (new URL(page.url()).pathname === binder)
-        await page.locator('.filters-trigger:visible').first().click();
+      if (new URL(page.url()).pathname !== binder) return;
+      await page.locator('.filters-trigger:visible').first().click();
+      await expect(panel).toBeVisible();
     },
-    close: () => panel.locator('.done').click(),
+    close: async () => {
+      // The panel widens when its choices arrive, which moves Done from under a press.
+      await expect(panel.locator('.set-filter-menu')).toBeVisible();
+      await panel.locator('.done').click();
+    },
     change: async (from) => {
       if (from === binder) await tap(page, '.back-btn');
       else await page.locator('.collection-card').first().click();
