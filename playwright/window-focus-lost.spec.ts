@@ -196,6 +196,8 @@ test('Build filters: Shift+Tab after a click lands on the checked radio', async 
   context,
 }) => {
   const sheet = await openBuildFilters(page, context);
+  // Build draws the colour match only once a colour is picked (MtgEngine#1101).
+  await sheet.getByRole('group', { name: 'Color' }).getByRole('button').first().click();
   await sheet.locator('app-color-mode small').click();
   await page.keyboard.press('Shift+Tab');
   await expect(sheet.locator('app-color-mode [aria-checked="true"]')).toBeFocused();
