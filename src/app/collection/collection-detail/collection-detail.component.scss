@@ -42,26 +42,7 @@
 
 // One row (MtgEngine#366): back, cover, the title column, then the labelled actions.
 .detail-header {
-  @include detail-header;
-  // The gap between the back button, the cover and the title column, the binder name's type
-  // (its size and line box), the line under it, and the cover, which is as high as both
-  // (MtgEngine#1022). From $bp-nav the header sizes the title column and centres its controls on
-  // the block from these (styles/_workspace-responsive).
-  --header-gap: 12px;
-  --title-size: calc(19px * var(--text-scale, 1));
-  --title-line: calc(26px * var(--text-scale, 1));
-  --meta-line: calc(20px * var(--text-scale, 1));
-  --cover-size: 48px;
-  gap: var(--header-gap);
-  padding: 16px 32px;
-
-  @include upto($bp-phone) {
-    --cover-size: #{$tap-min};
-  }
-
-  @include touch {
-    --cover-size: #{$tap-min};
-  }
+  @include workspace-header;
 }
 
 // On a phone, upright or on its side, the way back is its arrow in a --ctl-h square; the word
@@ -109,13 +90,7 @@
 
 .header-name {
   @include name-clamp(3);
-  font-size: var(--title-size);
-  letter-spacing: normal;
-  line-height: var(--title-line);
-  // A Japanese name never starts a line with a small kana or a prolonged sound mark.
-  line-break: strict;
-  // No last line of one short fragment ("…-big-box-" then "xyz").
-  text-wrap: pretty;
+  @include workspace-name;
 }
 
 .header-title.is-name-expanded .header-name {

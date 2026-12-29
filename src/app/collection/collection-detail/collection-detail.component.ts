@@ -75,6 +75,7 @@ import {
   CardSection,
 } from '../../services/card-grid-filter.service';
 import { BinderGroup, BinderLocations } from '../../services/binder-locations';
+import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CardFilters } from '../../models/card-filters';
 import { CardLanguagesService } from '../../services/card-languages.service';
@@ -159,6 +160,7 @@ function copyFinish(finish: CardFinish): CopyFinish {
     NeedsConnectionDirective,
     NameClampDirective,
     NameClampToggleComponent,
+    HeaderCoverArtComponent,
   ],
   templateUrl: './collection-detail.component.html',
   styleUrls: ['./collection-detail.component.scss'],

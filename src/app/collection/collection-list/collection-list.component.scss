@@ -68,112 +68,16 @@
 // The collection page's header, the same one as every other detail page. Its hand-written
 // copy had drifted on padding, background and z-index; the shared one also wraps the
 // action cluster under the title on a phone, so New Collection stays on screen.
-.list-header {
-  justify-content: space-between;
-  @include detail-header;
-
-  // The detail page's 24px gap wrapped the title and New Collection onto two lines each
-  // on a 667px landscape phone; space-between already spaces the three groups.
-  & {
-    gap: 12px;
-  }
-
-  @include upto($bp-phone) {
-    .header-actions,
-    .create-btn {
-      flex-wrap: wrap;
-    }
-  }
-}
-
+@include library-list;
 .back-btn {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 10px 18px;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: var(--gold);
-    color: var(--accent-text);
-  }
+  @include controls.ctl-button;
 }
-
-:host-context([data-large-text]) .list-header {
-  flex-wrap: wrap;
-  @include large-list-heading;
-}
-
-.header-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.header-mark {
-  color: var(--accent-text);
-  font-size: calc(20px * var(--text-scale, 1));
-  filter: drop-shadow(0 0 8px rgba(184, 0, 224, 0.5));
-}
-
-.header-title h1 {
-  font-family: var(--font-display);
-  font-size: calc(22px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  margin: 0;
-}
-
 .create-btn {
-  padding: 10px 22px;
-  background: var(--gold);
-  border: none;
-  @include controls.ctl-filled-forced(10px, 22px);
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    background: #ca33e9;
-    box-shadow: 0 4px 20px rgba(184, 0, 224, 0.3);
-    transform: translateY(-1px);
-  }
+  @include controls.ctl-button(primary);
 }
-
-// ---- Content ---------------------------------------------
-
 .list-content {
   position: relative;
   z-index: layers.local(1);
-  flex: 1;
-  overflow-y: auto;
-  padding: 40px;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-subtle);
-    border-radius: 3px;
-  }
 }
 
 .loading-state {
@@ -223,9 +127,7 @@
 // ---- Collection grid -------------------------------------
 
 .collection-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 24px;
+  @include library-grid;
   animation: fade-up 0.3s ease;
 }
 
@@ -297,7 +199,7 @@
 }
 
 .col-info {
-  padding: 14px 16px;
+  @include library-info;
   display: flex;
   flex-direction: column;
   gap: 6px;
@@ -312,6 +214,7 @@
 // name as its accessible name.
 .col-name {
   @include tile-name;
+  @include library-name;
 }
 
 // "Show full name" lifts the cut (MtgEngine#318).
@@ -338,12 +241,7 @@
 }
 
 .card-count {
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  @include facts-type;
 }
 
 .col-actions {
@@ -456,8 +354,6 @@
   @include controls.ctl-button(primary);
 }
 
-.back-btn,
-.create-btn,
 .menu-btn {
   min-height: 44px;
   min-width: 44px;

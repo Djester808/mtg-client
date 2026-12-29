@@ -16,6 +16,7 @@ import {
   InsightsTab,
 } from '../deck-insights-tabs/deck-insights-tabs.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
+import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
 import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { DeckCommanders } from '../deck-commanders';
@@ -234,6 +235,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     DeckStatusPanelComponent,
     DeckInsightsTabsComponent,
     DeckPriceComponent,
+    HeaderCoverArtComponent,
     TileMenuComponent,
   ],
   templateUrl: './deck-detail.component.html',
@@ -320,8 +322,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return names;
   }
 
-  commanderName(deck: DeckDetailDto): string | null {
-    return this.commanderCard(deck)?.cardDetails?.name ?? null;
+  commanderName(deck: DeckDetailDto, frontOnly = false): string | null {
+    const primary = this.commanderCard(deck)?.cardDetails?.name;
+    const partner = deck.secondaryCommanderOracleId
+      ? deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId)?.cardDetails?.name
+      : null;
+    return (
+      [primary, partner]
+        .filter((name): name is string => !!name)
+        .map((name) => (frontOnly ? name.split(' // ')[0] : name))
+        .join(' + ') || null
+    );
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
@@ -1825,15 +1836,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** Insert before the next shown copy, or immediately after the last. A column with
    * no visible destination tiles accepts the drop after all its stored cards. */
-  private freeDropIndex(column: HTMLElement, y: number, sourceKey: string): number {
+  private freeDropIndex(column: HTMLElement, x: number, y: number, sourceKey: string): number {
+    const wrapped = column.classList.contains('has-fixed-width') && !this.textStyle;
     let gap = this.freeColumns.find((c) => c.id === column.dataset['colId'])!.cardIds.length;
     for (const tile of Array.from(column.querySelectorAll<HTMLElement>('.free-card'))) {
       const key = tile.dataset['slotKey']!;
       // The drag class may not have painted yet on the first pointer move.
       if (this.isDraggingMultiCards ? this.selectedCardSlots.has(key) : key === sourceKey) continue;
       const index = Number(key.slice(key.lastIndexOf('/') + 1));
-      const { top, height } = tile.getBoundingClientRect();
-      if (y < top + height / 2) return index;
+      const { top, height, left, width } = tile.getBoundingClientRect();
+      if (wrapped ? y < top || (y < top + height && x < left + width / 2) : y < top + height / 2)
+        return index;
       gap = index + 1;
     }
     return gap;
@@ -1974,7 +1987,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
       if (target) {
         const newColId = target.dataset['colId']!;
-        const idx = this.freeDropIndex(target, e.clientY, slotKey);
+        const idx = this.freeDropIndex(target, e.clientX, e.clientY, slotKey);
         if (this.dragOverColId !== newColId || this.dragOverIndex !== idx) {
           this.dragOverColId = newColId;
           this.dragOverIndex = idx;

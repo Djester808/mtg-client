@@ -81,6 +81,84 @@
   }
 }
 
+@mixin workspace-header {
+  @include detail-header;
+  // The gap between the back button, the cover and the title column, the binder name's type
+  // (its size and line box), the line under it, and the cover, which is as high as both
+  // (MtgEngine#1022). From $bp-nav the header sizes the title column and centres its controls on
+  // the block from these (styles/_workspace-responsive).
+  --header-gap: 12px;
+  --title-size: calc(19px * var(--text-scale, 1));
+  --title-line: calc(26px * var(--text-scale, 1));
+  --meta-line: calc(20px * var(--text-scale, 1));
+  --cover-size: 48px;
+  gap: var(--header-gap);
+  padding: 16px 32px;
+
+  @include upto($bp-nav) {
+    padding: 12px 16px;
+  }
+  @include upto($bp-phone) {
+    --cover-size: #{$tap-min};
+  }
+
+  @include touch {
+    --cover-size: #{$tap-min};
+  }
+  flex-wrap: wrap;
+}
+
+@mixin workspace-name {
+  font-size: var(--title-size);
+  letter-spacing: normal;
+  line-height: var(--title-line);
+  // A Japanese name never starts a line with a small kana or a prolonged sound mark.
+  line-break: strict;
+  // No last line of one short fragment ("…-big-box-" then "xyz").
+  text-wrap: pretty;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+// Shared type for the line under a workspace or tile name.
+@mixin facts-type {
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: calc(20px * var(--text-scale, 1));
+}
+
+// The meta line under the binder name: count · value [eye] · copies without a price, 13 px muted
+// in a 20 px line box. Each part carries the "·" that leads it, so a part and its dot wrap
+// together and no line ends with a dot. The line reaches one dot's width past the title column on
+// the left and is clipped there, so the dot that would start a wrapped line is cut off instead
+// (MtgEngine#428). The clip reaches out on the other three sides for the eye's hit area and ring.
+@mixin dotted-facts {
+  @include facts-type;
+  // A part's lead: 8 px, the dot's 1ch box, 8 px.
+  --meta-sep: calc(16px + 1ch);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  row-gap: 4px;
+  margin-left: calc(-1 * var(--meta-sep));
+  clip-path: inset(-16px -16px -16px var(--meta-sep));
+  > * {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    margin-left: 8px;
+
+    // Decorative: the alternative text is empty, so a screen reader reads only the parts.
+    &::before {
+      content: '·' / '';
+      flex: none;
+      width: 1ch;
+      text-align: center;
+    }
+  }
+}
+
 // ---- Short landscape: the header as a rail (MtgEngine#534) --------------------------
 //
 // A phone on its side leaves 268-378px under the navbar, and every detail page's portrait
@@ -571,4 +649,104 @@ $text-body: 15px;
   &:focus {
     border-color: $focus;
   }
+}
+
+@mixin library-list {
+  .list-header,
+  .header-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+  .list-header {
+    position: relative;
+    z-index: layers.$z-page-header;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border-dim);
+  }
+  .header-title {
+    @include facts-type;
+    margin-right: auto;
+    h1 {
+      font: 700 calc(20px * var(--text-scale, 1))/1.3 var(--font-body);
+      color: var(--text-primary);
+      overflow-wrap: anywhere;
+      margin: 0;
+    }
+  }
+  .list-content {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 16px 24px;
+    &::-webkit-scrollbar {
+      width: 6px;
+    }
+    &::-webkit-scrollbar-thumb {
+      background: var(--border-subtle);
+      border-radius: 3px;
+    }
+  }
+  @include from($bp-phone) {
+    .list-header,
+    .list-content {
+      padding-inline: clamp(16px, 2.5%, 32px);
+    }
+  }
+  @include upto($bp-phone) {
+    .list-header .back-btn {
+      @include controls.ctl-square;
+    }
+    .list-header .back-btn span,
+    .list-header .create-btn span span {
+      display: none;
+    }
+    .list-header .create-btn {
+      padding-inline: 6px;
+    }
+  }
+}
+
+@mixin library-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  @include from($bp-phone) {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
+    gap: 20px;
+  }
+}
+
+@mixin library-info {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  padding: 16px;
+  @include facts-type;
+  @include upto($bp-phone) {
+    padding: 16px 12px 10px;
+  }
+}
+
+@mixin library-name {
+  font-family: var(--font-body);
+  letter-spacing: normal;
+  font-size: calc(15px * var(--text-scale, 1));
+  line-height: 1.3;
+  @include upto($bp-phone) {
+    line-height: max(24px, 1.3em);
+  }
+}
+
+@mixin workspace-tools($select: false) {
+  // The empty final track absorbs spare room, even with a full-width chip row.
+  @if $select {
+    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto minmax(0, 1fr);
+    grid-template-areas: 'center facets view select .';
+  } @else {
+    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) minmax(0, 1fr);
+    grid-template-areas: 'center facets view .';
+  }
+  gap: 8px;
 }

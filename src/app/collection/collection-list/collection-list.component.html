@@ -7,13 +7,17 @@
 
   <!-- Header -->
   <header class="list-header">
-    <button class="back-btn" (click)="goHome()">← Home</button>
+    <button aria-label="Home" class="back-btn" (click)="goHome()">← <span>Home</span></button>
     <div class="header-title">
-      <span class="header-mark">✦</span>
-      <h1 tabindex="-1">My Collections</h1>
+      <h1 tabindex="-1">My collections</h1>
     </div>
-    <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
-      + New Collection
+    <button
+      class="create-btn"
+      aria-label="New Collection"
+      appNeedsConnection
+      (click)="openCreateForm()"
+    >
+      <i class="bi bi-plus" aria-hidden="true"></i> <span>New <span>collection</span></span>
     </button>
   </header>
 
@@ -40,7 +44,7 @@
         <p class="empty-title">No collections yet</p>
         <p class="empty-sub">Create your first collection to start tracking your cards.</p>
         <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
-          + New Collection
+          + New collection
         </button>
       </div>
 
