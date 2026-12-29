@@ -148,9 +148,7 @@
         <span class="deck-totals">
           <span class="deck-count" [class.is-over]="countOver(deck)">
             {{ countText(deck) }}
-            <span class="deck-count-noun" *ngIf="!compactHeader">{{
-              totalCount(deck) === 1 ? 'card' : 'cards'
-            }}</span>
+            <span class="deck-count-noun">{{ totalCount(deck) === 1 ? 'card' : 'cards' }}</span>
             <span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
               >, wrong deck size</span
             >
@@ -1059,12 +1057,11 @@
                     class="cp-portrait no-art"
                     appNeedsConnection
                     (click)="openCommanderSearch(); $event.stopPropagation()"
-                    title="Search for commander"
+                    title="Choose a commander, or drop a card here"
                     aria-label="Choose a commander"
                   >
                     <span class="cp-no-cmdr">
-                      <i class="bi bi-person-plus" aria-hidden="true"></i><br />Click or drop<br />to
-                      assign
+                      <i class="bi bi-person-plus" aria-hidden="true"></i><br />Choose a commander
                     </span>
                   </button>
                   <!-- No controls here at all. There is no commander in this slot, so there is

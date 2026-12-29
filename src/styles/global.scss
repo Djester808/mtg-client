@@ -5380,6 +5380,12 @@ app-deck-detail {
     @include ctl-button-variant(danger);
   }
 
+  // A menu button, not a typed field: its words are a button's size on touch too, where
+  // ctl-field takes 16 px. The repeated class outranks app-select-menu's own rule.
+  app-secondary-commander button.asm-btn.asm-btn.asm-btn[aria-expanded] {
+    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+  }
+
   .cp-no-cmdr {
     @include ctl-caption;
     color: var(--text-dim);

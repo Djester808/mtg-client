@@ -3886,7 +3886,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     const el: HTMLElement = fixture.nativeElement;
     expect(el.querySelector('.cp-no-cmdr')!.textContent)
       .withContext('the portrait falls back to the plain empty slot')
-      .toContain('Click or drop');
+      .toContain('Choose a commander');
     expect(el.querySelector('.cp-empty-actions'))
       .withContext('nothing to remove when nothing is there')
       .toBeNull();
@@ -6095,6 +6095,8 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     const { el, click, text, fixture } = await page(deck);
     click('.deck-status-btn');
     expect(text('.status-checks')).toContain('Commander: broken');
+    // The same words as the header's button.
+    expect(text('.status-fix[data-fix="commander"]')).toBe('Choose commander');
     click('.status-fix[data-fix="commander"]');
     // The rules drawer closes before the commander's opens.
     await new Promise((done) => setTimeout(done, 320));

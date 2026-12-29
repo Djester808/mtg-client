@@ -35,7 +35,7 @@ export class DeckStatusPanelComponent {
     maybe: 'To Maybe',
     remove: 'Remove',
     add: 'Add cards',
-    commander: 'Commander',
+    commander: 'Choose commander',
   };
 
   label(fix: DeckFix, problem: DeckProblem): string {

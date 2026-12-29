@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
-import { DECK_READY, openMore } from './support/deck-page';
+import { DECK_READY, openCommander, openMore } from './support/deck-page';
 import { capture, expect, openRoute, routeFixtures, settle, test, textScale } from './support/kit';
 
 // Renaming, the menus and the header's edges on the new deck page (MtgEngine#848).
@@ -133,6 +133,52 @@ test('the tags start on the line of the rows above at 200% text', async ({
       .boundingBox())!.x;
   expect(await edge('.detail-header .deck-tag')).toBe(await edge('.back-btn'));
 });
+
+for (const [width, scale] of [
+  [375, 1],
+  [320, 2],
+] as const) {
+  test(`a phone header names what it counts at ${width} x${scale}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    await page.setViewportSize({ width, height: 667 });
+    await openDeck(page, context);
+    await textScale(page, scale);
+    const count = page.locator('.deck-count');
+    await expect(count).toHaveText('16 cards');
+    const box = (await count.boundingBox())!;
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(await count.evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
+    await capture(page, `count-${width}-x${scale}`);
+  });
+}
+
+for (const project of ['se-375', 'desktop-1280']) {
+  test(`the Second commander dropdown has the shared label size on ${project}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== project);
+    await openDeck(page, context, { format: 'commander' });
+    await openCommander(page);
+    const type = (selector: string) =>
+      page
+        .locator(selector)
+        .first()
+        .evaluate((el) => {
+          const label = [el, ...el.querySelectorAll('*')].find((node) =>
+            [...node.childNodes].some((c) => c.nodeType === 3 && c.textContent!.trim()),
+          )!;
+          const css = getComputedStyle(label);
+          return `${css.fontSize} ${css.fontWeight}`;
+        });
+    expect(await type('app-secondary-commander app-select-menu button')).toBe(
+      await type('.format-btn'),
+    );
+  });
+}
 
 test('a phone stands the board switch 8 px under the header rule', async ({
   page,
