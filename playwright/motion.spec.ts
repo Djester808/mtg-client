@@ -4,6 +4,7 @@ import {
   openDialog,
   openRoute,
   openScreen,
+  resize,
   routeFixtures,
   settle,
   textScale,
@@ -321,7 +322,7 @@ for (const [host, selector, panel] of [
     await settle(page);
     if (['account', 'format'].includes(host)) {
       const { width, height } = page.viewportSize()!;
-      await page.setViewportSize({ width: width - 32, height });
+      await resize(page, { width: width - 32, height });
       await settle(page);
     }
     const navbarLayer = ['account', 'instant'].includes(host)

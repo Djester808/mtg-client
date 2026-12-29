@@ -49,42 +49,71 @@ export async function resize(
   deadlineMs = RESIZE_DEADLINE_MS,
 ): Promise<void> {
   const was = page.viewportSize();
-  // The size the page already has sends no event.
   const changes = was?.width !== size.width || was?.height !== size.height;
-  if (changes)
-    await page.evaluate(({ width, height }) => {
-      (window as ResizeWindow).kitResized = new Promise<void>((done) => {
-        // `screen` is the size Playwright emulates, so a late event of an earlier resize,
-        // sent before this one is applied, does not count.
-        const arrived = () => {
-          if (screen.width !== width || screen.height !== height) return;
-          removeEventListener('resize', arrived);
-          done();
-        };
-        addEventListener('resize', arrived);
-      });
-    }, size);
 
   let answered = false;
-  const applied = (async () => {
+  const applied = async () => {
+    if (changes)
+      await acrossReloads(() =>
+        page.evaluate(({ width, height }) => {
+          (window as ResizeWindow).kitResized = new Promise<void>((done) => {
+            // `screen` is the size Playwright emulates, so a late event of an earlier resize,
+            // sent before this one is applied, does not count.
+            const arrived = () => {
+              if (screen.width !== width || screen.height !== height) return;
+              removeEventListener('resize', arrived);
+              done();
+            };
+            addEventListener('resize', arrived);
+          });
+        }, size),
+      );
     await page.setViewportSize(size);
     answered = true;
-    if (changes) await page.evaluate(() => (window as ResizeWindow).kitResized);
+    await acrossReloads(() =>
+      page.evaluate((waits) => {
+        // A spec that set this size itself may be ahead of the browser's event: the page is
+        // told now. `innerWidth` is already the new one.
+        if (!waits) return void dispatchEvent(new Event('resize'));
+        // A document loaded during the resize has no promise, and already has the size.
+        return (window as ResizeWindow).kitResized;
+      }, changes),
+    );
     return true;
-  })();
+  };
+  if (await within(applied(), deadlineMs)) return;
+  const asked = `resize to ${size.width} x ${size.height}`;
+  if (!answered) throw new Error(`${asked}: Chromium did not answer in ${deadlineMs} ms`);
+  const seen = await within(
+    page.evaluate(() => `${innerWidth} x ${innerHeight}`),
+    Math.min(deadlineMs, 1_000),
+  );
+  const found = seen ? `the page is ${seen}` : 'the page did not answer';
+  throw new Error(`${asked}: no resize event in ${deadlineMs} ms; ${found}`);
+}
+
+/** The promise's value, or undefined once the deadline has passed. */
+async function within<T>(promise: Promise<T>, ms: number): Promise<T | undefined> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<false>((done) => {
-    timer = setTimeout(() => done(false), deadlineMs);
+  const late = new Promise<undefined>((done) => {
+    timer = setTimeout(() => done(undefined), ms);
   });
   try {
-    if (await Promise.race([applied, late])) return;
+    return await Promise.race([promise, late]);
   } finally {
     clearTimeout(timer);
   }
-  const asked = `resize to ${size.width} x ${size.height}`;
-  if (!answered) throw new Error(`${asked}: Chromium did not answer in ${deadlineMs} ms`);
-  const seen = await page.evaluate(() => `${innerWidth} x ${innerHeight}`);
-  throw new Error(`${asked}: no resize event in ${deadlineMs} ms; the page is ${seen}`);
+}
+
+/** A reload drops the document in the middle of an `evaluate`; the new one is asked again. */
+async function acrossReloads<T>(ask: () => Promise<T>): Promise<T> {
+  for (;;) {
+    try {
+      return await ask();
+    } catch (error) {
+      if (!String(error).includes('Execution context was destroyed')) throw error;
+    }
+  }
 }
 
 /**
