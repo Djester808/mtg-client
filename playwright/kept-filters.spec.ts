@@ -70,12 +70,19 @@ async function openBinder(page: Page): Promise<void> {
 async function choose(page: Page): Promise<void> {
   await trigger(page).click();
   await green(page).click();
-  await panel(page).getByRole('button', { name: 'Done' }).click();
+  // Escape, not Done: a dropped connection closes the panel by itself.
+  await page.keyboard.press('Escape');
+  await expect(panel(page)).toBeHidden();
   await search(page).fill('an');
   await page.locator('app-collection-view .view-trigger:visible').click();
   const view = page.getByRole('dialog', { name: 'View', exact: true });
   await view.locator('.sort-line button').first().click();
+  // The page asks after a short wait: a test that counts later requests must not see this one.
+  const sorted = page.waitForRequest(
+    (r) => isQuery(r) && (r.postDataJSON() as { sort?: string }).sort === 'cmc',
+  );
   await page.getByRole('option', { name: 'CMC', exact: true }).click();
+  await sorted;
   await page.keyboard.press('Escape');
   await expect(view).toBeHidden();
   await expect(tokens(page)).toHaveCount(2);
