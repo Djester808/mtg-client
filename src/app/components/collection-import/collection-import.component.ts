@@ -58,9 +58,11 @@ import {
   importRefusal,
   importRefusalNote,
   importRowMeta,
+  importSent,
   importSkipNote,
   importTally,
   lineFinish,
+  listedRefusal,
   namedCandidate,
   previewErrorText,
   withReaderWords,
@@ -68,6 +70,7 @@ import {
 } from '../../utils/collection-import';
 import { finishInfo } from '../../models/card-finishes';
 import { rereadImport } from '../../utils/import-reread';
+import { showRefusedRow } from '../../utils/import-row-focus';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
@@ -156,10 +159,6 @@ export class CollectionImportComponent {
   readonly recounted = signal(false);
   /** The rows the last commit was refused for. */
   readonly refused = signal<ImportRefusal | null>(null);
-  readonly refusedWord = computed(() => {
-    const refused = this.refused();
-    return refused ? finishInfo(refused.finish).short : '';
-  });
   /** The footer: a refusal is worded from the rows still marked, so it never names a settled one. */
   readonly footerError = computed(() => {
     const refused = this.refused();
@@ -313,6 +312,11 @@ export class CollectionImportComponent {
       : reason;
   }
 
+  /** The finish a marked row was refused in, in the screen's word. */
+  refusedWord(line: number): string {
+    return finishInfo(this.refused()!.lines.get(line)!).short;
+  }
+
   /** The finish a row without one in the file is counted as, in the screen's word. */
   finishWord(row: CollectionImportRowDto): string {
     return finishInfo(lineFinish(row, this.choices().get(row.line))).short;
@@ -330,16 +334,17 @@ export class CollectionImportComponent {
   private unmark(line: number): boolean {
     const refused = this.refused();
     if (!refused?.lines.has(line)) return false;
-    const lines = new Set(refused.lines);
+    const lines = new Map(refused.lines);
     lines.delete(line);
-    this.refused.set(lines.size ? { ...refused, lines } : null);
+    // Lines the API counted but did not list keep the footer up after the last mark goes.
+    this.refused.set(lines.size || refused.unlisted ? { ...refused, lines } : null);
     return true;
   }
 
   /** On to the first row still refused; with none left, to the summary. */
   private focusNextRefused() {
-    const refused = this.refused();
-    if (refused) this.focusRow(Math.min(...refused.lines));
+    const lines = this.refused()?.lines;
+    if (lines?.size) this.focusRow(Math.min(...lines.keys()));
     else this.focusStep();
   }
 
@@ -347,17 +352,9 @@ export class CollectionImportComponent {
     return this.host.nativeElement.querySelector<HTMLElement>(`[data-line="${line}"]`);
   }
 
-  /** A refusal takes the reader to its row, which may sit in a closed group. */
   private focusRow(line: number) {
     this.cdr.detectChanges();
-    const row = this.rowElement(line);
-    const group = row?.closest('details');
-    if (group) group.open = true;
-    row?.scrollIntoView({ block: 'center' });
-    // A row taller than the sheet: why, and then the buttons that settle it, must be on screen.
-    row?.querySelector('.import-row-error')?.scrollIntoView({ block: 'nearest' });
-    row?.querySelector('.import-row-actions')?.scrollIntoView({ block: 'nearest' });
-    row?.focus({ preventScroll: true });
+    showRefusedRow(this.host.nativeElement, this.rowElement(line));
   }
 
   startFix(row: CollectionImportRowDto) {
@@ -440,6 +437,8 @@ export class CollectionImportComponent {
   commit() {
     const lines = importLines(this.rows(), this.choices());
     if (this.busy() || !lines.length || this.overLimit()) return;
+    // Taken now: a refusal names lines by their place in this request.
+    const sent = importSent(this.rows(), this.choices());
     this.busy.set(true);
     this.error.set('');
     this.refused.set(null);
@@ -463,7 +462,8 @@ export class CollectionImportComponent {
         error: (e) => {
           this.busy.set(false);
           const message = describeHttpError(e, 'The import could not be saved. Please try again.');
-          const refused = importRefusal(message, this.rows(), this.choices());
+          const refused =
+            listedRefusal(e?.error, sent) ?? importRefusal(message, this.rows(), this.choices());
           if (!refused) {
             this.error.set(message);
             // The API asks for a fresh preview: the button for it takes Import's place.

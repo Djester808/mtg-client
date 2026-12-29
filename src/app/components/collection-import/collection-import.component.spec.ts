@@ -1449,6 +1449,209 @@ describe('Collection import sheet', () => {
       expect(text()).toContain('No card has this name. Fix it, or it is skipped.');
       expect(text()).not.toContain('counted as');
     });
+
+    describe('refused lines the API lists (MtgEngine#1023)', () => {
+      type Finish = 'nonfoil' | 'foil' | 'etched';
+      /** The answer as AiExceptionHandler writes it: the sentence, the lines and their total. */
+      const refusedBody = (indexes: number[], count = indexes.length) => ({
+        title: 'Invalid request',
+        status: 400,
+        detail:
+          count === 1
+            ? "Wastes (CMM 1056) doesn't come in nonfoil."
+            : `${count} lines can't be imported. First: Wastes (CMM 1056) doesn't come in nonfoil.`,
+        refusedLines: indexes.map((index) => ({
+          index,
+          scryfallId: 'p' + index,
+          finish: 'nonfoil',
+          finishes: ['foil'],
+        })),
+        refusedLineCount: count,
+      });
+      const press = () =>
+        click(
+          Array.from(el().querySelectorAll('.import-actions button'))
+            .map((b) => b.textContent!.trim())
+            .find((label) => label.startsWith('Import '))!,
+        );
+      const answer = (body: unknown, status = 400) => {
+        press();
+        const request = http.expectOne('/api/collections/c1/import');
+        request.flush(body as object, { status, statusText: 'x' });
+        fixture.detectChanges();
+        return request.request.body.lines as { scryfallId: string }[];
+      };
+      const marks = () =>
+        Array.from(el().querySelectorAll('.is-refused'))
+          .map((r) => Number(r.getAttribute('data-line')))
+          .sort((a, b) => a - b);
+      const why = (line: number) =>
+        row(line).querySelector('.import-row-error')!.textContent!.trim();
+      const rowsOf = (finishes: Finish[]) => finishes.map((f, i) => given(i + 1, f));
+
+      it('marks every refused line, each with its own finish, and opens their group', () => {
+        const finishes: Finish[] = Array(12).fill('nonfoil');
+        finishes[4] = 'etched';
+        finishes[7] = 'foil';
+        only(rowsOf(finishes));
+        const group = el().querySelector<HTMLDetailsElement>('.import-ready')!;
+        expect(group.open).toBeFalse();
+
+        answer(refusedBody([2, 4, 7]));
+
+        expect(marks()).toEqual([3, 5, 8]);
+        expect([3, 5, 8].map(why)).toEqual([
+          "Doesn't come in regular. Leave it out, or fix the file.",
+          "Doesn't come in etched. Leave it out, or fix the file.",
+          "Doesn't come in foil. Leave it out, or fix the file.",
+        ]);
+        expect(footer()).toBe('Nothing imported. 3 rows need a change, from line 3.');
+        expect(document.activeElement).toBe(row(3));
+        expect(group.open).toBeTrue();
+      });
+
+      it('reads an index as the place in the sent lines, past skipped, bad and left out rows', () => {
+        only([
+          importRow({ line: 1, status: 'ambiguous', candidates: [clb, m11] }),
+          importRow({ line: 2, status: 'invalid', match: clb }),
+          given(3, 'nonfoil'),
+          given(4, 'nonfoil'),
+          given(5, 'nonfoil'),
+          given(6, 'nonfoil'),
+        ]);
+        answer(refusedBody([1, 3]));
+        expect(marks()).toEqual([4, 6]);
+
+        leave(4);
+        expect(marks()).toEqual([6]);
+        const sent = answer(refusedBody([1]));
+        expect(sent.map((l) => l.scryfallId)).toEqual(['p3', 'p5', 'p6']);
+        expect(marks()).toEqual([5]);
+        expect(footer()).toBe('Nothing imported. See line 5.');
+        expect(document.activeElement).toBe(row(5));
+      });
+
+      it('counts every refused line when the API lists only the first 500', () => {
+        const rows = Array.from({ length: 501 }, (_, i) => given(i + 1, 'nonfoil'));
+        only(rows);
+        answer(
+          refusedBody(
+            Array.from({ length: 500 }, (_, i) => i),
+            501,
+          ),
+        );
+        expect(marks().length).toBe(500);
+        expect(footer()).toBe(
+          'Nothing imported. 501 rows need a change. 500 are marked, from line 1.',
+        );
+      });
+
+      it('counts down the marked rows, then says how many more there are', () => {
+        only([given(1, 'nonfoil'), given(2, 'nonfoil'), given(3, 'nonfoil')]);
+        answer(refusedBody([0, 1], 4));
+        expect(footer()).toBe('Nothing imported. 4 rows need a change. 2 are marked, from line 1.');
+        leave(1);
+        expect(footer()).toBe('Nothing imported. 3 rows need a change. 1 is marked, from line 2.');
+        leave(2);
+        expect(footer()).toBe(
+          'Nothing imported. 2 more rows need a change. Import again to see them.',
+        );
+        expect(document.activeElement!.classList).toContain('import-summary');
+        // The next Import is a new answer: the old total goes with it.
+        press();
+        expect(footer()).toBeNull();
+        http
+          .expectOne('/api/collections/c1/import')
+          .flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
+      });
+
+      it('words one unmarked line in the singular', () => {
+        only([given(1, 'nonfoil'), given(2, 'nonfoil')]);
+        answer(refusedBody([0], 2));
+        leave(1);
+        expect(footer()).toBe(
+          'Nothing imported. 1 more row needs a change. Import again to see it.',
+        );
+      });
+
+      it('takes the mark off a row the reader chooses again, and keeps the rest', () => {
+        const pick = (line: number) =>
+          importRow({
+            line,
+            status: 'ambiguous',
+            reason: 'Choose which printing.',
+            candidates: [clb, m11],
+            finish: 'foil',
+          });
+        only([pick(7), pick(8)]);
+        for (const r of sheet.toChoose()) sheet.choose(r, 'm11');
+        flushDom();
+        answer(refusedBody([0, 1]));
+        expect(marks()).toEqual([7, 8]);
+        expect(why(7)).toBe("Doesn't come in foil. Choose another printing or skip it.");
+
+        sheet.choose(sheet.toChoose()[0], 'clb');
+        flushDom();
+        expect(marks()).toEqual([8]);
+        expect(document.activeElement).toBe(row(8));
+      });
+
+      it('marks the right rows again after "Preview again"', () => {
+        const rows = [1, 2, 3].map((line) => given(line, 'nonfoil'));
+        only(rows);
+        answer(refusedBody([0]));
+        leave(1);
+        answer({ detail: 'Preview the file again.' }, 409);
+        click('Preview again');
+        http
+          .expectOne('/api/collections/c1/import/preview')
+          .flush(preview({ source: 'text', rows }));
+        fixture.detectChanges();
+        expect(marks()).toEqual([]);
+
+        answer(refusedBody([1]));
+        expect(marks()).toEqual([3]);
+      });
+
+      // Odd or empty fields: the sentence is all there is, so it is read as before.
+      const odd: [string, object][] = [
+        ['not a list', { refusedLines: 'x', refusedLineCount: 3 }],
+        ['an empty list', { refusedLines: [], refusedLineCount: 0 }],
+        ['a null entry', { refusedLines: [null] }],
+        ['an index that names no line', { refusedLines: [{ index: 9 }, { index: -1 }] }],
+        ['an index that is not a number', { refusedLines: [{ index: 'length' }, { index: '0' }] }],
+        ['no index', { refusedLines: [{}] }],
+      ];
+      for (const [name, fields] of odd) {
+        it(`shows the server's sentence and marks nothing for ${name}`, () => {
+          only([given(1, 'nonfoil')]);
+          answer({ detail: 'Something the client cannot read.', ...fields });
+          expect(marks()).toEqual([]);
+          expect(footer()).toBe('Something the client cannot read.');
+        });
+      }
+
+      it('falls back to the sentence when no listed line can be read', () => {
+        only([{ ...given(1, 'nonfoil'), match: importPrinting('p', 'cmm', '1056') }]);
+        answer({ ...refusedBody([]), refusedLines: [{ index: 'x' }] });
+        expect(marks()).toEqual([1]);
+      });
+
+      it('takes no total from a count that is not a whole number or is too small', () => {
+        only([given(1, 'nonfoil'), given(2, 'nonfoil')]);
+        answer({ ...refusedBody([0]), refusedLineCount: 'many' });
+        expect(footer()).toBe('Nothing imported. See line 1.');
+        answer({ ...refusedBody([0, 1]), refusedLineCount: 1 });
+        expect(footer()).toBe('Nothing imported. 2 rows need a change, from line 1.');
+      });
+
+      it('keeps the sheet when the answer has no body', () => {
+        only([given(1, 'nonfoil')]);
+        answer(null, 500);
+        expect(marks()).toEqual([]);
+        expect(footer()).toBe('The import could not be saved. Please try again.');
+      });
+    });
   });
 
   describe('a binder that changed after the preview (#997)', () => {
@@ -1610,6 +1813,191 @@ describe('Collection import sheet', () => {
       expect(text()).not.toContain('Preview the file again.');
       readFile('', read(4));
       expect(button('Preview again')).toBeUndefined();
+    });
+
+    const el = () => fixture.nativeElement as HTMLElement;
+    /** The preview with the new counts on screen, after a refused commit. */
+    const reread = (first = read(4), second = read(4)) => {
+      readFile('', first);
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(second);
+      fixture.detectChanges();
+    };
+
+    it('says the counts were updated only until the next Import or Back', () => {
+      readFile('', read(4));
+      expect(text()).not.toContain('Counts updated.');
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(read(4));
+      fixture.detectChanges();
+      expect(text()).toContain('Counts updated.');
+      const next = commit();
+      fixture.detectChanges();
+      expect(text()).not.toContain('Counts updated.');
+      next.flush({ detail: 'No.' }, { status: 400, statusText: 'Bad' });
+      fixture.detectChanges();
+
+      sheet.recounted.set(true);
+      click('Back');
+      readFile('', read(4));
+      expect(text()).not.toContain('Counts updated.');
+    });
+
+    it('drops the updated-counts note while the file is read once more', () => {
+      reread();
+      refuse();
+      const request = previewAgain();
+      expect(sheet.recounted()).toBeFalse();
+      request.flush(read(4));
+    });
+
+    it('asks for a new preview only when the message ends by asking for one', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse('Preview the file again. Or not.');
+      expect(button('Preview again')).toBeUndefined();
+      refuse('The counts changed. Preview the file again.');
+      expect(button('Preview again')).toBeDefined();
+    });
+
+    it('focuses Preview again without moving the list', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      const focus = spyOn(HTMLElement.prototype, 'focus').and.callThrough();
+      refuse();
+      expect(document.activeElement?.textContent?.trim()).toBe('Preview again');
+      expect(focus.calls.mostRecent().args).toEqual([{ preventScroll: true }]);
+
+      previewAgain().flush(read(4));
+      fixture.detectChanges();
+      expect(document.activeElement?.textContent?.trim()).toBe('Import 5 cards');
+      expect(focus.calls.mostRecent().args).toEqual([{ preventScroll: true }]);
+    });
+
+    it('focuses the summary after a new read that leaves Import off', () => {
+      const none = preview({ rows: [importRow({ line: 9, status: 'invalid' })] });
+      reread(read(4), none);
+      expect(document.activeElement).toBe(el().querySelector('[data-step-focus]'));
+    });
+
+    it('takes the new counts of a fixed name’s printings', () => {
+      readFile('', read(4));
+      const fix = { name: 'x', busy: false, error: '', candidates: [{ ...clb, owned: counts(1) }] };
+      sheet.fixes.set(new Map([[4, fix]]));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      previewAgain().flush(read(4));
+      http
+        .expectOne('/api/collections/c1/rows')
+        .flush([{ id: 'x', scryfallId: 'clb', quantity: 7, quantityFoil: 0 }]);
+      fixture.detectChanges();
+      expect(sheet.fixes().get(4)!.candidates[0].owned).toEqual(counts(7));
+    });
+
+    it('reads once while a read runs, with no file, or while an import saves', () => {
+      readFile('', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      const first = previewAgain();
+      sheet.previewAgain();
+      http.expectNone('/api/collections/c1/import/preview');
+      first.flush(read(4));
+      expect(sheet.reading()).toBeFalse();
+
+      const saving = commit();
+      sheet.previewAgain();
+      http.expectNone('/api/collections/c1/import/preview');
+      saving.flush({ detail: 'Preview the file again.' }, { status: 409, statusText: 'Conflict' });
+
+      sheet.file.set(null);
+      sheet.previewAgain();
+      http.expectNone('/api/collections/c1/import/preview');
+    });
+
+    it('sends the chosen source again, and no source when the file names it', () => {
+      sheet.source = 'moxfield';
+      readFile('moxfield', read(4));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      refuse();
+      click('Preview again');
+      const named = http.expectOne((r) => r.url === '/api/collections/c1/import/preview');
+      expect(named.request.params.get('source')).toBe('moxfield');
+      named.flush(read(4));
+      fixture.detectChanges();
+      refuse();
+      sheet.source = '';
+      const found = previewAgain();
+      expect(found.request.params.has('source')).toBeFalse();
+      found.flush(read(4));
+    });
+  });
+
+  describe('a row the reader settles or leaves (MtgEngine#1023)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const open = (line: number) => importRow({ line, status: 'ambiguous', candidates: [clb, m11] });
+
+    it('keeps focus on a skipped row that was never refused, without moving the list', () => {
+      readFile('', preview({ rows: [open(3)] }));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+      const focus = spyOn(HTMLElement.prototype, 'focus').and.callThrough();
+      sheet.skip(sheet.toChoose()[0]);
+      expect(document.activeElement).toBe(el().querySelector('[data-line="3"]'));
+      expect(focus.calls.mostRecent().args).toEqual([{ preventScroll: true }]);
+      // The Skip button left the screen with the choice.
+      expect(el().querySelector('[data-line="3"] button.import-secondary')).toBeNull();
+    });
+
+    it('scrolls a refused row, its reason and its buttons into view', () => {
+      readFile(
+        '',
+        preview({ rows: [importRow({ line: 2, match: importPrinting('p', 'clb', '7') })] }),
+      );
+      const scroll = spyOn(HTMLElement.prototype, 'scrollIntoView');
+      click('Import 1 card');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush({ detail: 'x', refusedLines: [{ index: 0 }] }, { status: 400, statusText: 'Bad' });
+      const row = el().querySelector<HTMLElement>('[data-line="2"]')!;
+      expect(scroll.calls.allArgs()).toEqual([
+        [{ block: 'center' }],
+        [{ block: 'nearest' }],
+        [{ block: 'nearest' }],
+      ]);
+      expect(scroll.calls.all().map((c) => c.object)).toEqual([
+        row,
+        row.querySelector('.import-row-error')!,
+        row.querySelector('.import-row-actions')!,
+      ]);
+    });
+
+    it('forgets the left-out rows and the marks when another file is previewed', () => {
+      const rows = [1, 2].map((line) => importRow({ line, match: clb }));
+      readFile('', preview({ rows }));
+      click('Import 2 cards');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush(
+          { detail: 'x', refusedLines: [{ index: 0 }, { index: 1 }] },
+          { status: 400, statusText: 'Bad' },
+        );
+      fixture.detectChanges();
+      el().querySelector<HTMLElement>('[data-line="1"] button')!.click();
+      fixture.detectChanges();
+      click('Back');
+      expect(el().querySelector('.import-error')).toBeNull();
+      readFile('', preview({ rows }));
+      expect(el().querySelectorAll('[data-line]').length).toBe(2);
+      expect(el().querySelector('.is-refused')).toBeNull();
     });
   });
 });

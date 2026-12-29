@@ -140,7 +140,8 @@
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
                   <span class="import-row-reason">{{ reason(row) }}</span>
                   <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >Doesn't come in {{ refusedWord() }}. Choose another printing or skip it.</span
+                    >Doesn't come in {{ refusedWord(row.line) }}. Choose another printing or skip
+                    it.</span
                   >
                 </div>
                 <div class="import-row-actions">
@@ -196,7 +197,8 @@
                     >
                   </ng-template>
                   <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >Doesn't come in {{ refusedWord() }}. Choose another printing or skip it.</span
+                    >Doesn't come in {{ refusedWord(row.line) }}. Choose another printing or skip
+                    it.</span
                   >
                 </div>
                 <ng-container *ngIf="fixes().get(row.line) as fix; else fixButton">
@@ -297,7 +299,8 @@
                   <span class="import-row-meta">{{ meta().get(row.line) }}</span>
                   <span class="import-row-reason" *ngIf="reason(row) as why">{{ why }}</span>
                   <span class="import-row-error" *ngIf="refused()?.lines?.has(row.line)"
-                    >Doesn't come in {{ refusedWord() }}. Leave it out, or fix the file.</span
+                    >Doesn't come in {{ refusedWord(row.line) }}. Leave it out, or fix the
+                    file.</span
                   >
                 </div>
                 <div class="import-row-actions" *ngIf="refused()?.lines?.has(row.line)">

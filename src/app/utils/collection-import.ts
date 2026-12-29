@@ -132,15 +132,50 @@ export function withReaderWords(preview: CollectionImportPreviewDto): Collection
   };
 }
 
-/** The lines a commit refused for their finish (MtgEngine#998), with the finish. */
+/** The lines a commit refused for their finish (MtgEngine#998). */
 export interface ImportRefusal {
-  finish: CardFinish;
-  lines: ReadonlySet<number>;
+  /** The rows to mark, by file line, each with the finish it was sent in. */
+  lines: ReadonlyMap<number, CardFinish>;
+  /** Refused lines the API counted but did not list: it lists 500 (MtgEngine#1023). */
+  unlisted: number;
+}
+
+/** The file line and finish of each line {@link importLines} sends, in the order it sends them. */
+export function importSent(rows: readonly CollectionImportRowDto[], choices: ImportChoices) {
+  return rows.flatMap((row) => {
+    const printing = row.status === 'invalid' ? null : chosenPrinting(row, choices);
+    return printing ? [{ line: row.line, finish: lineFinish(row, printing) }] : [];
+  });
 }
 
 /**
- * Finds the rows behind the server's `Sol Ring (PFDN 1) doesn't come in regular.`: the refusal
- * names the printing and the finish, not the file line. Null for any other message.
+ * The rows a refusal lists (MtgEngine#1023): `refusedLines` names each by its place in the
+ * request. Null when the answer lists none that can be read, as an older API's does.
+ */
+export function listedRefusal(
+  body: unknown,
+  sent: ReturnType<typeof importSent>,
+): ImportRefusal | null {
+  const answer = body as { refusedLines?: unknown; refusedLineCount?: unknown } | null;
+  const listed = answer?.refusedLines;
+  if (!Array.isArray(listed)) return null;
+  const lines = new Map<number, CardFinish>();
+  for (const entry of listed as ({ index?: unknown } | null)[]) {
+    const index = entry?.index;
+    // A string such as "length" would read a property of the array.
+    const row = typeof index === 'number' ? sent[index] : undefined;
+    if (row) lines.set(row.line, row.finish);
+  }
+  if (!lines.size) return null;
+  const count = answer?.refusedLineCount;
+  const unlisted = Number.isInteger(count) ? Math.max(0, (count as number) - listed.length) : 0;
+  return { lines, unlisted };
+}
+
+/**
+ * For an answer that lists no lines (an API before MtgEngine#1023): finds the rows behind
+ * `Sol Ring (PFDN 1) doesn't come in regular.`, which names the printing and the finish, not the
+ * file line. Null for any other message.
  */
 export function importRefusal(
   message: string,
@@ -162,8 +197,8 @@ export function importRefusal(
         lineFinish(row, printing) === finish
       );
     })
-    .map((row) => row.line);
-  return lines.length ? { finish, lines: new Set(lines) } : null;
+    .map((row): [number, CardFinish] => [row.line, finish]);
+  return lines.length ? { lines: new Map(lines), unlisted: 0 } : null;
 }
 
 /** The rows the import leaves behind, by why, in one short line. */
@@ -178,8 +213,15 @@ export function importSkipNote(tally: ImportTally, leftOut = 0): string {
 }
 
 /** The footer for a refused commit. Short: the rows say why. */
-export function importRefusalNote({ lines }: ImportRefusal): string {
-  const first = Math.min(...lines);
+export function importRefusalNote({ lines, unlisted }: ImportRefusal): string {
+  const first = Math.min(...lines.keys());
+  if (unlisted) {
+    const total = lines.size + unlisted;
+    if (lines.size)
+      return `Nothing imported. ${total} rows need a change. ${lines.size} ${lines.size === 1 ? 'is' : 'are'} marked, from line ${first}.`;
+    const [rows, them] = total === 1 ? ['row needs', 'it'] : ['rows need', 'them'];
+    return `Nothing imported. ${total} more ${rows} a change. Import again to see ${them}.`;
+  }
   return lines.size === 1
     ? `Nothing imported. See line ${first}.`
     : `Nothing imported. ${lines.size} rows need a change, from line ${first}.`;
