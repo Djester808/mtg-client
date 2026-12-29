@@ -15,6 +15,7 @@ import {
   readComment,
   settleSent,
   postedByOtherTab,
+  answeredInOtherTab,
 } from '../../utils/draft-after-send';
 
 type AddedComment = ReturnType<typeof ForumActions.addCommentSuccess>;
@@ -41,7 +42,10 @@ export abstract class CommentBoxes {
   /** What the comment being edited said when its editor opened. */
   private editOriginal = '';
   /** An edit draft older than the comment as it now is: shown, not put in the editor. */
-  olderEdit: string | null = null;
+  private olderDraft: TypedComment | null = null;
+  get olderEdit(): string | null {
+    return this.olderDraft?.text || null;
+  }
   /** A new comment that was sent from this box and never answered. */
   private unanswered: TypedComment['sent'];
   private account: string | null = null;
@@ -56,7 +60,9 @@ export abstract class CommentBoxes {
     this.commentText = text;
     // While it is on its way the mark stays; typing after that means the reader has seen it.
     const onItsWay = this.sending.comments.includes(this.postId);
-    const sent = onItsWay ? readComment(this.drafts, 'comment', this.postId)?.sent : undefined;
+    const mark = onItsWay ? readComment(this.drafts, 'comment', this.postId)?.sent : undefined;
+    // What is stored from here on is this box's own text.
+    const sent = mark && { text: mark.text, at: mark.at };
     if (!onItsWay) this.unanswered = undefined;
     keepComment(this.drafts, 'comment', this.postId, { text, sent });
   }
@@ -72,6 +78,7 @@ export abstract class CommentBoxes {
     const unchanged = text === this.editOriginal && !sent;
     keepComment(this.drafts, 'comment-edit', id, {
       text: unchanged ? '' : text,
+      postId: this.postId,
       began: this.editOriginal,
       sent,
     });
@@ -141,18 +148,20 @@ export abstract class CommentBoxes {
     if (!sent || post?.id !== this.postId || this.sending.comments.includes(post.id)) return;
     if (!hasArrived(post.comments, this.account ?? '', sent)) return;
     settleSent(this.drafts, 'comment', post.id, sent.text);
-    this.commentText = draftAfterSend(this.commentText, sent.text);
+    // A box holding another tab's words keeps them whole.
+    if (!sent.apart || this.commentText.trim() === sent.text)
+      this.commentText = draftAfterSend(this.commentText, sent.text);
     this.unanswered = undefined;
     this.view.markForCheck();
   }
 
-  /** Another tab of this account posted the text this box still holds. */
+  /** Another tab of this account heard back about a send this box still holds. */
   @HostListener('window:storage', ['$event'])
   otherTabChanged(event: StorageEvent): void {
-    if (event.key !== this.drafts.key('comment', this.postId)) return;
+    if (!event.key || event.key !== this.drafts.key('comment', this.postId)) return;
     const posted = postedByOtherTab(event.newValue);
-    if (posted === null || this.commentText.trim() !== posted) return;
-    this.commentText = '';
+    if (posted !== null && this.commentText.trim() === posted) this.commentText = '';
+    else if (!this.unanswered || !answeredInOtherTab(event, this.unanswered)) return;
     this.unanswered = undefined;
     this.view.markForCheck();
   }
@@ -170,13 +179,13 @@ export abstract class CommentBoxes {
     this.editOriginal = comment.content;
     this.editingCommentId = comment.id;
     this.editText = comment.content;
-    this.olderEdit = null;
+    this.olderDraft = null;
     const draft = readComment(this.drafts, 'comment-edit', comment.id);
     if (!draft) return;
     // Saved after all, though nothing said so.
     if (draft.text.trim() === comment.content) this.drafts.remove('comment-edit', comment.id);
     else if ([draft.began, draft.sent?.text].includes(comment.content)) this.editText = draft.text;
-    else this.olderEdit = draft.text || null;
+    else this.olderDraft = draft;
   }
 
   savingEdit(): boolean {
@@ -186,13 +195,17 @@ export abstract class CommentBoxes {
   cancelEdit(): void {
     this.editingCommentId = null;
     this.editText = '';
-    this.olderEdit = null;
+    this.olderDraft = null;
   }
 
-  /** The reader's own Cancel: the text is not wanted any more. */
+  /** Cancel discards this edit only. Typing may have replaced the older draft in storage. */
   discardEdit(): void {
-    if (this.editingCommentId) this.drafts.remove('comment-edit', this.editingCommentId);
+    const id = this.editingCommentId;
+    if (!id) return;
+    if (this.olderDraft) keepComment(this.drafts, 'comment-edit', id, this.olderDraft);
+    else this.drafts.remove('comment-edit', id);
     this.cancelEdit();
+    this.focusEdit(id);
   }
 
   submitEdit(postId: string, commentId: string): void {
@@ -201,16 +214,18 @@ export abstract class CommentBoxes {
     // From here the draft is what is being sent; an older one shown beneath is let go.
     keepComment(this.drafts, 'comment-edit', commentId, {
       text: content,
+      postId: this.postId,
       began: this.editOriginal,
     });
-    this.olderEdit = null;
+    this.olderDraft = null;
     this.sends.dispatch(ForumActions.updateComment({ postId, commentId, content }));
   }
 
   /** The server took a comment: its text leaves the box, if it is this post's. */
   private commentAccepted({ postId, comment }: AddedComment): void {
     if (postId !== this.postId) return;
-    this.commentDraft = draftAfterSend(this.commentDraft, comment.content);
+    // The effect has already settled storage, which may now hold another tab's words.
+    this.commentText = draftAfterSend(this.commentText, comment.content);
     this.view.markForCheck();
   }
 
@@ -229,11 +244,12 @@ export abstract class CommentBoxes {
     const inEditor = !!host.querySelector('.comment-edit')?.contains(document.activeElement);
     this.cancelEdit();
     this.view.markForCheck();
-    if (inEditor)
-      setTimeout(() =>
-        host
-          .querySelector<HTMLElement>(`[data-comment="${comment.id}"] .comment-action-btn`)
-          ?.focus(),
-      );
+    if (inEditor) this.focusEdit(comment.id);
+  }
+
+  private focusEdit(id: string): void {
+    this.element.nativeElement
+      .querySelector<HTMLElement>(`[data-comment="${id}"] .comment-action-btn`)
+      ?.focus({ preventScroll: true });
   }
 }

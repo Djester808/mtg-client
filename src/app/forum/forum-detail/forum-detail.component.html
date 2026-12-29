@@ -328,42 +328,49 @@
 
               <div *ngIf="editingCommentId !== c.id" class="comment-body">{{ c.content }}</div>
 
-              <div *ngIf="editingCommentId === c.id" class="comment-edit">
-                <textarea
-                  class="comment-textarea"
-                  maxlength="4000"
-                  [(ngModel)]="editDraft"
-                  rows="3"
-                ></textarea>
+              <div [class.comment-edit]="editingCommentId === c.id">
+                @if (editingCommentId === c.id) {
+                  <label class="comment-label" for="edit-comment">Edit your comment</label>
+                  <textarea
+                    id="edit-comment"
+                    class="comment-textarea"
+                    maxlength="4000"
+                    [(ngModel)]="editDraft"
+                    rows="3"
+                  ></textarea>
+                }
+                <!-- The live region must already exist when the editor opens. -->
                 <p class="comment-note" role="status">
-                  @if (olderEdit !== null) {
+                  @if (editingCommentId === c.id && olderEdit !== null) {
                     This comment changed after you typed this, so it was not put back:
                     <span class="comment-older">{{ olderEdit }}</span>
                   }
                 </p>
-                <div class="comment-edit-actions">
-                  <button
-                    class="comment-submit-btn comment-save-btn"
-                    [attr.aria-busy]="savingEdit() ? 'true' : null"
-                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
-                    (click)="submitEdit(post.id, c.id)"
-                  >
-                    <span class="save-label">
-                      @if (savingEdit()) {
-                        <span class="copy-spinner" aria-hidden="true"></span> Saving…
-                      } @else {
-                        Save
-                      }
-                    </span>
-                  </button>
-                  <button
-                    class="comment-cancel-btn"
-                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
-                    (click)="savingEdit() || discardEdit()"
-                  >
-                    Cancel
-                  </button>
-                </div>
+                @if (editingCommentId === c.id) {
+                  <div class="comment-edit-actions">
+                    <button
+                      class="comment-submit-btn comment-save-btn"
+                      [attr.aria-busy]="savingEdit() ? 'true' : null"
+                      [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                      (click)="submitEdit(post.id, c.id)"
+                    >
+                      <span class="save-label">
+                        @if (savingEdit()) {
+                          <span class="copy-spinner" aria-hidden="true"></span> Saving…
+                        } @else {
+                          Save
+                        }
+                      </span>
+                    </button>
+                    <button
+                      class="comment-cancel-btn"
+                      [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                      (click)="savingEdit() || discardEdit()"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                }
               </div>
             </div>
           </div>
@@ -378,18 +385,27 @@
             (cancelled)="cancelDeleteComment()"
           ></app-confirm-dialog>
 
-          <ng-container *ngIf="pagination$ | async as paging">
-            <button
-              class="comment-submit-btn load-more-comments"
-              *ngIf="paging.more"
-              [disabled]="paging.loading"
-              (click)="loadMoreComments(post.id, paging.offset)"
-            >
-              Load more comments
-            </button>
-          </ng-container>
+          <ng-template #moreComments>
+            @if (pagination$ | async; as paging) {
+              @if (paging.more) {
+                <button
+                  class="load-more-comments"
+                  [attr.aria-disabled]="paging.loading ? 'true' : null"
+                  (click)="paging.loading || loadMoreComments(post.id, paging.offset)"
+                >
+                  {{ maybePosted() ? 'Load more' : 'Load more comments' }}
+                </button>
+              }
+            }
+          </ng-template>
+          @if (!maybePosted()) {
+            <ng-container *ngTemplateOutlet="moreComments" />
+          }
           <div class="comment-form" *ngIf="isLoggedIn$ | async; else signInPrompt">
+            <label class="comment-label" for="new-comment">Your comment</label>
             <textarea
+              id="new-comment"
+              #commentBox
               class="comment-textarea"
               [(ngModel)]="commentDraft"
               placeholder="Leave a comment or suggestion..."
@@ -399,6 +415,9 @@
             <p class="comment-note" role="status">
               {{ maybePosted() ? 'This may already be posted. Check the comments first.' : '' }}
             </p>
+            @if (maybePosted()) {
+              <ng-container *ngTemplateOutlet="moreComments" />
+            }
             <!-- aria-disabled, not disabled: a disabled button drops the focus it holds. -->
             <button
               class="comment-submit-btn"

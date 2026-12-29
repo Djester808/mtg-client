@@ -12,7 +12,18 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, from, of, switchMap, concatMap, toArray, takeUntil } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  from,
+  of,
+  switchMap,
+  concatMap,
+  toArray,
+  takeUntil,
+  filter,
+  take,
+} from 'rxjs';
 import { AppState } from '../../store';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { CommentBoxes } from './comment-boxes';
@@ -101,8 +112,24 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
   @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
+  @ViewChild('commentBox') private commentBox?: ElementRef<HTMLTextAreaElement>;
   loadMoreComments(id: string, offset: number): void {
+    const pressed = document.activeElement;
     this.store.dispatch(ForumActions.loadMoreComments({ id, offset }));
+    // The button leaves with the last page, or with the warning it sits under. Only then does
+    // focus move, and never on the press itself, which would open a phone's keyboard.
+    this.pagination$
+      .pipe(
+        filter((paging) => !paging.loading),
+        take(1),
+        takeUntil(this.destroy$),
+      )
+      .subscribe(() =>
+        setTimeout(() => {
+          if (pressed?.isConnected || document.activeElement !== document.body) return;
+          (this.commentBox ?? this.commentsHeading)?.nativeElement.focus({ preventScroll: true });
+        }),
+      );
   }
 
   currentUsername: string | null = null;

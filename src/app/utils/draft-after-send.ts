@@ -11,9 +11,9 @@ import { OwnerDraftsService } from '../services/owner-drafts.service';
  * | accepted          | keeps what was typed after it      | gone if it is what went           |
  * | refused           | mark cleared                       | mark cleared                      |
  * | no answer         | mark stays: warn, or drop if found | dropped if the comment now says it |
- * | changed elsewhere | emptied if another tab posts       | shown beneath the editor until    |
- * |                   | exactly this text                  | Save or Cancel; typing replaces it|
- * | deleted           | gone with its post                 | gone with its comment             |
+ * | changed elsewhere | emptied if another tab posts       | shown beneath the editor; Cancel  |
+ * |                   | exactly this text                  | keeps it, Save lets it go         |
+ * | deleted           | gone with its post                 | gone with its comment or post     |
  *
  * "No answer" is a lost connection, a 502, a 504, a reload or a sign-out. A send made while the
  * browser is offline is not marked. "Deleted" is this reader's own delete.
@@ -24,8 +24,15 @@ export interface TypedComment {
   text: string;
   /** What an edited comment said when the edit began. */
   began?: string;
+  /** Edits on other pages still belong to the post when it is deleted. */
+  postId?: string;
   /** A send that was started and never answered: what went, and when. */
-  sent?: { text: string; at: number };
+  sent?: {
+    text: string;
+    at: number;
+    /** The stored text was another tab's when the send began: acceptance must not cut it. */
+    apart?: boolean;
+  };
 }
 
 const isText = (value: unknown): value is string =>
@@ -35,6 +42,7 @@ function isTyped(value: unknown): value is TypedComment {
   const typed = value as TypedComment | null;
   return (
     isText(typed?.text) &&
+    (typed.postId === undefined || isText(typed.postId)) &&
     (typed.began === undefined || isText(typed.began)) &&
     (typed.sent === undefined || (isText(typed.sent?.text) && Number.isFinite(typed.sent.at)))
   );
@@ -67,13 +75,18 @@ export function markSent(
   text: string,
 ): void {
   const draft = readComment(drafts, scope, id) ?? { text };
-  keepComment(drafts, scope, id, { ...draft, sent: { text, at: Date.now() } });
+  // Another tab may already have replaced this box's text before Post was pressed. The send is
+  // still marked, so that an unanswered one still warns.
+  const apart = scope === 'comment' && draft.text.trim() !== text;
+  keepComment(drafts, scope, id, { ...draft, sent: { text, at: Date.now(), apart } });
 }
 
 /** The server answered that the send failed. */
 export function clearSent(drafts: OwnerDraftsService, scope: CommentDraft, id: string): void {
   const draft = readComment(drafts, scope, id);
-  if (draft) keepComment(drafts, scope, id, { ...draft, sent: undefined });
+  if (!draft) return;
+  if (scope === 'comment-edit' && draft.text.trim() === draft.began) drafts.remove(scope, id);
+  else keepComment(drafts, scope, id, { ...draft, sent: undefined });
 }
 
 /**
@@ -88,13 +101,17 @@ export function settleSent(
 ): void {
   const draft = readComment(drafts, scope, id);
   if (scope === 'comment') {
-    const text = draftAfterSend(draft?.text ?? '', sent);
+    // Only typing in the sending box carries its mark. Never strip a shared prefix
+    // from another tab's independent draft.
+    if (draft?.sent && draft.sent.text !== sent) return;
+    if (draft && !draft.sent && draft.text.trim() !== sent) return;
+    const text = draft?.sent?.apart ? draft.text : draftAfterSend(draft?.text ?? '', sent);
     // Other tabs hear that it was posted from this write; nothing else says so.
     drafts.write(scope, id, { text, posted: sent });
     keepComment(drafts, scope, id, { text });
   } else if (draft) {
     const text = draft.text.trim() === sent ? '' : draft.text;
-    keepComment(drafts, scope, id, { text, began: sent });
+    keepComment(drafts, scope, id, { ...draft, text, began: sent, sent: undefined });
   }
 }
 
@@ -117,6 +134,52 @@ export function postedByOtherTab(written: string | null): string | null {
     return isText(posted) ? posted : null;
   } catch {
     return null;
+  }
+}
+
+/**
+ * A refusal removes the mark but leaves the text. A delayed event for an earlier
+ * attempt must not dismiss a warning for a later one.
+ */
+export function answeredInOtherTab(
+  event: StorageEvent,
+  sent: NonNullable<TypedComment['sent']>,
+): boolean {
+  try {
+    const before: unknown = JSON.parse(event.oldValue ?? 'null');
+    const after: unknown = JSON.parse(event.newValue ?? 'null');
+    return (
+      isTyped(before) &&
+      before.sent?.at === sent.at &&
+      before.sent.text === sent.text &&
+      isTyped(after) &&
+      !after.sent &&
+      after.text === before.text
+    );
+  } catch {
+    return false;
+  }
+}
+
+/** Older edit drafts have no post id. The loaded comments identify those we can remove. */
+export function removePostDrafts(
+  drafts: OwnerDraftsService,
+  postId: string,
+  comments: readonly { id: string }[],
+): void {
+  drafts.remove('comment', postId);
+  for (const comment of comments) drafts.remove('comment-edit', comment.id);
+  const prefix = drafts.key('comment-edit', '');
+  if (!prefix) return;
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (!key.startsWith(prefix)) continue;
+      const id = key.slice(prefix.length);
+      if (readComment(drafts, 'comment-edit', id)?.postId === postId)
+        drafts.remove('comment-edit', id);
+    }
+  } catch {
+    drafts.saved.set(false);
   }
 }
 

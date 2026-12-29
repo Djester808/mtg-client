@@ -10,6 +10,7 @@
 // A comment's Edit and Delete join them (MtgEngine#532).
 .back-btn,
 .copy-deck-btn,
+.load-more-comments,
 .comment-action-btn {
   @include ctl-button;
   // At 200% text on a 320 px phone "← Community Decks" and "Copy to My Decks" are wider than
@@ -762,10 +763,12 @@ app-card-grid-filters.cgf-covering .cgf-group {
   word-break: break-word;
 }
 
-.comment-edit {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.comment-label {
+  @include ctl-caption;
+  display: block;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
 }
 
 .comment-note {
@@ -778,10 +781,6 @@ app-card-grid-filters.cgf-covering .cgf-group {
   &:empty {
     margin: 0;
   }
-}
-
-.comment-edit .comment-note {
-  margin: 0;
 }
 
 .comment-older {
@@ -797,31 +796,16 @@ app-card-grid-filters.cgf-covering .cgf-group {
 }
 
 .comment-textarea {
+  @include ctl-field;
+  // Keep three lines and vertical resize, with the shared field height as the floor.
+  display: block;
   width: 100%;
-  background: var(--bg-raised);
-  // A form field's edge (_form-controls.scss form-edge): --border-subtle reads at 3:1; the
-  // shared --ctl-border is about 1.5:1 until MtgEngine#454.
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font-size: calc(13px * var(--text-scale, 1));
-  font-family: inherit;
-  padding: 10px 12px;
+  height: auto;
+  min-height: var(--ctl-h);
+  padding-block: 8px;
+  margin-bottom: 8px;
   resize: vertical;
   line-height: 1.5;
-  box-sizing: border-box;
-  transition: border-color 0.15s;
-
-  // The focus edge is the full accent: at 40% it read at under 2:1 on the field.
-  &:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  // --text-dim reads at 4.5:1 or better on the field; the brown it was drawn in, about 2.3:1.
-  &::placeholder {
-    color: var(--text-dim);
-  }
 }
 
 .comment-submit-btn {

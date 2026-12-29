@@ -2,6 +2,8 @@ import { inject } from '@angular/core';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
+import { Store } from '@ngrx/store';
+import { selectActiveForumPost } from './forum.selectors';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
   Observable,
@@ -13,19 +15,27 @@ import {
   tap,
   takeUntil,
   repeat,
+  withLatestFrom,
 } from 'rxjs';
 import { AuthActions } from '../auth/auth.actions';
 import { ForumActions } from './forum.actions';
 import { ForumApiService } from '../../services/forum-api.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
-import { CommentDraft, clearSent, markSent, settleSent } from '../../utils/draft-after-send';
+import {
+  CommentDraft,
+  clearSent,
+  markSent,
+  removePostDrafts,
+  settleSent,
+} from '../../utils/draft-after-send';
 
 @Injectable()
 export class ForumEffects {
   private readonly sessionBoundary$ = this.actions$.pipe(
     ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),
   );
+  private readonly store = inject(Store);
   private readonly drafts = inject(OwnerDraftsService);
 
   /**
@@ -165,9 +175,10 @@ export class ForumEffects {
   deletePost$ = createEffect(() =>
     this.actions$.pipe(
       ofType(ForumActions.deletePost),
-      concatMap(({ id }) =>
+      withLatestFrom(this.store.select(selectActiveForumPost)),
+      concatMap(([{ id }, post]) =>
         this.api.deletePost(id).pipe(
-          tap(() => this.drafts.remove('comment', id)),
+          tap(() => removePostDrafts(this.drafts, id, post?.id === id ? post.comments : [])),
           takeUntil(
             this.actions$.pipe(
               ofType(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess),

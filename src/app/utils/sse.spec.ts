@@ -1,4 +1,4 @@
-import { parseSseFrame, readSseStream, sseErrorMessage } from './sse';
+import { streamBroke, parseSseFrame, readSseStream, sseErrorMessage } from './sse';
 
 describe('sseErrorMessage', () => {
   it('explains a failed AI assessment even when the event carries just a status', () => {
@@ -116,4 +116,18 @@ describe('readSseStream', () => {
 
     expect(seen).toEqual(['café']);
   });
+});
+
+describe('streamBroke', () => {
+  for (const [online, error, expected] of [
+    [true, new TypeError('fetch failed'), 'Cannot reach the server. Check your connection.'],
+    [false, new TypeError('fetch failed'), 'You are offline. Reconnect, then try again.'],
+    [false, new Error('internal'), 'Stream failed'],
+    [true, null, 'Stream failed'],
+  ] as const) {
+    it('returns ' + expected + ' for ' + error, () => {
+      spyOnProperty(navigator, 'onLine').and.returnValue(online);
+      expect(streamBroke(error, 'Stream failed')).toBe(expected);
+    });
+  }
 });
