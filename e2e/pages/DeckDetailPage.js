@@ -276,7 +276,8 @@ class DeckDetailPage extends BasePage {
   }
 
   async closeRulesDrawer() {
-    const close = await this.driver.findElements(By.css('[aria-label="Close rules"]'));
+    // The label names the format ("Close commander rules"), so the class is what holds still.
+    const close = await this.driver.findElements(By.css('.side-panel-close'));
     if (close.length) await this.driver.executeScript('arguments[0].click()', close[0]);
     await this.driver.sleep(400);
   }

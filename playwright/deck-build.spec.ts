@@ -422,7 +422,7 @@ async function checkVerdict(page: Page) {
   await expect
     .soft(rules.locator('.status-problem').filter({ hasText: "Outside your commander's colors" }))
     .toHaveCount(rows.length);
-  await page.getByRole('button', { name: 'Close rules' }).click();
+  await page.getByRole('button', { name: /^Close .*rules$/ }).click();
   await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
   const tiles = await page.locator('.results app-deck-build-row').evaluateAll((els) =>
     els.map((el) => ({

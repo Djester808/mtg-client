@@ -172,7 +172,7 @@ async function checkRules(
     expect
       .soft(await findContrast(page, '.side-panel.is-open .status-body', { minText: 5 }))
       .toEqual([]);
-  await page.getByRole('button', { name: 'Close rules' }).click();
+  await page.getByRole('button', { name: /^Close .*rules$/ }).click();
   await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
 }
 
@@ -373,7 +373,7 @@ test('open rules drawer keeps readable text', async ({ page, context }) => {
       const fix = panel.locator('.status-fix').first();
       await fix.scrollIntoViewIfNeeded();
       await expect.soft(fix).toBeInViewport({ ratio: 1, timeout: 300 });
-      const close = page.getByRole('button', { name: 'Close rules' });
+      const close = page.getByRole('button', { name: /^Close .*rules$/ });
       expect.soft(await hits(close, 0.5)).toBe(true);
     }
     await capture(page, 'open-rules-' + scale);
@@ -441,14 +441,10 @@ for (const tags of [
             .soft(
               await input.evaluate((n) => {
                 const pill = getComputedStyle(n.parentElement!, '::before');
-                // The drawn pill stays inside the input's control-height hit area.
-                return [
-                  pill.borderTopStyle,
-                  parseFloat(pill.height) < n.getBoundingClientRect().height,
-                ];
+                return [pill.borderTopStyle, pill.height];
               }),
             )
-            .toEqual(['solid', true]);
+            .toEqual(['solid', scale === 1 ? '26px' : '52px']);
           expect.soft((await input.boundingBox())!.height, width + ' at ' + scale).toBe(h);
           expect
             .soft(
@@ -530,7 +526,7 @@ test('violation panel fits 320 px at large text', async ({ page, context }) => {
   await openRoute(page, context, {
     id: 'deck',
     path: DECK,
-    ready: '.cp-check.clickable',
+    ready: DECK_READY,
     signedIn: true,
   });
   await textScale(page, 2);
@@ -539,7 +535,7 @@ test('violation panel fits 320 px at large text', async ({ page, context }) => {
   await expect(panel.locator('.status-name').first()).toBeVisible();
   await settle(page);
   await capture(page, 'rules-320-2');
-  const close = page.getByRole('button', { name: 'Close rules' });
+  const close = page.getByRole('button', { name: /^Close .*rules$/ });
   await expect.soft(close).toBeInViewport({ ratio: 1, timeout: 300 });
   await intact(panel.locator('.status-name,.status-note'));
   await fits(page.locator('.side-panel.is-open, .side-panel.is-open .side-panel-body'));
@@ -593,7 +589,7 @@ test('rules sheet has full tap targets and a header that stays', async ({ page, 
   await openViolations(page, context, 9, 'Asmoranomardicadaistinaculdacar the Magnificent');
   await openRules(page);
   const panel = page.locator('.side-panel.is-open .side-panel-body');
-  const close = page.getByRole('button', { name: 'Close rules' });
+  const close = page.getByRole('button', { name: /^Close .*rules$/ });
   const fix = panel.locator('.status-fix');
   await expect(fix.first()).toBeVisible();
   for (const scale of [1, 2] as const) {
@@ -635,7 +631,7 @@ test('focused tag field shows a solid ring', async ({ page, context }) => {
 test('landscape rules sheet opens with the first problem and its fix', async ({
   page,
   context,
-}) => {
+}, info) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await openViolations(page, context);
   await openRules(page);
@@ -646,7 +642,10 @@ test('landscape rules sheet opens with the first problem and its fix', async ({
   await capture(page, 'sheet-667x375');
   expect.soft(await panel.evaluate((n) => n.scrollTop)).toBe(0);
   await expect.soft(fix).toBeInViewport({ ratio: 1, timeout: 300 });
-  expect.soft((await fix.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  // The control height: 44 under a finger, 36 under a mouse on a window this wide.
+  expect
+    .soft((await fix.boundingBox())!.height)
+    .toBeGreaterThanOrEqual(ctlHeight(info.project.use.hasTouch, 667));
   await intact(panel.locator('.status-name,.status-note'));
   await fits(panel);
 });

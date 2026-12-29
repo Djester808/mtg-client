@@ -57,7 +57,16 @@ for (const count of [0, 3, 4]) {
       const boxes = await items.evaluateAll((nodes) =>
         nodes.map((n) => {
           const { x, y, right, bottom } = n.getBoundingClientRect();
-          return { x, y, right, bottom, overflow: n.scrollWidth - n.clientWidth };
+          // A chip's remove button has a full-size target around its mark (a pseudo-element),
+          // so a chip is measured by what it draws: its text and the button's own box.
+          let overflow = n.scrollWidth - n.clientWidth;
+          if (n.matches('.deck-tag')) {
+            const content = document.createRange();
+            content.selectNodeContents(n);
+            const drawn = content.getBoundingClientRect();
+            overflow = Math.max(drawn.right - right, x - drawn.left);
+          }
+          return { x, y, right, bottom, overflow };
         }),
       );
 

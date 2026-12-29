@@ -1,4 +1,5 @@
 import type { BrowserContext, CDPSession, Page } from '@playwright/test';
+import deck from './fixtures/deck-detail.json';
 import { expect, fonts, openRoute, routeFixtures, settle, test } from './support/kit';
 
 // MtgEngine#645: the deck's side drawer (Stats and Commander) opened by animating `width` from
@@ -53,6 +54,10 @@ interface Frame {
 
 async function openDeck(page: Page, context: BrowserContext): Promise<CDPSession> {
   await routeFixtures(page);
+  // Only a Commander deck has a header button for the Commander drawer (MtgEngine#848).
+  await page.route('**/api/decks/' + DECK, (r) =>
+    r.fulfill({ json: { ...deck, format: 'commander' } }),
+  );
   await fonts(page, 'dejavu');
   await openRoute(page, context, {
     id: 'deck-detail',
