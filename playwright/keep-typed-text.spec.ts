@@ -168,6 +168,33 @@ for (const host of hosts) {
   });
 }
 
+test('a failure after its window was closed comes back with the text', async ({
+  page,
+  context,
+}) => {
+  await openScreen(page, context, 'decks');
+  const writes = await holdWrites(page);
+  await fonts(page, 'dejavu');
+
+  let dialog = await openDialog(page, 'New Deck');
+  await dialog.getByLabel('Deck Name').fill('Second');
+  await dialog.getByRole('button', { name: 'Create' }).click();
+  // After 5 seconds the window says so, and lets go.
+  await expect(dialog.getByRole('status')).toHaveText('Still saving. You can close this window.', {
+    timeout: 8000,
+  });
+  await capture(page, 'decks-window-slow');
+  await dialog.getByRole('button', { name: 'Cancel' }).click();
+  await writes[0]();
+  await expect(page.getByText(`“Second” wasn’t created. ${REASON}`)).toBeVisible();
+
+  dialog = await openDialog(page, 'New Deck');
+  await expect(dialog.getByLabel('Deck Name')).toHaveValue('Second');
+  await expect(dialog.getByRole('alert')).toHaveText(REASON);
+  await settle(page);
+  await capture(page, 'decks-window-late-failure');
+});
+
 test('the deck page keeps a refused name, and its header stays put', async ({
   page,
   context,
