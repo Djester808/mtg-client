@@ -1,6 +1,5 @@
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
@@ -26,6 +25,7 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
+import { failureOf, queryNoticeOf } from './collection-failures';
 import { collectionWriteClock, writesFor } from './collection-write';
 import {
   selectActiveCollection,
@@ -35,53 +35,11 @@ import {
 import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError } from '../../utils/http-error.utils';
 import { moveFailure } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
-
-/** The HTTP status of a failed load; 0 when the request never got a response. */
-const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
-
-function failureOf(err: unknown) {
-  const status = statusOf(err);
-  const { message } = loadFailure(err);
-  return message ? { status, message } : { status };
-}
-
-/** What each query field is called on screen, for a 400 that names the field. */
-const FIELD_NAMES: Record<string, string> = {
-  Query: 'The search',
-  Language: 'The language code',
-  Tag: 'The tag',
-};
-
-/**
- * Why the server refused a collection query — a 400 past a request limit or a 429 — in a
- * sentence for the filter bar; null for any other failure.
- *
- * Only a ProblemDetails object is read, and a non-JSON body (a proxy's HTML page, plain
- * text) is never shown. A `detail` comes from the API's own handler, which writes it for
- * people ("Too many searches. Wait 3 seconds and try again."), so it is shown as sent. A
- * 400 from model validation has no detail, and its field messages are written for
- * developers ("The field Query must be a string with a maximum length of 200."), so a length
- * limit is reworded from the field and the number, and anything else gets a fixed sentence.
- */
-const queryNoticeOf = (err: unknown): string | null => {
-  if (!(err instanceof HttpErrorResponse)) return null;
-  if (err.status === 429) return describeHttpError(err);
-  if (err.status !== 400) return null;
-  const body = (err.error ?? {}) as { detail?: unknown; errors?: Record<string, unknown> };
-  if (typeof body.detail === 'string' && body.detail) return body.detail;
-  for (const [field, messages] of Object.entries(body.errors ?? {})) {
-    const limit = /maximum length of (\d+)/.exec(
-      String(Array.isArray(messages) ? messages[0] : ''),
-    );
-    if (limit) return `${FIELD_NAMES[field] ?? 'A filter'} can be at most ${limit[1]} characters.`;
-  }
-  return 'The server could not run this search. Check the filters and try again.';
-};
 
 /** The collection totals an action carries, if its answer had them. */
 const summaryOf = (action: object): CollectionSummary | null | undefined =>

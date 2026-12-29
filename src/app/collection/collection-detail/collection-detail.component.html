@@ -136,11 +136,11 @@
         ></ng-container>
       </ng-container>
 
-      <!-- The cards below answer an older search. The selection bar says it for merged tiles. -->
+      <!-- The cards below answer an older search. The selection bar says it where it holds. -->
       <app-load-error
         *ngIf="
           paging.hold === 'failed' &&
-          !(moves.selectMode && groupSameCard) &&
+          !(moves.selectMode && selectionHold) &&
           (queryNotice$ | async) === ''
         "
         class="stale-rows"
@@ -523,6 +523,7 @@
   [cards]="toolsCollection.cards"
   [merged]="groupSameCard"
   [mayHideCopies]="mayHideCopies"
+  [otherFiltersHide]="filters.splitsBeyondFinish"
   [finishFilter]="filters.finish"
   [conditionFilter]="filters.condition"
   [tagFilter]="filters.tag"
@@ -586,7 +587,7 @@
       class="collection-select"
       type="button"
       [attr.aria-pressed]="moves.selectMode"
-      (click)="moves.toggleSelectMode()"
+      (click)="toggleSelect()"
       appNeedsConnection
       [keepOnOffline]="moves.selectMode"
       title="Select several cards to move at once"

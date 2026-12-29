@@ -2,7 +2,7 @@
 // taken with it (MtgEngine#962, #997). Mirrors MtgEngine.Api/Dtos SeenCollectionCard.
 
 import { HttpErrorResponse } from '@angular/common/http';
-import { CARD_FINISHES, finishQuantity, finishTotal } from '../models/card-finishes';
+import { CARD_FINISHES, FinishInfo, finishQuantity, finishTotal } from '../models/card-finishes';
 import { CollectionCardDto } from '../models/collection.models';
 import { describeHttpError } from './http-error.utils';
 
@@ -16,6 +16,7 @@ export interface SeenCard {
 /** The API's words for a bulk change it refused because a row changed or left. */
 const CHANGED = 'Some cards changed. Reload and try again.';
 const GONE = 'One or more selected cards are no longer in this collection.';
+const NO_FINISH = 'Some selected cards have no copy in that finish. Reload and try again.';
 
 /**
  * One snapshot per selected id, in the order the ids are sent. `rows` are the stored rows the
@@ -92,6 +93,23 @@ export function leftOutFinishes(
     : names.join(' and ');
 }
 
+/**
+ * What a remove of one finish takes from the selected rows, or null when it cannot: no Finish
+ * filter, or a selected row that is not loaded or holds no copy of it (the API refuses that).
+ */
+export function finishTake(
+  ids: ReadonlySet<string>,
+  rows: readonly CollectionCardDto[],
+  finish: string,
+): { finish: FinishInfo; copies: number } | null {
+  const info = CARD_FINISHES.find((f) => f.value === finish);
+  const picked = rows.filter((row) => ids.has(row.id));
+  if (!info || !picked.length || picked.length !== ids.size) return null;
+  const counts = picked.map((row) => finishQuantity(row, info.value));
+  if (counts.includes(0)) return null;
+  return { finish: info, copies: counts.reduce((a, b) => a + b) };
+}
+
 function cardWords(n: number): string {
   return `${n} ${n === 1 ? 'card' : 'cards'}`;
 }
@@ -110,5 +128,6 @@ export function moveFailure(collectionId: string, targetCollectionId: string, er
 export function isStaleSelection(err: unknown): boolean {
   if (!(err instanceof HttpErrorResponse)) return false;
   const detail = err.error?.detail;
-  return (err.status === 409 && detail === CHANGED) || (err.status === 404 && detail === GONE);
+  if (err.status === 409) return detail === CHANGED || detail === NO_FINISH;
+  return err.status === 404 && detail === GONE;
 }

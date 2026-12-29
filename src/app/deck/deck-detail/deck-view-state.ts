@@ -77,29 +77,33 @@ export class DeckViewState {
   private judged?: { key: string; ids: Set<string> };
 
   /**
-   * Cards the page marks as against a rule of the deck's format. A Commander list is the server's:
-   * while the deck is checked the last one stands, and after a failed check there is none. Other
-   * formats are read off the card data, so no check holds their list back (#1024).
+   * Cards the page marks as against a rule of the deck's format: in Commander the server's verdict,
+   * elsewhere the card data and the server's cards together. While the deck is checked the last
+   * list of the same format stands. A check still out or failed leaves the card data, which needs
+   * no server and which only the other formats are read from (#1024).
    */
   private broken(deck: DeckDetailDto): Set<string> {
     if (this.brokenMemo?.deck === deck) return this.brokenMemo.ids;
     const key = `${deck.id} ${deck.format}`;
-    let ids: Set<string>;
-    if (deck.legalityCheck && deck.format === 'commander') {
-      const last = deck.legalityCheck === 'pending' && this.judged?.key === key;
-      ids = last ? this.judged!.ids : new Set();
-    } else {
-      ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
-      for (const card of deck.cards)
-        if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
-      // Outside Commander the card data does not know every rule (copies, restricted, colours),
-      // so the server's cards are listed too. A Commander deck's are marked above.
-      if (deck.format !== 'commander')
-        for (const { oracleId } of deck.legality?.cards ?? [])
-          for (const card of judgedRows(deck, oracleId)) ids.add(card.id);
-      this.judged = { key, ids };
-    }
+    const ids = this.ruledOut(deck);
+    if (!deck.legalityCheck) this.judged = { key, ids };
+    else if (deck.legalityCheck === 'pending' && this.judged?.key === key)
+      for (const id of this.judged.ids) ids.add(id);
     this.brokenMemo = { deck, ids };
+    return ids;
+  }
+
+  /** What the deck as it stands rules out, before any memory of an earlier verdict. */
+  private ruledOut(deck: DeckDetailDto): Set<string> {
+    const ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
+    // Both are empty while a Commander deck is checked: its card marks are the verdict's.
+    for (const card of deck.cards)
+      if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
+    // Outside Commander the card data does not know every rule (copies, restricted, colours),
+    // so the server's cards are listed too. A Commander deck's are marked above.
+    if (deck.format !== 'commander')
+      for (const { oracleId } of deck.legality?.cards ?? [])
+        for (const card of judgedRows(deck, oracleId)) ids.add(card.id);
     return ids;
   }
 

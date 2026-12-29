@@ -22,6 +22,22 @@
   .detail-shell:has(.select-bar) > .detail-body {
     min-height: calc(100% - var(--selection-height, 0px));
   }
+  // At 320 x 568 the dock and the Undo line leave one line under the filter bar: the heading
+  // that says why the list is empty takes it (MtgEngine#1077).
+  .detail-shell:has(.select-bar) .no-results {
+    gap: 4px;
+    padding: 0 4px 16px;
+
+    .empty-title {
+      margin: 0;
+      // Capped, so the words take less of a small screen at 200% text (#1087).
+      font-size: min(calc(15px * var(--text-scale, 1)), 20px);
+    }
+
+    .empty-sub {
+      margin: 0;
+    }
+  }
 }
 
 // Keep the same scroll range when Clear removes the strip above the cards.
@@ -712,4 +728,39 @@ app-collection-insights {
 .add-btn,
 .back-btn {
   @include ctl-wrap;
+}
+
+// The Undo line comes up over the foot of the list (MtgEngine#1087). An empty list keeps room
+// for it under its words at all times, so they can be scrolled clear of it and nothing moves
+// when it comes or goes. Sideways the Select dock lies over the cards too, hence its height.
+// A filtered list already ends with 84px under its words, so it needs that much less.
+.detail-shell .empty-state.empty-state {
+  --undo-room: calc(100px * var(--text-scale, 1));
+  padding-bottom: var(--undo-room);
+
+  &.no-results {
+    padding-bottom: calc(var(--undo-room) - 84px);
+  }
+
+  @include short-landscape {
+    // Wide enough here for the line to stay one row, so the room does not grow with the text:
+    // a scaled one took the button off the top of the list at the end of the scroll.
+    --undo-room: 100px;
+    padding-bottom: calc(var(--undo-room) + var(--selection-height, 0px));
+
+    // The dock and the line leave 166px of a sideways screen. At 200% text in DejaVu the
+    // heading was 218px, hence the upright phone's cap, and the sentence a fraction over
+    // 166px, hence the closer rows.
+    .empty-title {
+      font-size: min(calc(15px * var(--text-scale, 1)), 20px);
+    }
+
+    .empty-sub {
+      line-height: 1.3;
+    }
+
+    &.no-results {
+      padding-bottom: calc(var(--undo-room) - 84px + var(--selection-height, 0px));
+    }
+  }
 }

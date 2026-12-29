@@ -27,6 +27,15 @@ describe('CollectionSelectBarComponent — the reason they are off', () => {
   });
   afterEach(() => bar.remove());
 
+  it('offers Select all without a number, and off, when no card is shown', () => {
+    fixture.componentRef.setInput('count', 0);
+    fixture.componentRef.setInput('total', 0);
+    fixture.detectChanges();
+    const all = bar.querySelector<HTMLButtonElement>('.select-all')!;
+    expect(all.textContent!.trim()).toBe('Select all');
+    expect(all.disabled).toBeTrue();
+  });
+
   it('switches the buttons off at once but says nothing of a quick answer', fakeAsync(() => {
     const height = bar.offsetHeight;
     hold('loading');
