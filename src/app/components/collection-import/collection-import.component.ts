@@ -59,6 +59,8 @@ import {
   importRefusalNote,
   importRowMeta,
   importSent,
+  IMPORT_SOURCES,
+  IMPORT_SOURCE_NAMES,
   importSkipNote,
   importTally,
   lineFinish,
@@ -113,23 +115,8 @@ export class CollectionImportComponent {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly cdr = inject(ChangeDetectorRef);
 
-  readonly sources: { value: CollectionImportSource | ''; label: string }[] = [
-    { value: '', label: 'Find out from the file' },
-    { value: 'csv', label: 'Full CSV' },
-    { value: 'manabox', label: 'ManaBox' },
-    { value: 'moxfield', label: 'Moxfield' },
-    { value: 'archidekt', label: 'Archidekt' },
-    { value: 'tcgplayer', label: 'TCGplayer' },
-    { value: 'text', label: 'Text list (TXT)' },
-  ];
-  readonly sourceNames: Record<CollectionImportSource, string> = {
-    csv: 'Full CSV',
-    manabox: 'ManaBox',
-    moxfield: 'Moxfield',
-    archidekt: 'Archidekt',
-    tcgplayer: 'TCGplayer',
-    text: 'Text list',
-  };
+  readonly sources = IMPORT_SOURCES;
+  readonly sourceNames = IMPORT_SOURCE_NAMES;
 
   readonly file = signal<File | null>(null);
   source: CollectionImportSource | '' = '';
@@ -142,6 +129,8 @@ export class CollectionImportComponent {
   private readonly cancelFixes = new Subject<void>();
   /** A commit is on its way. It locks the sheet: an import half-seen is worse than a wait. */
   readonly busy = signal(false);
+  /** A name is being looked up; its answer changes the lines, so Import waits for it. */
+  readonly looking = computed(() => [...this.fixes().values()].some((fix) => fix.busy));
   readonly error = signal('');
   readonly preview = signal<CollectionImportPreviewDto | null>(null);
   readonly choices = signal<ReadonlyMap<number, CollectionImportPrintingDto>>(new Map());
@@ -272,6 +261,7 @@ export class CollectionImportComponent {
   }
 
   choose(row: CollectionImportRowDto, scryfallId: string) {
+    if (this.busy()) return;
     this.countPage.set(0);
     const candidates = row.candidates.length
       ? row.candidates
@@ -287,6 +277,7 @@ export class CollectionImportComponent {
   }
 
   skip(row: CollectionImportRowDto) {
+    if (this.busy()) return;
     this.forget(row.line);
     if (this.unmark(row.line)) return this.focusNextRefused();
     // The Skip button goes with the choice, which would drop focus to <body>.
@@ -324,6 +315,7 @@ export class CollectionImportComponent {
 
   /** Takes a refused ready row out of this import, then goes on to the next one. */
   leaveOut(row: CollectionImportRowDto) {
+    if (this.busy()) return;
     this.countPage.set(0);
     this.dropped.update((all) => new Set(all).add(row.line));
     this.unmark(row.line);
@@ -370,7 +362,7 @@ export class CollectionImportComponent {
   find(row: CollectionImportRowDto) {
     const fix = this.fixes().get(row.line);
     const name = fix?.name.trim() ?? '';
-    if (!fix || fix.busy) return;
+    if (!fix || fix.busy || this.busy()) return;
     if (!name) {
       this.setFix(row.line, { ...fix, error: 'Type the card name.' });
       return;
@@ -400,6 +392,8 @@ export class CollectionImportComponent {
             })),
           );
         }),
+        // Import waits for this, so it must end.
+        timeout({ first: IMPORT_PREVIEW_TIMEOUT_MS }),
         takeUntil(this.cancelFixes),
       )
       .subscribe({
@@ -436,7 +430,7 @@ export class CollectionImportComponent {
 
   commit() {
     const lines = importLines(this.rows(), this.choices());
-    if (this.busy() || !lines.length || this.overLimit()) return;
+    if (this.busy() || this.looking() || !lines.length || this.overLimit()) return;
     // Taken now: a refusal names lines by their place in this request.
     const sent = importSent(this.rows(), this.choices());
     this.busy.set(true);
@@ -462,9 +456,11 @@ export class CollectionImportComponent {
         error: (e) => {
           this.busy.set(false);
           const message = describeHttpError(e, 'The import could not be saved. Please try again.');
+          const now = importSent(this.rows(), this.choices());
           const refused =
-            listedRefusal(e?.error, sent) ?? importRefusal(message, this.rows(), this.choices());
-          if (!refused) {
+            listedRefusal(e?.error, sent, now) ??
+            importRefusal(message, this.rows(), this.choices());
+          if (!refused?.lines.size) {
             this.error.set(message);
             // The API asks for a fresh preview: the button for it takes Import's place.
             if (message.endsWith('Preview the file again.')) {

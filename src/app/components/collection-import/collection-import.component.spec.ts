@@ -2000,4 +2000,157 @@ describe('Collection import sheet', () => {
       expect(el().querySelector('.is-refused')).toBeNull();
     });
   });
+
+  describe('while the import is being sent (MtgEngine#1023)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const counts = (nonfoil: number) => ({ nonfoil, foil: 0, etched: 0 });
+    const old = { ...clb, owned: counts(1) };
+    const core = { ...m11, owned: counts(7) };
+    const rows = () => [
+      importRow({ line: 1, match: { ...importPrinting('p1', 'lea', '1'), owned: counts(0) } }),
+      importRow({ line: 2, status: 'ambiguous', candidates: [old, core] }),
+    ];
+    const send = () => {
+      click('Import 2 cards');
+      return http.expectOne('/api/collections/c1/import');
+    };
+    const ready = () => {
+      readFile('', preview({ rows: rows() }));
+      sheet.choose(sheet.toChoose()[0], 'm11');
+      fixture.detectChanges();
+    };
+    const saved = { copies: 2, created: 2, updated: 0, unchanged: 0 };
+    const refusal = (refusedLines: unknown[], refusedLineCount = refusedLines.length) => ({
+      detail: "Sol Ring (LEA 1) doesn't come in regular.",
+      refusedLines,
+      refusedLineCount,
+    });
+    const refuse = (body: object) => ({ body, status: { status: 400, statusText: 'Bad' } });
+    const marks = () =>
+      Array.from(el().querySelectorAll('.is-refused')).map((r) => r.getAttribute('data-line'));
+    const footer = () => el().querySelector('.import-error')?.textContent?.trim();
+
+    it('turns the row controls off until the answer is in', () => {
+      ready();
+      const skip = () => button('Skip')!;
+      const request = send();
+      fixture.detectChanges();
+      skip().focus();
+      expect(document.activeElement).not.toBe(skip());
+
+      const { body, status } = refuse({ detail: 'Broke.' });
+      request.flush(body, status);
+      fixture.detectChanges();
+      skip().focus();
+      expect(document.activeElement).toBe(skip());
+    });
+
+    it('changes, skips and leaves out nothing, and counts what was sent after a success', () => {
+      ready();
+      const before = sheet.totals();
+      const request = send();
+
+      sheet.choose(sheet.toChoose()[0], 'clb');
+      sheet.skip(sheet.toChoose()[0]);
+      sheet.leaveOut(rows()[0]);
+
+      expect(sheet.choices().get(2)?.scryfallId).toBe('m11');
+      expect(sheet.dropped().size).toBe(0);
+      request.flush(saved);
+      fixture.detectChanges();
+      expect(before).not.toBeNull();
+      expect(sheet.totals()).toEqual(before);
+    });
+
+    it('waits for a running lookup before it imports, so its answer is in what is sent', () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+
+      expect(button('Import 3 cards')!.disabled).toBeTrue();
+      sheet.commit();
+      http.expectNone('/api/collections/c1/import');
+
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      fixture.detectChanges();
+      click('Import 4 cards');
+      const request = http.expectOne('/api/collections/c1/import');
+      expect(request.request.body.lines.length).toBe(2);
+      request.flush(saved);
+    });
+
+    it('starts no lookup during a send', () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Import 3 cards');
+
+      sheet.find(sheet.notFound()[0]);
+
+      http.expectNone((r) => r.url === '/api/cards/by-name');
+      http.expectOne('/api/collections/c1/import').flush(saved);
+    });
+
+    it('gives up a lookup that never answers, so Import is not held for good', fakeAsync(() => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      const lookup = http.expectOne((r) => r.url === '/api/cards/by-name');
+
+      tick(IMPORT_PREVIEW_TIMEOUT_MS);
+      fixture.detectChanges();
+
+      expect(lookup.cancelled).toBeTrue();
+      expect(button('Import 3 cards')!.disabled).toBeFalse();
+      flush();
+    }));
+
+    // The handlers refuse changes during a send; these set the state behind them.
+    const changes: [string, () => void][] = [
+      ['another printing', () => sheet.choices.set(new Map([[2, old]]))],
+      ['another finish', () => sheet.choices.set(new Map([[2, { ...core, finish: 'etched' }]]))],
+      ['skipped', () => sheet.choices.set(new Map())],
+    ];
+    for (const [what, change] of changes) {
+      it(`leaves a listed row unmarked when it is now ${what}`, () => {
+        ready();
+        const request = send();
+        change();
+        const { body, status } = refuse(refusal([{ index: 0 }, { index: 1 }]));
+        request.flush(body, status);
+        fixture.detectChanges();
+
+        expect(marks()).toEqual(['1']);
+        expect(footer()).toBe('Nothing imported. See line 1.');
+      });
+    }
+
+    it('shows the sentence, and marks nothing, when no listed row is still as sent', () => {
+      ready();
+      const request = send();
+      sheet.choices.set(new Map());
+      const { body, status } = refuse(refusal([{ index: 1 }]));
+      request.flush(body, status);
+      fixture.detectChanges();
+
+      expect(marks()).toEqual([]);
+      expect(footer()).toBe("Sol Ring (LEA 1) doesn't come in regular.");
+    });
+
+    it('keeps an unreadable entry in the total', () => {
+      ready();
+      const request = send();
+      const { body, status } = refuse(refusal([{ index: 0 }, {}, null]));
+      request.flush(body, status);
+      fixture.detectChanges();
+
+      expect(footer()).toBe('Nothing imported. 3 rows need a change. 1 is marked, from line 1.');
+    });
+  });
 });

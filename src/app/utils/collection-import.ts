@@ -9,6 +9,7 @@ import {
   CollectionImportPreviewDto,
   CollectionImportPrintingDto,
   CollectionImportRowDto,
+  CollectionImportSource,
 } from '../models/collection-import.models';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
 import { printingOption } from './printing-options';
@@ -140,35 +141,44 @@ export interface ImportRefusal {
   unlisted: number;
 }
 
-/** The file line and finish of each line {@link importLines} sends, in the order it sends them. */
+/** What {@link importLines} sends for each file line, in the order it sends them. */
 export function importSent(rows: readonly CollectionImportRowDto[], choices: ImportChoices) {
   return rows.flatMap((row) => {
     const printing = row.status === 'invalid' ? null : chosenPrinting(row, choices);
-    return printing ? [{ line: row.line, finish: lineFinish(row, printing) }] : [];
+    if (!printing) return [];
+    return [{ line: row.line, scryfallId: printing.scryfallId, finish: lineFinish(row, printing) }];
   });
 }
 
 /**
  * The rows a refusal lists (MtgEngine#1023): `refusedLines` names each by its place in the
- * request. Null when the answer lists none that can be read, as an older API's does.
+ * request. Null when the answer lists none that can be read, as an older API's does. Only a row
+ * that is still `now` as it was `sent` is marked, so `lines` can come back empty.
  */
 export function listedRefusal(
   body: unknown,
   sent: ReturnType<typeof importSent>,
+  now: ReturnType<typeof importSent>,
 ): ImportRefusal | null {
   const answer = body as { refusedLines?: unknown; refusedLineCount?: unknown } | null;
   const listed = answer?.refusedLines;
   if (!Array.isArray(listed)) return null;
   const lines = new Map<number, CardFinish>();
+  let readable = 0;
   for (const entry of listed as ({ index?: unknown } | null)[]) {
     const index = entry?.index;
     // A string such as "length" would read a property of the array.
     const row = typeof index === 'number' ? sent[index] : undefined;
-    if (row) lines.set(row.line, row.finish);
+    if (!row) continue;
+    readable++;
+    const same = now.find((n) => n.line === row.line);
+    if (same?.scryfallId === row.scryfallId && same.finish === row.finish)
+      lines.set(row.line, row.finish);
   }
-  if (!lines.size) return null;
+  if (!readable) return null;
   const count = answer?.refusedLineCount;
-  const unlisted = Number.isInteger(count) ? Math.max(0, (count as number) - listed.length) : 0;
+  // Entries that cannot be read stay in the total.
+  const unlisted = Number.isInteger(count) ? Math.max(0, (count as number) - readable) : 0;
   return { lines, unlisted };
 }
 
@@ -330,6 +340,25 @@ export function candidateOptions(
     };
   });
 }
+
+/** The file formats the sheet offers, and each one's name in the summary. */
+export const IMPORT_SOURCES: { value: CollectionImportSource | ''; label: string }[] = [
+  { value: '', label: 'Find out from the file' },
+  { value: 'csv', label: 'Full CSV' },
+  { value: 'manabox', label: 'ManaBox' },
+  { value: 'moxfield', label: 'Moxfield' },
+  { value: 'archidekt', label: 'Archidekt' },
+  { value: 'tcgplayer', label: 'TCGplayer' },
+  { value: 'text', label: 'Text list (TXT)' },
+];
+export const IMPORT_SOURCE_NAMES: Record<CollectionImportSource, string> = {
+  csv: 'Full CSV',
+  manabox: 'ManaBox',
+  moxfield: 'Moxfield',
+  archidekt: 'Archidekt',
+  tcgplayer: 'TCGplayer',
+  text: 'Text list',
+};
 
 /** The largest file a preview reads: the API's CollectionImportLimits.MaxFileBytes. */
 export const IMPORT_MAX_FILE_BYTES = 2 * 1024 * 1024;
