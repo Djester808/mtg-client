@@ -34,13 +34,13 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
         [serverQueryError]="queryError"
         [facets]="true"
         [sortControls]="sortControls"
-        [ownableTypes]="ownableTypes"
+        [panelBar]="panelBar"
         [setOptions]="setOptions"
         zoomLabel="100%"
       >
         <ng-container cgfView>
           <app-collection-view
-            *ngIf="ownableTypes"
+            *ngIf="panelBar"
             layout="visual"
             group="none"
             sort="name"
@@ -50,9 +50,7 @@ import { PHONE_QUERY } from '../../shared/breakpoints.service';
             [zoom]="1"
             [merged]="false"
           ></app-collection-view>
-          <button style="grid-area:select;width:74px;height:44px" *ngIf="ownableTypes">
-            Select
-          </button>
+          <button style="grid-area:select;width:74px;height:44px" *ngIf="panelBar">Select</button>
         </ng-container>
         <ng-container cgfLeft>
           <!-- Side by side, as both pages now project them: Group By then Layout. Stacking
@@ -76,7 +74,7 @@ class HostComponent {
   queryError = '';
   setOptions = [{ value: '__all', label: 'All Sets' }];
   sortControls = false;
-  ownableTypes = false;
+  panelBar = false;
   rightW = 200;
   textScale = 1;
   width = 1400;
@@ -365,7 +363,7 @@ describe('Collection bar layout (owned-copy filters)', () => {
     const host = fixture.componentInstance;
     host.width = width;
     host.textScale = textScale;
-    host.ownableTypes = true;
+    host.panelBar = true;
     host.sortControls = true;
     // The real pickers are text, so they grow with the text step; the probes follow.
     host.leftGroups = [
@@ -448,7 +446,7 @@ describe('Collection bar layout (owned-copy filters)', () => {
     expect(renderCollectionBar(1520).querySelectorAll('.owned-filters').length).toBe(1);
     fixture!.destroy();
     fixture!.nativeElement.remove();
-    // The deck: no ownableTypes. Its bar used to carry an empty second block, a band of
+    // A forum deck: no panelBar. Its bar used to carry an empty second block, a band of
     // padding under the facet chips with nothing in it.
     fixture = TestBed.createComponent(HostComponent);
     fixture.componentInstance.width = 1520;

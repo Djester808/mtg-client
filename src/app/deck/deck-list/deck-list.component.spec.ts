@@ -1,6 +1,6 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { ChangeDetectorRef, NO_ERRORS_SCHEMA } from '@angular/core';
+import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { ReactiveFormsModule } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
@@ -18,7 +18,8 @@ import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { settleLayout } from '../../testing/layout-settle';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
-import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
+import { pressKey } from '../../testing/radio-group';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 
 function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
   return {
@@ -961,126 +962,163 @@ describe('DeckListComponent — offline', () => {
   });
 });
 
-// ── The Format choice is a radio group (MtgEngine#648) ──────────────────────
+// ── The Format choice is the app's dropdown (MtgEngine#844) ─────────────────
 
-describe('DeckListComponent — Format radio group', () => {
-  afterEach(() => TestBed.resetTestingModule());
+/** The same nine the deck page's Format menu offers, under "No format". */
+const FORMAT_ROWS = [
+  'No format',
+  'Commander',
+  'Brawl',
+  'Oathbreaker',
+  'Standard',
+  'Pioneer',
+  'Modern',
+  'Legacy',
+  'Vintage',
+  'Pauper',
+];
 
-  /**
-   * Opens a dialog, finds its Format group the way a screen reader does, checks None is the
-   * one Tab stop, then chooses with the arrows: Right checks Commander, Right again wraps back
-   * to None, Left wraps to Commander. Returns the fixture with Commander checked.
-   */
-  async function chooseCommanderByKeyboard(open: (c: DeckListComponent) => void, name: string) {
-    const ctx = await setup();
-    const el = ctx.fixture.nativeElement as HTMLElement;
-    document.body.appendChild(el);
-    open(ctx.component);
-    // The header button that opens it marks the OnPush view; calling the method does not.
-    ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
-    ctx.fixture.detectChanges();
-    const group = (): HTMLElement => radioGroup(el, name);
-    expect(radios(group()).map((r) => r.textContent!.trim())).toEqual(['None', 'Commander']);
-    expect(radioStates(group())).toEqual(checkedAt(0, 2));
-    radios(group())[0].focus();
-    for (const [key, at] of [
-      ['ArrowRight', 1],
-      ['ArrowRight', 0],
-      ['ArrowLeft', 1],
-    ] as const) {
-      pressKey(key);
+// A phone gets the list as a bottom sheet, a mouse as a popover; the machine must not choose.
+for (const phone of [false, true]) {
+  describe(`DeckListComponent — Format dropdown (${phone ? 'phone sheet' : 'popover'})`, () => {
+    let fixtureEl: HTMLElement | null = null;
+
+    beforeEach(() => {
+      TestBed.overrideProvider(BreakpointsService, {
+        useValue: { isPhone: signal(phone), isTouch: signal(phone) },
+      });
+    });
+    afterEach(() => {
+      TestBed.resetTestingModule();
+      fixtureEl?.remove();
+      fixtureEl = null;
+    });
+
+    async function open(act: (c: DeckListComponent) => void) {
+      const ctx = await setup();
+      const el = ctx.fixture.nativeElement as HTMLElement;
+      fixtureEl = document.body.appendChild(el);
+      act(ctx.component);
+      // The header button that opens it marks the OnPush view; calling the method does not.
+      ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
       ctx.fixture.detectChanges();
-      expect(document.activeElement).withContext(key).toBe(radios(group())[at]);
-      expect(radioStates(group())).withContext(key).toEqual(checkedAt(at, 2));
+      const button = () => el.querySelector<HTMLButtonElement>('app-deck-format-picker .asm-btn')!;
+      return { ...ctx, el, button };
     }
-    return { ...ctx, el };
-  }
 
-  it('New Deck: the arrows choose the format the deck is created with', async () => {
-    const { component, fixture, store, el } = await chooseCommanderByKeyboard(
-      (c) => c.openCreateForm(),
-      'Format',
-    );
-    try {
-      component.createForm.patchValue({ name: 'Atraxa' });
-      component.submitCreate();
-      expect(store.dispatch).toHaveBeenCalledOnceWith(
+    const options = () => Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'));
+    const texts = () => options().map((o) => o.textContent!.trim());
+    const checked = () =>
+      options()
+        .filter((o) => o.getAttribute('aria-selected') === 'true')
+        .map((o) => o.textContent!.trim());
+
+    /** A sheet commits after the Back it pushed, so wait on the clock, not on a frame count. */
+    async function closed() {
+      const end = Date.now() + 2000;
+      while (document.querySelector('[role="option"]') && Date.now() < end) {
+        await new Promise((r) => setTimeout(r, 20));
+      }
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    /** Opens the list from the keyboard, moves `down` rows and takes that one. */
+    async function chooseByKeyboard(ctx: Awaited<ReturnType<typeof open>>, down: number) {
+      ctx.button().focus();
+      pressKey('ArrowDown');
+      ctx.fixture.detectChanges();
+      for (let i = 0; i < down; i++) pressKey('ArrowDown');
+      pressKey('Enter');
+      await closed();
+      ctx.fixture.detectChanges();
+      expect(options().length).withContext('list closed').toBe(0);
+      expect(document.activeElement).withContext('focus back').toBe(ctx.button());
+    }
+
+    it('New Deck: names the control, lists every format and creates with the choice', async () => {
+      const ctx = await open((c) => c.openCreateForm());
+      expect(ctx.button().getAttribute('aria-label')).toBe('Format: No format');
+      ctx.button().click();
+      ctx.fixture.detectChanges();
+      expect(texts()).toEqual(FORMAT_ROWS);
+      expect(checked()).toEqual(['No format']);
+      ctx.button().click();
+      await closed();
+
+      await chooseByKeyboard(ctx, 1);
+      expect(ctx.button().textContent!.trim()).toBe('Commander');
+      expect(ctx.button().getAttribute('aria-label')).toBe('Format: Commander');
+      ctx.component.createForm.patchValue({ name: 'Atraxa' });
+      ctx.component.submitCreate();
+      expect(ctx.store.dispatch).toHaveBeenCalledOnceWith(
         DeckActions.createDeck({ name: 'Atraxa', coverUri: null, format: 'commander' }),
       );
-    } finally {
-      fixture.destroy();
-      el.remove();
-    }
-  });
+    });
 
-  it('Import Deck: the arrows choose the format the import sends', async () => {
-    const { component, fixture, el } = await chooseCommanderByKeyboard(
-      (c) => c.openImportModal(),
-      'Format (optional — auto-detected)',
-    );
-    try {
-      const api = TestBed.inject(DeckApiService);
-      const importDeck = spyOn(api, 'importDeck').and.returnValue(NEVER);
-      component.importText = '1 Sol Ring';
-      component.submitImport();
-      expect(importDeck.calls.mostRecent().args[0].format).toBe('commander');
-    } finally {
-      fixture.destroy();
-      el.remove();
-    }
-  });
+    it('Import Deck: the chosen format is the one the import sends', async () => {
+      const ctx = await open((c) => c.openImportModal());
+      const importDeck = spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(NEVER);
+      await chooseByKeyboard(ctx, 6);
+      ctx.component.importText = '1 Sol Ring';
+      ctx.component.submitImport();
+      expect(importDeck.calls.mostRecent().args[0].format).toBe('modern');
+    });
 
-  it('Set Format: the arrows choose the format Save writes', async () => {
-    const deck = makeDeck({ id: 'deck-9', format: null });
-    const { component, fixture, store, el } = await chooseCommanderByKeyboard(
-      (c) => c.openFormatModal(deck),
-      'Format',
-    );
-    try {
-      component.submitFormat();
-      expect(store.dispatch).toHaveBeenCalledOnceWith(
-        DeckActions.updateDeckMeta({ id: 'deck-9', format: 'commander' }),
+    it('Set Format: opens on the deck format and Save writes "No format" as null', async () => {
+      const ctx = await open((c) =>
+        c.openFormatModal(makeDeck({ id: 'deck-9', format: 'commander' })),
       );
-    } finally {
-      fixture.destroy();
-      el.remove();
-    }
-  });
+      expect(ctx.button().textContent!.trim()).toBe('Commander');
+      ctx.button().click();
+      ctx.fixture.detectChanges();
+      expect(checked()).toEqual(['Commander']);
+      options()[0].click();
+      await closed();
+      ctx.component.submitFormat();
+      expect(ctx.store.dispatch).toHaveBeenCalledOnceWith(
+        DeckActions.updateDeckMeta({ id: 'deck-9', format: null }),
+      );
+    });
 
-  it('Set Format opens on the deck format: Commander is checked and the one Tab stop', async () => {
-    const { component, fixture } = await setup();
-    component.openFormatModal(makeDeck({ format: 'commander' }));
-    fixture.detectChanges();
-    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(checkedAt(1, 2));
-  });
+    it('a stored format that is not offered shows its own name and is kept by Save', async () => {
+      const ctx = await open((c) =>
+        c.openFormatModal(makeDeck({ id: 'deck-9', format: 'historic' })),
+      );
+      expect(ctx.button().textContent!.trim()).toBe('Historic');
+      expect(ctx.button().getAttribute('aria-label')).toBe('Format: Historic');
+      ctx.button().click();
+      ctx.fixture.detectChanges();
+      expect(texts()).toEqual(FORMAT_ROWS);
+      expect(checked()).toEqual([]);
+      ctx.button().click();
+      await closed();
+      ctx.component.submitFormat();
+      expect(ctx.store.dispatch).toHaveBeenCalledOnceWith(
+        DeckActions.updateDeckMeta({ id: 'deck-9', format: 'historic' }),
+      );
+    });
 
-  it('Set Format on a format it does not offer checks none and keeps None a Tab stop', async () => {
-    const { component, fixture } = await setup();
-    component.openFormatModal(makeDeck({ format: 'modern' }));
-    fixture.detectChanges();
-    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual([
-      { checked: 'false', tabStop: true },
-      { checked: 'false', tabStop: false },
-    ]);
-  });
+    // #234 review: a format stored as '' is no format too.
+    it('an empty stored format reads "No format" and is the checked row', async () => {
+      const ctx = await open((c) => c.openFormatModal(makeDeck({ format: '' })));
+      expect(ctx.button().textContent!.trim()).toBe('No format');
+      ctx.button().click();
+      ctx.fixture.detectChanges();
+      expect(checked()).toEqual(['No format']);
+    });
 
-  // #234 review: the three copies checked None on any falsy format; one stored as '' still does.
-  it('Set Format on an empty format checks None, as before the pickers became one', async () => {
-    const { component, fixture } = await setup();
-    component.openFormatModal(makeDeck({ format: '' }));
-    fixture.detectChanges();
-    expect(radioStates(radioGroup(fixture.nativeElement, 'Format'))).toEqual(checkedAt(0, 2));
+    it('Import Deck: the format is out of reach while the import runs', async () => {
+      const ctx = await open((c) => c.openImportModal());
+      ctx.component.importState = 'loading';
+      ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      ctx.fixture.detectChanges();
+      expect(ctx.button().disabled).toBe(true);
+      ctx.button().click();
+      ctx.fixture.detectChanges();
+      expect(options().length).toBe(0);
+    });
   });
-
-  it('Import Deck: the format is out of reach while the import runs', async () => {
-    const { component, fixture } = await setup();
-    component.openImportModal();
-    component.importState = 'loading';
-    fixture.detectChanges();
-    const group = radioGroup(fixture.nativeElement, 'Format (optional — auto-detected)');
-    expect(radios(group).map((r) => (r as HTMLButtonElement).disabled)).toEqual([true, true]);
-  });
-});
+}
 
 describe('Deck list organisation', () => {
   let runner: EffectsRunner | undefined;

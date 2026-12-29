@@ -67,6 +67,10 @@ export class CardFilters {
   language = '';
   tag = '';
   duplicatesOnly = false;
+  /** Decks only (DeckViewState applies both): the card is, or is not, in a collection. */
+  owned: '' | 'owned' | 'missing' = '';
+  /** Decks only: just the cards that break a rule of the deck's format. */
+  breaksRule = false;
   matchCase = false;
   matchWord = false;
   regex = false;
@@ -106,6 +110,8 @@ export class CardFilters {
     if (this.tag) return 'Try removing the tag.';
     if (this.location) return 'Try all locations.';
     if (this.duplicatesOnly) return 'Try turning off Duplicates only.';
+    if (this.owned) return 'Try any card, owned or not.';
+    if (this.breaksRule) return 'No card here breaks a rule.';
     return 'Try a shorter search.';
   }
 
@@ -156,6 +162,8 @@ export class CardFilters {
     this.language = '';
     this.tag = '';
     this.duplicatesOnly = false;
+    this.owned = '';
+    this.breaksRule = false;
     this.matchCase = false;
     this.matchWord = false;
     this.regex = false;
@@ -173,6 +181,23 @@ export class CardFilters {
     return this.hasFacets || !!this.query.trim();
   }
 
+  /**
+   * A filter that two printings of one card can answer differently, so it may hide some of a
+   * card's rows. Colour, type and mana value are the card's own, the same on every printing.
+   */
+  get splitsPrintings(): boolean {
+    return (
+      !!this.location ||
+      !!this.finish ||
+      !!this.condition ||
+      !!this.language ||
+      !!this.tag ||
+      this.duplicatesOnly ||
+      this.rarities.size > 0 ||
+      this.set !== null
+    );
+  }
+
   /** Any filter other than the name search: facets, set, finish, tag and the rest. */
   get hasFacets(): boolean {
     return (
@@ -182,6 +207,8 @@ export class CardFilters {
       !!this.language ||
       !!this.tag ||
       this.duplicatesOnly ||
+      !!this.owned ||
+      this.breaksRule ||
       this.colors.size > 0 ||
       this.types.size > 0 ||
       this.rarities.size > 0 ||

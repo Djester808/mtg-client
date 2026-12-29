@@ -93,7 +93,12 @@ describe('CollectionEffects — load failures', () => {
     api.getCollections.and.returnValue(throwError(() => new HttpErrorResponse({ status: 503 })));
     const out = collect(effects.loadCollections$);
     actions.next(CollectionActions.loadCollections());
-    expect(out).toEqual([CollectionActions.loadCollectionsFailure({ status: 503 })]);
+    expect(out).toEqual([
+      CollectionActions.loadCollectionsFailure({
+        status: 503,
+        message: 'The server is unavailable. Try again in a moment.',
+      }),
+    ]);
   });
 
   it('reports status 0 when the failure is not an HTTP response', () => {
@@ -115,7 +120,12 @@ describe('CollectionEffects — load failures', () => {
     const out = collect(effects.refreshCollection$);
     actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
     expect(out).toEqual([
-      CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 500,
+        message: 'The server had a fault. Try again in a moment.',
+        queryNotice: null,
+      }),
     ]);
   });
 
@@ -1697,7 +1707,14 @@ describe('CollectionEffects — one request per card change', () => {
       saved(3);
       await Promise.resolve();
       expect(out.filter((a) => a.type === CollectionActions.refreshCollectionFailure.type)).toEqual(
-        [CollectionActions.refreshCollectionFailure({ id, status: 500, queryNotice: null })],
+        [
+          CollectionActions.refreshCollectionFailure({
+            id,
+            status: 500,
+            message: 'The server had a fault. Try again in a moment.',
+            queryNotice: null,
+          }),
+        ],
       );
     });
 
@@ -2044,6 +2061,38 @@ describe('CollectionEffects — one request per card change', () => {
       }),
     );
   });
+  const movedWithSeen = () => {
+    const seen = [{ board: 'main', quantity: 2, quantityFoil: 0, quantityEtched: 0 }];
+    actions.next(
+      CollectionActions.moveCards({
+        collectionId: 'col-1',
+        cardIds: ['a'],
+        targetCollectionId: 'col-2',
+        targetName: 'Other',
+        ...({ seen } as object),
+      }),
+    );
+    const move = http.expectOne('/api/collections/col-1/cards/move');
+    expect(move.request.body).toEqual({ targetCollectionId: 'col-2', cardIds: ['a'], seen });
+    return move;
+  };
+  for (const [status, detail] of [
+    [409, 'Some cards changed. Reload and try again.'],
+    [404, 'One or more selected cards are no longer in this collection.'],
+  ] as const) {
+    it(`leaves the page as it was after a ${status} bulk move, for Reload to read (#997)`, () => {
+      movedWithSeen().flush({ detail }, { status, statusText: 'Refused' });
+      expect(out).toContain(
+        jasmine.objectContaining({ error: detail, stale: true }) as unknown as Action,
+      );
+      expect(out.map((a) => a.type)).not.toContain(CollectionActions.refreshCollection.type);
+    });
+  }
+  it('still reads the collection again after another bulk move failure (#997)', () => {
+    movedWithSeen().flush({}, { status: 500, statusText: 'Down' });
+    expect(out.map((a) => a.type)).toContain(CollectionActions.refreshCollection.type);
+  });
+
   it('uses a singular Undo label for one selected row', () => {
     const accept = spyOn(TestBed.inject(CollectionUndoService), 'accept');
     moveMany('col-2', ['a']);

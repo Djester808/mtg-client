@@ -3,7 +3,11 @@
     class="picker-modal"
     appDialogFocus
     [returnFocusTo]="
-      bulk && busy ? '.select-done, app-collection-select-bar button:last-child' : null
+      bulk && busy
+        ? '.select-done, app-collection-select-bar button:last-child'
+        : stale
+          ? '.select-move-btn:not(:disabled), .select-done'
+          : null
     "
     role="dialog"
     aria-modal="true"
@@ -157,15 +161,22 @@
           Cancel
         </button>
         <button
+          *ngIf="!stale; else reloading"
           type="button"
           class="picker-confirm"
           [attr.title]="bulk && selectedId ? actionLabel : null"
-          [disabled]="!selectedId || (!bulk && busy)"
-          [attr.aria-disabled]="busy || !selectedId"
+          [disabled]="blocked || !selectedId || (!bulk && busy)"
+          [attr.aria-disabled]="blocked || busy || !selectedId"
           (click)="confirm()"
         >
           <span>{{ bulk && busy ? 'Moving…' : actionLabel }}</span>
         </button>
+        <!-- The page is out of date: read it again, and act on what it then shows. -->
+        <ng-template #reloading>
+          <button #reloadButton type="button" class="picker-confirm" (click)="reload.emit()">
+            <span>Reload</span>
+          </button>
+        </ng-template>
       </div>
     </div>
   </div>

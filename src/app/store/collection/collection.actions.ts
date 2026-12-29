@@ -1,4 +1,5 @@
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
+import type { SeenCard } from '../../utils/seen-cards';
 import {
   CollectionDto,
   CollectionDetailDto,
@@ -145,6 +146,9 @@ export const CollectionActions = createActionGroup({
       cardIds: string[];
       targetCollectionId: string;
       targetName: string;
+      seen?: SeenCard[];
+      /** How the undo banner names what moved, "3 copies of 1 card"; rows counted without it. */
+      what?: string;
     }>(),
     'Move Cards Success': props<{
       collectionId: string;
@@ -156,6 +160,8 @@ export const CollectionActions = createActionGroup({
       collectionId: string;
       targetCollectionId: string;
       error: string;
+      /** Refused because the page is out of date; nothing is read again on its own. */
+      stale?: boolean;
     }>(),
 
     // Merge one collection into another.

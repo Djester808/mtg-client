@@ -90,13 +90,6 @@
       flex: none;
     }
   }
-  .cm-load-error {
-    flex-wrap: wrap;
-    align-items: center;
-    .cm-error-text {
-      flex: 1 1 12em;
-    }
-  }
   .cm-error-hint {
     display: block;
     margin-top: 4px;
@@ -116,7 +109,6 @@
   }
 
   // ---- Buttons: the shared control button; Save is the primary ----
-  .cm-retry,
   .tag-add {
     @include ctl-button;
     flex: none;

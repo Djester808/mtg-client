@@ -1,12 +1,15 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { TimeoutError } from 'rxjs';
 import { PrintingDto } from '../models/card.models';
-import { finishInfo } from '../models/card-finishes';
+import { CARD_FINISHES, finishInfo, readerFinishWords } from '../models/card-finishes';
+import { CardFinish } from '../models/collection.models';
 import { describeHttpError } from './http-error.utils';
 import {
   CollectionImportLine,
+  CollectionImportPreviewDto,
   CollectionImportPrintingDto,
   CollectionImportRowDto,
+  CollectionImportSource,
 } from '../models/collection-import.models';
 import { SelectMenuOption } from '../components/select-menu/select-menu.component';
 import { printingOption } from './printing-options';
@@ -17,8 +20,8 @@ export type ImportChoices = ReadonlyMap<number, CollectionImportPrintingDto>;
 export interface ImportTally {
   /** Rows that will be imported: matched, or given a printing. */
   ready: number;
-  /** Ready rows that the server counted as nonfoil because the file omitted a finish. */
-  assumed: number;
+  /** Ready rows whose file gave no finish, by the finish each one is counted as. */
+  assumed: Record<CardFinish, number>;
   copies: number;
   /** Ambiguous rows still without a printing; they are skipped. */
   open: number;
@@ -34,6 +37,14 @@ export function chosenPrinting(
   return row.match ?? choices.get(row.line) ?? null;
 }
 
+/** The finish a row is imported with: the picked printing's own, when it carries one. */
+export function lineFinish(
+  row: CollectionImportRowDto,
+  printing: CollectionImportPrintingDto | null | undefined,
+): CardFinish {
+  return printing?.finish ?? row.finish;
+}
+
 /** The commit body: every row that has a printing, in file order. Rows without one are skipped. */
 export function importLines(
   rows: readonly CollectionImportRowDto[],
@@ -46,7 +57,7 @@ export function importLines(
       lines.push({
         scryfallId: printing.scryfallId,
         language: row.language,
-        finish: row.finish,
+        finish: lineFinish(row, printing),
         quantity: row.quantity,
         condition: row.condition,
         board: row.board,
@@ -55,6 +66,8 @@ export function importLines(
         tags: row.tags,
         notes: row.notes,
         location: row.location ?? null,
+        // The counts the preview drew, so a binder changed since is not overwritten.
+        ...(printing.owned ? { seen: printing.owned } : {}),
       });
   }
   return lines;
@@ -81,12 +94,20 @@ export function importTally(
   rows: readonly CollectionImportRowDto[],
   choices: ImportChoices,
 ): ImportTally {
-  const tally: ImportTally = { ready: 0, assumed: 0, copies: 0, open: 0, notFound: 0, invalid: 0 };
+  const tally: ImportTally = {
+    ready: 0,
+    assumed: { nonfoil: 0, foil: 0, etched: 0 },
+    copies: 0,
+    open: 0,
+    notFound: 0,
+    invalid: 0,
+  };
   for (const row of rows) {
+    const printing = chosenPrinting(row, choices);
     if (row.status === 'invalid') tally.invalid++;
-    else if (chosenPrinting(row, choices)) {
+    else if (printing) {
       tally.ready++;
-      if (row.finishAssumed) tally.assumed++;
+      if (row.finishAssumed) tally.assumed[lineFinish(row, printing)]++;
       tally.copies += row.quantity;
     } else if (row.status === 'unmatched') tally.notFound++;
     else tally.open++;
@@ -94,25 +115,143 @@ export function importTally(
   return tally;
 }
 
-/** What the summary says about rows that will be skipped, each count in its own section's words. */
-export function importSkipNote(tally: ImportTally): string {
-  const needs = `${tally.open} ${tally.open === 1 ? 'row needs' : 'rows need'} a printing`;
-  const missing = `${tally.notFound} ${tally.notFound === 1 ? 'card was' : 'cards were'} not found`;
-  if (tally.open && tally.notFound)
-    return `${needs}. ${missing}. Both are skipped until you choose or fix them.`;
-  if (tally.open)
-    return `${needs} and ${tally.open === 1 ? 'is' : 'are'} skipped until you choose one.`;
-  if (tally.notFound)
-    return `${missing} and ${tally.notFound === 1 ? 'is' : 'are'} skipped unless you fix ${tally.notFound === 1 ? 'it' : 'them'}.`;
-  return '';
+/** Which finish the ready rows with none in the file are counted as, each with its number. */
+export function importAssumedNote(assumed: Record<CardFinish, number>): string {
+  const named = CARD_FINISHES.filter(({ value }) => assumed[value]);
+  if (!named.length) return '';
+  const counts = named.map(({ value, short }) => `${assumed[value]} ${short}`).join(', ');
+  return `No finish given: ${counts}.`;
+}
+
+/** The preview with its rows' reasons in the screen's words. */
+export function withReaderWords(preview: CollectionImportPreviewDto): CollectionImportPreviewDto {
+  return {
+    ...preview,
+    rows: preview.rows?.map((row) =>
+      row.reason ? { ...row, reason: readerFinishWords(row.reason) } : row,
+    ),
+  };
+}
+
+/** The lines a commit refused for their finish (MtgEngine#998). */
+export interface ImportRefusal {
+  /** The rows to mark, by file line, each with the finish it was sent in. */
+  lines: ReadonlyMap<number, CardFinish>;
+  /** Refused lines the API counted but did not list: it lists 500 (MtgEngine#1023). */
+  unlisted: number;
+}
+
+/** What {@link importLines} sends for each file line, in the order it sends them. */
+export function importSent(rows: readonly CollectionImportRowDto[], choices: ImportChoices) {
+  return rows.flatMap((row) => {
+    const printing = row.status === 'invalid' ? null : chosenPrinting(row, choices);
+    if (!printing) return [];
+    return [{ line: row.line, scryfallId: printing.scryfallId, finish: lineFinish(row, printing) }];
+  });
+}
+
+/**
+ * The rows a refusal lists (MtgEngine#1023): `refusedLines` names each by its place in the
+ * request. Null when the answer lists none that can be read, as an older API's does. Only a row
+ * that is still `now` as it was `sent` is marked, so `lines` can come back empty.
+ */
+export function listedRefusal(
+  body: unknown,
+  sent: ReturnType<typeof importSent>,
+  now: ReturnType<typeof importSent>,
+): ImportRefusal | null {
+  const answer = body as { refusedLines?: unknown; refusedLineCount?: unknown } | null;
+  const listed = answer?.refusedLines;
+  if (!Array.isArray(listed)) return null;
+  const lines = new Map<number, CardFinish>();
+  let readable = 0;
+  for (const entry of listed as ({ index?: unknown } | null)[]) {
+    const index = entry?.index;
+    // A string such as "length" would read a property of the array.
+    const row = typeof index === 'number' ? sent[index] : undefined;
+    if (!row) continue;
+    readable++;
+    const same = now.find((n) => n.line === row.line);
+    if (same?.scryfallId === row.scryfallId && same.finish === row.finish)
+      lines.set(row.line, row.finish);
+  }
+  if (!readable) return null;
+  const count = answer?.refusedLineCount;
+  // Entries that cannot be read stay in the total.
+  const unlisted = Number.isInteger(count) ? Math.max(0, (count as number) - readable) : 0;
+  return { lines, unlisted };
+}
+
+/**
+ * For an answer that lists no lines (an API before MtgEngine#1023): finds the rows behind
+ * `Sol Ring (PFDN 1) doesn't come in regular.`, which names the printing and the finish, not the
+ * file line. Null for any other message.
+ */
+export function importRefusal(
+  message: string,
+  rows: readonly CollectionImportRowDto[],
+  choices: ImportChoices,
+): ImportRefusal | null {
+  const found = /\(([^ ()]+) ([^ ()]*)\) doesn't come in (regular|foil|etched)\.$/.exec(message);
+  if (!found) return null;
+  const [, set, number, word] = found;
+  const finish = CARD_FINISHES.find((f) => f.short === word)!.value;
+  const lines = rows
+    .filter((row) => {
+      const printing = chosenPrinting(row, choices);
+      return (
+        row.status !== 'invalid' &&
+        !!printing &&
+        printing.setCode.toUpperCase() === set &&
+        (printing.collectorNumber ?? '') === number &&
+        lineFinish(row, printing) === finish
+      );
+    })
+    .map((row): [number, CardFinish] => [row.line, finish]);
+  return lines.length ? { lines: new Map(lines), unlisted: 0 } : null;
+}
+
+/** The rows the import leaves behind, by why, in one short line. */
+export function importSkipNote(tally: ImportTally, leftOut = 0): string {
+  const parts = [
+    tally.open && `${tally.open} ${tally.open === 1 ? 'needs' : 'need'} a printing`,
+    tally.notFound && `${tally.notFound} not found`,
+    tally.invalid && `${tally.invalid} bad`,
+    leftOut && `${leftOut} left out`,
+  ].filter(Boolean);
+  return parts.length ? `Skipped: ${parts.join(', ')}.` : '';
+}
+
+/** The footer for a refused commit. Short: the rows say why. */
+export function importRefusalNote({ lines, unlisted }: ImportRefusal): string {
+  const first = Math.min(...lines.keys());
+  if (unlisted) {
+    const total = lines.size + unlisted;
+    if (lines.size)
+      return `Nothing imported. ${total} rows need a change. ${lines.size} ${lines.size === 1 ? 'is' : 'are'} marked, from line ${first}.`;
+    const [rows, them] = total === 1 ? ['row needs', 'it'] : ['rows need', 'them'];
+    return `Nothing imported. ${total} more ${rows} a change. Import again to see ${them}.`;
+  }
+  return lines.size === 1
+    ? `Nothing imported. See line ${first}.`
+    : `Nothing imported. ${lines.size} rows need a change, from line ${first}.`;
+}
+
+/** A row's reason without the finish it was counted as: said of a refused or unmatched row, it misleads. */
+export function withoutFinishNote(reason: string): string {
+  return reason.replace(/\s*Finish not given; counted as (?:regular|foil|etched)\./, '');
 }
 
 /**
  * "Line 4 · 2× foil · DE · MID #2": what the file said about the row, in one line. Regular is
  * the default finish, so it goes unsaid.
  */
-export function importRowMeta(row: CollectionImportRowDto): string {
-  const finish = row.finish === 'nonfoil' ? '' : finishInfo(row.finish).short;
+export function importRowMeta(
+  row: CollectionImportRowDto,
+  choice?: CollectionImportPrintingDto,
+): string {
+  const counted = lineFinish(row, row.match ?? choice);
+  const finish = counted === 'nonfoil' ? '' : finishInfo(counted).short;
   const copies = [row.quantity + '×', finish].filter(Boolean).join(' ');
   const set = row.match
     ? row.match.setCode.toUpperCase() +
@@ -130,21 +269,42 @@ export function importRowMeta(row: CollectionImportRowDto): string {
     .join(' · ');
 }
 
-/** A catalogue printing, as the import's candidate list carries it. */
+/**
+ * The catalogue printings "Fix name" offers for a row, as the import's candidate list carries
+ * them. A finish the file named leaves out the printings that lack it, as the server's own
+ * candidates do. With no finish in the file, each printing is counted as the first finish it
+ * comes in (regular, foil, etched), the rule the server applies to a matched row. A printing
+ * whose finishes are unknown is kept, as the server does not check it.
+ */
 export function importCandidates(
   name: string,
   oracleId: string,
   printings: readonly PrintingDto[],
+  row: Pick<CollectionImportRowDto, 'finish' | 'finishAssumed'>,
 ): CollectionImportPrintingDto[] {
-  return printings.map((p) => ({
-    scryfallId: p.scryfallId,
-    oracleId,
-    name,
-    setCode: p.setCode,
-    setName: p.setName,
-    collectorNumber: p.collectorNumber,
-    imageUriSmall: p.imageUriSmall,
-  }));
+  const candidates: CollectionImportPrintingDto[] = [];
+  for (const p of printings) {
+    const offered = p.finishes;
+    const finish = !offered
+      ? row.finish
+      : row.finishAssumed
+        ? CARD_FINISHES.find(({ value }) => offered.includes(value))?.value
+        : offered.includes(row.finish)
+          ? row.finish
+          : undefined;
+    if (!finish) continue;
+    candidates.push({
+      scryfallId: p.scryfallId,
+      oracleId,
+      name,
+      setCode: p.setCode,
+      setName: p.setName,
+      collectorNumber: p.collectorNumber,
+      imageUriSmall: p.imageUriSmall,
+      ...(finish === row.finish ? {} : { finish }),
+    });
+  }
+  return candidates;
 }
 
 /** The candidate the file named by set and collector number, when exactly one fits. */
@@ -172,9 +332,33 @@ export function candidateOptions(
 ): SelectMenuOption[] {
   return candidates.map((c) => {
     const short = printingOption(c as unknown as PrintingDto);
-    return { ...short, label: short.label + ' · ' + c.setName, buttonLabel: short.label };
+    const counted = c.finish ? ' · counts as ' + finishInfo(c.finish).short : '';
+    return {
+      ...short,
+      label: short.label + ' · ' + c.setName + counted,
+      buttonLabel: short.label,
+    };
   });
 }
+
+/** The file formats the sheet offers, and each one's name in the summary. */
+export const IMPORT_SOURCES: { value: CollectionImportSource | ''; label: string }[] = [
+  { value: '', label: 'Find out from the file' },
+  { value: 'csv', label: 'Full CSV' },
+  { value: 'manabox', label: 'ManaBox' },
+  { value: 'moxfield', label: 'Moxfield' },
+  { value: 'archidekt', label: 'Archidekt' },
+  { value: 'tcgplayer', label: 'TCGplayer' },
+  { value: 'text', label: 'Text list (TXT)' },
+];
+export const IMPORT_SOURCE_NAMES: Record<CollectionImportSource, string> = {
+  csv: 'Full CSV',
+  manabox: 'ManaBox',
+  moxfield: 'Moxfield',
+  archidekt: 'Archidekt',
+  tcgplayer: 'TCGplayer',
+  text: 'Text list',
+};
 
 /** The largest file a preview reads: the API's CollectionImportLimits.MaxFileBytes. */
 export const IMPORT_MAX_FILE_BYTES = 2 * 1024 * 1024;

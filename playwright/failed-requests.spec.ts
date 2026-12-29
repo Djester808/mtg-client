@@ -27,6 +27,18 @@ async function advance(page: Page) {
   await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
 }
 
+// A failure's live region is full for one second only, which a slow run can miss between two looks,
+// so the page notes on each region what it has held. The observer is outside the fake clock.
+function noteAlerts() {
+  new MutationObserver(() => {
+    const regions = document.querySelectorAll<HTMLElement>('app-load-error [role=alert]');
+    for (const region of Array.from(regions)) {
+      const text = region.textContent?.trim();
+      if (text) region.dataset['held'] = text;
+    }
+  }).observe(document, { subtree: true, childList: true, characterData: true });
+}
+
 // The second failure must keep the actual keyboard target, including across a pending response.
 async function failures(page: Page, path: string | RegExp, answer: unknown) {
   const requests: string[] = [];
@@ -64,6 +76,8 @@ async function recover(
   await expect(button).toHaveAccessibleName('Try again');
   if (name === 'add') {
     const alert = panel.getByRole('alert');
+    // Empty is also how the region starts: read only once it has been full and emptied again.
+    await expect(alert).toHaveAttribute('data-held', heading + ' Try again in a moment.');
     await expect(alert).toBeEmpty();
     const tree = await panel.ariaSnapshot();
     for (const phrase of [heading, 'Try again in a moment.']) {
@@ -77,7 +91,13 @@ async function recover(
   await button.scrollIntoViewIfNeeded();
   await expect(button).toBeInViewport();
   if (name === 'home-more') {
-    await expect(panel.locator('.empty-title')).toBeInViewport({ ratio: 1, timeout: 2000 });
+    // With the reason under it (#1010) the title and button need not share a 200% phone screen;
+    // at normal text they do.
+    const large = test.info().title.endsWith('large');
+    if (large) await panel.locator('.empty-title').scrollIntoViewIfNeeded();
+    // 0.99: a scroll can leave a fraction of a pixel of the line box outside.
+    await expect(panel.locator('.empty-title')).toBeInViewport({ ratio: 0.99, timeout: 2000 });
+    if (large) await button.scrollIntoViewIfNeeded();
   }
   const info = test.info();
   const width = page.viewportSize()!.width;
@@ -105,7 +125,11 @@ async function recover(
   if (before) {
     const after = await page.locator(target).evaluate(scrollPosition);
     expect(before.top).toBeGreaterThan(0);
-    expect(Math.abs(after.top - Math.min(before.top, after.max))).toBeLessThanOrEqual(1);
+    // A reader at the end of the list may stay at its end: the browser anchors there when the
+    // cards that replace the panel are a little taller than it was.
+    const atEnd = before.top >= before.max - 1 && after.top >= after.max - 1;
+    const drift = atEnd ? Math.abs(after.max - before.max) : 0;
+    expect(Math.abs(after.top - Math.min(before.top, after.max))).toBeLessThanOrEqual(1 + drift);
   }
   if (name === 'add' || name === 'home') {
     await expect(page.locator('.search-hist-menu')).toHaveCount(0);
@@ -126,6 +150,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
         test.skip(!info.title.startsWith('/forum/'));
       await fonts(page, 'dejavu');
       await routeFixtures(page);
+      await page.addInitScript(noteAlerts);
     });
     const scale = (page: Page) => textScale(page, variant.endsWith('large') ? 2 : 1);
 
@@ -207,7 +232,8 @@ for (const variant of ['normal', 'large', '320', '320large']) {
           }, more);
           expect(seen.gap).toBeGreaterThanOrEqual(more ? 0 : 8);
           // A row beside the decks that did load, not the full-page panel that pushes them away.
-          expect(seen.rows).toBeLessThan(4);
+          // Title, reason and button: at 200% text the reason alone takes three lines (#1010).
+          expect(seen.rows).toBeLessThan(variant.endsWith('large') ? 7 : 4);
         }).toPass({ timeout: 5_000 });
         await recover(
           page,

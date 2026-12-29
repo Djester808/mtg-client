@@ -1,15 +1,23 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
 
-// The empty state's footprint and type, so the two swap without a jump. What tells them
-// apart: a warning icon in the error colour at full strength (empty uses a faint gold one),
-// and a retry where the empty state offers "create".
+// The empty state's type, on a short footprint: the retry has to be on the first screen of a
+// 320 x 568 or a sideways phone (MtgEngine#1010). What tells them apart: a warning icon in the
+// error colour at full strength (empty uses a faint gold one), and a retry where the empty
+// state offers "create". The icon keeps one size: it says "warning", it is not text.
 :host {
   @include empty-state(var(--red-accent));
-  padding-inline: 24px;
+  gap: 8px;
+  padding: 16px 24px;
 
   .empty-icon {
     opacity: 1;
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  .empty-sub {
+    margin: 0;
   }
 }
 
@@ -64,10 +72,32 @@
     cursor: progress;
     opacity: 1;
   }
+
+  // Held for the server's wait is off, and says so in the message above.
+  &.is-held {
+    cursor: not-allowed;
+    opacity: 0.45;
+  }
+}
+
+// A sideways phone, and large text, give the icon's room to the words and the button.
+@media (max-height: 480px) {
+  :host {
+    padding-block: 8px;
+    gap: 4px;
+
+    .empty-icon {
+      display: none;
+    }
+  }
 }
 
 // At large text the panel gives its side room to the words: on a 320px phone the busy label then
 // keeps one line, and the button stays one line tall at rest.
 :host-context([data-large-text]) {
-  padding-inline: 8px;
+  padding: 8px;
+
+  .empty-icon {
+    display: none;
+  }
 }

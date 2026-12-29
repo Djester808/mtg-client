@@ -1,44 +1,48 @@
 <div class="header-center">
-  <ng-content select="[toolsTitle]" />
-  <ng-content select="[toolsBar]" />
-  <div class="tools-meta">
-    <span class="meta-part"
-      >{{ valuation.copies | number }} {{ valuation.copies === 1 ? 'card' : 'cards' }}</span
-    >
-    <span class="meta-part">
-      <strong *ngIf="!preferences.state().hideCollectionValue; else hidden">{{
-        valuation.value | currency: 'USD'
-      }}</strong>
-      <ng-template #hidden><strong>Value hidden</strong></ng-template>
-      <button
-        type="button"
-        class="value-toggle"
-        (click)="toggleValue()"
-        [attr.aria-pressed]="preferences.state().hideCollectionValue"
-        [attr.aria-label]="
-          preferences.state().hideCollectionValue
-            ? 'Show collection value'
-            : 'Hide collection value'
-        "
-        [title]="
-          preferences.state().hideCollectionValue
-            ? 'Show collection value'
-            : 'Hide collection value'
-        "
+  <!-- The name and the line under it, one block beside the cover (MtgEngine#1022). -->
+  <div class="tools-lead">
+    <ng-content select="[toolsTitle]" />
+    <div class="tools-meta">
+      <span class="meta-part"
+        >{{ valuation.copies | number }} {{ valuation.copies === 1 ? 'card' : 'cards' }}</span
       >
-        <i
-          class="bi"
-          [class.bi-eye]="preferences.state().hideCollectionValue"
-          [class.bi-eye-slash]="!preferences.state().hideCollectionValue"
-          aria-hidden="true"
-        ></i>
-      </button>
-    </span>
-    <span class="meta-part" *ngIf="!preferences.state().hideCollectionValue && valuation.copies"
-      >{{ valuation.priced | number }} of {{ valuation.copies | number }}
-      {{ valuation.copies === 1 ? 'copy' : 'copies' }} priced</span
-    >
+      <span class="meta-part">
+        <strong *ngIf="!preferences.state().hideCollectionValue; else hidden">{{
+          valuation.value | currency: 'USD'
+        }}</strong>
+        <ng-template #hidden><strong>Value hidden</strong></ng-template>
+        <button
+          type="button"
+          class="value-toggle"
+          (click)="toggleValue()"
+          [attr.aria-pressed]="preferences.state().hideCollectionValue"
+          [attr.aria-label]="
+            preferences.state().hideCollectionValue
+              ? 'Show collection value'
+              : 'Hide collection value'
+          "
+          [title]="
+            preferences.state().hideCollectionValue
+              ? 'Show collection value'
+              : 'Hide collection value'
+          "
+        >
+          <i
+            class="bi"
+            [class.bi-eye]="preferences.state().hideCollectionValue"
+            [class.bi-eye-slash]="!preferences.state().hideCollectionValue"
+            aria-hidden="true"
+          ></i>
+        </button>
+      </span>
+      <span
+        class="meta-part"
+        *ngIf="!preferences.state().hideCollectionValue && valuation.copies > valuation.priced"
+        >{{ valuation.copies - valuation.priced | number }} without a price</span
+      >
+    </div>
   </div>
+  <ng-content select="[toolsBar]" />
   <p class="tools-status" role="status" *ngIf="!preferences.saved()">
     Value visibility could not be saved on this device.
   </p>

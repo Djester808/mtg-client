@@ -230,19 +230,19 @@ async function checkMenuInteraction(page: Page, trigger: Locator, host: string, 
       const fading = document
         .querySelector('.asm-menu[data-leaving=menu], .asm-menu[data-leaving=sheet] > [data-panel]')
         ?.getAnimations()[0]?.playState;
-      const title = button.querySelector<HTMLElement>('.asm-label')!.innerText.trim();
       if (!choose) (button as HTMLElement).click();
       await new Promise(requestAnimationFrame);
       return {
         label,
         fading,
-        title,
         copies: document.querySelectorAll('.asm-menu[data-leaving]').length,
         menus: document.querySelectorAll('.asm-menu:not([data-leaving])').length,
       };
     }, host === 'choose');
     expect(result.fading).toBe(reduced ? undefined : 'running');
-    if (host === 'choose') expect(result.title).toBe(result.label);
+    // Awaited: on a slow runner the button can still show the old name a frame after the click.
+    if (host === 'choose')
+      await expect(trigger.locator('.asm-label')).toHaveText(result.label, { useInnerText: true });
     else expect(result.copies).toBe(0);
     expect(result.menus).toBe(host === 'choose' ? 0 : 1);
     return true;

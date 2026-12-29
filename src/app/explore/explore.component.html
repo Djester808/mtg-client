@@ -173,11 +173,15 @@
     </details>
   }
   @if (error()) {
-    <p role="alert" class="error-state">
-      {{ error() }} <button (click)="retry()">Try again</button>
-    </p>
+    <app-load-error
+      inline
+      [heading]="error()"
+      [message]="errorReason()"
+      [busy]="loading()"
+      (action)="retry()"
+    />
   }
-  @if (loading()) {
+  @if (loading() && !error()) {
     <p role="status">Loading community data…</p>
   }
   @if (notice() && !pending()) {

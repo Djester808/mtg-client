@@ -16,8 +16,9 @@ import { provideStore, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
+import { gridMenuPlacement } from '../../components/card-grid-filters/card-grid-filters.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
@@ -26,7 +27,7 @@ import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
 import { DeckDetailDto, DeckApiService } from '../../services/deck-api.service';
-import { CollectionCardDto, CardType, ManaColor } from '../../models/card.models';
+import { CollectionCardDto, CardType, ManaColor, PrintingDto } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
 import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
@@ -79,12 +80,15 @@ const INITIAL_STATE = {
   },
 };
 
-/** The viewport questions, answered: a wide, tall, mouse screen unless `isShortLandscape`. */
-function breakpoints(isShortLandscape: Signal<boolean>): Provider {
+/** The viewport questions, answered: a wide, tall, mouse screen unless the signals say not. */
+function breakpoints(
+  isShortLandscape: Signal<boolean>,
+  isPhone: Signal<boolean> = signal(false),
+): Provider {
   return {
     provide: BreakpointsService,
     useValue: {
-      isPhone: () => false,
+      isPhone,
       isNavCollapsed: () => false,
       isShortViewport: () => false,
       isTouch: () => false,
@@ -602,6 +606,46 @@ describe('DeckDetailComponent — tile flip', () => {
     expect(component.modalFlipped).toBeFalse();
   });
 
+  // MtgEngine#1012: a row that names no printing is shown on its tile as the default one, which
+  // the card names by set and number. The list is newest set first.
+  const listed = [
+    { scryfallId: 'newest', setCode: 'new', collectorNumber: '1' },
+    { scryfallId: 'reprint', setCode: 'mm3', collectorNumber: '9' },
+    { scryfallId: 'default', setCode: 'mm3', collectorNumber: '37' },
+  ] as PrintingDto[];
+  const unpinned = () =>
+    makeDeckCard({
+      id: 'c1',
+      scryfallId: null,
+      cardDetails: makeCard({ setCode: 'mm3', collectorNumber: '37' }),
+    });
+
+  for (const cached of [true, false]) {
+    it(`opens an unpinned card on its default printing, printings ${cached ? 'cached' : 'loaded on open'}`, async () => {
+      const { component } = await setup();
+      const service = TestBed.inject(PrintingsService) as jasmine.SpyObj<PrintingsService>;
+      service.cached.and.returnValue(cached ? listed : null);
+      service.get.and.returnValue(of(listed));
+      component.openCard(unpinned());
+      expect(component.modalViewScryfallId).toBe('default');
+    });
+  }
+
+  it('keeps the printing the reader chose when the list answers late', async () => {
+    const { component } = await setup();
+    const service = TestBed.inject(PrintingsService) as jasmine.SpyObj<PrintingsService>;
+    const answer = new Subject<PrintingDto[]>();
+    service.cached.and.returnValue(null);
+    service.get.and.returnValue(answer);
+    component.openCard(unpinned());
+    expect(component.modalViewScryfallId).toBeNull();
+    component.modalViewScryfallId = 'reprint';
+
+    answer.next(listed);
+
+    expect(component.modalViewScryfallId).toBe('reprint');
+  });
+
   it('setting modalFlipped updates the corresponding tile flip state', async () => {
     const { component } = await setup();
     const card = makeDeckCard({ id: 'c1' });
@@ -900,7 +944,12 @@ describe('DeckDetailComponent — offline', () => {
     for (const status of [0, 403, 405, 500]) {
       const retry = fail(status);
       expect(el.textContent).toContain("This deck didn't load");
-      expect(el.textContent).toContain('Check your connection and try again. Your deck is safe.');
+      // A failure with a general reason (offline, a fault) shows it (MtgEngine#1010).
+      expect(el.textContent).toContain(
+        status === 0 || status === 500
+          ? 'Not found'
+          : 'Check your connection and try again. Your deck is safe.',
+      );
       expect(retry.textContent!.trim()).toBe('Try again');
       (store.dispatch as jasmine.Spy).calls.reset();
       retry.click();
@@ -3032,7 +3081,7 @@ describe('DeckDetailComponent — where an added card lands', () => {
     component.onPanelCardAdd({ ...drop, isCommanderEligible: true });
 
     expect(component.commanderBumped).toBeTrue();
-    expect(bumped(fixture, '.tool-btn--cmdr')).toEqual(['Commander']);
+    expect(bumped(fixture, '.tool-btn--cmdr')).toEqual(['Notes']);
     fixture.destroy();
   });
 });
@@ -4640,7 +4689,7 @@ describe('DeckDetailComponent — Commander board controls', () => {
     return { component, fixture, root: fixture.nativeElement as HTMLElement, activeDeck };
   }
 
-  it('lets a filter chip take a tap over Add Cards in each layout', async () => {
+  it('lets a View control take a tap over Add Cards in each layout', async () => {
     const { component, fixture, root, activeDeck } = await commanderBoard();
     const frame = await styledFrame(375, 667);
     const { doc } = frame;
@@ -4649,10 +4698,6 @@ describe('DeckDetailComponent — Commander board controls', () => {
       doc.documentElement.style.setProperty('--font-display', 'DejaVu Sans');
       for (const mode of ['visual', 'list', 'free'] as const) {
         component.setViewMode(mode, activeDeck);
-        fixture.detectChanges();
-        root
-          .querySelector<HTMLButtonElement>('.filter-bar .fx-toggle[aria-expanded=false]')
-          ?.click();
         fixture.detectChanges();
         const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
         const panel = host.querySelector<HTMLElement>('.cgf-clusters')!;
@@ -4677,7 +4722,7 @@ describe('DeckDetailComponent — Commander board controls', () => {
         expect(trigger.getBoundingClientRect().top - panel.getBoundingClientRect().bottom)
           .withContext(mode + ' above')
           .toBeCloseTo(8, 1);
-        const chip = Array.from(panel.querySelectorAll('.chip-row button')).find((button) => {
+        const chip = Array.from(panel.querySelectorAll('button')).find((button) => {
           const box = button.getBoundingClientRect();
           const x = box.left + box.width / 2;
           return box.width && x > add.left && x < add.right;
@@ -4770,8 +4815,9 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
     'View main deck cards',
     'View sideboard cards',
     'View maybeboard cards',
+    // No format: the drawer holds notes (MtgEngine#844).
     'Stats',
-    'Commander',
+    'Notes',
     'Mana analysis',
     'Card suggestions',
     'Refine deck',
@@ -4890,6 +4936,69 @@ describe('DeckDetailComponent — board tools on a short landscape screen', () =
       'is-active',
     );
   });
+});
+
+// ── a phone's header draws Add Cards and Format on the back button's row (MtgEngine#844) ──
+
+describe('DeckDetailComponent — the phone header', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  async function render(phone: boolean, format: string | null = 'modern') {
+    const isPhone = signal(phone);
+    const { fixture, store } = await setup([breakpoints(signal(false), isPhone)]);
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck([]), format }, loading: false },
+    });
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    /** Back, Add Cards, Format and Export, in the order Tab meets them. */
+    const order = () =>
+      Array.from(
+        el.querySelectorAll<HTMLElement>(
+          '.detail-header :is(.back-btn, .header-add-btn, .format-btn, .export-btn)',
+        ),
+      ).map((b) => b.classList.item(b.classList.contains('add-btn') ? 1 : 0));
+    return { fixture, el, isPhone, order };
+  }
+
+  it('on a phone, Add Cards and Format follow the back button', async () => {
+    const { el, order } = await render(true);
+    expect(order()).toEqual(['back-btn', 'header-add-btn', 'format-btn', 'export-btn']);
+    expect(el.querySelectorAll('.header-top-end :is(.header-add-btn, .format-btn)').length).toBe(2);
+    expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add Cards');
+  });
+
+  it('on a wider screen they stay where they were: Format, then the actions', async () => {
+    const { el, order } = await render(false);
+    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn', 'header-add-btn']);
+    expect(el.querySelector('.header-top-end')).toBeNull();
+    expect(el.querySelector('.header-actions .header-add-btn')).not.toBeNull();
+  });
+
+  it('a Commander deck has no Add Cards in either place', async () => {
+    const { order } = await render(true, 'commander');
+    expect(order()).toEqual(['back-btn', 'format-btn', 'export-btn']);
+  });
+
+  for (const control of ['.format-btn', '.header-add-btn']) {
+    it(`keeps focus on ${control} when the screen crosses the phone width`, async () => {
+      const { fixture, el, isPhone } = await render(true);
+      document.body.appendChild(el);
+      try {
+        el.querySelector<HTMLElement>(control)!.focus();
+        for (const phone of [false, true]) {
+          isPhone.set(phone);
+          fixture.detectChanges();
+          TestBed.inject(ApplicationRef).tick();
+          expect(document.activeElement).toBe(el.querySelector(control));
+        }
+      } finally {
+        el.remove();
+      }
+    });
+  }
 });
 
 // ── drawers hand focus back to the control that opened them (MtgEngine#660) ──────────────
@@ -5345,9 +5454,10 @@ describe('Free arrange — board and filter changes', () => {
         expect(host.querySelector('.board-tabs')!.getBoundingClientRect().height).toBe(44);
         const top = host.querySelector('.detail-header')!.getBoundingClientRect().bottom;
         const y = host.querySelector('.free-card')!.getBoundingClientRect().top;
+        // Two rows of bar on a phone: the search field, then Filters and View, and 8px below them.
         expect(y - top)
           .withContext('height below header at ' + width)
-          .toBeLessThanOrEqual(188);
+          .toBeLessThanOrEqual(246);
         for (const scale of [1, 2]) {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
@@ -5383,7 +5493,7 @@ describe('Free arrange — board and filter changes', () => {
       Array.from(root.querySelectorAll('.free-col .group-count'), (e) => e.textContent?.trim()),
     ).toEqual(['2', '1', '0']);
     expect(root.querySelector('.filter-input')).not.toBeNull();
-    expect(root.querySelector('.cgf-facets')).not.toBeNull();
+    expect(root.querySelector('app-collection-filters')).not.toBeNull();
     expect(root.querySelectorAll('.board-tab')).toHaveSize(3);
     changeBoard(1);
     expect(keys()).toEqual(['L/2']);
@@ -5466,9 +5576,12 @@ describe('Free arrange — board and filter changes', () => {
       c.freeLayoutDirty = true;
       c.selectedCardSlots.set('L/1', 'a');
       openDialog(c);
+      // OnPush: these are called from template events in the app, which mark the view.
+      c['cdr'].markForCheck();
       fixture.detectChanges();
       const dialog = document.querySelector<HTMLElement>(
-        'app-deck-build .workspace, [role="dialog"], [role="alertdialog"]',
+        // Not the Filters panel, which waits in the page, hidden.
+        'app-deck-build .workspace, [role="dialog"]:not([hidden]), [role="alertdialog"]',
       )!;
       expect(dialog).not.toBeNull();
       for (const key of ['Delete', 'Backspace']) {
@@ -5490,6 +5603,8 @@ describe('Free arrange — board and filter changes', () => {
         if (leaving) c.addFreeColumn();
         c.layoutSaved = true;
         if (leaving) c.setViewMode('list');
+        // OnPush: a field set by hand needs the mark that the app's own save gives.
+        c.onFiltersChanged();
         fixture.detectChanges();
         const error = spyOn(TestBed.inject(ToastService), 'error');
         const write = spyOn(Storage.prototype, 'setItem').and.throwError('storage unavailable');
@@ -6236,29 +6351,16 @@ describe('Free arrange — board and filter changes', () => {
           ).toBeGreaterThanOrEqual(12 * scale);
           area.scrollTop = 0;
           const trigger = host.querySelector('.cgf-menu-btn')!;
-          panel.style.setProperty(
-            '--cgf-menu-top',
-            trigger.getBoundingClientRect().bottom + 8 + 'px',
-          );
+          // Placed as the component places it: a tall header leaves more room above (#844).
+          const box = trigger.getBoundingClientRect();
+          const place = gridMenuPlacement(box, height, area.getBoundingClientRect().top, 0);
+          panel.classList.toggle('opens-up', place.up);
+          panel.style.setProperty('--cgf-menu-top', box.bottom + 8 + 'px');
+          panel.style.setProperty('--cgf-menu-bottom', height - box.top + 8 + 'px');
+          panel.style.setProperty('--cgf-menu-room', place.height + 'px');
           panel.classList.add('is-open');
           for (const animation of doc.getAnimations()) animation.cancel();
-          if (width === 1280 && scale === 2) {
-            // The exact position of Group By depends on the font. Check the overlap
-            // itself too, even when the button just clears the board row.
-            const row = host.querySelector('.board-row')!.getBoundingClientRect();
-            const menu = panel.getBoundingClientRect();
-            expect(menu.right).toBeGreaterThan(row.left);
-            expect(row.bottom).toBeGreaterThan(menu.top);
-            const hit = doc.elementFromPoint(
-              (row.left + menu.right) / 2,
-              (menu.top + row.bottom) / 2,
-            );
-            expect(panel.contains(hit))
-              .withContext(where + ' hit ' + hit?.className)
-              .toBeTrue();
-          }
           reachable(panel.querySelector('.sort-select-menu .asm-btn')!);
-          reachable(panel.querySelector('.set-filter-menu .asm-btn')!);
           const buttons = host.querySelectorAll('.layout-line .sort-btn');
           expect(buttons.length).toBe(3);
           buttons.forEach(reachable);

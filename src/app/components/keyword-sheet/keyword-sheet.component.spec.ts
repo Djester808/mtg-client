@@ -242,7 +242,7 @@ describe('KeywordSheetComponent', () => {
     fixture.detectChanges();
 
     expect(component.failed).toBeTrue();
-    expect(fixture.nativeElement.textContent).toContain('could not be loaded');
+    expect(fixture.nativeElement.textContent).toContain("That keyword didn't load");
   });
 
   it('cancels the superseded request rather than racing it', () => {

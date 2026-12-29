@@ -43,6 +43,7 @@ import {
   BoardSwitchComponent,
 } from '../../components/board-switch/board-switch.component';
 import { HeightVarDirective } from '../../directives/height-var.directive';
+import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, switchMap, takeUntil, of, catchError, map, take } from 'rxjs';
@@ -60,13 +61,13 @@ import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/
 import { HttpResponse } from '@angular/common/http';
 import { DeckDetailDto, DeckApiService, DeckExportFormat } from '../../services/deck-api.service';
 import {
-  AvailableFacets,
   CARD_GROUP_OPTIONS,
   CardGridFilterService,
   CardGroupMode,
   CardSection,
 } from '../../services/card-grid-filter.service';
 import { DeckLegalityService } from '../deck-legality.service';
+import { COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS } from '../deck-formats';
 import { DeckStatsService, DeckStats } from '../deck-stats.service';
 import { PrintingsService } from '../../services/printings.service';
 import { PreferencesApiService } from '../../services/preferences-api.service';
@@ -80,6 +81,7 @@ import {
 import { randomUuid } from '../../utils/uuid';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
+import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
@@ -101,10 +103,7 @@ import {
   ExportOption,
 } from '../../components/export-dialog/export-dialog.component';
 import { deckExportOptions } from '../deck-export-options';
-import {
-  SelectMenuComponent,
-  SelectMenuOption,
-} from '../../components/select-menu/select-menu.component';
+import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { selectForumPublishLoading } from '../../store/forum/forum.selectors';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -113,6 +112,7 @@ import { CardOpenDirective } from '../../shared/card-open.directive';
 import { isTouchTap } from '../../shared/touch-tap';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { finishTotal } from '../../models/card-finishes';
+import { isDefaultPrinting } from '../../components/card-modal/card-modal-price.pipe';
 
 export type ViewMode = 'list' | 'visual' | 'free';
 
@@ -181,6 +181,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)'
     ChartTypeToggleComponent,
     BoardSwitchComponent,
     HeightVarDirective,
+    PinRoomDirective,
     SelectMenuComponent,
     CardGridFiltersComponent,
     CardTileComponent,
@@ -199,40 +200,44 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) :is(.board-tab, .tool-btn)'
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  providers: [DeckViewState],
 })
 export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked {
+  /** The open board, its filters and what follows from them. */
+  readonly view = inject(DeckViewState);
   deck$: Observable<DeckDetailDto | null>;
   loading$: Observable<boolean>;
   commanderCardDetails$: Observable<CardDto | null>;
 
-  /**
-   * The filter vocabulary, shared with the collection grid and the search panel — see
-   * models/card-filters.ts. This grid only offers the name box; the facet chips are the
-   * same object's fields, unused here rather than absent.
-   */
-  readonly filters = new CardFilters();
-  filterCardNames: string[] = [];
+  /** The filter vocabulary shared with the collection grid (models/card-filters.ts). */
+  get filters(): CardFilters {
+    return this.view.filters;
+  }
   sortMode: CardGroupMode = 'cmc';
 
   /** Shared with the collection grid — see CARD_GROUP_OPTIONS. */
   readonly sortModeOptions = CARD_GROUP_OPTIONS;
 
-  private suggMemo: { pool: string[]; query: string; value: string[] } | null = null;
+  /** The Format menu's two groups, from the list the deck dialogs use. */
+  readonly formatGroups = [COMMANDER_STYLE_FORMATS, CONSTRUCTED_FORMATS];
 
-  /**
-   * Card-name suggestions for the filter box, narrowed by the current query. Memoized:
-   * the bar binds it, so it runs on every change-detection pass.
-   */
-  get filterSuggestions(): string[] {
-    const pool = this.filterCardNames;
-    const query = this.filters.query;
-    const m = this.suggMemo;
-    if (m && m.pool === pool && m.query === query) return m.value;
+  /** The commander drawer of a deck without a commander holds its notes alone (MtgEngine#844). */
+  get hasCommander(): boolean {
+    return this.currentDeck?.format === 'commander';
+  }
 
-    const q = query.trim().toLowerCase();
-    const value = (q ? pool.filter((n) => n.toLowerCase().includes(q)) : pool).slice(0, 8);
-    this.suggMemo = { pool, query, value };
-    return value;
+  get drawerName(): string {
+    if (this.sideTab === 'stats') return 'Stats';
+    return this.hasCommander ? 'Commander' : 'Notes';
+  }
+
+  get drawerIcon(): string {
+    if (this.sideTab === 'stats') return 'bi-bar-chart-line';
+    return this.hasCommander ? 'bi-person-badge' : 'bi-journal-text';
+  }
+
+  deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
+    return this.legality.deckSize(deck, total);
   }
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
@@ -271,7 +276,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   viewMode: ViewMode = 'list';
   textStyle = false;
   zoomLevel = 1.0;
-  activeBoard: BoardKey = 'main';
+  get activeBoard(): BoardKey {
+    return this.view.board;
+  }
+  set activeBoard(board: BoardKey) {
+    this.view.board = board;
+  }
 
   changeBoard(board: BoardKey): void {
     this.activeBoard = board;
@@ -371,16 +381,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   /** When the screen turns, `toolsInRail` moves the focused board or drawer button; focus
    * goes to its twin in the other place (shared/focus-follows-move). */
-  private readonly movedFocus: FocusFollowsMove;
+  private readonly movedFocus: FocusFollowsMove[];
 
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    this.movedFocus.note(el);
+    for (const group of this.movedFocus) group.note(el);
   }
 
   @HostListener('focusout', ['$event.target'])
   forgetFocus(el: HTMLElement): void {
-    this.movedFocus.forget(el);
+    for (const group of this.movedFocus) group.forget(el);
   }
 
   /**
@@ -497,8 +507,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
         deck?.format === 'commander' ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
       ),
     );
-    this.movedFocus = new FocusFollowsMove(host.nativeElement, BOARD_TOOLS, zone);
-    afterRender(() => this.movedFocus.restore());
+    // The phone header moves Format and Add Cards too, each in its own group: they swap places
+    // in the DOM, so one shared index would hand focus to the other (MtgEngine#844).
+    this.movedFocus = [BOARD_TOOLS, '.format-btn', '.header-add-btn'].map(
+      (selector) => new FocusFollowsMove(host.nativeElement, selector, zone),
+    );
+    afterRender(() => this.movedFocus.forEach((group) => group.restore()));
   }
 
   ngOnInit(): void {
@@ -558,11 +572,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
     this.deck$.pipe(takeUntil(this.destroy$)).subscribe((deck) => {
       this.currentDeck = deck;
-      this.filterCardNames = deck
-        ? [
-            ...new Set(deck.cards.map((c) => c.cardDetails?.name).filter((n): n is string => !!n)),
-          ].sort()
-        : [];
       if (deck && !this.notesInitialized) {
         this.notesDraft = deck.notes ?? '';
         this.notesInitialized = true;
@@ -1031,7 +1040,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     if (event.key !== 'Escape' && event.key !== 'Delete' && event.key !== 'Backspace') return;
     // Confirmations render under body, and the Add Cards preview is a non-modal dialog.
     const doc = this.host.nativeElement.ownerDocument;
-    if (doc.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+    // The Filters panel stays in the page, hidden, while it is shut.
+    if (doc.querySelector('[role="dialog"]:not([hidden]), [role="alertdialog"]')) return;
     if (event.key === 'Escape') {
       // A drawer that closed on this Escape used it (onDrawerKeydown).
       if (!event.defaultPrevented) this.clearFreeColSelection();
@@ -1965,7 +1975,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
    * lands (and if it fails), which reads as "everything owned" — the safe default for a
    * decoration: it never accuses you of missing a card you have.
    */
-  ownedOracleIds: Set<string> | null = null;
+  get ownedOracleIds(): Set<string> | null {
+    return this.view.owned;
+  }
+  set ownedOracleIds(ids: Set<string> | null) {
+    this.view.owned = ids;
+  }
 
   /** True for a card in this deck that no collection of yours holds a copy of. */
   isUnowned(card: CollectionCardDto): boolean {
@@ -2364,54 +2379,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     });
   }
 
-  // Memoized on (deck, board): which cards are on this board at all. Split from the
-  // filter pass below so the array handed to CardGridFilterService keeps its identity —
-  // that identity is what its own memo keys on, and rebuilding it per call would defeat
-  // both.
-  private boardCardsMemo: {
-    deck: DeckDetailDto;
-    board: string;
-    result: CollectionCardDto[];
-  } | null = null;
-
+  /** The cards on the open board (DeckViewState). */
   boardCards(deck: DeckDetailDto): CollectionCardDto[] {
-    const board = this.activeBoard;
-    const m = this.boardCardsMemo;
-    if (m && m.deck === deck && m.board === board) return m.result;
-
-    let cards = deck.cards.filter((c) => (c.board ?? 'main') === board);
-    // The commander has its own panel; leaving it in the grid double-counts it.
-    if (board === 'main' && deck.commanderOracleId) {
-      cards = cards.filter((c) => !DeckCommanders.isSelected(deck, c));
-    }
-
-    this.boardCardsMemo = { deck, board, result: cards };
-    return cards;
+    return this.view.boardCards(deck);
   }
 
   /**
-   * The cards this grid shows: the active board, narrowed by the filter bar. The rules
-   * are CardGridFilterService's, the same ones the collection grid applies — so a colour
-   * chip means the same thing on both screens.
-   *
-   * Sorting is left to `sections()`, which orders within each heading: this grid's order
-   * comes from Group By, not from the sort chips (which it therefore does not show).
+   * The cards this grid shows: the active board, narrowed by the filter bar. Their order
+   * comes from Group By (`sections()`), so the bar offers no sort.
    */
   filteredCards(deck: DeckDetailDto): CollectionCardDto[] {
-    return this.gridFilter.apply(this.boardCards(deck), this.filters.toState());
-  }
-
-  /** Sets represented on this board, for the bar's Set picker. */
-  setFilterOptions(deck: DeckDetailDto): SelectMenuOption[] {
-    return this.gridFilter.setOptions(deck.cards);
-  }
-
-  /**
-   * Which chips the bar should offer. From the whole deck, not the filtered board — a
-   * filter must not remove the chip that would undo it.
-   */
-  availableFacets(deck: DeckDetailDto): AvailableFacets {
-    return this.gridFilter.facetsPresent(deck.cards);
+    return this.view.filtered(deck);
   }
 
   boardCount(deck: DeckDetailDto, board: 'main' | 'side' | 'maybe'): number {
@@ -2554,9 +2532,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   toggleSearchPanel(): void {
     if (this.showSearchPanel) {
+      const host: HTMLElement = this.host.nativeElement;
+      const hadFocus = focusIsInDrawer(host, 'search');
       this.showSearchPanel = false;
       this.commanderSearchMode = false;
       this.cdr.markForCheck();
+      // Closed from inside, focus would fall to <body> with the panel.
+      if (hadFocus) returnFocusFromDrawer(host, 'search');
       return;
     }
     this.switchRightPanel(() => {
@@ -2997,18 +2979,18 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     this.modalSlotKey = slotKey ?? null;
     this._modalFlipped = slotKey ? this.flippedCardIds.has(slotKey) : false;
     const cached = this.printings.cached(card.oracleId);
-    this.modalViewScryfallId = card.scryfallId ?? cached?.[0]?.scryfallId ?? null;
+    // A card that names no printing opens on the one its tile shows, not the newest (#1012).
+    const shown = (list: PrintingDto[]) =>
+      (list.find((p) => card.cardDetails && isDefaultPrinting(p, card.cardDetails)) ?? list[0])
+        ?.scryfallId ?? null;
+    this.modalViewScryfallId = card.scryfallId ?? shown(cached ?? []);
     if (!cached) {
       this.printings
         .get(card.oracleId)
         .pipe(takeUntil(this.destroy$))
         .subscribe((printings) => {
-          if (
-            this.selectedCard?.oracleId === card.oracleId &&
-            !this.modalViewScryfallId &&
-            printings.length
-          )
-            this.modalViewScryfallId = printings[0].scryfallId;
+          if (this.selectedCard?.oracleId === card.oracleId && !this.modalViewScryfallId)
+            this.modalViewScryfallId = shown(printings);
           this.cdr.markForCheck();
         });
     }
@@ -3161,7 +3143,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
 
   setFormat(format: string | null): void {
     this.showFormatMenu = false;
-    if (format !== 'commander' && this.sideTab === 'commander' && this.showSidePanel) {
+    // Only the Commander drawer goes with its format; between two others it is Notes, and stays.
+    if (
+      this.hasCommander &&
+      format !== 'commander' &&
+      this.sideTab === 'commander' &&
+      this.showSidePanel
+    ) {
       this.showSidePanel = false;
     }
     // Only the format travels: whether the commanders stay is one server rule, the same for

@@ -10,7 +10,9 @@ name: mutation
 # This check is not required. Making it required is a change to the "master gates" ruleset,
 # which is the owner's decision.
 on:
+  # A draft is not measured (MtgEngine#1044); `ready_for_review` starts it on the same commit.
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
 
 permissions:
   contents: read
@@ -35,6 +37,7 @@ env:
 
 jobs:
   plan:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     outputs:
       shards: ${{ steps.matrix.outputs.shards }}
@@ -87,7 +90,7 @@ jobs:
 
   mutation:
     needs: [plan, shard]
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -121,7 +124,7 @@ jobs:
   # token, so it is skipped there; the job summary still carries the result.
   comment:
     needs: mutation
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository }}
+    if: ${{ !cancelled() && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: ubuntu-latest
     permissions:
       pull-requests: write

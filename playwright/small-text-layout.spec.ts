@@ -474,7 +474,8 @@ test('the author link in a list row leaves the deck name and description to the 
   }
 });
 
-for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) {
+// The deck page's filters are the collection's panel, covered as 'binder'.
+for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
   test('filter proof readable and separate ' + host, async ({ page, context }, info) => {
     await routeFixtures(page);
     const add = host.includes('add');
@@ -538,15 +539,7 @@ for (const host of ['home', 'add', 'deck-add', 'deck', 'forum-post', 'binder']) 
             if (binder && !(await root.isVisible())) await openDialog(page, 'Filters');
             for (const button of ['.cgf-menu-btn', '.fx-toggle']) {
               const toggle = root.locator(button + '[aria-expanded=false]');
-              if (await toggle.isVisible()) {
-                // Position the trigger before opening. Scrolling the open menu's ancestors
-                // changes its available room after the placement measurement.
-                if (host === 'deck')
-                  await toggle.evaluate((e) =>
-                    e.scrollIntoView({ block: 'center', behavior: 'instant' }),
-                  );
-                await toggle.click();
-              }
+              if (await toggle.isVisible()) await toggle.click();
             }
             await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
             await settleLayout(page);

@@ -1877,7 +1877,7 @@ describe('CardSearchPanelComponent — a search that failed', () => {
       headers: new HttpHeaders({ 'content-type': 'application/problem+json' }),
     });
 
-    expect(searchFailure(crash).message).toBe('Try again in a moment.');
+    expect(searchFailure(crash).message).toBe('The server had a fault. Try again in a moment.');
   });
 
   it('says search needs a connection when a proxy answers for a stopped API', () => {

@@ -38,6 +38,25 @@ describe('Server collection paging', () => {
     expect(service.pending).toBeFalse();
     service.destroy();
   }));
+  it('stays failed, with its reason, through an edit in place until a page is read', fakeAsync(() => {
+    const queries = new CollectionQueryState(),
+      service = new CollectionPageService(queries);
+    service.bind('owned', () => undefined);
+    service.rows(fixture(), queries.from(EMPTY_FILTER, false));
+    const query = queries.from({ ...EMPTY_FILTER, finish: 'foil' }, false);
+    service.rows(fixture(), query);
+    tick(180);
+    service.fail('The server had a fault. Try again in a moment.');
+    // A count changed on a tile rebuilds the page data from the same old rows.
+    service.rows(fixture(), query);
+    expect(service.failed).toBe('The server had a fault. Try again in a moment.');
+    expect(service.hold).toBe('failed');
+    service.rows(fixture(), query);
+    service.loaded();
+    expect(service.failed).toBeFalse();
+    expect(service.hold).toBe('');
+    service.destroy();
+  }));
   it('refreshes the first page with a restored mana filter', fakeAsync(() => {
     const queries = new CollectionQueryState();
     const service = new CollectionPageService(queries);

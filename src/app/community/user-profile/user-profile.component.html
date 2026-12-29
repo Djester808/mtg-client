@@ -1,11 +1,19 @@
 <div class="up-page">
-  <div class="up-loading" *ngIf="loading">Loading profile…</div>
+  <div class="up-loading" *ngIf="loading && error === null">Loading profile…</div>
 
-  <div class="up-empty" *ngIf="!loading && error">
+  <div class="up-empty" *ngIf="!loading && error !== null && missing">
     <i class="bi bi-person-x empty-icon"></i>
     <p class="empty-title">Profile not found</p>
     <p class="empty-sub">{{ error }}</p>
   </div>
+
+  <app-load-error
+    *ngIf="error !== null && !missing"
+    heading="This profile didn't load"
+    [message]="error"
+    [busy]="loading"
+    (action)="retry()"
+  />
 
   <ng-container *ngIf="!loading && profile as p">
     <!-- Hero -->

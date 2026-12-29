@@ -10,7 +10,10 @@
        app-collection-tools draws the meta line and its own three actions around what is
        projected here. -->
   <header class="detail-header">
-    <button type="button" class="back-btn" (click)="goBack()">← Collections</button>
+    <!-- Below $bp-phone the arrow stands alone, 44 px square; the word stays in the name. -->
+    <button type="button" class="back-btn" (click)="goBack()">
+      ← <span class="back-word">Collections</span>
+    </button>
 
     <ng-container *ngIf="collection() as col; else loadingHeader">
       <button
@@ -44,7 +47,7 @@
           <app-name-clamp-toggle *ngIf="titleClamp.clamped()" [clamp]="titleClamp" />
         </div>
         <!-- On a short landscape screen the filter bar sits in the rail under the name, so
-             search is on screen as the page opens, before the meta line and the actions. -->
+             search is on screen as the page opens, before the actions. -->
         <ng-container
           ngProjectAs="[toolsBar]"
           *ngIf="filtersInRail && !swapMode"
@@ -458,12 +461,15 @@
   <app-collection-select-bar
     class="select-bar"
     *ngIf="moves.selectMode && collection() as selCol"
-    [count]="moves.selectedIds.size"
+    [count]="selectedTiles(selCol)"
     [total]="filteredCards(selCol).length"
+    [hold]="selectionHold"
+    [failed]="paging.failed"
+    (retry)="paging.retry()"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
     (clear)="moves.clearSelection()"
-    (move)="moves.openBulkMove()"
-    (edit)="bulkDetailsOpen = true"
+    (move)="openBulkMove(selCol)"
+    (edit)="openBulkEdit(selCol)"
     (done)="leaveSelection()"
   />
 
@@ -474,12 +480,19 @@
     [heading]="moves.bulkMoveHeading"
     [busy]="moves.moveBusy"
     [error]="moves.moveError"
-    lead="Choose where these copies go."
+    [lead]="
+      mayHideCopies
+        ? 'Choose where these copies go. Copies hidden by filters stay here.'
+        : 'Choose where these copies go.'
+    "
+    [blocked]="moves.tooMany"
     [targets]="(moves.moveTargets$ | async) ?? []"
     confirmLabel="Move"
     emptyText="You need another collection to move these cards to."
     (confirmed)="moves.confirmBulkMove($event.targetId)"
-    (closed)="moves.closeBulkMove()"
+    [stale]="moves.moveStale"
+    (reload)="reloadAfterRefusedMove()"
+    (closed)="closeBulkMove()"
   ></app-collection-picker-dialog>
 
   <!-- Move-card dialog (shared with the list's merge dialog). -->
@@ -505,8 +518,11 @@
   [collectionId]="toolsCollection.id"
   [selectedIds]="moves.selectedIds"
   [cards]="toolsCollection.cards"
+  [merged]="groupSameCard"
+  [mayHideCopies]="mayHideCopies"
   (applied)="moves.clearSelection()"
-  (closed)="bulkDetailsOpen = false"
+  (reload)="refreshDetails(toolsCollection.id)"
+  (closed)="closeBulkEdit(toolsCollection)"
   (changed)="bulkChanged(toolsCollection.id, $event)"
 />
 
@@ -516,9 +532,8 @@
      The bar itself is app-card-grid-filters, shared with the deck grid. What is projected into
      it is what only this page has: the select / group / display cluster on the right.
 
-     ownableTypes: a collection holds what you own, and that includes tokens and art-series
-     cards, so it offers the same Token/Other chips Home's search does. The deck grid does
-     not — neither is legal in a deck. -->
+     panelBar: the collection's search field, Filters panel and token row, which the deck
+     grid wears too. -->
 <ng-template #filterBar let-col>
   <app-card-grid-filters
     class="grid-filters ctl-panel"
@@ -527,7 +542,7 @@
     [serverSearch]="!!col.pageData"
     [serverQueryError]="(queryNotice$ | async) || col.pageData?.queryError || ''"
     [facets]="true"
-    [ownableTypes]="true"
+    [panelBar]="true"
     [binderId]="col.id"
     [offline]="offline()"
     [matchingCopies]="paging.pending ? null : (col.pageData?.matchingCopies ?? undefined)"

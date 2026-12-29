@@ -119,6 +119,7 @@ describe('KbComponent', () => {
     flushIndex();
     component.onSearch('flying');
     const first = http.expectOne((r) => r.url === '/api/rules/search');
+    jasmine.clock().install();
     first.flush(
       { detail: 'Too many requests. Try again in 37 seconds.' },
       { status: 429, statusText: 'Too Many Requests' },
@@ -130,6 +131,8 @@ describe('KbComponent', () => {
     expect(host.querySelector('app-load-error .empty-sub')?.textContent).toBe(
       'Too many requests. Try again in 37 seconds.',
     );
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     http.expectOne(first.request.urlWithParams).flush({ hits: [], total: 0 });
     fixture.detectChanges();
@@ -586,7 +589,11 @@ describe('KbComponent recovery and back', () => {
   });
 
   it('keeps the panel and its button, busy, while the index is retried', () => {
+    jasmine.clock().install();
     const { el, fixture, http } = failedIndex();
+    jasmine.clock().tick(37000);
+    jasmine.clock().uninstall();
+    fixture.detectChanges();
     const button = () => el.querySelector<HTMLButtonElement>('app-load-error button')!;
     const first = button();
     first.click();

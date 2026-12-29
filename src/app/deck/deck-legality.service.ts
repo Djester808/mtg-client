@@ -238,6 +238,18 @@ export class DeckLegalityService {
       .join(', ');
   }
 
+  /**
+   * The main board's size against the bounds the server sent with its verdict (CR 100.2a,
+   * 903.5a): how to write it, and whether it is outside them. A deck with no verdict, or a
+   * format with no bounds, is a plain number.
+   */
+  deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
+    const { minCards: min, maxCards: max } = deck.legality ?? {};
+    const wrong = (min != null && total < min) || (max != null && total > max);
+    if (min == null) return { text: `${total}`, wrong };
+    return { text: min === max ? `${total} of ${min}` : `${total} (at least ${min})`, wrong };
+  }
+
   formatLabel(format: string | null): string {
     const labels: Record<string, string> = {
       commander: 'CMDR',

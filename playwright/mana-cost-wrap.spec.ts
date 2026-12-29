@@ -292,7 +292,7 @@ for (const [id, name, manaCost] of headers) {
     if (id === 'back') await page.locator('.modal-flip-btn').press('Enter');
     const header = page.locator('.modal-name-row');
     await sweep(page, {
-      widths: [320, 375, { width: 667, height: 375 }, 800, 1280],
+      widths: [320, 375, { width: 568, height: 320 }, { width: 667, height: 375 }, 800, 1280],
       scales: [1, 1.6, 2],
       each: async ({ width, height, scale, where }) => {
         await header.evaluate((row) => row.scrollIntoView({ block: 'center', inline: 'nearest' }));
@@ -379,3 +379,135 @@ for (const [id, name, manaCost] of headers) {
     });
   });
 }
+
+// MtgEngine#1026: nothing in the title bar stands to the right of the close button.
+for (const name of ['Opt', 'Kozilek, the Broken Realities']) {
+  test(`the close button keeps the corner: ${name}`, async ({ page, context }, info) => {
+    test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+    await routeFixtures(page);
+    await fonts(page, 'dejavu');
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      cardDetails: { ...row.cardDetails, name },
+    }));
+    const bar = page.locator('.modal-drag');
+    await sweep(page, {
+      widths: [320, 375, 480, 520, 539, 540, 568, 600, 639, 640, 768, 900, 1024, 1366].map(
+        (width) => ({
+          width,
+          height: width < 768 ? 320 : 768,
+        }),
+      ),
+      scales: [1, 2],
+      each: async ({ width, scale, where }) => {
+        const boxes = await bar.evaluate((el) => {
+          const close = el.querySelector('.modal-close-btn')!.getBoundingClientRect();
+          const chip = el.querySelector('.modal-added-chip')!.getBoundingClientRect();
+          // Room between the chip and whatever shares its row.
+          const gaps = Array.from(el.querySelectorAll('.modal-drag-name,.modal-title-btn'))
+            .map((other) => other.getBoundingClientRect())
+            .filter((r) => r.top < chip.bottom && r.bottom > chip.top)
+            .map((r) => Math.max(chip.left - r.right, r.left - chip.right));
+          return {
+            corner: el.getBoundingClientRect().right - close.right <= 20,
+            past: Array.from(el.querySelectorAll('.modal-added-chip,.modal-title-btn'))
+              .map((other) => other.getBoundingClientRect())
+              .filter((r) => r.left >= close.right && r.top < close.bottom && r.bottom > close.top)
+              .length,
+            tight: gaps.filter((gap) => gap < 7.5).length,
+            rows: el.getBoundingClientRect().height > close.height + 20 ? 2 : 1,
+          };
+        });
+        const { rows, ...rest } = boxes;
+        expect.soft(rest, where).toEqual({ corner: true, past: 0, tight: 0 });
+        // Adding the first copy brings the chip: from 520 px it must not add a row.
+        if (scale === 1 && width >= 520 && width < 640) expect.soft(rows, where).toBe(1);
+      },
+    });
+  });
+}
+
+// The name matters more than the time of day: on a narrow title bar the chip keeps to the date,
+// and a name that still does not fit fades and is marked rather than cut through a letter.
+for (const face of ['system', 'dejavu'] as const) {
+  test(`the title name is whole or marked beside the chip: ${face}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(!['phone-landscape', 'se-375'].includes(info.project.name));
+    await routeFixtures(page);
+    if (face === 'dejavu') await fonts(page, 'dejavu');
+    await openFirstCard(page, context, 'collection', undefined, (row) => ({
+      ...row,
+      cardDetails: { ...row.cardDetails, name: 'Kozilek, the Broken Reality' },
+    }));
+    const chip = page.locator('.modal-drag .modal-added-chip');
+    await sweep(page, {
+      widths: [520, 568, 639].map((width) => ({ width, height: 320 })),
+      scales: [1],
+      each: async ({ where }) => {
+        // What a screen reader is given still has the time.
+        await expect.soft(chip, where).toContainText(/\d:\d\d [AP]M/);
+        expect.soft(await chip.ariaSnapshot(), where).toMatch(/\d:\d\d [AP]M/);
+        await expect
+          .soft(async () => {
+            const name = await page.locator('.modal-drag').evaluate((bar) => {
+              const el = bar.querySelector<HTMLElement>('.modal-drag-name')!;
+              return {
+                width: el.getBoundingClientRect().width,
+                over: el.scrollWidth - el.clientWidth,
+                fade: getComputedStyle(el).maskImage !== 'none',
+                mark: getComputedStyle(bar, '::before').content === '"›"',
+              };
+            });
+            if (name.over > 0) {
+              expect(name).toMatchObject({ fade: true, mark: true });
+              expect(name.width).toBeGreaterThanOrEqual(150);
+            } else expect(name.mark).toBe(false);
+          }, where)
+          .toPass({ timeout: 1500 });
+      },
+    });
+  });
+}
+
+// The same fade and mark at every width the name pans at, with 8 px before what follows it.
+test('a long title name is marked and stands clear of the next control', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['phone-landscape', 'se-375'].includes(info.project.name));
+  await routeFixtures(page);
+  await fonts(page, 'dejavu');
+  const name = 'Asmoranomardicadaistinaculdacar, the Underworld Cookbookery';
+  expect(name).toHaveLength(59);
+  await openFirstCard(page, context, 'collection', undefined, (row) => ({
+    ...row,
+    cardDetails: { ...row.cardDetails, name },
+  }));
+  await sweep(page, {
+    widths: [320, 375, 519, 640].map((width) => ({ width, height: 800 })),
+    scales: [1],
+    each: async ({ where }) => {
+      await expect
+        .soft(async () => {
+          const found = await page.locator('.modal-drag').evaluate((bar) => {
+            const el = bar.querySelector<HTMLElement>('.modal-drag-name')!;
+            const box = el.getBoundingClientRect();
+            const next = Array.from(bar.querySelectorAll('.modal-added-chip,.modal-title-actions'))
+              .map((other) => other.getBoundingClientRect())
+              .filter((r) => r.top < box.bottom && r.bottom > box.top)
+              .map((r) => r.left - box.right);
+            return {
+              over: el.scrollWidth > el.clientWidth,
+              fade: getComputedStyle(el).maskImage !== 'none',
+              mark: getComputedStyle(bar, '::before').content === '"›"',
+              clear: Math.min(...next) >= 7.5,
+            };
+          });
+          expect(found).toEqual({ over: true, fade: true, mark: true, clear: true });
+        }, where)
+        .toPass({ timeout: 1500 });
+    },
+  });
+});

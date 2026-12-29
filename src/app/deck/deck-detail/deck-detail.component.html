@@ -13,6 +13,15 @@
     <button class="back-btn" (click)="goBack()">← Decks</button>
 
     <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
+      <!-- A phone draws Add Cards and Format on the back button's row, so they sit there in
+           the DOM too and Tab follows what the eye sees (MtgEngine#844). -->
+      <div class="header-top-end" *ngIf="isPhone">
+        <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
+        <ng-container
+          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
+        ></ng-container>
+      </div>
+
       <!-- Editable name -->
       <div
         class="header-name-wrap"
@@ -95,86 +104,11 @@
 
       <div class="header-spacer"></div>
 
-      <!-- Format selector -->
-      <div class="header-labeled-group" (click)="$event.stopPropagation()">
-        <span class="header-label">Format</span>
-        <div class="format-wrap">
-          <button
-            #formatBtn
-            type="button"
-            class="format-btn"
-            appNeedsConnection
-            [class.has-format]="deck.format"
-            [class.has-violations]="hasFormatViolations(deck)"
-            [attr.aria-label]="formatButtonName(deck.format)"
-            aria-haspopup="menu"
-            [attr.aria-expanded]="showFormatMenu"
-            [attr.aria-controls]="showFormatMenu ? 'format-menu' : null"
-            (click)="toggleFormatMenu()"
-          >
-            {{ formatLabel(deck.format) }}
-            <span class="format-caret"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
-          </button>
-          <!-- The shared menu keyboard model (MtgEngine#91). Choosing a format, Escape and Tab
-               all close it, and focus goes back to the trigger. -->
-          <div
-            class="format-menu"
-            id="format-menu"
-            *ngIf="showFormatMenu"
-            role="menu"
-            aria-label="Format"
-            appMenuKeys
-            (menuClose)="toggleFormatMenu(); formatBtn.focus()"
-            (click)="formatBtn.focus()"
-          >
-            <button
-              type="button"
-              role="menuitemradio"
-              class="format-menu-item"
-              [class.is-active]="!deck.format"
-              [attr.aria-checked]="!deck.format"
-              (click)="setFormat(null)"
-            >
-              <i class="bi" [class.bi-check-lg]="!deck.format" aria-hidden="true"></i>
-              No Format
-            </button>
-            <div class="format-menu-sep" role="separator"></div>
-            <button
-              *ngFor="let f of ['Commander', 'Brawl', 'Oathbreaker']"
-              type="button"
-              role="menuitemradio"
-              class="format-menu-item"
-              [class.is-active]="deck.format === f.toLowerCase()"
-              [attr.aria-checked]="deck.format === f.toLowerCase()"
-              (click)="setFormat(f.toLowerCase())"
-            >
-              <i
-                class="bi"
-                [class.bi-check-lg]="deck.format === f.toLowerCase()"
-                aria-hidden="true"
-              ></i>
-              {{ f }}
-            </button>
-            <div class="format-menu-sep" role="separator"></div>
-            <button
-              *ngFor="let f of ['Standard', 'Pioneer', 'Modern', 'Legacy', 'Vintage', 'Pauper']"
-              type="button"
-              role="menuitemradio"
-              class="format-menu-item"
-              [class.is-active]="deck.format === f.toLowerCase()"
-              [attr.aria-checked]="deck.format === f.toLowerCase()"
-              (click)="setFormat(f.toLowerCase())"
-            >
-              <i
-                class="bi"
-                [class.bi-check-lg]="deck.format === f.toLowerCase()"
-                aria-hidden="true"
-              ></i>
-              {{ f }}
-            </button>
-          </div>
-        </div>
-      </div>
+      <ng-container *ngIf="!isPhone">
+        <ng-container
+          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
+        ></ng-container>
+      </ng-container>
 
       <div class="header-actions">
         <button
@@ -205,6 +139,9 @@
         >
           <i class="bi bi-check2-circle"></i> Published
         </a>
+        <ng-container *ngIf="!isPhone">
+          <ng-container *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"></ng-container>
+        </ng-container>
       </div>
       <ng-container
         *ngIf="toolsInRail && !swapMode"
@@ -407,6 +344,7 @@
             class="add-btn vbar-add-btn"
             *ngIf="!swapMode"
             appNeedsConnection
+            [keepOnOffline]="showSearchPanel"
             [class.is-active]="showSearchPanel"
             [attr.aria-expanded]="showSearchPanel"
             (click)="toggleSearchPanel()"
@@ -530,6 +468,7 @@
     <!-- Left: card groups -->
     <div
       class="groups-area"
+      appPinRoom
       [class.is-panel-open]="showSearchPanel && !swapMode"
       [class.is-list]="viewMode === 'list'"
       [class.is-text]="textStyle"
@@ -566,14 +505,16 @@
         #gridFilters
         class="filter-bar"
         [class.cgf-stacked]="viewMode !== 'free'"
-        [showColorMode]="true"
+        [panelBar]="true"
+        [viewMenu]="true"
         [filters]="filters"
-        [suggestions]="filterSuggestions"
         [facets]="true"
-        [available]="isPhone ? null : availableFacets(deck)"
-        [setOptions]="setFilterOptions(deck)"
         [sortControls]="false"
-        placeholder="Search…"
+        [binderCards]="boardCards(deck)"
+        [local]="view.choices(deck)"
+        [copies]="view.copies(deck)"
+        [matchingCopies]="view.shownCopies(deck)"
+        placeholder="Search this deck"
         searchLabel="Search cards in this deck"
         [zoomLabel]="zoomLabel"
         [canZoomIn]="zoomLevel < 2.0"
@@ -873,11 +814,7 @@
           } @else {
             <p class="empty-sub">{{ filters.filterHint }}</p>
           }
-          <button
-            type="button"
-            class="empty-action"
-            (click)="gridFilters.onClear(); gridFilters.focusSearch()"
-          >
+          <button type="button" class="empty-action" (click)="gridFilters.clearToSearch()">
             Clear all filters
           </button>
         } @else {
@@ -1405,18 +1342,13 @@
         <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
              the four drawers you are looking at the way the other three do. -->
         <h2 class="side-panel-title" id="side-panel-title">
-          <i
-            class="bi"
-            [class.bi-person-badge]="sideTab === 'commander'"
-            [class.bi-bar-chart-line]="sideTab !== 'commander'"
-            aria-hidden="true"
-          ></i>
-          {{ sideTab === 'commander' ? 'Commander' : 'Stats' }}
+          <i class="bi" [ngClass]="drawerIcon" aria-hidden="true"></i>
+          {{ drawerName }}
         </h2>
         <button
           type="button"
           class="side-panel-close"
-          [attr.aria-label]="'Close ' + (sideTab === 'commander' ? 'commander' : 'stats')"
+          [attr.aria-label]="'Close ' + drawerName.toLowerCase()"
           (click)="closeDrawer(sideTab)"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -1523,17 +1455,9 @@
                 (details)="openCard($event)"
               />
 
-              <!-- Deck Notes -->
-              <div class="cp-notes">
-                <label class="cp-notes-label">Notes</label>
-                <textarea
-                  class="cp-notes-textarea"
-                  [(ngModel)]="notesDraft"
-                  placeholder="Add deck notes, strategy, combos…"
-                  rows="5"
-                  (blur)="saveNotes()"
-                ></textarea>
-              </div>
+              <ng-container
+                *ngTemplateOutlet="deckNotes; context: { captioned: true }"
+              ></ng-container>
             </div>
 
             <!-- Bracket badge -->
@@ -1646,16 +1570,30 @@
             </div>
           </ng-container>
 
+          <!-- Without a commander the drawer holds the notes alone (MtgEngine#844); its title
+               already says "Notes", so the field's caption is for screen readers. -->
+          <div class="cp-panel cp-panel--notes" *ngIf="sideTab === 'commander' && !hasCommander">
+            <ng-container
+              *ngTemplateOutlet="deckNotes; context: { captioned: false }"
+            ></ng-container>
+          </div>
+
           <!-- Stats tab -->
           <div class="stats-section" *ngIf="sideTab === 'stats' && (loading$ | async) === false">
             <ng-container *ngIf="getDeckStats(deck) as stats">
               <div class="stats-header">Deck Stats</div>
 
-              <div class="stat-row">
+              <div class="stat-row" *ngIf="deckSize(deck, stats.total) as size">
                 <span class="stat-label">Total Cards</span>
-                <span class="stat-val" [class.over-limit]="stats.total > 60">{{
-                  stats.total
-                }}</span>
+                <span class="stat-val" [class.over-limit]="size.wrong">
+                  <i
+                    *ngIf="size.wrong"
+                    class="bi bi-exclamation-triangle"
+                    role="img"
+                    aria-label="Not a legal size:"
+                  ></i>
+                  {{ size.text }}
+                </span>
               </div>
               <div class="stat-row" *ngIf="stats.avgCmc > 0">
                 <span class="stat-label">Avg. CMC</span>
@@ -1905,11 +1843,13 @@
         [countRow]="card"
         countWhere="in deck"
         [ownedEntry]="card"
+        [unpinnedIsDefault]="true"
         (closed)="closeCard()"
       >
         <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
           <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
-            <i class="bi bi-plus-lg"></i><span class="modal-btn-label"> Add Another</span>
+            <i class="bi bi-plus-lg" aria-hidden="true"></i
+            ><span class="modal-btn-label"> Add Another</span>
           </button>
         </div>
         <div extra class="modal-extra-wrap">
@@ -1919,7 +1859,8 @@
             (click)="decrement(card)"
             title="Remove one from deck"
           >
-            <i class="bi bi-dash-lg"></i><span class="modal-btn-label"> Remove</span>
+            <i class="bi bi-dash-lg" aria-hidden="true"></i
+            ><span class="modal-btn-label"> Remove</span>
           </button>
         </div>
       </app-card-modal>
@@ -1993,6 +1934,114 @@
   </div>
 </ng-template>
 
+<!-- Commander decks have their Add Cards in the validation bar; every other deck had none once
+     it held a card (MtgEngine#844). -->
+<ng-template #headerAdd let-deck>
+  <button
+    type="button"
+    class="add-btn header-add-btn"
+    *ngIf="deck.format !== 'commander' && !swapMode"
+    appNeedsConnection
+    [keepOnOffline]="showSearchPanel"
+    [class.is-active]="showSearchPanel"
+    [attr.aria-expanded]="showSearchPanel"
+    (click)="toggleSearchPanel()"
+  >
+    <span class="ctl-toggle-label with-icon" data-reserve="Add Cards">
+      <span>
+        <i
+          class="bi"
+          [class.bi-x]="showSearchPanel"
+          [class.bi-plus]="!showSearchPanel"
+          aria-hidden="true"
+        ></i>
+        <span
+          >{{ showSearchPanel ? 'Close' : 'Add'
+          }}<span class="add-noun" *ngIf="!showSearchPanel"> Cards</span></span
+        >
+      </span>
+    </span>
+  </button>
+</ng-template>
+
+<ng-template #formatSelector let-deck>
+  <div class="header-labeled-group" (click)="$event.stopPropagation()">
+    <span class="header-label">Format</span>
+    <div class="format-wrap">
+      <button
+        #formatBtn
+        type="button"
+        class="format-btn"
+        appNeedsConnection
+        [class.has-format]="deck.format"
+        [class.has-violations]="hasFormatViolations(deck)"
+        [attr.aria-label]="formatButtonName(deck.format)"
+        aria-haspopup="menu"
+        [attr.aria-expanded]="showFormatMenu"
+        [attr.aria-controls]="showFormatMenu ? 'format-menu' : null"
+        (click)="toggleFormatMenu()"
+      >
+        {{ formatLabel(deck.format) }}
+        <span class="format-caret"><i class="bi bi-chevron-down" aria-hidden="true"></i></span>
+      </button>
+      <!-- The shared menu keyboard model (MtgEngine#91). Choosing a format, Escape and Tab
+           all close it, and focus goes back to the trigger. -->
+      <div
+        class="format-menu"
+        id="format-menu"
+        *ngIf="showFormatMenu"
+        role="menu"
+        aria-label="Format"
+        appMenuKeys
+        (menuClose)="toggleFormatMenu(); formatBtn.focus()"
+        (click)="formatBtn.focus()"
+      >
+        <button
+          type="button"
+          role="menuitemradio"
+          class="format-menu-item"
+          [class.is-active]="!deck.format"
+          [attr.aria-checked]="!deck.format"
+          (click)="setFormat(null); formatBtn.focus()"
+        >
+          <i class="bi" [class.bi-check-lg]="!deck.format" aria-hidden="true"></i>
+          No Format
+        </button>
+        <ng-container *ngFor="let group of formatGroups">
+          <div class="format-menu-sep" role="separator"></div>
+          <button
+            *ngFor="let f of group"
+            type="button"
+            role="menuitemradio"
+            class="format-menu-item"
+            [class.is-active]="deck.format === f.value"
+            [attr.aria-checked]="deck.format === f.value"
+            (click)="setFormat(f.value); formatBtn.focus()"
+          >
+            <i class="bi" [class.bi-check-lg]="deck.format === f.value" aria-hidden="true"></i>
+            {{ f.label }}
+          </button>
+        </ng-container>
+      </div>
+    </div>
+  </div>
+</ng-template>
+
+<!-- The deck's notes, in the Commander drawer or alone. -->
+<ng-template #deckNotes let-captioned="captioned">
+  <div class="cp-notes">
+    <label class="cp-notes-label" for="deck-notes" [class.sr-only]="!captioned">Notes</label>
+    <textarea
+      id="deck-notes"
+      class="cp-notes-textarea"
+      [(ngModel)]="notesDraft"
+      placeholder="Add deck notes, strategy, combos…"
+      [rows]="captioned ? 5 : 12"
+      (blur)="saveNotes()"
+    ></textarea>
+  </div>
+</ng-template>
+
 <!-- The board switch and the drawer buttons. In the board row above the cards on every screen
      but a short landscape one, where they join the header rail under Export and Publish
      (toolsInRail, MtgEngine#555). Declared here, at the top level, so both places reach it. -->
@@ -2022,9 +2071,14 @@
         [attr.aria-expanded]="showSidePanel && sideTab === 'commander'"
         [class.is-bumped]="commanderBumped"
         (click)="openSidePanel('commander')"
-        title="Commander"
+        [title]="deck.format === 'commander' ? 'Commander' : 'Notes'"
       >
-        <i class="bi bi-person-badge"></i><span>Commander</span>
+        <i
+          class="bi"
+          [ngClass]="deck.format === 'commander' ? 'bi-person-badge' : 'bi-journal-text'"
+          aria-hidden="true"
+        ></i
+        ><span>{{ deck.format === 'commander' ? 'Commander' : 'Notes' }}</span>
       </button>
       <button
         class="tool-btn tool-btn--mana"

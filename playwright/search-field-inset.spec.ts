@@ -127,12 +127,15 @@ function readFields(page: Page) {
         glyph =
           Array.from(up.querySelectorAll(GLYPH)).find((g) => {
             const r = g.getBoundingClientRect();
+            // Its centre, not its box: at large text a glyph may stand taller than its field.
+            const x = r.left + r.width / 2;
+            const y = r.top + r.height / 2;
             return (
               r.width > 0 &&
-              r.right > box.left &&
-              r.left < box.left + box.width / 2 &&
-              r.top >= box.top - 2 &&
-              r.bottom <= box.bottom + 2
+              x > box.left &&
+              x < box.left + box.width / 2 &&
+              y > box.top &&
+              y < box.bottom
             );
           }) ?? null;
         up = up.parentElement;
@@ -155,17 +158,12 @@ for (const host of HOSTS) {
   test(`${host.name}: the search glyph stays ${GAP_MIN} px clear of the field's text at 100% and 200% text`, async ({
     page,
     context,
-  }, info) => {
-    const hasTouch = !!info.project.use.hasTouch;
+  }) => {
     await host.open(page, context);
     for (const scale of [1, 2] as const) {
       await setType(page, scale);
       const fields = await readFields(page);
-      // At 200% a mouse-width bar folds the collection's name field into its Filters menu, so
-      // there it may be one short; every field that is drawn is still measured.
-      const folds = scale > 1 && host.name.startsWith('collection') && !hasTouch;
-      if (folds) expect(fields.length).toBeLessThanOrEqual(host.fields);
-      else expect(fields.length, `search fields with a glyph at ${scale * 100}%`).toBe(host.fields);
+      expect(fields.length, `search fields with a glyph at ${scale * 100}%`).toBe(host.fields);
       for (const f of fields) {
         expect(
           f.textLeft - f.glyphRight,

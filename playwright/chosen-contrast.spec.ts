@@ -62,7 +62,7 @@ const ratio = (a: number, b: number) => (Math.max(a, b) + 0.05) / (Math.min(a, b
 
 /** `group` holds the options of one choice. Checked at rest and with the pointer on the chosen. */
 async function solidChoice(page: Page, group: Locator, name: string) {
-  const options = group.locator('[role="radio"], [role="tab"], .format-opt');
+  const options = group.locator('[role="radio"], [role="tab"]');
   await expect(options.first(), `${name} is on screen`).toBeVisible();
   await page.mouse.move(0, 0);
   await page
@@ -159,15 +159,9 @@ test('the chosen rules reference list is solid', async ({ page, context }) => {
   await solidChoice(page, page.locator('.kb-tabs'), 'reference tabs');
 });
 
-test('the chosen format and import source are solid', async ({ page, context }) => {
+test('the chosen import source is solid', async ({ page, context }) => {
   await routeFixtures(page);
   await openRoute(page, context, ROUTES.find((r) => r.id === 'deck')!);
-  await page
-    .getByRole('button', { name: /New Deck/i })
-    .first()
-    .click();
-  await solidChoice(page, page.getByRole('dialog').getByRole('radiogroup').first(), 'format');
-  await page.reload();
   await page
     .getByRole('button', { name: /Import/ })
     .first()

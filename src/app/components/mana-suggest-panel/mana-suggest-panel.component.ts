@@ -11,8 +11,10 @@ import {
   ChangeDetectorRef,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { EMPTY, Subject, Subscription } from 'rxjs';
-import { catchError, debounceTime, distinctUntilChanged, switchMap } from 'rxjs/operators';
+import { EMPTY, merge, Subject, Subscription } from 'rxjs';
+import { catchError, debounceTime, distinctUntilChanged, map, switchMap } from 'rxjs/operators';
+import { loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { CollectionCardDto, CardType } from '../../models/card.models';
 import {
   DeckDetailDto,
@@ -73,7 +75,7 @@ function countPips(manaCost: string): Partial<Record<ManaColor, number>> {
 @Component({
   selector: 'app-mana-suggest-panel',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, LoadErrorComponent],
   templateUrl: './mana-suggest-panel.component.html',
   styleUrls: ['./mana-suggest-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -103,7 +105,10 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   fineTuneState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
   fineTuneResult: ManaFineTuneDto | null = null;
 
+  failureReason = '';
+
   private readonly deckChange$ = new Subject<DeckDetailDto | null>();
+  private readonly retry$ = new Subject<void>();
   private sub!: Subscription;
 
   constructor(
@@ -112,10 +117,12 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   ) {}
 
   ngOnInit(): void {
-    this.sub = this.deckChange$
+    const changed$ = this.deckChange$.pipe(
+      debounceTime(1200),
+      distinctUntilChanged((a, b) => (a ? this.deckKey(a) : '') === (b ? this.deckKey(b) : '')),
+    );
+    this.sub = merge(changed$, this.retry$.pipe(map(() => this.deck)))
       .pipe(
-        debounceTime(1200),
-        distinctUntilChanged((a, b) => (a ? this.deckKey(a) : '') === (b ? this.deckKey(b) : '')),
         switchMap((deck) => {
           const a = deck ? this.compute(deck) : this.empty();
           if (!deck || a.isEmpty) {
@@ -142,7 +149,8 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
               activeColors: a.colorSources.map((cs) => cs.color),
             })
             .pipe(
-              catchError(() => {
+              catchError((err) => {
+                this.failureReason = loadFailure(err, true).message;
                 this.fineTuneState = 'error';
                 this.cdr.markForCheck();
                 return EMPTY;
@@ -197,6 +205,11 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
 
   barPct(cs: ColorSource): number {
     return Math.round(cs.pct * 100);
+  }
+
+  /** Asks again for the deck as it is; the change stream alone drops an unchanged deck. */
+  retry(): void {
+    this.retry$.next();
   }
 
   close(): void {

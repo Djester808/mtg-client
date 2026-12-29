@@ -66,8 +66,9 @@
   // sitting at x=15, which put the oracle text, the tab row and the close button off
   // the glass with no way to scroll or drag to them (drag is mousedown-based, so it is
   // dead on touch too). Below the breakpoint it becomes a full-screen sheet, which is
-  // what a modal should be at this width anyway.
-  @include upto($bp-nav) {
+  // what a modal should be at this width anyway. A sideways touch screen uses the
+  // same sheet even when its long edge crosses the navigation breakpoint.
+  &.is-sheet {
     min-width: 0;
     min-height: 0;
     // The element's left/top/width/height are set inline by the component's drag and
@@ -186,6 +187,11 @@
   }
 }
 
+// A full-screen sheet has no window to resize.
+.card-modal.is-sheet .modal-resize-handle {
+  display: none;
+}
+
 // ---- Drag handle -------------------------------------------
 
 .modal-drag {
@@ -229,6 +235,15 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+// The chip reads in full; only the narrow title bar trades that for the date alone (below).
+.modal-added-full {
+  display: contents;
+}
+
+.modal-added-short {
+  display: none;
 }
 
 /* Centred in the title bar: the name and the actions each claim an equal share of the
@@ -304,6 +319,26 @@
       display: none;
     }
   }
+
+  // A name that runs on fades and takes the compact bar's "›", never a cut through a letter.
+  // The mark hangs in the gap after the name and takes no more room than itself.
+  .modal-drag-name {
+    order: -2;
+    @include scroll-edge-fade(16px);
+  }
+
+  .modal-drag:has(.modal-drag-name.can-scroll-right)::before {
+    content: '›';
+    order: -1;
+    width: 8px;
+    margin: 0 8px 0 -8px;
+    text-align: center;
+    color: var(--text-secondary);
+  }
+
+  html:not([data-large-text]) :host .card-modal:not(.is-sideways) .modal-drag-name {
+    margin-right: 8px;
+  }
 }
 
 // At phone width the name, the Added chip and the title actions (Move to… is 44 px tall on
@@ -327,13 +362,22 @@
     margin-left: auto;
   }
 
+  // A full-width break holds the chip (ordered after the actions) on its own row. Where the
+  // bar had room for all three, it stood past the close button (MtgEngine#1026).
+  .modal-drag:has(.modal-added-chip)::after {
+    content: '';
+    order: 1;
+    flex-basis: 100%;
+  }
+
   // At 200 % text the chip alone is wider than a 320 px bar; it wraps inside itself rather
   // than running off the edge with the time cut off, and takes the control radius so two
   // lines do not swell into a stadium. The title bar's chip only: the compact bar's stays a
   // one-line pill.
   .modal-drag .modal-added-chip {
-    order: 1;
-    margin: 0;
+    order: 2;
+    // Takes back one of the two row gaps round the break.
+    margin: -8px 0 0;
     max-width: 100%;
     flex-shrink: 1;
     flex-wrap: wrap;
@@ -345,6 +389,46 @@
 
 @include upto($bp-phone) {
   @include wrap-title-bar;
+}
+
+// From 520 px, 100 % text has room for the chip before the actions, so it keeps the name's row:
+// a short screen (568 x 320) keeps the height, and the first Add moves nothing down.
+@include from(520px) {
+  @include upto($bp-phone) {
+    html:not([data-large-text]) :host {
+      .modal-drag::after {
+        content: none;
+      }
+
+      // The name gives up its room and pans, rather than sending the actions down.
+      .modal-drag-name {
+        min-width: 0;
+      }
+
+      // The date alone, so the name keeps its room. The full text stays for a screen reader
+      // (and the tooltip).
+      .modal-drag .modal-added-chip {
+        position: relative;
+        order: 0;
+        // The name's own margin is the room before it.
+        margin: 0 8px 0 0;
+      }
+
+      .modal-drag .modal-added-full {
+        display: block;
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+        white-space: nowrap;
+      }
+
+      .modal-drag .modal-added-short {
+        display: inline;
+      }
+    }
+  }
 }
 
 // Reserve the real button widths before sharing the remaining room. At the
@@ -375,16 +459,15 @@ html[data-large-text] :host {
 //
 // At large text the sheet's title bar is three rows (name; Move to… and close; the Added chip)
 // and left the selected tab under half the sheet at 320 px. There, the title bar scrolls away
-// with the art, and once the art has gone (`.is-hero-out`, set by appInView) this bar slides
-// in at the top: the card's name and the Added chip on one row, in the drawer header every
-// side panel wears. It holds no control; the title bar's own buttons are one scroll up, and
-// Escape closes the sheet. Off the large-text sheet it is never drawn.
+// with the sheet, and once its close button has gone (`.is-title-out`, set by appInView) this
+// bar slides in at the top: the card's name, the Added chip and a close button on one row, in
+// the drawer header every side panel wears (#1013). Off the large-text sheet it is never drawn.
 
 // One control row tall, including a two-line phone name: the name's line (`drawer-title` caps it at 15 px times
-// the text scale) and the chip's (12 px, plus its padding) both fit 22 px a step. The sheet
-// keeps this much clear at its top for anything scrolled into view (scroll-padding below), so
-// a focused tab is never parked under the bar.
-$compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
+// the text scale) and the chip's (12 px, plus its padding) both fit 22 px a step, and the close
+// button keeps room for its focus ring. The sheet keeps this much clear at its top for anything
+// scrolled into view (scroll-padding below), so a focused tab is never parked under the bar.
+$compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) + 8px));
 
 // Takes no room in the sheet: the bar hangs from a zero-height strip pinned to the top. Drawn
 // only on the large-text sheet (below).
@@ -394,6 +477,17 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   top: 0;
   z-index: layers.local(2);
   height: 0;
+  // Sized in the reader's text, for the narrow bar below.
+  container-type: inline-size;
+  font-size: calc(16px * var(--text-scale, 1));
+}
+
+// A phone at large text has not the width for the name, the date and Close: the date, one
+// scroll up in the title bar, goes and the name keeps the room.
+@container (width < 17em) {
+  .modal-added-chip.modal-added-chip--compact {
+    display: none;
+  }
 }
 
 .modal-compact-bar {
@@ -405,7 +499,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   overflow: hidden;
   background: var(--bg-raised);
   @include bar-opaque-forced(bottom);
-  // Slides down from behind the sheet's top edge as the art leaves, and back up when it
+  // Slides down from behind the sheet's top edge as the title bar leaves, and back up when it
   // returns. Hidden as well as moved while up, so it is never hit or read there.
   transform: translateY(-100%);
   visibility: hidden;
@@ -414,7 +508,13 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
     visibility 0s linear var(--dur-bar);
 }
 
-.card-modal.is-hero-out .modal-compact-bar {
+// The bar stays on screen for its slide out, but its Close goes at once: left visible, the
+// window's focus trap still counted it and a quick second Shift+Tab walked out.
+.card-modal:not(.is-title-out) .modal-compact-close {
+  visibility: hidden;
+}
+
+.card-modal.is-title-out .modal-compact-bar {
   transform: none;
   visibility: visible;
   transition: transform var(--dur-bar) var(--ease-out);
@@ -426,23 +526,6 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   html[data-large-text] :host {
     @include from($bp-phone) {
       @include wrap-title-bar;
-
-      // Here the bar can be wide enough for all three on one row, which would put the chip
-      // (ordered last) past the close button. A full-width break holds it on its own row.
-      .modal-drag {
-        row-gap: 0;
-      }
-
-      .modal-drag::after {
-        content: '';
-        order: 1;
-        flex-basis: 100%;
-      }
-
-      .modal-drag .modal-added-chip {
-        order: 2;
-        margin-top: 8px;
-      }
     }
 
     // The whole sheet scrolls, title bar included, rather than its body under a fixed bar.
@@ -458,6 +541,11 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 
     .modal-compact {
       display: block;
+    }
+
+    // One Close at a time: while the bar has it, the title bar's is out of reach.
+    .card-modal.is-title-out .modal-drag .modal-close-btn {
+      visibility: hidden;
     }
   }
 }
@@ -500,7 +588,9 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
     }
   }
 
-  .modal-added-chip--compact {
+  // Close stays last, so the "more" mark stands between the name and it.
+  .modal-added-chip--compact,
+  .modal-compact-close {
     order: 1;
   }
 
@@ -525,6 +615,9 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 // ---- Body layout -------------------------------------------
 
 .modal-body {
+  // The scrollers are the positioned parents of what they hold: a screen-reader word far down
+  // one must not stretch, and so scroll, the window that clips it.
+  position: relative;
   display: flex;
   flex: 1;
   min-height: 0;
@@ -695,7 +788,9 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   // size` gives 100cqh = 0 and this collapsed to 0x0 — the card art simply vanished.
   // Width-based sizing instead; aspect-ratio above supplies the height.
   @include upto($bp-nav) {
-    width: 100%;
+    .card-modal:not(.is-sideways) & {
+      width: 100%;
+    }
   }
   aspect-ratio: 488 / 680;
   display: block;
@@ -741,8 +836,16 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   font-size: calc(40px * var(--text-scale, 1));
   color: var(--text-dim);
   opacity: 0.2;
-  width: 100%;
-  aspect-ratio: 5/7;
+  // The box the scan takes (.modal-card-img): taller than the art area, it lay over the
+  // buttons above and below it.
+  width: min(100cqw, calc(100cqh * 488 / 680));
+  aspect-ratio: 488 / 680;
+
+  @include upto($bp-nav) {
+    .card-modal:not(.is-sideways) & {
+      width: 100%;
+    }
+  }
 }
 
 .modal-flip-btn {
@@ -770,6 +873,7 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
 
 // Right: info column
 .modal-info-col {
+  position: relative;
   flex: 1;
   min-width: 160px;
   min-height: 0;
@@ -1133,6 +1237,149 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   color: var(--text-secondary);
 }
 
+// A phone on its side (MtgEngine#939). The copy controls scroll with the tabs, so
+// the scan can take the full height below the title, even with all three finishes.
+.card-modal.is-sideways {
+  .modal-drag {
+    flex-wrap: wrap;
+    column-gap: 8px;
+    cursor: default;
+  }
+
+  .modal-drag-name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    touch-action: auto;
+  }
+
+  .modal-title-actions {
+    flex: none;
+    margin-left: auto;
+  }
+
+  .modal-price {
+    @include ctl-label;
+    color: var(--text-primary);
+    white-space: nowrap;
+  }
+
+  .modal-body {
+    flex-direction: row;
+    overflow: hidden;
+  }
+
+  .modal-art-col {
+    flex: 0 0 min(34%, 66dvh);
+    min-width: 0;
+    align-items: stretch;
+    // The sheet's stacked column drops this edge; side by side it is back, as on the window.
+    border-right: 1px solid var(--border-dim);
+  }
+
+  .modal-art {
+    container-type: size;
+    flex: 1;
+    width: auto;
+    padding: 0;
+    min-height: 0;
+  }
+
+  .modal-info-col {
+    flex: 1;
+    min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 8px 16px 18px;
+    gap: 8px;
+  }
+
+  .modal-info-col > .modal-printings-section {
+    margin-inline: -16px;
+  }
+
+  // The two padded edges leave 12px between words, even with Rulings (12).
+  .modal-info-tabs {
+    column-gap: 0;
+  }
+
+  .modal-info-tab {
+    padding-inline: 6px;
+  }
+
+  .modal-side-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+
+    &:empty {
+      display: none;
+    }
+  }
+}
+
+// Keep the price beside the name. Leave the wrapping large-text header alone.
+html:not([data-large-text]) :host .card-modal.is-sideways {
+  .modal-drag-name {
+    flex: 0 1 auto;
+  }
+
+  // What stands before the chip takes nearly all the spare width, so the chip sits beside the
+  // actions. When a long name sends the actions to a row of their own they fill it, which keeps
+  // the close button in the bar's right-hand corner.
+  .modal-price,
+  .modal-drag-name:has(+ .modal-added-chip) {
+    flex-grow: 9999;
+  }
+
+  .modal-added-chip {
+    margin-inline: 0;
+  }
+
+  .modal-added-chip + .modal-title-actions {
+    flex: 1 0 auto;
+    margin-left: 0;
+  }
+}
+
+// With bigger type the full title and the controls can each need several
+// rows. Keep the sheet's single scroll and compact bar, sizing the scan by width.
+html[data-large-text] :host .card-modal.is-sideways {
+  overflow-y: auto;
+  scroll-padding-top: $compact-bar-h;
+
+  .modal-compact {
+    display: block;
+  }
+
+  &.is-title-out .modal-drag .modal-close-btn {
+    visibility: hidden;
+  }
+
+  .modal-body {
+    flex: none;
+    overflow: visible;
+  }
+
+  .modal-info-col {
+    overflow: visible;
+  }
+
+  .modal-art-col {
+    align-self: flex-start;
+    overflow: visible;
+  }
+
+  .modal-art {
+    container-type: normal;
+    flex: none;
+  }
+
+  .modal-card-img,
+  .modal-art-placeholder {
+    width: 100%;
+  }
+}
+
 // ---- Ownership (Details tab) -------------------------------
 
 .modal-owned-box {
@@ -1164,6 +1411,12 @@ $compact-bar-h: calc(16px + 22px * var(--text-scale, 1));
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-secondary);
+}
+
+// The screen-reader words beside a dash stay beside it, or they stretch the window. The
+// scrolling columns hold their own hidden text; the price is in the title bar, outside them.
+.modal-price {
+  position: relative;
 }
 
 .owned-now {

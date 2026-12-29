@@ -23,7 +23,8 @@ import { CardLanguagesService, LanguageOptionsPipe } from '../../services/card-l
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
 import { CollectionCardDto } from '../../models/collection.models';
 import { CARD_FINISHES, finishInfo, ownedFinishes } from '../../models/card-finishes';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 
@@ -37,6 +38,7 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
     LanguageOptionsPipe,
     LocationSelectComponent,
     NeedsConnectionDirective,
+    LoadErrorComponent,
   ],
   templateUrl: './collection-metadata.component.html',
   styleUrls: ['./collection-metadata.component.scss'],
@@ -146,16 +148,18 @@ export class CollectionMetadataComponent implements OnChanges {
     if (!this.finishes.includes(this.finish)) this.finish = this.finishes[0] ?? 'nonfoil';
     this.load();
   }
-  load() {
+  load(retrying = false) {
     if (!this.collectionId || !this.rowId) return;
     const generation = ++this.generation;
     this.busy.set(true);
-    this.error.set('');
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.error.set('');
     this.saveError.set('');
     this.loaded.set(false);
     this.api.get(this.collectionId, this.rowId, this.finish).subscribe({
       next: (value) => {
         if (generation !== this.generation) return;
+        this.error.set('');
         this.originalLanguage = this.language = value.language;
         this.originalLocation = value.storageLocationId ?? null;
         this.locationDraft = undefined;
@@ -171,7 +175,7 @@ export class CollectionMetadataComponent implements OnChanges {
       },
       error: (e) => {
         if (generation !== this.generation) return;
-        this.error.set(describeHttpError(e, 'Card details could not load.'));
+        this.error.set(loadFailure(e).message || 'Card details could not load.');
         this.busy.set(false);
       },
     });

@@ -126,18 +126,23 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     component.deck = makeDeck();
     component.commanderCard = makeCard();
     fixture.detectChanges();
+    jasmine.clock().install();
     component.openMore(component.categories[0]);
     fixture.detectChanges();
     const modal = document.querySelector('.sugg-more-modal')!;
     for (let i = 0; i < 3; i++) {
+      // Each 429 holds Try again for its 37 seconds (MtgEngine#982).
+      jasmine.clock().tick(37000);
+      fixture.detectChanges();
       expect(modal.querySelector('.empty-sub')?.textContent).toBe(
-        'Too many requests. Try again in 37 seconds.',
+        'Too many requests. You can try again now.',
       );
       expect(modal.textContent).toContain("Cards didn't load");
       expect(modal.textContent).not.toContain('No cards match those filters.');
       modal.querySelector<HTMLButtonElement>('app-load-error button')!.click();
       fixture.detectChanges();
     }
+    jasmine.clock().uninstall();
     expect(api.getCandidates.calls.allArgs()).toEqual(
       Array(4).fill(api.getCandidates.calls.first().args),
     );

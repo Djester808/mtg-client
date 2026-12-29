@@ -5,7 +5,7 @@
 :host {
   display: contents;
 }
-button:not(.ctl-switch, .search-mode) {
+button:not(.ctl-switch, .search-mode, [role='radio']) {
   @include ctl-button;
   gap: 6px;
 }
@@ -307,6 +307,21 @@ app-color-mode {
 .owned-field app-select-menu {
   max-width: 100%;
 }
+// A failed location list takes its own row: beside the button its words wrapped around it.
+.location-field:has(.location-problem) {
+  flex-basis: 100%;
+  max-width: 100%;
+}
+.location-problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+button[aria-disabled='true'] {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
 // The dropdown's 240 px cap grows with the text too: at 200% it broke "Language" in two.
 .owned-filters app-select-menu {
   --asm-button-max: max(240px, 18em);
@@ -386,6 +401,19 @@ app-color-mode {
   overflow-wrap: anywhere;
   min-width: 0;
 }
+// "In your collection", a deck's filter: the shared segmented control.
+.owned-choice {
+  @include ctl-segmented;
+  width: 100%;
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+}
+.rule-switch {
+  justify-self: start;
+  text-align: start;
+}
 // Only the chips pan. Keep Clear all beside the last chip when they fit (MtgEngine#716).
 .filter-tokens {
   grid-column: 1/-1;
@@ -393,6 +421,18 @@ app-color-mode {
   gap: 8px;
   min-width: 0;
   align-items: flex-start;
+}
+// The open panel lies over this row and repeats what is in it, with a Clear all of its own.
+// Whatever it did not cover showed cut off (MtgEngine#1014). The row keeps its room, so the
+// page does not move. A phone's sheet dims the whole page instead.
+@include from($bp-phone) {
+  .binder-panel:not([hidden]) ~ .filter-tokens {
+    visibility: hidden;
+  }
+  // A touch screen's popover keeps its undimmed page (the sheet's shade is in global.scss).
+  .filter-scrim {
+    background: transparent;
+  }
 }
 // In a narrow bar the shared chip insets leave room for two lines inside a touch target.
 // At large text Clear all can break between words so a pasted search stays readable.

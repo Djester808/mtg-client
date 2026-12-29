@@ -2,6 +2,8 @@
   *ngIf="cards"
   class="cgf-center"
   [cards]="cards"
+  [fullPlaceholder]="searchPlaceholder"
+  [label]="searchLabel"
   [query]="filters.query"
   [error]="queryError"
   (edited)="filters.query = $event; apply()"
@@ -33,7 +35,10 @@
     <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
   </span>
 </button>
-@if (expanded && screen.isPhone()) {
+<!-- Under the sheet, and unseen under a touch screen's popover: a tap outside closes the panel
+     and goes no further. A link it reached would be undone by the Back that gives the panel's
+     entry back (MtgEngine#1014). -->
+@if (expanded && takesBack()) {
   <div
     #scrim
     popover="manual"
@@ -41,6 +46,8 @@
     aria-hidden="true"
     (pointerdown)="$event.stopPropagation(); $event.preventDefault()"
     (click)="close(true)"
+    (touchstart)="swipeFrom = $event.touches[0]"
+    (touchmove)="swiped($event.touches[0])"
   ></div>
 }
 <section
@@ -83,7 +90,15 @@
     <small class="choices-status" role="status">Loading choices…</small>
   } @else if (choices.unavailable() && !choices.data()) {
     <small class="choices-status" role="alert">
-      Could not load the choices. <button type="button" (click)="retry()">Try again</button>
+      Could not load the choices. {{ choicesHold.text() }}
+      <button
+        type="button"
+        [appRetryHold]="choices.reason()"
+        #choicesHold="retryHold"
+        (click)="choicesHold.held() || retry()"
+      >
+        Try again
+      </button>
     </small>
   } @else if (offline) {
     <small class="choices-status">Other types and tag suggestions need a connection.</small>
@@ -220,12 +235,21 @@
                   >Loading locations…</small
                 >
                 <small
-                  role="alert"
+                  class="location-problem"
+                  role="status"
                   *ngIf="
                     !choices.data()?.location && !offline && boxes.catalog()?.error() as problem
                   "
                 >
-                  {{ problem }} <button type="button" (click)="boxes.load()">Try again</button>
+                  {{ boxHold.text() || problem }}
+                  <button
+                    type="button"
+                    [appRetryHold]="problem"
+                    #boxHold="retryHold"
+                    (click)="boxHold.held() || boxes.load()"
+                  >
+                    Try again
+                  </button>
                 </small>
               </div>
             }
@@ -300,6 +324,44 @@
           </div>
         </div>
       }
+      @if (local?.ownership || filters.owned) {
+        <div class="facet">
+          <span id="owned-label">In your collection</span>
+          <div
+            class="owned-choice"
+            role="radiogroup"
+            aria-labelledby="owned-label"
+            appTabKeys
+            [style.--seg-count]="ownership.length"
+            [style.--seg-index]="ownershipIndex()"
+          >
+            <span class="ctl-seg-thumb" aria-hidden="true"></span>
+            @for (choice of ownership; track choice.value) {
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="filters.owned === choice.value"
+                [attr.tabindex]="filters.owned === choice.value ? 0 : -1"
+                (click)="setOwned(choice.value)"
+              >
+                {{ choice.label }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+      @if (local?.rules || filters.breaksRule) {
+        <button
+          type="button"
+          class="ctl-switch rule-switch"
+          role="switch"
+          [attr.aria-checked]="filters.breaksRule"
+          (click)="toggleBreaksRule()"
+        >
+          <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Only cards that
+          break a rule
+        </button>
+      }
     </div>
   }
   <div class="phone-options" [class.build]="variant === 'build'">
@@ -314,6 +376,9 @@
       <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>{{ option.label }}
     </button>
   </div>
+  @if (local && !copies) {
+    <div class="same">No cards on this board yet.</div>
+  }
   @if (rows()?.same; as same) {
     <div class="same">Same on every card: {{ same }}</div>
   }

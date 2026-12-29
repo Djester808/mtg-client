@@ -67,11 +67,13 @@
   }
   @if (loading()) {
     <p role="status">Loading commanders…</p>
-  } @else if (failed()) {
-    <p role="alert">
-      The directory could not load. Check the filters or try again.
-      <button (click)="retry()">Try again</button>
-    </p>
+  } @else if (failed() !== null) {
+    <app-load-error
+      inline
+      heading="The directory didn't load"
+      [message]="failed() ?? ''"
+      (action)="retry()"
+    />
   } @else {
     <p>{{ total() | number }} commanders</p>
     <nav aria-label="Commander pages">
