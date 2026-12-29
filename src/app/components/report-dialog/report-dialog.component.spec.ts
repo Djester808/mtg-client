@@ -1,7 +1,6 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
-import { HttpErrorResponse } from '@angular/common/http';
-import { ReportDialogComponent, reportError } from './report-dialog.component';
+import { ReportDialogComponent } from './report-dialog.component';
 import { REPORT_REASONS } from '../../models/safety.models';
 
 describe('ReportDialogComponent (MtgEngine#139)', () => {
@@ -68,7 +67,7 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     });
     fixture.detectChanges();
     expect(send().textContent).toContain('Sending');
-    expect(send().disabled).toBeTrue();
+    expect(send().getAttribute('aria-disabled')).toBe('true');
     req.flush(null, { status: 204, statusText: 'No Content' });
     expect(sent).toBe(1);
   });
@@ -99,25 +98,90 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     expect(sent).toBe(0);
   });
 
-  it('says to try again when the server fails without a reason', async () => {
+  // MtgEngine#1059: each kind of answer says what happened, never more than the API meant to.
+  const offline = 'The report did not send. Check your connection and try again.';
+  const retry = 'The report did not send. Try again.';
+  const html = { 'content-type': 'text/html' };
+  const answers: [string, number, unknown, Record<string, string>, string][] = [
+    ['a refused request (400)', 400, { detail: 'Bad kind.' }, {}, 'Bad kind.'],
+    ['a missing target (404)', 404, { detail: 'Gone.' }, {}, 'Gone.'],
+    ["the day's limit (409)", 409, { detail: 'Limit reached.' }, {}, 'Limit reached.'],
+    [
+      'a rate limit (429)',
+      429,
+      { detail: 'Too many requests. Try again in 42 seconds.' },
+      {},
+      'Too many requests. Try again in 42 seconds.',
+    ],
+    ['a validation error naming code', 400, { errors: { x: ['OracleId is bad'] } }, {}, retry],
+    [
+      'a server timeout (504), which the API words as the AI provider',
+      504,
+      { detail: 'The AI provider did not respond in time. Please retry.' },
+      {},
+      'The server took too long. Try again in a moment.',
+    ],
+    ['no connection', 0, null, {}, offline],
+    ['a proxy in front of a stopped API', 502, '<html>Bad gateway</html>', html, offline],
+    ['a crash (500)', 500, { detail: 'System.NullReferenceException' }, {}, retry],
+    ['a text body that is not the API', 400, 'upstream says no', {}, retry],
+  ];
+  for (const [name, status, body, headers, text] of answers) {
+    it(`says the right thing for ${name}`, async () => {
+      await pick('Spam');
+      send().click();
+      http
+        .expectOne('/api/safety/reports')
+        .flush(body as object, { status, statusText: 'x', headers });
+      fixture.detectChanges();
+      expect(el.querySelector('.report-error')?.textContent?.trim()).toBe(text);
+    });
+  }
+
+  it('clears the old reason on a retry, and announces the new one once', async () => {
     await pick('Spam');
     send().click();
     http
       .expectOne('/api/safety/reports')
-      .flush({ detail: 'internal' }, { status: 500, statusText: 'Server Error' });
+      .flush({ detail: 'Limit reached.' }, { status: 409, statusText: 'x' });
     fixture.detectChanges();
-    expect(el.querySelector('.report-error')?.textContent).toContain('did not send');
+    send().click();
+    fixture.detectChanges();
+    expect(el.querySelector('[role=alert]')).toBeNull();
+    http.expectOne('/api/safety/reports').flush(null, { status: 0, statusText: 'x' });
+    fixture.detectChanges();
+    expect(el.querySelectorAll('[role=alert]').length).toBe(1);
+    expect(el.textContent).not.toContain('Limit reached.');
   });
 
-  it("trusts the server's sentence only for a 4xx that carries one", () => {
-    const fallback = 'The report did not send. Check your connection and try again.';
-    const err = (status: number, error: unknown) => new HttpErrorResponse({ status, error });
-    expect(reportError(err(400, { detail: 'Bad kind.' }))).toBe('Bad kind.');
-    expect(reportError(err(499, { detail: 'Edge.' }))).toBe('Edge.');
-    expect(reportError(err(399, { detail: 'Redirect.' }))).toBe(fallback);
-    expect(reportError(err(500, { detail: 'Stack trace' }))).toBe(fallback);
-    expect(reportError(err(409, { detail: 42 }))).toBe(fallback);
-    expect(reportError(err(0, null))).toBe(fallback);
+  it('keeps focus on Send through the request and its failure', async () => {
+    await pick('Spam');
+    send().focus();
+    send().click();
+    fixture.detectChanges();
+    const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+    await frame();
+    expect(document.activeElement).toBe(send());
+    http.expectOne('/api/safety/reports').flush(null, { status: 409, statusText: 'x' });
+    fixture.detectChanges();
+    await frame();
+    expect(document.activeElement).toBe(send());
+  });
+
+  it('ignores a new reason, Cancel and the backdrop while sending', async () => {
+    let cancelled = 0;
+    fixture.componentInstance.cancelled.subscribe(() => cancelled++);
+    await pick('Spam');
+    send().click();
+    fixture.detectChanges();
+    const radios = el.querySelectorAll<HTMLInputElement>('.report-reason input[type=radio]');
+    radios[REPORT_REASONS.findIndex((r) => r.value === 'Other')].click();
+    el.querySelector<HTMLButtonElement>('.report-cancel')!.click();
+    el.querySelector<HTMLElement>('.report-overlay')!.click();
+    expect(fixture.componentInstance.reason).toBe('Spam');
+    expect(el.querySelector<HTMLTextAreaElement>('.report-note')!.readOnly).toBeTrue();
+    expect(cancelled).toBe(0);
+    http.expectOne('/api/safety/reports').flush(null);
   });
 
   it('cancels on Escape, but not while sending', async () => {
