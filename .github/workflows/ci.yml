@@ -11,11 +11,13 @@ on:
 permissions:
   contents: read
 
-# A new push to a pull request ends the run of the commit it replaces: outdated runs held the
-# account's 20 places while finished work waited. Master runs are never cancelled.
+# A newer commit ends the run of the one it replaces: outdated runs held the account's 20 places
+# while finished work waited. One group per pull request, and one for all pushes to master
+# (MtgEngine#1050): only the newest master needs a full run, and each change in it was tested on
+# its own pull request. A re-run of an old master run joins the group and cancels the newest.
 concurrency:
-  group: ci-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 jobs:
   # Every gate in `npm run verify`, in the same order. The `visual` job below photographs
@@ -203,7 +205,7 @@ jobs:
       - name: Install
         run: npm ci
 
-      # The browser is kept between runs, one copy per runner OS and Playwright version.
+      # The browser is kept between runs, one copy per runner image and Playwright version.
       - name: Playwright version
         id: playwright
         run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
@@ -211,7 +213,7 @@ jobs:
       - uses: actions/cache@v4
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
+          key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
 
       # Runs on a cache hit too: it then skips the download and installs only the system
       # libraries. Eleven runners hit the apt mirrors at once; one failed with exit 100.
@@ -254,6 +256,40 @@ jobs:
             test-results/
             playwright/snapshots/
           retention-days: 14
+
+  # A pull request reads only its own caches and master's, and a cache is saved only when the job
+  # that made it succeeds. A newer merge cancels a master run long before its shards end, so this
+  # short job fills the npm and browser caches on master. It must use the shards' runner, keys and
+  # paths. A burst of merges may cancel it too; the last run of the burst is left to finish.
+  master-cache:
+    if: ${{ github.event_name == 'push' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+
+      # Fills ~/.npm, which setup-node saves when this job ends.
+      - name: Install
+        run: npm ci
+
+      - name: Playwright version
+        id: playwright
+        run: echo "version=$(node -p "require('./package-lock.json').packages['node_modules/@playwright/test'].version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-ubuntu-24.04-${{ steps.playwright.outputs.version }}
+
+      # The download only: this job runs no browser, so it needs no system libraries.
+      - name: Download Chromium
+        run: npx playwright install chromium
 
   # The required name. Branch rules and mq.sh read the check called `visual`; it is green only
   # when every shard is green, and it fails when a configured project has no shard.
