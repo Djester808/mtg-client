@@ -135,7 +135,7 @@
               <img
                 *ngIf="s.card?.imageUriNormal"
                 [src]="s.card!.imageUriNormal"
-                [alt]="s.name"
+                alt=""
                 class="suggest-card-img"
               />
               <div class="suggest-card-placeholder" *ngIf="!s.card?.imageUriNormal">
@@ -182,11 +182,15 @@
         >
       </div>
 
-      <div class="cd-type-tabs">
+      <div class="cd-type-tabs" role="radiogroup" aria-label="Card type" appTabKeys>
         <button
+          type="button"
+          role="radio"
           *ngFor="let tab of typeTabs"
           class="cd-type-tab"
           [class.active]="activeTab === tab.id"
+          [attr.aria-checked]="activeTab === tab.id"
+          [attr.tabindex]="activeTab === tab.id ? 0 : -1"
           (click)="setTab(tab.id)"
         >
           {{ tab.label }}
@@ -194,31 +198,48 @@
       </div>
 
       <div class="cd-sort-bar">
-        <span class="cd-sort-label">Sort:</span>
-        <button
-          class="cd-sort-btn"
-          [class.active]="sortMode === 'inclusion'"
-          title="Sort by inclusion %"
-          (click)="setSortMode('inclusion')"
-        >
-          %
-        </button>
-        <button
-          class="cd-sort-btn"
-          [class.active]="sortMode === 'mv'"
-          title="Sort by mana value"
-          (click)="setSortMode('mv')"
-        >
-          MV
-        </button>
-        <button
-          class="cd-sort-btn"
-          [class.active]="sortMode === 'name'"
-          title="Sort alphabetically"
-          (click)="setSortMode('name')"
-        >
-          A–Z
-        </button>
+        <span class="cd-sort-label" id="cd-sort-label">Sort:</span>
+        <div class="cd-sort-options" role="radiogroup" aria-labelledby="cd-sort-label" appTabKeys>
+          <button
+            type="button"
+            role="radio"
+            class="cd-sort-btn"
+            [class.active]="sortMode === 'inclusion'"
+            [attr.aria-checked]="sortMode === 'inclusion'"
+            [attr.tabindex]="sortMode === 'inclusion' ? 0 : -1"
+            title="Sort by inclusion %"
+            aria-label="% of decks"
+            (click)="setSortMode('inclusion')"
+          >
+            %
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="cd-sort-btn"
+            [class.active]="sortMode === 'mv'"
+            [attr.aria-checked]="sortMode === 'mv'"
+            [attr.tabindex]="sortMode === 'mv' ? 0 : -1"
+            title="Sort by mana value"
+            aria-label="MV, mana value"
+            (click)="setSortMode('mv')"
+          >
+            MV
+          </button>
+          <button
+            type="button"
+            role="radio"
+            class="cd-sort-btn"
+            [class.active]="sortMode === 'name'"
+            [attr.aria-checked]="sortMode === 'name'"
+            [attr.tabindex]="sortMode === 'name' ? 0 : -1"
+            title="Sort alphabetically"
+            aria-label="A–Z, by name"
+            (click)="setSortMode('name')"
+          >
+            A–Z
+          </button>
+        </div>
 
         <div class="cd-sort-sep"></div>
 
@@ -228,8 +249,9 @@
             (click)="cardZoomOut()"
             [disabled]="cardZoom <= 0.5"
             title="Zoom out"
+            aria-label="Zoom out"
           >
-            −
+            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <span class="cd-zoom-label">{{ cardZoomLabel }}</span>
           <button
@@ -237,8 +259,9 @@
             (click)="cardZoomIn()"
             [disabled]="cardZoom >= 2.0"
             title="Zoom in"
+            aria-label="Zoom in"
           >
-            +
+            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -283,7 +306,7 @@
             <img
               *ngIf="entry.card.imageUriArtCrop"
               [src]="entry.card.imageUriArtCrop"
-              [alt]="entry.card.name"
+              alt=""
               class="cd-card-art"
               loading="lazy"
             />
@@ -487,7 +510,7 @@
             <img
               *ngIf="profile?.imageUriArtCrop"
               [src]="profile!.imageUriArtCrop"
-              [alt]="deck.name"
+              alt=""
               class="cd-deck-img"
               loading="lazy"
             />

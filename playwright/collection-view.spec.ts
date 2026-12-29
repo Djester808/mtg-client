@@ -92,7 +92,11 @@ function measure(page: Page) {
       spacing: [px(css.rowGap), px(getComputedStyle(panel.querySelector('footer')!).paddingTop)],
       margins,
       segments,
-      fits: panel.scrollHeight <= innerHeight - 16,
+      // Whether the whole panel fits between View's button and the foot of the screen.
+      fits:
+        panel.scrollHeight <=
+        innerHeight - 16 - document.querySelector('.view-trigger')!.getBoundingClientRect().bottom,
+      buttonBottom: document.querySelector('.view-trigger')!.getBoundingClientRect().bottom,
       inner: panel.scrollHeight - panel.clientHeight,
       footerBottom: footer.bottom,
       panelBottom: box.bottom,
@@ -134,14 +138,16 @@ for (const project of ['desktop-1280', 'se-375']) {
       expect.soft(m.shadow, `${at}: shadow`).toBe(m.wantShadow);
       if (width >= 640) {
         expect.soft(m.radius, `${at}: radius`).toBe(m.wantRadius);
-        // The 800 px screen holds the whole panel: it never scrolls inside itself.
-        expect.soft(m.fits, `${at}: panel fits the screen`).toBe(true);
-        expect.soft(m.inner, `${at}: inner scroll`).toBeLessThanOrEqual(0);
-        expect
-          .soft(m.footerBottom, `${at}: Reset view inside the panel`)
-          .toBeLessThanOrEqual(m.panelBottom);
+        // Under its button, never over it: where the room there holds it, it does not
+        // scroll; where it does not, it scrolls inside that room (MtgEngine#1089).
+        if (m.fits) {
+          expect.soft(m.inner, `${at}: inner scroll`).toBeLessThanOrEqual(0);
+          expect
+            .soft(m.footerBottom, `${at}: Reset view inside the panel`)
+            .toBeLessThanOrEqual(m.panelBottom);
+        }
         expect.soft(m.panelBottom, `${at}: panel on screen`).toBeLessThanOrEqual(800);
-        expect.soft(m.top, `${at}: panel top`).toBeGreaterThanOrEqual(8);
+        expect.soft(m.top, `${at}: panel top`).toBeGreaterThanOrEqual(m.buttonBottom);
       }
       expect.soft(m.header, `${at}: header actions`).toEqual(['Done']);
       expect.soft(m.footer, `${at}: footer actions`).toEqual(['Reset view']);

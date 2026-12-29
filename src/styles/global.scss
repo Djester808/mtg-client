@@ -501,6 +501,23 @@ body {
   user-select: none;
 }
 
+// Native controls have their own browser face. Leave explicit control styles in charge.
+:where(button, input, select, textarea) {
+  font-family: var(--font-body);
+}
+
+// A stepper's - / + drawn as an icon: a typed sign sits low in the body font (MtgEngine#780). As a
+// flex box the icon drops Bootstrap's baseline nudge, so its button centres it.
+.sign-icon {
+  display: flex;
+  justify-content: center;
+}
+
+// The deck zoom button is as wide as its sign: this keeps the width the typed one had.
+.cgf-zoom .sign-icon {
+  width: 0.684em;
+}
+
 // ---- Scrollbars -------------------------------------------
 ::-webkit-scrollbar {
   width: 4px;
@@ -767,6 +784,11 @@ body.is-dragging-card * {
  */
 @include ctl-keyframes;
 @include ctl-open-states;
+
+// The chosen filter chip of a one-of-several row is solid, like the app's other pickers.
+app-filter-chips .text-chip[role='radio'].is-active {
+  @include ctl-on-kept;
+}
 
 // A toggle can change its wording without moving the controls beside it.
 // Both labels share a row. Only the current one is read.
@@ -1436,8 +1458,7 @@ main.app-content:has(app-card-grid-filters.cgf-covering) {
     color: var(--accent-text);
   }
   &.is-active {
-    background: rgba(167, 139, 250, 0.15);
-    color: #a78bfa;
+    @include ctl-on-kept;
   }
 }
 
@@ -2200,6 +2221,13 @@ app-card-search-panel {
     // so raise the parent.
     position: relative;
     z-index: layers.local(1);
+
+    // The same trap one level down: the open set list is spent inside the facets' layer, and
+    // the Sort chips after them painted over its search box.
+    app-filter-facets:has(.set-dropdown) {
+      position: relative;
+      z-index: layers.local(1);
+    }
   }
 
   // Each row is one band of chips (or the set picker), centred in the panel — including
@@ -2409,6 +2437,7 @@ app-card-search-panel {
   }
 
   .set-option {
+    @include ctl-option-check;
     display: flex;
     align-items: center;
     gap: 8px;
@@ -2420,6 +2449,34 @@ app-card-search-panel {
     }
     &.is-active {
       background: rgba(184, 0, 224, 0.08);
+    }
+
+    // At large text the name takes a whole line under the check, symbol, code and count, so
+    // even a long one fits on two lines at 320 px.
+    html[data-large-text] & {
+      display: grid;
+      line-height: 1.2;
+      grid-template-columns: auto auto minmax(0, 1fr) auto;
+
+      // The check follows the code: before the symbol its empty box would indent this line only.
+      > i {
+        grid-area: 1 / 3;
+      }
+      app-set-icon {
+        grid-area: 1 / 1;
+      }
+      .set-opt-name {
+        grid-area: 2 / 1 / auto / -1;
+        white-space: normal;
+        overflow-wrap: anywhere;
+      }
+      .set-opt-code {
+        grid-area: 1 / 2;
+        width: auto;
+      }
+      .set-opt-count {
+        grid-area: 1 / 4;
+      }
     }
   }
 
@@ -3040,7 +3097,9 @@ app-deck-detail {
     padding: 0 6px;
     min-width: 0;
     outline: none;
-    width: 8ch;
+    // In em, not ch: a ch is wider in some faces (DejaVu), and the pill then left the tags'
+    // line and made the header a row taller (MtgEngine#780).
+    width: 4.45em;
     max-width: 100%;
     transition: width 0.2s;
     &::placeholder {
@@ -3048,7 +3107,7 @@ app-deck-detail {
     }
     &:focus {
       color: var(--text-primary);
-      width: 12ch;
+      width: 6.7em;
     }
   }
 
@@ -5122,7 +5181,10 @@ app-deck-detail {
   }
 
   .format-menu-item {
-    display: block;
+    @include ctl-option-check;
+    display: flex;
+    align-items: center;
+    gap: 8px;
     width: 100%;
     background: none;
     border: none;
@@ -5142,7 +5204,7 @@ app-deck-detail {
       color: var(--text-primary);
     }
     &.is-active {
-      color: #a78bfa;
+      color: var(--text-primary);
     }
   }
 
@@ -6695,18 +6757,6 @@ app-deck-build app-card-search-panel.workspace-panel {
     }
     .set-opt-code {
       width: 4ch;
-    }
-    @include upto($bp-phone) {
-      html[data-large-text] & .set-option {
-        flex-wrap: wrap;
-        .set-opt-count {
-          margin-left: auto;
-        }
-        .set-opt-name {
-          order: 1;
-          flex-basis: 100%;
-        }
-      }
     }
   }
   .sheet .fx-toggle {

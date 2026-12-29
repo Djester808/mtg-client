@@ -171,15 +171,19 @@
           </div>
           <div class="cgf-group">
             <span class="cgf-label">Layout</span>
-            <div class="sort-group view-toggle">
+            <div class="sort-group view-toggle" role="radiogroup" aria-label="Layout" appTabKeys>
               <button
                 class="sort-btn"
+                type="button"
+                role="radio"
                 *ngFor="let v of viewOptions"
                 [class.is-active]="viewMode === v.value"
+                [attr.aria-checked]="viewMode === v.value"
+                [tabindex]="viewMode === v.value ? 0 : -1"
                 [title]="v.title"
                 (click)="setViewMode(v.value)"
               >
-                <i class="bi" [ngClass]="v.icon"></i>
+                <i class="bi" [ngClass]="v.icon" aria-hidden="true"></i>
               </button>
             </div>
           </div>
@@ -286,14 +290,24 @@
               No comments yet. Be the first!
             </div>
 
-            <div class="comment" *ngFor="let c of post.comments; trackBy: trackComment">
+            <div
+              class="comment"
+              *ngFor="let c of post.comments; trackBy: trackComment"
+              [attr.data-comment]="c.id"
+            >
               <div class="comment-header">
                 <a class="comment-author author-link" [routerLink]="['/u', c.authorUsername]">{{
                   c.authorUsername
                 }}</a>
                 <span class="comment-time">{{ timeAgo(c.createdAt) }}</span>
                 <div class="comment-actions" *ngIf="(username$ | async) === c.authorUsername">
-                  <button class="comment-action-btn" (click)="startEdit(c)">Edit</button>
+                  <button
+                    class="comment-action-btn"
+                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                    (click)="startEdit(c)"
+                  >
+                    Edit
+                  </button>
                   <button
                     class="comment-action-btn danger"
                     (click)="askDeleteComment(post.id, c.id)"
@@ -321,11 +335,34 @@
                   [(ngModel)]="editDraft"
                   rows="3"
                 ></textarea>
+                <p class="comment-note" role="status">
+                  @if (olderEdit !== null) {
+                    This comment changed after you typed this, so it was not put back:
+                    <span class="comment-older">{{ olderEdit }}</span>
+                  }
+                </p>
                 <div class="comment-edit-actions">
-                  <button class="comment-submit-btn" (click)="submitEdit(post.id, c.id)">
-                    Save
+                  <button
+                    class="comment-submit-btn comment-save-btn"
+                    [attr.aria-busy]="savingEdit() ? 'true' : null"
+                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                    (click)="submitEdit(post.id, c.id)"
+                  >
+                    <span class="save-label">
+                      @if (savingEdit()) {
+                        <span class="copy-spinner" aria-hidden="true"></span> Saving…
+                      } @else {
+                        Save
+                      }
+                    </span>
                   </button>
-                  <button class="comment-cancel-btn" (click)="cancelEdit()">Cancel</button>
+                  <button
+                    class="comment-cancel-btn"
+                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                    (click)="savingEdit() || discardEdit()"
+                  >
+                    Cancel
+                  </button>
                 </div>
               </div>
             </div>
@@ -343,7 +380,7 @@
 
           <ng-container *ngIf="pagination$ | async as paging">
             <button
-              class="comment-submit-btn"
+              class="comment-submit-btn load-more-comments"
               *ngIf="paging.more"
               [disabled]="paging.loading"
               (click)="loadMoreComments(post.id, paging.offset)"
@@ -359,12 +396,23 @@
               rows="3"
             >
             </textarea>
+            <p class="comment-note" role="status">
+              {{ maybePosted() ? 'This may already be posted. Check the comments first.' : '' }}
+            </p>
+            <!-- aria-disabled, not disabled: a disabled button drops the focus it holds. -->
             <button
               class="comment-submit-btn"
-              [disabled]="!commentDraft.trim()"
+              [attr.aria-busy]="sending.comments.includes(post.id) ? 'true' : null"
+              [attr.aria-disabled]="
+                !commentDraft.trim() || sending.comments.includes(post.id) ? 'true' : null
+              "
               (click)="submitComment(post.id)"
             >
-              Post Comment
+              @if (sending.comments.includes(post.id)) {
+                <span class="copy-spinner" aria-hidden="true"></span> Posting…
+              } @else {
+                Post Comment
+              }
             </button>
           </div>
 

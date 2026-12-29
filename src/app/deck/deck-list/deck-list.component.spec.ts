@@ -889,6 +889,15 @@ describe('DeckListComponent — offline', () => {
     expect(el.textContent).not.toContain('No decks yet');
   });
 
+  it('says Checking in place of a verdict while a new format saves (MtgEngine#1024)', async () => {
+    const { el, store, fixture } = await failed();
+    const row = makeDeck({ format: 'modern', brokenRuleCount: 0, legalityChecking: true });
+    store.setState({ deck: { ...INITIAL_STATE.deck, decks: [row] } });
+    fixture.detectChanges();
+    expect(el.querySelector('.verdict')!.textContent!.trim()).toBe('Checking…');
+    expect(el.querySelector('.verdict.legal')).toBeNull();
+  });
+
   it('says how long to wait after a 429', async () => {
     const { el, store, fixture } = await failed();
     const deck = deckReducer(

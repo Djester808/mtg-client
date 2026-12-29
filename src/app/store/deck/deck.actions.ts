@@ -55,6 +55,9 @@ export const DeckActions = createActionGroup({
 
     // The server's Commander verdict, rechecked after each card edit lands.
     'Refresh Legality Success': props<{ deckId: string; legality: DeckLegalityDto | null }>(),
+    'Refresh Legality Failure': props<{ deckId: string; error: string }>(),
+    // The reader's "Try again" after a check that did not finish.
+    'Recheck Legality': props<{ deckId: string }>(),
 
     // Build sends relative edits, ordered across adds, decrements and removals.
     'Build Step': props<{ deckId: string; row: CollectionCardDto; delta: 1 | -1 }>(),

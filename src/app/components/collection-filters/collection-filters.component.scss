@@ -137,19 +137,17 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
     outline: none;
   }
 
-  // A large binder reserves ten rows until the first answer, then gives back at most
-  // one. A small one takes only what it needs. No ceiling: the full form after a failure,
-  // or enlarged text, must never scroll while the screen has room.
+  // A large binder reserves ten rows while it says "Loading choices…". Loaded, the panel is
+  // as high as its content (MtgEngine#1083): no ceiling, the full form after a failure or
+  // enlarged text must never scroll while the screen has room.
   &.first-open {
     --row: calc(var(--ctl-h) + 1.35em + 14px);
     --reserve: calc(10 * var(--row));
     @include from($bp-phone) {
       --row: calc(var(--ctl-h) + 10px);
     }
-    align-content: start;
-    --step: calc(var(--ctl-h) + 10px);
-    min-height: min(var(--limit), var(--reserve) - var(--step));
     &.waiting {
+      align-content: start;
       height: var(--reserve);
       grid-template-rows: auto 1fr auto;
       .choices-status {
@@ -160,13 +158,26 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
 
   @include from($bp-phone) {
     inset: var(--top, 8px) auto auto;
-    left: clamp(8px, var(--anchor), max(8px, 100vw - var(--panel-width, 616px) - 8px));
+    // Held by its right edge, where the widest panel from the search field ends: a narrow
+    // panel and the widest one have Done in the same place (MtgEngine#1083).
+    right: max(8px, 100% - var(--anchor) - min(616px, 100% - 16px));
     min-width: 360px;
     width: max-content;
     max-width: min(616px, 100vw - 16px);
     --limit: calc(100dvh - 16px);
+    // No taller than the room under its button, where it scrolls (placeUnderTrigger).
+    max-height: min(var(--limit), var(--room, var(--limit)));
     border-radius: var(--ctl-popover-radius);
     transform-origin: top left;
+    // "Loading choices…" takes the widest panel's width. Loaded, it is as wide as its content.
+    // A panel with chips stays full: a pick adds "Includes / Only / Exactly" and Clear all,
+    // which would widen a narrow panel and move the chips from under the finger. So does one
+    // with a Tag field: typing there must not move its button from under the open list.
+    &.waiting,
+    &:has(app-filter-chips),
+    &:has(.tag-field) {
+      width: min(616px, 100vw - 16px);
+    }
   }
 }
 header,
@@ -201,40 +212,77 @@ header {
     align-items: baseline;
   }
 }
-@include upto($bp-phone) {
-  :host-context([data-large-text]) header {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: 2px 6px;
-    padding-top: 6px;
-    .heading {
-      display: contents;
-    }
-    .heading span {
-      grid-row: 2;
-      line-height: 1.15;
-      font-size: calc(var(--type-min) * var(--text-scale, 1));
-    }
-    button {
-      justify-self: end;
-    }
-    .done {
-      grid-area: 1 / 2;
-    }
-    .clear {
-      font-size: 1em;
-      padding-inline: 0;
-    }
-    &:not(:has(.clear)) .heading span {
-      grid-column: 1 / -1;
-    }
-  }
-}
 header button.clear {
   background: none;
   border-color: transparent;
   color: var(--accent-text);
   padding-inline: var(--ctl-pad-x-tight);
+}
+// Where one row may not hold it all, the head has a fixed make-up, so that a pick changes
+// nothing above the choices: the count and Clear all have their row before the first pick.
+@mixin two-row-head {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  // The second row is as high as Clear all, or two lines of the count, from the start.
+  grid-template-rows: auto minmax(max(var(--ctl-h), 2.3em), auto);
+  gap: 2px 6px;
+  padding-top: 6px;
+  .heading {
+    display: contents;
+  }
+  .heading span {
+    grid-row: 2;
+    line-height: 1.15;
+  }
+  button {
+    justify-self: end;
+  }
+  .done {
+    grid-area: 1 / 2;
+  }
+  button.clear {
+    grid-area: 2 / 2;
+    white-space: nowrap;
+    font-size: 1em;
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+  &:not(:has(.clear)) .heading span {
+    grid-column: 1 / -1;
+  }
+}
+:host-context([data-large-text]) header {
+  @include two-row-head;
+}
+@include upto(360px) {
+  header {
+    @include two-row-head;
+  }
+  // Six-digit counts take three lines here at large text.
+  :host-context([data-large-text]) header.long-count {
+    grid-template-rows: auto minmax(max(var(--ctl-h), 3.45em), auto);
+  }
+}
+@include upto($bp-phone) {
+  :host-context([data-large-text]) header {
+    .heading span {
+      font-size: calc(var(--type-min) * var(--text-scale, 1));
+    }
+    // A phone's width goes to the count: with a padded Clear all it took a third line.
+    button.clear {
+      padding-inline: 0;
+    }
+  }
+  .mode-room {
+    visibility: hidden;
+    // The sheet's rows stand 10 px apart, the colour facet's 6 px.
+    margin-top: -4px;
+  }
+  // The first opening of a large binder gives back at most one of the rows it held while the
+  // choices loaded: the sheet stands on the bottom edge, and Done would drop with its top.
+  .binder-panel:not([hidden]).first-open {
+    align-content: start;
+    min-height: min(var(--limit), var(--reserve) - var(--ctl-h) - 10px);
+  }
 }
 .heading span,
 small,

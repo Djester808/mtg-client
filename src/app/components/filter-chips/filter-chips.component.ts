@@ -1,5 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
 /** A colour swatch backed by a mana symbol, a rarity badge, or a plain text chip. */
 export interface FilterChip {
@@ -24,9 +25,14 @@ export interface FilterChip {
 @Component({
   selector: 'app-filter-chips',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, TabKeysDirective],
   template: `
-    <div class="chip-row">
+    <div
+      class="chip-row"
+      appTabKeys
+      [attr.role]="radioGroup ? 'radiogroup' : null"
+      [attr.aria-label]="radioGroup"
+    >
       <span class="chip-row-label" *ngIf="label">{{ label }}</span>
       <button
         *ngFor="let c of chips; trackBy: trackByCode"
@@ -36,9 +42,12 @@ export interface FilterChip {
         [ngClass]="c.rarity ? 'rarity-' + c.rarity : ''"
         [class.text-chip]="!c.symbol && !c.rarity"
         [class.is-narrow]="narrow && !c.symbol && !c.rarity"
-        [class.is-active]="active.has(c.code)"
+        [class.is-active]="(toggleable || radioGroup) && active.has(c.code)"
+        [attr.role]="radioGroup ? 'radio' : null"
+        [attr.aria-checked]="radioGroup ? active.has(c.code) : null"
+        [attr.tabindex]="radioGroup && active.size ? (active.has(c.code) ? 0 : -1) : null"
         [attr.aria-label]="toggleable ? (c.title ?? c.label ?? c.code) : null"
-        [attr.aria-pressed]="toggleable ? active.has(c.code) : null"
+        [attr.aria-pressed]="toggleable && !radioGroup ? active.has(c.code) : null"
         [title]="c.title ?? c.label ?? c.code"
         (click)="toggled.emit(c.code)"
       >
@@ -56,7 +65,13 @@ export class FilterChipsComponent {
   @Input() active: ReadonlySet<string> = new Set<string>();
   @Input() label: string | null = null;
   @Input() narrow = false;
-  @Input() toggleable = false;
+  /**
+   * A chip can only look chosen while it says so: it is a toggle (`aria-pressed`) unless
+   * `radioGroup` names a one-of-several choice (`aria-checked`). `false` is for a chip that
+   * acts, such as Clear or the sort direction, and is never drawn chosen.
+   */
+  @Input() toggleable = true;
+  @Input() radioGroup: string | null = null;
 
   @Output() toggled = new EventEmitter<string>();
 

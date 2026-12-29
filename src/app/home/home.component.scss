@@ -153,6 +153,12 @@ app-search-clear {
   justify-content: center;
 }
 
+// The radio group inside the Sort group: the same row as its host.
+.sort-radios {
+  display: flex;
+  gap: inherit;
+}
+
 .filter-label {
   font-family: var(--font-display);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
@@ -317,10 +323,7 @@ app-search-clear {
     background: var(--bg-raised);
   }
   &.is-active {
-    color: var(--accent-text);
-    border-color: rgba(184, 0, 224, 0.6);
-    background: rgba(184, 0, 224, 0.1);
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 }
 
@@ -502,6 +505,7 @@ app-search-clear {
 }
 
 .set-option {
+  @include ctl-option-check;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -518,6 +522,28 @@ app-search-clear {
     .set-opt-code {
       color: var(--accent-text);
     }
+  }
+}
+
+// At large text the name takes a line of its own, at every width, so no name is cut.
+html[data-large-text] :host .set-option {
+  display: grid;
+  line-height: 1.2;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+
+  > i {
+    grid-area: 1 / 1;
+    // The name's size, so the mark is no taller than the line it stands on.
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .set-opt-name {
+    grid-area: 1 / 2 / auto / -1;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .set-opt-code {
+    grid-column: 2;
+    width: auto;
   }
 }
 
@@ -661,16 +687,6 @@ app-search-clear {
   .set-opt-name {
     white-space: normal;
     overflow-wrap: anywhere;
-  }
-
-  html[data-large-text] :host .set-option {
-    display: grid;
-    line-height: 1.2;
-    grid-template-columns: minmax(0, 1fr) auto;
-
-    .set-opt-name {
-      grid-area: 1 / 1 / auto / -1;
-    }
   }
 }
 

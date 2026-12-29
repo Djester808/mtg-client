@@ -13,6 +13,7 @@ import {
   selectPostsFailure,
   selectForumPagination,
 } from '../../store/forum/forum.selectors';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { selectIsLoggedIn } from '../../store/auth/auth.selectors';
 import { ForumPostSummary } from '../../models/forum.models';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -33,6 +34,7 @@ type SortOption = 'newest' | 'comments' | 'cards';
     FormsModule,
     OracleSymbolsPipe,
     SearchInputComponent,
+    TabKeysDirective,
   ],
   templateUrl: './forum-list.component.html',
   styleUrls: ['./forum-list.component.scss'],

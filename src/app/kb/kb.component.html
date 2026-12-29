@@ -63,14 +63,47 @@
       </div>
 
       <!-- Which list, when nothing is being searched for -->
-      <div class="kb-tabs" *ngIf="!searchQuery">
-        <button type="button" [class.active]="tab === 'rules'" (click)="setTab('rules')">
+      <div
+        class="kb-tabs"
+        role="tablist"
+        aria-label="Reference list"
+        appTabKeys
+        *ngIf="!searchQuery"
+      >
+        <button
+          type="button"
+          role="tab"
+          id="kb-tab-rules"
+          aria-controls="kb-panel"
+          [class.active]="tab === 'rules'"
+          [attr.aria-selected]="tab === 'rules'"
+          [attr.tabindex]="tab === 'rules' ? 0 : -1"
+          (click)="setTab('rules')"
+        >
           Rules
         </button>
-        <button type="button" [class.active]="tab === 'keywords'" (click)="setTab('keywords')">
+        <button
+          type="button"
+          role="tab"
+          id="kb-tab-keywords"
+          aria-controls="kb-panel"
+          [class.active]="tab === 'keywords'"
+          [attr.aria-selected]="tab === 'keywords'"
+          [attr.tabindex]="tab === 'keywords' ? 0 : -1"
+          (click)="setTab('keywords')"
+        >
           Keywords
         </button>
-        <button type="button" [class.active]="tab === 'glossary'" (click)="setTab('glossary')">
+        <button
+          type="button"
+          role="tab"
+          id="kb-tab-glossary"
+          aria-controls="kb-panel"
+          [class.active]="tab === 'glossary'"
+          [attr.aria-selected]="tab === 'glossary'"
+          [attr.tabindex]="tab === 'glossary' ? 0 : -1"
+          (click)="setTab('glossary')"
+        >
           Glossary
         </button>
       </div>
@@ -108,66 +141,76 @@
         </div>
       </div>
 
-      <!-- ---- Rules, by section ---- -->
-      <ng-container *ngIf="!searchQuery && tab === 'rules'">
-        <div *ngFor="let section of sections; trackBy: trackByGroup" class="mb-2">
-          <div class="group-label">{{ section.number }}. {{ section.title }}</div>
+      <div
+        role="tabpanel"
+        id="kb-panel"
+        [attr.aria-labelledby]="'kb-tab-' + tab"
+        *ngIf="!searchQuery"
+      >
+        <!-- ---- Rules, by section ---- -->
+        <ng-container *ngIf="tab === 'rules'">
+          <div *ngFor="let section of sections; trackBy: trackByGroup" class="mb-2">
+            <div class="group-label">{{ section.number }}. {{ section.title }}</div>
+            <button
+              class="sidebar-item"
+              *ngFor="let group of section.groups; trackBy: trackByGroup"
+              [class.active]="isGroupSelected(group.number)"
+              [attr.aria-current]="isGroupSelected(group.number) ? 'true' : null"
+              (click)="selectGroup(group.number)"
+            >
+              <span class="item-label">{{ group.number }}. {{ group.title }}</span>
+              <span class="item-count">{{ group.ruleCount }}</span>
+            </button>
+          </div>
+        </ng-container>
+
+        <!-- ---- Keywords, by the category the rules put them in ---- -->
+        <ng-container *ngIf="tab === 'keywords'">
+          <div *ngFor="let group of keywordGroups" class="mb-2">
+            <div class="group-label">{{ group.category }} ({{ group.keywords.length }})</div>
+            <button
+              class="sidebar-item"
+              *ngFor="let keyword of group.keywords; trackBy: trackByName"
+              [class.active]="isKeywordSelected(keyword.name)"
+              [attr.aria-current]="isKeywordSelected(keyword.name) ? 'true' : null"
+              (click)="selectKeyword(keyword.name)"
+            >
+              <span class="item-label">{{ keyword.name }}</span>
+              <span class="item-count">{{ keyword.ruleRef }}</span>
+            </button>
+          </div>
+        </ng-container>
+
+        <!-- ---- Glossary ---- -->
+        <div #glossaryList class="contents" *ngIf="tab === 'glossary'">
           <button
             class="sidebar-item"
-            *ngFor="let group of section.groups; trackBy: trackByGroup"
-            [class.active]="isGroupSelected(group.number)"
-            (click)="selectGroup(group.number)"
+            *ngFor="let entry of glossary; trackBy: trackByTerm"
+            [class.active]="isTermSelected(entry.term)"
+            [attr.aria-current]="isTermSelected(entry.term) ? 'true' : null"
+            (click)="selectGlossaryEntry(entry)"
           >
-            <span class="item-label">{{ group.number }}. {{ group.title }}</span>
-            <span class="item-count">{{ group.ruleCount }}</span>
+            <span class="item-label">{{ entry.term }}</span>
           </button>
-        </div>
-      </ng-container>
-
-      <!-- ---- Keywords, by the category the rules put them in ---- -->
-      <ng-container *ngIf="!searchQuery && tab === 'keywords'">
-        <div *ngFor="let group of keywordGroups" class="mb-2">
-          <div class="group-label">{{ group.category }} ({{ group.keywords.length }})</div>
+          <app-load-error
+            inline
+            *ngIf="glossaryFailed as failure"
+            heading="Glossary didn't load"
+            [message]="failure.message"
+            [busy]="glossaryLoading"
+            [focusTarget]="glossaryList.parentElement"
+            focusNew=".sidebar-item"
+            (action)="loadMoreGlossary()"
+          />
           <button
-            class="sidebar-item"
-            *ngFor="let keyword of group.keywords; trackBy: trackByName"
-            [class.active]="isKeywordSelected(keyword.name)"
-            (click)="selectKeyword(keyword.name)"
+            class="kb-more"
+            type="button"
+            *ngIf="glossary.length < glossaryTotal && !glossaryFailed"
+            (click)="loadMoreGlossary()"
           >
-            <span class="item-label">{{ keyword.name }}</span>
-            <span class="item-count">{{ keyword.ruleRef }}</span>
+            Load more ({{ glossary.length }} of {{ glossaryTotal }})
           </button>
         </div>
-      </ng-container>
-
-      <!-- ---- Glossary ---- -->
-      <div #glossaryList class="contents" *ngIf="!searchQuery && tab === 'glossary'">
-        <button
-          class="sidebar-item"
-          *ngFor="let entry of glossary; trackBy: trackByTerm"
-          [class.active]="isTermSelected(entry.term)"
-          (click)="selectGlossaryEntry(entry)"
-        >
-          <span class="item-label">{{ entry.term }}</span>
-        </button>
-        <app-load-error
-          inline
-          *ngIf="glossaryFailed as failure"
-          heading="Glossary didn't load"
-          [message]="failure.message"
-          [busy]="glossaryLoading"
-          [focusTarget]="glossaryList.parentElement"
-          focusNew=".sidebar-item"
-          (action)="loadMoreGlossary()"
-        />
-        <button
-          class="kb-more"
-          type="button"
-          *ngIf="glossary.length < glossaryTotal && !glossaryFailed"
-          (click)="loadMoreGlossary()"
-        >
-          Load more ({{ glossary.length }} of {{ glossaryTotal }})
-        </button>
       </div>
     </aside>
 

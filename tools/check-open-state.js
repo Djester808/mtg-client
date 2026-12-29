@@ -4,16 +4,68 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { stripComments } = require('./strip-comments');
 
-const home = 'src/app/home/home.component.html';
-const forum = 'src/app/forum/forum-list/forum-list.component.html';
-// Match the whole handler in its own template so a new opener beside it still fails.
-const exceptions = [
-  [home, /^setSortBy\('(name|cmc)'\)$/], // One sort key.
-  [home, 'toggleSortDir()'], // Ascending or descending, neither is off.
-  ['src/app/forum/forum-detail/forum-detail.component.html', 'setViewMode(v.value)'], // One post view.
-  [forum, 'setSortBy(s.value)'], // One post sort key.
-  [forum, /^setViewMode\('(grid|list)'\)$/], // One post layout.
-];
+// Ascending and descending are both directions. Neither is off.
+const exceptions = [['src/app/home/home.component.html', 'toggleSortDir()']];
+
+// Match the same receiver or value on both sides, not a copy from another field.
+function togglesValue(click) {
+  return (
+    /(?<![\w.])([\w.]+)\s*=\s*!\s*\1\b/.test(click) ||
+    /(?<![\w.])([\w.]+)\.set\(\s*!\s*\1\(\s*\)\s*\)/.test(click) ||
+    /\.update\(\s*\(?\s*(\w+)\s*\)?\s*=>\s*!\s*\1\s*\)/.test(click) ||
+    /(?<![\w.])([\w.]+)\s*=\s*\1\s*(?:===\s*([\w.]+|'[^']*'|"[^"]*")\s*\?\s*(?:null|undefined)\s*:\s*\2|\?\s*false\s*:\s*true)\s*(?:;|$)/.test(
+      click,
+    ) ||
+    /(?<![\w.])([\w.]+)\.set\(\s*\1\(\s*\)\s*(?:===\s*([\w.]+|'[^']*'|"[^"]*")\s*\?\s*(?:null|undefined)\s*:\s*\2|\?\s*false\s*:\s*true)\s*\)/.test(
+      click,
+    )
+  );
+}
+
+const states = new Set([
+  'active',
+  'is-active',
+  'selected',
+  'is-selected',
+  'picked',
+  'is-picked',
+  'current',
+  'is-current',
+  'on',
+  'is-on',
+  'chosen',
+  'is-chosen',
+  'checked',
+  'is-checked',
+  'open',
+  'is-open',
+  'flipped',
+  'is-flipped',
+  'shown',
+  'is-shown',
+]);
+
+function stateClasses(attrs) {
+  const names = [];
+  for (const [key, value] of attrs) {
+    const single = key.match(/^\[class\.([^\]]+)\]$/);
+    if (single) names.push(single[1]);
+    if (key !== '[ngClass]' && key !== '[class]') continue;
+    // Bare object keys, quoted keys (possibly several classes), and string-valued branches.
+    for (const [, bare, quoted] of value.matchAll(
+      /(?:^|[{,])\s*([\w-]+)\s*:|(?:^|[?:{,[])\s*['"]([^'"]+)['"]/g,
+    )) {
+      if (bare) names.push(bare);
+      else names.push(...quoted.split(/\s+/));
+    }
+  }
+  return names.filter((name) => states.has(name));
+}
+
+function declares(attrs, state) {
+  const key = 'aria-' + state;
+  return attrs.has(key) || attrs.has('[' + key + ']') || attrs.has('[attr.' + key + ']');
+}
 
 function checkOpenState(sources, allow = exceptions) {
   const stale = new Set(allow);
@@ -26,37 +78,51 @@ function checkOpenState(sources, allow = exceptions) {
 
     function template(html, offset) {
       // A comparison in a quoted Angular expression can contain '>'.
-      for (const tag of html.matchAll(/<button\b(?:[^"'>]|"[^"]*"|'[^']*')*>/gi)) {
+      for (const tag of html.matchAll(/<([\w-]+)\b(?:[^"'>]|"[^"]*"|'[^']*')*>/gi)) {
         const attrs = new Map();
         for (const [, key, , quoted, bare] of tag[0].matchAll(
           /\s+([^\s=]+)\s*=\s*(?:(["'])(.*?)\2|([^\s>]+))/gs,
         ))
           attrs.set(key, quoted ?? bare);
-        if (
-          [...attrs.keys()].some((k) =>
-            /^(?:\[(?:attr\.)?)?aria-(expanded|pressed|checked|selected)\]?$/.test(k),
-          )
-        )
+        const element = tag[1].toLowerCase();
+        const role = attrs.get('role');
+        if (element === 'a' && (attrs.has('routerLink') || attrs.has('[routerLink]'))) continue;
+        if (role === 'radio' || role === 'tab' || role === 'option') {
+          const required = role === 'radio' ? 'checked' : 'selected';
+          if (!declares(attrs, required))
+            report(offset + tag.index, element + ' needs aria-' + required);
           continue;
+        }
+        if (element !== 'button' && element !== 'a') continue;
+        if (['pressed', 'checked', 'selected', 'current'].some((state) => declares(attrs, state)))
+          continue;
+        const classes = stateClasses(attrs);
+        const expanded = attrs.get('[attr.aria-expanded]') ?? attrs.get('[aria-expanded]');
+        // aria-expanded covers a class that says "open", or that mirrors its own expression.
+        const covered = classes.every(
+          (name) =>
+            /^(?:is-)?(?:open|shown)$/.test(name) ||
+            (expanded !== undefined && attrs.get('[class.' + name + ']') === expanded),
+        );
+        if (covered && declares(attrs, 'expanded')) continue;
         const click = attrs.get('(click)') ?? '';
+        // A menu command can leave the menu for a panel without being its toggle.
         const opens =
-          /\b(?:toggle\w*|open\w*(?:Drop|Menu|Panel))\s*\(/.test(click) ||
-          /\b([\w.]+)\s*=\s*!\s*\1\b/.test(click);
-        if (
-          !opens &&
-          !['open', 'flipped', 'active'].some((state) => attrs.has('[class.is-' + state + ']'))
-        )
-          continue;
+          /\b(?:toggle\w*|open\w*(?:Drop|Menu))\s*\(/.test(click) ||
+          (attrs.get('role') !== 'menuitem' && /\bopen\w*Panel\s*\(/.test(click));
+        const explicit = togglesValue(click) || classes.length > 0;
+        if (!explicit && !opens) continue;
         const entry = allow.find(
           ([name, handler]) =>
             file === name &&
             (typeof handler === 'string' ? handler === click : handler.test(click)),
         );
-        if (entry && !attrs.has('[class.is-open]') && !attrs.has('[class.is-flipped]')) {
+        // A name-only exception (toggleSortDir) stops applying once it shows a state.
+        if (entry && !explicit) {
           stale.delete(entry);
           continue;
         }
-        report(offset + tag.index, 'button needs an ARIA state');
+        report(offset + tag.index, element + ' needs an ARIA state');
       }
     }
 
@@ -114,7 +180,10 @@ if (require.main === module) {
   if (problems.length) {
     console.error(problems.join('\n'));
     process.exitCode = 1;
-  } else console.log('check-open-state: all openers declare state and share its paint');
+  } else
+    console.log(
+      'check-open-state: checked ARIA for button and non-router anchor state classes and toggle patterns, radio/tab/option roles, and local expanded/pressed paint overrides',
+    );
 }
 
 module.exports = { checkOpenState };
