@@ -1091,12 +1091,17 @@ body.is-dragging-card * {
 // as the one the mixin draws, sized down to the header's height.
 @include cover-block('header', rgba(184, 0, 224, 0.25), rgba(184, 0, 224, 0.15));
 
-// A square control (MtgEngine#366): --ctl-h on each side, the shared frame and states, the
-// cover card's art crop filling it. With no cover yet it is a dashed outline holding a pencil,
-// so it reads as "set one" rather than as an image that failed to load (#309).
+// A square control (MtgEngine#366) with the shared frame and states, the cover card's art crop
+// filling it, as high as the name and the line under it (MtgEngine#1022, --cover-size). With no
+// cover yet it is a dashed outline holding a pencil, so it reads as "set one" rather than as an
+// image that failed to load (#309).
 .header-cover {
   @include ctl-button;
   @include ctl-square;
+  width: var(--cover-size);
+  min-width: var(--cover-size);
+  height: var(--cover-size);
+  border-radius: 6px;
   overflow: hidden;
 
   &:focus-visible .header-cover-overlay {
@@ -5531,6 +5536,14 @@ app-deck-detail {
       position: relative;
       top: auto;
     }
+  }
+
+  // The same where the pinned rows would leave the cards under half the board, whatever
+  // made them that tall: appPinRoom measures it (MtgEngine#846).
+  .groups-area.is-unpinned > .board-row,
+  .groups-area.is-unpinned > app-card-grid-filters.filter-bar {
+    position: relative;
+    top: auto;
   }
 
   // Right of the switch while there is room, whole buttons wrapping onto further lines

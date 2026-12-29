@@ -554,7 +554,8 @@ test('deck swap view: the board switch is only as tall as its options', async ({
   await openDeck(page, context);
   // Build sits among the filter bar's controls, which fold into its menu on a narrow bar.
   const build = page.locator('app-card-grid-filters app-build-toggle button');
-  if (!(await build.isVisible())) await page.getByTitle('Grid controls and filters').click();
+  if (!(await build.isVisible()))
+    await page.getByRole('button', { name: 'View', exact: true }).click();
   await build.click();
   const host = page.locator('app-board-switch.swap-board-switch');
   await expect(host).toBeVisible();
@@ -614,6 +615,11 @@ test('Free arrange with an unsaved layout at 1280 and 200% text overlaps no cont
     boxes.forEach((a, i) =>
       boxes.slice(i + 1).forEach((b) => {
         if (a.el.contains(b.el) || b.el.contains(a.el)) return;
+        // The search field draws its option buttons inside its own box, clear of the text.
+        const field = a.el.closest('.filter-wrap');
+        if (field && field === b.el.closest('.filter-wrap')) {
+          if (a.el.matches('input') || b.el.matches('input')) return;
+        }
         const x = Math.min(a.r.right, b.r.right) - Math.max(a.r.left, b.r.left);
         const y = Math.min(a.r.bottom, b.r.bottom) - Math.max(a.r.top, b.r.top);
         if (x > 1 && y > 1) overlaps.push(`${a.name} / ${b.name}: ${x} x ${y}`);

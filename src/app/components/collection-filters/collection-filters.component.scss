@@ -5,7 +5,7 @@
 :host {
   display: contents;
 }
-button:not(.ctl-switch, .search-mode) {
+button:not(.ctl-switch, .search-mode, [role='radio']) {
   @include ctl-button;
   gap: 6px;
 }
@@ -400,6 +400,19 @@ button[aria-disabled='true'] {
   white-space: normal;
   overflow-wrap: anywhere;
   min-width: 0;
+}
+// "In your collection", a deck's filter: the shared segmented control.
+.owned-choice {
+  @include ctl-segmented;
+  width: 100%;
+
+  > button {
+    padding-inline: var(--ctl-pad-x-tight);
+  }
+}
+.rule-switch {
+  justify-self: start;
+  text-align: start;
 }
 // Only the chips pan. Keep Clear all beside the last chip when they fit (MtgEngine#716).
 .filter-tokens {

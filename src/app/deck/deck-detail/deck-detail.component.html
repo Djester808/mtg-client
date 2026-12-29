@@ -519,6 +519,7 @@
     <!-- Left: card groups -->
     <div
       class="groups-area"
+      appPinRoom
       [class.is-panel-open]="showSearchPanel && !swapMode"
       [class.is-list]="viewMode === 'list'"
       [class.is-text]="textStyle"
@@ -555,14 +556,16 @@
         #gridFilters
         class="filter-bar"
         [class.cgf-stacked]="viewMode !== 'free'"
-        [showColorMode]="true"
+        [panelBar]="true"
+        [viewMenu]="true"
         [filters]="filters"
-        [suggestions]="filterSuggestions"
         [facets]="true"
-        [available]="isPhone ? null : availableFacets(deck)"
-        [setOptions]="setFilterOptions(deck)"
         [sortControls]="false"
-        placeholder="Search…"
+        [binderCards]="boardCards(deck)"
+        [local]="view.choices(deck)"
+        [copies]="view.copies(deck)"
+        [matchingCopies]="view.shownCopies(deck)"
+        placeholder="Search this deck"
         searchLabel="Search cards in this deck"
         [zoomLabel]="zoomLabel"
         [canZoomIn]="zoomLevel < 2.0"
@@ -787,11 +790,7 @@
           } @else {
             <p class="empty-sub">{{ filters.filterHint }}</p>
           }
-          <button
-            type="button"
-            class="empty-action"
-            (click)="gridFilters.onClear(); gridFilters.focusSearch()"
-          >
+          <button type="button" class="empty-action" (click)="gridFilters.clearToSearch()">
             Clear all filters
           </button>
         } @else {

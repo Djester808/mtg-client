@@ -20,7 +20,7 @@ import {
 } from '@angular/core';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { filterRows, FilterVariant } from './filter-rows';
+import { filterRows, FilterVariant, setOption } from './filter-rows';
 import { CardFilters, SortBy } from '../../models/card-filters';
 import { CardLanguage } from '../../services/card-languages.service';
 import { FilterChipsComponent } from '../filter-chips/filter-chips.component';
@@ -35,6 +35,17 @@ import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
 import { fitTop } from '../../shared/menu-placement';
 import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
+import { CollectionChoices } from '../../services/collection-api.service';
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
+
+/** What a host without the server's choices hands the panel: the values of its own cards. */
+export interface HostChoices {
+  choices: CollectionChoices;
+  /** Offer "In your collection". */
+  ownership: boolean;
+  /** Offer "Only cards that break a rule". */
+  rules: boolean;
+}
 
 @Component({
   selector: 'app-collection-filters',
@@ -49,6 +60,7 @@ import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
     SelectMenuComponent,
     SetIconComponent,
     RetryHoldDirective,
+    TabKeysDirective,
   ],
   providers: [BinderChoices],
   templateUrl: './collection-filters.component.html',
@@ -66,6 +78,16 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   @Input() sets: SelectMenuOption[] | null = null;
   @Input() cards: CollectionCardDto[] | null = null;
   @Input() queryError = '';
+  /** Choices made by the host from its own cards; no binder is asked. */
+  @Input() local: HostChoices | null = null;
+  /** The search field's placeholder and accessible name, when they are not the collection's. */
+  @Input() searchPlaceholder = 'Search this collection';
+  @Input() searchLabel = 'Search this collection by name';
+  readonly ownership = [
+    { value: '', label: 'Any' },
+    { value: 'owned', label: 'Owned' },
+    { value: 'missing', label: 'Missing' },
+  ] as const;
   @Output() changed = new EventEmitter<void>();
   @Output() opening = new EventEmitter<void>();
   @ViewChild('trigger', { static: true }) private trigger!: ElementRef<HTMLButtonElement>;
@@ -82,8 +104,8 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   readonly rows = computed(() => {
     if (this.choices.waiting()) return null;
     const filters = this.current()!;
-    return filterRows(this.choices.data(), filters, this.variant, {
-      sets: this.sets,
+    return filterRows(this.local?.choices ?? this.choices.data(), filters, this.variant, {
+      sets: this.local?.choices.set?.map(({ code, name }) => setOption(code, name)) ?? this.sets,
       tags: this.choices.initialTags(),
       languages: this.languages,
       locations: this.locations?.enabled() ? this.locations.options() : undefined,
@@ -134,6 +156,20 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
     this.activeColors = new Set(this.filters.colors);
     this.activeTypes = new Set(this.filters.types);
     this.activeRarities = new Set(this.filters.rarities);
+  }
+
+  ownershipIndex(): number {
+    return this.ownership.findIndex((o) => o.value === this.filters.owned);
+  }
+
+  setOwned(value: CardFilters['owned']): void {
+    this.filters.owned = value;
+    this.apply();
+  }
+
+  toggleBreaksRule(): void {
+    this.filters.breaksRule = !this.filters.breaksRule;
+    this.apply();
   }
 
   select(key: 'finish' | 'condition', code: string): void {

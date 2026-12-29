@@ -40,6 +40,7 @@ import {
   map,
   takeUntil,
   of,
+  throwError,
   combineLatestWith,
   tap,
   filter,
@@ -64,11 +65,11 @@ import { CountTabComponent } from '../count-tab/count-tab.component';
 import { FinishCounts, finishTotal, withFinishQuantity } from '../../models/card-finishes';
 import { printingOptions as buildPrintingOptions } from '../../utils/printing-options';
 import { FlightSource } from '../../shared/fly-card';
-import { CardSearchBase } from '../card-search-base';
+import { CardSearchBase, SortBy } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { HttpErrorResponse } from '@angular/common/http';
 import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
-import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
+import { COLOR_CHIPS, RARITY_CHIPS, SORT_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
 interface PanelAdd {
@@ -80,6 +81,8 @@ interface PanelAdd {
 
 const NOT_BUSY: readonly CardFinish[] = [];
 const NO_COPIES: FinishCounts = { quantity: 0, quantityFoil: 0, quantityEtched: 0 };
+
+const BUILD_SORT_CHIPS = [{ code: 'popular', label: 'Popular' }, ...SORT_CHIPS];
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
 /** What a failed card search says, in place of "No cards found". */
@@ -320,6 +323,35 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private unaskedQuery: string | null = null;
   /** Added to a search that has filters but no typed name. Changes with `startQuery`. */
   @Input() browseTerm: string | null = null;
+  /** Build offers the card data's play rank as a Sort, and opens an untyped list on it. */
+  @Input() offersPopular = false;
+  /** Whether the reader tapped Popular (true) or another Sort (false); null until they tap. */
+  private pickedPopular: boolean | null = null;
+
+  /** The order the search asks for, which is also the Sort chip shown as on. */
+  private get askedSort(): SortBy | 'popular' {
+    // One letter is not a search yet, so the list is still the untyped one.
+    const untyped = (this.searchText.value ?? '').trim().length < 2;
+    return this.offersPopular && (this.pickedPopular ?? untyped) ? 'popular' : this.sortBy;
+  }
+  get offeredSorts() {
+    return this.offersPopular ? BUILD_SORT_CHIPS : this.sortChips;
+  }
+  get shownSort(): ReadonlySet<string> {
+    return new Set([this.askedSort]);
+  }
+  override setSortBy(field: SortBy | 'popular'): void {
+    this.pickedPopular = field === 'popular';
+    super.setSortBy(field === 'popular' ? 'name' : field);
+  }
+  override get hasFilters(): boolean {
+    // Choosing Name in Build changes the list, so Clear is offered to go back.
+    return super.hasFilters || (this.offersPopular && this.pickedPopular === false);
+  }
+  override clearFilters(): void {
+    this.pickedPopular = null;
+    super.clearFilters();
+  }
 
   @HostBinding('class.is-board') get boardClass() {
     return this.boardMode;
@@ -510,7 +542,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         filter(() => !this.closedByReader),
         map(([text]) => ({
           ...this.askedQuery(text ?? ''),
-          sortBy: this.sortBy,
+          sortBy: this.askedSort,
           sortDir: this.sortDir,
           matchCase: this.matchCase,
           matchWord: this.matchWord,
@@ -544,17 +576,26 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.loading = true;
           this.searched = true;
           this.cdr.markForCheck();
-          this.fetchPage = (offset) =>
+          const ordered = (order: string, offset: number) =>
             this.api.searchCards(
               query,
               this.PAGE_SIZE,
               offset,
-              sortBy,
+              order,
               sortDir,
               matchCase,
               matchWord,
               useRegex,
               colorMode,
+            );
+          this.fetchPage = (offset) =>
+            ordered(sortBy, offset).pipe(
+              // An API that refuses the popular order still lists the cards, by name.
+              catchError((err: HttpErrorResponse) =>
+                sortBy === 'popular' && err.status === 400
+                  ? ordered('name', offset)
+                  : throwError(() => err),
+              ),
             );
           return this.fetchPage(0).pipe(
             takeUntil(this.pageReset$),

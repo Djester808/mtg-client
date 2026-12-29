@@ -4,6 +4,7 @@ import { HttpClient } from '@angular/common/http';
 import { tap } from 'rxjs';
 import { CollectionCardsChangedDto } from '../models/collection.models';
 import { CollectionOwnershipService } from './collection-ownership.service';
+import type { SeenCard } from '../utils/seen-cards';
 export interface CollectionMetadata {
   storageLocationId?: string | null;
   updateLocation?: boolean;
@@ -45,6 +46,7 @@ export class CollectionMetadataApiService {
     tag: string | null,
     condition: string | null,
     locationId: string | null,
+    seen?: SeenCard[],
   ) {
     return this.http
       .post<BulkEditResult>(`/api/collections/${collectionId}/cards/bulk`, {
@@ -54,6 +56,8 @@ export class CollectionMetadataApiService {
         condition,
         // Read only by the location action, where null clears it (MtgEngine#439).
         locationId,
+        // Sent by remove only (MtgEngine#997).
+        ...(seen ? { seen } : {}),
       })
       .pipe(
         this.trackWrite(collectionId),

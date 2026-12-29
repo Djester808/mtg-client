@@ -2,6 +2,8 @@
   *ngIf="cards"
   class="cgf-center"
   [cards]="cards"
+  [fullPlaceholder]="searchPlaceholder"
+  [label]="searchLabel"
   [query]="filters.query"
   [error]="queryError"
   (edited)="filters.query = $event; apply()"
@@ -317,6 +319,44 @@
           </div>
         </div>
       }
+      @if (local?.ownership || filters.owned) {
+        <div class="facet">
+          <span id="owned-label">In your collection</span>
+          <div
+            class="owned-choice"
+            role="radiogroup"
+            aria-labelledby="owned-label"
+            appTabKeys
+            [style.--seg-count]="ownership.length"
+            [style.--seg-index]="ownershipIndex()"
+          >
+            <span class="ctl-seg-thumb" aria-hidden="true"></span>
+            @for (choice of ownership; track choice.value) {
+              <button
+                type="button"
+                role="radio"
+                [attr.aria-checked]="filters.owned === choice.value"
+                [attr.tabindex]="filters.owned === choice.value ? 0 : -1"
+                (click)="setOwned(choice.value)"
+              >
+                {{ choice.label }}
+              </button>
+            }
+          </div>
+        </div>
+      }
+      @if (local?.rules || filters.breaksRule) {
+        <button
+          type="button"
+          class="ctl-switch rule-switch"
+          role="switch"
+          [attr.aria-checked]="filters.breaksRule"
+          (click)="toggleBreaksRule()"
+        >
+          <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Only cards that
+          break a rule
+        </button>
+      }
     </div>
   }
   <div class="phone-options" [class.build]="variant === 'build'">
@@ -331,6 +371,9 @@
       <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>{{ option.label }}
     </button>
   </div>
+  @if (local && !copies) {
+    <div class="same">No cards on this board yet.</div>
+  }
   @if (rows()?.same; as same) {
     <div class="same">Same on every card: {{ same }}</div>
   }
