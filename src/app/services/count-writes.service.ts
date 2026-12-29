@@ -74,6 +74,7 @@ export class CountWrites {
         rows: new Map<string, CollectionCardDto | null>(),
         restored: false,
       };
+      let started = false;
       let settled = false;
       const ready: Observable<void> = previous?.tail ?? of(undefined);
       queue.tail = done;
@@ -81,15 +82,19 @@ export class CountWrites {
       if (!previous) this.changes.next();
       return ready.pipe(
         take(1),
-        switchMap(() => work(queue)),
+        switchMap(() => {
+          started = true;
+          return work(queue);
+        }),
         tap({ complete: () => (settled = true), error: () => (settled = true) }),
         finalize(() => {
           if (queue.tail === done) {
             this.queues.delete(id);
             this.changes.next();
           }
-          // Cancellation (including logout) must not start the next queued request.
-          if (settled) done.next();
+          // Cancellation (including logout) must not start the next queued request. A request
+          // that never had its turn settles empty when the one ahead is cancelled.
+          if (started && settled) done.next();
           done.complete();
         }),
       );

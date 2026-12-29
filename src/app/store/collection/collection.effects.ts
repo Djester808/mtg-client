@@ -10,7 +10,6 @@ import {
   catchError,
   concatMap,
   defer,
-  defaultIfEmpty,
   distinctUntilChanged,
   EMPTY,
   filter,
@@ -29,6 +28,7 @@ import {
 import { AppState } from '..';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
 import { collectionWriteClock, writesFor } from './collection-write';
+import { editCollectionCard } from './collection-count-edit';
 import {
   selectActiveCollection,
   selectCollectionError,
@@ -304,66 +304,17 @@ export class CollectionEffects {
   updateCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.updateCard),
-      mergeMap((action) => this.edit(action)),
+      mergeMap((action) => editCollectionCard(this.writes, this.api, this.toast, action)),
       restartOnSessionChange(this.actions$),
     ),
   );
   removeCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.removeCard),
-      mergeMap((action) => this.edit(action)),
+      mergeMap((action) => editCollectionCard(this.writes, this.api, this.toast, action)),
       restartOnSessionChange(this.actions$),
     ),
   );
-
-  private edit(
-    action: ReturnType<typeof CollectionActions.updateCard | typeof CollectionActions.removeCard>,
-  ) {
-    const { collectionId, cardId, row } = action;
-    const request = 'request' in action ? action.request : undefined;
-    return this.writes
-      .edit(
-        collectionId,
-        row,
-        request,
-        {
-          read: () =>
-            this.api
-              .lookupRows(collectionId, [row.oracleId])
-              .pipe(map((rows) => rows.find((r) => r.id === cardId))),
-          put: (req) => this.api.updateCard(collectionId, cardId, req),
-          remove: (seen) =>
-            this.api
-              .removeCard(collectionId, cardId, seen)
-              .pipe(map((changes) => ({ card: null, summary: changes?.summary ?? null }))),
-        },
-        this.toast,
-      )
-      .pipe(
-        map((result) => {
-          const summary = result.summary ?? null;
-          return result.card
-            ? CollectionActions.updateCardSuccess({
-                ...result,
-                card: result.card,
-                collectionId,
-                summary,
-                ...(!request && { restore: true }),
-              })
-            : CollectionActions.removeCardSuccess({ collectionId, cardId, summary });
-        }),
-        // A queued edit for a row absorbed by an earlier printing change has no target.
-        defaultIfEmpty(CollectionActions.writeFinished({ ids: [collectionId] })),
-        catchError((err) => {
-          const error = describeHttpError(err);
-          return of(
-            request
-              ? CollectionActions.updateCardFailure({ collectionId, cardId, error })
-              : CollectionActions.removeCardFailure({ collectionId, error }),
-          );
-        }),
-      );
-  }
 
   // concatMap for the same reason as updateCard: a move is relative arithmetic on both
   // collections, so two in flight at once could interleave and double-count.

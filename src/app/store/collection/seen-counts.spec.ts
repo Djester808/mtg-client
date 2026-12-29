@@ -13,6 +13,7 @@ import { CollectionCardDto, CollectionDetailDto } from '../../models/card.models
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { ToastService } from '../../services/toast.service';
 import { saveAuth, clearAuth } from '../../services/auth-storage';
+import { AuthActions } from '../auth/auth.actions';
 import { CollectionActions as actions } from './collection.actions';
 import { CollectionEffects } from './collection.effects';
 import { CollectionState, collectionReducer } from './collection.reducer';
@@ -224,6 +225,15 @@ describe('Two readers editing copies', () => {
     http.expectOne(url + '/query').flush(page());
     expect(shown()).toBeUndefined();
     expect(messages).toEqual(['Card removed on another device.']);
+  });
+  it('sends none of the queued presses once the session ends', () => {
+    press();
+    press();
+    press();
+    const first = put(1, 2);
+    store.dispatch(AuthActions.logout());
+    expect(first.cancelled).toBeTrue();
+    expect(http.match(card).length).toBe(0);
   });
   it('orders Undo after a send and uses the latest token for that row', () => {
     saveAuth('token', 'Owner');
