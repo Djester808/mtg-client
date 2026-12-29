@@ -421,6 +421,121 @@ for (const [width, height] of [
   });
 }
 
+const SHOTS = [
+  { width: 1280, height: 800, scale: 1 },
+  { width: 1920, height: 1080, scale: 1 },
+  { width: 375, height: 667, scale: 1 },
+  { width: 1280, height: 800, scale: 2 },
+] as const;
+
+for (const { width, height, scale } of SHOTS) {
+  const at = `${width} px, ${scale * 100}%`;
+
+  test(`the toolbar ends where Add cards ends at ${at}`, async ({ page, context }) => {
+    await openDeck(page, context, width, height, 28);
+    await textScale(page, scale);
+    for (const layout of ['Stacks', 'List', 'Free arrange'] as const) {
+      await pickDeckLayout(page, layout);
+      await settle(page);
+      const edge = await page.evaluate(() => {
+        const right = (el: Element) => el.getBoundingClientRect().right;
+        const bar = document.querySelectorAll(
+          'app-deck-detail .filter-bar :is(button, input):not([tabindex="-1"])',
+        );
+        const add = [...document.querySelectorAll('.detail-header .header-add-btn')].filter(
+          (el) => right(el) > 0,
+        );
+        return {
+          bar: Math.max(...[...bar].filter((el) => right(el) > 0).map(right)),
+          // Large text folds Add cards off the end of its line; the header's gutter stays.
+          add:
+            document.documentElement.hasAttribute('data-large-text') || add.length === 0
+              ? right(document.querySelector('.detail-header')!) -
+                parseFloat(getComputedStyle(document.querySelector('.detail-header')!).paddingRight)
+              : right(add[0]),
+          search: document
+            .querySelector('app-deck-detail .filter-bar input')!
+            .getBoundingClientRect().width,
+          hole:
+            document
+              .querySelector('app-deck-detail .filter-bar .filters-trigger')!
+              .getBoundingClientRect().left -
+            right(document.querySelector('app-deck-detail .filter-bar input')!),
+        };
+      });
+      expect.soft(Math.abs(edge.bar - edge.add), `${layout}: row end`).toBeLessThanOrEqual(1);
+      expect.soft(edge.search, `${layout}: field`).toBeLessThanOrEqual(861);
+      // The field takes the line's spare room, up to its cap.
+      if (width > 375)
+        expect
+          // Two 8 px gaps stand around the empty track that takes what the cap leaves.
+          .soft(edge.hole <= 16 || edge.search >= 858, `${layout}: hole ${edge.hole}`)
+          .toBe(true);
+    }
+  });
+
+  test(`a List group lays its rows in columns at ${at}`, async ({ page, context }) => {
+    await openDeck(page, context, width, height, 56);
+    await textScale(page, scale);
+    await pickDeckLayout(page, 'List');
+    await settle(page);
+    const rows = await page
+      .locator('.groups-area .card-list')
+      .first()
+      .evaluate((list) =>
+        [...list.querySelectorAll('.card-row')].map((row) => {
+          const box = (s: string) => row.querySelector(s)!.getBoundingClientRect();
+          const own = row.getBoundingClientRect();
+          return {
+            x: Math.round(own.x),
+            y: Math.round(own.y),
+            span: box('.qty-ctrl').right - box('.card-info').left,
+            inside: own.right - box('.qty-ctrl').right,
+          };
+        }),
+      );
+    const columns = new Set(rows.map((r) => r.x)).size;
+    if (width === 375) expect(columns).toBe(1);
+    else if (scale === 2) expect(columns).toBe(2);
+    else if (width === 1280) expect(columns).toBe(3);
+    else expect([4, 5]).toContain(columns);
+    for (const row of rows) {
+      // The name and its count stay in one column, the count at its right end.
+      expect(row.span).toBeLessThan(600);
+      expect(row.inside).toBeGreaterThanOrEqual(0);
+      expect(row.inside).toBeLessThanOrEqual(12);
+    }
+    // Document order reads row by row.
+    expect(rows).toEqual([...rows].sort((a, b) => a.y - b.y || a.x - b.x));
+  });
+
+  test(`Free arrange stands its columns as far apart as Stacks at ${at}`, async ({
+    page,
+    context,
+  }) => {
+    await openDeck(page, context, width, height, 28);
+    await textScale(page, scale);
+    if (width === 375) {
+      // A phone keeps Free arrange's own rule: two columns show whole.
+      await pickDeckLayout(page, 'Free arrange');
+      await settle(page);
+      const second = (await page.locator('.groups-list.is-free .free-col').nth(1).boundingBox())!;
+      expect(second.x + second.width).toBeLessThanOrEqual(width);
+      return;
+    }
+    const pitch = async (columns: string) => {
+      await settle(page);
+      const all = page.locator(columns);
+      const [first, second] = [await all.nth(0).boundingBox(), await all.nth(1).boundingBox()];
+      return second!.x - first!.x;
+    };
+    await pickDeckLayout(page, 'Stacks');
+    const stacks = await pitch('.groups-list.is-visual .cmc-group');
+    await pickDeckLayout(page, 'Free arrange');
+    expect(await pitch('.groups-list.is-free .free-col')).toBeCloseTo(stacks, 0);
+  });
+}
+
 test('a phone board switch keeps the chosen board inside its frame', async ({ page, context }) => {
   await openDeck(page, context, 375, 667);
   await settle(page);

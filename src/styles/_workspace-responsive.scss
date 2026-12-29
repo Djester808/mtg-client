@@ -222,6 +222,22 @@
   }
 }
 
+/// The deck's one toolbar line: the search field grows, to 860 px at most, and Filters and View
+/// end where the header's Add cards ends.
+@mixin deck-toolbar-line($room: 520px) {
+  @container cgf (min-width: #{$room}) {
+    .cgf-row {
+      grid-template-areas: 'center . facets view';
+      grid-template-columns: minmax(180px, 860px) minmax(0, 1fr) max-content max-content;
+      gap: 8px;
+    }
+    // The column sets the field's width here, not the shared search's own 480 px cap.
+    .cgf-row .filter-wrap {
+      max-width: none;
+    }
+  }
+}
+
 @mixin workspace-layouts {
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
@@ -470,13 +486,13 @@
           grid-template-columns: auto auto minmax(0, 1fr);
           gap: 8px;
         }
-        @container cgf (min-width: 520px) {
-          .cgf-row {
-            grid-template-areas: 'center facets view .';
-            grid-template-columns: minmax(180px, 480px) max-content max-content minmax(0, 1fr);
-          }
-        }
+        @include deck-toolbar-line;
       }
+    }
+    // Large text folds the board switch onto its own line; the search line still ends where
+    // the header does.
+    html[data-large-text] app-deck-detail app-card-grid-filters.filter-bar.has-owned {
+      @include deck-toolbar-line(1000px);
     }
     // The switch is as tall as the controls beside it; each option's target reaches over
     // the frame.
@@ -485,9 +501,30 @@
       min-height: var(--ctl-h);
       padding-block: 0;
     }
-    // A List row reads as one line: the count stays near the name.
+    // A List group lays its rows in equal columns, row by row, so each count stays near its
+    // name. Large text takes wider columns, and an open drawer leaves fewer.
     app-deck-detail .groups-area.is-list .card-list {
-      max-width: 47.5rem;
+      display: grid;
+      grid-template-columns: repeat(
+        auto-fill,
+        minmax(min(100%, calc(160px + 200px * var(--text-scale, 1))), 1fr)
+      );
+      align-content: start;
+      column-gap: 16px;
+
+      // A drop line holds no cell: the row it stands before shows it.
+      > .drop-line {
+        display: none;
+      }
+      > .drop-line.active + .card-row {
+        box-shadow: -3px 0 0 var(--accent-text);
+      }
+      > .card-row:has(+ .drop-line.active:last-child) {
+        box-shadow: 3px 0 0 var(--accent-text);
+      }
+      > .card-row {
+        min-width: 0;
+      }
     }
     // Short names ("Main (95)") where the long ones would crowd the search field.
     app-deck-detail .board-row app-board-switch {
@@ -954,9 +991,19 @@
     }
     // From a tablet up, a column is the one card width the other layouts draw.
     @include from($bp-phone) {
-      // The column's own padding goes around the card.
+      // Columns stand as far apart as Stacks: the card, 4 px of the column's own padding and
+      // its 1 px edge on each side, and the 2 px drop line. No gap besides.
+      > .groups-list.is-free {
+        gap: 0;
+      }
+      .col-insert-line {
+        margin: 0;
+      }
+      .free-col {
+        padding-inline: 4px;
+      }
       .free-col:not(.has-fixed-width):not(.is-text-style) {
-        flex-basis: calc(var(--deck-card-w) + 20px);
+        flex-basis: calc(var(--deck-card-w) + 10px);
       }
     }
   }
@@ -1034,6 +1081,7 @@
           top: auto !important;
           margin: 0;
           padding: 12px 0;
+          @include deck-toolbar-line;
         }
         > .free-bar {
           grid-column: 1 / -1;

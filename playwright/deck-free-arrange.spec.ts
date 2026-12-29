@@ -237,7 +237,8 @@ for (const [width, height, scale] of [
         expect.soft(await board.evaluate((b) => [b.scrollLeft, b.scrollTop])).toEqual([100, 100]);
         expect.soft(await page.locator('.filter-bar').boundingBox()).toEqual(toolbar);
         await board.evaluate((b) => b.scrollTo(0, 0));
-        await page.mouse.move(box.x + 8, box.y + box.height / 2);
+        // Empty board stands beside a card: 4 px of column padding, its edge and the drop line.
+        await page.mouse.move(box.x + 3, box.y + box.height / 2);
         await page.mouse.down();
         await page.mouse.move(box.x + 150, box.y + box.height - 6, { steps: 6 });
         await expect
@@ -266,7 +267,7 @@ for (const [width, height, scale] of [
         // back so both columns are visible for the return drag.
         const box = (await board.boundingBox())!;
         const header = (await cols.first().locator('.free-col-header').boundingBox())!;
-        await page.mouse.move(box.x + 8, header.y + 4);
+        await page.mouse.move(box.x + 3, header.y + 4);
         await page.mouse.down();
         await page.mouse.move(box.x + box.width - 5, header.y + 18, { steps: 6 });
         await expect.poll(() => board.evaluate((b) => b.scrollLeft)).toBeGreaterThan(40);
@@ -283,7 +284,8 @@ for (const [width, height, scale] of [
         await settle(page);
         const h = (await cols.last().locator('.free-col-header').boundingBox())!;
         const c = (await cols.last().boundingBox())!;
-        await page.mouse.move(c.x - 6, h.y + 4);
+        // In the column's own left padding: the left neighbour's resize handle covers the edge.
+        await page.mouse.move(c.x + 2, h.y + 4);
         await page.mouse.down();
         await page.mouse.move(c.x + 60, h.y + 18, { steps: 5 });
         await page.mouse.up();
