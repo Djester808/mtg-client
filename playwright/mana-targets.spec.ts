@@ -14,7 +14,8 @@ import {
 import { forumPost, FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
 
-for (const host of ['home', 'add', 'deck', 'forum']) {
+// The deck page's mana values are in the collection's Filters panel.
+for (const host of ['home', 'add', 'forum']) {
   test(host + ' mana targets', async ({ page, context }, info) => {
     await resize(page, { width: 375, height: 667 });
     await routeFixtures(page);
@@ -25,7 +26,6 @@ for (const host of ['home', 'add', 'deck', 'forum']) {
       quantity: 1,
       cardDetails: { ...card.cardDetails, manaValue },
     }));
-    await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: { ...deck, cards } }));
     await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
       r.fulfill({ json: { ...JSON.parse(forumPost()), cards } }),
     );
@@ -37,18 +37,15 @@ for (const host of ['home', 'add', 'deck', 'forum']) {
         context,
         host === 'home'
           ? { id: 'home', path: '/', ready: '.search-shell', signedIn: true }
-          : host === 'forum'
-            ? {
-                id: 'forum-post',
-                path: '/forum/' + FORUM_POST,
-                ready: 'app-card-grid-filters',
-                signedIn: true,
-              }
-            : { id: 'deck', path: '/deck/' + deck.id, ready: '.tool-btn', signedIn: true },
+          : {
+              id: 'forum-post',
+              path: '/forum/' + FORUM_POST,
+              ready: 'app-card-grid-filters',
+              signedIn: true,
+            },
       );
     await fonts(page, 'dejavu');
-    if (host === 'deck' || host === 'forum')
-      await page.getByTitle('Grid controls and filters').click();
+    if (host === 'forum') await page.getByTitle('Grid controls and filters').click();
     if (host === 'add') await page.locator('.header-actions .add-btn').click();
     const scope = page.locator(
       host === 'add'
