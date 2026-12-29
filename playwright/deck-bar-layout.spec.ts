@@ -451,6 +451,36 @@ for (const where of ['binder', 'deck'] as const)
         expect.soft(Math.abs(after.row - before.row), 'first row moved').toBeLessThanOrEqual(3);
       });
 
+// The first pick gave up the height held since "Loading choices…", and the sheet, which stands on
+// the bottom edge, dropped every row (MtgEngine#1083).
+test('a pick on a first opening with slow choices leaves the first row where it was', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  await openFewChoices(page, context, 390, 844, 12345);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/collections/*/filter-choices', async (r) => {
+    await gate;
+    await r.fallback();
+  });
+  await page.locator('.filters-trigger:visible').first().click();
+  const panel = page.getByRole('dialog', { name: 'Filters' });
+  await expect(panel.locator('.choices-status')).toHaveText('Loading choices…');
+  release();
+  const chip = panel.locator('[data-chips="colors"] button').first();
+  await expect(chip).toBeVisible();
+  await settle(page);
+  const before = (await chip.boundingBox())!.y;
+  await chip.click();
+  await expect(panel.locator('header .clear')).toBeVisible();
+  await settle(page);
+  expect(Math.abs((await chip.boundingBox())!.y - before), 'first row moved').toBeLessThanOrEqual(
+    3,
+  );
+});
+
 // The sheet stood 88dvh high to hold its rows still, half of it blank under few choices. It is as
 // high as its content, with room for the colour mode row at its end until that row comes.
 for (const choices of ['few', 'many'] as const)
