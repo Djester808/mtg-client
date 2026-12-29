@@ -1,6 +1,7 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  ElementRef,
   EventEmitter,
   HostListener,
   inject,
@@ -11,7 +12,9 @@ import {
   Output,
   signal,
   SimpleChanges,
+  ViewChild,
 } from '@angular/core';
+import { isStaleSelection, seenCards } from '../../utils/seen-cards';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -71,8 +74,21 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) collectionId = '';
   @Input() selectedIds: ReadonlySet<string> = new Set();
   @Input() cards: CollectionCardDto[] = [];
+  private shown: CollectionCardDto[] = [];
   @Output() readonly applied = new EventEmitter<void>();
   @Output() readonly closed = new EventEmitter<void>();
+  /** The reader asked for the page to be read again after a refused remove. */
+  @Output() readonly reload = new EventEmitter<void>();
+  /** A remove was refused because the page is out of date: Reload takes the edits' place. */
+  readonly stale = signal(false);
+  /** Focus goes to Reload as it appears: the button that was pressed is gone. */
+  @ViewChild('reloadButton') set reloadButton(button: ElementRef<HTMLButtonElement> | undefined) {
+    button?.nativeElement.focus();
+  }
+  /** The refusal sits above the fields, which may be scrolled on a short screen. */
+  @ViewChild('alert') set alert(line: ElementRef<HTMLElement> | undefined) {
+    line?.nativeElement.scrollIntoView({ block: 'nearest' });
+  }
   /** What an edit changed, to apply in place; null when the page must be fetched again. */
   @Output() readonly changed = new EventEmitter<CollectionCardsChangedDto | null>();
   readonly busy = signal(false);
@@ -115,6 +131,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
       this.locationId = undefined;
       this.confirmingRemove.set(false);
       this.choose('tag');
+      // The counts the reader saw: a re-read behind the dialog does not move them (#997).
+      this.shown = this.cards;
     }
     // The parent updates selection in place. Rebuild from the visible rows on every opening.
     const tags = new Map<string, string>();
@@ -134,6 +152,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   choose(action: BulkEditAction) {
     this.tag = '';
     this.error.set('');
+    this.stale.set(false);
     this.action = action;
     if (action === 'tag') this.choices.open(this.collectionId);
     else this.choices.close();
@@ -220,7 +239,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   }
 
   apply() {
-    if (this.busy() || !this.canApply) return;
+    // Enter in a field still submits while only Reload is offered.
+    if (this.busy() || this.stale() || !this.canApply) return;
     this.submit(this.action);
   }
 
@@ -240,18 +260,26 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     this.submit('remove');
   }
 
+  reloadPage() {
+    this.reload.emit();
+    this.closed.emit();
+  }
+
   private submit(action: BulkEditAction) {
     this.working.set(action);
     this.busy.set(true);
     this.error.set('');
+    this.stale.set(false);
+    const ids = [...this.selectedIds];
     this.api
       .bulk(
         this.collectionId,
-        [...this.selectedIds],
+        ids,
         action,
         action === 'tag' || action === 'untag' ? this.tag : null,
         action === 'condition' ? this.condition || null : null,
         action === 'location' ? (this.locationId ?? null) : null,
+        action === 'remove' ? seenCards(ids, this.shown) : undefined,
       )
       .subscribe({
         next: (result) => {
@@ -275,6 +303,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
           this.busy.set(false);
           this.working.set(null);
           this.error.set(describeHttpError(e, 'The bulk edit could not be applied.'));
+          this.stale.set(isStaleSelection(e));
         },
       });
   }

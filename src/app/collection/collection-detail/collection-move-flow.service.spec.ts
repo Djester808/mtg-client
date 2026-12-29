@@ -184,6 +184,13 @@ describe('CollectionMoveFlow', () => {
         targetCollectionId: 'trade',
         targetName: 'Trades',
         cardIds: ['a', 'b'],
+        // No page is loaded here, so nothing was seen and the API would refuse.
+        seen: ['a', 'b'].map(() => ({
+          board: 'main' as const,
+          quantity: 0,
+          quantityFoil: 0,
+          quantityEtched: 0,
+        })),
       }),
     );
     expect(flow.bulkMoveOpen).toBeTrue();
@@ -265,6 +272,67 @@ describe('CollectionMoveFlow', () => {
     );
     fixture.detectChanges();
     expect(fixture.nativeElement.textContent).toBe('Selection unchanged');
+  });
+  it('sends the counts the grid drew for each selected row, in the order sent (#997)', () => {
+    TestBed.inject(MockStore).setState({
+      collection: {
+        collections: [{ id: 'mine' }, target],
+        activeCollection: { id: 'mine', cards: [card, { ...second, board: 'side' }] },
+      },
+    });
+    flow.toggleSelectMode();
+    flow.selectAll([second, card]);
+    flow.openBulkMove();
+    flow.confirmBulkMove('trade');
+    const sent = dispatched.calls.mostRecent().args[0] as unknown as Record<string, unknown>;
+    expect(sent['cardIds']).toEqual(['b', 'a']);
+    expect(sent['seen']).toEqual([
+      { board: 'side', quantity: 3, quantityFoil: 1, quantityEtched: 0 },
+      { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+    ]);
+  });
+  it('keeps the counts from when the window opened, not ones read behind it (#997)', () => {
+    const show = (quantity: number) =>
+      TestBed.inject(MockStore).setState({
+        collection: {
+          collections: [{ id: 'mine' }, target],
+          activeCollection: { id: 'mine', cards: [{ ...card, quantity }] },
+        },
+      });
+    show(1);
+    flow.toggleSelectMode();
+    flow.selectAll([card]);
+    flow.openBulkMove();
+    show(7);
+    flow.confirmBulkMove('trade');
+    const sent = dispatched.calls.mostRecent().args[0] as unknown as {
+      seen: { quantity: number }[];
+    };
+    expect(sent.seen.map((row) => row.quantity)).toEqual([1]);
+  });
+
+  it('marks only a changed-cards refusal as one to reload for (#997)', () => {
+    const stale = () => (flow as unknown as { moveStale?: boolean }).moveStale;
+    const fail = (more: object) =>
+      actions.next(
+        CollectionActions.moveCardsFailure({
+          collectionId: 'mine',
+          targetCollectionId: 'trade',
+          error: 'Refused',
+          ...more,
+        }),
+      );
+    flow.selectAll([card]);
+    flow.openBulkMove();
+    flow.confirmBulkMove('trade');
+    fail({ stale: true });
+    expect(stale()).toBeTrue();
+    flow.closeBulkMove();
+    flow.openBulkMove();
+    expect(stale()).toBeFalse();
+    flow.confirmBulkMove('trade');
+    fail({});
+    expect(stale()).toBeFalse();
   });
   describe('card flights', () => {
     const image = 'data:image/svg+xml,%3Csvg%2F%3E';

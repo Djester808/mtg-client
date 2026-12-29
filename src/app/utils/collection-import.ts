@@ -65,6 +65,8 @@ export function importLines(
         tags: row.tags,
         notes: row.notes,
         location: row.location ?? null,
+        // The counts the preview drew, so a binder changed since is not overwritten.
+        ...(printing.owned ? { seen: printing.owned } : {}),
       });
   }
   return lines;

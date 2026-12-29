@@ -3,12 +3,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 import { Observable, filter, map, take } from 'rxjs';
+import { seenCards } from '../../utils/seen-cards';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
-import { selectCollections } from '../../store/collection/collection.selectors';
+import {
+  selectActiveCollection,
+  selectCollections,
+} from '../../store/collection/collection.selectors';
 import { finishSplit, finishTotal } from '../../models/card-finishes';
 
 /** One instance per collection detail page, anchored to that page's tile grid. */
@@ -29,6 +33,9 @@ export class CollectionMoveFlow {
   moveCard: CollectionCardDto | null = null;
   moveError = '';
   moveBusy = false;
+  /** The bulk move was refused because the page is out of date: the dialog offers Reload. */
+  moveStale = false;
+  private shownAtOpen: readonly CollectionCardDto[] = [];
 
   /** Multi-select: tiles become checkable and the bulk bar appears. */
   selectMode = false;
@@ -190,6 +197,12 @@ export class CollectionMoveFlow {
   openBulkMove(): void {
     if (this.selectedIds.size === 0) return;
     this.moveError = '';
+    this.moveStale = false;
+    // The counts the reader saw: a re-read behind the window does not move them (#997).
+    this.store
+      .select(selectActiveCollection)
+      .pipe(take(1))
+      .subscribe((shown) => (this.shownAtOpen = shown?.cards ?? []));
     this.bulkMoveOpen = true;
     this.cdr.markForCheck();
   }
@@ -222,6 +235,7 @@ export class CollectionMoveFlow {
       const collectionId = this.collectionId;
       this.moveBusy = true;
       this.moveError = '';
+      this.moveStale = false;
       this.cdr.markForCheck();
       this.actions
         .pipe(
@@ -234,6 +248,7 @@ export class CollectionMoveFlow {
           this.moveBusy = false;
           if (action.type === CollectionActions.moveCardsFailure.type) {
             this.moveError = action.error;
+            this.moveStale = !!action.stale;
             this.cdr.markForCheck();
             return;
           }
@@ -247,6 +262,7 @@ export class CollectionMoveFlow {
           cardIds: ids,
           targetCollectionId: target.id,
           targetName: target.name,
+          seen: seenCards(ids, this.shownAtOpen),
         }),
       );
     });

@@ -760,7 +760,14 @@ describe('Collection selection on the visible page', () => {
       'Remove 1 card?',
     );
     (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
-    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null);
+    expect(bulk).toHaveBeenCalledOnceWith('col-1', [bolt.id], 'remove', null, null, null, [
+      {
+        board: 'main',
+        quantity: bolt.quantity,
+        quantityFoil: bolt.quantityFoil,
+        quantityEtched: 0,
+      },
+    ]);
   });
 
   // MtgEngine#367 AC3, read from the rendered page: the motion table's values and the ring.
@@ -825,6 +832,36 @@ describe('Collection selection on the visible page', () => {
     expect([...page.moves.selectedIds]).toEqual(
       page.filteredCards(page.collection()!).map((row) => row.id),
     );
+  });
+
+  // MtgEngine#997: the tile's total spans printings the remove does not touch.
+  it('sends the stored row’s counts, never a merged tile’s total', async () => {
+    const rows = [
+      { ...bolt, quantity: 2, quantityFoil: 0 },
+      { ...bolt, id: 'alt', scryfallId: 'alt', quantity: 5, quantityFoil: 0 },
+    ];
+    const { host, click, page, fixture } = await selecting(makeCollection(rows));
+    page.groupSameCard = true;
+    page.onFiltersChanged();
+    fixture.detectChanges();
+    expect(host.querySelectorAll('.tile-select').length).toBe(1);
+    click('.tile-select');
+    const [chosen] = [...page.moves.selectedIds];
+    const bulk = spyOn(TestBed.inject(CollectionMetadataApiService), 'bulk').and.callThrough();
+    click('.select-edit-btn');
+    await fixture.whenStable();
+    fixture.detectChanges();
+    (document.querySelector('.bulk-panel .bulk-remove') as HTMLButtonElement).click();
+    fixture.detectChanges();
+    (document.querySelector('app-confirm-dialog .confirm-ok') as HTMLButtonElement).click();
+    expect(bulk.calls.mostRecent().args[6]).toEqual([
+      {
+        board: 'main',
+        quantity: rows.find((row) => row.id === chosen)!.quantity,
+        quantityFoil: 0,
+        quantityEtched: 0,
+      },
+    ]);
   });
 
   it('reserves the dock height and releases it on Done', async () => {
@@ -1008,6 +1045,14 @@ describe('CollectionDetailComponent — move into a new collection', () => {
         targetCollectionId: 'col-2',
         targetName: 'Trades',
         cardIds: ['card-1'],
+        seen: [
+          {
+            board: 'main',
+            quantity: activeCollection.cards[0].quantity,
+            quantityFoil: activeCollection.cards[0].quantityFoil,
+            quantityEtched: 0,
+          },
+        ],
       }),
     );
     expect(el.querySelector('.select-count')!.textContent?.trim()).toBe('1 selected');
