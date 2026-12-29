@@ -35,9 +35,12 @@ export function watchLayers(layer: HTMLElement, changed: () => void): () => void
   document.addEventListener('toggle', toggled, true);
   const observer = new MutationObserver((records) => {
     const opened = records.some((r) => r.attributeName === 'open');
-    // Removed with the dialog that held it, or left a popover by a sheet that was removed.
+    // Removed with the dialog that held it, or left a popover by a sheet that was removed. In
+    // a modal dialog it is a popover by right: raising it on every change would not end, as
+    // placing a toast changes the page (shell-metrics measures with a probe).
     const stale =
-      !layer.isConnected || (layer.hasAttribute('popover') && !otherPopover(document, layer));
+      !layer.isConnected ||
+      (layer.hasAttribute('popover') && !lastModal(document) && !otherPopover(document, layer));
     if (opened || stale) changed();
   });
   observer.observe(document.body, {

@@ -4,6 +4,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ToastService } from '../../services/toast.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ToastContainerComponent } from './toast-container.component';
+import { covered, toastObstacles } from './toast-placement';
 
 /** MtgEngine#1078: a toast over every sheet, seen and pressable, and clear of its head. */
 describe('ToastContainerComponent over sheets', () => {
@@ -84,6 +85,37 @@ describe('ToastContainerComponent over sheets', () => {
     sheet();
     await settled();
     expect(toast.contains(atCentre(toast))).toBeTrue();
+  });
+
+  // Placing a toast measures with a probe it adds to the page. A layer raised again on every
+  // change of the page raised itself over its own probe without end, and the page froze.
+  it('leaves a toast in a modal dialog alone when the page changes behind it', async () => {
+    const dialog = make('dialog', '');
+    dialog.showModal();
+    const fixture = mount();
+    show(fixture);
+    await settled();
+    const raised = spyOn(HTMLElement.prototype, 'showPopover').and.callThrough();
+    make('div', '').remove();
+    await settled();
+    expect(raised).not.toHaveBeenCalled();
+  });
+
+  it('does not keep off the part of a button that its window has scrolled out of sight', () => {
+    const dialog = make('div', 'position:fixed;inset:0');
+    dialog.setAttribute('aria-modal', 'true');
+    const scroller = make(
+      'div',
+      'position:fixed;top:200px;left:0;width:300px;height:100px;overflow-y:auto',
+      dialog,
+    );
+    const button = make('button', 'display:block;width:300px;height:60px', scroller);
+    make('div', 'height:400px', scroller);
+    scroller.scrollTop = 40;
+    const obstacles = toastObstacles(document, null);
+    const box = button.getBoundingClientRect();
+    expect(covered(new DOMRect(0, box.top, 300, 40), obstacles)).toBe(0);
+    expect(covered(new DOMRect(0, box.top + 40, 300, 20), obstacles)).toBeGreaterThan(0);
   });
 
   it('keeps off the head of a popover sheet', () => {

@@ -32,6 +32,23 @@ const CONTROLS = 'button, input, select, label:has(input[type="file"]), [role="c
 const ACTIONS = `:is(${ROWS}) button`;
 
 /**
+ * The part of `el` that is drawn: what its window has scrolled out of sight cannot be covered,
+ * and counting it moved the toast onto a button that is in sight (MtgEngine#1078). A fixed box
+ * or a popover is not clipped by what holds it, so the walk ends there.
+ */
+function drawn(el: Element): DOMRect {
+  let { top, bottom } = el.getBoundingClientRect();
+  const { left, width } = el.getBoundingClientRect();
+  for (let at = el; at.parentElement; at = at.parentElement) {
+    if (getComputedStyle(at).position === 'fixed') break;
+    if (getComputedStyle(at.parentElement).overflowY === 'visible') continue;
+    const clip = at.parentElement.getBoundingClientRect();
+    [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+  }
+  return new DOMRect(left, top, width, Math.max(0, bottom - top));
+}
+
+/**
  * A window's or sheet's action row, buttons and fields. A toast may lie on its plain text, not
  * on these (MtgEngine#1078). A row's padding weighs least, so it goes before a field does; its
  * buttons weigh most, as they finish the window. A box of half the screen or more is a
@@ -43,7 +60,7 @@ function controls(document: Document): [DOMRect, number][] {
   const tallest = document.defaultView!.innerHeight / 2;
   const boxes = (selector: string, weight: number) =>
     Array.from(dialog.querySelectorAll(selector), (el): [DOMRect, number] => [
-      el.getBoundingClientRect(),
+      drawn(el),
       weight,
     ]).filter(([box]) => box.height > 0 && box.height < tallest);
   return [...boxes(ROWS, 1), ...boxes(CONTROLS, 6), ...boxes(ACTIONS, 6)];

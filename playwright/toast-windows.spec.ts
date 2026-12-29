@@ -71,10 +71,12 @@ const open = async (
 
 // Where the window is all buttons and fields and no place is as tall as the toast: what it may
 // lie on there. At 375 and 667 the action row and title stay free; at 320 x 568 and 200% text
-// the toast is 200 px of a 568 px screen, and Close and Remove stay free.
+// the toast is 200 px of a 568 px screen, and Close and Remove stay free. At 375 x 667 with
+// Linux's fonts the message takes five lines, 192 px, and 178 px are free between "Remove tag"
+// and Cancel: it lies on the foot of "Remove tag", which scrolls with the window's body.
 const NO_ROOM: Record<string, RegExp> = {
   'Edit selected 320x2': /^(Edit 1 |Remove tag|Set |Location|Cancel)/,
-  'Edit selected 375x2': /^(Set condition|Set location$|Location)/,
+  'Edit selected 375x2': /^(Remove tag|Set condition|Set location$|Location)/,
   'Edit selected 667x2': /^(Add tag|Remove tag|Set condition|Set location$|Location)/,
 };
 

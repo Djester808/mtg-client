@@ -113,7 +113,12 @@
   @apply flex items-center rounded-lg border border-solid border-subtle bg-raised shadow-[0_4px_20px_rgba(0,0,0,0.5)] cursor-default pointer-events-none;
   // Pixels, not rem: room around the words must not grow with them.
   gap: 8px;
-  padding: 8px var(--toast-pad, 12px);
+  padding: var(--toast-pad-y, 8px) var(--toast-pad, 12px);
+  // Large text makes a tall toast: less room above and below it, so it fits between a
+  // window's title and its actions on a phone turned sideways (MtgEngine#1078).
+  :host-context([data-large-text]) & {
+    --toast-pad-y: 4px;
+  }
   // Widens with the reader's text, so large text does not run down the screen in short lines.
   max-width: min(calc(280px * var(--text-scale, 1)), 100%);
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
@@ -126,7 +131,8 @@
   // padding, so the toast does not grow to hold it.
   .toast-close {
     @apply flex items-center justify-center shrink-0 bg-transparent border-0 text-parchment-muted cursor-pointer rounded-lg;
-    margin: -8px calc(-1 * var(--toast-pad, 12px)) -8px 0;
+    margin: calc(-1 * var(--toast-pad-y, 8px)) calc(-1 * var(--toast-pad, 12px))
+      calc(-1 * var(--toast-pad-y, 8px)) 0;
     padding: 0;
     font: inherit;
     min-width: $tap-min;
