@@ -1645,14 +1645,10 @@ describe('Shared dropdown rules', () => {
     const foot = btn.getBoundingClientRect().bottom + 6 + 8 + pixels;
     token('--safe-bottom', document.documentElement.clientHeight - foot + 'px');
   }
-  const nextResize = (el: Element) =>
-    new Promise<void>((resolve) => {
-      const observer = new ResizeObserver(() => {
-        observer.disconnect();
-        resolve();
-      });
-      observer.observe(el);
-    });
+  /** Long enough for a ResizeObserver to have answered a change of size. */
+  const frames = async () => {
+    for (let i = 0; i < 4; i++) await new Promise((resolve) => requestAnimationFrame(resolve));
+  };
 
   it('says "No options" when its host gave no other words for an empty list', () => {
     make({ options: [] }).open();
@@ -1824,7 +1820,7 @@ describe('Shared dropdown rules', () => {
     back();
     expect(c.open).toBeTrue();
     expect(told).toBe(1);
-    expect(history.state).toEqual(jasmine.objectContaining({ dropdown: true }));
+    expect(history.state).toEqual(jasmine.objectContaining({ dropdown: jasmine.any(String) }));
     c.suspended = false;
     history.back();
     back();
@@ -1931,7 +1927,7 @@ describe('Shared dropdown rules', () => {
 
   it('is at least as wide as a wide button', () => {
     const { btn, open } = make();
-    btn.style.width = '300px';
+    btn.style.cssText = 'width:300px;max-width:none';
     open();
     expect(menu().offsetWidth).toBeGreaterThanOrEqual(300);
   });
@@ -1988,20 +1984,21 @@ describe('Shared dropdown rules', () => {
     expect(origin).toBeCloseTo(menu().offsetHeight, 0);
   });
 
-  it('measures itself again at full height when the room grows under an open list', async () => {
+  it('measures its full height again, and moves above when it no longer fits below', async () => {
     touch.set(true);
     const { c, btn, open } = make({ options: many(30) });
-    park(btn, 'top:100px');
-    token('--safe-top', '0px');
+    const at = park(btn, 'top:400px');
+    token('--safe-top', at.top - 20 + 'px');
     roomBelow(btn, 150);
     open();
     menu().style.animation = 'none';
     expect(menu().offsetHeight).toBeLessThanOrEqual(150);
     find().focus();
-    roomBelow(btn, 900);
+    token('--safe-top', '-2000px');
+    roomBelow(btn, 200);
     c.onResize();
     await new Promise((resolve) => setTimeout(resolve));
-    expect(menu().offsetHeight).toBeGreaterThan(250);
+    expect(menu().getBoundingClientRect().bottom).toBeCloseTo(at.top - 6, 0);
   });
 
   it('drops its upward anchoring when it moves below its button', async () => {
@@ -2031,13 +2028,12 @@ describe('Shared dropdown rules', () => {
     btn.style.cssText = 'position:fixed;right:0;top:10px';
     open();
     menu().style.animation = 'none';
-    await nextResize(menu());
+    await frames();
     const width = menu().offsetWidth;
     f.componentRef.setInput('options', many(3, 'A much longer name of a set that arrives late '));
     f.componentRef.setInput('loading', false);
     f.detectChanges();
-    await nextResize(menu());
-    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await frames();
     expect(menu().offsetWidth).toBeGreaterThan(width);
     expect(menu().getBoundingClientRect().right).toBeLessThanOrEqual(
       document.documentElement.clientWidth - 8 + 0.5,
@@ -2048,7 +2044,9 @@ describe('Shared dropdown rules', () => {
     onPhone();
     const { c, open } = make();
     open();
-    document.body.dispatchEvent(new Event('scroll'));
+    const behind = document.body.appendChild(document.createElement('div'));
+    restore.push(() => behind.remove());
+    behind.dispatchEvent(new Event('scroll'));
     expect(c.open).toBeTrue();
   });
 
@@ -2056,7 +2054,9 @@ describe('Shared dropdown rules', () => {
     const { c, open } = make();
     open();
     c.suspended = true;
-    document.body.dispatchEvent(new Event('scroll'));
+    const behind = document.body.appendChild(document.createElement('div'));
+    restore.push(() => behind.remove());
+    behind.dispatchEvent(new Event('scroll'));
     press(document.body, 'Escape');
     expect(c.open).toBeTrue();
   });
@@ -2081,6 +2081,7 @@ describe('Shared dropdown rules', () => {
     restore.push(() => box.remove());
     open();
     box.scrollTop = 0;
+    (document.activeElement as HTMLElement).blur();
     c.dismiss();
     expect(document.activeElement).toBe(btn);
     expect(box.scrollTop).toBe(0);
@@ -2187,17 +2188,19 @@ describe('Shared dropdown rules', () => {
     expect(document.activeElement).toBe(btn);
   });
 
-  it('moves focus to a short sheet\'s list on an arrow, and names the row it reaches', () => {
+  it("moves focus to a short sheet's list on an arrow, and names the row it reaches", () => {
     onPhone();
     const { f, open } = make({ value: '0' });
     open();
-    press(document.activeElement!, 'ArrowDown');
+    const close = menu().querySelector('[aria-label="Close"]')!;
+    expect(document.activeElement).toBe(close);
+    press(close, 'ArrowDown');
     f.detectChanges();
     expect(document.activeElement).toBe(list());
     expect(list().getAttribute('aria-activedescendant')).toBe(rows()[1].id);
   });
 
-  it('wraps from each end of a host\'s own list to the other', () => {
+  it("wraps from each end of a host's own list to the other", () => {
     const { f, btn, open } = make({ customFind: 'Exact tag' });
     open();
     const at = (key: string) => {

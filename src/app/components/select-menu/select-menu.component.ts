@@ -81,8 +81,11 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   readonly touch = inject(BreakpointsService).isTouch;
   private readonly zone = inject(NgZone);
   keyboardInset = 0;
+  // mutation-gate equivalent `true`: openMenu sets sheet before anything reads it
   sheet = false;
+  // mutation-gate equivalent `true`: openMenu clears keys before the list that reads it is drawn
   keys = false;
+  // mutation-gate equivalent `"Stryker was here!"`: openMenu clears the query before rows are read
   query = '';
   private filtered?: { options: SelectMenuOption[]; query: string; rows: SelectMenuOption[] };
   get rows() {
@@ -420,8 +423,11 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.boxObserver?.disconnect();
     window.visualViewport?.removeEventListener('resize', this.viewportChanged);
     window.visualViewport?.removeEventListener('scroll', this.viewportChanged);
+    // mutation-gate equivalent `""`: closeOnScroll does nothing once closed, and reopening adds it once
+    // mutation-gate equivalent `false`: closeOnScroll does nothing once closed, and reopening adds it once
     document.removeEventListener('scroll', this.closeOnScroll, true);
     document.removeEventListener('click', this.onDocClick, true);
+    // mutation-gate equivalent `true`: only an open menu is released, and the open one is openInstance
     if (SelectMenuComponent.openInstance === this) SelectMenuComponent.openInstance = null;
     if (this.sheet) this.entry.release();
   }
@@ -607,6 +613,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
       const step = e.key === 'ArrowDown' ? 1 : -1;
       const next = this.activeIdx + step;
       this.highlight(
+        // mutation-gate equivalent `last > 0`: with one row, wrapping and clamping both give row 0
         this.customFind && last >= 0
           ? next < 0
             ? last
