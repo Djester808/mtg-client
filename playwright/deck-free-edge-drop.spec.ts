@@ -122,6 +122,9 @@ test('a board that does not scroll ignores a release beside its columns', async 
   // Wide enough that two columns leave no overflow.
   test.skip(info.project.name !== 'phone-landscape');
   await open(page, context, 0);
+  // Unsaved columns fill the board (MtgEngine#1098), so the test leaves the margin itself.
+  await board(page).evaluate((b) => (b.style.paddingInlineEnd = '48px'));
+  await settle(page);
   expect(await board(page).evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThan(1);
   const before = await counts(page);
   const y = await pick(page, 0);
