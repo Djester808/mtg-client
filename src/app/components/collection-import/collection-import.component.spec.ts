@@ -1535,6 +1535,20 @@ describe('Collection import sheet', () => {
         expect([1, 2, 3].map(why)).toEqual(said);
       });
 
+      it('does not blame the finish for a reason it does not know', () => {
+        const pick = importRow({ line: 2, status: 'ambiguous', candidates: [clb, m11] });
+        only([given(1, 'foil'), pick]);
+        sheet.choose(pick, 'm11');
+        flushDom();
+        const body = refusedBody([0, 1]);
+        body.refusedLines = body.refusedLines.map((l) => ({ ...l, reason: 'locked' }));
+        answer(body);
+
+        const refused = 'The import did not accept this row.';
+        expect(why(1)).toBe(`${refused} Leave it out, or fix the file.`);
+        expect(why(2)).toBe(`${refused} Choose another printing or skip it.`);
+      });
+
       it('reads an index as the place in the sent lines, past skipped, bad and left out rows', () => {
         only([
           importRow({ line: 1, status: 'ambiguous', candidates: [clb, m11] }),
@@ -2395,12 +2409,16 @@ describe('Collection import sheet', () => {
       expect(summary().hasAttribute('aria-live')).toBeFalse();
     });
 
-    it('speaks the summary again after a Find card that fails (MtgEngine#1070)', () => {
-      const lost = importRow({ line: 4, status: 'unmatched', name: 'Lightnig Bolt' });
+    // Looking again drops the row's picked printing, so the summary's count changes with it.
+    it('speaks the count that Find card changes after "Leave out" (MtgEngine#1070)', () => {
+      const lost = importRow({ line: 4, status: 'unmatched', candidates: [clb, m11] });
       readFile('', preview({ rows: [ready(1), ready(2), lost] }));
+      sheet.choose(lost, 'm11');
+      fixture.detectChanges();
       refuse([0]);
       press();
       const summary = () => el().querySelector('.import-summary')!;
+      const before = summary().textContent!.trim();
       expect(summary().getAttribute('aria-live')).toBe('off');
       click('Fix name');
       click('Find card');
@@ -2408,6 +2426,7 @@ describe('Collection import sheet', () => {
         .expectOne((r) => r.url === '/api/cards/by-name')
         .flush(null, { status: 404, statusText: 'x' });
       fixture.detectChanges();
+      expect(summary().textContent!.trim()).not.toBe(before);
       expect(summary().hasAttribute('aria-live')).toBeFalse();
     });
 

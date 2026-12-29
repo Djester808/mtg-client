@@ -528,6 +528,7 @@ for (const scale of [1, 2] as const) {
               { width: 375, height: 667 },
               { width: 320, height: 568 },
               { width: 667, height: 375 },
+              { width: 844, height: 390 },
             ]
           : [{ width: 1280, height: 800 }];
       const fitsAt = async (state: string) => {
@@ -542,7 +543,7 @@ for (const scale of [1, 2] as const) {
           await noCutText(page, '.import-actions', { where });
           await noSmallText(page, '.import-actions', { where });
           if (size.width === 320 && scale === 2) {
-            // Back and "Import 7" may share a row (MtgEngine#1070): the block's edges still line up.
+            // However the other two wrap, the block's edges line up (MtgEngine#1070).
             const [first, ...rest] = await footer.locator('button').evaluateAll((all) =>
               all.map((b) => {
                 const r = b.getBoundingClientRect();
@@ -555,8 +556,9 @@ for (const scale of [1, 2] as const) {
             ).toEqual(first);
           }
           // MtgEngine#1070: on a phone on its side the three share one row, and on the
-          // narrowest phone Import stays one line high.
-          if (size.width === 667 && scale === 2 && state === 'bulk') {
+          // narrowest phone Import stays one line high. The 6-row labels are short enough to do
+          // both with or without their noun, so only the 501-row case can fail these two.
+          if (size.width > 640 && size.width < 900 && scale === 2 && state === 'bulk') {
             const tops = await footer
               .locator('button')
               .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().top)));
@@ -565,6 +567,14 @@ for (const scale of [1, 2] as const) {
           if (size.width === 320 && scale === 2) {
             const box = (await footer.locator('.import-primary').boundingBox())!;
             expect(Math.round(box.height), `${where}: Import's height`).toBe(44);
+          }
+          // The noun is out of sight only where the full label would cost a row: beside the bulk
+          // button on a phone on its side, with a three-digit count.
+          if (scale === 2) {
+            const noun = (await footer.locator('.import-noun').boundingBox())!;
+            expect(noun.width <= 1, `${where}: noun hidden`).toBe(
+              state === 'bulk' && refused > 6 && size.width > 640 && size.width < 900,
+            );
           }
           if (size.width === 1280) {
             // As wide as its words: what is left beside them is the padding and border.

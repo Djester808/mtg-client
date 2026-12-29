@@ -134,19 +134,28 @@ export function withReaderWords(preview: CollectionImportPreviewDto): Collection
 }
 
 /**
- * Why a row is marked: the finish its printing does not come in, or `tags`, the API's word for a
- * new finish that the row's own tags are too many for (MtgEngine#1070).
+ * Why a row is marked: the finish its printing does not come in; `tags`, the API's word for a new
+ * finish that the row's own tags are too many for (MtgEngine#1070); or `other`, for a reason this
+ * build does not know.
  */
-export type ImportMark = CardFinish | 'tags';
+export type ImportMark = CardFinish | 'tags' | 'other';
 
 /** The sentence under a marked row; `choosable` when the row has a printing picker. */
 export function importMarkText(mark: ImportMark, choosable: boolean): string {
   const tags = mark === 'tags';
   const why = tags
     ? 'Your copy has over 20 tags, too many for a new finish.'
-    : `Doesn't come in ${finishInfo(mark).short}.`;
+    : mark === 'other'
+      ? 'The import did not accept this row.'
+      : `Doesn't come in ${finishInfo(mark).short}.`;
   if (choosable) return `${why} Choose another printing or skip it.`;
   return `${why} Leave it out, or ${tags ? 'remove some tags first' : 'fix the file'}.`;
+}
+
+// An API before MtgEngine#1070 gives no reason: every line it lists is for its finish.
+function markOf(reason: unknown, finish: CardFinish): ImportMark {
+  if (reason == null || reason === 'finish') return finish;
+  return reason === 'tags' ? 'tags' : 'other';
 }
 
 /** The lines a commit refused (MtgEngine#998, #1070). */
@@ -189,8 +198,7 @@ export function listedRefusal(
     readable++;
     const same = now.find((n) => n.line === row.line);
     if (same?.scryfallId === row.scryfallId && same.finish === row.finish)
-      // An API before MtgEngine#1070 gives no reason: every line it lists is for its finish.
-      lines.set(row.line, entry!.reason === 'tags' ? 'tags' : row.finish);
+      lines.set(row.line, markOf(entry!.reason, row.finish));
   }
   if (!readable) return null;
   const count = answer?.refusedLineCount;

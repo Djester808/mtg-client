@@ -413,6 +413,7 @@
           *ngIf="!stale(); else readAgain"
           type="button"
           class="import-primary"
+          [attr.data-digits]="('' + tally().copies).length"
           (click)="commit()"
           [disabled]="!busy() && (looking() || !tally().ready || overLimit())"
           [attr.aria-disabled]="busy() || null"
