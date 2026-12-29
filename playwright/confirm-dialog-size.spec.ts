@@ -163,3 +163,48 @@ test('Confirm buttons keep each label on one line at 200% text in DejaVu Sans', 
     }
   }
 });
+
+// MtgEngine#1084: the accent button wrapped "Save & Continue" against its own edges, because
+// only the red buttons had room above and below a wrapped label.
+test('every label keeps clear of its button edges at 320x568 and 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'it sizes the window itself');
+  await openPost(page, context, forumPost('fixture-planeswalker'));
+  await page.evaluate(() => {
+    document.documentElement.style.setProperty('--font-body', '"DejaVu Sans", sans-serif');
+  });
+  await resize(page, { width: 320, height: 568 });
+  await textScale(page, 2);
+  await page.getByRole('button', { name: /More actions for your deck/ }).click();
+  await page.getByRole('menuitem', { name: 'Delete post' }).click();
+  const ok = page.getByRole('alertdialog').locator('.confirm-ok');
+  // Each label the app asks with, on the button its tone draws.
+  const red = ['Delete', 'Delete location', 'Delete deck', 'Delete post', 'Delete comment'];
+  const counted = ['Remove commander', 'Remove column', 'Remove 3 copies of 1 card', 'Block'];
+  const accent = ['Save & Continue', 'Reset & Group', 'Reset', 'Sort', 'Move', 'Merge'];
+  for (const label of [...red, ...counted, ...accent]) {
+    const m = await ok.evaluate(
+      (el, [text, primary]) => {
+        el.textContent = text as string;
+        el.classList.toggle('is-primary', primary as boolean);
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const lines = Array.from(range.getClientRects());
+        const box = el.getBoundingClientRect();
+        const style = getComputedStyle(el);
+        return {
+          padding: [style.paddingTop, style.paddingBottom],
+          above: Math.min(...lines.map((r) => r.top)) - box.top,
+          below: box.bottom - Math.max(...lines.map((r) => r.bottom)),
+        };
+      },
+      [label, accent.includes(label)] as const,
+    );
+    expect(m.padding, `${label}: padding`).toEqual(['4px', '4px']);
+    // The letters' own box stands 2 px proud of its line at this size, so half the padding
+    // is left; with none, the words run onto the edge.
+    expect(Math.min(m.above, m.below), `${label}: room to the edges`).toBeGreaterThanOrEqual(1.5);
+  }
+});
