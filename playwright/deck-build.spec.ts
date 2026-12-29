@@ -1366,3 +1366,24 @@ for (const [width, height, project] of [
     }
   });
 }
+
+test('Build Board button is 14px and Tab stays in its sheet', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await open(page, context);
+  const board = page.getByRole('combobox', { name: /Board/ });
+  await expect(board).toHaveCSS('font-size', '14px');
+  await board.click();
+  const sheet = page.locator('.asm-menu:not([data-leaving])');
+  await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused();
+  const inside = () =>
+    page.evaluate(() => !!document.activeElement?.closest('.asm-menu.sheet:not([data-leaving])'));
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('role') ?? '');
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    expect(await inside(), key).toBe(true);
+  }
+  // Tab moved between the sheet's two stops, it did not merely stay put.
+  await sheet.getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.press('Tab');
+  expect(await focused()).toBe('listbox');
+});
