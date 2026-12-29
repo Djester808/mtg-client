@@ -2,22 +2,31 @@ import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { CommonModule } from '@angular/common';
 import {
   AfterViewChecked,
+  AfterViewInit,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
   ElementRef,
   EventEmitter,
   HostListener,
+  Injector,
   Input,
   OnChanges,
   OnDestroy,
   Output,
+  QueryList,
   SimpleChanges,
   ViewChild,
+  ViewChildren,
+  afterNextRender,
   inject,
   computed,
+  effect,
   signal,
+  untracked,
 } from '@angular/core';
+import { BackEntry } from '../../shared/back-entry';
+import { IntroState } from '../../shared/intro-state';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { filterRows, FilterVariant, setOption } from './filter-rows';
@@ -46,6 +55,9 @@ export interface HostChoices {
   rules: boolean;
 }
 
+/** How far a finger may move and still tap, in px: the widest of the browsers' own. */
+const TAP_SLACK = 16;
+
 @Component({
   selector: 'app-collection-filters',
   standalone: true,
@@ -65,7 +77,9 @@ export interface HostChoices {
   styleUrls: ['./collection-filters.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, OnDestroy {
+export class CollectionFiltersComponent
+  implements AfterViewInit, AfterViewChecked, OnChanges, OnDestroy
+{
   @Input({ required: true }) filters!: CardFilters;
   @Input() variant: FilterVariant = 'binder';
   @Input() binderId = '';
@@ -130,6 +144,81 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
   private start = 0;
   // The panel grows after it opens (type and tag choices arrive), so it is re-placed then.
   private readonly resize = new ResizeObserver(() => this.place());
+  @ViewChildren(SelectMenuComponent) private menus!: QueryList<SelectMenuComponent>;
+  /** Held on a phone or touch screen while the panel is open, for the system Back button. */
+  private readonly entry = new BackEntry('filtersPanel');
+  private readonly intro = inject(IntroState).playing;
+  private readonly injector = inject(Injector);
+  /** A mouse window narrowed while the panel is open turns it into a sheet. */
+  private readonly narrowed = effect(() => {
+    if (this.screen.isPhone() && this.expanded) this.takeEntry();
+  });
+
+  /** A phone or touch screen: system Back closes the panel, and so does a tap outside it. */
+  readonly takesBack = computed(() => this.screen.isPhone() || this.screen.isTouch());
+
+  private takeEntry(): void {
+    if (!this.entry.held) this.entry.push();
+  }
+
+  /**
+   * The entry follows the panel, and the panel follows the entry: Back closes it, and
+   * Forward onto its entry opens it again, so no entry is left that does nothing.
+   */
+  @HostListener('window:popstate')
+  popped(): void {
+    // Under the intro the app is inert: openOnArrival looks again when it is gone.
+    if (this.intro() || this.entry.held === this.expanded) return;
+    if (!this.expanded) return this.toggle();
+    // A dropdown that is a sheet has an entry of its own. One that is a popover (a phone on
+    // its side) has none: this Back is for it, and the panel takes its entry again.
+    const menu = this.menus.find((m) => m.open);
+    if (!menu) return this.close(true);
+    menu.dismiss();
+    this.entry.push();
+  }
+
+  /** A reload, or coming back, can land on the panel's entry: open it, so Back has its work. */
+  ngAfterViewInit(): void {
+    // Once, when the intro is gone: the app is inert under it.
+    const arrival = effect(
+      () => {
+        if (this.intro()) return;
+        arrival.destroy();
+        // After the next render, which takes the app's inert off so Done can take focus; then
+        // out of the render, which opening would start again.
+        untracked(() =>
+          afterNextRender(() => queueMicrotask(() => this.openOnArrival()), {
+            injector: this.injector,
+          }),
+        );
+      },
+      { injector: this.injector },
+    );
+  }
+
+  private openOnArrival(): void {
+    // A view taken down again by now has no popover to show.
+    if (!this.panel.nativeElement.isConnected || !this.entry.waiting || this.expanded) return;
+    // A reload with a dropdown open lands on its entry, above the panel's, and the dropdown
+    // does not come back: step off it, and popped() opens the panel.
+    if (history.state.dropdown !== undefined) return history.back();
+    this.toggle();
+  }
+
+  /** Where the finger on the scrim came down. */
+  swipeFrom?: Touch;
+
+  /**
+   * A swipe closes at its start, and a tap is left to its click. Past a tap's slack the browser
+   * sends no click, so none can land on the page once the scrim is gone.
+   */
+  swiped(finger: Touch): void {
+    const from = this.swipeFrom!;
+    const far = Math.hypot(finger.clientX - from.clientX, finger.clientY - from.clientY);
+    // A second close before Back lands would give back a second entry.
+    if (far > TAP_SLACK && this.expanded) this.close(true);
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (this.expanded && (changes['binderId'] || changes['offline'])) this.close(true);
@@ -244,6 +333,7 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
     const field = this.host.nativeElement.querySelector('app-binder-search input');
     this.left = field?.getBoundingClientRect().left ?? rect.left;
     this.expanded = true;
+    if (this.takesBack()) this.takeEntry();
     if (this.variant === 'binder' && !this.offline && this.binderId) {
       this.choices.open(this.binderId);
       this.locations?.load();
@@ -308,12 +398,14 @@ export class CollectionFiltersComponent implements AfterViewChecked, OnChanges, 
     this.watchedPair = null;
     this.panel.nativeElement.hidePopover();
     this.expanded = false;
+    this.entry.release();
     this.choices.close();
     if (focus) this.trigger.nativeElement.focus({ preventScroll: true });
     this.cdr.markForCheck();
   }
 
   ngOnDestroy(): void {
+    if (this.expanded) this.entry.release();
     this.resize.disconnect();
     this.choices.close();
   }
