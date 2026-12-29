@@ -44,4 +44,51 @@ describe('BackEntry', () => {
     entry.release();
     expect(back).not.toHaveBeenCalled();
   });
+
+  it('holds a push back while an entry of its kind is leaving, and makes it once', () => {
+    const first = new BackEntry('layer', 'one');
+    const second = new BackEntry('layer', 'two');
+    first.push();
+    first.release();
+    second.push();
+    second.push();
+    expect(second.pending).toBeTrue();
+    expect(state).toEqual({ layer: 'one' });
+    dispatchEvent(new PopStateEvent('popstate'));
+    expect(second.pending).toBeFalse();
+    expect(state).toEqual({ layer: 'two' });
+    expect(history.pushState).toHaveBeenCalledTimes(2);
+  });
+
+  it('drops a waiting push on release, without a second Back', () => {
+    const entry = new BackEntry('layer');
+    entry.push();
+    entry.release();
+    entry.push();
+    entry.release();
+    expect(entry.pending).toBeFalse();
+    dispatchEvent(new PopStateEvent('popstate'));
+    expect(history.pushState).toHaveBeenCalledTimes(1);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not hold back a push of another kind', () => {
+    const entry = new BackEntry('layer');
+    entry.push();
+    entry.release();
+    const other = new BackEntry('other');
+    other.push();
+    expect(other.pending).toBeFalse();
+    expect(other.held).toBeTrue();
+  });
+
+  it('steps off an unheld entry of its kind once, and no other', () => {
+    state = { other: true };
+    new BackEntry('layer').stepOff();
+    expect(back).not.toHaveBeenCalled();
+    state = { layer: 'gone' };
+    new BackEntry('layer', 'a').stepOff();
+    new BackEntry('layer', 'b').stepOff();
+    expect(back).toHaveBeenCalledTimes(1);
+  });
 });

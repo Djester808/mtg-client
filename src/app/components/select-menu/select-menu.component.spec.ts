@@ -885,8 +885,53 @@ describe('Shared dropdown', () => {
       state = data;
     });
     spyOnProperty(history, 'state').and.callFake(() => state);
-    return spyOn(history, 'back');
+    const back = spyOn(history, 'back');
+    // A faked Back never lands, so none is left on its way from an earlier test.
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    return back;
   }
+
+  /** The popstate of a Back, with the entry it landed on. */
+  function pop(entry: object) {
+    history.pushState(entry, '');
+    window.dispatchEvent(new PopStateEvent('popstate', { state: entry }));
+  }
+
+  it('steps back off a dropdown entry no open menu holds, once for all menus', () => {
+    const back = sheetHistory();
+    const { c } = dropdown();
+    dropdown();
+    pop({ dropdown: 'asm-gone' });
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(c.open).toBeFalse();
+  });
+
+  it('stays open on a late popstate while its own entry is current', () => {
+    const back = sheetHistory();
+    const { c, btn } = dropdown();
+    btn.click();
+    window.dispatchEvent(new PopStateEvent('popstate', { state: {} }));
+    expect(c.open).toBeTrue();
+    expect(back).not.toHaveBeenCalled();
+    pop({});
+    expect(c.open).toBeFalse();
+  });
+
+  it('makes its entry only once the Back of the last close has landed, and stays open', () => {
+    sheetHistory();
+    const { c, btn } = dropdown();
+    btn.click();
+    btn.click();
+    btn.click();
+    expect(history.pushState).toHaveBeenCalledTimes(1);
+    pop({});
+    expect(c.open).toBeTrue();
+    // The test's own push for the popped entry, then the menu's.
+    expect(history.pushState).toHaveBeenCalledTimes(3);
+    expect(history.state).toEqual({ dropdown: c.id });
+    pop({});
+    expect(c.open).toBeFalse();
+  });
 
   for (const isTouch of [false, true]) {
     it(`uses the space below the navbar only for page lists (touch=${isTouch})`, () => {

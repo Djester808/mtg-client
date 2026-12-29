@@ -1360,3 +1360,60 @@ for (const [width, height, project] of [
     }
   });
 }
+
+/** Opens the Board sheet, closes it, and goes Forward onto the entry it left behind. */
+async function forwardAfterBoard(page: Page) {
+  const board = page.getByRole('combobox', { name: /Board/ });
+  await board.click();
+  await expect(board).toHaveAttribute('aria-expanded', 'true');
+  await page.getByRole('button', { name: 'Close' }).click();
+  await expect.poll(() => page.evaluate(() => history.state?.dropdown)).toBeUndefined();
+  await page.goForward();
+  // The page steps off the entry no menu holds; that Back lands after goForward.
+  await expect.poll(() => page.evaluate(() => history.state?.dropdown)).toBeUndefined();
+  await expect(board).toHaveAttribute('aria-expanded', 'false');
+}
+
+test('Build takes one Back to close after Forward onto a closed Board sheet', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await open(page, context);
+  await forwardAfterBoard(page);
+  await page.goBack();
+  await expect(page.locator('app-deck-build')).toHaveCount(0);
+});
+
+test('Build Done after Forward onto a closed Board sheet leaves no Build entry', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await open(page, context);
+  await forwardAfterBoard(page);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('app-deck-build')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!history.state?.deckBuild)).toBe(false);
+});
+
+test('Build Board button is 14px and Tab stays in its sheet', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await open(page, context);
+  const board = page.getByRole('combobox', { name: /Board/ });
+  await expect(board).toHaveCSS('font-size', '14px');
+  await board.click();
+  const sheet = page.locator('.asm-menu:not([data-leaving])');
+  await expect(sheet.getByRole('button', { name: 'Close' })).toBeFocused();
+  const inside = () =>
+    page.evaluate(() => !!document.activeElement?.closest('.asm-menu.sheet:not([data-leaving])'));
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('role') ?? '');
+  for (const key of ['Tab', 'Tab', 'Tab', 'Shift+Tab', 'Shift+Tab']) {
+    await page.keyboard.press(key);
+    expect(await inside(), key).toBe(true);
+  }
+  // Tab moved between the sheet's two stops, it did not merely stay put.
+  await sheet.getByRole('button', { name: 'Close' }).focus();
+  await page.keyboard.press('Tab');
+  expect(await focused()).toBe('listbox');
+});

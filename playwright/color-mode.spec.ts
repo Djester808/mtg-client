@@ -61,7 +61,9 @@ for (const width of [375, 320, 1280]) {
     await expect(page.locator('.tools-meta .meta-part').first()).toHaveText('5 cards');
     await page.locator('.filters-trigger').click();
     const panel = page.getByRole('dialog', { name: 'Filters' });
-    await expect(panel.getByRole('status')).toHaveText('5 cards');
+    // The panel has a second status while its choices load: the card count is the one named.
+    const count = panel.getByRole('status').filter({ hasText: /\bcards?\b/ });
+    await expect(count).toHaveText('5 cards');
     const green = panel.getByRole('button', { name: 'Green', exact: true });
     const request = page.waitForRequest(
       (r) => r.url().endsWith('/query') && r.postDataJSON().colors?.includes('G'),
@@ -69,7 +71,6 @@ for (const width of [375, 320, 1280]) {
     await green.click();
     expect((await request).postDataJSON()).toMatchObject({ colors: ['G'], colorMode: 'includes' });
     await expect(page.locator('.card-wrap')).toHaveCount(1);
-    const count = panel.getByRole('status');
     await expect(count).toHaveText('5 of 5 cards');
     const red = panel.getByRole('button', { name: 'Red', exact: true });
     await green.click();

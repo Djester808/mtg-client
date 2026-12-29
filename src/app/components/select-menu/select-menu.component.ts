@@ -303,7 +303,11 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
 
   @HostListener('window:popstate')
   back() {
-    if (!this.open || !this.sheet) return;
+    // Forward onto a closed sheet's entry: no menu holds it, and Back from it would do nothing.
+    if (!SelectMenuComponent.openInstance) return this.entry.stepOff();
+    // Decide by the entry popped. While this sheet's entry is current, or still to be made,
+    // the popstate is a late one for an earlier Back.
+    if (!this.open || !this.sheet || this.entry.pending || this.entry.held) return;
     if (this.paused) {
       // Back consumed the sheet's entry while its child was on top. Keep the sheet for the next Back.
       this.entry.push();
