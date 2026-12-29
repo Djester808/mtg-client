@@ -3,9 +3,7 @@
     Nothing is blocked. You can save and publish while you fix these.
   </p>
   <p class="status-lead" *ngIf="status.state === 'legal'">This deck follows every rule below.</p>
-  <p class="status-lead" *ngIf="status.state === 'unchecked'">
-    This deck is not fully checked. Check your connection and reload.
-  </p>
+  <p class="status-lead" *ngIf="status.state === 'unchecked'">{{ status.uncheckedNote }}</p>
 
   <ul class="status-problems" *ngIf="status.problems.length">
     <li class="status-problem" *ngFor="let p of status.problems; trackBy: trackProblem">

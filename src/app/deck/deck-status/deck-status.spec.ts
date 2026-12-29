@@ -64,6 +64,15 @@ describe('deckStatus', () => {
     expect(status.label).toBe('Not checked');
   });
 
+  it('does not send an Oathbreaker reader to reload: the format is not checked yet', () => {
+    const unjudged = (format: string) =>
+      deckStatus(deck(format, { isComplete: false }))!.uncheckedNote;
+    expect(unjudged('oathbreaker')).toBe('Not checked for this format yet.');
+    expect(unjudged('modern')).toBe(
+      'This deck is not fully checked. Check your connection and reload.',
+    );
+  });
+
   it('counts each broken rule of the deck and of each card', () => {
     const status = deckStatus(
       deck(

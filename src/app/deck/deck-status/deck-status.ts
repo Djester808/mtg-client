@@ -41,6 +41,15 @@ export interface DeckStatus {
   label: string;
   problems: DeckProblem[];
   checks: DeckCheck[];
+  /** What the panel says while the state is `unchecked`. */
+  uncheckedNote: string;
+}
+
+/** The server judges no Oathbreaker construction rules, so no reload completes its check. */
+function uncheckedNote(format: string): string {
+  return format === 'oathbreaker'
+    ? 'Not checked for this format yet.'
+    : 'This deck is not fully checked. Check your connection and reload.';
 }
 
 /** Formats that allow one copy of a card; every other allows four. */
@@ -72,10 +81,18 @@ const COMMANDER_ISSUES: readonly DeckLegalityIssue[] = [
 export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
   if (!deck.format) return null;
   const verdict = deck.legality;
+  const note = uncheckedNote(deck.format);
   // Only a Commander deck promises a verdict: it says so while it waits for one.
   if (!verdict) {
     return deck.format === 'commander'
-      ? { state: 'unchecked', count: 0, label: 'Not checked', problems: [], checks: [] }
+      ? {
+          state: 'unchecked',
+          count: 0,
+          label: 'Not checked',
+          problems: [],
+          checks: [],
+          uncheckedNote: note,
+        }
       : null;
   }
 
@@ -106,7 +123,7 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
   const state =
     count > 0 || !verdict.isLegal ? 'fix' : verdict.isComplete === false ? 'unchecked' : 'legal';
   const label = state === 'fix' ? `${count} to fix` : state === 'legal' ? 'Legal' : 'Not checked';
-  return { state, count, label, problems, checks: checks(deck) };
+  return { state, count, label, problems, checks: checks(deck), uncheckedNote: note };
 }
 
 function deckProblem(issue: DeckLegalityIssue, deck: DeckDetailDto, format: string): DeckProblem {

@@ -22,6 +22,11 @@
     }
   }
 
+  // The More menu floats over the page: its host takes no line, and so no gap, of the column.
+  .detail-header > app-tile-menu {
+    display: contents;
+  }
+
   // A narrow and short window (split screen, zoom) has no room to hold the header above a
   // scrolling board: the whole page scrolls instead. Build keeps its own split.
   @include short {
@@ -217,8 +222,12 @@
   // A tag stays a small chip; its remove control takes a full-size target around the mark.
   // The wide gap keeps one chip's target off the next chip.
   .deck-tags-row {
-    padding-left: 0;
     gap: 16px;
+  }
+
+  // In the header the chips start on the lines' own edge.
+  .detail-header .deck-tags-row {
+    padding-left: 0;
   }
 
   .deck-tag-remove {
