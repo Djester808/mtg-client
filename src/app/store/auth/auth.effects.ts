@@ -1,4 +1,5 @@
 import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
+import { forgetKeptFilters } from '../../services/kept-filters';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
@@ -59,6 +60,8 @@ export class AuthEffects {
       this.actions$.pipe(
         ofType(AuthActions.loginSuccess, AuthActions.registerSuccess),
         tap((action) => {
+          // A change of account starts without the last one's filters (#1081).
+          forgetKeptFilters();
           const { token, username } = action;
           saveAuth(token, username, !('rememberMe' in action) || action.rememberMe !== false);
           this.router.navigate(['/']);
@@ -74,6 +77,7 @@ export class AuthEffects {
         tap(() => {
           this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
           clearAuth();
+          forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).
           void this.offlineReads.clear();
           this.router.navigate(['/login']);
