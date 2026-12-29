@@ -1,4 +1,5 @@
 {
+  "src/app/deck/deck-status/deck-check-announcer.component.ts": "A screen-reader-only status line (sr-only) in the deck header; it draws nothing. Its spec covers what it says.",
   "src/app/deck/deck-price/deck-price.component.ts": "One line of text inside the deck header and the deck list's tiles, both captured as routes; it has no layout of its own.",
   "src/app/deck/deck-build/deck-build.component.ts": "Deck workspace, driven through the deck toolbar in playwright/deck-build.spec.ts at both text sizes.",
   "src/app/deck/deck-build/deck-build-row.component.ts": "Search and board rows are measured with warnings, prices and quantities in playwright/deck-build.spec.ts.",
