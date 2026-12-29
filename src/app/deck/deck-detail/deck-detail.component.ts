@@ -1839,6 +1839,24 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return gap;
   }
 
+  /** The end column, when the pointer is past it in the board's own sideways pan zone: the
+   * pan carries that column out from under a pointer held there (MtgEngine#1086). */
+  private pannedPastColumn(
+    board: HTMLElement,
+    { clientX: x, clientY: y }: PointerEvent,
+  ): HTMLElement | undefined {
+    const rect = board.getBoundingClientRect();
+    if (board.scrollWidth <= board.clientWidth || y < rect.top || y > rect.bottom) return;
+    // A drawer over the board's edge keeps the release to itself.
+    if (!board.closest('.groups-area')?.contains(document.elementFromPoint(x, y))) return;
+    const cols = Array.from(board.querySelectorAll<HTMLElement>('.free-col'));
+    const zone = Math.min(80, rect.width / 2);
+    const last = cols[cols.length - 1];
+    if (x > rect.right - zone && x > last.getBoundingClientRect().right) return last;
+    if (x < rect.left + zone && x < cols[0].getBoundingClientRect().left) return cols[0];
+    return;
+  }
+
   onFreeCardPointerDown(
     card: CollectionCardDto,
     colId: string,
@@ -1867,6 +1885,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
+      window.removeEventListener('keydown', onKey);
       ghost?.remove();
       ghost = null;
       this.stopEdgeScroll();
@@ -1951,6 +1970,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           break;
         }
       }
+      if (!target && scrollEl) target = this.pannedPastColumn(scrollEl, e);
 
       if (target) {
         const newColId = target.dataset['colId']!;
@@ -1968,6 +1988,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     };
 
     const onUp = () => {
+      window.removeEventListener('keydown', onKey);
       this.stopEdgeScroll();
       if (dragging) this.armClickSuppression();
       if (dragging && ghost) {
@@ -1980,9 +2001,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       if (dragging) this.armClickSuppression();
       cleanup(false);
     };
+    // Escape gives the drag up; the release that follows must not click a card open.
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !dragging) return;
+      window.addEventListener('pointerup', () => this.armClickSuppression(), { once: true });
+      cleanup(false);
+    };
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey);
     this.activeDragCleanup = () => cleanup(false);
   }
 

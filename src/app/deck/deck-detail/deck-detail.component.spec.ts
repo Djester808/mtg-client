@@ -6230,3 +6230,139 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(none.el.querySelector('.deck-price')).toBeNull();
   });
 });
+
+// A board that scrolls sideways pans its end column out from under a held pointer (MtgEngine#1086).
+describe('DeckDetailComponent — a Free arrange drag held past an end column', () => {
+  let remove: (() => void)[] = [];
+
+  afterEach(() => {
+    remove.forEach((r) => r());
+    remove = [];
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  const pointer = (type: string, x: number, y: number) =>
+    window.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y }));
+
+  function box(parent: HTMLElement, name: string, css: string): HTMLElement {
+    const el = parent.appendChild(document.createElement('div'));
+    el.className = name;
+    el.style.cssText = css;
+    return el;
+  }
+
+  /**
+   * A drag of the first card of col-1 on a board from x 20 to 220 and y 50 to 150, so its pan
+   * zones end at x 100 and 140. `columns` are the screen x of each 40 px column.
+   */
+  async function drag(columns: [number, number] = [40, 160], scrolls = true) {
+    const { component, fixture } = await setup();
+    const drop = spyOn(component as any, 'dropCards');
+    // The pan itself would move the columns under the assertions.
+    spyOn(component as any, 'updateEdgeScroll');
+    component.freeColumns = [
+      { id: 'col-1', label: 'A', cardIds: ['c1'] },
+      { id: 'col-2', label: 'B', cardIds: [] },
+    ];
+    const area = box(
+      fixture.nativeElement,
+      'groups-area',
+      'position:fixed;left:0;top:0;width:400px;height:300px;z-index:99999;background:#000',
+    );
+    remove.push(() => area.remove());
+    const board = box(
+      area,
+      'groups-list is-free',
+      'position:absolute;left:20px;top:50px;width:200px;height:100px;overflow:hidden',
+    );
+    const [first] = columns.map((x, i) => {
+      const col = box(
+        board,
+        'free-col',
+        `position:absolute;left:${x - 20}px;top:0;width:40px;height:80px`,
+      );
+      col.dataset['colId'] = `col-${i + 1}`;
+      return col;
+    });
+    if (scrolls) box(board, '', 'position:absolute;left:600px;width:1px;height:1px');
+    const card = box(first, '', 'width:30px;height:30px');
+    const x = columns[0] + 5;
+    component.onFreeCardPointerDown(makeDeckCard({ id: 'c1' }), 'col-1', 0, {
+      target: card,
+      currentTarget: card,
+      clientX: x,
+      clientY: 60,
+      preventDefault: () => {},
+    } as unknown as PointerEvent);
+    pointer('pointermove', x, 70);
+    remove.push(() => pointer('pointercancel', 0, 0));
+    return { component, drop, area };
+  }
+
+  const over = async (x: number, y: number, columns?: [number, number], scrolls?: boolean) => {
+    const { component } = await drag(columns, scrolls);
+    pointer('pointermove', x, y);
+    return component.dragOverColId;
+  };
+
+  it('takes the last column past it in the right pan zone', async () => {
+    expect(await over(210, 90)).toBe('col-2');
+  });
+
+  it('takes the first column before it in the left pan zone', async () => {
+    expect(await over(25, 90)).toBe('col-1');
+  });
+
+  it('takes no column on a board that does not scroll sideways', async () => {
+    expect(await over(210, 90, [40, 160], false)).toBeNull();
+  });
+
+  it('takes no column above the board', async () => {
+    expect(await over(210, 30)).toBeNull();
+  });
+
+  it('takes no column below the board', async () => {
+    expect(await over(210, 200)).toBeNull();
+  });
+
+  it('takes no column past the last one short of the right pan zone', async () => {
+    expect(await over(120, 90, [40, 60])).toBeNull();
+  });
+
+  it('takes no column before the first one short of the left pan zone', async () => {
+    expect(await over(130, 90, [160, 180])).toBeNull();
+  });
+
+  it('takes no column when something outside the board area covers the point', async () => {
+    const { component, area } = await drag();
+    const drawer = box(
+      area.parentElement!,
+      'drawer',
+      'position:fixed;left:200px;top:0;width:100px;height:300px;z-index:100000',
+    );
+    remove.push(() => drawer.remove());
+    pointer('pointermove', 210, 90);
+    expect(component.dragOverColId).toBeNull();
+  });
+
+  it('gives the drag up on Escape, so the release moves nothing', async () => {
+    const { component, drop } = await drag();
+    pointer('pointermove', 210, 90);
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    pointer('pointerup', 210, 90);
+    // Longer than the ghost takes to fall, which is when a drop is made.
+    await new Promise((done) => setTimeout(done, 250));
+    expect(drop).not.toHaveBeenCalled();
+    expect(component.dragCardId).toBeNull();
+  });
+
+  it('opens no card with the click of the release after Escape', async () => {
+    const { component } = await drag();
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    await new Promise((done) => setTimeout(done));
+    pointer('pointerup', 45, 70);
+    component.onTileClick(makeDeckCard({ id: 'c1' }), 'col-1/0', new MouseEvent('click'), 'col-1');
+    expect(component.tileInfoKey).toBeNull();
+  });
+});
