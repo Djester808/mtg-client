@@ -42,7 +42,7 @@ const cases = [
   ],
   ['companion', 'Not added', 'Decks have no companion slot yet.', '1 Kaheera, the Orphanguard'],
   ['quantity', 'Not added', 'A line takes 1 to 99 copies.', '100 Forest'],
-  ['finish', 'Not added', 'This printing doesn’t come in that finish.', '1 Black Lotus *F*'],
+  ['finish', 'Not added', 'That finish isn’t available for this printing.', '1 Black Lotus *F*'],
   ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
   ['unmatched', 'Not added', 'No card has this name.', '1 Lightning Blot'],
   ['invalid', 'Not added', 'This line is not a card entry.', '4 ???'],
@@ -212,9 +212,9 @@ test('300 lines scroll inside the dialog with Open deck in view', async ({ page 
 });
 
 for (const [status, why] of [
-  [0, 'Cannot reach the server. Check your connection.'],
+  [0, 'This deck may already be there. Check your decks first.'],
   [400, 'The list has no card lines.'],
-  [408, 'The server took too long. Try again in a moment.'],
+  [408, 'This deck may already be there. Check your decks first.'],
   [413, 'The file is larger than 2 MB. Split it and import each part.'],
   [429, 'Too many requests. Try again in 17 seconds.'],
   [500, 'The server had a fault. Try again in a moment.'],
@@ -305,5 +305,48 @@ test('the form and twelve mixed issues keep the primary action visible at both t
       await page.keyboard.press('Escape');
       await expect(modal).toHaveCount(0);
     }
+  }
+});
+test('Remove file sits by the name, no divider ends a group and the example is whole', async ({
+  page,
+}, info) => {
+  const touch = !!info.project.use.hasTouch;
+  const long = { ...file, name: 'A very long list name that has to wrap in its own column.txt' };
+  for (const [width, height, scale] of touch
+    ? ([
+        [375, 667, 1],
+        [320, 568, 2],
+      ] as const)
+    : ([[1280, 800, 1]] as const)) {
+    await resize(page, { width, height });
+    await textScale(page, scale);
+    const modal = await openDialog(page, 'Import Deck');
+    const where = width + '-' + scale * 100;
+    const area = modal.locator('textarea');
+    const room = await area.evaluate((n) => {
+      const css = getComputedStyle(n);
+      const lines = 3 * parseFloat(css.lineHeight);
+      return n.clientHeight - lines - parseFloat(css.paddingTop) - parseFloat(css.paddingBottom);
+    });
+    expect(room, where + ' third example line').toBeGreaterThanOrEqual(-1);
+    await capture(page, where + '-empty-after');
+    await picker(modal).setInputFiles(long);
+    const name = (await modal.getByText(long.name).boundingBox())!;
+    const remove = (await modal.getByRole('button', { name: 'Remove file' }).boundingBox())!;
+    // Large text on a 320 px phone has no room for both: the button goes under the name.
+    if (scale === 1) {
+      expect(remove.x, where + ' beside').toBeGreaterThanOrEqual(name.x + name.width);
+      expect(remove.y, where + ' level').toBeLessThan(name.y + name.height);
+    } else expect(remove.y, where + ' under').toBeGreaterThanOrEqual(name.y + name.height);
+    await noHorizontalScroll(page, where);
+    await capture(page, where + '-file-after');
+    await modal.getByRole('button', { name: 'Remove file' }).click();
+    await area.fill(list);
+    await page.route(endpoint, (r) => r.fulfill({ json: mixed }), { times: 1 });
+    await submit(modal).click();
+    const last = modal.locator('li:last-child').first();
+    await expect(last).toHaveCSS('border-bottom-width', '0px');
+    await capture(page, where + '-review-after');
+    await page.keyboard.press('Escape');
   }
 });

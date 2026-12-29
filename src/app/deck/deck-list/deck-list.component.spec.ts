@@ -1391,7 +1391,7 @@ describe('Deck list organisation', () => {
           req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
           t.get().flush([deck, ...mixed]);
           expect(await t.toast()).toEqual([
-            jasmine.objectContaining({ kind: 'success', message: 'Imported Forests.' }),
+            jasmine.objectContaining({ kind: 'success', message: 'Imported “Forests”.' }),
           ]);
         } else {
           req.flush(
@@ -2277,10 +2277,12 @@ describe('Deck list organisation', () => {
     expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('4 Forest');
     t.http.verify();
   });
+  const unsure = 'This deck may already be there. Check your decks first.';
   for (const [status, message] of [
-    [0, 'Cannot reach the server. Check your connection.'],
+    [0, unsure],
     [400, 'The list has no card lines.'],
-    [408, 'The server took too long. Try again in a moment.'],
+    [408, unsure],
+    [504, unsure],
     [413, 'The file is larger than 2 MB. Split it and import each part.'],
     [429, 'Too many requests. Try again in 17 seconds.'],
     [500, 'The server had a fault. Try again in a moment.'],
@@ -2301,6 +2303,9 @@ describe('Deck list organisation', () => {
           { detail: status === 400 ? message : '' },
           { status, statusText: 'Failed', headers: { 'Retry-After': '17' } },
         );
+      // The write may have landed, so the list is asked again.
+      if (message === unsure) t.get().flush(mixed);
+      else t.http.expectNone('/api/decks');
       expect(t.query('[role=alert]').textContent).toContain(message);
       expect(document.activeElement).toBe(t.query('.submit-btn'));
       expect(t.query('.submit-btn').textContent!.trim()).toBe('Try again');
@@ -2346,7 +2351,12 @@ describe('Deck list organisation', () => {
       ],
       ['companion', 'Not added', 'Decks have no companion slot yet.', '1 Kaheera, the Orphanguard'],
       ['quantity', 'Not added', 'A line takes 1 to 99 copies.', '100 Forest'],
-      ['finish', 'Not added', 'This printing doesn’t come in that finish.', '1 Black Lotus *F*'],
+      [
+        'finish',
+        'Not added',
+        'That finish isn’t available for this printing.',
+        '1 Black Lotus *F*',
+      ],
       ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
       ['unmatched', 'Not added', 'No card has this name.', '1 Lightning Blot'],
       ['invalid', 'Not added', 'This line is not a card entry.', '4 ???'],
@@ -2401,6 +2411,122 @@ describe('Deck list organisation', () => {
     t.click('.import-modal .submit-btn');
     await t.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/deck/' + detail.id);
+  });
+  const blue = {
+    ...answer,
+    deck: { ...answer.deck, name: 'Blue' },
+    issues: [
+      { reason: 'unmatched', line: 1, text: '1 Lightning Blot', suggestion: 'Lightning Blow' },
+      { reason: 'unmatched', line: 2, text: '4 ???', suggestion: null },
+    ],
+  };
+  const notice = 'Imported “Blue”. 2 lines need a look.';
+  async function sent() {
+    const t = await importing();
+    t.fill('textarea', '1 Lightning Blot');
+    t.click('.import-modal .submit-btn');
+    return { ...t, req: t.http.expectOne(endpoint) };
+  }
+  const drop = (target: Element, ...names: string[]) => {
+    const data = new DataTransfer();
+    for (const name of names) data.items.add(new File(['4 Forest'], name));
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data });
+    const event = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data });
+    target.dispatchEvent(over);
+    target.dispatchEvent(event);
+    return over.defaultPrevented && event.defaultPrevented;
+  };
+  it('keeps the review of an import closed before its answer, for the next opening', async () => {
+    const t = await sent();
+    t.click('.import-modal .modal-close-btn');
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    await t.fixture.whenStable();
+    expect(await t.toast()).toContain(jasmine.objectContaining({ message: notice }));
+    t.click('button.import-btn');
+    expect(t.query('#import-result-summary').textContent).toContain('2 lines need a look.');
+    expect(t.query('[data-line="1"]').textContent).toContain(
+      'No card with this name. Did you mean Lightning Blow?',
+    );
+    expect(t.query('[data-line="2"] div > div').textContent).toBe('No card has this name.');
+  });
+  it('opens an empty form after a review is closed', async () => {
+    const t = await sent();
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    t.click('.import-modal .modal-close-btn');
+    t.click('button.import-btn');
+    await t.fixture.whenStable();
+    expect(t.el.querySelector('#import-result-summary')).toBeNull();
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('');
+  });
+  it('names the lines that need a look when the answer comes after the page is left', async () => {
+    const t = await sent();
+    t.fixture.destroy();
+    t.req.flush(blue);
+    expect(await t.toast()).toContain(jasmine.objectContaining({ message: notice }));
+  });
+  for (const part of ['.modal-header', '.modal-actions', '.modal-body']) {
+    it('takes a file dropped on ' + part, async () => {
+      const t = await importing();
+      expect(drop(t.query(part), 'a.txt')).toBeTrue();
+      t.draw();
+      expect(t.query('.file-row strong').textContent).toBe('a.txt');
+    });
+  }
+  it('takes a file dropped on the backdrop and keeps the window', async () => {
+    const t = await importing();
+    expect(drop(t.el.querySelector('.modal-overlay')!, 'a.txt')).toBeTrue();
+    t.draw();
+    expect(t.query('.file-row strong').textContent).toBe('a.txt');
+  });
+  it('takes neither of two dropped files, and a later one replaces the chosen one', async () => {
+    const t = await importing();
+    drop(t.query('.modal-body'), 'a.txt', 'b.txt');
+    t.draw();
+    expect(t.query('[role=alert]').textContent).toContain('Drop one file at a time.');
+    expect(t.el.querySelector('.remove-file')).toBeNull();
+    drop(t.query('.modal-body'), 'a.txt');
+    t.draw();
+    drop(t.query('.modal-body'), 'b.txt');
+    t.draw();
+    expect(t.query('.file-row strong').textContent).toBe('b.txt');
+    expect(t.query('[role=alert]')).toBeNull();
+  });
+  it('cancels the browser’s own drop over the review and takes nothing', async () => {
+    const t = await sent();
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    expect(drop(t.query('.modal-body'), 'a.txt')).toBeTrue();
+    expect(importer(t.fixture).importFile).toBeNull();
+  });
+  it('names the 50,000 character limit and sends nothing past it', async () => {
+    const t = await importing();
+    t.fill('textarea', 'a'.repeat(50_001));
+    t.click('.import-modal .submit-btn');
+    t.draw();
+    t.http.expectNone(endpoint);
+    expect(t.query('[role=alert]').textContent).toContain(
+      'The list is over 50,000 characters. Split it and import each part.',
+    );
+    t.fill('textarea', 'a'.repeat(50_000));
+    t.click('.import-modal .submit-btn');
+    t.http.expectOne(endpoint);
+  });
+  it('never draws the XML of a .dek line, whole, joined or cut', async () => {
+    const t = await sent();
+    const card = (n: string) =>
+      '<Cards CatID="1" Quantity="4" Sideboard="false" Name="' + n + '"/>';
+    const issues = [
+      { reason: 'unmatched', line: 1, text: card('Opt') + card('Negate') },
+      { reason: 'invalid', line: 2, text: card('Opt') + '<Cards CatID="2" Quantity="1" Na' },
+      { reason: 'invalid', line: 3, text: '<Cards CatID="1" Quantity="4" Sideboard="fal' },
+      { reason: 'invalid', line: 4, text: '<?xml version="1.0"?><Deck><NetDeckID>0</NetDeckID>' },
+    ];
+    t.req.flush({ ...blue, issues });
+    t.get().flush(mixed);
+    const shown = issues.map((i) => t.query('[data-line="' + i.line + '"] strong').textContent);
+    expect(shown).toEqual(['4 Opt, 4 Negate', '4 Opt', 'A .dek entry', 'A .dek entry']);
   });
   it('reveals an imported deck in All despite the search and folder', async () => {
     const t = await live(mixed, 'f');

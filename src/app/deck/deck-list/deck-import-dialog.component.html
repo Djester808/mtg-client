@@ -1,5 +1,10 @@
 @if (showImportModal) {
-  <div class="modal-overlay" (click)="closeImportModal()">
+  <div
+    class="modal-overlay"
+    (click)="closeImportModal()"
+    (dragover)="dragImport($event)"
+    (drop)="dropImport($event)"
+  >
     <div
       class="modal import-modal"
       role="dialog"
@@ -64,12 +69,7 @@
           </button>
         </div>
       } @else {
-        <div
-          class="modal-body"
-          [attr.aria-busy]="importState === 'loading'"
-          (dragover)="$event.preventDefault()"
-          (drop)="dropImport($event)"
-        >
+        <div class="modal-body" [attr.aria-busy]="importState === 'loading'">
           @if (importError || fileError) {
             <div role="alert">
               <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
@@ -84,9 +84,6 @@
               <div>
                 <div class="form-label">Selected file</div>
                 <strong>{{ importFile.name }}</strong>
-                @if (importText.trim()) {
-                  <div class="form-hint">Remove the file to use your pasted list.</div>
-                }
               </div>
               <button
                 type="button"
@@ -96,6 +93,9 @@
               >
                 Remove file
               </button>
+              @if (importText.trim()) {
+                <div class="form-hint">Remove the file to use your pasted list.</div>
+              }
             </div>
           } @else {
             <div class="form-field import-source">

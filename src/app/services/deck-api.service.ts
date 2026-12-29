@@ -151,6 +151,8 @@ export interface DeckImportIssue {
   line: number;
   text: string;
   reason: string;
+  /** The nearest card name, on an `unmatched` line (MtgEngine#1120). */
+  suggestion?: string | null;
 }
 
 export interface ImportDeckResult {

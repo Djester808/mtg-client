@@ -157,14 +157,7 @@ describe('Layout Preferences', () => {
       return (await driver.findElements(By.css('.import-modal'))).length > 0;
     }, 5000, 'Import modal did not open');
 
-    await driver.executeScript(`
-      const el   = document.querySelector('app-deck-list');
-      const comp = ng.getComponent(el);
-      comp.importName = arguments[0];
-      comp.importText = arguments[1];
-      ng.applyChanges(comp);
-      comp.submitImport();
-    `, TEST_DECK_NAME, TEST_DECK_TEXT);
+    await deckListPage.submitImport(TEST_DECK_NAME, TEST_DECK_TEXT);
 
     testDeckId = await deckListPage.importedDeckId();
 

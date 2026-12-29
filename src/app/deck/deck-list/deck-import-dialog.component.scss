@@ -134,9 +134,17 @@
   align-items: center;
   justify-content: space-between;
 }
+// The name wraps in its own column, so Remove file stays beside it on a phone.
 .file-row:has(.remove-file) {
-  justify-content: flex-start;
-  gap: 12px;
+  gap: 4px 12px;
+  // Beside while the name keeps eight letters of room; large text on a narrow phone stacks them.
+  > div:first-child {
+    flex: 1 1 8em;
+    min-width: 0;
+  }
+  .form-hint {
+    flex-basis: 100%;
+  }
 }
 .import-settings {
   align-items: start;
@@ -164,6 +172,8 @@
   flex: 1 0 auto;
   padding-block: 8px;
   height: clamp(104px, 24dvh, 184px);
+  // The three example lines, whole, at any text size.
+  min-height: calc(4.2em + 18px);
   line-height: 1.4;
   resize: none;
 }
@@ -204,6 +214,9 @@
     padding-block: 10px;
     font-size: calc(13px * var(--text-scale, 1));
     color: var(--text-secondary);
+  }
+  li:last-child {
+    border-bottom: 0;
   }
   strong {
     color: var(--text-primary);

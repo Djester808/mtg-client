@@ -96,14 +96,7 @@ describe('Deck Detail — card modal opens on click', () => {
     }, 5000, 'Import modal did not open');
 
     // Set fields directly on the Angular component and call submitImport()
-    await driver.executeScript(`
-      const el  = document.querySelector('app-deck-list');
-      const comp = ng.getComponent(el);
-      comp.importName = arguments[0];
-      comp.importText = arguments[1];
-      ng.applyChanges(comp);
-      comp.submitImport();
-    `, TEST_DECK_NAME, TEST_DECK_TEXT);
+    await deckListPage.submitImport(TEST_DECK_NAME, TEST_DECK_TEXT);
 
     testDeckId = await deckListPage.importedDeckId();
 

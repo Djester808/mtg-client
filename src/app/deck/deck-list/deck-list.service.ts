@@ -1,3 +1,4 @@
+import { importedNotice } from './deck-import';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScannedActionsSubject, Store } from '@ngrx/store';
@@ -291,7 +292,7 @@ export class DeckListService {
           if (this.destroyed) {
             // Say so, or the reader imports the same list again.
             this.savedLate();
-            this.toast.show('Imported ' + result.deck.name + '.', 'success');
+            this.toast.show(importedNotice(result), 'success');
             return;
           }
           this.search('');
@@ -300,11 +301,15 @@ export class DeckListService {
           done(result);
         },
         error: (err) => {
-          const message =
-            loadFailure(err).message ||
-            (err.status === 413
-              ? IMPORT_TOO_LARGE
-              : describeHttpError(err, 'Check the deck list and try again.'));
+          // No answer is not a refusal: the deck may be saved, so ask for the list again.
+          const unsure = [0, 408, 504].includes(err.status);
+          if (unsure) this.store.dispatch(DeckActions.loadDecks());
+          const message = unsure
+            ? 'This deck may already be there. Check your decks first.'
+            : loadFailure(err).message ||
+              (err.status === 413
+                ? IMPORT_TOO_LARGE
+                : describeHttpError(err, 'Check the deck list and try again.'));
           if (this.destroyed) this.toast.error(message);
           else failed(message);
         },

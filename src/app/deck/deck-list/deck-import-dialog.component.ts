@@ -16,8 +16,11 @@ import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { sessionChanges } from '../../store/session-boundary';
 import { pickedImportFile } from '../../utils/collection-import';
 import { DeckFormatPickerComponent } from './deck-format-picker.component';
-import { importReview } from './deck-import';
+import { importReview, importedNotice } from './deck-import';
 import { DeckListService } from './deck-list.service';
+
+/** The most a pasted list may hold (MtgEngine's ImportDeckRequest). */
+const MAX_CHARS = 50_000;
 
 /**
  * The Decks page's Import window. It stays on the page while closed, so the draft, and a write
@@ -89,20 +92,33 @@ export class DeckImportDialogComponent implements OnDestroy {
   }
 
   pickImport(files: FileList | null): void {
-    if (this.importState === 'loading' || this.importFile) return;
+    if (this.importState === 'loading') return;
     const { file, error } = pickedImportFile(files, true);
     if (!file) return;
     this.fileError = error;
     this.importError = '';
     this.importState = 'idle';
     if (!error) this.importFile = file;
-    this.focusImport(error ? '.choose-file' : '.remove-file');
+    this.focusImport(this.importFile ? '.remove-file' : '.choose-file');
+  }
+
+  /** The browser must not open what is dropped. Dragged text still drops into a field. */
+  dragImport(event: DragEvent): void {
+    const data = event.dataTransfer;
+    const field = (event.target as Element).matches('textarea, input');
+    if (data?.types.includes('Files') || !field) event.preventDefault();
   }
 
   dropImport(event: DragEvent): void {
-    if (!event.dataTransfer?.files.length) return;
-    event.preventDefault();
-    this.pickImport(event.dataTransfer.files);
+    this.dragImport(event);
+    const files = event.dataTransfer?.files;
+    if (!files?.length || this.review || this.importState === 'loading') return;
+    if (files.length === 1) {
+      this.pickImport(files);
+      return;
+    }
+    this.fileError = 'Drop one file at a time.';
+    this.focusImport(this.importFile ? '.remove-file' : '.choose-file');
   }
 
   removeImportFile(): void {
@@ -120,6 +136,12 @@ export class DeckImportDialogComponent implements OnDestroy {
       (!this.importFile && !this.importText.trim())
     )
       return;
+    if (!this.importFile && this.importText.length > MAX_CHARS) {
+      this.importState = 'error';
+      this.importError = 'The list is over 50,000 characters. Split it and import each part.';
+      this.focusImport('.submit-btn');
+      return;
+    }
     const name = this.importName.trim();
     this.importState = 'loading';
     this.fileError = '';
@@ -132,19 +154,17 @@ export class DeckImportDialogComponent implements OnDestroy {
         ...(this.importFormat ? { format: this.importFormat } : {}),
       },
       (result) => {
-        if (!this.showImportModal) {
-          this.toast.show('Imported “' + result.deck.name + '”.', 'success');
-          this.resetImport();
-          return;
-        }
+        const closed = !this.showImportModal;
+        if (closed) this.toast.show(importedNotice(result), 'success');
         this.importState = 'done';
         this.importResult = result;
-        if (!result.issues?.length) {
-          this.goToImportedDeck();
-          return;
-        }
-        this.review = importReview(result);
-        this.focusImport('.submit-btn');
+        // Closed during the write: a review waits for the next opening, or nothing is left to say.
+        if (result.issues?.length) {
+          this.review = importReview(result);
+          if (!closed) this.focusImport('.submit-btn');
+          else this.cdr.markForCheck();
+        } else if (closed) this.resetImport();
+        else this.goToImportedDeck();
       },
       (message) => {
         this.importState = 'error';

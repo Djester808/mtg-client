@@ -11,7 +11,7 @@ const reasons = new Map<string, [string, string]>([
   ['sideboardGuess', [changed, 'No sideboard heading. Moved to the sideboard.']],
   ['companion', [skipped, 'Decks have no companion slot yet.']],
   ['quantity', [skipped, 'A line takes 1 to 99 copies.']],
-  ['finish', [skipped, 'This printing doesn’t come in that finish.']],
+  ['finish', [skipped, 'That finish isn’t available for this printing.']],
   ['board', [skipped, 'The row names an unknown board.']],
   ['unmatched', [skipped, 'No card has this name.']],
   ['invalid', [skipped, 'This line is not a card entry.']],
@@ -27,19 +27,36 @@ interface Line {
   messages: string[];
 }
 
-/** A .dek line is an XML element: show its count and name, as a list line reads. */
+/**
+ * A .dek line is XML: show the count and name of each whole card element on it, as a list line
+ * reads. A cut element, or a line with none, is never drawn as it came.
+ */
 function readable(text: string): string {
-  if (!text.startsWith('<Cards ')) return text;
-  const card = new DOMParser().parseFromString(text, 'text/xml').documentElement;
-  const name = card.getAttribute('Name');
-  return name ? `${card.getAttribute('Quantity')} ${name}` : text;
+  if (!/^\s*<(\?xml|Deck|NetDeckID|PreconstructedDeckID|Cards)\b/.test(text)) return text;
+  const cards = (text.match(/<Cards\b[^<>]*\/>/g) ?? []).flatMap((element) => {
+    const card = new DOMParser().parseFromString(element, 'text/xml').documentElement;
+    const name = card.getAttribute('Name');
+    return name ? [`${card.getAttribute('Quantity')} ${name}`] : [];
+  });
+  return cards.join(', ') || 'A .dek entry';
+}
+
+/** What a toast says of an import whose window is not there to show it. */
+export function importedNotice(result: ImportDeckResult): string {
+  const lines = new Set((result.issues ?? []).map((issue) => issue.line)).size;
+  const look = lines === 1 ? ' 1 line needs a look.' : ` ${lines} lines need a look.`;
+  return `Imported “${result.deck.name}”.` + (lines ? look : '');
 }
 
 /** A printing fallback can itself lack the requested finish. A refusal wins for the whole line. */
 export function importReview(result: ImportDeckResult) {
   const lines = new Map<number, Line>();
-  for (const { line, text, reason } of result.issues) {
-    const [group, message] = reasons.get(reason) ?? [check, 'Check this line in the deck.'];
+  for (const { line, text, reason, suggestion } of result.issues) {
+    const [group, known] = reasons.get(reason) ?? [check, 'Check this line in the deck.'];
+    const message =
+      reason === 'unmatched' && suggestion
+        ? `No card with this name. Did you mean ${suggestion}?`
+        : known;
     const row: Line = lines.get(line) ?? { line, text: readable(text), group, messages: [] };
     if (group === skipped) row.group = skipped;
     // A .dek row can report one reason for each of its cards.
