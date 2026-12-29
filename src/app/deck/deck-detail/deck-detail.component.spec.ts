@@ -39,6 +39,7 @@ import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-
 import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
+import { DeckBuildComponent } from '../deck-build/deck-build.component';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 
@@ -5992,7 +5993,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
   });
 
   it('Keep 1 lowers the row to one copy', async () => {
-    const { click, store } = await page(broken());
+    const { click, store } = await page(overLimit());
     click('.deck-status-btn');
     click('.status-fix[data-fix="keep"]');
     expect(store.dispatch).toHaveBeenCalledWith(
@@ -6002,6 +6003,114 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
         request: { quantity: 1, quantityFoil: 0, quantityEtched: 0 },
       }),
     );
+  });
+
+  /** A deck whose one broken rule is a card with too many copies, the server's limit 1. */
+  const overLimit = () => {
+    const deck = broken();
+    deck.legality = {
+      ...deck.legality!,
+      issues: [],
+      cards: [{ ...deck.legality!.cards[0], limit: 1 }],
+    };
+    return deck;
+  };
+
+  async function fixPage() {
+    const ctx = await page(overLimit());
+    const api = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
+    const reply = new Subject<CollectionCardDto>();
+    api.updateCard.and.returnValue(reply);
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    ctx.click('.deck-status-btn');
+    (ctx.store.dispatch as jasmine.Spy).calls.reset();
+    return { ...ctx, api, reply, toast };
+  }
+
+  it('To Maybe moves the card once and reads the deck again in place', async () => {
+    const { click, store, api, reply } = await fixPage();
+    click('.status-fix[data-fix="maybe"]');
+    click('.status-fix[data-fix="maybe"]');
+    reply.next(priced(3));
+    reply.complete();
+    click('.status-fix[data-fix="maybe"]');
+    expect(api.updateCard.calls.allArgs().map((args) => args[2].board)).toEqual(['maybe']);
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [DeckActions.refreshDeck({ id: 'deck-1' })],
+    ]);
+  });
+
+  it('a refused To Maybe says so once, and can be tried again', async () => {
+    const { click, api, reply, toast } = await fixPage();
+    click('.status-fix[data-fix="maybe"]');
+    click('.status-fix[data-fix="maybe"]');
+    reply.error(new Error('refused'));
+    expect(toast).toHaveBeenCalledTimes(1);
+    click('.status-fix[data-fix="maybe"]');
+    expect(api.updateCard).toHaveBeenCalledTimes(2);
+  });
+
+  for (const fix of ['keep', 'remove']) {
+    it(`a second press of ${fix} sends nothing until the server judges again`, async () => {
+      const { click, store } = await fixPage();
+      click(`.status-fix[data-fix="${fix}"]`);
+      click(`.status-fix[data-fix="${fix}"]`);
+      expect(store.dispatch).toHaveBeenCalledTimes(1);
+    });
+  }
+
+  it("names only the colours outside both partners' identity (CR 702.124c)", async () => {
+    const { click, text } = await page(
+      legalDeck({
+        commanderOracleId: 'thrasios',
+        secondaryCommanderOracleId: 'tymna',
+        legality: {
+          isLegal: false,
+          cardCount: 100,
+          issues: [],
+          cards: [
+            {
+              oracleId: 'o-priced',
+              name: 'Rakdos Charm',
+              copies: 1,
+              issues: ['ColorIdentity'],
+              outsideColors: [ManaColor.Red],
+            },
+          ],
+        },
+      }),
+    );
+    click('.deck-status-btn');
+    expect(text('.status-note')).toBe("Outside your commander's colors: R.");
+  });
+
+  it('a Brawl deck without a commander is offered the same choice as Commander', async () => {
+    const deck = legalDeck({ format: 'brawl' });
+    deck.legality = { ...deck.legality!, isLegal: false, issues: ['NoCommander'] };
+    const { el, click, text, fixture } = await page(deck);
+    click('.deck-status-btn');
+    expect(text('.status-checks')).toContain('Commander: broken');
+    click('.status-fix[data-fix="commander"]');
+    // The rules drawer closes before the commander's opens.
+    await new Promise((done) => setTimeout(done, 320));
+    fixture.detectChanges();
+    expect(
+      el.querySelector('.side-panel.is-open [aria-label="Choose a commander"]'),
+    ).not.toBeNull();
+    expect(el.querySelector('.tool-btn--cmdr')).not.toBeNull();
+  });
+
+  it('Add cards in the rules panel reaches the search in Build', async () => {
+    const { component, fixture } = await page(broken());
+    const find = jasmine.createSpy('find');
+    component.swapMode = true;
+    component.showSearchPanel = true;
+    component.showSidePanel = true;
+    component.build = { find } as unknown as DeckBuildComponent;
+    component.applyFix({ fix: 'add', problem: component.status(broken())!.problems[0] }, broken());
+    fixture.detectChanges();
+    expect(component.showSidePanel).toBeFalse();
+    expect(find).toHaveBeenCalled();
   });
 
   it('More holds Notes, Suggest, Refine, Export and the cover', async () => {

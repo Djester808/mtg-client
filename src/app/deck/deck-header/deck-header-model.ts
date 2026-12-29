@@ -1,6 +1,7 @@
 import { TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { collectionValuation } from '../../models/collection-valuation';
 import { DeckDetailDto } from '../../services/deck-api.service';
+import { hasCommanders } from '../deck-status/deck-status';
 
 /**
  * The main board's price for the header, counted as the deck list's is. Null when no copy
@@ -20,7 +21,7 @@ export function deckMoreItems(deck: DeckDetailDto, phone: boolean): TileMenuItem
   const items: TileMenuItem[] = [];
   if (phone) {
     const tags = deck.tags?.length ?? 0;
-    if (deck.format === 'commander') {
+    if (hasCommanders(deck.format)) {
       items.push({ id: 'commander', label: 'Commander', icon: 'bi-person-badge', offlineOk: true });
     }
     items.push(

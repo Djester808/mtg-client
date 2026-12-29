@@ -136,7 +136,7 @@
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
-          *ngIf="!compactHeader && deck.format === 'commander'"
+          *ngIf="!compactHeader && hasCommanders(deck.format)"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
           [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
@@ -970,7 +970,7 @@
             <app-deck-status-panel
               *ngIf="status(deck) as s"
               [status]="s"
-              [commander]="deck.format === 'commander'"
+              [commander]="hasCommanders(deck.format)"
               [gameChangers]="gameChangerList(deck)"
               (fix)="applyFix($event, deck)"
               (openCard)="openCard($event)"
@@ -986,7 +986,7 @@
           </div>
 
           <!-- Commander tab -->
-          <ng-container *ngIf="sideTab === 'commander' && deck.format === 'commander'">
+          <ng-container *ngIf="sideTab === 'commander' && hasCommanders(deck.format)">
             <div class="cp-panel">
               <!-- The drawer title above is the heading, and it names this first slot: a
                    caption saying "Commander" here read the word twice (MtgEngine#533). -->
@@ -1089,8 +1089,8 @@
               ></ng-container>
             </div>
 
-            <!-- Bracket badge -->
-            <div class="cp-bracket-wrapper">
+            <!-- Bracket badge: brackets are a Commander scale, not Brawl's -->
+            <div class="cp-bracket-wrapper" *ngIf="deck.format === 'commander'">
               <button
                 type="button"
                 class="cp-bracket bracket-{{ commanderBracket(deck) }}"

@@ -46,6 +46,21 @@ export interface DeckStatus {
 /** Formats that allow one copy of a card; every other allows four. */
 const SINGLETON_FORMATS = ['commander', 'brawl', 'oathbreaker'];
 
+/** Brawl keeps Commander's construction rules (CR 903.12). */
+const COMMANDER_FORMATS = ['commander', 'brawl'];
+
+export function hasCommanders(format: string | null): boolean {
+  return COMMANDER_FORMATS.includes(format ?? '');
+}
+
+/** A card's rows the rules count: never Maybe, nor Side where only its size counts (CR 903.5e). */
+export function judgedRows(deck: DeckDetailDto, oracleId: string): CollectionCardDto[] {
+  const side = !hasCommanders(deck.format);
+  return deck.cards.filter(
+    (c) => c.oracleId === oracleId && c.board !== 'maybe' && (side || c.board !== 'side'),
+  );
+}
+
 const COMMANDER_ISSUES: readonly DeckLegalityIssue[] = [
   'NoCommander',
   'CommanderNotInDeck',
@@ -68,17 +83,20 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
   const problems: DeckProblem[] = [];
   for (const issue of verdict.issues) problems.push(deckProblem(issue, deck, format));
   for (const entry of verdict.cards) {
-    const rows = deck.cards.filter((c) => c.oracleId === entry.oracleId && c.board !== 'maybe');
+    const rows = judgedRows(deck, entry.oracleId);
     const card = rows.find((c) => (c.board ?? 'main') === 'main') ?? rows[0] ?? null;
+    // The server's limit per card (Seven Dwarves has 7). An older server sends none: the
+    // format's usual limit is said, and copies are not cut down to a number that is a guess.
+    const limit = entry.limit ?? (SINGLETON_FORMATS.includes(deck.format) ? 1 : 4);
     for (const issue of entry.issues) {
-      const max = issue === 'Restricted' || SINGLETON_FORMATS.includes(deck.format) ? 1 : 4;
-      const tooMany = issue === 'TooManyCopies' || issue === 'Restricted';
+      const max = issue === 'Restricted' ? 1 : limit;
+      const canKeep = issue === 'Restricted' || (issue === 'TooManyCopies' && entry.limit != null);
       problems.push({
         id: `${entry.oracleId}-${issue}`,
         title: entry.name,
         note: cardNote(issue, format, entry.copies, max, entry.outsideColors.join('')),
         card,
-        fixes: !card ? [] : tooMany ? ['keep', 'maybe', 'remove'] : ['maybe', 'remove'],
+        fixes: !card ? [] : canKeep ? ['keep', 'maybe', 'remove'] : ['maybe', 'remove'],
         keep: max,
       });
     }
@@ -144,7 +162,7 @@ function checks(deck: DeckDetailDto): DeckCheck[] {
   const cardCheck = { label: 'Card count', ok: !has('DeckSize') };
   const copies = !has('TooManyCopies', 'Restricted');
   const legal = { label: 'Legality', ok: !has('Banned', 'NotLegal') };
-  if (deck.format === 'commander') {
+  if (hasCommanders(deck.format)) {
     return [
       cardCheck,
       { label: 'Commander', ok: !has(...COMMANDER_ISSUES) },
@@ -168,15 +186,13 @@ export interface KeepChange {
 }
 
 /**
- * The changes that leave `keep` copies of a card across the boards the rules count (every
- * board but Maybe), the main board's copies first. A row gives up its non-foil copies first,
+ * The changes that leave `keep` copies of a card across the boards the rules count (see
+ * `judgedRows`), the main board's copies first. A row gives up its non-foil copies first,
  * as the minus button does.
  */
 export function keepCopies(deck: DeckDetailDto, oracleId: string, keep: number): KeepChange[] {
   const rank = (c: CollectionCardDto) => ((c.board ?? 'main') === 'main' ? 0 : 1);
-  const rows = deck.cards
-    .filter((c) => c.oracleId === oracleId && c.board !== 'maybe')
-    .sort((a, b) => rank(a) - rank(b));
+  const rows = judgedRows(deck, oracleId).sort((a, b) => rank(a) - rank(b));
   let room = keep;
   const changes: KeepChange[] = [];
   for (const card of rows) {

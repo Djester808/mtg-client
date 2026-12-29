@@ -1,5 +1,12 @@
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
-import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
+import {
+  deckStatus,
+  DeckStatus,
+  formatName,
+  hasCommanders,
+  judgedRows,
+  keepCopies,
+} from '../deck-status/deck-status';
 import {
   DeckFixRequest,
   DeckStatusPanelComponent,
@@ -251,7 +258,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** The commander drawer of a deck without a commander holds its notes alone (MtgEngine#844). */
   get hasCommander(): boolean {
-    return this.currentDeck?.format === 'commander';
+    return hasCommanders(this.currentDeck?.format ?? null);
   }
 
   get drawerName(): string {
@@ -282,6 +289,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   // input, or a list's identity, during change detection.
 
   readonly formatName = formatName;
+  readonly hasCommanders = hasCommanders;
   private readonly statusMemo = new WeakMap<DeckDetailDto, DeckStatus | null>();
   private readonly headerPriceMemo = new WeakMap<DeckDetailDto, ReturnType<typeof deckPrice>>();
   private readonly changersMemo = new WeakMap<DeckDetailDto, string[]>();
@@ -362,7 +370,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** One of the rules panel's fixes. */
   applyFix({ fix, problem }: DeckFixRequest, deck: DeckDetailDto): void {
     if (fix === 'add') {
-      if (!this.showSearchPanel) this.toggleSearchPanel();
+      // Build holds its own search under the drawer: close the drawer and go to it.
+      if (this.swapMode) {
+        this.showSidePanel = false;
+        this.build?.find();
+      } else if (!this.showSearchPanel) this.toggleSearchPanel();
       return;
     }
     if (fix === 'commander') {
@@ -370,6 +382,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       return;
     }
     const oracleId = problem.card!.oracleId;
+    // A second press waits for the server's next verdict, so one press is one change.
+    if (this.fixing.get(oracleId) === deck.legality) return;
+    this.fixing.set(oracleId, deck.legality);
     // The pressed button leaves with its problem; keep focus in the drawer.
     this.host.nativeElement.querySelector<HTMLElement>('.side-panel-close')?.focus();
     if (fix === 'maybe') {
@@ -389,10 +404,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     }
   }
 
+  /** The verdict each card's fix was pressed under. */
+  private readonly fixing = new Map<string, DeckDetailDto['legality']>();
+
   /** Moves every copy the rules count to Maybe. The server folds rows, so the deck is re-read. */
   private moveToMaybe(deck: DeckDetailDto, oracleId: string): void {
-    const rows = deck.cards.filter((c) => c.oracleId === oracleId && c.board !== 'maybe');
-    const moves = rows.map((c) => {
+    const moves = judgedRows(deck, oracleId).map((c) => {
       const counts = {
         quantity: c.quantity,
         quantityFoil: c.quantityFoil,
@@ -404,12 +421,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         seen: { board: this.boardOf(c), ...counts },
       });
     });
-    const reload = () => this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
+    // Read again in place: a load would blank the page and lose the scroll.
+    const reload = () => this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
     concat(...moves)
       .pipe(takeUntil(this.destroy$))
       .subscribe({
         complete: reload,
         error: (err) => {
+          this.fixing.delete(oracleId);
           this.toast.error(describeHttpError(err));
           reload();
         },
@@ -695,7 +714,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.loading$ = this.store.select(selectDeckLoading);
     this.commanderCardDetails$ = this.deck$.pipe(
       map((deck) =>
-        deck?.format === 'commander' ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
+        deck && hasCommanders(deck.format) ? (this.commanderCard(deck)?.cardDetails ?? null) : null,
       ),
     );
     // The phone header moves Format and Add Cards too, each in its own group: they swap places
@@ -3503,7 +3522,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.showFormatMenu = false;
     // The Commander drawer goes with its format, and the rules drawer with the last format.
     const gone =
-      (this.sideTab === 'commander' && this.hasCommander && format !== 'commander') ||
+      (this.sideTab === 'commander' && this.hasCommander && !hasCommanders(format)) ||
       (this.sideTab === 'rules' && !format);
     if (gone) this.showSidePanel = false;
     // Only the format travels: whether the commanders stay is one server rule, the same for
