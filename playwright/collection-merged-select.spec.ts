@@ -4,6 +4,7 @@ import type { BrowserContext, Locator, Page, Route } from '@playwright/test';
 import {
   capture,
   expect,
+  fonts,
   noHorizontalScroll,
   openScreen,
   settle,
@@ -654,12 +655,21 @@ test('an empty filter result on a phone scrolls no further than the Undo line ne
   const clear = page.locator('.no-results button').last();
   await expect(clear).toBeVisible();
   const area = page.locator('.grid-area');
-  const scroll = await area.evaluate((node) => node.scrollHeight - node.clientHeight);
-  expect.soft(scroll).toBeLessThan(60);
-  // Scrolled to the end, the button stands above the line: 16px, its 70px and a gap.
-  await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
-  const box = (await clear.boundingBox())!;
-  expect(box.y + box.height).toBeLessThan(667 - 86);
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    await area.evaluate((node) => (node.scrollTop = 0));
+    await settle(page);
+    // On screen as the page opens: no extra space above the words has pushed the button off.
+    const at = (await clear.boundingBox())!;
+    expect(at.y + at.height, `${face}: button on screen unscrolled`).toBeLessThanOrEqual(667);
+    // Scrolled to the end, the button stands above the line (16px, its 70px and a gap) and no
+    // higher. The scroll length itself follows the font: a wider one wraps the heading.
+    await area.evaluate((node) => (node.scrollTop = node.scrollHeight));
+    const box = (await clear.boundingBox())!;
+    const room = 667 - (box.y + box.height);
+    expect(room, face).toBeGreaterThan(86);
+    expect(room, face).toBeLessThan(110);
+  }
 });
 
 /** The Undo line stays for 5 s: held, so it is still up at every size a test looks at. */
@@ -716,24 +726,38 @@ async function emptyUnderLine(page: Page, name: string) {
         [667, 375],
       ]
     : [[1280, 800]];
-  for (const [width, height] of sizes)
-    for (const scale of [1, 2] as const) {
-      await page.setViewportSize({ width, height });
-      await textScale(page, scale);
-      // Where the reader is while selecting: the header parked above the cards.
-      await page.locator('.detail-shell').evaluate((shell) => (shell.scrollTop = 1e6));
-      await shot(page, `${name}-${width}-x${scale}`);
-      const at = `${width} at ${scale}00%`;
-      const line = (await page.locator('.collection-undo-banner').boundingBox())!;
-      const dock = page.locator('.select-bar');
-      const docked = (await dock.count()) ? (await dock.boundingBox())!.height : 0;
-      expect.soft(Math.abs(height - line.y - line.height - 16 - docked), at).toBeLessThan(2);
-      // Upright at 375 and on a desktop it stands clear; elsewhere a scroll may be needed.
-      const scroll = scale === 2 || (width !== 375 && width !== 1280);
-      expect.soft(await hidden(page, scroll), at).toEqual([]);
-      if (scroll) await shot(page, `${name}-${width}-x${scale}-scrolled`);
-      await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
-    }
+  // CI's Linux font is DejaVu, about 18% wider: the line and the words wrap to more rows in it.
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    for (const [width, height] of sizes)
+      for (const scale of [1, 2] as const) {
+        await page.setViewportSize({ width, height });
+        await textScale(page, scale);
+        // Where the reader is while selecting: the header parked above the cards.
+        await page.locator('.detail-shell').evaluate((shell) => (shell.scrollTop = 1e6));
+        const picture = `${name}-${face}-${width}-x${scale}`;
+        await shot(page, picture);
+        const at = `${face} ${width} at ${scale}00%`;
+        const line = (await page.locator('.collection-undo-banner').boundingBox())!;
+        const dock = page.locator('.select-bar');
+        const docked = (await dock.count()) ? (await dock.boundingBox())!.height : 0;
+        expect.soft(Math.abs(height - line.y - line.height - 16 - docked), at).toBeLessThan(2);
+        // Upright at 375 and on a desktop it stands clear; elsewhere a scroll may be needed.
+        const scroll = scale === 2 || (width !== 375 && width !== 1280);
+        expect.soft(await hidden(page, scroll), at).toEqual([]);
+        // Scrolled to the end, the room under the words holds the whole line: the button, last
+        // of them, stands above it.
+        await page.locator('.grid-area').evaluate((area) => (area.scrollTop = area.scrollHeight));
+        if (scroll) await shot(page, `${picture}-scrolled`);
+        const last = (await page.locator('.empty-state button').last().boundingBox())!;
+        expect.soft(last.y + last.height, `${at}: button at the end`).toBeLessThanOrEqual(line.y);
+        // And no more room than that: more would take the button off the top of the list.
+        const list = (await page.locator('.grid-area').boundingBox())!;
+        expect.soft(last.y, `${at}: button still in the list`).toBeGreaterThanOrEqual(list.y);
+        await page.locator('.grid-area').evaluate((area) => (area.scrollTop = 0));
+      }
+  }
+  await fonts(page, 'system');
   await textScale(page, 1);
 }
 
@@ -809,6 +833,150 @@ test('an emptied binder keeps its words clear of the Undo line', async ({ page, 
   await expect.poll(() => writes.length).toBe(1);
   await expect(page.locator('.empty-state .empty-title')).toHaveText('No cards yet');
   await emptyUnderLine(page, 'binder');
+});
+
+/** How an Undo box lays out: its height, and whether its button stands beside the sentence. */
+const lineLayout = (box: Locator, message?: string) =>
+  box.evaluate((node, text) => {
+    const sentence = node.querySelector('span') ?? node.firstChild!;
+    if (text) sentence.textContent = text;
+    const drawn = document.createRange();
+    drawn.selectNodeContents(sentence);
+    const words = drawn.getBoundingClientRect();
+    const button = node.querySelector('button')!.getBoundingClientRect();
+    const middle = button.top + button.height / 2;
+    return {
+      beside: button.left >= words.right && middle > words.top && middle < words.bottom,
+      height: node.getBoundingClientRect().height,
+    };
+  }, message);
+
+test('at 100% text the Undo and Close buttons stay on their sentence’s row', async ({
+  page,
+  context,
+}) => {
+  await selectMergedTile(page, context, 1, startRows(), holdUndo);
+  const detail = 'These cards changed after the edit, so it cannot be undone. Reload to see them.';
+  await page.route('**/api/collections/undo/*', (r) =>
+    r.fulfill({
+      status: 409,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 409, detail }),
+    }),
+  );
+  await page.locator('.select-edit-btn').press('Enter');
+  await page.locator('.bulk-remove').click();
+  await page.locator('.confirm-ok').click();
+  const banner = page.locator('.collection-undo-banner');
+  await expect(banner).toBeVisible();
+  const sizes = [
+    [1280, 800],
+    [375, 667],
+  ];
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      for (const message of ['Card moved', 'Removed 1 copy']) {
+        const at = `${face} ${width} ${message}`;
+        const line = await lineLayout(banner, message);
+        expect.soft(line.beside, at).toBe(true);
+        expect.soft(line.height, at).toBeLessThan(76);
+        await shot(page, `short-${face}-${width}-${message.replace(/ /g, '-')}`);
+      }
+    }
+  }
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  const error = page.locator('.collection-undo-error');
+  await expect(error).toContainText(detail);
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    for (const [width, height] of sizes) {
+      await page.setViewportSize({ width, height });
+      expect.soft((await lineLayout(error)).beside, `${face} ${width} error`).toBe(true);
+      await shot(page, `error-${face}-${width}`);
+    }
+  }
+});
+
+/** A binder name with spaces at 200 characters, and one unbroken word of 114. */
+const LONG_MESSAGES = [
+  'Moved 1 card to ' + 'Commander staples and spares '.repeat(7).slice(0, 200),
+  'Moved 1 card to ' + 'Supercalifragilistic'.repeat(6).slice(0, 114),
+];
+
+/**
+ * A long sentence in an Undo box at 320 x 568, 200% text: the box stays on the screen, its button
+ * stays inside it, and the keyboard scrolls the sentence to its end.
+ */
+async function longTextFits(page: Page, box: Locator, name: string) {
+  await page.setViewportSize({ width: 320, height: 568 });
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    await textScale(page, 2);
+    for (const [index, message] of LONG_MESSAGES.entries()) {
+      const at = `${name} ${face} text ${index}`;
+      const sentence = box.locator('span');
+      await sentence.evaluate((node, text) => {
+        node.textContent = text;
+        node.scrollTop = 0;
+      }, message);
+      await shot(page, `long-${name}-${face}-${index}`);
+      const outer = (await box.boundingBox())!;
+      const inner = (await box.locator('button').boundingBox())!;
+      expect.soft(outer.y, `${at}: box top`).toBeGreaterThanOrEqual(0);
+      expect.soft(outer.y + outer.height, `${at}: box bottom`).toBeLessThanOrEqual(568);
+      expect.soft(inner.y, `${at}: button top`).toBeGreaterThanOrEqual(outer.y);
+      expect
+        .soft(inner.y + inner.height, `${at}: button bottom`)
+        .toBeLessThanOrEqual(Math.min(568, outer.y + outer.height));
+      // A sentence that fits needs no scrolling; the 200-character one never fits above the dock.
+      const unread = () =>
+        sentence.evaluate((n) => n.scrollHeight - n.clientHeight - Math.ceil(n.scrollTop));
+      if ((await unread()) <= 1) continue;
+      await box.locator('button').focus();
+      await page.keyboard.press('Shift+Tab');
+      await expect.soft(sentence, `${at}: the sentence takes focus`).toBeFocused();
+      await page.keyboard.press('End');
+      await expect
+        .poll(unread, { message: `${at}: scrolled to its end`, timeout: 3000 })
+        .toBeLessThanOrEqual(1);
+    }
+  }
+  await fonts(page, 'system');
+  await textScale(page, 1);
+}
+
+test('a very long Undo message scrolls inside its box, with the button in view', async ({
+  page,
+  context,
+}) => {
+  test.slow();
+  await selectMergedTile(page, context, 1, startRows(), holdUndo);
+  await page.route('**/api/collections/undo/*', (r) =>
+    r.fulfill({
+      status: 409,
+      headers: { 'Access-Control-Allow-Origin': '*' },
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ status: 409, detail: 'These cards changed after the edit.' }),
+    }),
+  );
+  await page.locator('.select-edit-btn').press('Enter');
+  await page.locator('.bulk-remove').click();
+  await page.locator('.confirm-ok').click();
+  const banner = page.locator('.collection-undo-banner');
+  await expect(banner).toBeVisible();
+  await longTextFits(page, banner, 'docked');
+  await page.locator('.select-done').click();
+  await expect(page.locator('.select-bar')).toHaveCount(0);
+  await longTextFits(page, banner, 'undocked');
+  await banner.getByRole('button', { name: 'Undo' }).click();
+  const error = page.locator('.collection-undo-error');
+  await expect(error).toBeVisible();
+  await longTextFits(page, error, 'error');
+  await page.locator('.collection-select').press('Enter');
+  await longTextFits(page, error, 'error-docked');
 });
 
 test('a Condition filter names the finish it leaves out', async ({ page, context }) => {

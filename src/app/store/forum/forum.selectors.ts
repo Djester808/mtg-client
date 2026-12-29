@@ -17,6 +17,11 @@ export const selectForumPagination = createSelector(selectForumState, (s) => ({
   offset: s.postsOffset,
   more: s.morePosts,
 }));
+/** What is on its way to the server: post ids for new comments, comment ids for edits. */
+export const selectForumSending = createSelector(selectForumState, (s) => ({
+  comments: s.commentsSending ?? [],
+  edits: s.editsSending ?? [],
+}));
 export const selectForumCommentPagination = createSelector(selectForumState, (s) => ({
   offset: s.commentsOffset,
   more: s.moreComments,

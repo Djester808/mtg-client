@@ -15,6 +15,7 @@ import { Store } from '@ngrx/store';
 import { Observable, Subject, from, of, switchMap, concatMap, toArray, takeUntil } from 'rxjs';
 import { AppState } from '../../store';
 import { ForumActions } from '../../store/forum/forum.actions';
+import { CommentBoxes } from './comment-boxes';
 import {
   selectActiveForumPost,
   selectForumPostLoading,
@@ -84,7 +85,7 @@ import {
   styleUrls: ['./forum-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ForumDetailComponent implements OnInit, OnDestroy {
+export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDestroy {
   post$: Observable<ForumPostDetail | null>;
   loading$: Observable<boolean>;
   error$: Observable<string | null>;
@@ -92,7 +93,6 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   username$: Observable<string | null>;
 
   readonly failure$ = this.store.select(selectPostFailure);
-  private postId = '';
   recover(missing: boolean): void {
     if (missing) void this.router.navigate(['/community/forum']);
     else this.store.dispatch(ForumActions.loadPost({ id: this.postId }));
@@ -106,9 +106,6 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   }
 
   currentUsername: string | null = null;
-  commentDraft = '';
-  editingCommentId: string | null = null;
-  editDraft = '';
   activeTab: 'main' | 'side' | 'maybe' = 'main';
   viewMode: 'list' | 'visual' | 'text' = 'list';
   /** Widened from type/cmc/name to the full set now that grouping is the shared one. */
@@ -143,6 +140,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     private prefs: PreferencesApiService,
     private gridFilter: CardGridFilterService,
   ) {
+    super();
     this.post$ = this.store.select(selectActiveForumPost);
     this.loading$ = this.store.select(selectForumPostLoading);
     this.error$ = this.store.select(selectForumError);
@@ -183,19 +181,22 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
 
     this.route.paramMap.pipe(takeUntil(this.destroy$)).subscribe((params) => {
       const id = params.get('id');
-      this.commentDraft = '';
-      this.cancelEdit();
+      this.forgetTyped();
       this.closeCard();
       this.copyState = 'idle';
       if (id) {
         this.postId = id;
+        this.restoreTyped();
         this.store.dispatch(ForumActions.loadPost({ id }));
       }
     });
     this.username$.pipe(takeUntil(this.destroy$)).subscribe((u) => {
+      // What one account typed is never shown to the next.
+      if (this.currentUsername && u !== this.currentUsername) this.forgetTyped();
       this.currentUsername = u;
       this.cdr.markForCheck();
     });
+    this.followSends(this.destroy$);
   }
 
   ngOnDestroy(): void {
@@ -501,30 +502,6 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   /** Delegates to the shared helper; see `utils/time.ts`. */
   timeAgo(dateStr: string): string {
     return relativeTime(dateStr);
-  }
-
-  submitComment(postId: string): void {
-    const content = this.commentDraft.trim();
-    if (!content) return;
-    this.store.dispatch(ForumActions.addComment({ postId, content }));
-    this.commentDraft = '';
-  }
-
-  startEdit(comment: ForumComment): void {
-    this.editingCommentId = comment.id;
-    this.editDraft = comment.content;
-  }
-
-  cancelEdit(): void {
-    this.editingCommentId = null;
-    this.editDraft = '';
-  }
-
-  submitEdit(postId: string, commentId: string): void {
-    const content = this.editDraft.trim();
-    if (!content) return;
-    this.store.dispatch(ForumActions.updateComment({ postId, commentId, content }));
-    this.cancelEdit();
   }
 
   /** The comment waiting on the Delete confirmation, or null when it is closed. */

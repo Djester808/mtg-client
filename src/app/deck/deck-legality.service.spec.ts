@@ -252,6 +252,14 @@ describe('DeckLegalityService', () => {
     expect(svc.formatViolations(deck).map((c) => c.id)).toEqual(['x']);
   });
 
+  it('does not flag a restricted card: one copy is allowed, and the server counts the rest', () => {
+    const deck = makeDeck(
+      [makeDeckCard({ cardDetails: makeCard({ legalities: { vintage: 'restricted' } }) })],
+      { format: 'vintage' },
+    );
+    expect(svc.formatViolations(deck)).toEqual([]);
+  });
+
   it('checks Brawl against the Standard pool and skips cards missing that legality', () => {
     const bolt = makeDeckCard({
       id: 'bolt',
