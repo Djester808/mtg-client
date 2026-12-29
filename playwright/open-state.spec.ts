@@ -31,7 +31,6 @@ import {
   settleLayout,
   test,
   textScale,
-  tokenDump,
 } from './support/kit';
 
 // #776. Measure the painted control, including when the visible badge is smaller

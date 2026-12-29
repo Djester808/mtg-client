@@ -19,6 +19,7 @@ import {
 import { deck100 } from './support/deck-100';
 import deckFixture from './fixtures/deck-detail.json';
 import { DECK_READY, moreItem, openCommander, openInsights, pickMore } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 
 // MtgEngine#844: a deck without a commander can add cards and keep notes, Stats marks the size
 // its own format allows, and every place that sets a format offers the same list.
@@ -255,7 +256,7 @@ for (const fails of [false, true]) {
     const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
     if (fails) {
       // The deck is Commander again, so Commander's limit is the right one.
-      await expect(page.locator('.format-btn')).toHaveText(/CMD/);
+      await expect(page.locator('.format-btn')).toHaveText(/Commander/);
       await expect(total).toHaveText('61 of 100');
       return;
     }
@@ -320,7 +321,7 @@ test('Add Cards keeps its width, and takes focus back from the search panel', as
 });
 
 // The header is a row taller with Add Cards in it: what opens from under it must still fit.
-test('the Filters menu still opens whole at 320 px and 200% text', async ({
+test('the View panel still opens whole at 320 px and 200% text', async ({
   page,
   context,
 }, info) => {
@@ -329,12 +330,13 @@ test('the Filters menu still opens whole at 320 px and 200% text', async ({
   await openDeck(page, context, { format: 'modern', count: 61 });
   await page.setViewportSize({ width: 320, height: 667 });
   await textScale(page, 2);
-  await page.locator('.cgf-menu-btn').click();
+  const panel = await openDeckView(page);
   await settle(page);
-  await capture(page, 'filters-320-200');
-  for (const part of ['.sort-select-menu .asm-btn', '.layout-line .sort-btn']) {
-    const el = page.locator(`.cgf-clusters ${part}`).last();
-    await el.scrollIntoViewIfNeeded();
+  await capture(page, 'view-320-200');
+  const controls = await panel.locator('button:visible:enabled').all();
+  expect(controls.length).toBeGreaterThan(3);
+  for (const el of controls) {
+    await el.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
     await reachable(page, el);
   }
 });
@@ -573,9 +575,10 @@ for (const { format, tags, name } of [
             const r = document.activeElement!.getBoundingClientRect();
             return { top: r.top + scrollY, bottom: r.bottom + scrollY };
           });
-          expect(at.bottom, `${where}: stop ${stop + 1} is not above the one before`).toBeGreaterThan(
-            previous,
-          );
+          expect(
+            at.bottom,
+            `${where}: stop ${stop + 1} is not above the one before`,
+          ).toBeGreaterThan(previous);
           previous = at.top;
           if (await add.evaluate((el) => el === document.activeElement)) break;
         }

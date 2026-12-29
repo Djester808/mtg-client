@@ -1,6 +1,7 @@
 import { deckViolations } from './support/deck-violations';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY, openRules, pickMore } from './support/deck-page';
 import { openDeckView, pickDeckLayout } from './support/deck-view';
 import { BINDER } from './support/arcane-signet';
 import {
@@ -64,7 +65,7 @@ for (const host of ['deck', 'collection']) {
     await openRoute(page, context, {
       id: swap ? 'deck' : 'collection-detail',
       path: swap ? DECK : '/collection/' + BINDER,
-      ready: swap ? '.tool-btn' : '.card-wrap',
+      ready: swap ? DECK_READY : '.card-wrap',
       signedIn: true,
     });
     if (swap) {
@@ -139,120 +140,40 @@ for (const host of ['deck', 'collection']) {
   });
 }
 
-async function checkValidationCells(chips: Locator, width: number, scale: number, h: number) {
-  const page = chips.page();
-  const cells = page.locator('.vbar-checks :is(.cp-check,.vbar-add-btn)');
-  const boxes = await cells.evaluateAll((nodes) =>
-    nodes.map((n) => {
-      const { x, y, width, height } = n.getBoundingClientRect();
-      const style = getComputedStyle(n);
-      return {
-        x,
-        y,
-        width,
-        height,
-        gap: style.columnGap,
-        pad: style.paddingLeft,
-        spacing: style.letterSpacing,
-      };
-    }),
-  );
-  expect(boxes).toHaveLength(6);
-  const lines = new Set(boxes.map((b) => b.y));
-  // The taller Add Cards button shares the chips' centre line.
-  if (width >= 1280 && scale === 1)
-    expect.soft(new Set(boxes.map((b) => b.y + b.height / 2)).size).toBe(1);
-  if (width <= 375) {
-    await expect.soft(chips.first()).toHaveAccessibleName('Card count 17 of 100', { timeout: 150 });
-    expect.soft(await chips.first().innerText()).toMatch(/Cards\s+17\/100/);
-    // At 320 and large text the grid takes half the side padding back for "Commander".
-    expect.soft(boxes[0].x).toBe(width === 320 && scale === 2 ? 8 : 16);
-    expect.soft(boxes.every((b) => Math.abs(b.width - boxes[0].width) < 1)).toBe(true);
-    for (const y of lines) expect.soft(boxes.filter((b) => b.y === y).length).toBeGreaterThan(1);
-    expect.soft(boxes.every((b) => b.height === boxes[0].height)).toBe(true);
-    if (width === 375 && scale === 1) {
-      expect.soft(boxes[0].height).toBe(32);
-      expect.soft(boxes[3].y - boxes[0].y).toBeGreaterThanOrEqual(44);
-      expect.soft(boxes[1].x - boxes[0].x - boxes[0].width).toBeCloseTo(4, 0);
-    }
-  }
-  if (width >= 1280) {
-    expect.soft(boxes[5].height).toBeGreaterThanOrEqual(h);
-    if (scale === 1) {
-      expect.soft(boxes[0].height).toBe(28);
-      expect.soft(boxes[0].pad).toBe('8px');
-      expect.soft(boxes[1].x - boxes[0].x - boxes[0].width).toBe(4);
-    }
-  }
-  if (width === 667) {
-    await cells.first().evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
-    await capture(page, 'rail-chips-' + scale);
-  }
-  if (width !== 667) {
-    expect
-      .soft(
-        boxes
-          .slice(0, 5)
-          .every((b) => b.gap === '4px' && parseFloat(b.pad) >= 6 && !b.spacing.startsWith('-')),
-      )
-      .toBe(true);
-    for (const cell of await cells.all()) {
-      await cell.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
-      expect
-        .soft(
-          await cell.evaluate((n, size) => {
-            const b = n.getBoundingClientRect();
-            return [-1, 1].every((sign) =>
-              n.contains(
-                document.elementFromPoint(
-                  b.x + b.width / 2,
-                  b.y + b.height / 2 + sign * (size / 2 - 0.5),
-                ),
-              ),
-            );
-          }, h),
-          width + ' ' + scale + ' ' + (await cell.innerText()),
-        )
-        .toBe(true);
-    }
-  }
-
-  return lines;
-}
-
-async function checkCaptions(
+/** The rules, as the Rules drawer draws them: what the validation bar held (MtgEngine#848). */
+async function checkRules(
   page: Page,
   width: number,
   scale: number,
   h: number,
   forcedColors: boolean,
 ) {
-  const captions = page.locator('.vbar-section-label:visible,.cp-legend-item,.vbar-add-btn');
-  await expect(page.locator('.cp-legend-item')).toHaveCount(4);
-  expect
-    .soft(
-      await captions.evaluateAll((ns) => ns.map((n) => parseFloat(getComputedStyle(n).fontSize))),
-    )
-    .toEqual(Array(width >= 1280 ? 7 : 5).fill(12 * scale));
-  if (scale === 1 && (width === 375 || width >= 1280)) {
-    const legend = page.locator('.cp-legend-item');
-    expect
-      .soft(
-        await legend.evaluateAll(
-          (ns) => new Set(ns.map((n) => n.getBoundingClientRect().top)).size,
-        ),
-      )
-      .toBe(1);
-    await fits(page.locator('.vbar-legend-row'));
-    if (!forcedColors)
-      expect.soft(await findContrast(page, '.validation-bar', { minText: 10 })).toEqual([]);
-    if (width >= 1280) {
-      // Original desktop bar was 93px with a mouse, 101px on touch.
-      expect
-        .soft((await page.locator('.validation-bar').boundingBox())!.height)
-        .toBeLessThanOrEqual(h + 57 + 6);
-    }
+  const panel = await openRules(page);
+  await settle(page);
+  await capture(page, 'rules-' + width + '-' + scale);
+  await expect(panel.locator('.status-legend li')).toHaveCount(4);
+  await expect(panel.locator('.status-check')).not.toHaveCount(0);
+  await intact(panel.locator('.status-check, .status-legend li, .status-name'));
+  await fits(page.locator('html, .side-panel.is-open .side-panel-body'));
+  const small = await panel
+    .locator('.status-check, .status-legend li, .status-note, .status-name, .status-fix')
+    .evaluateAll(
+      (nodes, min) =>
+        nodes.filter((n) => parseFloat(getComputedStyle(n).fontSize) < min).map((n) => n.className),
+      12 * scale,
+    );
+  expect.soft(small).toEqual([]);
+  for (const fix of await panel.locator('.status-fix').all()) {
+    await fix.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
+    expect.soft((await fix.boundingBox())!.height).toBeGreaterThanOrEqual(h - 0.5);
+    expect.soft(await hits(fix, 0.5)).toBe(true);
   }
+  if (!forcedColors && scale === 1)
+    expect
+      .soft(await findContrast(page, '.side-panel.is-open .status-body', { minText: 5 }))
+      .toEqual([]);
+  await page.getByRole('button', { name: 'Close rules' }).click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
 }
 
 test('deck captions, validation and format choices fit', async ({ page, context }, info) => {
@@ -262,7 +183,7 @@ test('deck captions, validation and format choices fit', async ({ page, context 
   await openRoute(page, context, {
     id: 'deck',
     path: DECK,
-    ready: '.cp-check.clickable',
+    ready: DECK_READY,
     signedIn: true,
   });
   for (const width of [375, 320, 667, 1280, 1920])
@@ -270,41 +191,20 @@ test('deck captions, validation and format choices fit', async ({ page, context 
       await page.setViewportSize({ width, height: width === 667 ? 375 : width < 667 ? 667 : 800 });
       await textScale(page, scale);
       await settle(page);
-      await page.locator('.validation-bar').evaluate((n) => (n.scrollTop = 0));
-      await capture(page, 'validation-' + width + '-' + scale);
+      await capture(page, 'header-' + width + '-' + scale);
       const h = ctlHeight(info.project.use.hasTouch, width);
-      await checkCaptions(page, width, scale, h, info.project.name === 'forced-colors');
       const back = page.locator('.detail-header .back-btn');
       expect.soft(await back.evaluate((n) => getComputedStyle(n).alignItems)).toBe('center');
       expect.soft((await page.locator('.format-btn').boundingBox())!.height).toBe(h);
-      const chips = page.locator('.vbar-checks .cp-check');
-      await expect(chips).toHaveCount(5);
-      await intact(chips);
-      // Every label on one line, on the phone and in the short landscape rail.
-      if (scale === 1 && (width === 375 || width === 667)) await intact(chips, true);
-      await expect.soft(chips.nth(1)).toContainText('Commander', { useInnerText: true });
+      const status = page.locator('.deck-status-btn');
+      await intact(status);
+      // The status is one line, on the phone and in the short landscape rail.
+      if (scale === 1 && (width === 375 || width === 667)) await intact(status, true);
       if (width === 1280) await intact(page.locator('.header-name'), true);
-      const lines = await checkValidationCells(chips, width, scale, h);
-
-      if (width === 1280 && scale === 1) {
-        await chips.nth(2).hover();
-        await capture(page, 'hovered');
-        await page.evaluate(() => document.documentElement.classList.add('high-contrast'));
-        await capture(page, 'high-contrast');
-        await page.evaluate(() => document.documentElement.classList.remove('high-contrast'));
-      }
-      if (width === 375 && scale === 1) {
-        expect.soft(await findContrast(page, '.vbar-checks', { minText: 5 })).toEqual([]);
-        expect.soft(lines.size).toBeLessThanOrEqual(2);
-        expect
-          .soft(
-            await page.locator('.validation-bar').evaluate((n) => n.scrollHeight <= n.clientHeight),
-          )
-          .toBe(true);
-      }
-      await fits(page.locator('html,.vbar-checks,.cp-check'));
+      await fits(page.locator('html, .deck-status-btn'));
+      await checkRules(page, width, scale, h, info.project.name === 'forced-colors');
       const labels = page.locator(
-        'app-deck-detail :is(.back-btn,.group-label,.group-count,.header-label,.deck-tag-input,.export-btn,.publish-btn,.cp-check,.format-btn):visible',
+        'app-deck-detail :is(.back-btn,.group-label,.group-count,.deck-tag-input,.deck-btn,.header-add-btn,.format-btn):visible',
       );
       expect
         .soft(
@@ -375,7 +275,7 @@ test('deck captions, validation and format choices fit', async ({ page, context 
 test('Free columns wrap and desktop actions keep their labels', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
-  await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
+  await openRoute(page, context, { id: 'deck', path: DECK, ready: DECK_READY, signedIn: true });
   await page.setViewportSize({ width: 375, height: 667 });
   await settle(page);
   await pickDeckLayout(page, 'Free arrange');
@@ -441,8 +341,8 @@ test('selected cover keeps its round tick', async ({ page, context }) => {
     r.fulfill({ json: { ...deck, format: 'commander' } }),
   );
   await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [deck.cards[0].cardDetails] }));
-  await openRoute(page, context, { id: 'deck', path: DECK, ready: '.vbar-cover', signedIn: true });
-  await page.locator('.vbar-cover').click();
+  await openRoute(page, context, { id: 'deck', path: DECK, ready: DECK_READY, signedIn: true });
+  await page.locator('.deck-cover').click();
   await page.clock.setSystemTime(new Date());
   await page.locator('app-cover-picker-modal input').pressSequentially('Sprite');
   await page.locator('.cp-thumb').first().click({ timeout: 4500 });
@@ -457,38 +357,26 @@ test('selected cover keeps its round tick', async ({ page, context }) => {
   ).toEqual([18, 18, true]);
 });
 
-test('open violation panel keeps readable text', async ({ page, context }) => {
+test('open rules drawer keeps readable text', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   await deckViolations(page);
-  await openRoute(page, context, {
-    id: 'deck',
-    path: DECK,
-    ready: '.cp-check.clickable',
-    signedIn: true,
-  });
-  await page.locator('.vbar-checks .cp-check').nth(2).click();
-  const panel = page.getByRole('dialog').filter({ has: page.locator('.vp-card-type') });
-  await expect(panel.locator('.vp-card-type').first()).toBeVisible();
+  await openRoute(page, context, { id: 'deck', path: DECK, ready: DECK_READY, signedIn: true });
+  await openRules(page);
+  const panel = page.locator('.side-panel.is-open');
+  await expect(panel.locator('.status-name').first()).toBeVisible();
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await settle(page);
     if (page.viewportSize()!.width === 375) {
       await expect.soft(panel).toBeInViewport({ ratio: 1, timeout: 300 });
-      const remove = panel.locator('.vp-remove-btn').first();
-      await remove.scrollIntoViewIfNeeded();
-      await expect.soft(remove).toBeInViewport({ ratio: 1, timeout: 300 });
-      await panel.evaluate((n) => (n.scrollTop = 0));
-      expect
-        .soft(
-          await panel.locator('.vp-close').evaluate((n) => {
-            const b = n.getBoundingClientRect();
-            return n.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
-          }),
-        )
-        .toBe(true);
+      const fix = panel.locator('.status-fix').first();
+      await fix.scrollIntoViewIfNeeded();
+      await expect.soft(fix).toBeInViewport({ ratio: 1, timeout: 300 });
+      const close = page.getByRole('button', { name: 'Close rules' });
+      expect.soft(await hits(close, 0.5)).toBe(true);
     }
-    await capture(page, 'open-violation-' + scale);
+    await capture(page, 'open-rules-' + scale);
     expect
       .soft(
         await panel
@@ -510,12 +398,11 @@ test('open violation panel keeps readable text', async ({ page, context }) => {
   }
 });
 
-// Master rail: three chip rows (23.6px each, 6px apart) replace a 20px pill.
-// The longer tags put the pill on a fourth line of its own.
-for (const { tags, railExtra, portrait } of [
-  { tags: [], railExtra: 0, portrait: [161, 249] },
-  { tags: ['Aggro', 'Blue', 'Budget', 'Control'], railExtra: 63, portrait: [200, 376] },
-  { tags: ['Tribal aggro', 'Budget', 'Kitchen table'], railExtra: 89, portrait: [226] },
+// The tags sit on the header's second line, or in the drawer More opens (MtgEngine#848).
+for (const tags of [
+  [],
+  ['Aggro', 'Blue', 'Budget', 'Control'],
+  ['Tribal aggro', 'Budget', 'Kitchen table'],
 ])
   test(
     'tag target clears neighbours ' +
@@ -527,7 +414,7 @@ for (const { tags, railExtra, portrait } of [
       await openRoute(page, context, {
         id: 'deck',
         path: DECK,
-        ready: '.cp-legend-item',
+        ready: DECK_READY,
         signedIn: true,
       });
       for (const width of [375, 667, 1280, 320])
@@ -539,24 +426,13 @@ for (const { tags, railExtra, portrait } of [
           await textScale(page, scale);
           await settle(page);
 
-          const input = page.locator('input.deck-tag-input');
-          await expect(page.locator('.deck-tag')).toHaveCount(tags.length);
-          if (width === 667 && scale === 1) {
-            const header = page.locator('.detail-header');
-            expect
-              .soft(Math.round((await header.boundingBox())!.height))
-              .toBeLessThanOrEqual((info.project.use.hasTouch ? 476 : 436) + railExtra);
-          }
+          const home = await tagHome(page);
+          const input = page.locator(home + ' input.deck-tag-input');
+          await expect(page.locator(home + ' .deck-tag')).toHaveCount(tags.length);
           if (width === 375 && tags.length && scale === 1)
             await expect
-              .soft(page.locator('.deck-tags-row'))
+              .soft(page.locator(home + ' .deck-tags-row'))
               .toHaveCSS('row-gap', '6px', { timeout: 100 });
-          const baseline = portrait[scale - 1];
-          if (width === 375 && baseline !== undefined) {
-            expect
-              .soft(Math.round((await page.locator('.detail-header').boundingBox())!.height))
-              .toBeLessThanOrEqual(baseline);
-          }
           await input.evaluate((n) => n.scrollIntoView({ block: 'center', behavior: 'instant' }));
           await settle(page);
           await capture(page, 'tags-' + tags.length + '-' + width + '-' + scale);
@@ -603,11 +479,10 @@ for (const { tags, railExtra, portrait } of [
             )
             .toBe(true);
           const neighbours = page
-            .locator(
-              '.detail-header :is(button,.header-name,.deck-tag,.header-label):visible,.vbar-checks .cp-check',
-            )
+            .locator(home + ' :is(button,.header-name,.deck-tag,.side-panel-title)')
             .filter({ visible: true });
-          expect(await neighbours.count()).toBeGreaterThan(4);
+          // The drawer holds its close button and title, and one button for each tag.
+          expect(await neighbours.count()).toBeGreaterThan(home === '.detail-header' ? 4 : 1);
           expect
             .soft(
               await neighbours.evaluateAll((ns) =>
@@ -622,9 +497,26 @@ for (const { tags, railExtra, portrait } of [
               ),
             )
             .toEqual([]);
+          await closeTags(page, home);
         }
     },
   );
+
+/** Where the tags are now; on a phone or a short landscape this opens their drawer. */
+async function tagHome(page: Page): Promise<string> {
+  await expect(page.locator(DECK_READY)).toBeVisible();
+  if (await page.locator('.detail-header .deck-tags-row').count()) return '.detail-header';
+  await pickMore(page, 'Tags');
+  await expect(page.locator('.side-panel.is-open .deck-tags-row')).toBeVisible();
+  await settle(page);
+  return '.side-panel.is-open';
+}
+
+async function closeTags(page: Page, home: string) {
+  if (home === '.detail-header') return;
+  await page.getByRole('button', { name: 'Close tags' }).click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
+}
 
 test('violation panel fits 320 px at large text', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 667 });
@@ -639,15 +531,14 @@ test('violation panel fits 320 px at large text', async ({ page, context }) => {
   });
   await textScale(page, 2);
   await settle(page);
-  await page.locator('.vbar-checks button[data-check=singleton]').click();
-  const panel = page.locator('.violation-panel');
-  await expect(panel.locator('.vp-card-type')).toBeVisible();
+  const panel = await openRules(page);
+  await expect(panel.locator('.status-name').first()).toBeVisible();
   await settle(page);
-  await capture(page, 'violation-320-2');
-  const close = panel.locator('.vp-close');
+  await capture(page, 'rules-320-2');
+  const close = page.getByRole('button', { name: 'Close rules' });
   await expect.soft(close).toBeInViewport({ ratio: 1, timeout: 300 });
-  await intact(panel.locator('.vp-title,.vp-card-name,.vp-card-type'));
-  await fits(panel);
+  await intact(panel.locator('.status-name,.status-note'));
+  await fits(page.locator('.side-panel.is-open, .side-panel.is-open .side-panel-body'));
 });
 
 async function openViolations(page: Page, context: BrowserContext, offenders = 1, cardName = '') {
@@ -657,7 +548,7 @@ async function openViolations(page: Page, context: BrowserContext, offenders = 1
   await openRoute(page, context, {
     id: 'deck',
     path: DECK,
-    ready: '.cp-check.clickable',
+    ready: DECK_READY,
     signedIn: true,
   });
 }
@@ -671,28 +562,17 @@ function hits(loc: Locator, at: number) {
   }, at);
 }
 
-test('landscape rail: the pencil and the tag field keep their own areas', async ({
-  page,
-  context,
-}) => {
+test('rules sheet keeps off the safe areas', async ({ page, context }) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await openViolations(page, context);
-  for (const target of ['.rename-btn', 'input.deck-tag-input'])
-    for (const at of [0, 0.5, 1])
-      expect.soft(await hits(page.locator(target), at), target + ' at ' + at).toBe(true);
-});
-
-test('violation sheet keeps off the safe areas', async ({ page, context }) => {
-  await page.setViewportSize({ width: 667, height: 375 });
-  await openViolations(page, context);
-  await page.locator('.vbar-checks button[data-check=singleton]').click();
-  const panel = page.locator('.violation-panel');
+  await openRules(page);
+  const panel = page.locator('.side-panel.is-open');
   const padding = () =>
     panel.evaluate((n) => {
       const s = getComputedStyle(n);
       return [s.paddingLeft, s.paddingRight, s.paddingBottom];
     });
-  expect.soft(await padding()).toEqual(['20px', '20px', '14px']);
+  expect.soft(await padding()).toEqual(['0px', '0px', '0px']);
   await page.evaluate(() => {
     for (const [edge, value] of [
       ['left', '44px'],
@@ -701,22 +581,22 @@ test('violation sheet keeps off the safe areas', async ({ page, context }) => {
     ])
       document.documentElement.style.setProperty('--safe-' + edge, value);
   });
-  expect.soft(await padding()).toEqual(['64px', '50px', '35px']);
+  expect.soft(await padding()).toEqual(['44px', '30px', '21px']);
 });
 
-test('violation sheet has full tap targets and a header that stays', async ({ page, context }) => {
+test('rules sheet has full tap targets and a header that stays', async ({ page, context }) => {
   await page.setViewportSize({ width: 320, height: 667 });
   await openViolations(page, context, 9, 'Asmoranomardicadaistinaculdacar the Magnificent');
-  await page.locator('.vbar-checks button[data-check=singleton]').click();
-  const panel = page.locator('.violation-panel');
-  const close = panel.locator('.vp-close');
-  const remove = panel.locator('.vp-remove-btn');
-  await expect(remove).toHaveCount(9);
+  await openRules(page);
+  const panel = page.locator('.side-panel.is-open .side-panel-body');
+  const close = page.getByRole('button', { name: 'Close rules' });
+  const fix = panel.locator('.status-fix');
+  await expect(fix.first()).toBeVisible();
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await settle(page);
     await panel.evaluate((n) => (n.scrollTop = 0));
-    for (const button of [close, remove.first()]) {
+    for (const button of [close, fix.first()]) {
       await button.evaluate((n) => n.scrollIntoView({ block: 'end', behavior: 'instant' }));
       const box = (await button.boundingBox())!;
       expect.soft(box.height).toBeGreaterThanOrEqual(44);
@@ -727,23 +607,15 @@ test('violation sheet has full tap targets and a header that stays', async ({ pa
   await settle(page);
   expect(await panel.evaluate((n) => n.scrollTop)).toBeGreaterThan(20);
   await capture(page, 'sheet-long-scrolled-320-2');
-  const header = (await panel.locator('.vp-header').boundingBox())!;
-  const sheet = (await panel.boundingBox())!;
-  // Under the sheet's 2 px accent edge.
-  expect.soft(Math.round(header.y - sheet.y)).toBe(2);
+  // Only the body scrolls: the header and its close button stay where they were.
+  await expect.soft(close).toBeInViewport({ ratio: 1, timeout: 300 });
   for (const at of [0, 0.5, 1]) expect.soft(await hits(close, at), 'close at ' + at).toBe(true);
-  expect
-    .soft(
-      await panel
-        .locator('.vp-header')
-        .evaluate((n) => getComputedStyle(n).backgroundColor.startsWith('rgb(')),
-    )
-    .toBe(true);
 });
 
 test('focused tag field shows a solid ring', async ({ page, context }) => {
   await openViolations(page, context);
-  const input = page.locator('input.deck-tag-input');
+  const home = await tagHome(page);
+  const input = page.locator(home + ' input.deck-tag-input');
   const ring = () =>
     input.evaluate((n) => {
       const s = getComputedStyle(n.parentElement!, '::before');
@@ -752,32 +624,25 @@ test('focused tag field shows a solid ring', async ({ page, context }) => {
   expect(await ring()).toEqual(['dashed', '1px']);
   await input.focus();
   await settle(page);
-  await capture(page, 'tag-focused', page.locator('.detail-header'));
+  await capture(page, 'tag-focused', page.locator(home));
   expect(await ring()).toEqual(['solid', '2px']);
 });
 
-test('landscape sheet opens with the whole first card', async ({ page, context }) => {
+test('landscape rules sheet opens with the first problem and its fix', async ({
+  page,
+  context,
+}) => {
   await page.setViewportSize({ width: 667, height: 375 });
   await openViolations(page, context);
-  await page.locator('.vbar-checks button[data-check=singleton]').click();
-  const panel = page.locator('.violation-panel');
-  const remove = panel.locator('.vp-remove-btn');
-  await expect(remove).toBeVisible();
+  await openRules(page);
+  const panel = page.locator('.side-panel.is-open .side-panel-body');
+  const fix = panel.locator('.status-fix').first();
+  await expect(fix).toBeVisible();
   await settle(page);
   await capture(page, 'sheet-667x375');
   expect.soft(await panel.evaluate((n) => n.scrollTop)).toBe(0);
-  await expect.soft(remove).toBeInViewport({ ratio: 1, timeout: 300 });
-  expect.soft((await remove.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-  const thumb = (await panel.locator('.vp-thumb').boundingBox())!;
-  expect.soft([thumb.width, thumb.height]).toEqual([50, 70]);
-  const [title, hint, close] = await Promise.all(
-    ['.vp-title', '.vp-hint', '.vp-close'].map(
-      async (s) => (await panel.locator(s).boundingBox())!,
-    ),
-  );
-  expect.soft(hint.x).toBeGreaterThan(title.x + title.width);
-  expect.soft(hint.x + hint.width).toBeLessThanOrEqual(close.x);
-  expect.soft(Math.abs(hint.y + hint.height / 2 - close.y - close.height / 2)).toBeLessThan(2);
-  await intact(panel.locator('.vp-card-name,.vp-card-type'));
+  await expect.soft(fix).toBeInViewport({ ratio: 1, timeout: 300 });
+  expect.soft((await fix.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await intact(panel.locator('.status-name,.status-note'));
   await fits(panel);
 });
