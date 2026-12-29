@@ -62,6 +62,17 @@
   color: var(--text-primary);
 }
 
+// The whole sentence filled a phone at large text and left no card in view (MtgEngine#1046).
+// The greyed buttons and Try again say the rest; the words stay for a screen reader.
+:host-context([data-large-text]) .select-more {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 .select-count {
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 700;
@@ -111,5 +122,19 @@ button {
   }
   .select-count {
     text-align: center;
+  }
+  // At large text the count sits beside Done, to leave the cards a row more (MtgEngine#1046).
+  :host-context([data-large-text]) {
+    .select-count,
+    .select-done {
+      grid-row: 3;
+    }
+    .select-count {
+      grid-column: 1;
+      align-self: center;
+    }
+    .select-done {
+      grid-column: 2;
+    }
   }
 }

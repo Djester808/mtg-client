@@ -2,6 +2,7 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { CollectionPickerDialogComponent } from './collection-picker-dialog.component';
 import { CollectionDto } from '../../models/card.models';
+import { checkedAt, pressKey, radioGroup, radios, radioStates } from '../../testing/radio-group';
 
 function col(id: string, name = id, cardCount = 0): CollectionDto {
   return {
@@ -157,6 +158,25 @@ describe('CollectionPickerDialogComponent', () => {
     component.select('a');
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelectorAll('.picker-target.is-selected').length).toBe(1);
+  });
+
+  it('offers the destinations as one radio group, the arrows choosing', () => {
+    fixture.detectChanges();
+    const host: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(host);
+    const group = radioGroup(host, component.heading);
+    expect(radioStates(group)).toEqual([
+      { checked: 'false', tabStop: true },
+      { checked: 'false', tabStop: false },
+    ]);
+
+    radios(group)[0].focus();
+    pressKey('ArrowDown');
+    fixture.detectChanges();
+
+    expect(radioStates(group)).toEqual(checkedAt(1, 2));
+    expect(component.selectedId).toBe(component.targets[1].id);
+    host.remove();
   });
 
   it('shows the empty text instead of an unusable list when there is nowhere to go', () => {

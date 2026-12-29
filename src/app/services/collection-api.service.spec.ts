@@ -1,7 +1,9 @@
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
+import { TimeoutError } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CollectionApiService } from './collection-api.service';
+import { CollectionQueryState } from './collection-query-state';
 import { CollectionUndoService } from './collection-undo.service';
 import { CollectionOwnershipService } from './collection-ownership.service';
 import { saveAuth, clearAuth } from './auth-storage';
@@ -102,6 +104,38 @@ describe('CollectionApiService card changes and owned counts', () => {
     http.verify();
     clearAuth();
   });
+
+  it('takes a page that answers just inside its minute', fakeAsync(() => {
+    let got: unknown;
+    api.getCollection('col').subscribe((c) => (got = c));
+    tick(59_999);
+    http.expectOne('/api/collections/col/query').flush({ cards: [] });
+    expect(got).toEqual({ cards: [] } as never);
+  }));
+
+  it('passes on whether the page on screen says the failed refresh itself', () => {
+    const says = (id: string, queryNotice: string | null = null) =>
+      api.saysFailedRefresh({ id, queryNotice });
+    // No page on screen: only a refused query counts as said.
+    expect(says('col-1')).toBeFalse();
+    expect(says('col-1', 'Wait.')).toBeTrue();
+    TestBed.inject(CollectionQueryState).pageSaysFailure = (id, refused) =>
+      id === 'col-1' && !refused;
+    expect(says('col-1')).toBeTrue();
+    expect(says('col-9')).toBeFalse();
+    expect(says('col-1', 'Wait.')).toBeFalse();
+  });
+
+  it('gives a page one minute, then drops the request so no late answer can land', fakeAsync(() => {
+    let failed: unknown;
+    api.getCollection('col').subscribe({ error: (e) => (failed = e) });
+    const request = http.expectOne('/api/collections/col/query');
+    tick(59_999);
+    expect(failed).toBeUndefined();
+    tick(1);
+    expect(failed).toBeInstanceOf(TimeoutError);
+    expect(request.cancelled).toBeTrue();
+  }));
 
   it('reloads owned when only an earlier lookup knew a folded row', () => {
     api.lookupRows('col', ['o']).subscribe();

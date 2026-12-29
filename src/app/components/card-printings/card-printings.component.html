@@ -2,7 +2,9 @@
   <span class="modal-printings-title">
     Printings
     <span class="modal-printings-count" *ngIf="printings.length">({{ printings.length }})</span>
-    <span class="modal-printings-loading" *ngIf="!printings.length">loading…</span>
+    <span class="modal-printings-loading" *ngIf="!printings.length">{{
+      loaded ? 'none found' : 'loading…'
+    }}</span>
   </span>
   <!-- Paging only exists when the printings run past one page: a lone printing gets no
        arrows rather than two disabled ones (MtgEngine#417). An arrow at the end stays

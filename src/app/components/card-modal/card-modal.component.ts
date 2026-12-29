@@ -45,6 +45,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { InViewDirective } from '../../shared/in-view.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { PrintingsService } from '../../services/printings.service';
 import { cardArtWindow } from '../../shared/fly-card';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 import {
@@ -113,7 +114,43 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   );
   @Input() commanderOracleId: string | null = null;
   @Input() card: CardDto | null = null;
-  @Input() printings: PrintingDto[] = [];
+  private readonly printingsApi = inject(PrintingsService);
+  private given: PrintingDto[] = [];
+
+  /** The host's list; after a Try again here, the one that load brought. */
+  @Input() set printings(list: PrintingDto[]) {
+    this.given = list;
+  }
+  get printings(): PrintingDto[] {
+    if (this.given.length || !this.card) return this.given;
+    return this.printingsApi.cached(this.card.oracleId) ?? this.given;
+  }
+
+  /** Cards whose retry is out: one that hangs must not hold the next card's button. */
+  private readonly retrying = new Set<string>();
+
+  get printingsLoading(): boolean {
+    return !!this.card && this.retrying.has(this.card.oracleId);
+  }
+
+  /** The list arrived, empty or not. */
+  get printingsKnown(): boolean {
+    return !!this.card && !!this.printingsApi.cached(this.card.oracleId);
+  }
+
+  get printingsFailed(): { message: string } | null {
+    return this.printings.length || !this.card
+      ? null
+      : this.printingsApi.failure(this.card.oracleId);
+  }
+
+  loadPrintings(oracleId: string): void {
+    this.retrying.add(oracleId);
+    this.printingsApi.get(oracleId).subscribe(() => {
+      this.retrying.delete(oracleId);
+      this.cdr.markForCheck();
+    });
+  }
 
   /** Two-way: which printing is being viewed. */
   @Input() viewedScryfallId: string | null = null;

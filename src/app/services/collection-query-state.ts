@@ -31,6 +31,11 @@ export const COLLECTION_PAGE_SIZE = 100;
 export class CollectionQueryState {
   private id = '';
   private request: CollectionPageRequest = { page: 1, pageSize: COLLECTION_PAGE_SIZE };
+  /**
+   * Set by the page on screen: whether it says itself that this collection's refresh failed,
+   * or why the query was refused, so the toast would only repeat it (MtgEngine#1046).
+   */
+  pageSaysFailure: ((id: string, refused: boolean) => boolean) | null = null;
   get(id: string): CollectionPageRequest {
     return id === this.id ? this.request : { page: 1, pageSize: COLLECTION_PAGE_SIZE };
   }

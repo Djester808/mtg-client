@@ -62,6 +62,8 @@ function spreadRows(): Row[] {
 interface Control {
   gate?: Promise<void>;
   fail?: boolean;
+  /** The list answers with no cards. */
+  none?: boolean;
 }
 
 /** The API for one binder. `writes` records what the page sent. */
@@ -121,7 +123,9 @@ async function server(
       units.set(key, [...(units.get(key) ?? []), row]);
     }
     const number = request.page ?? 1;
-    const cards = [...units.values()].slice((number - 1) * 100, number * 100).flat();
+    const cards = control.none
+      ? []
+      : [...units.values()].slice((number - 1) * 100, number * 100).flat();
     return r.fulfill({
       json: {
         ...binder,
@@ -180,10 +184,15 @@ async function server(
 }
 
 /** Opens the binder, merges printings and selects the merged tile. */
-async function selectMergedTile(page: Page, context: BrowserContext, scale: 1 | 2 = 1) {
+async function selectMergedTile(
+  page: Page,
+  context: BrowserContext,
+  scale: 1 | 2 = 1,
+  start = startRows(),
+) {
   const writes: Writes[] = [];
   await openScreen(page, context, 'binder');
-  await server(page, context, writes, {}, startRows());
+  await server(page, context, writes, {}, start);
   await page.reload();
   await page.locator('.intro-skip').press('Enter');
   await expect(page.locator('.card-wrap')).toHaveCount(3);
@@ -286,11 +295,130 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
     page,
     'Move and Edit are off. The list did not load. The server had a fault. Try again in a moment.',
   );
+  // The bar says it: a toast would say it again, over the search field (MtgEngine#1046).
+  await expect.soft(page.locator('.toast')).toHaveCount(0);
   await dockShots(page, 'failed');
+  if (page.viewportSize()!.height > page.viewportSize()!.width) {
+    // At 200% text a card is still in view above the bar.
+    await textScale(page, 2);
+    const dock = (await page.locator('.select-bar').boundingBox())!;
+    const card = page.locator('.card-wrap').first();
+    // Scrolls to where most of the card shows: rows of the screen where the card itself is
+    // on top, not the header or the bar.
+    const seen = await card.evaluate((element) => {
+      let scroller = element.parentElement!;
+      while (
+        scroller !== document.body &&
+        !(
+          scroller.scrollHeight > scroller.clientHeight &&
+          /auto|scroll/.test(getComputedStyle(scroller).overflowY)
+        )
+      )
+        scroller = scroller.parentElement!;
+      if (scroller === document.body) scroller = document.documentElement;
+      const x = element.getBoundingClientRect().x + 20;
+      let [best, at] = [0, 0];
+      for (let top = 0; top <= scroller.scrollHeight; top += 20) {
+        scroller.scrollTop = top;
+        let rows = 0;
+        for (let y = 0; y < innerHeight; y++)
+          if (element.contains(document.elementFromPoint(x, y))) rows++;
+        if (rows > best) [best, at] = [rows, top];
+      }
+      scroller.scrollTop = at;
+      return best;
+    });
+    expect.soft(seen, `card rows in view above a bar at ${dock.y}`).toBeGreaterThan(60);
+    await shot(page, 'failed-x2-card');
+    // "N selected" shares Done's row, so the bar is a row shorter. No height in px: how many
+    // lines a label takes depends on the font.
+    if (page.viewportSize()!.width === 375) {
+      const count = (await page.locator('.select-count').boundingBox())!;
+      const done = (await page.locator('.select-done').boundingBox())!;
+      expect.soft(count.x + count.width, 'the count is left of Done').toBeLessThanOrEqual(done.x);
+      expect
+        .soft(Math.abs(count.y + count.height / 2 - (done.y + done.height / 2)), 'on its row')
+        .toBeLessThan(2);
+    }
+    const full = page.viewportSize()!;
+    if (full.width === 375) await page.setViewportSize({ width: 320, height: 568 });
+    // At the top of the cards, Done brings the line into view: its heading is on top.
+    await page.locator('.grid-area').evaluate((node) => (node.scrollTop = 0));
+    await page.locator('.select-done').click();
+    await expect.poll(() => onTop(page.locator('.stale-rows .empty-title'))).toBe(true);
+    await expect.soft(page.locator('.toast')).toHaveCount(0);
+    await noHorizontalScroll(page, 'failed list after Done at 200%');
+    await shot(page, 'failed-x2-done');
+    await page.locator('.collection-select').press('Enter');
+    await page.locator('.tile-select').first().press('Space');
+    await textScale(page, 1);
+  }
   control.fail = false;
   await page.locator('.select-retry').press('Enter');
   await expect(page.locator('.select-done')).toBeFocused();
   await removesBoth(page, writes);
+});
+
+/** Whether the middle of the element is the topmost thing there. */
+const onTop = (element: Locator) =>
+  element.evaluate((node) => {
+    const box = node.getBoundingClientRect();
+    return node.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+  });
+
+test('Done far down a failed list keeps the reader’s place and says so once', async ({
+  page,
+  context,
+}) => {
+  const control: Control = { fail: true };
+  await openSpread(page, context, control);
+  await mergeOn(page);
+  await expect(page.locator('.select-retry')).toBeVisible();
+  const area = page.locator('.grid-area');
+  await area.evaluate((node) => {
+    node.closest('.detail-shell')!.scrollTop = 1e6;
+    node.scrollTop = node.scrollHeight / 2;
+  });
+  // The first card in view, and where it stands.
+  const [index, before] = await area.evaluate((node) => {
+    const top = node.getBoundingClientRect().top;
+    const cards = Array.from(node.querySelectorAll('.card-wrap'));
+    const at = cards.findIndex((card) => card.getBoundingClientRect().bottom > top);
+    return [at, cards[at].getBoundingClientRect().y];
+  });
+  expect(index).toBeGreaterThan(0);
+  await page.locator('.select-done').click();
+  await expect(page.locator('.stale-rows')).toHaveCount(1);
+  await expect.soft(page.locator('.toast')).toHaveText(/This collection couldn't refresh/);
+  await settle(page);
+  const after = (await page.locator('.card-wrap').nth(index).boundingBox())!.y;
+  expect(Math.abs(after - before), `card moved from ${before} to ${after}`).toBeLessThan(1);
+  await shot(page, 'failed-far-done');
+  // Try again is at the head of the list: scrolling up reaches it.
+  await area.evaluate((node) => (node.scrollTop = 0));
+  const retry = page.locator('.stale-rows .le-action');
+  await retry.scrollIntoViewIfNeeded();
+  control.fail = false;
+  await retry.click();
+  await expect(page.locator('.stale-rows')).toHaveCount(0);
+});
+
+test('Done on a failed list with no cards shows the line', async ({ page, context }) => {
+  const control: Control = { fail: true, none: true };
+  await openScreen(page, context, 'binder');
+  await server(page, context, [], control, spreadRows());
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('app-card-grid-filters')).toBeVisible();
+  await page.locator('.collection-select').click();
+  await expect(page.locator('.select-done')).toBeVisible();
+  await mergeOn(page);
+  await expect(page.locator('.select-retry')).toBeVisible();
+  await expect(page.locator('.card-wrap')).toHaveCount(0);
+  await textScale(page, 2);
+  await page.locator('.select-done').click();
+  await expect.poll(() => onTop(page.locator('.stale-rows .empty-title'))).toBe(true);
+  await expect(page.locator('.toast')).toHaveCount(0);
 });
 
 test('a filter switched off keeps them off until the hidden printing is read', async ({
@@ -426,10 +554,66 @@ test('a filter leaves the hidden printing alone, and the windows say so', async 
   await page.locator('.bulk-remove').click();
   await shot(page, 'filtered-remove-confirm');
   await expect.soft(page.locator('.confirm-modal h2')).toHaveText('Remove 2 copies of 1 card?');
-  await expect.soft(page.locator('.confirm-modal')).toContainText('Copies hidden by filters stay.');
+  // The API removes whole rows: the regular copy of the etched printing goes too.
+  await expect
+    .soft(page.locator('.confirm-modal'))
+    .toContainText(
+      'Every copy is removed, including Regular copies your filters leave out. ' +
+        'Other printings hidden by filters stay.',
+    );
+  await textScale(page, 2);
+  await noHorizontalScroll(page, 'filtered confirm at 200%');
+  await shot(page, 'filtered-remove-confirm-x2');
+  await textScale(page, 1);
   await page.locator('.confirm-ok').click();
   await expect.poll(() => writes.length).toBe(1);
   expect(writes[0].body['cardIds']).toEqual([ids()[1]]);
+  expect(writes[0].body['seen']).toEqual([SEEN[1]]);
+
+  await page.locator('.collection-undo-banner').getByRole('button', { name: 'Undo' }).click();
+  await expect(page.locator('app-count-tab').first()).toContainText('2');
+});
+
+test('a Condition filter names the finish it leaves out', async ({ page, context }) => {
+  const rows = startRows().map((row) => ({ ...row, condition: 'NM' }));
+  const graded = (condition: string) => ({ condition, tags: [], addedAt: null, priceAtAdd: null });
+  Object.assign(rows[0], { finishData: { nonfoil: graded('NM') } });
+  Object.assign(rows[1], { finishData: { nonfoil: graded('NM'), etched: graded('LP') } });
+  await selectMergedTile(page, context, 1, rows);
+  await page.locator('.filters-trigger').click();
+  await page
+    .locator('.binder-panel [data-chips=condition]')
+    .getByRole('button', { name: /NM|Near/ })
+    .click();
+  await page.keyboard.press('Escape');
+  // Off until the filtered list arrives: a click waits for it, a key press would not.
+  await page.locator('.select-edit-btn').click();
+  await page.locator('.bulk-remove').click();
+  await expect(page.locator('.confirm-modal')).toContainText(
+    'Every copy is removed, including Etched copies your filters leave out.',
+  );
+  await shot(page, 'condition-remove-confirm');
+  await textScale(page, 2);
+  await noHorizontalScroll(page, 'condition confirm at 200%');
+  await shot(page, 'condition-remove-confirm-x2');
+});
+
+test('the finish tooltip stays clear of the check mark', async ({ page, context }) => {
+  await selectMergedTile(page, context);
+  const tile = page.locator('.card-wrap').first();
+  const tip = tile.locator('.count-tab-tip');
+  const check = tile.locator('.tile-select i');
+  // By touch a held finger raises it, with a mouse the pointer over the tab.
+  const tab = tile.locator('app-count-tab');
+  if (test.info().project.use.hasTouch)
+    await tab.dispatchEvent('pointerdown', { pointerType: 'touch' });
+  else await tab.hover();
+  await expect(tip).toBeVisible();
+  await shot(page, 'tooltip');
+  const [t, c] = [(await tip.boundingBox())!, (await check.boundingBox())!];
+  const apart =
+    t.x >= c.x + c.width || c.x >= t.x + t.width || t.y >= c.y + c.height || c.y >= t.y + t.height;
+  expect(apart, `tip ${JSON.stringify(t)} over check ${JSON.stringify(c)}`).toBe(true);
 });
 
 test('the windows fit at 200% text', async ({ page, context }) => {

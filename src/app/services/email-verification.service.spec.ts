@@ -62,7 +62,7 @@ describe('EmailVerificationService', () => {
     expect(service.bannerDismissed()).toBeFalse();
   }));
 
-  it('reports a failed read and clears the failure when it retries', fakeAsync(() => {
+  it('reports a failed read and keeps it until the retry is answered', fakeAsync(() => {
     const service = start('jwt');
     tick();
     http.expectOne('/api/account').flush({}, { status: 500, statusText: 'Down' });
@@ -70,8 +70,11 @@ describe('EmailVerificationService', () => {
     expect(service.status()).toBe('unknown');
 
     service.refresh();
-    expect(service.loadFailed()).toBeFalse();
+    expect(service.loadFailed()).toBeTrue();
+    expect(service.loading()).toBeTrue();
     http.expectOne('/api/account').flush(ACCOUNT);
+    expect(service.loadFailed()).toBeFalse();
+    expect(service.loading()).toBeFalse();
     expect(service.status()).toBe('unverified');
   }));
 

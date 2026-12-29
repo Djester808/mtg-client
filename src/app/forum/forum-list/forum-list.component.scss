@@ -325,9 +325,7 @@
     color: var(--accent-text);
   }
   &.is-active {
-    background: var(--accent-tint);
-    color: var(--accent-text);
-    @include controls.ctl-chosen-forced;
+    @include controls.ctl-on-kept;
   }
 }
 
@@ -536,10 +534,7 @@
     background 0.15s;
 
   &.is-active {
-    color: var(--accent-text);
-    border-color: rgba(184, 0, 224, 0.4);
-    background: rgba(184, 0, 224, 0.08);
-    @include controls.ctl-chosen-forced;
+    @include controls.ctl-on-kept;
   }
 
   &:not(.is-active):hover {
