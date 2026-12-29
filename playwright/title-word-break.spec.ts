@@ -41,8 +41,8 @@ const HOSTS = [
   {
     name: 'binder',
     title: 'app-collection-detail .header-name',
-    /** The title's size at 100% text, as before #550: no name is made smaller than this. */
-    full: (width: number) => (width < 900 ? 17 : 22),
+    /** The title's size at 100% text (MtgEngine#1022): no name is made smaller than this. */
+    full: (width: number) => (width < 900 ? 18 : 19),
     api: '**/api/collections/*/query',
     body: (name: string) => ({ ...fixture('collection-detail'), name }),
     route: {
