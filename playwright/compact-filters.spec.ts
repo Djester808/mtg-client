@@ -246,7 +246,7 @@ test('a loaded panel is only as large as what it holds', async ({ page, context 
 });
 
 for (const backwards of [true, false]) {
-  test('panel boundary ' +(backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
+  test('panel boundary ' + (backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
     await openScreen(page, context, 'binder');
     await page.route(endpoint, (route) => route.fulfill({ json: binderChoices }));
     const phone = page.viewportSize()!.width < 640;
