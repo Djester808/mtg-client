@@ -43,7 +43,7 @@
       </button>
     </form>
   </section>
-  <section>
+  <section #privacySection>
     <h2>Deck privacy</h2>
     <p>
       Hide deck lists, deck counts, commanders, and deck activity from your public profile. Your own
@@ -58,6 +58,9 @@
       *ngIf="privacy() === null && privacyReason() !== null"
       heading="Privacy settings didn't load"
       [message]="privacyReason() ?? ''"
+      [busy]="privacyLoading()"
+      [focusTarget]="privacySection"
+      focusNew="#deck-privacy"
       (action)="loadPrivacy()"
     />
     <button

@@ -9,7 +9,7 @@
     (keydown.escape)="escape(); $event.stopPropagation()"
   >
     <header>
-      <h2 id="lm-title">Manage locations</h2>
+      <h2 #title id="lm-title">Manage locations</h2>
       <button type="button" aria-label="Close manage locations" (click)="close()">
         <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
@@ -33,12 +33,14 @@
         (input)="query.set(find.value)"
       />
     </ng-container>
-    <p role="status" *ngIf="locations.loading()">Loading locations…</p>
+    <p role="status" *ngIf="locations.loading() && !locations.error()">Loading locations…</p>
     <app-load-error
       inline
       *ngIf="locations.error()"
       heading="Locations didn't load"
       [message]="locations.reason()"
+      [busy]="locations.loading()"
+      [focusTarget]="title"
       (action)="locations.load()"
     />
     <p *ngIf="locations.list()?.length === 0">

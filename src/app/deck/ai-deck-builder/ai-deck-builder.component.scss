@@ -819,11 +819,7 @@
   }
 
   &.is-active {
-    color: var(--accent-text);
-    border-color: rgba(184, 0, 224, 0.5);
-    background: rgba(184, 0, 224, 0.12);
-
-    @include ctl-chosen-forced;
+    @include ctl-on-kept;
   }
 }
 

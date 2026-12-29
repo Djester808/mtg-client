@@ -54,7 +54,9 @@ import {
   CollectionCardsChangedDto,
   PrintingDto,
 } from '../../models/card.models';
-import { CollectionApiService } from '../../services/collection-api.service';
+import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
+import { ToastService } from '../../services/toast.service';
+import { drawStaleLine } from './stale-line-place';
 import { CollectionPickerDialogComponent } from '../../components/collection-picker-dialog/collection-picker-dialog.component';
 import { SetIconComponent } from '../../components/set-icon/set-icon.component';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -62,6 +64,7 @@ import { CollectionViewComponent } from '../../components/collection-view/collec
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { CountTabComponent } from '../../components/count-tab/count-tab.component';
 import { FinishCounts, finishTotal } from '../../models/card-finishes';
+import { leftOutFinishes } from '../../utils/seen-cards';
 import { CardFinish } from '../../models/collection.models';
 import { buildTypeLine } from '../../utils/card.utils';
 import { loadFailure } from '../../utils/http-error.utils';
@@ -178,8 +181,18 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       SelectMenuComponent.isAnyOpen()
     )
       return;
-    this.moves.toggleSelectMode();
-    this.selectToggle?.nativeElement.focus();
+    const barSaidFailure = this.selectionHold === 'failed';
+    const close = () => {
+      this.moves.toggleSelectMode();
+      this.selectToggle?.nativeElement.focus({ preventScroll: barSaidFailure });
+    };
+    if (!barSaidFailure || !this.results) return close();
+    // The line takes over from the bar, perhaps off screen.
+    const seen = drawStaleLine(this.results.nativeElement, () => {
+      close();
+      this.cdr.detectChanges();
+    });
+    if (!seen) this.toast.error(STALE_TOAST);
   }
   refreshDetails(id: string): void {
     this.store.dispatch(CollectionActions.refreshCollection({ id }));
@@ -204,12 +217,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   @ViewChild(CollectionBulkToolsComponent) private bulkTools?: CollectionBulkToolsComponent;
   /**
    * A window already open counted rows that no longer stand for the whole card. One that is
-   * sending stays, as the move window does, so a refusal is read.
+   * sending, or showing why it was refused, stays so the refusal is read.
    */
   private closeHeldWindows(): void {
     if (!this.selectionHold) return;
-    if (!this.bulkTools?.busy()) this.bulkDetailsOpen = false;
-    this.moves.closeBulkMove();
+    if (!this.bulkTools?.busy() && !this.bulkTools?.error()) this.bulkDetailsOpen = false;
+    if (!this.moves.moveError) this.moves.closeBulkMove();
   }
   closeBulkEdit(col: CollectionDetailDto): void {
     this.bulkDetailsOpen = false;
@@ -232,6 +245,23 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** A merged tile whose rows a filter may split: the ones it hides are not acted on. */
   get mayHideCopies(): boolean {
     return this.groupSameCard && this.filters.splitsPrintings;
+  }
+  /** What the line above cards that answer an older search says, with the reason when known. */
+  get staleMessage(): string {
+    const why = this.paging.failed;
+    return 'Showing what was last loaded.' + (typeof why === 'string' ? ` ${why}` : '');
+  }
+  /** The move window's line: a move takes whole rows, past what the filters show. */
+  get moveWindowLead(): string {
+    const lead = 'Choose where these copies go.';
+    const out = leftOutFinishes(
+      this.moves.selectedIds,
+      this.collection()?.cards ?? [],
+      this.filters,
+    );
+    if (!out) return this.mayHideCopies ? `${lead} Copies hidden by filters stay here.` : lead;
+    const takes = `${lead} Every copy moves, including ${out} copies your filters leave out.`;
+    return this.mayHideCopies ? `${takes} Other printings hidden by filters stay here.` : takes;
   }
   /** Reload in the move dialog: nothing was moved, so the selection stands. */
   reloadAfterRefusedMove(): void {
@@ -417,6 +447,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** The View control, which opens Build; focus returns to its trigger when Build closes. */
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
   private readonly injector = inject(Injector);
+  private readonly toast = inject(ToastService);
 
   /**
    * On a short landscape screen the filter bar (search, Filters, View, Select) renders in the
@@ -583,6 +614,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
     this.moves.rowsOf = (tile) => this.groupedRows(tile.oracleId) ?? [tile];
+    // The filter bar words a refused query and the selection bar a failed list. Build shows
+    // neither, so the toast says it there, as it does anywhere else (MtgEngine#1046).
+    this.queries.pageSaysFailure = (id, refused) => {
+      if (id !== this.collectionId) return refused;
+      return !this.swapMode && (refused || (this.moves.selectMode && this.selectionHold !== ''));
+    };
     // The store handed its collection over before bind() started the page service afresh.
     this.syncPaging(this.collection());
 
@@ -606,6 +643,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.queries.pageSaysFailure = null;
     this.paging.destroy();
     this.destroy$.next();
     this.destroy$.complete();

@@ -68,3 +68,19 @@ describe('ToastService one at a time on a phone', () => {
     expect(messages(service)).toEqual([]);
   }));
 });
+
+describe('ToastService on a short screen (MtgEngine#1066)', () => {
+  it('shows one toast at a time on a phone held sideways, so none runs off the top', () => {
+    TestBed.configureTestingModule({
+      providers: [
+        {
+          provide: BreakpointsService,
+          useValue: { isPhone: signal(false), isShortViewport: signal(true) },
+        },
+      ],
+    });
+    const service = TestBed.inject(ToastService);
+    expect(service.isQueued(0, 3)).toBeTrue();
+    expect(service.isQueued(2, 3)).toBeFalse();
+  });
+});

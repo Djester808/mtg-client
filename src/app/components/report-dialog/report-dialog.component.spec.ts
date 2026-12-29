@@ -203,6 +203,32 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     http.expectOne('/api/safety/reports').flush(null);
   });
 
+  it('keeps the counter, note and failure readable at 100% and 200% text (MtgEngine#1066)', () => {
+    const root = document.documentElement.style;
+    fixture.componentInstance.error = 'The report did not send.';
+    // OnPush: the component is marked through an input.
+    fixture.componentRef.setInput('subject', 'bob');
+    fixture.detectChanges();
+    const style = (selector: string) => getComputedStyle(el.querySelector(selector)!);
+    try {
+      for (const [scale, count, note] of [
+        [1, 12, 16],
+        [2, 24, 32],
+      ] as const) {
+        root.setProperty('--text-scale', String(scale));
+        expect(parseFloat(style('.report-count').fontSize)).toBe(count);
+        expect(parseFloat(style('.report-note').fontSize)).toBe(note);
+      }
+    } finally {
+      root.removeProperty('--text-scale');
+    }
+    const token = document.createElement('i');
+    token.style.color = 'var(--danger-text)';
+    el.appendChild(token);
+    expect(style('.report-error').color).toBe(getComputedStyle(token).color);
+    expect(style('.report-error').marginTop).toBe('8px');
+  });
+
   it('tells a profile report it will not hide anything', () => {
     fixture.componentRef.setInput('kind', 'Profile');
     fixture.detectChanges();

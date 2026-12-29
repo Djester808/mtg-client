@@ -3,7 +3,7 @@ import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
-import { sseErrorMessage, streamFailure } from '../utils/sse';
+import { sseErrorMessage, streamBroke, streamFailure } from '../utils/sse';
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Store } from '@ngrx/store';
@@ -493,7 +493,7 @@ export class DeckApiService {
             this.zone.run(() => subscriber.complete());
             return;
           }
-          emit({ type: 'error', message: (err as Error)?.message ?? 'Stream failed' });
+          emit({ type: 'error', message: streamBroke(err, 'Stream failed') });
           this.zone.run(() => subscriber.complete());
         }
       })();
