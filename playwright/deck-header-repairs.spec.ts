@@ -1,0 +1,145 @@
+import type { BrowserContext, Page } from '@playwright/test';
+import deck from './fixtures/deck-detail.json';
+import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY, openMore } from './support/deck-page';
+import { capture, expect, openRoute, routeFixtures, settle, test, textScale } from './support/kit';
+
+// Renaming, the menus and the header's edges on the new deck page (MtgEngine#848).
+
+const NAME = 'Commander Faeries of the Long Name';
+const TAGS = ['flyers', 'budget', 'tribal synergy', 'control', 'casual kitchen table', 'tempo'];
+
+async function openDeck(page: Page, context: BrowserContext, over: object = {}) {
+  await routeFixtures(page);
+  await page.route('**/api/decks/' + deck.id, (route) =>
+    route.fulfill({ json: { ...deck, name: NAME, tags: TAGS, ...over } }),
+  );
+  await openRoute(page, context, { id: 'deck', path: DECK, ready: DECK_READY, signedIn: true });
+  await settle(page);
+}
+
+const boardTop = async (page: Page) =>
+  (await page.locator('app-deck-detail app-board-switch').first().boundingBox())!.y;
+
+for (const [width, height] of [
+  [375, 667],
+  [320, 667],
+  [667, 375],
+] as const) {
+  for (const scale of [1, 2] as const) {
+    test(`Rename from More at ${width} x${scale}`, async ({ page, context }, info) => {
+      test.skip(info.project.name !== 'se-375');
+      await page.setViewportSize({ width, height });
+      await openDeck(page, context);
+      await textScale(page, scale);
+      const menu = await openMore(page);
+      await menu.getByRole('menuitem', { name: 'Rename' }).click();
+      const field = page.locator('.rename-input');
+      await expect(field).toBeFocused();
+      expect(
+        await field.evaluate((i: HTMLInputElement) =>
+          i.value.slice(i.selectionStart!, i.selectionEnd!),
+        ),
+      ).toBe(NAME);
+      await settle(page);
+      await capture(page, `rename-${width}-x${scale}`);
+      const box = (await field.boundingBox())!;
+      const more = (await page.locator('.deck-more-btn').boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      // Beside More it ends before it; a field on a line of its own stands clear of it.
+      const apart =
+        box.x + box.width <= more.x ||
+        box.y >= more.y + more.height ||
+        box.y + box.height <= more.y;
+      expect(apart, `field ${JSON.stringify(box)} more ${JSON.stringify(more)}`).toBe(true);
+      await field.press('Enter');
+      await expect(field).toBeHidden();
+      await expect(page.locator('.deck-more-btn')).toBeFocused();
+    });
+  }
+}
+
+test('a tap elsewhere closes the rename field', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await openDeck(page, context);
+  const menu = await openMore(page);
+  await menu.getByRole('menuitem', { name: 'Rename' }).click();
+  await expect(page.locator('.rename-input')).toBeFocused();
+  await page.locator('.deck-count').tap();
+  await expect(page.locator('.rename-input')).toBeHidden();
+});
+
+test('Enter on a computer returns focus to the pencil, and Escape saves nothing', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  let saves = 0;
+  page.on('request', (r) => {
+    if (r.method() !== 'GET' && r.url().includes('/api/decks/')) saves++;
+  });
+  await openDeck(page, context);
+  const pencil = page.getByRole('button', { name: 'Rename deck' });
+  await pencil.click();
+  await page.locator('.rename-input').fill('Another name');
+  await page.locator('.rename-input').press('Escape');
+  await expect(pencil).toBeFocused();
+  expect(saves).toBe(0);
+  // Enter's own click must not reach the pencil it hands focus to.
+  await pencil.press('Enter');
+  await page.locator('.rename-input').press('Enter');
+  await expect(pencil).toBeFocused();
+  await expect(page.locator('.rename-input')).toBeHidden();
+});
+
+for (const project of ['se-375', 'desktop-1280']) {
+  test(`opening More, Format or the tag field does not move the board on ${project}`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== project);
+    await openDeck(page, context);
+    const top = await boardTop(page);
+    await openMore(page);
+    await settle(page);
+    await capture(page, 'more-open');
+    expect(await boardTop(page), 'More').toBe(top);
+    await page.keyboard.press('Escape');
+    await page.getByRole('button', { name: /^Pauper/ }).click();
+    await settle(page);
+    expect(await boardTop(page), 'Format').toBe(top);
+    if (project === 'desktop-1280') {
+      await page.keyboard.press('Escape');
+      await page.getByRole('textbox', { name: 'Add a tag' }).focus();
+      await settle(page);
+      expect(await boardTop(page), 'tag').toBe(top);
+    }
+  });
+}
+
+test('the tags start on the line of the rows above at 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await openDeck(page, context);
+  await textScale(page, 2);
+  await capture(page, 'tags-x2');
+  const edge = async (selector: string) =>
+    (await page
+      .locator('app-deck-detail ' + selector)
+      .first()
+      .boundingBox())!.x;
+  expect(await edge('.detail-header .deck-tag')).toBe(await edge('.back-btn'));
+});
+
+test('a phone stands the board switch 8 px under the header rule', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await openDeck(page, context);
+  const header = (await page.locator('app-deck-detail .detail-header').boundingBox())!;
+  expect((await boardTop(page)) - (header.y + header.height)).toBe(8);
+});

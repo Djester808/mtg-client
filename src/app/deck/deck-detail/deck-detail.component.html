@@ -60,10 +60,9 @@
             aria-label="Deck name"
             [(ngModel)]="renameDraft"
             autocomplete="off"
-            (keydown.enter)="commitRename(deck)"
-            (keydown.escape)="cancelRename()"
-            (blur)="commitRename(deck)"
-            autofocus
+            (keydown.enter)="$event.preventDefault(); commitRename(deck); focusRenameOpener()"
+            (keydown.escape)="cancelRename(); focusRenameOpener()"
+            (blur)="isRenaming && commitRename(deck)"
           />
         </div>
 

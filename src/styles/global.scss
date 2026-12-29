@@ -2972,6 +2972,9 @@ app-deck-detail {
 
   .rename-input {
     flex: 1;
+    // A field's own width would run it under More on a phone.
+    min-width: 0;
+    width: 100%;
     background: var(--bg-raised);
     border: 1px solid rgba(167, 139, 250, 0.5);
     border-radius: 6px;

@@ -3411,7 +3411,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (this.offline()) return;
     this.renameDraft = deck.name;
     this.isRenaming = true;
-    this.cdr.markForCheck();
+    // Drawn now, inside the tap, so a phone raises its keyboard for the field.
+    this.cdr.detectChanges();
+    const field = this.host.nativeElement.querySelector<HTMLInputElement>('.rename-input');
+    if (!field) return;
+    // ngModel writes the name a tick later; it must be there to be selected.
+    field.value = deck.name;
+    field.focus();
+    // Backward, so a long name shows its start.
+    field.setSelectionRange(0, field.value.length, 'backward');
+    field.scrollLeft = 0;
   }
 
   commitRename(deck: DeckDetailDto): void {
@@ -3426,6 +3435,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   cancelRename(): void {
     this.isRenaming = false;
     this.cdr.markForCheck();
+  }
+
+  /** After Enter or Escape the field goes, so focus goes back to what opens it. */
+  focusRenameOpener(): void {
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>('.rename-btn, .deck-more-btn')
+      ?.focus({ preventScroll: true });
   }
 
   addTag(deck: DeckDetailDto, tag: string): void {
