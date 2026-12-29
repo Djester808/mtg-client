@@ -186,6 +186,8 @@ describe('DeckEffects Build queue', () => {
     step(-1, other);
     store.dispatch(DeckActions.removeCard({ deckId: 'd', cardId: 'y' }));
     http.expectOne({ method: 'POST', url: cards }).flush({ ...row, quantity: 2 });
+    // The board has taken y off the screen, so the minus reads the deck for it.
+    http.expectOne(url).flush({ ...deck, cards: [{ ...row, quantity: 2 }, other] });
     const minus = http.expectOne({ method: 'PUT', url: cards + '/y' });
     expect(minus.request.body).toEqual({
       quantity: 1,
@@ -201,6 +203,34 @@ describe('DeckEffects Build queue', () => {
     expect(state.buildSteps).toEqual([]);
     expect(messages).toEqual([]);
   });
+
+  for (const between of [true, false])
+    it(`keeps a waiting minus pressed under a temporary id (other card between: ${between})`, () => {
+      const other = { ...row, id: 'y', oracleId: 'oy', scryfallId: 'py' };
+      const temp = { ...other, id: 'pending-main-py' };
+      step(1, temp);
+      step(1, temp);
+      if (between) step(1);
+      step(-1, temp);
+      http.expectOne({ method: 'POST', url: cards }).flush(other);
+      if (between) http.expectOne({ method: 'POST', url: cards }).flush({ ...other, quantity: 2 });
+      store.dispatch(DeckActions.removeCard({ deckId: 'd', cardId: 'y' }));
+      http
+        .expectOne({ method: 'POST', url: cards })
+        .flush(between ? { ...row, quantity: 2 } : { ...other, quantity: 2 });
+      const left = between ? { ...row, quantity: 2 } : row;
+      // With another card between, y is off the screen when the minus runs: it reads the deck.
+      // Without one, the add answering first has put y back.
+      if (between) http.expectOne(url).flush({ ...deck, cards: [left, { ...other, quantity: 2 }] });
+      const minus = http.expectOne({ method: 'PUT', url: cards + '/y' });
+      expect(minus.request.body.quantity).toBe(1);
+      minus.flush({ ...other, quantity: 1 });
+      const removal = http.expectOne((r) => r.method === 'DELETE' && r.url === cards + '/y');
+      expect(removal.request.params.get('seen.quantity')).toBe('1');
+      removal.flush(null);
+      expect(state.activeDeck?.cards).toEqual([left]);
+      expect(messages).toEqual([]);
+    });
 
   it('puts the row back when a removal is kept as a minus', () => {
     press('all');
@@ -875,6 +905,8 @@ describe('DeckEffects Build queue', () => {
 
   it('reports an absent printing without deleting another row', () => {
     step(-1, { ...row, id: 'gone', scryfallId: 'gone' });
+    // One read looks for the row on the server, one recovers after the failure.
+    http.expectOne(url).flush(deck);
     http.expectOne(url).flush(deck);
     expect(messages).toEqual(['Card no longer available.']);
     expect(state.activeDeck?.cards).toEqual([row]);

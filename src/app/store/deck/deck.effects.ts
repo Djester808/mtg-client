@@ -174,7 +174,11 @@ export class DeckEffects {
           switchMap(({ activeDeck }) => {
             const deck = recovered ?? activeDeck;
             recovered = undefined;
-            return step.delta === -1 && deck?.id !== deckId ? this.api.getDeck(deckId) : of(deck);
+            // A minus needs its row. The open deck can be another one, or lack it: the press was
+            // made under a temporary id, or a waiting board Remove has taken it off the screen.
+            return step.delta === -1 && (deck?.id !== deckId || !buildTarget(deck.cards, step.row))
+              ? this.api.getDeck(deckId)
+              : of(deck);
           }),
           switchMap((deck) =>
             this.writeStep(step, deck).pipe(
@@ -194,11 +198,7 @@ export class DeckEffects {
     { deckId, row, delta }: BuildStep,
     deck: DeckDetailDto | null,
   ): Observable<ReturnType<typeof DeckActions.buildSettled>> {
-    let current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
-    // A board Remove takes its row off the screen before it is sent. A minus made before it
-    // still has that card to work on, from the row the press saw.
-    if (!current && this.store.selectSignal((s) => s.deck.pendingCardUpdates)()?.[row.id])
-      current = row;
+    const current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
     let write: Observable<CollectionCardDto | null>;
     if (delta === 1) {
       const { oracleId, scryfallId, board, language } = row;
