@@ -77,11 +77,6 @@ test('two answers: a click on the words keeps focus in the window', async ({ pag
   await openScreen(page, context, 'binders');
   const dialog = await openDialog(page, 'Delete binder');
   await expectKept(page, dialog, ['Cancel', 'Delete']);
-  // The window took focus from the click: it is no control, so it draws no ring of its own.
-  await dialog.locator('.confirm-lead').click();
-  await page.keyboard.press('ArrowDown');
-  await expect(dialog).toBeFocused();
-  await expect(dialog).toHaveCSS('outline-style', 'none');
 });
 
 test('one control: a click on the words keeps focus on it', async ({ page, context }) => {

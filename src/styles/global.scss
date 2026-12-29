@@ -6446,11 +6446,6 @@ app-collection-detail .card-tile {
 main h1[tabindex='-1']:focus {
   outline: none;
 }
-// Nor does a window a click focused (DialogFocusDirective): a key pressed there, such as an
-// arrow to scroll, would ring the whole window.
-[appDialogFocus][tabindex='-1']:focus {
-  outline: none;
-}
 
 html {
   font-size: calc(16px * var(--text-scale, 1));
