@@ -109,8 +109,124 @@ describe('DialogFocusDirective', () => {
     opener.remove();
   });
 
+  // MtgEngine#1084: a click on a window's words leaves focus on the page.
+  describe('with focus on the page', () => {
+    const made: { destroy(): void; nativeElement: HTMLElement }[] = [];
+    const openWindow = () => {
+      const fixture = TestBed.createComponent(WordsDialogHostComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      made.push(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+      return {
+        fixture,
+        root: el.querySelector<HTMLElement>('div')!,
+        words: el.querySelector<HTMLElement>('p')!,
+        buttons: Array.from(el.querySelectorAll('button')),
+      };
+    };
+    const lose = () => (document.activeElement as HTMLElement).blur();
+    const key = (name: string, shiftKey = false) => {
+      const event = new KeyboardEvent('keydown', {
+        key: name,
+        shiftKey,
+        bubbles: true,
+        cancelable: true,
+      });
+      document.body.dispatchEvent(event);
+      return event;
+    };
+    const press = (on: HTMLElement, clientY = 0) =>
+      on.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientY }));
+
+    afterEach(() => {
+      for (const fixture of made.splice(0)) {
+        fixture.destroy();
+        fixture.nativeElement.remove();
+      }
+    });
+
+    it('leaves the window unfocusable, so a click does not take the scroll keys', () => {
+      expect(openWindow().root.hasAttribute('tabindex')).toBeFalse();
+    });
+
+    it('goes on from the words pressed, both ways', () => {
+      const { words, buttons } = openWindow();
+      press(words);
+      lose();
+      expect(key('Tab').defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(buttons[1]);
+      lose();
+      key('Tab', true);
+      expect(document.activeElement).toBe(buttons[0]);
+    });
+
+    it('goes by place for a press on the box that holds the controls', () => {
+      const { root, buttons } = openWindow();
+      const gap = buttons[1].getBoundingClientRect().bottom + 2;
+      press(root, gap);
+      lose();
+      key('Tab');
+      expect(document.activeElement).toBe(buttons[2]);
+      press(root, gap);
+      lose();
+      key('Tab', true);
+      expect(document.activeElement).toBe(buttons[1]);
+    });
+
+    it('starts at an end with no press, and wraps past the last control', () => {
+      const { buttons } = openWindow();
+      lose();
+      key('Tab', true);
+      expect(document.activeElement).toBe(buttons[2]);
+      press(buttons[2]);
+      lose();
+      key('Tab');
+      expect(document.activeElement).toBe(buttons[0]);
+    });
+
+    it('is heard by the top window only, and by none once closed', () => {
+      const under = openWindow();
+      const over = openWindow();
+      // TestBed takes the first root out of the page to put in the second.
+      document.body.prepend(under.fixture.nativeElement);
+      lose();
+      key('Tab');
+      expect(document.activeElement).toBe(over.buttons[0]);
+      over.fixture.destroy();
+      lose();
+      key('Tab');
+      expect(document.activeElement).toBe(under.buttons[0]);
+      under.fixture.destroy();
+      lose();
+      expect(key('Tab').defaultPrevented).toBeFalse();
+    });
+
+    it('sends Escape to the window once, and leaves it to a control outside', () => {
+      const { root } = openWindow();
+      let heard = 0;
+      let page = 0;
+      const count = () => page++;
+      root.addEventListener('keydown', () => heard++);
+      document.addEventListener('keydown', count);
+      const outside = document.createElement('button');
+      document.body.appendChild(outside);
+      try {
+        outside.focus();
+        key('Escape');
+        expect([heard, page]).withContext('a toast keeps its own Escape').toEqual([0, 1]);
+        outside.blur();
+        key('Escape');
+        expect([heard, page]).toEqual([1, 2]);
+      } finally {
+        outside.remove();
+        document.removeEventListener('keydown', count);
+      }
+    });
+  });
+
   // MtgEngine#438: the scanner focuses itself when the step that held focus goes.
-  it('wraps Shift+Tab from the dialog itself to its last control, and leaves Tab alone there', () => {
+  it('sends Shift+Tab from the dialog itself to its last control, and Tab to its first', () => {
     TestBed.configureTestingModule({ imports: [DialogHostComponent] });
     const fixture = TestBed.createComponent(DialogHostComponent);
     fixture.detectChanges();
@@ -125,9 +241,9 @@ describe('DialogFocusDirective', () => {
     };
     expect(press(true)).withContext('Shift+Tab kept in').toBeTrue();
     expect(document.activeElement).toBe(buttons[1]);
-    // Plain Tab from the dialog goes on to its first control by itself.
-    expect(press(false)).withContext('Tab left to the browser').toBeFalse();
-    expect(document.activeElement).toBe(root);
+    // Left to the browser, Tab would stop on a body that scrolls (MtgEngine#1084).
+    expect(press(false)).withContext('Tab kept in').toBeTrue();
+    expect(document.activeElement).toBe(buttons[0]);
     fixture.destroy();
   });
 
@@ -229,6 +345,16 @@ describe('DialogFocusDirective', () => {
     fixture.destroy();
   });
 });
+
+@Component({
+  standalone: true,
+  imports: [DialogFocusDirective],
+  template:
+    '<div appDialogFocus><button style="display:block">One</button><p>words</p>' +
+    '<button style="display:block;margin-bottom:8px">Two</button>' +
+    '<button style="display:block">Three</button></div>',
+})
+class WordsDialogHostComponent {}
 
 @Component({
   standalone: true,
