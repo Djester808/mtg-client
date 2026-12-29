@@ -173,8 +173,9 @@
   gap: 8px;
   width: 100%;
   // The glossary rows sit straight in the scrolling column, which would squeeze a wrapped term
-  // to the 44px floor and draw it over the next one.
-  flex-shrink: 0;
+  // to the 44px floor and draw it over the next one. This is a list row, not a drawer header:
+  // the two only share their flex line.
+  flex: none;
   min-height: $tap-min;
   padding: 7px 16px;
   background: transparent;
