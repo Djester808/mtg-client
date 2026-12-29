@@ -16,7 +16,7 @@ import { provideStore, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -625,6 +625,21 @@ describe('DeckDetailComponent — tile flip', () => {
       expect(component.modalViewScryfallId).toBe('default');
     });
   }
+
+  it('keeps the printing the reader chose when the list answers late', async () => {
+    const { component } = await setup();
+    const service = TestBed.inject(PrintingsService) as jasmine.SpyObj<PrintingsService>;
+    const answer = new Subject<PrintingDto[]>();
+    service.cached.and.returnValue(null);
+    service.get.and.returnValue(answer);
+    component.openCard(unpinned());
+    expect(component.modalViewScryfallId).toBeNull();
+    component.modalViewScryfallId = 'reprint';
+
+    answer.next(listed);
+
+    expect(component.modalViewScryfallId).toBe('reprint');
+  });
 
   it('setting modalFlipped updates the corresponding tile flip state', async () => {
     const { component } = await setup();

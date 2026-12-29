@@ -1274,6 +1274,46 @@ describe('CardModalComponent', () => {
     root.remove();
   });
 
+  /** The window in the page with the compact bar drawn, and the title name's in-view output. */
+  function drawnBar() {
+    const inView = fixture.debugElement
+      .query(By.directive(InViewDirective))
+      .injector.get(InViewDirective).inViewChange;
+    const root: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(root);
+    fixture.detectChanges();
+    const find = (selector: string) => root.ownerDocument.querySelector<HTMLElement>(selector)!;
+    find('.modal-compact').style.display = 'block';
+    return { inView, root, titleClose: find('.modal-close-btn'), find };
+  }
+
+  it('hands focus to the bar, without scrolling, when the title bar holding it leaves', () => {
+    const { inView, root, titleClose, find } = drawnBar();
+    const barClose = find('.modal-compact-close');
+    const focus = spyOn(barClose, 'focus').and.callThrough();
+    titleClose.focus();
+
+    inView.emit(false);
+
+    expect(document.activeElement).toBe(barClose);
+    expect(focus).toHaveBeenCalledOnceWith({ preventScroll: true });
+    root.remove();
+  });
+
+  it('leaves focus where it is when the control holding it does not go away', () => {
+    const { inView, root, find } = drawnBar();
+    const outside = document.body.appendChild(document.createElement('input'));
+    const focus = spyOn(find('.modal-compact-close'), 'focus');
+    outside.focus();
+
+    inView.emit(false);
+
+    expect(document.activeElement).toBe(outside);
+    expect(focus).not.toHaveBeenCalled();
+    outside.remove();
+    root.remove();
+  });
+
   it('closes from the compact bar', () => {
     const closed = spyOn(component, 'close');
     (document.querySelector('.modal-compact-close') as HTMLButtonElement).click();
