@@ -109,8 +109,27 @@ describe('DialogFocusDirective', () => {
     opener.remove();
   });
 
+  // MtgEngine#1084: a click on the words must land on the window, or its keys are never heard.
+  it('lets a click on its words focus it, without making it a Tab stop', () => {
+    TestBed.configureTestingModule({ imports: [DialogHostComponent] });
+    const fixture = TestBed.createComponent(DialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    expect(root.getAttribute('tabindex')).toBe('-1');
+    fixture.destroy();
+  });
+
+  it('keeps the tabindex a window was written with', () => {
+    TestBed.configureTestingModule({ imports: [TabStopDialogHostComponent] });
+    const fixture = TestBed.createComponent(TabStopDialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    expect(root.getAttribute('tabindex')).toBe('0');
+    fixture.destroy();
+  });
+
   // MtgEngine#438: the scanner focuses itself when the step that held focus goes.
-  it('wraps Shift+Tab from the dialog itself to its last control, and leaves Tab alone there', () => {
+  it('sends Shift+Tab from the dialog itself to its last control, and Tab to its first', () => {
     TestBed.configureTestingModule({ imports: [DialogHostComponent] });
     const fixture = TestBed.createComponent(DialogHostComponent);
     fixture.detectChanges();
@@ -125,9 +144,9 @@ describe('DialogFocusDirective', () => {
     };
     expect(press(true)).withContext('Shift+Tab kept in').toBeTrue();
     expect(document.activeElement).toBe(buttons[1]);
-    // Plain Tab from the dialog goes on to its first control by itself.
-    expect(press(false)).withContext('Tab left to the browser').toBeFalse();
-    expect(document.activeElement).toBe(root);
+    // Left to the browser, Tab would stop on a body that scrolls (MtgEngine#1084).
+    expect(press(false)).withContext('Tab kept in').toBeTrue();
+    expect(document.activeElement).toBe(buttons[0]);
     fixture.destroy();
   });
 
@@ -229,6 +248,13 @@ describe('DialogFocusDirective', () => {
     fixture.destroy();
   });
 });
+
+@Component({
+  standalone: true,
+  imports: [DialogFocusDirective],
+  template: '<div appDialogFocus tabindex="0"><button>Only</button></div>',
+})
+class TabStopDialogHostComponent {}
 
 @Component({
   standalone: true,

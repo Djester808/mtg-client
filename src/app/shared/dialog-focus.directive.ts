@@ -51,6 +51,9 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     // A control marked [autofocus] is where the dialog's task starts (the Name field of a
     // create form); otherwise the first control.
     const host = this.host.nativeElement;
+    // A click on the words lands on the window itself. Left to the page it went to the body,
+    // where the window hears no key and Shift+Tab walks out behind it (MtgEngine#1084).
+    if (!host.hasAttribute('tabindex')) host.tabIndex = -1;
     // A backdrop press can focus the page. Angular detaches the dialog before destroy.
     this.ancestor = host.parentElement?.closest<HTMLElement>('[tabindex]') ?? null;
     const preferred = host.hasAttribute('autofocus')
@@ -68,11 +71,13 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
     const first = controls[0],
       last = controls[controls.length - 1];
     const active = this.document.activeElement;
-    // Focus on the dialog itself (tabindex -1, after the step it was on went) is before first.
-    if (event.shiftKey && (active === first || active === this.host.nativeElement)) {
+    // Focus on the dialog itself (a click on its words, or a step that went) is outside the
+    // loop: left to the browser, Tab stops on a scrolling body, and Shift+Tab leaves from there.
+    const self = active === this.host.nativeElement;
+    if (event.shiftKey && (active === first || self)) {
       event.preventDefault();
       last.focus();
-    } else if (!event.shiftKey && active === last) {
+    } else if (!event.shiftKey && (active === last || self)) {
       event.preventDefault();
       first.focus();
     }
