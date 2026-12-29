@@ -2,6 +2,7 @@ import { CollectionCardDto } from '../../models/card.models';
 import {
   CardLegalityIssue,
   DeckDetailDto,
+  DeckLegalityDto,
   DeckLegalityIssue,
 } from '../../services/deck-api.service';
 import { COMMANDER_PROBLEMS } from '../deck-legality.service';
@@ -99,31 +100,38 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
   const format = formatName(deck.format);
   const problems: DeckProblem[] = [];
   for (const issue of verdict.issues) problems.push(deckProblem(issue, deck, format));
-  for (const entry of verdict.cards) {
-    const rows = judgedRows(deck, entry.oracleId);
-    const card = rows.find((c) => (c.board ?? 'main') === 'main') ?? rows[0] ?? null;
-    // The server's limit per card (Seven Dwarves has 7). An older server sends none: the
-    // format's usual limit is said, and copies are not cut down to a number that is a guess.
-    const limit = entry.limit ?? (SINGLETON_FORMATS.includes(deck.format) ? 1 : 4);
-    for (const issue of entry.issues) {
-      const max = issue === 'Restricted' ? 1 : limit;
-      const canKeep = issue === 'Restricted' || (issue === 'TooManyCopies' && entry.limit != null);
-      problems.push({
-        id: `${entry.oracleId}-${issue}`,
-        title: entry.name,
-        note: cardNote(issue, format, entry.copies, max, entry.outsideColors.join('')),
-        card,
-        fixes: !card ? [] : canKeep ? ['keep', 'maybe', 'remove'] : ['maybe', 'remove'],
-        keep: max,
-      });
-    }
-  }
+  for (const entry of verdict.cards) problems.push(...cardProblems(entry, deck, format));
 
   const count = problems.length;
   const state =
     count > 0 || !verdict.isLegal ? 'fix' : verdict.isComplete === false ? 'unchecked' : 'legal';
   const label = state === 'fix' ? `${count} to fix` : state === 'legal' ? 'Legal' : 'Not checked';
   return { state, count, label, problems, checks: checks(deck), uncheckedNote: note };
+}
+
+/** One problem per rule a card breaks, with the fixes its rows allow. */
+function cardProblems(
+  entry: DeckLegalityDto['cards'][number],
+  deck: DeckDetailDto,
+  format: string,
+): DeckProblem[] {
+  const rows = judgedRows(deck, entry.oracleId);
+  const card = rows.find((c) => (c.board ?? 'main') === 'main') ?? rows[0] ?? null;
+  // The server's limit per card (Seven Dwarves has 7). An older server sends none: the
+  // format's usual limit is said, and copies are not cut down to a number that is a guess.
+  const limit = entry.limit ?? (SINGLETON_FORMATS.includes(deck.format!) ? 1 : 4);
+  return entry.issues.map((issue) => {
+    const max = issue === 'Restricted' ? 1 : limit;
+    const canKeep = issue === 'Restricted' || (issue === 'TooManyCopies' && entry.limit != null);
+    return {
+      id: `${entry.oracleId}-${issue}`,
+      title: entry.name,
+      note: cardNote(issue, format, entry.copies, max, entry.outsideColors.join('')),
+      card,
+      fixes: !card ? [] : canKeep ? ['keep', 'maybe', 'remove'] : ['maybe', 'remove'],
+      keep: max,
+    };
+  });
 }
 
 function deckProblem(issue: DeckLegalityIssue, deck: DeckDetailDto, format: string): DeckProblem {

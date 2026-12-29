@@ -197,7 +197,8 @@ test('the Filters panel stays with its button as cards disappear', async ({
   const gap = async () => {
     const b = (await trigger.boundingBox())!;
     const p = (await panel.boundingBox())!;
-    return [Math.round(p.y - b.y - b.height), Math.round(p.x - b.x)];
+    // The button ends at View and takes its count's room on the left, so its right edge holds.
+    return [Math.round(p.y - b.y - b.height), Math.round(p.x - b.x - b.width)];
   };
   const before = await gap();
   await panel.locator('[data-chips="colors"]').getByRole('button', { name: 'Green' }).click();
