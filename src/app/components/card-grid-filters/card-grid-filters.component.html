@@ -20,18 +20,6 @@
     (changed)="filtersChange.emit()"
   >
     <ng-content select="[cgfView]"></ng-content>
-    <!-- The page's own display controls, folded behind View. -->
-    <button
-      *ngIf="viewMenu"
-      #menuTrigger
-      class="cgf-menu-btn cgf-view-btn"
-      type="button"
-      [class.is-open]="menuOpen"
-      [attr.aria-expanded]="menuOpen"
-      (click)="toggleMenu($event)"
-    >
-      <i class="bi bi-sliders" aria-hidden="true"></i> View
-    </button>
   </app-collection-filters>
 
   <!-- Below the bar's breakpoint every control folds in here and the bar keeps one line:
@@ -55,7 +43,7 @@
   <!-- `display: contents` at full width, so everything inside is laid out by the bar's
        own grid; a dropping panel below the button once the bar is narrow. -->
   <div
-    *ngIf="!panelBar || viewMenu"
+    *ngIf="!panelBar"
     class="cgf-clusters"
     appDialogFocus
     [dialogActive]="covering"

@@ -6,24 +6,37 @@
  * to Tab in from the top of the page. It goes back to the toolbar button that opened it.
  */
 
-export type DeckDrawer = 'stats' | 'commander' | 'mana' | 'suggest' | 'refine' | 'search';
+export type DeckDrawer =
+  | 'stats'
+  | 'commander'
+  | 'notes'
+  | 'rules'
+  | 'tags'
+  | 'mana'
+  | 'suggest'
+  | 'refine'
+  | 'search';
 
-/** Each drawer's element on the page and the toolbar button that opens it. */
-const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; opener: string }>> = {
-  stats: { region: '.side-panel', opener: '.tool-btn[title="Stats"]' },
-  commander: { region: '.side-panel', opener: '.tool-btn--cmdr' },
-  mana: { region: '.mana-panel-wrap', opener: '.tool-btn--mana' },
-  suggest: { region: '.suggestions-panel-wrap', opener: '.tool-btn--suggest' },
-  refine: { region: '.refine-panel-wrap', opener: '.tool-btn--refine' },
-  // The Add Cards panel: the header's button, a Commander deck's, or the empty board's.
-  search: {
-    region: 'app-card-search-panel',
-    opener: '.header-add-btn, .vbar-add-btn, .add-btn-primary',
-  },
+const INSIGHTS = '.deck-insights-btn';
+const MORE = '.deck-more-btn';
+
+/** Each drawer's element on the page and the buttons that open it, best first. */
+const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; openers: string[] }>> = {
+  stats: { region: '.side-panel', openers: [INSIGHTS] },
+  // A phone has no commander button: its More menu opens the drawer.
+  commander: { region: '.side-panel', openers: ['.tool-btn--cmdr', MORE] },
+  notes: { region: '.side-panel', openers: [MORE] },
+  rules: { region: '.side-panel', openers: ['.deck-status-btn'] },
+  tags: { region: '.side-panel', openers: [MORE] },
+  mana: { region: '.mana-panel-wrap', openers: [INSIGHTS] },
+  suggest: { region: '.suggestions-panel-wrap', openers: [MORE] },
+  refine: { region: '.refine-panel-wrap', openers: [MORE] },
+  // The Add Cards panel: the header's button, or the empty board's.
+  search: { region: 'app-card-search-panel', openers: ['.header-add-btn', '.add-btn-primary'] },
 };
 
-/** Any drawer button: where focus goes when the one that opened the drawer cannot take it. */
-const ANY_OPENER = '.tool-btn';
+/** Where focus goes when the button that opened the drawer cannot take it. */
+const ANY_OPENER = [INSIGHTS, MORE];
 
 /** The page's own heading, the last place focus can go: it names where the user is. */
 const HEADING = 'h1';
@@ -74,11 +87,9 @@ export function returnFocusFromDrawer(host: HTMLElement, drawer: DeckDrawer): vo
     el.focus({ preventScroll: true });
     return doc.activeElement === el;
   };
-  const opener = DECK_DRAWERS[drawer].opener;
-  const candidates = [
-    ...Array.from(host.querySelectorAll<HTMLElement>(opener)),
-    ...Array.from(host.querySelectorAll<HTMLElement>(ANY_OPENER)),
-  ];
+  const candidates = [...DECK_DRAWERS[drawer].openers, ...ANY_OPENER].flatMap((selector) =>
+    Array.from(host.querySelectorAll<HTMLElement>(selector)),
+  );
   if (candidates.some(take)) return;
   const heading = host.querySelector<HTMLElement>(HEADING);
   if (!heading) return;

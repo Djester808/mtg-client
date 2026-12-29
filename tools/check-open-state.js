@@ -5,16 +5,11 @@ const path = require('node:path');
 const { stripComments } = require('./strip-comments');
 
 const home = 'src/app/home/home.component.html';
-const deck = 'src/app/deck/deck-detail/deck-detail.component.html';
 const forum = 'src/app/forum/forum-list/forum-list.component.html';
 // Match the whole handler in its own template so a new opener beside it still fails.
 const exceptions = [
   [home, /^setSortBy\('(name|cmc)'\)$/], // One sort key.
   [home, 'toggleSortDir()'], // Ascending or descending, neither is off.
-  [deck, /^setStackDensity\('(full|half|name)'\)$/], // One stack density.
-  [deck, /^setTextStyle\((true|false)\)$/], // Text or thumbnails.
-  [deck, /^setViewMode\('(list|visual|free)', deck\)$/], // One deck view.
-  [deck, /^groupDir = '(h|v)'$/], // Rows or columns.
   ['src/app/forum/forum-detail/forum-detail.component.html', 'setViewMode(v.value)'], // One post view.
   [forum, 'setSortBy(s.value)'], // One post sort key.
   [forum, /^setViewMode\('(grid|list)'\)$/], // One post layout.

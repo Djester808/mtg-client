@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { DECK_READY, openInsights } from './support/deck-page';
 import {
   capture,
   expect,
@@ -21,7 +22,7 @@ import {
 const DECK = {
   id: 'deck-detail',
   path: '/deck/d0000000-0000-4000-8000-000000000103',
-  ready: '.tool-btn',
+  ready: DECK_READY,
   signedIn: true,
 };
 const COMMANDERS = { id: 'commanders', path: '/community/commanders', ready: '.commander-card' };
@@ -108,7 +109,7 @@ test('each Deck Stats chart switch is a radio group named for its section', asyn
 }) => {
   await routeFixtures(page);
   await openRoute(page, context, DECK);
-  await page.locator('.tool-btn[title="Stats"]').first().click();
+  await openInsights(page);
   const group = page.locator('.side-panel app-chart-type-toggle').first().getByRole('radiogroup');
   await expect(group).toBeVisible();
   await settle(page);
