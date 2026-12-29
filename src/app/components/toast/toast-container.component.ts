@@ -270,19 +270,20 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     if (!drawn.length) return;
     layer.style.top = layer.style.bottom = '';
     const obstacles = toastObstacles(this.document, this.lastField);
-    const sum = () =>
-      drawn.reduce((total, t) => total + covered(t.getBoundingClientRect(), obstacles), 0);
     const coveredAt = (flipped: boolean) => {
       layer.classList.toggle('is-flipped', flipped);
-      return sum();
+      return drawn.reduce((total, t) => total + covered(t.getBoundingClientRect(), obstacles), 0);
     };
     let there = coveredAt(first);
-    if (there && coveredAt(!first) >= there) coveredAt(first);
+    if (there) {
+      const other = coveredAt(!first);
+      if (other < there) there = other;
+      else layer.classList.toggle('is-flipped', first);
+    }
     // Both edges cover something a dialog holds: its head, a field or an action row. Look
     // for a better place between them then.
-    there = sum();
     const from = underHead(this.document);
-    if (there && from !== undefined) this.moveToFreest(from, there, sum);
+    if (there && from !== undefined) this.moveToFreest(from, there, drawn, obstacles);
     const banner = undoBanner(this.document);
     this.parkedOn = null;
     if (banner && drawn.some((t) => covered(t.getBoundingClientRect(), [[banner, 1]]))) {
@@ -302,17 +303,21 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
    * screen, and leaves it at the first place that covers the least, or at its edge when no
    * place covers less than `there`, what it covers now.
    */
-  private moveToFreest(from: number, there: number, sum: () => number): void {
+  private moveToFreest(
+    from: number,
+    there: number,
+    drawn: Element[],
+    obstacles: [DOMRect, number][],
+  ): void {
     const style = this.layer.style;
-    const moveTo = (top: number) => {
-      style.top = `${top}px`;
-      style.bottom = 'auto';
-    };
     // The foot itself: the flipped edge stands above a selection dock, which is out of reach
     // behind a dialog.
     style.top = 'auto';
     style.bottom = 'calc(8px + var(--safe-bottom))';
     const lowest = this.layer.getBoundingClientRect().top;
+    // Every toast moves by the same distance. Score the whole stack without laying it
+    // out again at every candidate.
+    const boxes = drawn.map((toast) => toast.getBoundingClientRect());
     const spots = [from];
     for (let top = navBarBottom(this.document) + 2; top < lowest; top += 2) spots.push(top);
     spots.push(lowest);
@@ -320,13 +325,15 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     let least = there;
     for (const spot of spots) {
       const top = Math.min(spot, lowest);
-      moveTo(top);
-      const cost = sum();
+      const cost = boxes.reduce((sum, box) => sum + covered(box, obstacles, top - lowest), 0);
       if (cost < least) [best, least] = [top, cost];
       if (!least) break;
     }
     if (best === undefined) style.top = style.bottom = '';
-    else moveTo(best);
+    else {
+      style.top = `${best}px`;
+      style.bottom = 'auto';
+    }
   }
 
   /** Read on every change detection, so switching the setting takes effect on the next toast. */

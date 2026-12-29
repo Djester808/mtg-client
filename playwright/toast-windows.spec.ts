@@ -7,6 +7,7 @@ import {
   openScreen,
   resize,
   settle,
+  settleLayout,
   test,
   textScale,
 } from './support/kit';
@@ -103,3 +104,75 @@ for (const name of Object.keys(WINDOWS) as (keyof typeof WINDOWS)[]) {
     }
   }
 }
+
+// MtgEngine#1104: no place in Import Deck is as tall as the message. The foot of the long list
+// box is the least harm: not the list's first lines, and not the Format field under it.
+test('Import Deck at 375x667: a toast lies on the list’s foot, not on a field', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'the size is set here');
+  await fonts(page, 'dejavu');
+  await resize(page, { width: 375, height: 667 });
+  await openScreen(page, context, 'decks');
+  const dialog = await openDialog(page, 'Import Deck');
+  await raise(page);
+  await settle(page);
+  await capture(page, 'toast-Import-Deck-375-1x');
+  expect(await under(dialog)).toEqual([]);
+  const toast = (await page.locator('.toast').boundingBox())!;
+  const list = (await dialog.locator('textarea').boundingBox())!;
+  expect(toast.y).toBeGreaterThanOrEqual(list.y + 96);
+});
+
+// Turned sideways the list's first lines are the least harm: the other place is on a button.
+test('Import Deck at 667x375: a toast leaves the buttons free', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375', 'the size is set here');
+  await fonts(page, 'dejavu');
+  await resize(page, { width: 667, height: 375 });
+  await openScreen(page, context, 'decks');
+  const dialog = await openDialog(page, 'Import Deck');
+  await raise(page);
+  await settle(page);
+  await capture(page, 'toast-Import-Deck-667-1x');
+  expect(await under(dialog)).toEqual([]);
+});
+
+// MtgEngine#1104: placement measures the navbar with a temporary node. Another raise
+// on that mutation used to keep the browser in the observer's microtask queue forever.
+test('a toast in a modal stays put when the page behind it changes', async ({ page, context }) => {
+  await openScreen(page, context, 'decks');
+  await page.evaluate(() => {
+    const dialog = document.body.appendChild(document.createElement('dialog'));
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.showModal();
+  });
+  await settleLayout(page);
+  const counts = await page.evaluate(async (message) => {
+    type Container = {
+      toastService: { show(m: string, k: string, ms: number): void };
+      place(first: boolean): void;
+    };
+    const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+    const host = ng['getComponent'](document.querySelector('app-toast-container')) as Container;
+    const layer = document.querySelector<HTMLElement>('.toast-layer')!;
+    const counts = { raises: 0, placements: 0 };
+    layer.addEventListener('beforetoggle', (event) => {
+      if ((event as ToggleEvent).newState === 'open') counts.raises++;
+    });
+    const place = host.place.bind(host);
+    host.place = (first) => {
+      // Stop feeding the loop once it has failed, so the timer still gets a turn.
+      if (++counts.placements <= 2) place(first);
+    };
+    host.toastService.show(message, 'error', 0);
+    ng['applyChanges'](host);
+    document.body.appendChild(document.createElement('div')).remove();
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+    return counts;
+  }, LONGEST);
+  await expect(
+    page.locator('dialog:modal[aria-modal="true"] .toast-layer:popover-open .toast'),
+  ).toBeVisible();
+  expect(counts).toEqual({ raises: 1, placements: 1 });
+});

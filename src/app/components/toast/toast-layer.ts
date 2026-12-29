@@ -29,17 +29,20 @@ export function raiseLayer(layer: HTMLElement, home: Element, toasts: boolean): 
 /** Calls `changed` when a sheet or dialog opens or goes, so the layer can be raised again. */
 export function watchLayers(layer: HTMLElement, changed: () => void): () => void {
   const document = layer.ownerDocument;
+  // Another caller can hide the popover without changing the page at all.
+  const hidden = () => layer.matches('[popover]:not(:popover-open)');
   const toggled = (event: Event) => {
-    if (event.target !== layer) changed();
+    if (event.target !== layer || hidden()) changed();
   };
   document.addEventListener('toggle', toggled, true);
   const observer = new MutationObserver((records) => {
     const opened = records.some((r) => r.attributeName === 'open');
     // Removed with the dialog that held it, or left a popover by a sheet that was removed. In
-    // a modal dialog it is a popover by right: raising it on every change would not end, as
+    // a modal dialog an open popover belongs there: raising it on every change would not end, as
     // placing a toast changes the page (shell-metrics measures with a probe).
     const stale =
       !layer.isConnected ||
+      hidden() ||
       (layer.hasAttribute('popover') && !lastModal(document) && !otherPopover(document, layer));
     if (opened || stale) changed();
   });

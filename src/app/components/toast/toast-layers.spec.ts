@@ -101,6 +101,75 @@ describe('ToastContainerComponent over sheets', () => {
     expect(raised).not.toHaveBeenCalled();
   });
 
+  it('raises a hidden popover again while its modal dialog is still open', async () => {
+    const dialog = make('dialog', FULL);
+    dialog.showModal();
+    const toast = show(mount());
+    const layer = toast.closest<HTMLElement>('.toast-layer')!;
+    await settled();
+    layer.hidePopover();
+    make('div', '').remove();
+    await settled();
+    expect(layer.matches(':popover-open')).toBeTrue();
+    layer.hidePopover();
+    await settled(); // No page mutation this time.
+    expect(layer.matches(':popover-open')).toBeTrue();
+    expect(toast.contains(atCentre(toast))).toBeTrue();
+  });
+
+  it('does not count the toast’s own Dismiss button inside a native modal', () => {
+    const dialog = make('dialog', FULL);
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.showModal();
+    const toast = show(mount());
+    const close = toast.querySelector('.toast-close')!;
+    expect(dialog.contains(close)).toBeTrue();
+    expect(covered(close.getBoundingClientRect(), toastObstacles(document, null))).toBe(0);
+  });
+
+  it('protects a deck list’s first lines more than its foot, and less than a field', () => {
+    const dialog = make('div', FULL);
+    dialog.setAttribute('aria-modal', 'true');
+    make(
+      'textarea',
+      'position:fixed;top:100px;left:0;width:200px;height:180px;box-sizing:border-box',
+      dialog,
+    );
+    const obstacles = toastObstacles(document, null);
+    const cost = (top: number) => covered(new DOMRect(0, top, 200, 1), obstacles);
+    expect([100, 195, 196, 279].map(cost)).toEqual([200 * 3, 200 * 3, 200 * 2, 200 * 2]);
+  });
+
+  it('counts only visible pixels of text areas and the active and last fields', () => {
+    const scroller = make(
+      'div',
+      'position:fixed;top:200px;left:0;width:300px;height:60px;overflow:auto',
+    );
+    const css = 'display:block;width:300px;height:60px;margin:0;box-sizing:border-box';
+    const last = make('input', css, scroller);
+    const active = make('textarea', css, scroller);
+    make('div', 'height:100px', scroller);
+    active.focus();
+    scroller.scrollTop = 30;
+    const obstacles = toastObstacles(document, last);
+    const cost = (top: number) => covered(new DOMRect(0, top, 300, 30), obstacles);
+    expect([170, 200, 230, 260].map(cost)).toEqual([0, 9000 * 3, 9000 * (3 + 4), 0]);
+  });
+
+  it('finds the first free 2px step without measuring the toast at each step', () => {
+    const dialog = make('div', FULL);
+    dialog.setAttribute('aria-modal', 'true');
+    const wide = 'position:fixed;left:0;width:100%;height:100px;box-sizing:border-box';
+    make('button', wide + ';top:61px', dialog);
+    make('button', wide + ';bottom:0', dialog);
+    const fixture = mount();
+    const toast = show(fixture);
+    const reads = spyOn(toast, 'getBoundingClientRect').and.callThrough();
+    fixture.componentInstance.keepClear();
+    expect(toast.getBoundingClientRect().top).toBe(162);
+    expect(reads.calls.count()).toBeLessThanOrEqual(6);
+  });
+
   it('does not keep off the part of a button that its window has scrolled out of sight', () => {
     const dialog = make('div', 'position:fixed;inset:0');
     dialog.setAttribute('aria-modal', 'true');
