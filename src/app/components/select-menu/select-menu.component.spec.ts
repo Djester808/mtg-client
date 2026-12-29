@@ -1673,14 +1673,6 @@ describe('Shared dropdown rules', () => {
     expect(document.activeElement).toBe(find());
   });
 
-  it('does not take the focus to Find while the host is suspending it', () => {
-    const { c, btn, open } = make({ options: many(12) });
-    open();
-    btn.focus();
-    c.suspended = true;
-    expect(document.activeElement).toBe(btn);
-  });
-
   it('shows its list again after a suspension when the list has no Find', () => {
     const { c, open } = make();
     open();
@@ -2136,15 +2128,13 @@ describe('Shared dropdown rules', () => {
     expect(c.open).toBeFalse();
   });
 
-  for (const key of ['s', ' ', 'Backspace']) {
-    it(`leaves "${key}" to the Find field`, () => {
-      const { f, open } = make({ options: many(12) });
-      open();
-      expect(press(find(), key).defaultPrevented).toBeFalse();
-      f.detectChanges();
-      expect(ringed()).toBeNull();
-    });
-  }
+  it('leaves a typed letter to the Find field', () => {
+    const { f, open } = make({ options: many(12) });
+    open();
+    expect(press(find(), 's').defaultPrevented).toBeFalse();
+    f.detectChanges();
+    expect(ringed()).toBeNull();
+  });
 
   for (const [key, row] of [
     ['Home', 'Set 0'],

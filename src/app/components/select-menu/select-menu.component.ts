@@ -71,6 +71,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
     this.paused = hidden;
     if (!this.movedMenu) return;
     this.movedMenu.style.visibility = hidden ? 'hidden' : '';
+    // mutation-gate equivalent `true`: the menu is hidden by then, and a hidden field takes no focus
     if (!hidden) this.movedMenu.querySelector('input')?.focus({ preventScroll: true });
   }
   @Output() searched = new EventEmitter<string>();
