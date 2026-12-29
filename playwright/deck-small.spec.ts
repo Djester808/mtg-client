@@ -18,6 +18,7 @@ import {
   textScale,
   settle,
 } from './support/kit';
+import { DECK_READY, moreItem, openMore, pickMore } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 
 for (const count of [0, 3, 4]) {
@@ -31,7 +32,7 @@ for (const count of [0, 3, 4]) {
     await openRoute(page, context, {
       id: 'deck-detail',
       path: '/deck/' + deck.id,
-      ready: '.publish-btn',
+      ready: DECK_READY,
       signedIn: true,
     });
     const original = page.viewportSize()!;
@@ -46,9 +47,13 @@ for (const count of [0, 3, 4]) {
       await textScale(page, scale);
       await settle(page);
       const header = page.locator('.detail-header');
-      await expect(header.locator('.deck-tag')).toHaveText(tags);
-      const items = header.locator('.deck-tag,.deck-tag-input,.publish-btn,.export-btn');
-      await expect(items).toHaveCount(count + 3);
+      // A phone and a short landscape keep tags, Publish and Export behind More.
+      const compact = (await header.locator('.deck-tags-row').count()) === 0;
+      if (compact) await pickMore(page, 'Tags');
+      const home = compact ? page.locator('.side-panel.is-open') : header;
+      await expect(home.locator('.deck-tag')).toHaveText(tags);
+      const items = home.locator('.deck-tag,.deck-tag-input,.publish-btn');
+      await expect(items).toHaveCount(count + (compact ? 1 : 2));
       const boxes = await items.evaluateAll((nodes) =>
         nodes.map((n) => {
           const { x, y, right, bottom } = n.getBoundingClientRect();
@@ -57,20 +62,6 @@ for (const count of [0, 3, 4]) {
       );
 
       await capture(page, 'deck-actions-' + count + '-' + width + '-' + scale);
-      if (width === 667 && scale === 2) {
-        for (const button of await header.locator('.export-btn,.publish-btn').all()) {
-          await button.scrollIntoViewIfNeeded();
-          await button.click({ trial: true });
-        }
-        await capture(page, 'deck-actions-landscape-scrolled');
-      }
-      if (width === 320 && scale === 2 && count) {
-        const row = (await header.locator('.header-actions').boundingBox())!;
-        for (const action of boxes.slice(-2)) {
-          expect.soft(action.x).toBeCloseTo(row.x, 0);
-          expect.soft(action.right - action.x).toBeCloseTo(row.width, 0);
-        }
-      }
       for (const box of boxes) {
         expect(box.right).toBeGreaterThan(box.x);
         expect(box.right).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -87,6 +78,12 @@ for (const count of [0, 3, 4]) {
             )
             .toBe(true);
       }
+      if (compact) await page.getByRole('button', { name: 'Close tags' }).click();
+      const menu = await openMore(page);
+      for (const item of compact ? (['Publish', 'Export'] as const) : (['Export'] as const))
+        await moreItem(menu, item).click({ trial: true });
+      await page.keyboard.press('Escape');
+      await expect(menu).toHaveCount(0);
     }
   });
 }
@@ -119,7 +116,7 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   await openBuild(page);
@@ -261,10 +258,10 @@ async function deckPage(page: Page, context: BrowserContext, tall = false) {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  if (tall) await expect(page.locator('.detail-header .deck-tag')).toHaveCount(4);
+  if (tall) await expect(page.locator('.detail-header .header-name')).toContainText('Championship');
 }
 
 /** Build, the way a reader reaches it: through the deck's View panel. */

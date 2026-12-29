@@ -14,6 +14,7 @@ import { type Locator, type Page } from '@playwright/test';
 import collection from './fixtures/collection-detail.json';
 import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
+import { DECK_READY, openCommander, openDeckDrawer } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 import {
   capture,
@@ -368,12 +369,6 @@ function checkPaint(
       expect.soft(active.shadow).not.toBe(closed.shadow);
     }
     if (name === 'set-list') {
-      expect.soft(active.caret).toBe('up');
-      expect.soft(closed.caret).toBe('down');
-    }
-    if (['Singleton', 'Identity', 'Legality'].includes(name)) {
-      expect.soft(active.ink).toBe(closed.ink);
-      expect.soft(active.edge).toBe(closed.ink);
       expect.soft(active.caret).toBe('up');
       expect.soft(closed.caret).toBe('down');
     }
@@ -799,17 +794,13 @@ test.describe('mouse including folded layouts', () => {
 
   const deckButtons = {
     Format: '.format-btn',
-    Singleton: '.cp-check.bad-singleton',
-    Legality: '.cp-check.bad-banned',
-    Identity: '.cp-check.bad-color-id',
+    Rules: '.deck-status-btn',
     Bracket: '.cp-bracket',
     Grid: '.view-trigger',
-    AddCards: '.vbar-add-btn',
-    Stats: '.tool-btn[title="Stats"]',
+    AddCards: '.header-add-btn',
+    Stats: '.deck-insights-btn',
     Commander: '.tool-btn--cmdr',
-    Mana: '.tool-btn--mana',
-    Refine: '.tool-btn--refine',
-    Suggest: '.tool-btn--suggest',
+    More: '.deck-more-btn',
     Keep: '.rf-keep',
     Suggestions: '.sugg-chip[aria-pressed]',
     Build: '.build-toggle',
@@ -856,36 +847,19 @@ test.describe('mouse including folded layouts', () => {
       await openRoute(page, context, {
         id: 'commander-deck',
         path: '/deck/' + deck.id,
-        ready: '.tool-btn--cmdr',
+        ready: DECK_READY,
         signedIn: true,
       });
       if (name === 'Grid') await phone(page);
-      if (name === 'Singleton') {
-        const desktop = page.viewportSize()!;
-        await resize(page, { width: 320, height: 667 });
-        await settleLayout(page);
-        const row = page.locator('.vbar-checks');
-        const [sibling] = await tokenDump(row.locator('span.cp-check').first());
-        const chips = await tokenDump(row.locator('button.cp-check'), 'deck-validation-320');
-        const available = await row.evaluate((el) => el.clientWidth);
-        expect(chips).toHaveLength(3);
-        for (const chip of chips) {
-          expect.soft(chip.fontSize, chip.element).toBe(sibling.fontSize);
-          expect.soft(chip.box.height, chip.element).toBe(sibling.box.height);
-          expect.soft(chip.box.width, chip.element).toBeLessThanOrEqual(available);
-        }
-        await resize(page, desktop);
-        await settleLayout(page);
-      }
       if (name === 'Build') await openDeckView(page);
-      if (name === 'Bracket') await page.locator('.tool-btn--cmdr:visible').first().click();
+      if (name === 'Bracket') await openCommander(page);
       if (name === 'Keep') {
         await page.route('**/api/decks/*/ai-refine', (r) =>
           r.fulfill({
             json: { deckSizeBefore: 5, swaps: [{ out: 'Island', in: 'Swamp', why: 'Mana' }] },
           }),
         );
-        await page.locator('.tool-btn--refine:visible').first().click();
+        await openDeckDrawer(page, 'refine');
         await page.locator('.rf-intro button').click();
       }
       if (name === 'Suggestions') {
@@ -909,7 +883,7 @@ test.describe('mouse including folded layouts', () => {
           }),
         );
         await page.route('**/api/decks/synergy/batch', (r) => r.fulfill({ json: [] }));
-        await page.locator('.tool-btn--suggest:visible').first().click();
+        await openDeckDrawer(page, 'suggest');
         await page.locator('.sugg-generate-btn').click();
         await page.locator('.sugg-more-btn').first().click();
       }
