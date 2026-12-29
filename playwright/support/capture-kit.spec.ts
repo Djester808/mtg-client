@@ -487,6 +487,63 @@ test.describe('helpers', () => {
     expect(await page.evaluate(() => [screen.width, innerWidth > 320])).toEqual([320, true]);
   });
 
+  /** Holds the browser's own resize event back from the page, and runs `then` in its place. */
+  const holdResize = (page: Page, then: 'redeliver' | 'reload') =>
+    page.evaluate((then) => {
+      addEventListener(
+        'resize',
+        (event) => {
+          if (!event.isTrusted) return;
+          event.stopImmediatePropagation();
+          if (then === 'reload') setTimeout(() => location.reload(), 100);
+          else setTimeout(() => dispatchEvent(new Event('resize')), 300);
+        },
+        true,
+      );
+    }, then);
+
+  test('resize tells the page when the size was already set directly', async ({ page }) => {
+    await page.setContent('<meta name="viewport" content="width=device-width, initial-scale=1">');
+    await page.setViewportSize({ width: 375, height: 600 });
+    await holdResize(page, 'redeliver');
+    await page.evaluate(() => {
+      addEventListener('resize', () => (document.title = String(innerWidth)));
+    });
+    await page.setViewportSize({ width: 412, height: 600 });
+    await resize(page, { width: 412, height: 600 });
+    expect(await page.title()).toBe('412');
+  });
+
+  test('resize outlives a reload of the page', async ({ page }) => {
+    await page.goto('about:blank');
+    await page.setViewportSize({ width: 375, height: 600 });
+    await holdResize(page, 'reload');
+    await resize(page, { width: 412, height: 600 });
+    expect(await page.evaluate(() => screen.width)).toBe(412);
+  });
+
+  test('resize keeps its deadline when the page stops answering', async ({ page }) => {
+    test.setTimeout(20_000);
+    const never = () => new Promise<never>(() => undefined);
+    // The one boundary faked: a page that does not answer an evaluate.
+    const stuck = {
+      setViewportSize: () => Promise.resolve(),
+      viewportSize: () => page.viewportSize(),
+      evaluate: never as unknown as Page['evaluate'],
+    };
+    await expect(resize(stuck, { width: 412, height: 500 }, 200)).rejects.toThrow(
+      'resize to 412 x 500: Chromium did not answer in 200 ms',
+    );
+    let asked = 0;
+    const later = {
+      ...stuck,
+      evaluate: (() => (asked++ ? never() : Promise.resolve())) as unknown as Page['evaluate'],
+    };
+    await expect(resize(later, { width: 412, height: 500 }, 200)).rejects.toThrow(
+      'resize to 412 x 500: no resize event in 200 ms; the page did not answer',
+    );
+  });
+
   test('capture writes only when CAPTURE_DIR is set, under the project name', async ({
     page,
   }, info) => {
