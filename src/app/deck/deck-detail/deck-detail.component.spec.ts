@@ -15,7 +15,7 @@ import { ActivatedRoute, provideRouter, Router } from '@angular/router';
 import { provideStore, Store } from '@ngrx/store';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject } from 'rxjs';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
@@ -183,6 +183,151 @@ async function setup(extraProviders: Provider[] = []) {
   (store.dispatch as jasmine.Spy).calls.reset();
   return { component, fixture, store };
 }
+
+describe('DeckDetailComponent — Build and board edits', () => {
+  const island = makeDeckCard({ cardDetails: makeCard({ name: 'Island' }) });
+  const other = makeDeckCard({ id: 'other', oracleId: 'other', scryfallId: 'other-print' });
+  const deck = makeDeck([island, other]);
+  let fixture: ComponentFixture<DeckDetailComponent>;
+  let page: DeckDetailComponent;
+  let root: HTMLElement;
+  const frame = window.frameElement as HTMLElement;
+  let oldWidth: string;
+  const settings = ['deck-swap-mode', 'deck-layout-free-deck-1', 'deck-free-deck-1'];
+  let savedSettings: (string | null)[];
+  let previousEntry: unknown;
+
+  beforeEach(async () => {
+    oldWidth = frame.style.width;
+    savedSettings = settings.map((key) => localStorage.getItem(key));
+    previousEntry = history.state;
+    frame.style.width = '375px';
+    history.replaceState({ deckBuild: true }, '');
+    for (const key of settings) localStorage.removeItem(key);
+    fixture = await configure([
+      CollectionUndoService,
+      DeckApiService,
+      provideStore({ deck: deckReducer, forum: forumReducer }),
+    ]);
+    page = fixture.componentInstance;
+    root = fixture.nativeElement;
+    fixture.detectChanges();
+    TestBed.inject(Store).dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+  });
+  afterEach(() => {
+    frame.style.width = oldWidth;
+    history.replaceState(previousEntry, '');
+    settings.forEach((key, index) => {
+      const value = savedSettings[index];
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    });
+    TestBed.resetTestingModule();
+  });
+
+  it('deletes a selected Free slot even when its card details are missing', () => {
+    page.setViewMode('free', deck);
+    const col = page.freeColumns.find((c) => c.cardIds.includes(other.id))!;
+    page.selectedCardSlots.set(col.id + '/' + col.cardIds.indexOf(other.id), other.id);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+    expect(page.currentDeck?.cards).toEqual([island]);
+  });
+
+  it('removes only the suggested card from the open deck', () => {
+    page.removeSuggestedCard(island.oracleId);
+    expect(page.currentDeck?.cards).toEqual([other]);
+  });
+
+  it('removes just the last copy of a row missing details from the board', () => {
+    page.decrement(other);
+    expect(page.currentDeck?.cards).toEqual([island]);
+  });
+
+  it('leaves phone focus on Done when Build opens from the board', () => {
+    expect(innerWidth).toBe(375);
+    page.toggleSwapMode();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(document.activeElement).toBe(root.querySelector('.summary [data-undo-focus]'));
+  });
+
+  it('returns to the saved board scroll position after Build hid the board', () => {
+    const board = root.querySelector<HTMLElement>('.groups-area')!;
+    board.style.cssText = 'height:80px;max-height:80px;overflow:auto;flex:none';
+    const view = root.querySelector<HTMLElement>('app-collection-view')!;
+    view.style.cssText = 'display:block;height:30px;overflow:auto';
+    const viewButton = view.querySelector<HTMLElement>('.view-trigger')!;
+    viewButton.style.marginTop = '180px';
+    expect(viewButton.getBoundingClientRect().top).toBeGreaterThan(
+      view.getBoundingClientRect().bottom,
+    );
+    const spacer = document.createElement('div');
+    spacer.style.minHeight = '600px';
+    board.append(spacer);
+    board.scrollTop = 125;
+    expect(board.scrollTop).toBe(125);
+    page.toggleSwapMode();
+    fixture.detectChanges();
+    board.scrollTop = 0;
+    page.toggleSwapMode();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(board.scrollTop).toBe(125);
+    expect(document.activeElement).toBe(viewButton);
+    expect(view.scrollTop).toBe(0);
+  });
+
+  const commanderCard = makeCard({
+    name: 'Captain',
+    oracleId: 'captain',
+    cardId: 'captain',
+    colorIdentity: [ManaColor.Green],
+  });
+  for (const surface of ['Build', 'Add Cards']) {
+    function openPanel() {
+      if (surface === 'Build') page.toggleSwapMode();
+      else page.toggleSearchPanel();
+      fixture.detectChanges();
+      return surface === 'Build' ? page.build!.panel : page.searchPanel!;
+    }
+
+    it('shows a color identity conflict in ' + surface + ' without requesting a score', () => {
+      const panel = openPanel();
+      const offColor = makeCard({ colorIdentity: [ManaColor.Red] });
+      panel.fitRequested.emit({ card: offColor, commanderCard });
+      expect(panel.getSynergyScore(offColor.oracleId)).toEqual({
+        score: 0,
+        reason: 'Color identity violation — cannot be played in a Captain deck.',
+      });
+      TestBed.inject(HttpTestingController).expectNone('/api/decks/synergy');
+    });
+
+    it('puts a returned fit score on the requested card in ' + surface, () => {
+      const panel = openPanel();
+      const land = makeCard({ name: 'Forest', oracleId: 'forest', cardId: 'forest' });
+      panel.fitRequested.emit({ card: land, commanderCard });
+      const request = TestBed.inject(HttpTestingController).expectOne({
+        method: 'POST',
+        url: '/api/decks/synergy',
+      });
+      expect(request.request.body).toEqual({
+        commanderOracleId: 'captain',
+        commanderName: 'Captain',
+        commanderText: '',
+        cardOracleId: 'forest',
+        cardName: 'Forest',
+        cardText: '',
+        deckCardNames: ['Island'],
+      });
+      request.flush({ score: 7, reason: 'Makes green mana.' });
+      expect(panel.getSynergyScore(land.oracleId)).toEqual({
+        score: 7,
+        reason: 'Makes green mana.',
+      });
+    });
+  }
+});
 
 // ── filteredCards ────────────────────────────────────────────────────────────
 
@@ -3254,6 +3399,14 @@ describe('DeckDetailComponent — where an added card lands', () => {
       (b) => b.textContent?.trim().split(/\s+/)[0] ?? '',
     );
   }
+
+  it('bumps Main for a suggestion even when Side is the active board', async () => {
+    const { component, fixture } = await setup();
+    component.activeBoard = 'side';
+    fixture.detectChanges();
+    component.addSuggestedCard(drop);
+    expect(bumped(fixture, '.board-tab')).toEqual(['Mainboard']);
+  });
 
   it('bumps the active board tab in the board view', async () => {
     const { component, fixture } = await setup();

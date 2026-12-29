@@ -151,9 +151,9 @@
 </div>
 <app-confirm-dialog
   *ngIf="open && confirmingRemove()"
-  [heading]="removeLabel + '?'"
+  [heading]="removeHeading"
   [message]="removeMessage"
-  [confirmLabel]="removeLabel"
+  [confirmLabel]="confirmLabel"
   (confirmed)="confirmRemove()"
   (cancelled)="cancelRemove()"
 ></app-confirm-dialog>

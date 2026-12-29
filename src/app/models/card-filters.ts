@@ -189,9 +189,13 @@ export class CardFilters {
    * card's rows. Colour, type and mana value are the card's own, the same on every printing.
    */
   get splitsPrintings(): boolean {
+    return !!this.finish || this.splitsBeyondFinish;
+  }
+
+  /** The same, for every such filter but Finish: these can hide copies of the shown finish. */
+  get splitsBeyondFinish(): boolean {
     return (
       !!this.location ||
-      !!this.finish ||
       !!this.condition ||
       !!this.language ||
       !!this.tag ||
