@@ -99,14 +99,17 @@ export class DialogFocusDirective implements AfterViewChecked, OnDestroy {
   }
   private controls() {
     // A reserved control (such as Clear before the first filter) has a box
-    // but cannot receive focus, so it cannot be either end of the Tab loop.
+    // but cannot receive focus, so it cannot be either end of the Tab loop. Nor can
+    // one inside an inert part of the dialog (rows off while they are sent).
     return Array.from(
       this.host.nativeElement.querySelectorAll<HTMLElement>(
         'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),a[href],[tabindex="0"]',
       ),
     ).filter(
       (element) =>
-        element.getClientRects().length > 0 && getComputedStyle(element).visibility === 'visible',
+        element.getClientRects().length > 0 &&
+        getComputedStyle(element).visibility === 'visible' &&
+        !element.closest('[inert]'),
     );
   }
 }

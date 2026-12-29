@@ -20,7 +20,34 @@ class AutofocusDialogHostComponent {}
   template: '<div appDialogFocus><p>Nothing to focus yet</p></div>',
 })
 class EmptyDialogHostComponent {}
+@Component({
+  standalone: true,
+  imports: [DialogFocusDirective],
+  template:
+    '<div appDialogFocus><ul inert><li><button>Off</button></li></ul><button>Only</button></div>',
+})
+class InertDialogHostComponent {}
 describe('DialogFocusDirective', () => {
+  // MtgEngine#1048: a send turns the rows off with inert, so they are no stop of the loop.
+  it('takes no inert control for an end of the Tab loop', () => {
+    TestBed.configureTestingModule({ imports: [InertDialogHostComponent] });
+    const fixture = TestBed.createComponent(InertDialogHostComponent);
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement.querySelector('div');
+    const only = root.querySelectorAll('button')[1];
+    expect(document.activeElement).toBe(only);
+    const key = new KeyboardEvent('keydown', {
+      key: 'Tab',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    only.dispatchEvent(key);
+    expect(key.defaultPrevented).withContext('Shift+Tab kept in').toBeTrue();
+    expect(document.activeElement).toBe(only);
+    fixture.destroy();
+  });
+
   it('restores the opener after a backdrop press focuses the former page ancestor', () => {
     const page = document.createElement('main');
     page.tabIndex = -1;
