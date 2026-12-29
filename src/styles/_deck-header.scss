@@ -1,6 +1,7 @@
 @use 'breakpoints' as *;
 @use 'controls' as *;
 @use 'detail-page' as *;
+@use 'layers';
 
 /// The top of the deck page (MtgEngine#848): one wrapping line on a wide screen; on a phone or
 /// its side rail, title and More, then format, status, count and price, then Insights and Add
@@ -129,6 +130,8 @@
 
   // A short name's place is too narrow to type in; the one-row header has room to the right.
   .detail-header:not(.compact) .header-rename-field {
+    // Over the control it covers while the name is being typed.
+    z-index: layers.local(1);
     right: auto;
     width: max(100%, 20rem);
   }
