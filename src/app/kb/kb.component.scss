@@ -172,6 +172,9 @@
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  // The glossary rows sit straight in the scrolling column, which would squeeze a wrapped term
+  // to the 44px floor and draw it over the next one.
+  flex-shrink: 0;
   min-height: $tap-min;
   padding: 7px 16px;
   background: transparent;
@@ -197,12 +200,6 @@
       color: var(--accent-text);
     }
   }
-}
-
-// The glossary rows sit straight in the scrolling column, which squeezed a wrapped term to the
-// 44px floor and drew it over the next one. Large text only, where terms wrap to three lines.
-:host-context([data-large-text]) .sidebar-item {
-  flex-shrink: 0;
 }
 
 // Wraps rather than ellipsing. Only one title in 521 rows does not fit a 375px screen
@@ -269,7 +266,8 @@
 // Same reasoning: the reference is the hit's name. The snippet beneath it is the part
 // that is deliberately a preview, and it keeps its two-line clamp.
 .hit-ref {
-  flex: 1;
+  // Under the badge rather than in a column narrower than about sixteen letters.
+  flex: 1 1 8em;
   color: var(--text-primary);
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));

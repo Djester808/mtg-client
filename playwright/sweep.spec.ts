@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test as unit, type Locator, type Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
+import rulesIndex from './fixtures/rules-index.json';
 import { ROUTES, type SnapshotRoute } from './routes';
 import { FORUM_POST } from './support/forum-post';
 import {
@@ -516,70 +517,119 @@ test('long names in the Rules sidebar wrap instead of running out of their row',
 }, info) => {
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'the spec sets the sizes');
   await openRoute(page, context, ROUTES.find((route) => route.id === 'kb')!);
+  // The glossary's longest term: short words, so it can squeeze into a narrow column.
+  const term = 'Remove from the Game, Removed, Removed-from-the-Game Zone (Obsolete)';
   await page.route('**/api/rules/search*', (route) =>
     route.fulfill({
       json: {
-        query: 'ability',
+        query: 'remove',
         total: 1,
         page: 1,
         pageSize: 50,
-        hits: [
-          {
-            kind: 'glossary',
-            ref: 'Characteristic-Defining Ability',
-            title: 'Characteristic-Defining Ability',
-            snippet: 'A kind of static ability.',
-          },
-        ],
+        hits: [{ kind: 'glossary', ref: term, title: term, snippet: 'An obsolete term.' }],
       },
     }),
   );
   await fonts(page, 'dejavu');
-  await page.locator('.kb-sidebar input').fill('ability');
-  await expect(page.locator('.hit-ref')).toHaveText('Characteristic-Defining Ability');
+  await page.locator('.kb-sidebar input').fill('remove');
+  await expect(page.locator('.hit-ref')).toHaveText(term);
   await sweep(page, {
     widths: rulesSizes,
     scales: [1, 2],
-    each: async ({ where, scale }) => {
+    each: async ({ where, width, scale }) => {
       expect(await sidewaysRoom(page), where).toEqual({ room: 0, left: 0 });
       await noCutText(page, '.kb-search-results', { where, skip: ['.hit-snippet'] });
-      const middles = await page.locator('.hit-head').evaluate((head) =>
+      const [badge, ref] = await page.locator('.hit-head').evaluate((head) =>
         Array.from(head.children).map((child) => {
-          const box = child.getBoundingClientRect();
-          return box.top + box.height / 2;
+          const { top, bottom } = child.getBoundingClientRect();
+          return { top, bottom };
         }),
       );
       // Beside its kind badge at 100% text, as before.
-      if (scale === 1) expect(Math.abs(middles[0] - middles[1]), where).toBeLessThan(2);
+      if (scale === 1) {
+        const apart = Math.abs(badge.top + badge.bottom - ref.top - ref.bottom) / 2;
+        expect(apart, where).toBeLessThan(2);
+      }
+      // In the 280px sidebar at 200% the column beside the badge is too narrow to read in.
+      if (scale === 2 && width === 1280) {
+        expect(ref.top, where).toBeGreaterThanOrEqual(badge.bottom);
+      }
     },
   });
 });
 
-test('wrapped glossary terms keep their own row at large text', async ({ page, context }, info) => {
+test('a rule number drops under a keyword name that leaves it no room', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'the spec sets the sizes');
+  await page.route(/\/api\/rules$/, (route) =>
+    route.fulfill({
+      json: {
+        ...rulesIndex,
+        keywords: [{ name: 'Cumulative upkeep', category: 'Keyword Ability', ruleRef: '702.24' }],
+      },
+    }),
+  );
+  await openRoute(page, context, ROUTES.find((route) => route.id === 'kb')!);
+  await fonts(page, 'dejavu');
+  await page.locator('.kb-tabs button').nth(1).click();
+  const row = page.locator('.sidebar-item');
+  await expect(row).toHaveText(/Cumulative upkeep/);
+  await sweep(page, {
+    widths: [rulesSizes[3]],
+    scales: [1, 2],
+    each: async ({ where, scale }) => {
+      const name = (await row.locator('.item-label').boundingBox())!;
+      const number = (await row.locator('.item-count').boundingBox())!;
+      if (scale === 1) expect(number.y, where).toBeLessThan(name.y + name.height);
+      else expect(number.y, where).toBeGreaterThanOrEqual(name.y + name.height);
+      expect(await sidewaysRoom(page), where).toEqual({ room: 0, left: 0 });
+    },
+  });
+});
+
+test('wrapped glossary terms keep their own row at every text size', async ({
+  page,
+  context,
+}, info) => {
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'the spec sets the sizes');
   await openRoute(page, context, ROUTES.find((route) => route.id === 'kb')!);
+  // Three lines and two lines of the 280px sidebar at 100% text, from the rules' glossary.
+  const long = [
+    'Remove from the Game, Removed, Removed-from-the-Game Zone (Obsolete)',
+    'Transforming Double-Faced Cards (Obsolete)',
+  ];
   // Enough rows to overflow the sidebar: a column that scrolls must not squeeze them first.
-  const entries = Array.from({ length: 30 }, (_, i) => ({
-    term: `Characteristic-Defining Ability ${i + 1}`,
-    definition: 'A kind of static ability.',
-  }));
+  const short = Array.from({ length: 30 }, (_, i) => `Renown ${i + 1}`);
+  const entries = [...long, ...short].map((term) => ({ term, definition: 'A rules term.' }));
   await page.route('**/api/rules/glossary*', (route) =>
-    route.fulfill({ json: { total: 30, page: 1, pageSize: 50, entries } }),
+    route.fulfill({ json: { total: entries.length, page: 1, pageSize: 50, entries } }),
   );
   await fonts(page, 'dejavu');
   await page.locator('.kb-tabs button').nth(2).click();
   const rows = page.locator('.sidebar-item');
-  await expect(rows).toHaveCount(30);
+  await expect(rows).toHaveCount(entries.length);
   await sweep(page, {
     widths: rulesSizes,
-    scales: [1.6, 2],
-    each: async ({ where }) => {
-      const spilled = await rows.evaluateAll((all) =>
-        Array.from(all)
-          .map((row) => row.scrollHeight - row.clientHeight)
-          .filter((extra) => extra > 0),
+    scales: [1, 1.6, 2],
+    each: async ({ where, scale }) => {
+      const drawn = await rows.evaluateAll((all) =>
+        Array.from(all).map((row) => ({
+          spilled: Math.max(0, row.scrollHeight - row.clientHeight),
+          height: row.getBoundingClientRect().height,
+        })),
       );
-      expect(spilled, where).toEqual([]);
+      expect(
+        drawn.filter((row) => row.spilled > 0),
+        where,
+      ).toEqual([]);
+      // A one-line row stays at the 44px floor.
+      if (scale === 1) {
+        expect(new Set(drawn.slice(long.length).map((row) => row.height)), where).toEqual(
+          new Set([44]),
+        );
+      }
     },
   });
 });
