@@ -107,6 +107,11 @@
   grid-template-columns: repeat(3, 1fr);
   gap: 4px;
   margin: 0 12px 12px;
+  // The size container the stacking step asks about. Its font is the tab label's, so a `ch`
+  // here is a `ch` of what the tabs draw.
+  container: kb-tabs / inline-size;
+  font-family: var(--font-display);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
 
   button {
     min-height: $tap-min;
@@ -115,8 +120,8 @@
     border: 1px solid var(--border-dim);
     border-radius: 7px;
     color: var(--text-secondary);
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    font-family: inherit;
+    font-size: inherit;
     letter-spacing: 0.02em;
     text-transform: uppercase;
     cursor: pointer;
@@ -140,6 +145,15 @@
   }
 }
 
+// The three do not fit in a row: one a line, never two and one. Three "Keywords", the widest
+// word, need 28-30ch and 38px of padding, borders and gaps (DejaVu Sans and Segoe UI). Large
+// text only: at 100% the row fits the narrowest sidebar, in DejaVu Sans by less than 1px.
+@container kb-tabs (width < calc(30ch + 38px)) {
+  :host-context([data-large-text]) .kb-tabs button {
+    grid-column: 1 / -1;
+  }
+}
+
 // ---- Sidebar rows ----------------------------------------------
 .group-label {
   padding: 10px 16px 4px;
@@ -152,10 +166,16 @@
 
 .sidebar-item {
   display: flex;
+  // A count drops under a name that leaves it no room.
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   width: 100%;
+  // The glossary rows sit straight in the scrolling column, which would squeeze a wrapped term
+  // to the 44px floor and draw it over the next one. This is a list row, not a drawer header:
+  // the two only share their flex line.
+  flex: none;
   min-height: $tap-min;
   padding: 7px 16px;
   background: transparent;
@@ -189,7 +209,6 @@
 // two lines is a name you can read, where "…Prevention Effe…" is not.
 .item-label {
   flex: 1;
-  min-width: 0;
   color: var(--text-primary);
   font-family: var(--font-body);
   font-size: calc(13px * var(--text-scale, 1));
@@ -198,6 +217,7 @@
 
 .item-count {
   flex-shrink: 0;
+  margin-left: auto;
   color: var(--text-dim);
   font-family: var(--font-display);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
@@ -207,6 +227,7 @@
 // ---- Search results --------------------------------------------
 .sidebar-item.hit {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   gap: 3px;
   padding-top: 9px;
@@ -216,6 +237,8 @@
 
 .hit-head {
   display: flex;
+  // The reference drops under its kind badge when its longest word does not fit beside it.
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
@@ -244,8 +267,8 @@
 // Same reasoning: the reference is the hit's name. The snippet beneath it is the part
 // that is deliberately a preview, and it keeps its two-line clamp.
 .hit-ref {
-  flex: 1;
-  min-width: 0;
+  // Under the badge rather than in a column narrower than about sixteen letters.
+  flex: 1 1 8em;
   color: var(--text-primary);
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));

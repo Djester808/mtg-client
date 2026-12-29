@@ -140,6 +140,8 @@ the rules now, and a control still on the old look is not a pattern to copy.
   `--ctl-font-size` gives 14 px on a phone, so it is not enough there. The shared field style is
   `ctl-field` (`styles/_controls.scss`). Until MtgEngine#886 changes it, it still draws the old
   border and focus ring.
+- The Decks sort and folder buttons stay 13 px on touch from 640 px, because iOS zooms only text
+  fields.
 - At rest the border is 1 px `--border-subtle` (3.2:1 on the fill). Hover is lighter,
   `#9a9aa6` in the mockup: MtgEngine#886 adds it as a token. Do not use `--ctl-border-hover`,
   which is darker than this resting border.
@@ -178,7 +180,7 @@ the rules now, and a control still on the old look is not a pattern to copy.
   420 px, and as wide as the field on a phone. A longer name wraps.
 - A list wider than its minimum has at most 24 px between the longest name and its details.
   Details line up on the right.
-- Rows are `--ctl-h` high. After 8 rows it scrolls. More than 10 options get a find field on top.
+- Rows are `--ctl-h` high. After 8 and a half rows it scrolls. More than 10 options get a find field on top.
 - Border `--ctl-border`, radius `--ctl-popover-radius`, 6 px from its control, above it when there
   is no room below.
 - The current choice has a check mark. The row under the pointer or the arrow keys has a grey
