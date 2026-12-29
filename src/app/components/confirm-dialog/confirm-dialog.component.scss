@@ -30,8 +30,14 @@
 }
 
 .confirm-body {
-  padding: 16px 18px 18px;
+  // Deeper than the gap between two paragraphs at any text size, so the fade always lands on
+  // words and the cut is plain to see.
+  @include scroll-edge-fade-y(calc(28px * var(--text-scale, 1)));
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
+  // With the two 1 px lines of the edge sign: 16 px above the words.
+  padding: 15px 18px 5px;
 }
 
 .confirm-subject {
@@ -69,8 +75,12 @@
   white-space: normal;
 }
 
+// The foot: never scrolled away, never squeezed.
 .confirm-actions {
   @include dialog-actions-pair;
+  flex-shrink: 0;
+  max-width: calc(100% - 36px);
+  margin: 12px 18px 18px auto;
 }
 
 .confirm-cancel {

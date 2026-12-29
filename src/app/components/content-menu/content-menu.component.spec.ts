@@ -772,8 +772,8 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
     };
     const note = () => document.querySelector('.confirm-note')?.textContent!.trim() ?? null;
     const BLOCK =
-      "You won't see their decks or comments, and they can't comment on your decks. " +
-      'Their comments leave your decks for everyone and come back when you unblock them in Account & security. ' +
+      "You won't see their decks or comments, and they can't comment on yours. " +
+      'Their comments leave your decks for everyone until you unblock them in Account & security. ' +
       "They aren't told.";
 
     const openBlock = (kind: ContentKind) => {
@@ -804,7 +804,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       openBlock('Comment');
       expect(lead()).toBe(BLOCK);
       expect(note()).toBe(
-        "If a moderator should see this comment, report it first: you can't while they're blocked.",
+        "Report this comment first if a moderator should see it. You can't once they're blocked.",
       );
       expect(link()!.textContent!.trim()).toBe('Report this comment first');
       // Cancel still takes focus: Enter on arrival changes nothing.
@@ -816,7 +816,7 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
         openBlock(kind);
         expect(lead()).toBe(BLOCK);
         expect(note()).toBe(
-          "If a moderator should see one of their comments, report it first: you can't while they're blocked.",
+          "Report a comment of theirs first if a moderator should see it. You can't once they're blocked.",
         );
         expect(link()).toBeNull();
       });
@@ -872,14 +872,29 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       fixture.detectChanges();
       expect(removed).toBe(1);
       expect(blocked).toEqual([]);
+    });
 
-      // The next block question starts fresh.
+    it('after a failed Block still knows the comment is reported', async () => {
+      openBlock('Comment');
+      link()!.click();
+      fixture.detectChanges();
+      await sendReport();
+      document.querySelector<HTMLButtonElement>('.confirm-ok')!.click();
+      fixture.detectChanges();
+      http
+        .expectOne('/api/safety/blocks/alice')
+        .flush(null, { status: 500, statusText: 'Server Error' });
+      fixture.detectChanges();
+      expect(removed).toBe(0);
+
       open();
       item('Block').click();
       fixture.detectChanges();
-      expect(link()).not.toBeNull();
+      expect(note()).toBeNull();
+      expect(link()).toBeNull();
       cancel().click();
       expect(removed).toBe(1);
+      expect(blocked).toEqual([]);
     });
 
     it('a report from the menu after that closes on Escape and asks nothing about blocking', () => {

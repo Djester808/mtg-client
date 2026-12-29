@@ -155,8 +155,8 @@ export class ContentMenuComponent implements OnDestroy {
    */
   get reportAdvice(): string | null {
     if (this.reportedFirst) return null;
-    const which = this.kind === 'Comment' ? 'this comment' : 'one of their comments';
-    return `If a moderator should see ${which}, report it first: you can't while they're blocked.`;
+    const which = this.kind === 'Comment' ? 'this comment' : 'a comment of theirs';
+    return `Report ${which} first if a moderator should see it. You can't once they're blocked.`;
   }
 
   /**
@@ -305,7 +305,7 @@ export class ContentMenuComponent implements OnDestroy {
 
   startBlock(): void {
     this.close();
-    this.reportedFirst = false;
+    // What was reported stays reported: after a failed Block the question opens again.
     this.steppedBack = false;
     this.dialog = 'block';
   }

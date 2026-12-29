@@ -10,6 +10,7 @@ import {
   noCutText,
   noHorizontalScroll,
   openRoute,
+  resize,
   settle,
   test,
   textScale,
@@ -104,10 +105,6 @@ test('the block question from a comment: report first, Escape steps back, Back l
     expect(Math.abs(edges.link - edges.lead), `left edges at ${scale}x`).toBeLessThanOrEqual(1);
     if (scale === 1)
       expect((await link.boundingBox())!.height).toBeCloseTo(ctlHeight(touch, width), 0);
-    // A short screen scrolls the question's body, so the answers are reachable.
-    await question.getByRole('button', { name: 'Block' }).scrollIntoViewIfNeeded();
-    await capture(page, `block-comment-${width}-${scale}x-foot`);
-    await expect(question.getByRole('button', { name: 'Block' })).toBeInViewport({ ratio: 1 });
     await page.keyboard.press('Escape');
     await expect(question).toHaveCount(0);
     await expect(trigger).toBeFocused();
@@ -136,6 +133,78 @@ test('the block question from a comment: report first, Escape steps back, Back l
   await expect(page.locator('.confirm-overlay')).toHaveCount(0);
 });
 
+const SIZES = [
+  { width: 375, height: 667 },
+  { width: 320, height: 568 },
+  { width: 667, height: 375 },
+  { width: 1280, height: 800 },
+];
+
+test('the block question arrives with its answers on screen at every size', async ({
+  page,
+  context,
+}) => {
+  // Four sizes at two text sizes.
+  test.setTimeout(90_000);
+  await answer(page);
+  await fonts(page, 'dejavu');
+  await openRoute(page, context, {
+    id: 'forum-post',
+    path: `/forum/${FORUM_POST}`,
+    ready: '.comment-menu .content-menu-btn',
+    signedIn: true,
+  });
+  await page.waitForLoadState('networkidle');
+  const question = page.getByRole('alertdialog');
+  const cancel = question.getByRole('button', { name: 'Cancel' });
+  const block = question.getByRole('button', { name: 'Block' });
+  const link = question.getByRole('button', { name: 'Report this comment first' });
+
+  for (const size of SIZES) {
+    for (const scale of [1, 2] as const) {
+      const at = `${size.width}x${size.height} at ${scale}x`;
+      await resize(page, size);
+      await textScale(page, scale);
+      await settle(page);
+      await page.locator('.comment-menu .content-menu-btn').click();
+      await page.getByRole('menuitem', { name: `Block ${OTHER}` }).click();
+      await settle(page);
+      await capture(page, `arrive-${size.width}x${size.height}-${scale}x`);
+      await expect(cancel, at).toBeFocused();
+      await expect.soft(cancel, `Cancel, ${at}`).toBeInViewport({ ratio: 1 });
+      await expect.soft(block, `Block, ${at}`).toBeInViewport({ ratio: 1 });
+      const shown = await question.evaluate((el) => {
+        const box = el.querySelector('.confirm-body')!.getBoundingClientRect();
+        const top = Math.max(box.top, 0);
+        const bottom = Math.min(box.bottom, innerHeight);
+        let lines = 0;
+        for (const p of Array.from(el.querySelectorAll('.confirm-lead'))) {
+          const range = document.createRange();
+          range.selectNodeContents(p);
+          for (const r of Array.from(range.getClientRects()))
+            if (r.top >= top - 1 && r.bottom <= bottom + 1) lines++;
+        }
+        const a = el.querySelector('.confirm-link')!.getBoundingClientRect();
+        return {
+          lines,
+          linkWhole: a.top >= top - 1 && a.bottom <= bottom + 1,
+          fades: el.querySelector('.confirm-body')!.classList.contains('can-scroll-down'),
+        };
+      });
+      expect.soft(shown.lines, `lines of text, ${at}`).toBeGreaterThanOrEqual(3);
+      expect.soft(shown.linkWhole || shown.fades, `link seen or cut off, ${at}`).toBe(true);
+      // Back from the report dialog, the link has focus and is on screen.
+      await link.click();
+      await page.keyboard.press('Escape');
+      await expect(link, at).toBeFocused();
+      await settle(page);
+      await expect.soft(link, `focused link, ${at}`).toBeInViewport({ ratio: 1 });
+      await page.keyboard.press('Escape');
+      await expect(question).toHaveCount(0);
+    }
+  }
+});
+
 test('the block question from a profile gives the advice with no report button', async ({
   page,
   context,
@@ -155,7 +224,7 @@ test('the block question from a profile gives the advice with no report button',
     await page.getByRole('menuitem', { name: `Block ${OTHER}` }).click();
     await settle(page);
     const question = page.getByRole('alertdialog');
-    await expect(question).toContainText('If a moderator should see one of their comments');
+    await expect(question).toContainText('Report a comment of theirs first');
     await expect(question.locator('.confirm-link')).toHaveCount(0);
     await noCutText(page, '.confirm-modal', { where: `${scale}x` });
     await capture(page, `block-profile-${width}-${scale}x`);

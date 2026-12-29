@@ -8,6 +8,7 @@ import {
   inject,
 } from '@angular/core';
 import { CommonModule, DOCUMENT } from '@angular/common';
+import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 
@@ -29,7 +30,7 @@ const FOLLOW_UP_CLICK_MS = 600;
 @Component({
   selector: 'app-confirm-dialog',
   standalone: true,
-  imports: [CommonModule, DialogFocusDirective],
+  imports: [CommonModule, DialogFocusDirective, ScrollEdgesDirective],
   templateUrl: './confirm-dialog.component.html',
   styleUrls: ['./confirm-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
