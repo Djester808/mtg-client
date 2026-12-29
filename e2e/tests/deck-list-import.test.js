@@ -96,11 +96,14 @@ describe('Deck List — Import, Rename, Delete, Format', () => {
     expect(ta).toBe(true);
   });
 
-  test('format picker in import modal has None and Commander options', async () => {
-    const opts = await driver.findElements(By.css('.import-modal .format-opt'));
+  test('format picker in import modal has No format and Commander options', async () => {
+    const button = await driver.findElement(By.css('.import-modal app-deck-format-picker .asm-btn'));
+    await button.click();
+    const opts = await driver.findElements(By.css('.asm-menu [role="option"]'));
     const texts = (await Promise.all(opts.map(o => o.getText()))).map(t => t.toLowerCase());
-    expect(texts.some(t => t.includes('none'))).toBe(true);
+    expect(texts.some(t => t.includes('no format'))).toBe(true);
     expect(texts.some(t => t.includes('commander'))).toBe(true);
+    await button.click();
   });
 
   test('closing the import modal hides it', async () => {

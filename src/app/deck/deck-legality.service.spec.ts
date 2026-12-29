@@ -309,6 +309,31 @@ describe('DeckLegalityService', () => {
     expect(svc.formatLabel(null)).toBe('FORMAT');
   });
 
+  // MtgEngine#844: the bounds are the server's; each side of each boundary.
+  for (const [min, max, total, text, wrong] of [
+    [100, 100, 99, '99 of 100', true],
+    [100, 100, 100, '100 of 100', false],
+    [100, 100, 101, '101 of 100', true],
+    [60, null, 59, '59 (at least 60)', true],
+    [60, null, 60, '60 (at least 60)', false],
+    [60, null, 61, '61 (at least 60)', false],
+    [null, null, 61, '61', false],
+  ] as const) {
+    it(`deckSize: ${total} cards between ${min} and ${max}`, () => {
+      const deck = makeDeck([], {
+        legality: { ...verdict({}), minCards: min, maxCards: max },
+      });
+      expect(svc.deckSize(deck, total)).toEqual({ text, wrong });
+    });
+  }
+
+  it('deckSize is a plain number for a deck with no verdict', () => {
+    expect(svc.deckSize(makeDeck([], { legality: null }), 101)).toEqual({
+      text: '101',
+      wrong: false,
+    });
+  });
+
   it('caches by deck identity — same object returns the same arrays', () => {
     const deck = makeDeck([makeDeckCard()], { legality: verdict({ 'oracle-1': ['Banned'] }) });
     expect(svc.notLegalInCommander(deck)).toBe(svc.notLegalInCommander(deck));

@@ -266,6 +266,25 @@
     }
   }
 
+  // Short (`$bp-short`) and under `$bp-phone` wide: an upright small phone, or 400% zoom. At
+  // 200% text the deck's header took all but 24 px of the screen, so no board or drawer button
+  // could be scrolled into it (MtgEngine#844). The header scrolls away with the page and the
+  // board then has the whole screen. Short and wider is the rail above.
+  @include short {
+    @include upto($bp-phone) {
+      app-deck-detail > .detail-shell:has(> .detail-header) {
+        overflow-y: auto;
+        > .detail-body {
+          flex: 0 0 100%;
+        }
+        // Its own scroller, so it would otherwise shrink to nothing under the body.
+        > .validation-bar {
+          flex-shrink: 0;
+        }
+      }
+    }
+  }
+
   // Computed grids reflow. A saved free board keeps its authored coordinates.
   app-collection-detail .detail-shell {
     .grid-area {
@@ -579,6 +598,71 @@
           @include ctl-caption;
           min-height: var(--ctl-h);
           padding: 6px 10px;
+        }
+        // A phone's Add Cards and Format share the back button's row (MtgEngine#844), so Add
+        // Cards costs the cards no height.
+        > .header-top-end {
+          grid-column: 1 / -1;
+          grid-row: 1;
+          justify-self: end;
+          display: flex;
+          gap: 8px;
+          .header-add-btn {
+            @include ctl-caption;
+            padding: 6px 10px;
+          }
+        }
+        // On the narrowest phones "Add Cards" does not fit beside the other two: the button
+        // shows "Add" and keeps its full name. "Close" is then the wider of its two words.
+        @include upto(360px) {
+          .add-noun {
+            position: absolute;
+            width: 1px;
+            height: 1px;
+            overflow: hidden;
+            clip-path: inset(50%);
+            white-space: nowrap;
+          }
+          .header-add-btn .ctl-toggle-label::before {
+            content: 'Close';
+          }
+        }
+        // At large text the back button leaves no room beside it: the two take a full row of
+        // their own, together, and the rows under them move down one.
+        @include upto($bp-phone) {
+          html[data-large-text] &:has(.header-top-end .header-add-btn) {
+            > .header-top-end {
+              grid-row: 2;
+              justify-self: stretch;
+              flex-wrap: wrap;
+              // Named, not `> *`: a universal child under this :has() made Chromium restyle
+              // every drawn binder tile on each insert (MtgEngine#552).
+              > .header-add-btn,
+              > .header-labeled-group {
+                flex: 1 1 auto;
+              }
+              .header-add-btn,
+              .format-btn {
+                justify-content: center;
+              }
+              .format-wrap,
+              .format-btn {
+                width: 100%;
+              }
+            }
+            .header-name-wrap {
+              grid-row: 3;
+            }
+            .header-labeled-group:has(.deck-tag-input) {
+              grid-row: 4;
+            }
+            .header-actions {
+              grid-row: 4;
+            }
+            &:has(.deck-tag) .header-actions {
+              grid-row: 5;
+            }
+          }
         }
       }
       .validation-bar {
