@@ -34,7 +34,7 @@
   [class.is-sideways]="sideways()"
   [class.is-dragging]="isDragging"
   [class.is-resizing]="isResizing"
-  [class.is-hero-out]="heroOut"
+  [class.is-title-out]="titleOut"
   [style.left.px]="box.x"
   [style.top.px]="box.y"
   [style.width.px]="box.width"
@@ -42,20 +42,33 @@
   (click)="$event.stopPropagation()"
 >
   <!-- The compact title bar (MtgEngine#490). On the sheet at large text the title bar scrolls
-       away with the art, and this bar slides in once the art has left, so the card's name and
-       when the copy was added stay in sight while the tabs are read. It repeats what the
-       title bar says and holds no control, so it is hidden from assistive tech and the
-       Tab order is the title bar's, unchanged. -->
-  <div class="modal-compact" aria-hidden="true">
+       with the sheet, and this bar slides in once the name in it has left, so the card's name,
+       when the copy was added and a way to close stay in sight (#1013). The words repeat the
+       title bar's, so they are hidden from assistive tech; the button exists only while the
+       bar does, and the title bar's is then out of view. -->
+  <div class="modal-compact">
     <div class="modal-compact-bar">
       <!-- The inner span is what appScrollEdges watches for the name's own width. -->
-      <span class="modal-compact-name" appScrollEdges
+      <span class="modal-compact-name" appScrollEdges aria-hidden="true"
         ><span>{{ displayName }}</span></span
       >
-      <span class="modal-added-chip modal-added-chip--compact" *ngIf="ownedEntry?.addedAt as added">
+      <span
+        class="modal-added-chip modal-added-chip--compact"
+        aria-hidden="true"
+        *ngIf="ownedEntry?.addedAt as added"
+      >
         <i class="bi bi-calendar3"></i>
         {{ added | date: 'MMM d, y' }}
       </span>
+      <button
+        #barClose
+        type="button"
+        class="modal-compact-close"
+        aria-label="Close"
+        (click)="close()"
+      >
+        <i class="bi bi-x-lg" aria-hidden="true"></i>
+      </button>
     </div>
   </div>
 
@@ -67,7 +80,11 @@
       class="modal-drag-name"
       [id]="titleId"
       [attr.tabindex]="breakpoints.isNavCollapsed() && !sideways() ? 0 : null"
-      >{{ displayName }}</span
+      appInView
+      appScrollEdges
+      [inViewRatio]="0.5"
+      (inViewChange)="onTitleInView($event)"
+      ><span>{{ displayName }}</span></span
     >
     <span
       class="modal-price"
@@ -80,16 +97,30 @@
     </span>
     <!-- When this copy entered the collection. Lives in the title bar because it is a fact
          about the copy, not about the card — the Details tab is card data only. -->
-    <span class="modal-added-chip" *ngIf="ownedEntry?.addedAt as added">
-      <i class="bi bi-calendar3"></i>
-      <span class="modal-added-label">Added</span>
-      {{ added | date: 'MMM d, y · h:mm a' }}
+    <span
+      class="modal-added-chip"
+      *ngIf="ownedEntry?.addedAt as added"
+      [title]="'Added ' + (added | date: 'MMM d, y · h:mm a')"
+    >
+      <i class="bi bi-calendar3" aria-hidden="true"></i>
+      <span class="modal-added-full">
+        <span class="modal-added-label">Added</span>
+        {{ added | date: 'MMM d, y · h:mm a' }}
+      </span>
+      <!-- Shown where the name needs the room; a screen reader still gets the full text. -->
+      <span class="modal-added-short" aria-hidden="true">{{ added | date: 'MMM d, y' }}</span>
     </span>
     <!-- Host-provided title-bar actions (e.g. Move to…). stopPropagation on mousedown so
          pressing one does not start dragging the window. -->
     <div class="modal-title-actions" (mousedown)="$event.stopPropagation()">
       <ng-content select="[title-action]"></ng-content>
-      <button type="button" class="modal-close-btn" aria-label="Close" (click)="close()">
+      <button
+        #titleClose
+        type="button"
+        class="modal-close-btn"
+        aria-label="Close"
+        (click)="close()"
+      >
         <i class="bi bi-x-lg" aria-hidden="true"></i>
       </button>
     </div>
@@ -102,7 +133,7 @@
   <!-- Two-column body -->
   <div class="modal-body">
     <!-- Left: card art + optional host-page controls above and below it -->
-    <div class="modal-art-col" appInView (inViewChange)="onHeroInView($event)">
+    <div class="modal-art-col">
       <ng-container *ngIf="!sideways()">
         <ng-container *ngTemplateOutlet="above"></ng-container>
       </ng-container>
@@ -240,12 +271,17 @@
           <div class="modal-owned-box" *ngIf="heldCopies">
             <div class="owned-row">
               <span class="owned-label">Finish</span
-              ><app-select-menu
-                ariaLabel="Price finish"
-                [options]="priceFinishes"
-                [value]="priceFinish"
-                (valueChange)="priceFinish = $any($event)"
-              ></app-select-menu>
+              ><span class="owned-value" *ngIf="priceFinishes.length === 1; else finishMenu">{{
+                priceFinishes[0].label
+              }}</span>
+              <ng-template #finishMenu
+                ><app-select-menu
+                  ariaLabel="Price finish"
+                  [options]="priceFinishes"
+                  [value]="priceFinish"
+                  (valueChange)="priceFinish = $any($event)"
+                ></app-select-menu
+              ></ng-template>
             </div>
             <div class="owned-row" *ngIf="priceAtAdd != null">
               <span class="owned-label">Price when added</span>

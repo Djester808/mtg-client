@@ -1773,7 +1773,8 @@
       >
         <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
           <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
-            <i class="bi bi-plus-lg"></i><span class="modal-btn-label"> Add Another</span>
+            <i class="bi bi-plus-lg" aria-hidden="true"></i
+            ><span class="modal-btn-label"> Add Another</span>
           </button>
         </div>
         <div extra class="modal-extra-wrap">
@@ -1783,7 +1784,8 @@
             (click)="decrement(card)"
             title="Remove one from deck"
           >
-            <i class="bi bi-dash-lg"></i><span class="modal-btn-label"> Remove</span>
+            <i class="bi bi-dash-lg" aria-hidden="true"></i
+            ><span class="modal-btn-label"> Remove</span>
           </button>
         </div>
       </app-card-modal>
