@@ -1123,6 +1123,21 @@ describe('Forum detail keeps typed text until it is saved (MtgEngine#1090)', () 
     expect(box().value).toBe('');
   });
 
+  it('still knows its own draft when storage was full as the send was accepted', async () => {
+    await type(box(), 'Nice deck');
+    await press(postButton());
+    await type(box(), 'Nice deck\nmore');
+    // What is left cannot be written, so the slot keeps the longer text.
+    const full = spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
+    await accept();
+    await type(box(), 'second');
+    await press(postButton());
+    await accept(1);
+    full.and.callThrough();
+    await reopen();
+    expect(box().value).toBe('');
+  });
+
   it('keeps another tab’s shorter draft when storage was full for the send', async () => {
     await type(box(), 'Nice deck');
     writeOther('Nice');
