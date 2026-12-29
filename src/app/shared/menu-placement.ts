@@ -76,12 +76,18 @@ export function placeMenu(
   return { left, top, maxHeight: Math.max(0, safe.bottom - edge - top), maxWidth, bottom: null };
 }
 
+/** The least room under a toolbar button that is worth opening a panel into. */
+const LEAST_ROOM = 240;
+
 /**
- * The top of a command-bar popover (Filters, View): `start`, under its trigger, when the whole
- * panel fits below it; otherwise lifted only as far as keeps its foot `edge` above the bottom
- * of the screen, and never above `edge`, where a panel taller than the screen scrolls.
- * Sized by the viewport, not by the room under the trigger (MtgEngine#406, #451).
+ * Places a command-bar popover (Filters, View): `--top` 8 px under its trigger and `--room` the
+ * height left there, where the panel scrolls. With less than LEAST_ROOM below (a sideways
+ * phone) it goes to the top of the screen, so Done is on it (MtgEngine#406, #451). Called at
+ * opening and on a window resize only: a pick never moves the panel (MtgEngine#1089).
  */
-export function fitTop(start: number, height: number, viewport: number, edge = 8): number {
-  return Math.max(edge, Math.min(start, viewport - height - edge));
+export function placeUnderTrigger(panel: HTMLElement, trigger: Element, edge = 8): void {
+  const start = trigger.getBoundingClientRect().bottom + edge;
+  const top = innerHeight - edge - start >= LEAST_ROOM ? start : edge;
+  panel.style.setProperty('--top', top + 'px');
+  panel.style.setProperty('--room', innerHeight - top - edge + 'px');
 }
