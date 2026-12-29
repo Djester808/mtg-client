@@ -122,11 +122,11 @@ describe('ManaSuggestPanelComponent — analysis: land count', () => {
   });
 
   for (const [cmc, count, reason] of [
-    [1.9, 22, '-2 for low curve (1.9 avg CMC)'],
-    [2, 23, '-1 for low curve (2.0 avg CMC)'],
-    [2.5, 24, 'no adjustment (2.5 avg CMC)'],
-    [3.5, 25, '+1 for high curve (3.5 avg CMC)'],
-    [4, 26, '+2 for high curve (4.0 avg CMC)'],
+    [1.9, 22, '-2 for low curve (1.9 avg mana value)'],
+    [2, 23, '-1 for low curve (2.0 avg mana value)'],
+    [2.5, 24, 'no adjustment (2.5 avg mana value)'],
+    [3.5, 25, '+1 for high curve (3.5 avg mana value)'],
+    [4, 26, '+2 for high curve (4.0 avg mana value)'],
   ] as const) {
     it(`adjusts the Brawl base at ${cmc} average mana value`, async () => {
       const { component } = await setup();
@@ -144,7 +144,7 @@ describe('ManaSuggestPanelComponent — analysis: land count', () => {
     });
     expect(component.analysis.recommendedLands).toBe(36);
     expect(component.analysis.landReason).toBe(
-      'Commander base: 36 lands, no adjustment (3.0 avg CMC)',
+      'Commander base: 36 lands, no adjustment (3.0 avg mana value)',
     );
   });
 
@@ -431,7 +431,9 @@ describe('ManaSuggestPanelComponent — AI auto-trigger', () => {
       tick(1200);
 
       const analysis = component.analysis;
-      expect(analysis.landReason).toBe('60-card base: 24 lands, no adjustment (3.0 avg CMC)');
+      expect(analysis.landReason).toBe(
+        '60-card base: 24 lands, no adjustment (3.0 avg mana value)',
+      );
       expect(analysis.recommendedLands).toBe(24);
       expect(analysis.landDelta).toBe(0);
       expect(analysis.colorSources[0].recommended).toBe(21);

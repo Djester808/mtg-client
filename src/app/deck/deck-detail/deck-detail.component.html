@@ -570,6 +570,7 @@
           cgfView
           [layout]="layout"
           [layouts]="deckLayouts"
+          phoneWord="View"
           [group]="sortMode"
           [groupOptions]="sortModeOptions"
           [sort]="deckSort"
@@ -693,10 +694,12 @@
           >
             <div class="group-header">
               <span class="group-label">{{ group.label }}</span>
-              <span class="group-meta">
-                <span class="group-count">{{ group.totalCount }}</span>
-                <span class="group-price">{{ groupPrice(group) }}</span>
-              </span>
+              <ng-container
+                *ngTemplateOutlet="
+                  groupLine;
+                  context: { count: group.totalCount, worth: groupPrice(group) }
+                "
+              ></ng-container>
             </div>
 
             <!-- ── List thumbnail view ── -->
@@ -1005,10 +1008,15 @@
                   >
                     <i class="bi bi-pencil" aria-hidden="true"></i>
                   </button>
-                  <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
-                  <span class="group-price" *ngIf="columnPrice(col, deck) as price">{{
-                    price
-                  }}</span>
+                  <ng-container
+                    *ngTemplateOutlet="
+                      groupLine;
+                      context: {
+                        count: getCardsForColumn(col, deck).length,
+                        worth: columnPrice(col, deck),
+                      }
+                    "
+                  ></ng-container>
                   <button
                     type="button"
                     class="col-remove-btn"
@@ -1432,7 +1440,7 @@
                 }}</span>
               </div>
               <div class="stat-row" *ngIf="stats.avgCmc > 0">
-                <span class="stat-label">Avg. CMC</span>
+                <span class="stat-label">Avg. mana value</span>
                 <span class="stat-val">{{ stats.avgCmc }}</span>
               </div>
 
@@ -1843,4 +1851,15 @@
       </button>
     </div>
   </div>
+</ng-template>
+
+<!-- The muted line under a group's name: its number of cards and their price. -->
+<ng-template #groupLine let-count="count" let-worth="worth">
+  <span class="group-line" [title]="worth.note">
+    <span class="group-count">{{ count }}</span>
+    <ng-container *ngIf="worth.price">
+      · <span class="group-price">{{ worth.price }}</span>
+    </ng-container>
+    <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
+  </span>
 </ng-template>

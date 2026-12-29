@@ -36,8 +36,9 @@ async function setLayout(page: Page, mode: 'free' | 'list' | 'visual') {
 
 for (const [mode, card, limit] of [
   // The approved bar has Filters and View on their own row under the search on a phone.
-  // Free arrange also has its tools above the columns and each column's price (MtgEngine#847).
-  ['free', '.free-card', 548],
+  // Free arrange also has its tools above the columns, and each column's name has its line
+  // under it (MtgEngine#847). Measured in DejaVu: 544px.
+  ['free', '.free-card', 545],
   ['list', '.list-drag-row', 456],
   ['visual', '.visual-card', 456],
 ] as const) {

@@ -9,10 +9,10 @@
   (click)="toggle()"
 >
   <i class="bi" [ngClass]="icon" aria-hidden="true"></i
-  ><span
+  ><span [class.full-words]="phoneWord"
     ><span class="layout-word" *ngIf="order">{{ layoutWord }} · </span
     >{{ order || layoutWord }}</span
-  >
+  ><span class="phone-word" *ngIf="phoneWord">{{ phoneWord }}</span>
 </button>
 <section #panel class="view-panel" popover="manual" role="dialog" aria-label="View">
   <header>

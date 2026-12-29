@@ -259,10 +259,19 @@ app-select-menu.sort-select-menu {
     max-width: none;
   }
 }
+.phone-word {
+  display: none;
+}
 @include upto($bp-phone) {
   .view-trigger {
     padding-inline: 6px;
     max-width: none;
+  }
+  .view-trigger > .full-words {
+    display: none;
+  }
+  .view-trigger > .phone-word {
+    display: inline;
   }
   .view-panel:popover-open {
     inset: 0;

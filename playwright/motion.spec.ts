@@ -359,7 +359,12 @@ for (const [host, selector, panel] of [
           pointer: getComputedStyle(copy).pointerEvents,
           inert: copy.inert,
           hidden: copy.ariaHidden,
-          sameParent: parent?.matches('[popover]') ? copy.parentElement === parent : null,
+          // On the deck page the copy rides in a host element of the page's, for its styles.
+          sameParent: parent?.matches('[popover]')
+            ? (copy.parentElement!.matches('app-deck-detail')
+                ? copy.parentElement!.parentElement
+                : copy.parentElement) === parent
+            : null,
           navbarLayer: copy.matches('.account-dropdown') ? getComputedStyle(copy).zIndex : null,
         });
         animation?.play();
@@ -381,7 +386,7 @@ for (const [host, selector, panel] of [
             pointer: 'none',
             inert: true,
             hidden: 'true',
-            sameParent: host === 'view' ? true : null,
+            sameParent: ['view', 'select'].includes(host) ? true : null,
             navbarLayer,
           },
     );

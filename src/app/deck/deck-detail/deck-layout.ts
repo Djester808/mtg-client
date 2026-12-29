@@ -1,6 +1,7 @@
 import { SelectMenuOption } from '../../components/select-menu/select-menu.component';
 import { ViewLayoutOption } from '../../components/collection-view/collection-view.component';
 import { finishQuantity } from '../../models/card-finishes';
+import { CARD_GROUP_OPTIONS, CardSection } from '../../services/card-grid-filter.service';
 import { CollectionCardDto } from '../../models/card.models';
 
 // What the deck page passes to the View panel, and what its group headings say (MtgEngine#847).
@@ -42,11 +43,42 @@ export function slotCopy(card: CollectionCardDto, ordinal: number): CollectionCa
   };
 }
 
+/** The groupings a deck offers, in a deck's words. */
+export const DECK_GROUP_OPTIONS: SelectMenuOption[] = CARD_GROUP_OPTIONS.map((option) =>
+  option.value === 'cmc' ? { ...option, label: 'Mana value' } : option,
+);
+
+const renamed = new WeakMap<CardSection[], CardSection[]>();
+
+/**
+ * A deck's section headings say "Mana value" where the shared sections say "CMC". The same
+ * sections give the same array back, so a template's rows are not redrawn.
+ */
+export function deckSections(sections: CardSection[]): CardSection[] {
+  let named = renamed.get(sections);
+  if (!named) {
+    named = sections.map((section) =>
+      section.key.startsWith('cmc-')
+        ? { ...section, label: `Mana value ${section.key.slice(4)}` }
+        : section,
+    );
+    renamed.set(sections, named);
+  }
+  return named;
+}
+
+/** A heading's price, and what it leaves out. */
+export interface GroupPrice {
+  price: string;
+  note: string;
+}
+
 /**
  * What a group's copies are worth, each at its own finish's price. A copy with no known price
- * is counted out loud, never as $0.
+ * is never counted as $0: a "+" marks a price that leaves copies out, the note says how many,
+ * and a group with no known price has none.
  */
-export function groupPrice(cards: readonly CollectionCardDto[]): string {
+export function groupPrice(cards: readonly CollectionCardDto[]): GroupPrice {
   let total = 0;
   let priced = 0;
   let unpriced = 0;
@@ -62,6 +94,8 @@ export function groupPrice(cards: readonly CollectionCardDto[]): string {
       }
     }
   }
-  if (!priced) return 'no price';
-  return usd.format(total) + (unpriced ? ` · ${unpriced} unpriced` : '');
+  return {
+    price: priced ? usd.format(total) + (unpriced ? '+' : '') : '',
+    note: unpriced ? `${unpriced} without price` : '',
+  };
 }

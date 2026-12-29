@@ -790,27 +790,12 @@
     .cgf-clusters .cgf-group {
       min-width: 0;
     }
-    app-deck-detail .cgf-clusters.is-open :is(.cgf-group, .layout-line, .fbar-display-controls) {
+    app-deck-detail .cgf-clusters.is-open :is(.cgf-group, .layout-line) {
       max-width: 100%;
       flex-wrap: wrap;
       justify-content: center;
     }
-    // Six tap targets and their divider need 287px before padding and scrollbars.
-    // Keep the four density choices together and the two directions together.
-    @container (max-width: 320px) {
-      app-deck-detail .cgf-clusters.is-open .density-picker:has(.density-sep) {
-        flex-wrap: wrap;
-        justify-content: center;
-        width: calc(4 * #{$tap-min} + 12px);
-        .density-sep {
-          flex-basis: 100%;
-          height: 1px;
-          margin: 0;
-        }
-      }
-    }
-    .cgf-clusters
-      :is(.sort-btn, .zoom-btn, .density-picker button, .free-save-btn, .free-reset-btn) {
+    .cgf-clusters :is(.sort-btn, .zoom-btn, .free-save-btn, .free-reset-btn) {
       min-height: $tap-min;
       min-width: $tap-min;
       font-size: calc(12px * var(--text-scale, 1));

@@ -43,6 +43,14 @@ describe('Collection View controls', () => {
       (o) => o.textContent!.trim(),
     );
 
+  // A tap on a phone sheet's backdrop moves focus to the page before the tap lands.
+  it('stays open when focus leaves while one of its lists is open', () => {
+    click('.view-trigger');
+    click('.sort-line .asm-btn');
+    document.body.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(panel().matches(':popover-open')).toBeTrue();
+  });
+
   it('keeps every binder sort reachable and the last choice when grouping changes', () => {
     const sortButton = () => el<HTMLButtonElement>('.sort-line .asm-btn');
     const sort = {

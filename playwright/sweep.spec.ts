@@ -63,7 +63,7 @@ async function checkPanelRows(labels: Locator, size: Size) {
     nodes.map((label) => {
       const controls = Array.from(
         label.parentElement!.querySelectorAll(
-          '.sort-group,.build-toggle,.set-filter-menu .asm-btn,.zoom-group,.density-picker,.sort-select-menu .asm-btn',
+          '.sort-group,.build-toggle,.set-filter-menu .asm-btn,.zoom-group,.sort-select-menu .asm-btn',
         ),
       );
       return {

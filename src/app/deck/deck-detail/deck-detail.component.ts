@@ -60,7 +60,6 @@ import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/
 import { HttpResponse } from '@angular/common/http';
 import { DeckDetailDto, DeckApiService, DeckExportFormat } from '../../services/deck-api.service';
 import {
-  CARD_GROUP_OPTIONS,
   CardGridFilterService,
   CardGroupMode,
   CardSection,
@@ -84,10 +83,13 @@ import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
 import {
+  DECK_GROUP_OPTIONS,
   DECK_LAYOUTS,
   DECK_SORTS,
   DeckLayout,
   DeckSort,
+  deckSections,
+  GroupPrice,
   groupPrice,
   slotCopy,
 } from './deck-layout';
@@ -221,8 +223,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   }
   sortMode: CardGroupMode = 'cmc';
 
-  /** Shared with the collection grid — see CARD_GROUP_OPTIONS. */
-  readonly sortModeOptions = CARD_GROUP_OPTIONS;
+  /** The collection's groupings, in a deck's words. */
+  readonly sortModeOptions = DECK_GROUP_OPTIONS;
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
   onFiltersChanged(): void {
@@ -914,7 +916,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
   private rebuildFreeColumns(deck: DeckDetailDto): void {
     this.selectedCardSlots.clear();
     const cards = deck.cards.filter((card) => !DeckCommanders.isSelected(deck, card));
-    const groups = this.gridFilter.sections(cards, this.sortMode);
+    const groups = deckSections(this.gridFilter.sections(cards, this.sortMode));
     this.freeColumns = groups.map((g) => ({
       id: randomUuid(),
       label: g.label,
@@ -1034,14 +1036,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     return this.columnContents(col, deck).slots;
   }
 
-  private readonly columnPriceMemo = new WeakMap<object, string>();
+  private readonly columnPriceMemo = new WeakMap<object, GroupPrice>();
 
-  columnPrice(col: FreeColumn, deck: DeckDetailDto): string {
+  columnPrice(col: FreeColumn, deck: DeckDetailDto): GroupPrice {
     const slots = this.getCardsForColumn(col, deck);
     let price = this.columnPriceMemo.get(slots);
     if (price === undefined) {
       const copies = slots.map((slot) => slotCopy(slot.card, Number(slot.trackId.split('/')[1])));
-      this.columnPriceMemo.set(slots, (price = slots.length ? groupPrice(copies) : ''));
+      this.columnPriceMemo.set(slots, (price = groupPrice(copies)));
     }
     return price;
   }
@@ -2101,7 +2103,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     const m = this.sortedMemo;
     if (m && m.from === sections && m.sort === this.deckSort && m.dir === this.sortDir)
       return m.sections;
-    const sorted = sortSections(sections, this.deckSort, this.sortDir);
+    const sorted = sortSections(deckSections(sections), this.deckSort, this.sortDir);
     this.sortedMemo = { from: sections, sort: this.deckSort, dir: this.sortDir, sections: sorted };
     return sorted;
   }
@@ -2112,9 +2114,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy, AfterViewChecked 
     sections: CardSection[];
   };
 
-  private readonly priceMemo = new WeakMap<CardSection, string>();
+  private readonly priceMemo = new WeakMap<CardSection, GroupPrice>();
 
-  groupPrice(group: CardSection): string {
+  groupPrice(group: CardSection): GroupPrice {
     let price = this.priceMemo.get(group);
     if (price === undefined) this.priceMemo.set(group, (price = groupPrice(group.cards)));
     return price;

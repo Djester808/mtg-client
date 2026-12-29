@@ -389,9 +389,8 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
     for (const header of await headers.all()) {
       const label = (await header.locator('.free-col-label').boundingBox())!;
       const count = (await header.locator('.group-count').boundingBox())!;
-      expect
-        .soft(Math.abs(label.y + label.height / 2 - count.y - count.height / 2))
-        .toBeLessThan(2);
+      // The count starts the line under the name (MtgEngine#847).
+      expect.soft(count.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
     }
   }
   for (const width of [320, 375, 1280]) {

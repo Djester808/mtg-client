@@ -71,6 +71,8 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   /** Whether the page is in Build: the Build toggle's pressed state (MtgEngine#451). */
   @Input() building = false;
   @Input() layouts = BINDER_LAYOUTS;
+  /** The one word the button shows on a phone instead of its summary; left out, the summary. */
+  @Input() phoneWord = '';
   /** The groupings offered; left out, the binder's. */
   @Input() groupOptions: SelectMenuOption[] | null = null;
   @Input() sorts: SelectMenuOption[] = Object.entries(SORTS).map(([value, label]) => ({
@@ -133,7 +135,10 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
       (this.sortInGroups || this.group === 'none' ? null : 'Groups set their own order');
     // Named from every binder grouping, not only those the picker offers now, so a saved
     // location grouping never reads "by undefined" while locations are off.
-    const group = this.binderGroups.find((option) => option.value === this.group);
+    // The offered wording first: a deck calls a grouping something else.
+    const group = [...this.groups, ...this.binderGroups].find(
+      (option) => option.value === this.group,
+    );
     // A layout that turns the sort off (Free arrange) is named alone.
     this.order = this.sortOff
       ? ''
@@ -204,6 +209,8 @@ export class CollectionViewComponent implements OnChanges, OnDestroy {
   @HostListener('document:focusin', ['$event'])
   outside(event: Event): void {
     if (!this.expanded) return;
+    // A tap on an open list's backdrop focuses the page first; that tap is the list's to spend.
+    if (event.type === 'focusin' && SelectMenuComponent.isAnyOpen()) return;
     const node = event.target as Node;
     if (!this.panel.nativeElement.contains(node) && !this.trigger.nativeElement.contains(node))
       this.close(event.type === 'pointerdown');

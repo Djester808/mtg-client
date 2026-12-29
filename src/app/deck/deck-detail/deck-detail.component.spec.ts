@@ -3026,15 +3026,24 @@ describe('DeckDetailComponent — View panel', () => {
     const { el } = await page({ deckGroup: 'type' });
     const header = el.querySelector('.group-header')!.textContent!.replace(/\s+/g, ' ');
     expect(el.querySelector('.group-count')!.textContent).toBe('3');
-    expect(el.querySelector('.group-price')!.textContent).toBe('$2.00 · 1 unpriced');
+    expect(el.querySelector('.group-price')!.textContent).toBe('$2.00+');
+    expect(header).toContain('3 · $2.00+');
+    expect(el.querySelector<HTMLElement>('.group-line')!.title).toBe('1 without price');
+    expect(el.querySelector('.group-line .sr-only')!.textContent!.trim()).toBe('1 without price');
     expect(header).toContain('Creatures');
+  });
+
+  it('calls mana value by its name in the button, Group by and the headings', async () => {
+    const { el } = await page({ deckGroup: 'cmc' });
+    expect(el.querySelector('.group-label')!.textContent).toMatch(/^Mana value \d/);
+    expect(trigger(el)).toMatch(/by Mana value$/);
   });
 
   it('never shows an unknown price as $0', async () => {
     const { el } = await page({ deckGroup: 'type' }, [creature('c', 'Cat', 1, null)]);
     const header = el.querySelector('.group-header')!.textContent!;
-    expect(header).toContain('no price');
-    expect(header).not.toContain('$0');
+    expect(el.querySelector('.group-price')).toBeNull();
+    expect(header).not.toContain('$');
   });
 
   it('resets the view and nothing else', async () => {
@@ -5381,11 +5390,11 @@ describe('Free arrange — board and filter changes', () => {
         const top = host.querySelector('.detail-header')!.getBoundingClientRect().bottom;
         const y = host.querySelector('.free-card')!.getBoundingClientRect().top;
         // Two rows of bar on a phone: the search field, then Filters and View, and 8px below
-        // them. Then Free arrange's own tools above the columns, and each column's count and
-        // price (MtgEngine#847), which take about 92px more than the columns alone did.
+        // them. Then Free arrange's own tools above the columns, and each column's name with
+        // its line under it (MtgEngine#847). Measured: 298.8px.
         expect(y - top)
           .withContext('height below header at ' + width)
-          .toBeLessThanOrEqual(346);
+          .toBeLessThanOrEqual(299);
         for (const scale of [1, 2]) {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
@@ -6022,8 +6031,8 @@ describe('Free arrange — board and filter changes', () => {
     c.setViewMode('free', mixed);
     const groups = () => c.freeColumns.map((col) => [col.label, ...col.cardIds]);
     expect(groups()).toEqual([
-      ['CMC 2', 'a', 'a', 'b', 'm'],
-      ['CMC 4', 's'],
+      ['Mana value 2', 'a', 'a', 'b', 'm'],
+      ['Mana value 4', 's'],
       ['Lands', 'x'],
     ]);
     expect(c.freeLayoutDirty).toBeFalse();
@@ -6062,7 +6071,7 @@ describe('Free arrange — board and filter changes', () => {
     document.querySelector<HTMLButtonElement>('.confirm-ok')?.click();
     fixture.detectChanges();
     expect(c.freeColumns.map((col) => [col.label, ...col.cardIds])).toEqual([
-      ['CMC 2', 'a', 'a', 'b', 'm', 's'],
+      ['Mana value 2', 'a', 'a', 'b', 'm', 's'],
       ['Lands', 'x'],
     ]);
     expect(c.freeLayoutDirty).toBeTrue();

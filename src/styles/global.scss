@@ -1505,13 +1505,13 @@ app-card-grid-filters:not(.ctl-panel) .cgf-clusters {
     row-gap: 8px;
   }
 
-  .cgf-group :is(.sort-group, .zoom-group, .density-picker) {
+  .cgf-group :is(.sort-group, .zoom-group) {
     box-sizing: border-box;
     min-height: var(--ctl-h);
     padding-block: 0;
   }
 
-  .cgf-group :is(.sort-btn, .zoom-btn, .density-btn) {
+  .cgf-group :is(.sort-btn, .zoom-btn) {
     min-height: calc(var(--ctl-h) - 2px);
   }
 
@@ -3426,12 +3426,6 @@ app-deck-detail {
   // Group By and Layout line up with Set, Filter Cards and Zoom. This page's private
   // copy at 9px/3px is what knocked them out of line; do not reintroduce one.
 
-  .fbar-display-controls {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-  }
-
   // Shared filter field (purple focus); the wrap flexes into the deck's crowded bar.
   @include filter-field(rgba(167, 139, 250, 0.4));
 
@@ -3481,43 +3475,6 @@ app-deck-detail {
     top: calc(100% + 4px);
     left: 0;
     min-width: 160px;
-  }
-
-  .density-picker {
-    display: flex;
-    gap: 2px;
-    background: var(--bg-raised);
-    border: 1px solid var(--border-subtle);
-    border-radius: 6px;
-    padding: 2px;
-    flex-shrink: 0;
-  }
-
-  .density-sep {
-    width: 1px;
-    background: var(--border-subtle);
-    margin: 3px 2px;
-    flex-shrink: 0;
-  }
-
-  .density-btn {
-    background: none;
-    border: none;
-    border-radius: 4px;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: calc(14px * var(--text-scale, 1));
-    line-height: 1;
-    padding: 4px 8px;
-    transition: all 0.15s;
-
-    &:hover {
-      color: var(--accent-text);
-    }
-    &.is-active {
-      background: rgba(184, 0, 224, 0.15);
-      color: var(--accent-text);
-    }
   }
 
   .loading-state {
@@ -3599,38 +3556,40 @@ app-deck-detail {
     min-width: unset;
   }
 
+  // A group's name with one muted line under it, on the left (MtgEngine#847).
   .group-header {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 8px 5px;
-    border-bottom: 1px solid rgba(184, 0, 224, 0.2);
-    margin-bottom: 6px;
-    background: linear-gradient(to right, rgba(184, 0, 224, 0.07), transparent);
-    border-radius: 4px 4px 0 0;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+    margin-bottom: 8px;
   }
 
   .group-label {
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    font-size: calc(14px * var(--text-scale, 1));
     font-weight: 700;
+    // Whole pixels, here and on the line, so the rows below them are not drawn between two.
+    line-height: calc(18px * var(--text-scale, 1));
     overflow-wrap: anywhere;
-    text-transform: uppercase;
-    color: var(--accent-text);
-    opacity: 0.85;
+    color: var(--text-primary);
   }
 
-  .group-count {
-    font-family: var(--font-display);
+  .group-line {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    font-weight: 700;
-    color: var(--accent-text);
-    background: rgba(184, 0, 224, 0.12);
-    border: 1px solid rgba(184, 0, 224, 0.2);
-    border-radius: 4px;
-    padding: 1px 6px;
-    opacity: 0.85;
-    margin-left: auto;
+    line-height: calc(16px * var(--text-scale, 1));
+    color: var(--text-secondary);
+    overflow-wrap: anywhere;
+
+    // Read, not shown: the line's "+" says it on screen, and so does its tooltip.
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      margin: -1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+      white-space: nowrap;
+    }
   }
 
   .card-list {
@@ -4070,35 +4029,17 @@ app-deck-detail {
     @include free-bar-compact;
   }
 
-  // A column is narrow: its count stays beside its name, and the price takes the line under
-  // them, after the header's buttons, in every column alike.
-  .free-col-header .group-price {
+  // A Free arrange column's name shares its row with the column's buttons; the line takes
+  // the row under them.
+  .free-col-header .group-line {
     order: 1;
     flex: 1 0 100%;
   }
 
-  // A group's number of cards and its price, together at the heading's end; a narrow column
-  // puts them on a line of their own.
-  .group-meta {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-end;
-    gap: 0 8px;
-    min-width: 0;
-    margin-left: auto;
-  }
-
-  .group-price {
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    color: var(--text-dim);
-    overflow-wrap: anywhere;
-  }
-
-  // A Free arrange column's header spaces and wraps itself (below).
-  .group-header:not(.free-col-header) {
-    flex-wrap: wrap;
-    column-gap: 4px;
+  // The name wraps beside its drag handle; it never leaves the handle a row of its own.
+  .free-col-header .free-col-label {
+    flex: 1 1 0;
+    min-width: 4em;
   }
 
   .groups-list.is-free {
@@ -4213,9 +4154,9 @@ app-deck-detail {
   }
 
   .free-col-header {
-    border-bottom: 1px solid var(--border-dim);
-    margin-bottom: 6px;
-    padding-bottom: 6px;
+    flex-direction: row;
+    align-items: center;
+    column-gap: 4px;
     padding-inline: 0 14px;
     position: relative;
     flex-shrink: 0;
