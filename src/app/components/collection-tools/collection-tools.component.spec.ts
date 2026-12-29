@@ -113,28 +113,37 @@ describe('Collection value and exports', () => {
     f.detectChanges();
   };
 
-  it('counts copies, not rows: the count is the same figure the priced part ends with', () => {
+  it('counts the copies without a price, not the rows or the priced copies', () => {
     const f = setup();
     // Two rows, four copies (2 + 1 foil, 1 unpriced).
-    expect(meta(f)).toBe('4 cards · $11.00 [eye] · 3 of 4 copies priced');
+    expect(meta(f)).toBe('4 cards · $11.00 [eye] · 1 without a price');
     // MtgEngine#428: 12 rows, one of them 9,999 Islands.
     page(f, 12, { value: 245.84, priced: 27, copies: 10033 });
-    expect(meta(f)).toBe('10,033 cards · $245.84 [eye] · 27 of 10,033 copies priced');
+    expect(meta(f)).toBe('10,033 cards · $245.84 [eye] · 10,006 without a price');
     f.destroy();
   });
 
-  it('says "1 card" and "1 of 1 copy priced" for a one-copy binder', () => {
+  it('says nothing about prices when every copy has one', () => {
     const f = setup();
     page(f, 1, { value: 0.82, priced: 1, copies: 1 });
-    expect(meta(f)).toBe('1 card · $0.82 [eye] · 1 of 1 copy priced');
+    expect(meta(f)).toBe('1 card · $0.82 [eye]');
+    page(f, 30, { value: 999.99, priced: 12480, copies: 12480 });
+    expect(meta(f)).toBe('12,480 cards · $999.99 [eye]');
     page(f, 1, { value: 0, priced: 0, copies: 1 });
-    expect(meta(f)).toBe('1 card · $0.00 [eye] · 0 of 1 copy priced');
-    page(f, 2, { value: 1, priced: 1, copies: 2 });
-    expect(meta(f)).toBe('2 cards · $1.00 [eye] · 1 of 2 copies priced');
+    expect(meta(f)).toBe('1 card · $0.00 [eye] · 1 without a price');
     f.destroy();
   });
 
-  it('leaves the priced part off an empty binder', () => {
+  it('drops the unpriced count with the value when it is hidden', () => {
+    const f = setup();
+    f.componentInstance.toggleValue();
+    page(f, 2, { value: 1, priced: 1, copies: 2 });
+    expect(meta(f)).toBe('2 cards · Value hidden [eye]');
+    f.componentInstance.toggleValue();
+    f.destroy();
+  });
+
+  it('leaves the price part off an empty binder', () => {
     const f = setup();
     page(f, 0, { value: 0, priced: 0, copies: 0 });
     expect(meta(f)).toBe('0 cards · $0.00 [eye]');
@@ -195,11 +204,12 @@ describe('Collection value and exports', () => {
       });
     }
     const line = getComputedStyle(host.querySelector('.tools-meta')!);
-    expect([line.rowGap, line.marginTop]).toEqual(['4px', '4px']);
+    // Name and line are one block: no space between them.
+    expect([line.rowGap, line.marginTop]).toEqual(['4px', '0px']);
     f.destroy();
   });
 
-  it('turns the value into "Value hidden", drops the priced count and presses the eye', () => {
+  it('turns the value into "Value hidden", drops the unpriced count and presses the eye', () => {
     const f = setup();
     const eye = (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.value-toggle')!;
     expect(eye.getAttribute('aria-pressed')).toBe('false');

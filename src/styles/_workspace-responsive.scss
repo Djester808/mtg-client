@@ -81,47 +81,64 @@
   grid-row: 2;
 }
 
-/// The binder's header below $bp-nav (MtgEngine#429): the title shares the back button's row,
-/// and the meta line, the description and the five labelled actions take the full width under
-/// it, all on the back button's left edge. The back button is the shared control, so it is
-/// --ctl-h like the actions: 36 px with a mouse from $bp-phone, 44 px on a phone or touch.
+/// The binder's header below $bp-nav (MtgEngine#429, #1022): the back button, the cover and the
+/// block (the name and the line under it) share one row and one centre line; the description and
+/// the five labelled actions take the full width under them, on the back button's left edge. The
+/// back button is the shared control, so it is --ctl-h like the actions: 36 px with a mouse from
+/// $bp-phone, 44 px on a phone or touch.
 @mixin binder-compact-header {
   app-collection-detail .detail-shell > .detail-header {
     display: grid;
-    grid-template-columns: max-content minmax(0, 1fr);
+    // A binder without a cover leaves its column empty, so the gaps are the items' own margins.
+    grid-template-columns: max-content max-content minmax(0, 1fr);
     align-items: center;
     padding: 12px 16px;
-    gap: 8px 12px;
-    .header-cover {
-      display: none;
-    }
+    // 12 px keeps the eye's hit area, under the line, clear of the actions.
+    gap: 12px 0;
     .header-center {
       display: contents;
     }
     .back-btn {
       grid-column: 1;
       grid-row: 1;
+      margin-right: 12px;
     }
-    .header-title {
+    .header-cover {
       grid-column: 2;
+      grid-row: 1;
+      margin-right: 12px;
+    }
+    // A phone keeps its own 8 px gap, so the line under the name fits at 375 px.
+    @include upto($bp-phone) {
+      .back-btn,
+      .header-cover {
+        margin-right: 8px;
+      }
+    }
+    .tools-lead {
+      grid-column: 3;
       grid-row: 1;
     }
     .header-name {
       // Below $bp-nav the title's box is narrow: wraps between words, shrinks before it cuts.
-      @include title-fit(17px);
-      line-height: 1.25;
+      @include title-fit(18px);
+      // A 26 px line box at 100% text; larger text closes it up so the header stays short.
+      line-height: max(26px, 1.25em);
     }
     // At large text on a phone the back button leaves the name a column of about 70px: it
     // takes the full row under the button instead, as it does in the landscape rail, so a
     // word breaks only when it is wider than the row (MtgEngine#550).
     @include upto($bp-phone) {
-      html[data-large-text] & .header-title {
+      html[data-large-text] & .tools-lead {
         @include title-own-row;
       }
     }
-    .header-center > :not(.header-title),
+    .header-center > :not(.tools-lead),
     .header-right {
       grid-column: 1 / -1;
+    }
+    .header-desc {
+      margin-top: 0;
     }
     // The action row measures itself in its own label size, so the text setting moves
     // the points where it rearranges. Never one action alone on a row: all five in one row
@@ -262,8 +279,9 @@
     // clamped a long name to three. Until then they take a row of their own under the back
     // button, all five together, stretched to its width, as below $bp-nav. The root font
     // follows the text setting, so 20rem moves the switch with it instead of fixing it at one
-    // width. The row is top-aligned: back, cover and actions sit on the title's first line,
-    // not beside the middle of a tall column.
+    // width. The row is top-aligned: back, cover and actions sit on the middle of the block,
+    // the name's first line and the line under it (MtgEngine#1022), not beside the middle of a
+    // tall column.
     .detail-header {
       flex-wrap: wrap;
       align-items: flex-start;
@@ -276,35 +294,42 @@
     //   (--ctl-font-size × the text size, 0.8125rem), is 6rem wide in DejaVu Sans Bold, the
     //   widest system face (CI's); 6.5rem holds it with 8% to spare. Then 2 × --ctl-pad-x
     //   and its 1px border;
-    // - the cover: a --ctl-h square (`ctl-square`);
+    // - the cover: a --cover-size square (none drawn without a cover, so the cap only errs
+    //   towards an earlier wrap);
     // - a --header-gap after each.
     // collection-header.spec.ts measures the two against --title-lead at every text size, so a
     // change to either control's size fails there instead of dropping the title.
     .header-center {
       --title-lead: calc(
-        6.5rem + 2 * var(--ctl-pad-x) + 2px + var(--ctl-h) + 2 * var(--header-gap)
+        6.5rem + 2 * var(--ctl-pad-x) + 2px + var(--cover-size) + 2 * var(--header-gap)
       );
       flex: 1000 1 min(20rem, 100% - var(--title-lead));
       min-width: 0;
     }
-    // One line through the controls and the name's first line: a --ctl-h control and the
-    // --title-line box share their middle. At small text the control is taller, so the title
-    // column steps down; at large text the line is, so the controls step down. On a row of
-    // their own the actions keep the --header-gap above them: the row gap gives back what
-    // their step adds.
+    // One line through the controls, the cover and the block: the lead is the taller of the
+    // cover and the two lines, and everything shares its middle. On a row of their own the
+    // actions keep the --header-gap above them, or their step where large text makes it more.
     @include from($bp-nav) {
       .detail-header {
-        --title-step: max(0px, (var(--title-line) - var(--ctl-h)) / 2);
-        row-gap: calc(var(--header-gap) - var(--title-step));
+        --lead-h: max(var(--cover-size), var(--title-line) + var(--meta-line));
+        --ctl-step: calc((var(--lead-h) - var(--ctl-h)) / 2);
+        row-gap: max(0px, var(--header-gap) - var(--ctl-step));
         // The header's width is the shell's, never its content's, so it can be measured.
         container: binder-header / inline-size;
       }
-      .detail-header > :is(.back-btn, .header-cover),
+      .detail-header > .back-btn,
       .header-right {
-        margin-top: var(--title-step);
+        margin-top: var(--ctl-step);
+      }
+      .detail-header > .header-cover {
+        margin-top: calc((var(--lead-h) - var(--cover-size)) / 2);
       }
       .header-center {
-        margin-top: max(0px, (var(--ctl-h) - var(--title-line)) / 2);
+        margin-top: calc((var(--lead-h) - var(--title-line) - var(--meta-line)) / 2);
+      }
+      // While it loads there is one line: it sits on the back button's middle.
+      .header-center:has(> .is-loading) {
+        margin-top: calc(var(--ctl-step) + (var(--ctl-h) - var(--title-line)) / 2);
       }
     }
     .header-name {
@@ -628,13 +653,16 @@
       @include binder-compact-header;
       // The desktop header steps its controls down to the title's first line; in the rail
       // the back button and the actions keep their own rows.
-      app-collection-detail .detail-shell > .detail-header :is(.back-btn, .header-right) {
+      app-collection-detail
+        .detail-shell
+        > .detail-header
+        :is(.back-btn, .header-cover, .header-right) {
         margin-top: 0;
       }
     }
     // At large text the back button alone is most of the rail, and the name beside it broke
     // a letter a line. It takes the full row under the button instead.
-    html[data-large-text] app-collection-detail > .detail-shell > .detail-header .header-title {
+    html[data-large-text] app-collection-detail > .detail-shell > .detail-header .tools-lead {
       @include title-own-row;
     }
     // The filter bar joins the rail under the binder's name (collection-detail `filtersInRail`,
