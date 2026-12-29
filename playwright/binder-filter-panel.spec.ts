@@ -7,6 +7,7 @@ import {
   noClippedControls,
   noCutText,
   openScreen,
+  settle,
   sweep,
   test,
   WORST_CASE,
@@ -183,6 +184,8 @@ test("the Filters panel's chips are as tall as every control", async ({ page, co
     .getByRole('button', { name: /^Filters/ })
     .first()
     .click();
+  // The panel grows as it opens, and its chips with it.
+  await settle(page);
   const chip = page.locator('app-collection-filters .binder-panel [data-chips="types"] button');
   expect((await chip.first().boundingBox())!.height).toBeCloseTo(
     ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width),
