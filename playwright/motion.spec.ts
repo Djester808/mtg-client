@@ -9,6 +9,7 @@ import {
   textScale,
 } from './support/kit';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 import { FORUM_POST, forumPost } from './support/forum-post';
 
@@ -288,7 +289,7 @@ for (const [host, selector, panel] of [
       await openRoute(page, context, {
         id: 'deck',
         path: DECK,
-        ready: '.tool-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
       if (['select', 'route'].includes(host)) await openDeckView(page);

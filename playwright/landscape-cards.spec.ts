@@ -112,10 +112,10 @@ const HOSTS: Host[] = [
     mouseOpen: 'dblclick',
     route: { id: 'deck-detail', path: '/deck/' + deck.id, ready: '.detail-header .back-btn' },
     looks: LARGE_TEXT_LOOKS,
-    // The three boards and the five drawer buttons, wherever the page puts them.
+    // The three boards, wherever the page puts them, and the header's Insights and More.
     controls: {
-      selector: 'app-deck-detail :is(.board-row, .detail-header) :is(.board-tab, .tool-btn)',
-      count: 8,
+      selector: 'app-deck-detail :is(.board-tab, .deck-insights-btn, .deck-more-btn)',
+      count: 5,
     },
   },
   {

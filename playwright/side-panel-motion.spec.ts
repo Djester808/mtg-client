@@ -26,7 +26,7 @@ const STEP_SLACK_PX = 2;
 const BP_NAV = 900;
 
 const TABS = [
-  { name: 'Stats', open: '.tool-btn[title="Stats"]' },
+  { name: 'Stats', open: '.deck-insights-btn' },
   { name: 'Commander', open: '.tool-btn--cmdr' },
 ] as const;
 
@@ -57,7 +57,7 @@ async function openDeck(page: Page, context: BrowserContext): Promise<CDPSession
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + DECK,
-    ready: '.tool-btn',
+    ready: '.deck-more-btn',
     signedIn: true,
   });
   const cdp = await page.context().newCDPSession(page);
@@ -210,11 +210,11 @@ test.describe('the deck side drawer beside the board', () => {
     const full = await page.evaluate(
       () => document.querySelector('app-deck-detail .groups-area')!.getBoundingClientRect().right,
     );
-    const rest = await openAtRest(page, '.tool-btn[title="Stats"]');
+    const rest = await openAtRest(page, '.deck-insights-btn');
     expect(rest.boardRight, 'open, the board gives the drawer its room').toBe(
       full - rest.drawer.width,
     );
-    await page.locator('.tool-btn[title="Stats"]').click();
+    await page.locator('.deck-insights-btn').click();
     await settle(page.locator('app-deck-detail .side-panel'));
 
     await slow(cdp, SLOW);
@@ -240,8 +240,8 @@ test.describe('the deck side drawer beside the board', () => {
     context,
   }) => {
     const cdp = await openDeck(page, context);
-    const rest = await openAtRest(page, '.tool-btn[title="Stats"]');
-    await page.locator('.tool-btn[title="Stats"]').click();
+    const rest = await openAtRest(page, '.deck-insights-btn');
+    await page.locator('.deck-insights-btn').click();
     await settle(page.locator('app-deck-detail .side-panel'));
 
     await slow(cdp, SLOW);
@@ -249,7 +249,7 @@ test.describe('the deck side drawer beside the board', () => {
     const half = rest.drawer.left + rest.drawer.width / 2;
     const frames = await framesOf(page, 'app-deck-detail .side-panel-close', {
       left: half,
-      click: '.tool-btn[title="Stats"]',
+      click: '.deck-insights-btn',
     });
     await slow(cdp, 1);
     const far = Math.max(...frames.map((f) => f.drawer.left));
@@ -283,7 +283,7 @@ test.describe('the deck side drawer beside the board', () => {
     context,
   }) => {
     const cdp = await openDeck(page, context);
-    await page.locator('.tool-btn[title="Stats"]').click();
+    await page.locator('.deck-insights-btn').click();
     const drawer = page.locator('app-deck-detail .side-panel');
     await settle(drawer);
     await page.locator('app-deck-detail .side-panel-close').focus();
@@ -316,7 +316,7 @@ test.describe('the deck side drawer beside the board', () => {
   }) => {
     const cdp = await openDeck(page, context);
     await slow(cdp, SLOW);
-    const open = await framesOf(page, '.tool-btn[title="Stats"]');
+    const open = await framesOf(page, '.deck-insights-btn');
     const close = await framesOf(page, 'app-deck-detail .side-panel-close');
     await slow(cdp, 1);
     for (const [name, frames] of [
@@ -341,10 +341,10 @@ test.describe('the deck side drawer beside the board', () => {
       const cdp = await openDeck(page, context);
       if (how === 'app setting')
         await page.evaluate(() => document.documentElement.classList.add('reduce-motion'));
-      const rest = await openAtRest(page, '.tool-btn[title="Stats"]');
+      const rest = await openAtRest(page, '.deck-insights-btn');
 
       await slow(cdp, SLOW);
-      const open = await framesOf(page, '.tool-btn[title="Stats"]');
+      const open = await framesOf(page, '.deck-insights-btn');
       const close = await framesOf(page, 'app-deck-detail .side-panel-close');
       await slow(cdp, 1);
       for (const [name, frames] of [
@@ -373,7 +373,7 @@ test.describe('the deck side drawer on a phone', () => {
   }) => {
     const cdp = await openDeck(page, context);
     await slow(cdp, SLOW);
-    const open = await framesOf(page, '.tool-btn[title="Stats"]');
+    const open = await framesOf(page, '.deck-insights-btn');
     const close = await framesOf(page, 'app-deck-detail .side-panel-close');
     await slow(cdp, 1);
     const sheet = open.at(-1)!;
