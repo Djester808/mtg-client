@@ -132,10 +132,26 @@ describe('ToastContainerComponent over sheets', () => {
   it('leaves no popover behind once the sheet has closed', async () => {
     const { panel } = sheet();
     const fixture = mount();
-    show(fixture);
+    const layer = show(fixture).closest('.toast-layer')!;
+    await settled();
+    expect(layer.matches(':popover-open')).toBeTrue();
     panel.hidePopover();
     await settled();
     expect(document.querySelector(':popover-open')).toBeNull();
+  });
+
+  it('keeps off a window’s buttons, fields and action row, on its plain text if need be', () => {
+    const dialog = make('div', 'position:fixed;inset:0');
+    dialog.setAttribute('aria-modal', 'true');
+    const at = (top: number, height: number) =>
+      `position:fixed;left:0;width:100%;top:${top}px;height:${height}px`;
+    make('h2', `${at(52, 48)};margin:0`, dialog);
+    const field = make('select', at(100, 60), dialog);
+    const row = make('footer', `position:fixed;left:0;width:100%;bottom:0;height:140px`, dialog);
+    make('button', 'width:100%;height:120px', row);
+    const toast = show(mount()).getBoundingClientRect();
+    expect(toast.top).toBeGreaterThanOrEqual(field.getBoundingClientRect().bottom);
+    expect(toast.bottom).toBeLessThanOrEqual(row.getBoundingClientRect().top);
   });
 
   it('keeps a tap from the page’s outside-tap listeners and still closes on it', () => {

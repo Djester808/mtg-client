@@ -11,7 +11,7 @@ import {
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { navBarBottom } from '../../shared/shell-metrics';
-import { covered, isField, sheetHead, toastObstacles, undoBanner } from './toast-placement';
+import { covered, isField, toastObstacles, underHead, undoBanner } from './toast-placement';
 import { raiseLayer, sheetOpen, watchLayers } from './toast-layer';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { motionReduced } from '../../shared/reorder-motion.directive';
@@ -278,14 +278,11 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     };
     let there = coveredAt(first);
     if (there && coveredAt(!first) >= there) coveredAt(first);
-    // Both edges cover something: a sheet's head and the field in use. Under the head, then.
+    // Both edges cover something a dialog holds: its head, a field or an action row. Look
+    // for a better place between them then.
     there = sum();
-    const head = sheetHead(this.document);
-    if (there && head !== undefined) {
-      layer.style.top = `${head + 8}px`;
-      layer.style.bottom = 'auto';
-      if (sum() >= there) layer.style.top = layer.style.bottom = '';
-    }
+    const from = underHead(this.document);
+    if (there && from !== undefined) this.moveToFreest(from, there, sum);
     const banner = undoBanner(this.document);
     this.parkedOn = null;
     if (banner && drawn.some((t) => covered(t.getBoundingClientRect(), [[banner, 1]]))) {
@@ -298,6 +295,38 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
         layer.style.bottom = 'auto';
       }
     }
+  }
+
+  /**
+   * Tries the stack at `from`, then every few pixels from under the bar to the foot of the
+   * screen, and leaves it at the first place that covers the least, or at its edge when no
+   * place covers less than `there`, what it covers now.
+   */
+  private moveToFreest(from: number, there: number, sum: () => number): void {
+    const style = this.layer.style;
+    const moveTo = (top: number) => {
+      style.top = `${top}px`;
+      style.bottom = 'auto';
+    };
+    // The foot itself: the flipped edge stands above a selection dock, which is out of reach
+    // behind a dialog.
+    style.top = 'auto';
+    style.bottom = 'calc(8px + var(--safe-bottom))';
+    const lowest = this.layer.getBoundingClientRect().top;
+    const spots = [from];
+    for (let top = navBarBottom(this.document) + 2; top < lowest; top += 2) spots.push(top);
+    spots.push(lowest);
+    let best: number | undefined;
+    let least = there;
+    for (const spot of spots) {
+      const top = Math.min(spot, lowest);
+      moveTo(top);
+      const cost = sum();
+      if (cost < least) [best, least] = [top, cost];
+      if (!least) break;
+    }
+    if (best === undefined) style.top = style.bottom = '';
+    else moveTo(best);
   }
 
   /** Read on every change detection, so switching the setting takes effect on the next toast. */

@@ -1,3 +1,5 @@
+import { navBarBottom } from '../../shared/shell-metrics';
+
 /**
  * The drawn dialog on top: a closed panel may stay in the page with `aria-modal` on it. A sheet
  * that fills the width counts too, as the View panel does on a phone (MtgEngine#1078).
@@ -25,13 +27,39 @@ function heads(document: Document): DOMRect[] {
   ).filter((box) => box.height > 0 && box.height <= tallest);
 }
 
-/** Where the open sheet's head ends, when it has one at the top of the screen. */
-export function sheetHead(document: Document): number | undefined {
+const ROWS = 'footer, [class*="-actions"], [class*="-footer"]';
+const CONTROLS = 'button, input, select, label:has(input[type="file"]), [role="combobox"]';
+const ACTIONS = `:is(${ROWS}) button`;
+
+/**
+ * A window's or sheet's action row, buttons and fields. A toast may lie on its plain text, not
+ * on these (MtgEngine#1078). A row's padding weighs least, so it goes before a field does; its
+ * buttons weigh most, as they finish the window. A box of half the screen or more is a
+ * wrapper, not a row.
+ */
+function controls(document: Document): [DOMRect, number][] {
+  const dialog = openDialog(document);
+  if (!dialog) return [];
+  const tallest = document.defaultView!.innerHeight / 2;
+  const boxes = (selector: string, weight: number) =>
+    Array.from(dialog.querySelectorAll(selector), (el): [DOMRect, number] => [
+      el.getBoundingClientRect(),
+      weight,
+    ]).filter(([box]) => box.height > 0 && box.height < tallest);
+  return [...boxes(ROWS, 1), ...boxes(CONTROLS, 6), ...boxes(ACTIONS, 6)];
+}
+
+/**
+ * Where to start looking for a free place when both edges cover something: under the open
+ * dialog's head, or under the bar when it has none at the top. Undefined with no dialog open.
+ */
+export function underHead(document: Document): number | undefined {
+  if (!openDialog(document)) return undefined;
   const top = document.defaultView!.innerHeight / 3;
   const ends = heads(document)
     .filter((box) => box.top < top)
     .map((box) => box.bottom);
-  return ends.length ? Math.max(...ends) : undefined;
+  return Math.max(navBarBottom(document), ...ends) + 8;
 }
 
 /** The Undo banner the reader can reach, if one is up: none behind an open dialog. */
@@ -74,6 +102,7 @@ export function toastObstacles(
       rects.push(...words(title).map((rect): [DOMRect, number] => [rect, 2]));
   }
   rects.push(...heads(document).map((rect): [DOMRect, number] => [rect, 6]));
+  rects.push(...controls(document));
   const banner = undoBanner(document);
   if (banner) rects.push([banner, 5]);
   const view = document.defaultView!;
