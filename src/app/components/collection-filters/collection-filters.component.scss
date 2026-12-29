@@ -272,10 +272,16 @@ header button.clear {
       padding-inline: 0;
     }
   }
-  // The sheet stands on the bottom edge, so anything a pick adds would raise every choice.
-  .binder-panel:not([hidden]):has(app-filter-chips) {
-    height: var(--limit);
+  .mode-room {
+    visibility: hidden;
+    // The sheet's rows stand 10 px apart, the colour facet's 6 px.
+    margin-top: -4px;
+  }
+  // The first opening of a large binder gives back at most one of the rows it held while the
+  // choices loaded: the sheet stands on the bottom edge, and Done would drop with its top.
+  .binder-panel:not([hidden]).first-open {
     align-content: start;
+    min-height: min(var(--limit), var(--reserve) - var(--ctl-h) - 10px);
   }
 }
 .heading span,

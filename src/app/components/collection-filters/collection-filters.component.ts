@@ -278,7 +278,6 @@ export class CollectionFiltersComponent
   }
 
   apply(): void {
-    if (!this.choices.waiting()) this.firstOpen = false;
     this.refresh();
     this.changed.emit();
     const focused = document.activeElement;

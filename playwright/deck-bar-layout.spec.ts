@@ -451,6 +451,71 @@ for (const where of ['binder', 'deck'] as const)
         expect.soft(Math.abs(after.row - before.row), 'first row moved').toBeLessThanOrEqual(3);
       });
 
+// The sheet stood 88dvh high to hold its rows still, half of it blank under few choices. It is as
+// high as its content, with room for the colour mode row at its end until that row comes.
+for (const choices of ['few', 'many'] as const)
+  for (const width of [320, 375, 390])
+    for (const scale of [1, 2] as const)
+      test(`the phone sheet fits ${choices} choices and holds still, ${width}px, ${scale * 100}%`, async ({
+        page,
+        context,
+      }, info) => {
+        test.skip(info.project.name !== 'desktop-1280');
+        await fonts(page, 'dejavu');
+        if (choices === 'few') await openFewChoices(page, context, width, 844, 2);
+        else {
+          await resize(page, { width, height: 844 });
+          await openScreen(page, context, 'binder');
+        }
+        await textScale(page, scale);
+        await settle(page);
+        await page.locator('.filters-trigger:visible').first().click();
+        const panel = page.getByRole('dialog', { name: 'Filters' });
+        const colors = panel.locator('[data-chips="colors"] button');
+        await expect(colors.first()).toBeVisible();
+        await settle(page);
+        const blank = () =>
+          panel.evaluate((el) => {
+            const under = Array.from(el.querySelectorAll('button, small, span, .same'))
+              .filter((n) => !n.closest('.mode-room') && n.getClientRects().length)
+              .map((n) => n.getBoundingClientRect().bottom);
+            return {
+              room: el.getBoundingClientRect().bottom - Math.max(...under),
+              scrolls: el.scrollHeight > el.clientHeight,
+              padding: parseFloat(getComputedStyle(el).paddingBottom),
+            };
+          });
+        const before = await blank();
+        for (const [i, press] of [0, 1, 1, 0].entries()) {
+          const chip = colors.nth(press);
+          await chip.scrollIntoViewIfNeeded();
+          const at = async () => [
+            (await colors.first().boundingBox())!.y,
+            (await chip.boundingBox())!.y,
+          ];
+          const was = await at();
+          await chip.click();
+          await settle(page);
+          const now = await at();
+          expect.soft(Math.abs(now[0] - was[0]), `pick ${i + 1}: first row`).toBeLessThanOrEqual(3);
+          expect.soft(Math.abs(now[1] - was[1]), `pick ${i + 1}: chip`).toBeLessThanOrEqual(3);
+          if (i !== 0) continue;
+          const radios = panel.getByRole('radio', { name: /^(Includes|Only|Exactly)$/ });
+          await expect(radios).toHaveCount(3);
+          const mode = await radios.evaluateAll((els) => ({
+            rows: new Set(els.map((r) => Math.round(r.getBoundingClientRect().top))).size,
+            cut: els.filter((r) => r.scrollWidth > r.clientWidth).length,
+          }));
+          expect.soft(mode.cut, 'cut labels').toBe(0);
+          if (scale === 1) expect.soft(mode.rows, 'rows of the colour modes').toBe(1);
+          const row = (await panel.locator('.colors app-color-mode').boundingBox())!.height;
+          if (!before.scrolls)
+            expect
+              .soft(before.room, 'blank under the last line')
+              .toBeLessThanOrEqual(row + before.padding + 12);
+        }
+      });
+
 // Across 540 px of height the toolbar changes after the resize event, and the panel was placed
 // under where its button had been.
 for (const [name, button, panel] of [
