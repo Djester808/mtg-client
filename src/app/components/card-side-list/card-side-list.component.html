@@ -41,6 +41,7 @@
         <ng-container *ngIf="!foilMode">
           <button
             class="row-btn row-dec"
+            appNeedsConnection
             (click)="rowDec.emit(card)"
             title="Remove one"
             aria-label="Remove one"
@@ -49,6 +50,7 @@
           </button>
           <button
             class="row-btn row-inc"
+            appNeedsConnection
             (click)="rowInc.emit(card)"
             title="Add one"
             aria-label="Add one"
@@ -59,6 +61,7 @@
         <ng-container *ngIf="foilMode">
           <button
             class="row-btn row-dec"
+            appNeedsConnection
             (click)="rowDec.emit(card)"
             title="Remove regular"
             aria-label="Remove regular"
@@ -67,6 +70,7 @@
           </button>
           <button
             class="row-btn row-inc"
+            appNeedsConnection
             (click)="rowInc.emit(card)"
             title="Add regular"
             aria-label="Add regular"
@@ -76,6 +80,7 @@
           <span class="row-ctrl-sep" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
           <button
             class="row-btn row-dec"
+            appNeedsConnection
             (click)="rowDecFoil.emit(card)"
             title="Remove foil"
             aria-label="Remove foil"
@@ -84,6 +89,7 @@
           </button>
           <button
             class="row-btn row-inc"
+            appNeedsConnection
             (click)="rowIncFoil.emit(card)"
             title="Add foil"
             aria-label="Add foil"
