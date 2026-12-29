@@ -180,6 +180,7 @@ the rules now, and a control still on the old look is not a pattern to copy.
   420 px, and as wide as the field on a phone. A longer name wraps.
 - A list wider than its minimum has at most 24 px between the longest name and its details.
   Details line up on the right.
+- A list with a find field is at least as wide as that field, at most 260 px.
 - Rows are `--ctl-h` high. After 8 and a half rows it scrolls. More than 10 options get a find field on top.
 - Border `--ctl-border`, radius `--ctl-popover-radius`, 6 px from its control, above it when there
   is no room below.

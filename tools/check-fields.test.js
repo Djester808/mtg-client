@@ -142,6 +142,54 @@ test('a newly covered screen may record its faults; a renamed or old screen may 
   assert.match(added(['start'], 'start')[0], /may only shrink/);
 });
 
+/** A field that wears the style only where its caller asks, and the pages that call it. */
+const called = (...callers) =>
+  scan(
+    [
+      {
+        file: 'f/search-box.component.ts',
+        html: '<input name="q" />',
+        scss: ':host(.is-field) input ' + include,
+        selector: 'app-search-box',
+      },
+      ...callers.map((html, i) => ({ file: `p${i}.html`, html, scss: '', selector: 'app-p' + i })),
+    ],
+    '',
+  );
+const opted = '<app-search-box class="is-field" />';
+const plain = '<app-search-box placeholder="Find" />';
+
+test('a style a caller opts into is counted at each caller that does not', () => {
+  assert.deepEqual(called(opted), {});
+  assert.deepEqual(called(opted, plain + plain, opted), {
+    'p1.html': { 'input app-search-box placeholder=Find': 2 },
+  });
+  // No caller opts in, or nothing calls it: the field itself is the old one.
+  const own = { 'f/search-box.component.ts': { 'input name=q': 1 } };
+  assert.deepEqual(called(plain), own);
+  assert.deepEqual(called(), own);
+});
+
+test('one entry may be split between the callers of its own component, and no other', () => {
+  const old = 'source|f/search-box.component.ts|input name=q';
+  const before = baseline({ 'f/search-box.component.ts': { 'input name=q': 1 } });
+  const against = (name, from = old, base = before, more = {}) => {
+    const now = { 'a.html': { [name]: 1 }, 'b.html': { [name]: 1 }, ...more };
+    const split = Object.fromEntries(
+      ['a.html', 'b.html'].map((file) => [`source|${file}|${name}`, from]),
+    );
+    return errors(now, baseline(now, {}, { split }), base);
+  };
+  const caller = 'input app-search-box placeholder=Find';
+  assert.deepEqual(against(caller), []);
+  // Another component, a field of its own, an entry that was never there, or one still there.
+  assert.match(against('input app-other placeholder=Find')[0], /may only shrink/);
+  assert.match(against('input name=r')[0], /may only shrink/);
+  assert.match(against(caller, old, baseline({}))[0], /may only shrink/);
+  const kept = { 'f/search-box.component.ts': { 'input name=q': 1 } };
+  assert.match(against(caller, old, before, kept)[0], /may only shrink/);
+});
+
 /** A repository with one component, whose styles are a partial beside it. */
 function repository(t, html) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'fields-'));

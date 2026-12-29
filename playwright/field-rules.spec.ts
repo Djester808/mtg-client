@@ -180,8 +180,17 @@ const LONG: Option[] = Array.from({ length: 30 }, (_, i) => ({
   detail: '1234',
 }));
 
-/** Give one app-select-menu these options, open it, measure the list and close it. */
-async function list(page: Page, button: Locator, options: Option[], info: TestInfo) {
+/**
+ * Give one app-select-menu these options, open it, measure the list and close it. `change`
+ * spoils the open list first, for the test of the rule itself.
+ */
+async function list(
+  page: Page,
+  button: Locator,
+  options: Option[],
+  info: TestInfo,
+  change?: (menu: Locator) => Promise<unknown>,
+) {
   const host = button.locator('xpath=ancestor::app-select-menu[1]');
   await host.evaluate((el, options) => {
     const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
@@ -195,6 +204,7 @@ async function list(page: Page, button: Locator, options: Option[], info: TestIn
   const menu = page.locator('.asm-menu');
   await expect(menu.getByRole('option')).toHaveCount(options.length);
   await settle(page);
+  await change?.(menu);
   const height = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
   const phone = page.viewportSize()!.width < 640;
   const rules = await menu.evaluate(
@@ -208,7 +218,17 @@ async function list(page: Page, button: Locator, options: Option[], info: TestIn
       if (phone) return rules;
       const width = el.getBoundingClientRect().width;
       if (width < min - 0.5) rules.push('list-narrower-than-button');
-      if (width > min + 1) {
+      // A find field may hold the list wider than the button: by what it needs, at most 260 px.
+      let widest = min;
+      const find = el.querySelector<HTMLInputElement>('.find input');
+      if (find) {
+        const drawn = find.getBoundingClientRect().width;
+        find.style.width = 'auto';
+        const needs = Math.min(find.getBoundingClientRect().width, 260);
+        find.style.width = '';
+        widest = Math.max(min, needs + width - drawn);
+      }
+      if (width > widest + 1) {
         const name = row.querySelector('.name')!;
         const text = document.createRange();
         text.selectNodeContents(name);
@@ -345,6 +365,27 @@ for (const [screen, names] of Object.entries(DIALOGS)) {
     check(info, screen, all.found);
   });
 }
+
+test('only the find field may hold a list wider than its button', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(page.viewportSize()!.width < 640, 'a phone shows the list as a sheet');
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const dialog = await openDialog(page, 'Filters');
+  const button = (name: string) => dialog.locator(`button.asm-btn[aria-label^="${name}"]`);
+  const wider = (menu: Locator) =>
+    menu.evaluate((el) => (el.style.width = el.getBoundingClientRect().width + 40 + 'px'));
+  // Tag has a find field, Language has none.
+  expect(await list(page, button('Tag'), SHORT, info)).toEqual([]);
+  expect(await list(page, button('Tag'), SHORT, info, wider)).toEqual(['list-too-wide']);
+  expect(await list(page, button('Language'), SHORT, info, wider)).toEqual(['list-too-wide']);
+  // A find field that asks for more than 260 px widens nothing past that.
+  const long = (menu: Locator) =>
+    menu.locator('.find input').evaluate((el: HTMLInputElement) => (el.size = 60));
+  expect(await list(page, button('Tag'), SHORT, info, long)).toEqual(['list-too-wide']);
+});
 
 // Fields behind a button on their screen.
 for (const panel of [

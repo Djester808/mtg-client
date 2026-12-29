@@ -22,6 +22,15 @@
   "moved": {
     "source|src/app/deck/deck-detail/deck-detail.component.html|input aria-label=Deck name": "source|src/app/deck/deck-detail/deck-detail.component.html|input class=rename-input"
   },
+  "split": {
+    "source|src/app/commanders/commander-list/commander-list.component.html|input app-search-input placeholder=Search all commanders…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/community/players-list/players-list.component.html|input app-search-input class=pf-search-wrap": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html|input app-search-input placeholder=Search by name, creature type or rules text…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/deck/deck-build/deck-build.component.html|input app-search-input [placeholder]= narrow() || (!phone() && bp.isShortLandscape()) ? 'Search' : deckTab() ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/forum/forum-list/forum-list.component.html|input app-search-input placeholder=Search decks or players…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/kb/kb.component.html|input app-search-input placeholder=Search the rules…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/tools/life-counter/background-picker/background-picker.component.html|input app-search-input placeholder=Search cards for art…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel"
+  },
   "source": {
     "src/app/account/account-recovery.component.ts": {
       "input name=email": 1,
@@ -48,6 +57,12 @@
     "src/app/collection/collection-list/collection-list.component.html": {
       "input aria-label=Collection name": 1,
       "input id=create-collection-name": 1
+    },
+    "src/app/commanders/commander-list/commander-list.component.html": {
+      "input app-search-input placeholder=Search all commanders…": 1
+    },
+    "src/app/community/players-list/players-list.component.html": {
+      "input app-search-input class=pf-search-wrap": 1
     },
     "src/app/components/account-identity/account-identity.component.html": {
       "input name=username": 1,
@@ -76,8 +91,14 @@
     "src/app/components/cover-picker-modal/cover-picker-modal.component.html": {
       "input aria-label=Search any card by name": 1
     },
+    "src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html": {
+      "input app-search-input placeholder=Search by name, creature type or rules text…": 1
+    },
     "src/app/components/email-verification/email-verification.component.html": {
       "input name=code": 1
+    },
+    "src/app/deck/deck-build/deck-build.component.html": {
+      "input app-search-input [placeholder]= narrow() || (!phone() && bp.isShortLandscape()) ? 'Search' : deckTab() ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": 1
     },
     "src/app/deck/deck-detail/deck-detail.component.html": {
       "input aria-label=Deck name": 1,
@@ -115,9 +136,15 @@
       "select [(ngmodel)]=destination": 1,
       "input [(ngmodel)]=quantity": 1
     },
+    "src/app/forum/forum-list/forum-list.component.html": {
+      "input app-search-input placeholder=Search decks or players…": 1
+    },
     "src/app/home/home.component.html": {
       "input placeholder=Search for any card…": 1,
       "input placeholder=Search sets…": 1
+    },
+    "src/app/kb/kb.component.html": {
+      "input app-search-input placeholder=Search the rules…": 1
     },
     "src/app/profile/profile-edit/profile-edit.component.html": {
       "input [placeholder]=loaded.profile.username": 1,
@@ -127,6 +154,9 @@
       "input id=settings-search": 1,
       "select [ngmodel]=preferences.state().startup": 1,
       "select [ngmodel]=preferences.state().navigation": 1
+    },
+    "src/app/tools/life-counter/background-picker/background-picker.component.html": {
+      "input app-search-input placeholder=Search cards for art…": 1
     },
     "src/app/tools/life-counter/seat-sheet/seat-sheet.component.html": {
       "input name=seatName": 1,
@@ -331,7 +361,6 @@
         "input + focus: opens-on-click",
         "input + focus: row-height in its list"
       ],
-      "binder": ["Card modal / dropdown Location: list-too-wide with one short option"],
       "binders": [
         "New Collection / input create-collection-name: height",
         "New Collection / input create-collection-name: one-border-in-use"
