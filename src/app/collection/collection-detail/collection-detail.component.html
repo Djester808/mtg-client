@@ -113,7 +113,7 @@
       [collectionId]="col.kind === 'wishlist' ? null : col.id"
       [summary]="col.pageData?.insights ?? null"
       [actions]="swapMode ? undefined : chartActions"
-      [count]="paging.pending ? undefined : col.pageData?.matchingCopies"
+      [count]="paging.pending || savedUnfiltered ? undefined : col.pageData?.matchingCopies"
       [rows]="col.pageData?.total"
       [lookup]="lookup"
       [failed]="paging.failed"
@@ -150,13 +150,15 @@
         *ngIf="
           paging.hold === 'failed' &&
           !(moves.selectMode && selectionHold) &&
-          (queryNotice$ | async) === ''
+          (savedUnfiltered || (queryNotice$ | async) === '')
         "
         class="stale-rows"
         heading="Cards didn't load"
         [message]="staleMessage"
         [focusTarget]="results"
         (action)="paging.retry()"
+        [secondLabel]="savedUnfiltered && filters.hasAny ? 'Clear filters' : ''"
+        (second)="clearFilters()"
       />
 
       <ng-container *ngIf="load$ | async as load">
@@ -180,6 +182,8 @@
               "
               [busy]="load.loading"
               (action)="retryLoad()"
+              [secondLabel]="canClearKept ? 'Clear filters' : ''"
+              (second)="clearKeptAndReload()"
             />
           </ng-template>
         </ng-container>
@@ -561,7 +565,13 @@
     [panelBar]="true"
     [binderId]="col.id"
     [offline]="offline()"
-    [matchingCopies]="paging.pending ? null : (col.pageData?.matchingCopies ?? undefined)"
+    [matchingCopies]="
+      savedUnfiltered
+        ? undefined
+        : paging.pending
+          ? null
+          : (col.pageData?.matchingCopies ?? undefined)
+    "
     [copies]="totalCopies()"
     [languages]="languages$ | async"
     [setOptions]="setFilterOptions(col)"

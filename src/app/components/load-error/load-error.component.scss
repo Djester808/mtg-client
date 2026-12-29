@@ -46,6 +46,21 @@
   text-wrap: balance;
 }
 
+// The retry, and beside it a page's other way out; they stack when the words need the width.
+.le-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.le-second {
+  @include ctl-button;
+  @include ctl-wrap;
+  max-width: 100%;
+}
+
 // The app's button (sentence case, 36 px with a mouse, 44 px on touch), wrapping when long.
 .le-action {
   @include ctl-button;

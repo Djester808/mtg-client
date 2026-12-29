@@ -39,7 +39,18 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, takeUntil, take, map, of, tap, catchError } from 'rxjs';
+import {
+  EMPTY,
+  Observable,
+  Subject,
+  takeUntil,
+  take,
+  map,
+  of,
+  tap,
+  catchError,
+  switchMap,
+} from 'rxjs';
 import { AppState } from '../../store';
 import { CollectionState } from '../../store/collection/collection.reducer';
 import { CollectionActions } from '../../store/collection/collection.actions';
@@ -260,7 +271,15 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   /** What the line above cards that answer an older search says, with the reason when known. */
   get staleMessage(): string {
     const why = this.paging.failed;
-    return 'Showing what was last loaded.' + (typeof why === 'string' ? ` ${why}` : '');
+    const shown = this.savedUnfiltered
+      ? 'Showing your saved copy, without your filters, search or sort.'
+      : 'Showing what was last loaded.';
+    return shown + (typeof why === 'string' ? ` ${why}` : '');
+  }
+  /** The saved plain copy is on screen while filters, a search or a sort are chosen. */
+  get savedUnfiltered(): boolean {
+    const { hasAny, sort, sortDir } = this.filters;
+    return this.paging.unfiltered && (hasAny || sort !== 'name' || sortDir !== 'asc');
   }
   /** The move window's line: a move takes whole rows, past what the filters show. */
   get moveWindowLead(): string {
@@ -555,11 +574,64 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.chartActions = this.actions();
     this.dropGoneFilters();
     const saved = this.prefs.cached();
-    if (saved.collectionSwapMode)
-      return this.queries.from(new CardFilters().toState(), this.groupSameCard, this.groupMode);
+    // Known before the preferences answer, so no filtered read is planned for Build's list.
+    if (saved.collectionSwapMode) {
+      this.swapMode = this.showSearchPanel = true;
+      return this.everything();
+    }
     // The grouping is part of the query: known now, it costs no second request.
     this.groupMode = (saved.collectionGroup ?? 'none') as BinderGroup;
     return this.queries.from(this.filters.toState(), this.groupSameCard, this.groupMode);
+  }
+
+  private everything(): CollectionPageRequest {
+    return this.queries.from(new CardFilters().toState(), this.groupSameCard, this.groupMode);
+  }
+
+  /**
+   * Build turned on after a filtered read was planned or sent: its list shows no chips, so
+   * that read gives way to one for the whole binder.
+   */
+  private askForEverything(): void {
+    const col = this.collection();
+    if (col) {
+      this.paging.rows(col, this.everything());
+      return;
+    }
+    this.bindPaging(this.everything());
+    this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
+  }
+
+  /**
+   * The first read with kept choices failed (offline, too slow, 429 or a server fault). The
+   * plain page saved from an earlier open goes on screen, said to be without the choices.
+   */
+  private savedInstead(id: string, status: number, message?: string): Observable<unknown> {
+    const failed = status === 0 || status === 429 || status >= 500;
+    if (id !== this.collectionId || !this.askedKept || !failed) return EMPTY;
+    return this.collectionApi.savedFirstPage(id).pipe(
+      tap((collection) => {
+        if (!collection) return;
+        this.store.dispatch(CollectionActions.loadCollectionSuccess({ collection }));
+        this.paging.showSaved(message);
+        this.cdr.markForCheck();
+      }),
+      // A Try again or Clear filters pressed meanwhile owns the page now.
+      takeUntil(this.events.pipe(ofType(CollectionActions.loadCollection))),
+    );
+  }
+
+  /** The error panel offers a way past kept choices the reader may not want to wait on. */
+  get canClearKept(): boolean {
+    return this.askedKept && !this.swapMode && this.filters.hasAny;
+  }
+
+  clearKeptAndReload(): void {
+    this.filters.clearFilters();
+    keepFilters('binder', this.collectionId, this.filters);
+    this.askedKept = false;
+    this.bindPaging();
+    this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
   }
 
   /** A kept set, tag, location or language the binder has lost goes quietly. */
@@ -587,6 +659,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (id !== this.collectionId || status !== 400 || !this.filters.hasAny) return;
     this.filters.clear();
     keepFilters('binder', id, this.filters);
+    this.askedKept = false;
     this.bindPaging();
     this.store.dispatch(CollectionActions.loadCollection({ id }));
   }
@@ -655,6 +728,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   private readonly events = inject(Actions);
+  /** The first read carried kept filters, search or sort, and no read has answered it. */
+  private askedKept = false;
   ngOnInit(): void {
     this.events
       .pipe(
@@ -680,7 +755,16 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     this.events
       .pipe(ofType(CollectionActions.loadCollectionFailure), takeUntil(this.destroy$))
       .subscribe(({ id, status }) => this.dropRefused(id, status));
-    this.bindPaging(this.restoreKept());
+    this.events
+      .pipe(
+        ofType(CollectionActions.loadCollectionFailure),
+        switchMap(({ id, status, message }) => this.savedInstead(id, status, message)),
+        takeUntil(this.destroy$),
+      )
+      .subscribe();
+    const asked = this.restoreKept();
+    this.askedKept = !!asked;
+    this.bindPaging(asked);
     this.store.dispatch(CollectionActions.loadCollection({ id: this.collectionId }));
     this.moves.bind(this.collectionId, () => this.closeCard());
     this.moves.merged = () => this.groupSameCard;
@@ -706,8 +790,12 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
         if (p.collectionGroup) this.groupMode = p.collectionGroup as BinderGroup;
         this.zoomLevel = p.collectionZoom ?? 1;
         // Build puts search in the grid area. Restore it directly, without a preference write.
-        this.swapMode = !this.moves.selectMode && (p.collectionSwapMode ?? false);
-        if (this.swapMode) this.showSearchPanel = true;
+        const build = !this.moves.selectMode && (p.collectionSwapMode ?? false);
+        const turnedOn = build && !this.swapMode;
+        // The device's copy said Build and the account says not: its search panel goes too.
+        if (build || this.swapMode) this.showSearchPanel = build;
+        this.swapMode = build;
+        if (turnedOn && this.filters.hasAny) this.askForEverything();
         this.syncPaging(this.collection());
         this.cdr.markForCheck();
       });

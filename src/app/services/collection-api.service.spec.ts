@@ -1,6 +1,7 @@
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
-import { TimeoutError } from 'rxjs';
-import { provideHttpClient } from '@angular/common/http';
+import { firstValueFrom, TimeoutError } from 'rxjs';
+import { HttpRequest, provideHttpClient } from '@angular/common/http';
+import { OfflineReadCache } from './offline-read-cache.service';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CollectionApiService } from './collection-api.service';
 import { CollectionQueryState } from './collection-query-state';
@@ -61,6 +62,43 @@ describe('CollectionApiService deleteCollection', () => {
     api.deleteCollection('col').subscribe();
     http.expectOne('/api/collections/col').flush(null, { headers });
     expect(accept.calls.mostRecent().args[2]).toBeUndefined();
+  });
+});
+
+describe('CollectionApiService saved first page (MtgEngine#1081)', () => {
+  const url = '/api/collections/saved-col/query';
+  let api: CollectionApiService;
+  let cache: OfflineReadCache;
+
+  beforeEach(() => {
+    saveAuth('token', 'Owner');
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
+    api = TestBed.inject(CollectionApiService);
+    cache = TestBed.inject(OfflineReadCache);
+  });
+  afterEach(async () => {
+    clearAuth();
+    await cache.clear();
+  });
+
+  const save = (body: object, saved: object) =>
+    cache.put('Owner', new HttpRequest('POST', url, body), saved);
+
+  it('answers the copy of the plain first page, never a filtered one', async () => {
+    await save({ page: 1, pageSize: 100, types: ['Land'] }, { id: 'filtered' });
+    expect(await firstValueFrom(api.savedFirstPage('saved-col'))).toBeNull();
+    await save({ page: 1, pageSize: 100 }, { id: 'plain' });
+    expect(await firstValueFrom(api.savedFirstPage('saved-col'))).toEqual(
+      jasmine.objectContaining({ id: 'plain' }),
+    );
+  });
+
+  it('answers nothing to a visitor', async () => {
+    await save({ page: 1, pageSize: 100 }, { id: 'plain' });
+    clearAuth();
+    expect(await firstValueFrom(api.savedFirstPage('saved-col'))).toBeNull();
   });
 });
 

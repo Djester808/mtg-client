@@ -1,5 +1,13 @@
-import type { Page, Request } from '@playwright/test';
-import { capture, expect, openScreen, settleLayout, test } from './support/kit';
+import type { Page, Request, Route } from '@playwright/test';
+import {
+  capture,
+  expect,
+  noHorizontalScroll,
+  openScreen,
+  settleLayout,
+  test,
+  textScale,
+} from './support/kit';
 
 // The chosen filters, the search and the sort survive a reload, as a phone does by itself
 // when it drops a tab in the background (MtgEngine#1081).
@@ -141,4 +149,114 @@ test('a deck keeps its filters and search over a reload', async ({ page }) => {
   await expect(search(page)).toHaveValue('a');
   await expect(tokens(page)).toHaveCount(1);
   await capture(page, 'kept-deck-after-reload');
+});
+
+// ── A first read with kept filters that fails ────────────────────────────────
+
+const failures = {
+  offline: (r: Route) => r.abort('internetdisconnected'),
+  '429': (r: Route) =>
+    r.fulfill({
+      status: 429,
+      contentType: 'application/problem+json',
+      body: JSON.stringify({ detail: 'Too many requests. Try again in 37 seconds.' }),
+    }),
+  '500': (r: Route) => r.fulfill({ status: 500, contentType: 'application/problem+json' }),
+};
+
+/** From here on a page request that carries the choices fails, so no copy of it is saved. */
+async function failFiltered(page: Page, fail: (r: Route) => Promise<void>): Promise<void> {
+  await page.route('**/api/collections/*/query', (r) => {
+    const body = r.request().postDataJSON() as { colors?: string[]; query?: string };
+    return body.colors?.length || body.query ? fail(r) : r.fallback();
+  });
+}
+
+/** The panel as it is, at 100% and at 200% text, and nothing sideways. */
+async function captureFailure(page: Page, name: string): Promise<void> {
+  await settleLayout(page);
+  await capture(page, name);
+  await noHorizontalScroll(page, name);
+  await textScale(page, 2);
+  const clear = page.locator('app-load-error .le-second');
+  await clear.scrollIntoViewIfNeeded();
+  await expect(clear, 'Clear filters can be reached at 200% text').toBeInViewport({ ratio: 0.9 });
+  await capture(page, `${name}-200`);
+  await noHorizontalScroll(page, `${name} at 200%`);
+  await textScale(page, 1);
+}
+
+for (const [name, fail] of Object.entries(failures)) {
+  test(`a failed filtered read shows the saved copy, said to be unfiltered: ${name}`, async ({
+    page,
+  }) => {
+    await openBinder(page);
+    const all = await page.locator('.card-wrap').count();
+    await failFiltered(page, fail);
+    await choose(page);
+
+    await reload(page, '.card-wrap');
+
+    const line = page.locator('app-load-error.stale-rows');
+    await expect(line).toContainText('Showing your saved copy, without your filters, search');
+    await expect(page.locator('.card-wrap')).toHaveCount(all);
+    await expect(tokens(page), 'the choices are kept').toHaveCount(2);
+    await expect(line.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await captureFailure(page, `saved-copy-${name}`);
+
+    await line.getByRole('button', { name: 'Clear filters' }).click();
+    await expect(tokens(page)).toHaveCount(0);
+  });
+}
+
+test('with nothing saved, the error offers Clear filters, which reads the binder', async ({
+  page,
+}) => {
+  await openBinder(page);
+  await failFiltered(page, failures['500']);
+  await choose(page);
+  await page.evaluate(
+    () =>
+      new Promise<void>((done, failed) => {
+        const open = indexedDB.open('mtg-offline-reads');
+        open.onsuccess = () => {
+          const tx = open.result.transaction('reads', 'readwrite');
+          tx.objectStore('reads').clear();
+          tx.oncomplete = () => done();
+          tx.onerror = () => failed(tx.error);
+        };
+      }),
+  );
+
+  await reload(page, 'app-load-error');
+
+  const panel = page.locator('app-load-error');
+  await expect(panel).toContainText("This collection didn't load");
+  await expect(panel.getByRole('button', { name: 'Try again' })).toBeVisible();
+  await captureFailure(page, 'nothing-saved');
+
+  await panel.getByRole('button', { name: 'Clear filters' }).click();
+  await expect(page.locator('.card-wrap').first()).toBeVisible();
+  await expect(tokens(page)).toHaveCount(0);
+});
+
+test('Build turned on elsewhere, answered late, does not leave its list narrowed', async ({
+  page,
+}) => {
+  await openBinder(page);
+  await choose(page);
+  await page.waitForLoadState('networkidle');
+  await page.route('**/api/preferences', async (r) => {
+    if (r.request().method() !== 'GET') return r.fulfill({ json: {} });
+    await new Promise((done) => setTimeout(done, 1500));
+    return r.fulfill({ json: { collectionSwapMode: true } });
+  });
+
+  const sent = queries(page);
+  await reload(page, 'app-card-side-list');
+  await page.waitForTimeout(500);
+
+  expect(sent.at(-1)!['query'] ?? '', 'the last read asks for the whole binder').toBe('');
+  expect(sent.at(-1)!['colors'] ?? []).toEqual([]);
+  await capture(page, 'build-late-answer');
 });
