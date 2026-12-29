@@ -535,7 +535,7 @@
                             "
                             (click)="decrement(card)"
                           >
-                            −
+                            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
                           </button>
                           <span class="qty-num">{{ cardCount(card) }}</span>
                           <button
@@ -547,7 +547,7 @@
                             "
                             (click)="increment(card)"
                           >
-                            +
+                            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
                           </button>
                         </div>
                       </div>
@@ -615,7 +615,7 @@
                         "
                         (click)="decrement(card)"
                       >
-                        −
+                        <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
                       </button>
                       <button
                         type="button"
@@ -624,7 +624,7 @@
                         [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
                         (click)="increment(card)"
                       >
-                        +
+                        <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
                       </button>
                     </div>
                   </div>
@@ -885,7 +885,7 @@
                         "
                         (click)="freeDecrement(slot.card, col.id, slot.key)"
                       >
-                        −
+                        <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
                       </button>
                       <button
                         type="button"
@@ -896,7 +896,7 @@
                         "
                         (click)="freeIncrement(slot.card, col.id)"
                       >
-                        +
+                        <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
                       </button>
                     </div>
                   </div>
@@ -1547,7 +1547,7 @@
       [attr.aria-label]="'Remove one ' + (card.cardDetails?.name ?? card.oracleId)"
       (click)="colId ? freeDecrement(card, colId, slotKey) : decrement(card)"
     >
-      −
+      <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
     </button>
     <span class="ctrl-label"
       ><i class="bi bi-layers" aria-hidden="true"></i>
@@ -1560,7 +1560,7 @@
       [attr.aria-label]="'Add one ' + (card.cardDetails?.name ?? card.oracleId)"
       (click)="colId ? freeIncrement(card, colId) : increment(card)"
     >
-      +
+      <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
     </button>
   </div>
 </ng-template>
@@ -1642,6 +1642,7 @@
           [attr.aria-checked]="!deck.format"
           (click)="setFormat(null); formatBtn.focus()"
         >
+          <i class="bi" [class.bi-check-lg]="!deck.format" aria-hidden="true"></i>
           No Format
         </button>
         <ng-container *ngFor="let group of formatGroups">
@@ -1655,6 +1656,7 @@
             [attr.aria-checked]="deck.format === f.value"
             (click)="setFormat(f.value); formatBtn.focus()"
           >
+            <i class="bi" [class.bi-check-lg]="deck.format === f.value" aria-hidden="true"></i>
             {{ f.label }}
           </button>
         </ng-container>

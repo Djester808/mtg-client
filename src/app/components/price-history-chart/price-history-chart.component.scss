@@ -45,18 +45,9 @@
   inset: 0.25em 0;
   height: calc(100% - 0.5em);
   touch-action: pan-y;
-  .chart-axis-text text {
-    fill: var(--text-secondary);
-  }
-  @media (forced-colors: active) {
-    path {
-      stroke: CanvasText;
-    }
-    .chart-axis-text text,
-    .chart-marker {
-      fill: CanvasText;
-    }
-  }
+}
+.insights .chart-axis-text text {
+  fill: var(--text-secondary);
 }
 .chart-tooltip.insights {
   --offset: var(--space-2);
@@ -101,6 +92,26 @@
   font-family: var(--font-body);
   font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 600;
+}
+
+@media (forced-colors: active) {
+  .chart-svg {
+    .chart-axis-text text,
+    .chart-end-label text {
+      fill: CanvasText;
+    }
+  }
+  // Insights draws one series, so system ink can carry it. The card chart keeps its series
+  // colours, which are all that tells its finishes apart and what its legend keys show.
+  .chart-svg.insights {
+    path[stroke] {
+      stroke: CanvasText;
+    }
+    .chart-marker {
+      fill: CanvasText;
+      stroke: Canvas;
+    }
+  }
 }
 
 .chart-legend {

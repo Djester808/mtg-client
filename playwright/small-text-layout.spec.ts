@@ -185,10 +185,10 @@ test('forum sort, Clear and list metadata remain legible', async ({ page, contex
     expect.soft(ratio, selector).toBeGreaterThanOrEqual(4.5);
     return ratio;
   };
-  const active = await measure('.ff-sort-btn.is-active');
-  const resting = await measure('.ff-sort-btn:not(.is-active)');
+  // Both read at 4.5:1; chosen-contrast.spec tells the chosen one from the other by its fill.
+  await measure('.ff-sort-btn.is-active');
+  await measure('.ff-sort-btn:not(.is-active)');
   const forced = await page.evaluate(() => matchMedia('(forced-colors: active)').matches);
-  if (!forced) expect.soft(active).toBeGreaterThan(resting);
   await page.locator('.ff-chip').first().click();
   await page.mouse.move(0, 0);
   await capture(page, 'forum-filter-options', page.locator('.forum-filters'));
@@ -702,7 +702,7 @@ for (const host of ['home', 'add', 'deck-add', 'forum-post', 'binder']) {
               'color',
               await root.evaluate((e) => {
                 const probe = document.createElement('span');
-                probe.style.color = 'var(--accent-text)';
+                probe.style.color = 'var(--on-accent)';
                 e.append(probe);
                 const color = getComputedStyle(probe).color;
                 probe.remove();

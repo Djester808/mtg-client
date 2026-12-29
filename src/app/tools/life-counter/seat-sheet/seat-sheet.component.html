@@ -9,7 +9,9 @@
 >
   <header class="sheet-header">
     <h2 class="sheet-title"><i aria-hidden="true">◆</i> {{ seat.name }}</h2>
-    <button type="button" class="sheet-close" (click)="closed.emit()" aria-label="Close">✕</button>
+    <button type="button" class="sheet-close" (click)="closed.emit()" aria-label="Close">
+      <i class="bi bi-x-lg sign-icon" aria-hidden="true"></i>
+    </button>
   </header>
 
   <!-- Tabs: the shared tab keyboard model (arrows move and select). -->
@@ -47,7 +49,7 @@
             (click)="adjustCounter(spec.kind, -1)"
             [attr.aria-label]="'Remove one ' + spec.label + ' counter'"
           >
-            −
+            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <span class="step-value" aria-live="polite">{{ counterValue(spec.kind) }}</span>
           <button
@@ -56,7 +58,7 @@
             (click)="adjustCounter(spec.kind, 1)"
             [attr.aria-label]="'Add one ' + spec.label + ' counter'"
           >
-            +
+            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
         </div>
       </div>
@@ -81,7 +83,7 @@
             (click)="adjustCommanderDamage(source.key, -1)"
             [attr.aria-label]="'Take back 1 damage from ' + source.label"
           >
-            −
+            <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <span class="step-value" aria-live="polite">{{ source.damage }}</span>
           <button
@@ -90,7 +92,7 @@
             (click)="adjustCommanderDamage(source.key, 1)"
             [attr.aria-label]="'1 commander damage from ' + source.label"
           >
-            +
+            <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
         </div>
       </div>
