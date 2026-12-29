@@ -147,6 +147,8 @@ export const CollectionActions = createActionGroup({
       targetCollectionId: string;
       targetName: string;
       seen?: SeenCard[];
+      /** How the undo banner names what moved, "3 copies of 1 card"; rows counted without it. */
+      what?: string;
     }>(),
     'Move Cards Success': props<{
       collectionId: string;

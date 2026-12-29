@@ -191,6 +191,7 @@ describe('CollectionMoveFlow', () => {
           quantityFoil: 0,
           quantityEtched: 0,
         })),
+        what: '2 cards',
       }),
     );
     expect(flow.bulkMoveOpen).toBeTrue();

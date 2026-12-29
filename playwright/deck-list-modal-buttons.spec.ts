@@ -6,7 +6,7 @@ import { resize } from './support/sweep';
 
 // The deck list's New Deck and Import Deck dialogs (MtgEngine#554). Their Cancel and Create
 // buttons drew an 11 px uppercase display-face label on hard-coded purples, 37 px tall, in a
-// dialog whose Format and Import tabs were already on the control vocabulary. They are
+// dialog whose other controls were already on the control vocabulary. They are
 // `ctl-button`s now, in the Cancel / confirm pair every small dialog uses (`dialog-actions-pair`,
 // MtgEngine#544): the controls' label, `--ctl-h` tall (36 px with a mouse, 44 px on touch or at
 // phone width), and at 200% text in a wide face, on lines of their own rather than a label on two.
@@ -24,14 +24,14 @@ function wantHeight(info: {
 }
 
 /**
- * The control vocabulary, read from the controls the same dialog already wore: its Format
- * options (`dialog-action-btn`, the controls' label) and the root's `--ctl-radius`. The two
- * action buttons must draw the same label and the same corner.
+ * The control vocabulary, read from the page's own Import button behind the dialog (a
+ * `ctl-button`, so the controls' label) and the root's `--ctl-radius`. The two action buttons
+ * must draw the same label and the same corner.
  */
 async function controlLabel(dialog: Locator) {
   return dialog
-    .locator('.format-opt')
-    .first()
+    .page()
+    .locator('button.import-btn')
     .evaluate((n) => {
       const s = getComputedStyle(n);
       const probe = document.createElement('span');

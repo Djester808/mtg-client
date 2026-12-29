@@ -90,7 +90,9 @@ interface Box {
 
 /** Each rendered cell's tab, card, art, select box and every other tile. */
 function cells(page: Page) {
-  return page.locator('.card-wrap:has(.card-tile)').evaluateAll((wraps) => {
+  // Picked and measured in one step: the virtual list can take a wrap's tile out between two.
+  return page.evaluate(() => {
+    const wraps = Array.from(document.querySelectorAll('.card-wrap:has(.card-tile)'));
     const box = (e: Element | null) => {
       if (!e) return null;
       const r = e.getBoundingClientRect();

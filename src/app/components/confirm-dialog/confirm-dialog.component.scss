@@ -63,6 +63,10 @@
 .confirm-discard {
   @include ctl-button(danger);
   white-space: normal;
+  // A counted label ("Remove 3 copies of 1 card") wraps in even lines, clear of the edges,
+  // never leaving "card" on its own (MtgEngine#1033).
+  padding-block: 4px;
+  text-wrap: balance;
 }
 
 // A question that only changes something (a layout reset) is the accent primary, not red.

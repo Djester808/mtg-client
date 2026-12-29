@@ -83,6 +83,9 @@ export interface DeckLegalityDto {
   cardCount: number;
   issues: DeckLegalityIssue[];
   cards: DeckLegalityCardDto[];
+  /** The main board's bounds in this format; null when unlimited or unchecked. */
+  minCards?: number | null;
+  maxCards?: number | null;
 }
 
 export interface DeckDetailDto {

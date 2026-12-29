@@ -14,7 +14,13 @@ import {
   SimpleChanges,
   ViewChild,
 } from '@angular/core';
-import { isStaleSelection, seenCards } from '../../utils/seen-cards';
+import {
+  isStaleSelection,
+  MAX_BULK_ROWS,
+  seenCards,
+  selectionWords,
+  TOO_MANY_ROWS,
+} from '../../utils/seen-cards';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -75,6 +81,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @Input() selectedIds: ReadonlySet<string> = new Set();
   @Input() cards: CollectionCardDto[] = [];
   private shown: CollectionCardDto[] = [];
+  /** Printings are merged: a card is every selected row of it, not each row (MtgEngine#1033). */
+  @Input() merged = false;
+  /** A filter may hide some of a selected card's rows, which this window leaves alone. */
+  @Input() mayHideCopies = false;
   @Output() readonly applied = new EventEmitter<void>();
   @Output() readonly closed = new EventEmitter<void>();
   /** The reader asked for the page to be read again after a refused remove. */
@@ -194,7 +204,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
 
   /** Tag actions need a tag and Set location a choice; form validity goes stale under OnPush. */
   get canApply(): boolean {
-    if (!this.selectedIds.size || this.selectedIds.size > 500) return false;
+    if (!this.selectedIds.size || this.tooMany) return false;
     if (this.action === 'untag') return this.selectedTags.includes(this.tag);
     if (this.action === 'location') return this.locationId !== undefined;
     return this.action !== 'tag' || (this.tag.trim().length > 0 && this.tag.length <= 64);
@@ -202,24 +212,59 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
 
   /** Remove is not a mode: it needs only a selection the server accepts. */
   get canRemove(): boolean {
-    return this.selectedIds.size > 0 && this.selectedIds.size <= 500;
+    return this.selectedIds.size > 0 && !this.tooMany;
   }
 
-  /** What Remove and its confirm call the selection, "Remove 12 cards". */
+  /** More rows than one request takes. */
+  get tooMany(): boolean {
+    return this.selectedIds.size > MAX_BULK_ROWS;
+  }
+  readonly tooManyText = TOO_MANY_ROWS;
+
+  /** The selected tiles: rows, or with printings merged the cards those rows are of. */
+  get cardCount(): number {
+    if (!this.merged) return this.selectedIds.size;
+    const picked = this.shown.filter((row) => this.selectedIds.has(row.id));
+    return new Set(picked.map((row) => row.oracleId)).size;
+  }
+
+  /** What Remove and its confirm call the selection, "Remove 3 copies of 1 card". */
   get removeLabel(): string {
-    return 'Remove ' + cards(this.selectedIds.size);
+    return 'Remove ' + this.selection;
+  }
+
+  private get selection(): string {
+    return selectionWords(this.selectedIds, this.shown, this.merged);
+  }
+
+  /**
+   * The count on a footer button, which shares its row with two others: "3 copies", as the
+   * title above already names the cards.
+   */
+  private get buttonCount(): string {
+    return this.selection.split(' of ')[0];
+  }
+
+  get removeButtonLabel(): string {
+    return 'Remove ' + this.buttonCount;
+  }
+
+  get removeMessage(): string {
+    const gone = this.mayHideCopies
+      ? 'Only the copies shown are removed. Copies hidden by filters stay.'
+      : 'All copies of the selected cards will be removed from this collection.';
+    return `${gone} You can undo this for 5 seconds.`;
   }
 
   /** The submit button names the edit, and for a location how many cards it touches. */
   get actionLabel(): string {
     if (this.action === 'location')
-      return `${this.locationId === null ? 'Clear' : 'Set'} location for ${cards(this.selectedIds.size)}`;
+      return `${this.locationId === null ? 'Clear' : 'Set'} location for ${this.buttonCount}`;
     return this.tabs.find((t) => t.id === this.action)!.label;
   }
 
   /** What the undo banner says the edit did. */
-  private describe(action: BulkEditAction, affected: number): string {
-    const n = cards(affected);
+  private describe(action: BulkEditAction, n: string): string {
     switch (action) {
       case 'tag':
         return `Added tag “${this.tag}” to ${n}`;
@@ -271,6 +316,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     this.error.set('');
     this.stale.set(false);
     const ids = [...this.selectedIds];
+    // Counted now: the rows may have left the page by the time the answer comes.
+    const what = this.selection;
     this.api
       .bulk(
         this.collectionId,
@@ -292,7 +339,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
             collections: [this.collectionId],
             kind: action === 'remove' ? 'remove' : 'edit',
             owner: storedAuth('auth_username') ?? '',
-            label: this.describe(action, result.affected),
+            label: this.describe(action, what),
             undoneLabel: 'Bulk edit undone.',
           });
           this.changed.emit(result.changes ?? null);
@@ -310,8 +357,4 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   ngOnDestroy() {
     this.choices.close();
   }
-}
-
-function cards(n: number): string {
-  return `${n} ${n === 1 ? 'card' : 'cards'}`;
 }

@@ -146,13 +146,9 @@ test('the deck New and Import modals draw the control label', async ({ page, con
   const create = page.getByRole('dialog', { name: 'New Deck' });
   await expect(create).toBeVisible();
   await settle(page);
-  // The Format choice is a radio group (MtgEngine#648): its options are radios, not buttons.
+  // The Format dropdown is a field, not an action (MtgEngine#844): the two buttons are.
   const want = await controlLabel(page);
-  for (const name of ['None', 'Commander']) {
-    const radio = create.getByRole('radio', { name, exact: true });
-    await expect(radio, `${name} is on screen`).toBeVisible();
-    expect(await labelOf(radio), name).toEqual(want);
-  }
+  await expectControlLabel(page, create, ['Cancel', 'Create']);
   await page.keyboard.press('Escape');
   await expect(create).toHaveCount(0);
 

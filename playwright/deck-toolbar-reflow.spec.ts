@@ -198,6 +198,42 @@ test('deck page: no board or drawer button overlaps another, 320-1920 px, 100% a
       }
 });
 
+// A short upright phone, or a desktop window at 400% zoom: at 200% text the header alone is most
+// of the screen, so it must scroll away (MtgEngine#844). The wheel only: scrollIntoView also
+// moves boxes a reader cannot, and passed controls that no scroll could bring on screen.
+test('deck page: on a short narrow screen a scroll over the header brings every board and drawer control on screen', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context);
+  await setLook(page, DEJAVU_200);
+  const controls = page.locator(DECK_CONTROLS);
+  for (const width of [320, 340, 360]) {
+    await resize(page, { width, height: 375 });
+    await page.locator('app-deck-detail .vbar-panel-btns').evaluate((el) => (el.scrollLeft = 0));
+    await page.locator('app-deck-detail .detail-shell').evaluate((el) => (el.scrollTop = 0));
+    await settle(page);
+    await page.mouse.move(width / 2, 200);
+    await page.mouse.wheel(0, 2000);
+    await expect(controls).toHaveCount(8);
+    const all = await controls.all();
+    for (const control of all.slice(0, 3))
+      await expect(control, `${width}px`).toBeInViewport({ ratio: 1 });
+    // The five drawer buttons are a strip that pans sideways: wheel along it to each in turn.
+    await all[3].hover();
+    for (const control of all.slice(3))
+      await expect(async () => {
+        try {
+          // 0.99: the strip's last button stops a fraction of a pixel short of whole.
+          await expect(control, `${width}px`).toBeInViewport({ ratio: 0.99, timeout: 100 });
+        } catch (notYet) {
+          await page.mouse.wheel(20, 0);
+          throw notYet;
+        }
+      }).toPass({ intervals: [100], timeout: 10_000 });
+  }
+});
+
 // The drawer buttons are one control height (MtgEngine#545): 36 px with a mouse, 44 px on a
 // touch screen or below the nav breakpoint (BP_NAV, where the workspace is tap-sized). They
 // were 27-29 px with a mouse.
