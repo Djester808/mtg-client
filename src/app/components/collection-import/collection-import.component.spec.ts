@@ -308,7 +308,7 @@ describe('Collection import sheet', () => {
     sheet.imported.subscribe(() => imported++);
     readFile();
     click('Import 3 cards');
-    expect(button('Importing…')?.disabled).toBeTrue();
+    expect(button('Importing…')?.getAttribute('aria-disabled')).toBe('true');
     http
       .expectOne('/api/collections/c1/import')
       .flush({ detail: 'The collection is full.' }, { status: 409, statusText: 'Conflict' });
@@ -597,7 +597,7 @@ describe('Collection import sheet', () => {
     click('Fix name');
     sheet.rename(sheet.notFound()[0], name);
     click('Find card');
-    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(button('Finding…')?.getAttribute('aria-disabled')).toBe('true');
     sheet.find(sheet.notFound()[0]);
     http
       .expectOne((r) => r.url === '/api/cards/by-name')
@@ -608,7 +608,7 @@ describe('Collection import sheet', () => {
     expect(lookup.request.body).toEqual(['bolt']);
     if (rows) lookup.flush(rows);
     else lookup.flush({}, { status: 503, statusText: 'Unavailable' });
-    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(button('Finding…')?.getAttribute('aria-disabled')).toBe('true');
     expect(sheet.fixes().get(4)?.candidates).toEqual([]);
     http
       .expectOne('/api/cards/bolt/printings')
@@ -1541,17 +1541,15 @@ describe('Collection import sheet', () => {
           ),
         );
         expect(marks().length).toBe(500);
-        expect(footer()).toBe(
-          'Nothing imported. 501 rows need a change. 500 are marked, from line 1.',
-        );
+        expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
       });
 
       it('counts down the marked rows, then says how many more there are', () => {
         only([given(1, 'nonfoil'), given(2, 'nonfoil'), given(3, 'nonfoil')]);
         answer(refusedBody([0, 1], 4));
-        expect(footer()).toBe('Nothing imported. 4 rows need a change. 2 are marked, from line 1.');
+        expect(footer()).toBe('Nothing imported. 2 of 4 rows marked.');
         leave(1);
-        expect(footer()).toBe('Nothing imported. 3 rows need a change. 1 is marked, from line 2.');
+        expect(footer()).toBe('Nothing imported. 1 of 3 rows marked.');
         leave(2);
         expect(footer()).toBe(
           'Nothing imported. 2 more rows need a change. Import again to see them.',
@@ -2150,7 +2148,305 @@ describe('Collection import sheet', () => {
       request.flush(body, status);
       fixture.detectChanges();
 
-      expect(footer()).toBe('Nothing imported. 3 rows need a change. 1 is marked, from line 1.');
+      expect(footer()).toBe('Nothing imported. 1 of 3 rows marked.');
     });
+  });
+
+  describe('leaving out every refused row (MtgEngine#1048)', () => {
+    const el = () => fixture.nativeElement as HTMLElement;
+    const ready = (line: number) =>
+      importRow({
+        line,
+        finish: 'nonfoil',
+        match: importPrinting('p' + line, 'clb', String(line)),
+      });
+    const footer = () =>
+      el().querySelector('.import-error')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
+    const said = () => el().querySelector('.import-actions [role=status]')!.textContent!.trim();
+    const bulk = () => el().querySelector<HTMLButtonElement>('.import-bulk');
+    const marks = () =>
+      Array.from(el().querySelectorAll('.is-refused'))
+        .map((r) => Number(r.getAttribute('data-line')))
+        .sort((a, b) => a - b);
+    const press = () => {
+      bulk()!.focus();
+      bulk()!.click();
+      fixture.detectChanges();
+    };
+    const send = () => {
+      el().querySelector<HTMLButtonElement>('.import-actions .import-primary')!.click();
+      fixture.detectChanges();
+      return http.expectOne('/api/collections/c1/import');
+    };
+    const ids = (request: ReturnType<typeof send>) =>
+      request.request.body.lines.map((l: { scryfallId: string }) => l.scryfallId);
+    /** Refuses the request's lines at these places, as the API lists them. */
+    const refuse = (indexes: number[], count = indexes.length) => {
+      send().flush(
+        {
+          detail: `${count} lines can't be imported.`,
+          refusedLines: indexes.map((index) => ({ index })),
+          refusedLineCount: count,
+        },
+        { status: 400, statusText: 'Bad' },
+      );
+      fixture.detectChanges();
+    };
+    const saved = { created: 1, updated: 0, unchanged: 0, copies: 1 };
+
+    it('leaves out 6 marked rows and no other, and Undo gives back exactly those', () => {
+      const picked = importRow({ line: 10, status: 'ambiguous', candidates: [clb, m11] });
+      readFile(
+        '',
+        preview({ rows: [...Array.from({ length: 9 }, (_, i) => ready(i + 1)), picked] }),
+      );
+      sheet.choose(picked, 'clb');
+      fixture.detectChanges();
+      expect(bulk()).toBeNull();
+      refuse([2, 3, 4, 5, 6, 7, 8, 9]);
+      // One left out by hand, one fixed: neither is part of the step.
+      sheet.leaveOut(ready(3));
+      sheet.choose(picked, 'm11');
+      fixture.detectChanges();
+      expect(marks()).toEqual([4, 5, 6, 7, 8, 9]);
+      expect(bulk()!.textContent!.trim()).toBe('Leave out all 6');
+
+      const button = bulk()!;
+      press();
+
+      expect(marks()).toEqual([]);
+      expect([...sheet.dropped()].sort((a, b) => a - b)).toEqual([3, 4, 5, 6, 7, 8, 9]);
+      expect(footer()).toBeNull();
+      expect(said()).toBe('Left out 6 rows.');
+      expect(bulk()).toBe(button);
+      expect(document.activeElement).toBe(button);
+      expect(button.textContent!.trim()).toBe('Undo');
+      http.expectNone('/api/collections/c1/import');
+
+      press();
+
+      expect(marks()).toEqual([4, 5, 6, 7, 8, 9]);
+      expect([...sheet.dropped()]).toEqual([3]);
+      expect(footer()).toBe('Nothing imported. 6 rows need a change, from line 4.');
+      expect(said()).toBe('');
+      expect(document.activeElement).toBe(button);
+      expect(button.textContent!.trim()).toBe('Leave out all 6');
+
+      press();
+      const request = send();
+      expect(ids(request)).toEqual(['p1', 'p2', 'm11']);
+      request.flush(saved);
+    });
+
+    it('offers the button for one marked row too, so no row has to be touched', () => {
+      readFile('', preview({ rows: [ready(1), ready(2)] }));
+      expect(bulk()).toBeNull();
+      refuse([1]);
+      expect(marks()).toEqual([2]);
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 1 row');
+      press();
+      expect(said()).toBe('Left out 1 row.');
+    });
+
+    it('says more may follow when 501 rows are refused, and leaves out the 500 marked', () => {
+      readFile('', preview({ rows: Array.from({ length: 502 }, (_, i) => ready(i + 1)) }));
+      refuse(
+        Array.from({ length: 500 }, (_, i) => i + 1),
+        501,
+      );
+      expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
+      expect(bulk()!.textContent!.trim()).toBe('Leave out all 500');
+
+      press();
+
+      expect(said()).toBe('Left out 500 rows. More may follow after the next try.');
+      expect(footer()).toBeNull();
+      expect(sheet.dropped().size).toBe(500);
+      const request = send();
+      expect(ids(request)).toEqual(['p1', 'p502']);
+      request.flush(
+        { detail: 'x', refusedLines: [{ index: 1 }], refusedLineCount: 1 },
+        { status: 400, statusText: 'Bad' },
+      );
+      fixture.detectChanges();
+      // A new refusal ends the earlier step.
+      expect(bulk()!.textContent!.trim()).toBe('Leave out 1 row');
+      expect(said()).toBe('');
+      expect(footer()).toBe('Nothing imported. See line 502.');
+    });
+
+    it('gives back the 500 rows and the count of the unlisted one on Undo', () => {
+      readFile('', preview({ rows: Array.from({ length: 502 }, (_, i) => ready(i + 1)) }));
+      refuse(
+        Array.from({ length: 500 }, (_, i) => i + 1),
+        501,
+      );
+      press();
+      press();
+      expect(sheet.dropped().size).toBe(0);
+      expect(marks().length).toBe(500);
+      expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
+    });
+
+    it('keeps Undo through a try that could not be saved, and holds it while one is sent', () => {
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      refuse([1, 2]);
+      press();
+      const request = send();
+      expect(bulk()!.getAttribute('aria-disabled')).toBe('true');
+      press();
+      expect(sheet.dropped().size).toBe(2);
+      request.flush({ detail: 'Broke.' }, { status: 500, statusText: 'x' });
+      fixture.detectChanges();
+      expect(footer()).toBe('Broke.');
+      expect(bulk()!.hasAttribute('aria-disabled')).toBeFalse();
+      press();
+      expect(marks()).toEqual([2, 3]);
+      expect(sheet.dropped().size).toBe(0);
+    });
+
+    it('forgets the step when the reader goes back', () => {
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      refuse([1, 2]);
+      press();
+      click('Back');
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      expect(bulk()).toBeNull();
+      expect(said()).toBe('');
+    });
+
+    it('keeps Import focusable while it sends, and focused after a failure', () => {
+      readFile('', preview({ rows: [ready(1)] }));
+      const primary = el().querySelector<HTMLButtonElement>('.import-actions .import-primary')!;
+      primary.focus();
+      const request = send();
+      expect(primary.disabled).toBeFalse();
+      expect(primary.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(primary);
+      request.flush({ detail: 'Broke.' }, { status: 500, statusText: 'x' });
+      fixture.detectChanges();
+      expect(primary.hasAttribute('aria-disabled')).toBeFalse();
+      expect(document.activeElement).toBe(primary);
+    });
+
+    const undoHeaders = {
+      'X-Compleat-Undo': 'tok',
+      'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+      'X-Compleat-Undo-Collections': 'c1',
+      'X-Compleat-Undo-Kind': 'import',
+    };
+    for (const [what, headers] of [
+      ['with no Undo offered', {}],
+      ['that offers "Undo import"', undoHeaders],
+    ] as const) {
+      it(`drops the step on the done screen after an import ${what}`, () => {
+        readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+        refuse([1, 2]);
+        press();
+        const totals = sheet.totals();
+        send().flush(saved, { headers });
+        fixture.detectChanges();
+
+        expect(sheet.step()).toBe('done');
+        expect(!!button('Undo import')).toBe('X-Compleat-Undo' in headers);
+        expect(bulk()).toBeNull();
+        expect(said()).toBe('');
+        expect(sheet.totals()).toEqual(totals);
+      });
+    }
+
+    it('has only the footer status speak for a press, and the summary again after a row', () => {
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      const summary = () => el().querySelector('.import-summary')!;
+      expect(summary().getAttribute('role')).toBe('status');
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+      refuse([1, 2]);
+      press();
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      press();
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      sheet.leaveOut(ready(2));
+      fixture.detectChanges();
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+    });
+
+    it('keeps focus on Find card while it looks', () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      fixture.detectChanges();
+      const find = button('Find card')!;
+      find.focus();
+      find.click();
+      fixture.detectChanges();
+      expect(find.disabled).toBeFalse();
+      expect(find.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(find);
+      const input = el().querySelector<HTMLInputElement>('.import-fix input')!;
+      expect(input.disabled).toBeFalse();
+      expect(input.readOnly).toBeTrue();
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush(null, { status: 404, statusText: 'x' });
+      fixture.detectChanges();
+      expect(find.hasAttribute('aria-disabled')).toBeFalse();
+      expect(input.readOnly).toBeFalse();
+    });
+
+    const lookUp = () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      return http.expectOne((r) => r.url === '/api/cards/by-name');
+    };
+    const card = { oracleId: 'bolt', name: 'Lightning Bolt' };
+
+    it('says in the footer why Import waits during a lookup', () => {
+      const name = lookUp();
+      expect(said()).toBe('Looking up a card name. Import waits for it.');
+      expect(el().querySelector('.import-actions')!.textContent).toContain('Import waits for it.');
+      name.flush(null, { status: 404, statusText: 'x' });
+      fixture.detectChanges();
+      expect(said()).toBe('');
+    });
+
+    it('offers the printings without counts when only the copy counts hang', fakeAsync(() => {
+      lookUp().flush(card);
+      const counts = http.expectOne('/api/collections/c1/rows');
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      tick(IMPORT_PREVIEW_TIMEOUT_MS);
+      fixture.detectChanges();
+
+      expect(counts.cancelled).toBeTrue();
+      expect(sheet.options().get(4)?.length).toBe(1);
+      expect(text()).not.toContain("Couldn't look up that name");
+      flush();
+    }));
+
+    it('limits the name and the printings apart, not together', fakeAsync(() => {
+      const name = lookUp();
+      tick(IMPORT_PREVIEW_TIMEOUT_MS - 1000);
+      name.flush(card);
+      tick(IMPORT_PREVIEW_TIMEOUT_MS - 1000);
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      fixture.detectChanges();
+
+      expect(sheet.options().get(4)?.length).toBe(1);
+      flush();
+    }));
+
+    it('gives up when the printings never answer', fakeAsync(() => {
+      lookUp().flush(card);
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      // The printings service shares its request, so giving up does not cancel it.
+      http.expectOne('/api/cards/bolt/printings');
+      tick(IMPORT_PREVIEW_TIMEOUT_MS);
+      fixture.detectChanges();
+
+      expect(text()).toContain("Couldn't look up that name");
+      flush();
+    }));
   });
 });
