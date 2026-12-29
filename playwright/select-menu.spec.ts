@@ -850,22 +850,6 @@ async function openFormatPicker(page: Page, context: BrowserContext) {
 }
 const heldMenu = (page: Page) => page.evaluate(() => history.state?.dropdown);
 
-test('one Back leaves the page after Forward onto a closed dropdown sheet', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'se-375');
-  const { button, sheet, close } = await openFormatPicker(page, context);
-  await button.click();
-  await close.click();
-  await expect.poll(() => heldMenu(page)).toBeUndefined();
-  await page.goForward();
-  await expect.poll(() => heldMenu(page)).toBeUndefined();
-  await expect(sheet).toHaveCount(0);
-  await page.goBack();
-  await expect(page).toHaveURL('about:blank');
-});
-
 test('a sheet reopened before the last Back has landed stays open', async ({
   page,
   context,

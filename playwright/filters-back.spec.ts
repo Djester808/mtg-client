@@ -126,51 +126,44 @@ async function reload(page: Page): Promise<void> {
   await expect(page.locator('.card-wrap').first()).toBeVisible();
 }
 
-test('after a reload with the panel open, no Back is dead', async ({ page }, info) => {
+/** A Back onto an entry left behind: the binder stays as it was. */
+async function deadBack(page: Page): Promise<void> {
+  await page.goBack();
+  await closed(page);
+}
+
+test('a reload leaves the panel closed, and its entry costs one Back', async ({ page }, info) => {
   test.skip(!holdsEntry(info), 'phones and touch screens');
   await openBinder(page);
   await open(page);
   await reload(page);
-  await expect(panel(page)).toBeVisible();
-  await page.goBack();
   await closed(page);
+  await deadBack(page);
   await oneBackLeaves(page);
 });
 
-test('a reload left to play its intro opens the panel after it', async ({ page }, info) => {
-  test.skip(!holdsEntry(info), 'phones and touch screens');
-  await openBinder(page);
-  await open(page);
-  await page.reload();
-  const intro = page.locator('.brand-intro');
-  await expect(intro).toBeVisible({ timeout: 30_000 });
-  // Long enough for an open that did not wait, well inside the intro.
-  await page.waitForTimeout(1500);
-  await expect(intro).toBeVisible();
-  await expect(panel(page)).toBeHidden();
-  await expect(intro).toHaveCount(0, { timeout: 15_000 });
-  await expect(panel(page)).toBeVisible();
-  await expect(panel(page).locator('.done')).toBeFocused();
-  await page.goBack();
-  await closed(page);
-  await oneBackLeaves(page);
-});
-
-test('after a reload with a dropdown open, Done and Back each work once', async ({
+test('after a reload with a dropdown open, Filters opens and closes as ever', async ({
   page,
 }, info) => {
   test.skip(!holdsEntry(info), 'phones and touch screens');
   await openBinder(page);
   await open(page);
   await panel(page).locator('.set-filter-menu .asm-btn').click();
+  await expect(page.locator('.asm-menu:not([data-leaving])')).toBeVisible();
+  // On its side a phone shows a popover, which has no entry.
+  const sheet = await page.evaluate(() => history.state?.dropdown !== undefined);
   await reload(page);
-  await expect(panel(page)).toBeVisible();
+  await closed(page);
+  await open(page);
   await panel(page).locator('.done').click();
   await closed(page);
+  // One Back for each entry the reload left.
+  await deadBack(page);
+  if (sheet) await deadBack(page);
   await oneBackLeaves(page);
 });
 
-test('back to a page left by code with the panel open, no Back is dead', async ({ page }, info) => {
+test('back to a page left by code with the panel open finds it closed', async ({ page }, info) => {
   test.skip(!holdsEntry(info), 'phones and touch screens');
   await openBinder(page);
   await open(page);
@@ -178,10 +171,8 @@ test('back to a page left by code with the panel open, no Back is dead', async (
   await page.locator('.back-btn').evaluate((el: HTMLElement) => el.click());
   await expect(page).toHaveURL(onList);
   await page.goBack();
-  await expect(page).toHaveURL(onBinder);
-  await expect(panel(page)).toBeVisible();
-  await page.goBack();
   await closed(page);
+  await deadBack(page);
   await oneBackLeaves(page);
 });
 

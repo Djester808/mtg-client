@@ -898,13 +898,22 @@ describe('Shared dropdown', () => {
     window.dispatchEvent(new PopStateEvent('popstate', { state: entry }));
   }
 
-  it('steps back off a dropdown entry no open menu holds, once for all menus', () => {
+  it('leaves history alone on a dropdown entry no open menu holds', () => {
     const back = sheetHistory();
     const { c } = dropdown();
-    dropdown();
-    pop({ dropdown: 'asm-gone' });
-    expect(back).toHaveBeenCalledTimes(1);
+    pop({ dropdown: 'left behind' });
+    expect(back).not.toHaveBeenCalled();
     expect(c.open).toBeFalse();
+  });
+
+  it('does not go back on Done while the router is navigating', () => {
+    const back = sheetHistory();
+    const { c, btn } = dropdown();
+    btn.click();
+    spyOn(TestBed.inject(Router), 'getCurrentNavigation').and.returnValue({} as never);
+    c.dismiss();
+    expect(c.open).toBeFalse();
+    expect(back).not.toHaveBeenCalled();
   });
 
   it('stays open on a late popstate while its own entry is current', () => {
@@ -929,7 +938,7 @@ describe('Shared dropdown', () => {
     expect(c.open).toBeTrue();
     // The test's own push for the popped entry, then the menu's.
     expect(history.pushState).toHaveBeenCalledTimes(3);
-    expect(history.state).toEqual({ dropdown: jasmine.stringMatching(c.id + '$') });
+    expect(history.state).toEqual({ dropdown: jasmine.any(String) });
     pop({});
     expect(c.open).toBeFalse();
   });
@@ -937,12 +946,12 @@ describe('Shared dropdown', () => {
   it('closes on a Back that lands on an entry an earlier page load left', () => {
     const back = sheetHistory();
     const { c, btn } = dropdown();
-    // Ids start again with each load: this is the mark that load's menu of the same id wrote.
+    // Ids start again with each load: an earlier load's menu of this id marked its entry with it.
     history.pushState({ dropdown: c.id }, '');
     btn.click();
     pop({ dropdown: c.id });
     expect(c.open).toBeFalse();
-    expect(back).toHaveBeenCalledTimes(1);
+    expect(back).not.toHaveBeenCalled();
   });
 
   for (const isTouch of [false, true]) {

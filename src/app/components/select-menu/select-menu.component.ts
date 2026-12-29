@@ -1,6 +1,7 @@
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { BackEntry } from '../../shared/back-entry';
+import { Router } from '@angular/router';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { enterLayer } from '../../shared/layer-motion';
 import {
@@ -160,8 +161,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
   readonly id = `asm-${++SelectMenuComponent.count}`;
   private static count = 0;
-  /** Ids start again with each page load; an entry an earlier load left must not count as ours. */
-  private readonly entry = new BackEntry('dropdown', `${performance.timeOrigin}:${this.id}`);
+  private readonly entry = new BackEntry('dropdown', inject(Router));
   /** Type-ahead: the letters typed in quick succession, and when the last one came. */
   private typed = '';
   private typedAt = 0;
@@ -304,8 +304,6 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
 
   @HostListener('window:popstate')
   back() {
-    // Forward onto a closed sheet's entry: no menu holds it, and Back from it would do nothing.
-    if (!SelectMenuComponent.openInstance) return this.entry.stepOff();
     // Decide by the entry popped. While this sheet's entry is current, or still to be made,
     // the popstate is a late one for an earlier Back.
     if (!this.open || !this.sheet || this.entry.pending || this.entry.held) return;
@@ -313,11 +311,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
       // Back consumed the sheet's entry while its child was on top. Keep the sheet for the next Back.
       this.entry.push();
       this.suspendedBack.emit();
-    } else {
-      this.dismiss();
-      // Back landed on an entry no menu holds, as one from before a reload: leave it too.
-      this.entry.stepOff();
-    }
+    } else this.dismiss();
   }
 
   pick(o: SelectMenuOption, e: Event): void {

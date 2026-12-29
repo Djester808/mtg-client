@@ -205,7 +205,8 @@ describe('LocationSelectComponent at the 200-location cap', () => {
     const back = spyOn(history, 'back');
     phone.set(true);
     refuseCreate(full);
-    const sheet = state;
+    // Each push writes a new mark.
+    const sheet = { dropdown: jasmine.any(String) };
     manageButton()!.click();
     fixture.detectChanges();
     expect(menu.managing()).toBeTrue();

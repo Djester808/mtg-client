@@ -1,12 +1,19 @@
+import type { Router } from '@angular/router';
+
 /**
  * The history entry a sheet or window holds while it is open, so the system Back button
  * closes it and keeps the page. The entry is this page again with a mark in its state, so
  * the route does not change. A layer opened over it spreads that state into its own entry,
  * so Back from that layer leaves this one open.
+ *
+ * Each push writes a new mark, and only the entry with the last one is ever given back. A mark
+ * left by an earlier load, a Forward or a route change stays where it is and nothing acts on
+ * it: that can cost one Back that does nothing, never a page.
  */
 export class BackEntry {
   /** The layer given back and not yet left: `history.back()` lands later. */
   private static leaving: string | null = null;
+  private mark: string | null = null;
   /** A push that waits for an entry of the same kind to be left. */
   private queued: (() => void) | null = null;
 
@@ -20,21 +27,12 @@ export class BackEntry {
 
   constructor(
     private readonly key: string,
-    private readonly mark: string | boolean = true,
+    private readonly router: Pick<Router, 'getCurrentNavigation'>,
   ) {}
 
   /** True while the current history entry is this layer's, or one stacked on it. */
   get held(): boolean {
-    return history.state?.[this.key] === this.mark;
-  }
-
-  /**
-   * For a layer that starts closed: true when the page is already on its entry (a reload, or
-   * coming back to a page left open), so it has to open. False while that entry is on its way
-   * out, as when a layer is taken down and built again in one go.
-   */
-  get waiting(): boolean {
-    return this.held && BackEntry.leaving !== this.key;
+    return this.mark !== null && history.state?.[this.key] === this.mark;
   }
 
   /** True while a push waits: the popstate on its way is not a Back off this layer. */
@@ -48,6 +46,8 @@ export class BackEntry {
    */
   push(): void {
     if (BackEntry.leaving !== this.key) {
+      // Random, so that no other load of the page can have written it.
+      this.mark = String(Math.random());
       history.pushState({ ...history.state, [this.key]: this.mark }, '');
     } else if (!this.queued) {
       this.queued = () => {
@@ -58,25 +58,18 @@ export class BackEntry {
     }
   }
 
-  /** Gives the entry back. Does nothing once Back, or a navigation, has left it. */
+  /**
+   * Gives the entry back. Does nothing once Back, or a navigation, has left it, or while the
+   * router is navigating: a Back then can land the reader on another page.
+   */
   release(): void {
     if (this.queued) {
       removeEventListener('popstate', this.queued);
       this.queued = null;
-    } else if (this.held) this.leave();
-  }
-
-  /**
-   * Leaves an entry of this kind that no layer holds, as Forward onto a closed one lands on.
-   * Every layer may ask: the first one steps back, once.
-   */
-  stepOff(): void {
-    if (!BackEntry.leaving && history.state?.[this.key] !== undefined) this.leave();
-  }
-
-  private leave(): void {
-    BackEntry.leaving = this.key;
-    addEventListener('popstate', () => (BackEntry.leaving = null), { once: true });
-    history.back();
+    } else if (this.held && !this.router.getCurrentNavigation()) {
+      BackEntry.leaving = this.key;
+      addEventListener('popstate', () => (BackEntry.leaving = null), { once: true });
+      history.back();
+    }
   }
 }
