@@ -166,7 +166,7 @@ const DECK_FLOW = {
           d,
           // Empty-state button first; once the deck has a card that button is gone and
           // the header's Add Cards is the only way in.
-          ['.add-btn-primary', '.vbar-add-btn', '.add-btn', '.page-add-btn'],
+          ['.add-btn-primary', '.header-add-btn', '.add-btn', '.page-add-btn'],
           15000,
         );
         await tap(d, add);

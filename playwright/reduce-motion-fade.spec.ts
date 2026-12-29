@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { DECK_READY, openInsights } from './support/deck-page';
 import {
   expect,
   fonts,
@@ -81,10 +82,10 @@ test('the deck side drawer fades for 100 ms or less and tweens only opacity', as
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.tool-btn[title="Stats"]').click();
+  await openInsights(page);
   const drawer = page.locator('app-deck-detail .side-panel');
   await settle(drawer);
   await expectReduceMotionOn(page);
@@ -119,7 +120,7 @@ test('no entrance animation waits to start, so a staggered list is not held hidd
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   await expectReduceMotionOn(page);

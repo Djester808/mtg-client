@@ -19,7 +19,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await d.executeScript('document.querySelector(".deck-card").click();');
     await d.wait(async () => /\/deck\/[^/]+$/.test(await d.getCurrentUrl()), 20000);
     await sleep(2500);
-    const add = await d.findElement(By.css('.add-btn-primary, .vbar-add-btn, .add-btn'));
+    const add = await d.findElement(By.css('.add-btn-primary, .header-add-btn, .add-btn'));
     await d.executeScript('arguments[0].click();', add);
     await sleep(2500);
 

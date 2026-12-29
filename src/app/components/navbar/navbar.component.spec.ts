@@ -1,6 +1,6 @@
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { provideRouter } from '@angular/router';
+import { Router, provideRouter } from '@angular/router';
 import { signal } from '@angular/core';
 import { selectIsLoggedIn } from '../../store/auth/auth.selectors';
 import { NavbarComponent } from './navbar.component';
@@ -441,6 +441,89 @@ describe('NavbarComponent landmarks and keyboard', () => {
 
     expect(rail.hasAttribute('inert')).toBeTrue();
     fixture.destroy();
+  });
+});
+
+// MtgEngine#979: the current link was marked by class alone, which a screen reader cannot hear.
+describe('NavbarComponent current link', () => {
+  let signedIn: boolean;
+
+  beforeEach(() => {
+    signedIn = true;
+    TestBed.configureTestingModule({
+      imports: [NavbarComponent, HttpClientTestingModule],
+      providers: [
+        provideRouter([{ path: '**', children: [] }]),
+        provideMockStore({ initialState: { auth: { username: 'Nissa', token: 'jwt' } } }),
+        { provide: UiPreferencesService, useValue: { state: signal({ navigation: 'compact' }) } },
+      ],
+    });
+  });
+
+  afterEach(() => TestBed.inject(MockStore).resetSelectors());
+
+  /** The names of the links marked current in each of the three shapes of the navigation. */
+  async function currentAt(url: string) {
+    TestBed.inject(MockStore).overrideSelector(selectIsLoggedIn, signedIn);
+    await TestBed.inject(Router).navigateByUrl(url);
+    const fixture = TestBed.createComponent(NavbarComponent);
+    fixture.componentInstance.toggleMenu();
+    // Opened before the bar is first watched: the narrow runner's fold closes it a frame later.
+    if (signedIn) fixture.componentInstance.toggleAccount();
+    fixture.detectChanges();
+    // routerLinkActive reads the route a turn after its link is made.
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const names = (scope: string) =>
+      Array.from(
+        fixture.nativeElement.querySelectorAll(
+          `${scope} [aria-current]`,
+        ) as NodeListOf<HTMLElement>,
+      ).map((a) => {
+        expect(a.getAttribute('aria-current')).toBe('page');
+        return (
+          a.getAttribute('aria-label') ?? (a.querySelector('.rail-label') ?? a).textContent!.trim()
+        );
+      });
+    const found = {
+      bar: names('.top-bar'),
+      drawer: names('.mobile-nav'),
+      rail: names('.desktop-rail'),
+    };
+    fixture.destroy();
+    return found;
+  }
+
+  const everywhere = (name: string) => ({ bar: [name], drawer: [name], rail: [name] });
+
+  it('marks exactly one link for a page of the main list, settings included', async () => {
+    expect(await currentAt('/')).toEqual(everywhere('Home'));
+    expect(await currentAt('/deck/abc')).toEqual(everywhere('Decks'));
+    expect(await currentAt('/community/players')).toEqual(everywhere('Community'));
+    expect(await currentAt('/settings')).toEqual(everywhere('Settings'));
+  });
+
+  it('marks the one account link for an account page', async () => {
+    expect(await currentAt('/account')).toEqual({
+      bar: ['Profile'],
+      drawer: ['Profile'],
+      rail: [],
+    });
+    expect(await currentAt('/account/security')).toEqual({
+      bar: ['Account & security'],
+      drawer: ['Account & security'],
+      rail: [],
+    });
+  });
+
+  it('marks Sign In and Create Account for a signed-out reader', async () => {
+    signedIn = false;
+    expect(await currentAt('/login')).toEqual({ bar: ['Sign In'], drawer: ['Sign In'], rail: [] });
+    expect(await currentAt('/register')).toEqual({
+      bar: ['Create Account'],
+      drawer: ['Create Account'],
+      rail: [],
+    });
   });
 });
 

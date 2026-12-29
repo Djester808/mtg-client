@@ -119,6 +119,33 @@ describe('CommunityComponent', () => {
     expect(Math.abs(offCentre(strip, players))).toBeLessThanOrEqual(1);
   });
 
+  // MtgEngine#979: the current tab was marked by class alone, which a screen reader cannot hear.
+  it('says which tab is current, and only that one', async () => {
+    const paths = ['forum', 'commanders', 'explore', 'players'];
+    TestBed.resetTestingModule();
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter([
+          {
+            path: 'c',
+            component: CommunityComponent,
+            children: paths.map((path) => ({ path, children: [] })),
+          },
+        ]),
+      ],
+    });
+    const harness = await RouterTestingHarness.create();
+    for (const path of paths) {
+      await harness.navigateByUrl(`/c/${path}`);
+      const current = Array.from(
+        harness.routeNativeElement!.querySelectorAll('.community-tab[aria-current]'),
+      );
+      expect(current.map((a) => [a.getAttribute('href'), a.getAttribute('aria-current')])).toEqual([
+        [`/c/${path}`, 'page'],
+      ]);
+    }
+  });
+
   describe('keyboard focus on a strip that pans', () => {
     function focusFixture() {
       const fixture = TestBed.createComponent(CommunityComponent);

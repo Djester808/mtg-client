@@ -73,6 +73,8 @@ export interface DeckLegalityCardDto {
   issues: CardLegalityIssue[];
   /** Colours outside the commanders' combined identity, WUBRG order; empty unless ColorIdentity. */
   outsideColors: ManaColor[];
+  /** Copies allowed, for TooManyCopies or Restricted; absent from an older server. */
+  limit?: number | null;
 }
 
 /** The server's format verdict; the client renders it and never re-derives the rules. */

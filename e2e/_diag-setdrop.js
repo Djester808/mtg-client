@@ -5,6 +5,7 @@ const { By, until } = require('selenium-webdriver');
 const { buildDriver } = require('./helpers/driver');
 const { loginAs } = require('./helpers/auth');
 const { baseUrl } = require('./config');
+const { openDeckTool } = require('./helpers/deck-tools');
 const fs = require('fs');
 const path = require('path');
 
@@ -77,10 +78,7 @@ const HEIGHT = Number(process.env.H || 900);
     fs.writeFileSync(path.join(dir, `setdrop-${WIDTH}x${HEIGHT}.png`), await d.takeScreenshot(), 'base64');
 
     // --- Bug 2: Suggestions panel with / without a commander -------------------------
-    await d.executeScript(`
-      const b = Array.from(document.querySelectorAll('.tool-btn')).find(x => /suggest/i.test(x.textContent));
-      if (b) b.click();
-    `);
+    await openDeckTool(d, 'suggest');
     await sleep(2000);
     const s = await d.executeScript(`
       const p = document.querySelector('app-deck-suggestions-panel');

@@ -75,6 +75,22 @@ footer {
     flex: 1 1 14em;
   }
 }
+// A deck's four layouts, two to a row, so no label breaks and none is cut.
+.layout-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 4px;
+  > button {
+    @include ctl-button;
+    @include ctl-wrap;
+  }
+}
+// Four layouts take their own two rows, and Build the one under them.
+.layout-line .layout-grid {
+  flex: 1 1 100%;
+  margin-top: 0;
+}
 // The Layout segment and the shared Build toggle on one line (`.layout-line`, global.scss),
 // the same height: the toggle stretches to the segment's box. The segment takes the spare
 // width; when it cannot keep 12em beside Build (large text on a narrow phone, where "Grid"
@@ -243,10 +259,28 @@ app-select-menu.sort-select-menu {
     max-width: none;
   }
 }
+.phone-word {
+  display: none;
+}
+// A short screen at large text has no height for the three lines the summary takes.
+@media (max-height: $bp-short) {
+  :host-context(html[data-large-text]) .view-trigger > .full-words {
+    display: none;
+  }
+  :host-context(html[data-large-text]) .view-trigger > .phone-word {
+    display: inline;
+  }
+}
 @include upto($bp-phone) {
   .view-trigger {
     padding-inline: 6px;
     max-width: none;
+  }
+  .view-trigger > .full-words {
+    display: none;
+  }
+  .view-trigger > .phone-word {
+    display: inline;
   }
   .view-panel:popover-open {
     inset: 0;

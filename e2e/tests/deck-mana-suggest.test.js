@@ -65,10 +65,11 @@ describe('Mana Suggest Panel', () => {
     expect(visible).toBe(true);
   });
 
-  test('Mana button has correct label text', async () => {
-    const btn = await driver.findElement(page.manaBtn);
-    const text = await btn.getText();
-    expect(text.trim().toLowerCase()).toContain('mana');
+  test('Insights offers a tab labelled Mana', async () => {
+    await page.openManaSuggestPanel();
+    const tab = await driver.findElement(page.manaTab);
+    const text = await tab.getText();
+    expect(text.trim().toLowerCase()).toBe('mana');
   });
 
   // ── Open / close ──────────────────────────────────────────────────────────────
@@ -86,11 +87,10 @@ describe('Mana Suggest Panel', () => {
     expect(text.trim().toLowerCase()).toContain('mana suggestions');
   });
 
-  test('Mana button has is-active class while panel is open', async () => {
+  test('Insights says it is open while the mana panel is', async () => {
     await page.openManaSuggestPanel();
     const btn = await driver.findElement(page.manaBtn);
-    const cls = await btn.getAttribute('class');
-    expect(cls).toContain('is-active');
+    expect(await btn.getAttribute('aria-expanded')).toBe('true');
   });
 
   test('clicking the close (X) button hides the panel', async () => {

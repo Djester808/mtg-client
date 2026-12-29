@@ -53,6 +53,8 @@ export interface TileMenuItem {
   opens?: boolean;
   /** Text only: the row says what it says and cannot be picked. */
   plain?: boolean;
+  /** The row works with no server, so it stays on while the rest are off. */
+  offlineOk?: boolean;
 }
 
 /**
@@ -114,9 +116,9 @@ export interface TileMenuItem {
           [attr.data-id]="item.id"
           [attr.aria-label]="item.name"
           [attr.aria-checked]="item.checked"
-          [attr.aria-disabled]="offline() || item.plain || null"
-          [attr.aria-describedby]="offline() ? needsConnectionId : null"
-          [attr.title]="offline() ? needsConnection : item.title"
+          [attr.aria-disabled]="(offline() && !item.offlineOk) || item.plain || null"
+          [attr.aria-describedby]="offline() && !item.offlineOk ? needsConnectionId : null"
+          [attr.title]="offline() && !item.offlineOk ? needsConnection : item.title"
           (click)="choose(item)"
         >
           <i *ngIf="item.icon" class="bi" [class]="item.icon" aria-hidden="true"></i
@@ -249,7 +251,7 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
 
   choose(item: TileMenuItem): void {
     // An item that cannot work does nothing: the menu stays open on the reason.
-    if (this.offline() || item.plain) return;
+    if ((this.offline() && !item.offlineOk) || item.plain) return;
     this.focusTrigger();
     this.pick.emit(item.id);
   }
