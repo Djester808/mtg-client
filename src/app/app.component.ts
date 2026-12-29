@@ -1,6 +1,7 @@
 import { CollectionUndoComponent } from './components/collection-undo/collection-undo.component';
 import { EmailVerificationBannerComponent } from './components/email-verification-banner/email-verification-banner.component';
-import { Component, ElementRef, inject, OnInit, signal, ViewChild } from '@angular/core';
+import { Component, ElementRef, inject, OnInit, ViewChild } from '@angular/core';
+import { IntroState } from './shared/intro-state';
 import { NavigationEnd, Router, RouterOutlet } from '@angular/router';
 import { filter, take } from 'rxjs';
 import { CommonModule } from '@angular/common';
@@ -109,7 +110,7 @@ import { ServerReachProbe } from './shared/server-reach-probe.service';
   ],
 })
 export class AppComponent implements OnInit {
-  readonly introVisible = signal(true);
+  readonly introVisible = inject(IntroState).playing;
   readonly preferences = inject(UiPreferencesService);
   readonly routeFocus = inject(RouteFocusService);
   private readonly router = inject(Router);
@@ -130,6 +131,8 @@ export class AppComponent implements OnInit {
   }
 
   constructor() {
+    // The intro plays on every load.
+    this.introVisible.set(true);
     inject(OfflineNoticeService).watch();
     inject(ServerReachProbe).start();
     this.router.events

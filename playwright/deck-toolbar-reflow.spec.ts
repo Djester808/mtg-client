@@ -201,6 +201,36 @@ test('deck page: no board or header button overlaps another, 320-1920 px, 100% a
       }
 });
 
+// A short upright phone, or a desktop window at 400% zoom: at 200% text the header alone is most
+// of the screen, so it must scroll away (MtgEngine#844). The wheel only: scrollIntoView also
+// moves boxes a reader cannot, and passed controls that no scroll could bring on screen.
+test('deck page: on a short narrow screen a scroll over the header brings every board and header control on screen', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context);
+  await setLook(page, DEJAVU_200);
+  const controls = page.locator(DECK_CONTROLS).filter({ visible: true });
+  for (const width of [320, 340, 360]) {
+    await resize(page, { width, height: 375 });
+    await page.locator('app-deck-detail .detail-shell').evaluate((el) => (el.scrollTop = 0));
+    await settle(page);
+    await page.mouse.move(width / 2, 200);
+    const all = await controls.all();
+    // Back, More, Format, status, Insights, Add cards and the three boards.
+    expect(all.length).toBeGreaterThanOrEqual(8);
+    for (const control of all)
+      await expect(async () => {
+        try {
+          await expect(control, `${width}px`).toBeInViewport({ ratio: 0.99, timeout: 100 });
+        } catch (notYet) {
+          await page.mouse.wheel(0, 40);
+          throw notYet;
+        }
+      }).toPass({ intervals: [100], timeout: 10_000 });
+  }
+});
+
 test('forum post: the three boards stay readable and apart, 320-1920 px, 100% and 200% text', async ({
   page,
   context,
