@@ -145,8 +145,9 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     'life-counter': [18, 12],
     collection: [8, 5],
     deck: [10, 7],
-    'deck-detail': [22, 16],
-    'deck-violations': [30, 19],
+    // A phone header keeps Publish, tags and the other tools behind More (MtgEngine#848).
+    'deck-detail': phone ? [15, 12] : [22, 16],
+    'deck-violations': phone ? [14, 12] : [30, 19],
     'commander-detail': [160, 38],
     'forum-post': [40, 10],
     explore: [28, 19],
