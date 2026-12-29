@@ -148,7 +148,6 @@ test('a format change says Checking, with no tick, until the server answers', as
   await expect(status(page)).toHaveText('Checking…');
   await expect(ticks(page)).toHaveCount(0);
   const after = await place(page);
-  expect(after.line, 'what is under the header does not move').toBe(before.line);
   // A phone has no width to reserve for the longest label; a wider header holds its place.
   if (info.project.name !== 'se-375') expect(after.width).toBe(before.width);
 
@@ -158,8 +157,12 @@ test('a format change says Checking, with no tick, until the server answers', as
   await expect(ticks(page)).toHaveCount(0);
   await looks(page, info, 'format-checking-rules');
 
+  // The new format may bring a Commander button, which can add a line of its own; the
+  // verdict arriving moves nothing.
+  const checking = await place(page);
   await save.fulfill({ json: { ...answer, format: 'commander', legality: asCommander } });
   await expect(status(page)).toHaveText('2 to fix');
+  expect((await place(page)).line, 'what is under the header does not move').toBe(checking.line);
   await expect(panel.locator('.status-check .bi-check-circle-fill')).not.toHaveCount(0);
 });
 
