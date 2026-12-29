@@ -14,7 +14,6 @@ import { DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckBuildComponent } from './deck-build.component';
 import { ManaColor } from '../../models/enums';
-import { BackEntry } from '../../shared/back-entry';
 
 describe('DeckBuildComponent', () => {
   const card = makeCard({ name: 'Island', cardId: 'oracle-1' });
@@ -87,13 +86,9 @@ describe('DeckBuildComponent', () => {
     // Keep navigation inside Karma's frame while exercising the real state and popstate listener.
     spyOn(history, 'pushState').and.callFake((state, title) => history.replaceState(state, title));
     spyOn(history, 'back');
-    BackEntry.reset();
     history.replaceState({ navigationId: 7 }, '');
   });
-  afterEach(() => {
-    BackEntry.reset();
-    history.replaceState(saved, '');
-  });
+  afterEach(() => history.replaceState(saved, ''));
 
   function click(selector: string) {
     host.querySelector<HTMLButtonElement>(selector)!.click();

@@ -117,12 +117,13 @@ describe('AuthEffects', () => {
     const lists = new HttpRequest('GET', '/api/collections');
     const settle = () => new Promise((resolve) => setTimeout(resolve, 50));
     let cache: OfflineReadCache;
-    // An IndexedDB mutant that never settles fails here in 2.5 s rather than hanging to
-    // StrykerJS's timeout, which restarts Karma (offline-read.interceptor.spec.ts).
+    // An IndexedDB mutant that never settles fails here rather than hanging to StrykerJS's
+    // timeout, which restarts Karma (offline-read.interceptor.spec.ts). A loaded machine has
+    // taken over 2.5 s to open the database, so the limit is 10 s.
     let usual = 0;
     beforeAll(() => {
       usual = jasmine.DEFAULT_TIMEOUT_INTERVAL;
-      jasmine.DEFAULT_TIMEOUT_INTERVAL = 2500;
+      jasmine.DEFAULT_TIMEOUT_INTERVAL = 10_000;
     });
     afterAll(() => (jasmine.DEFAULT_TIMEOUT_INTERVAL = usual));
 

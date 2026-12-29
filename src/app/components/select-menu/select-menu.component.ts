@@ -1,7 +1,6 @@
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 import { BreakpointsService, PHONE_QUERY } from '../../shared/breakpoints.service';
 import { BackEntry } from '../../shared/back-entry';
-import { Router } from '@angular/router';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { enterLayer } from '../../shared/layer-motion';
 import {
@@ -161,7 +160,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   /** The listbox's element id; option i is `${id}-${i}`, for aria-activedescendant. */
   readonly id = `asm-${++SelectMenuComponent.count}`;
   private static count = 0;
-  private readonly entry = new BackEntry('dropdown', inject(Router));
+  private readonly entry = new BackEntry('dropdown', this.id);
   /** Type-ahead: the letters typed in quick succession, and when the last one came. */
   private typed = '';
   private typedAt = 0;
@@ -304,9 +303,7 @@ export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
 
   @HostListener('window:popstate')
   back() {
-    // Decide by the entry popped. While this sheet's entry is current, or still to be made,
-    // the popstate is a late one for an earlier Back.
-    if (!this.open || !this.sheet || this.entry.pending || this.entry.held) return;
+    if (!this.open || !this.sheet) return;
     if (this.paused) {
       // Back consumed the sheet's entry while its child was on top. Keep the sheet for the next Back.
       this.entry.push();

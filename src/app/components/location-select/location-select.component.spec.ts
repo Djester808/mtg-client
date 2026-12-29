@@ -16,7 +16,6 @@ import { AuthActions } from '../../store/auth/auth.actions';
 import { AuthEffects } from '../../store/auth/auth.effects';
 import { authReducer } from '../../store/auth/auth.reducer';
 import { LocationSelectComponent } from './location-select.component';
-import { BackEntry } from '../../shared/back-entry';
 
 // The real store, AuthEffects, interceptor and refresh service: an expired access token runs
 // the same silent refresh the app runs every 15 minutes (#430).
@@ -80,7 +79,6 @@ describe('LocationSelectComponent across a silent token refresh', () => {
   });
   afterEach(() => {
     fixture.destroy();
-    BackEntry.reset();
     http.verify();
     clearAuth();
   });
@@ -167,8 +165,6 @@ describe('LocationSelectComponent at the 200-location cap', () => {
   const phone = signal(false);
   beforeEach(() => {
     phone.set(false);
-    // An earlier spec's real Back may not have landed yet.
-    BackEntry.reset();
     TestBed.configureTestingModule({
       imports: [LocationSelectComponent],
       providers: [
@@ -184,7 +180,6 @@ describe('LocationSelectComponent at the 200-location cap', () => {
   });
   afterEach(() => {
     fixture.destroy();
-    BackEntry.reset();
     http.verify();
   });
 
@@ -205,8 +200,7 @@ describe('LocationSelectComponent at the 200-location cap', () => {
     const back = spyOn(history, 'back');
     phone.set(true);
     refuseCreate(full);
-    // Each push writes a new mark.
-    const sheet = { dropdown: jasmine.any(String) };
+    const sheet = state;
     manageButton()!.click();
     fixture.detectChanges();
     expect(menu.managing()).toBeTrue();
@@ -291,10 +285,7 @@ describe('LocationSelectComponent trigger', () => {
     fixture = TestBed.createComponent(LocationSelectComponent);
     fixture.detectChanges();
   });
-  afterEach(() => {
-    fixture.destroy();
-    BackEntry.reset();
-  });
+  afterEach(() => fixture.destroy());
 
   it('is named by the field its host names', () => {
     expect(trigger().getAttribute('aria-label')).toBe('Location: No location');

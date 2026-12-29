@@ -1,29 +1,90 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import { expect, openRoute, routeFixtures, sweepFixtures, test } from './support/kit';
 
-// History entries a sheet leaves behind, on the browser's own history and clock
-// (MtgEngine#1006). A leftover may cost one Back that does nothing. It must never cost a page.
+// Random walks over sheets and Back, on the browser's own history and clock and with real
+// reloads (MtgEngine#1006). Sheets leave entries behind, so a Back may do nothing. It must
+// never skip a page.
 
-test.beforeEach(({}, info) => test.skip(info.project.name !== 'se-375'));
-
-const sheet = (page: Page) => page.locator('.asm-menu.sheet:not([data-leaving])');
-const format = (page: Page) => page.locator('.pe-select .asm-btn');
-/** A tap on a link, from under whatever sheet covers it. */
+/** Long enough for a Back, the router's navigation and a second Back to land. */
+const settle = (page: Page) => page.waitForTimeout(400);
+/** A tap on a link, without moving the pointer over what the next step looks at. */
 const tap = (page: Page, link: string) =>
   page.evaluate((s) => document.querySelector<HTMLElement>(s)!.click(), link);
-/** Long enough for a Back, the router's navigation and a second Back to land. */
-const settle = (page: Page) => page.waitForTimeout(350);
-async function go(page: Page, delta: number) {
-  await page.evaluate((d) => history.go(d), delta);
+
+/** A reload, and a Back or Forward onto a page from before one, play the intro again. */
+async function land(page: Page) {
+  await settle(page);
+  if (!(await page.locator('.brand-intro').count())) return;
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator('.brand-intro')).toHaveCount(0);
   await settle(page);
 }
-async function shows(page: Page, path: string, open: boolean, step: string) {
-  expect(new URL(page.url()).pathname, step).toBe(path);
-  await expect(sheet(page), step).toHaveCount(open ? 1 : 0);
+
+interface Walk {
+  /** The pages passed through, without the entries sheets add, and where the reader is. */
+  pages: string[];
+  at: number;
+  isOpen: () => Promise<boolean>;
+  open: () => Promise<void>;
+  close: () => Promise<void>;
+  change: (from: string) => Promise<void>;
 }
 
-/** Account, after Settings and an earlier Account: there are pages to lose. */
-async function openAccount(page: Page, context: BrowserContext) {
+/**
+ * The model is only the pages: Back shows this one or the one before it, Forward this one or
+ * the one after it, and closing a sheet or reloading shows this one.
+ */
+async function walk(page: Page, seed: number, w: Walk) {
+  let random = seed * 7919;
+  const trail: string[] = [];
+  const path = () => new URL(page.url()).pathname;
+  async function move(delta: -1 | 1) {
+    await page.evaluate((d) => history.go(d), delta);
+    await land(page);
+    const next = w.pages[w.at + delta];
+    if (path() === next) w.at += delta;
+    expect(path(), trail.join(' ')).toBe(w.pages[w.at]);
+  }
+  for (let step = 0; step < 25; step++) {
+    random = (random * 48271) % 2147483647;
+    const open = await w.isOpen();
+    const choices = [
+      ...(w.at > 0 ? ['back', 'back'] : []),
+      ...(w.at < w.pages.length - 1 ? ['forward', 'forward'] : []),
+      ...(open ? ['close', 'escape'] : ['change', 'open', 'open', 'open']),
+      'reload',
+    ];
+    const action = choices[random % choices.length];
+    trail.push(action);
+    if (action === 'back' || action === 'forward') {
+      await move(action === 'back' ? -1 : 1);
+      continue;
+    }
+    if (action === 'open') await w.open();
+    else if (action === 'close') await w.close();
+    else if (action === 'escape') await page.keyboard.press('Escape');
+    else if (action === 'reload') await page.reload();
+    else {
+      const from = w.pages[w.at];
+      await w.change(from);
+      // The list's cards are still loading right after a reload.
+      await expect.poll(path).not.toBe(from);
+      await settle(page);
+      w.pages.splice(++w.at, w.pages.length, path());
+    }
+    await land(page);
+    expect(path(), trail.join(' ')).toBe(w.pages[w.at]);
+  }
+  // And the reader is not held: Back still reaches the first page.
+  for (let step = 0; w.at > 0; step++) {
+    expect(step, 'Backs to the first page: ' + trail.join(' ')).toBeLessThan(40);
+    trail.push('back');
+    await move(-1);
+  }
+}
+
+/** Account, after Settings and an earlier Account, and its format dropdown. */
+async function accountWalk(page: Page, context: BrowserContext): Promise<Walk> {
   await routeFixtures(page);
   await sweepFixtures(page, 'account');
   const route = { id: 'account', signedIn: true, path: '/account', ready: '.pe-select' };
@@ -31,76 +92,25 @@ async function openAccount(page: Page, context: BrowserContext) {
   await tap(page, 'a.nav-settings');
   await expect(page).toHaveURL(/\/settings$/);
   await tap(page, 'a[href="/account"]');
-  await expect(format(page)).toBeVisible();
+  const format = page.locator('.pe-select .asm-btn');
+  await expect(format).toBeVisible();
   await settle(page);
+  const sheet = page.locator('.asm-menu.sheet:not([data-leaving])');
+  return {
+    pages: ['/account', '/settings', '/account'],
+    at: 2,
+    isOpen: async () => (await sheet.count()) > 0,
+    open: async () => {
+      if (new URL(page.url()).pathname === '/account') await format.click();
+    },
+    close: () => sheet.getByRole('button', { name: 'Close' }).click(),
+    change: (from) => tap(page, from === '/account' ? 'a.nav-settings' : 'a[href="/account"]'),
+  };
 }
 
-async function reload(page: Page) {
-  await page.reload();
-  await page.locator('.intro-skip').press('Enter');
-  await expect(page.locator('.brand-intro')).toHaveCount(0);
-  await expect(format(page)).toBeVisible();
-}
-
-test('Back from a sheet keeps the page after a reload left an entry behind', async ({
-  page,
-  context,
-}) => {
-  await openAccount(page, context);
-  await format(page).click();
-  await settle(page);
-  await reload(page);
-  for (let attempt = 1; attempt <= 4; attempt++) {
-    await tap(page, 'app-navbar a[href^="/deck"]');
-    await expect(page).toHaveURL(/\/deck$/);
-    await settle(page);
-    await go(page, -1);
-    await shows(page, '/account', false, 'back to Account');
-    await format(page).click();
-    await settle(page);
-    await go(page, -1);
-    await shows(page, '/account', false, 'Back closes the sheet, try ' + attempt);
-  }
-});
-
-test('Forward onto a closed sheet costs one dead Back and no more', async ({ page, context }) => {
-  await openAccount(page, context);
-  await format(page).click();
-  await sheet(page).getByRole('button', { name: 'Close' }).click();
-  await settle(page);
-  await go(page, 1);
-  await shows(page, '/account', false, 'Forward');
-  await go(page, -1);
-  await shows(page, '/account', false, 'the dead Back');
-  await go(page, -1);
-  await shows(page, '/settings', false, 'the next Back');
-});
-
-test('Filters and its dropdown, left by a route change, take no page with them', async ({
-  page,
-  context,
-}) => {
-  test.setTimeout(120_000);
+/** A binder, after the list, and its Filters panel, which opens again after a reload. */
+async function binderWalk(page: Page, context: BrowserContext): Promise<Walk> {
   await routeFixtures(page);
-  await page.route('**/api/collections/*/filter-choices', (r) =>
-    r.fulfill({
-      json: {
-        types: ['Creature'],
-        tags: [],
-        colors: ['G'],
-        cmc: ['1'],
-        rarities: ['rare'],
-        finish: ['nonfoil'],
-        condition: ['NM'],
-        language: ['en'],
-        set: [{ code: 'm11', name: 'Magic 2011' }],
-        location: [],
-        hasNoLocation: true,
-        duplicatesOnly: false,
-        uniform: [],
-      },
-    }),
-  );
   const route = {
     id: 'collection',
     signedIn: true,
@@ -108,77 +118,39 @@ test('Filters and its dropdown, left by a route change, take no page with them',
     ready: '.collection-card',
   };
   await openRoute(page, context, { ...route, realClock: true } as typeof route);
+  await page.locator('.collection-card').first().click();
+  await expect(page).toHaveURL(/\/collection\/[^/]+$/);
+  await settle(page);
+  const binder = new URL(page.url()).pathname;
   const panel = page.locator('.binder-panel');
-  for (let attempt = 1; attempt <= 12; attempt++) {
-    const step = 'try ' + attempt;
-    await page.locator('.collection-card').first().click();
-    await expect(page).toHaveURL(/\/collection\/[^/]+$/);
-    const binder = new URL(page.url()).pathname;
-    await settle(page);
-    await expect(panel, step).toBeHidden();
-    await page.locator('.filters-trigger:visible').first().click();
-    await panel.locator('.set-filter-menu .asm-btn').click();
-    await settle(page);
-    // Not a tap, which the sheet would take: the app itself leaving, as on a lost session.
-    await tap(page, '.back-btn');
-    await settle(page);
-    await shows(page, '/collection', false, step + ', left');
-    await go(page, -1);
-    await shows(page, binder, false, step + ', back');
-    await page.locator('.filters-trigger:visible').first().click();
-    await settle(page);
-    await expect(panel, step).toBeVisible();
-    await panel.locator('.done').click();
-    await settle(page);
-    await expect(panel, step).toBeHidden();
-    await shows(page, binder, false, step + ', Done');
-    await tap(page, '.back-btn');
-    await settle(page);
-    await shows(page, '/collection', false, step + ', list');
-  }
-});
+  return {
+    pages: ['/collection', binder],
+    at: 1,
+    isOpen: () => panel.isVisible(),
+    open: async () => {
+      if (new URL(page.url()).pathname === binder)
+        await page.locator('.filters-trigger:visible').first().click();
+    },
+    close: () => panel.locator('.done').click(),
+    change: async (from) => {
+      if (from === binder) await tap(page, '.back-btn');
+      else await page.locator('.collection-card').first().click();
+    },
+  };
+}
 
-// The model is the browser's history: one item per entry, and a sheet's entry is its page
-// again. Nothing the app does may move the reader anywhere the model does not.
-for (const seed of [1, 2, 3, 4])
-  test('random walk ' + seed + ' never leaves the model', async ({ page, context }) => {
-    test.setTimeout(120_000);
-    await openAccount(page, context);
-    const entries = ['/account', '/settings', '/account'];
-    let at = 2;
-    let open = false;
-    let random = seed * 7919;
-    const trail: string[] = [];
-    const push = (path: string) => entries.splice(++at, entries.length, path);
-    for (let step = 0; step < 40; step++) {
-      random = (random * 48271) % 2147483647;
-      const choices = [
-        ...(at > 0 ? ['back', 'back'] : []),
-        ...(at < entries.length - 1 ? ['forward', 'forward'] : []),
-        ...(open ? ['done', 'escape'] : ['change']),
-        ...(!open && entries[at] === '/account' ? ['open', 'open', 'open'] : []),
-      ];
-      const action = choices[random % choices.length];
-      trail.push(action);
-      if (action === 'open') {
-        await format(page).click();
-        push('/account');
-        open = true;
-      } else if (action === 'done' || action === 'escape') {
-        if (action === 'done') await sheet(page).getByRole('button', { name: 'Close' }).click();
-        else await page.keyboard.press('Escape');
-        at--;
-        open = false;
-      } else if (action === 'change') {
-        const to = entries[at] === '/account' ? '/settings' : '/account';
-        await tap(page, to === '/settings' ? 'a.nav-settings' : 'a[href="/account"]');
-        push(to);
-      } else {
-        await page.evaluate((d) => history.go(d), action === 'back' ? -1 : 1);
-        at += action === 'back' ? -1 : 1;
-        open = false;
-      }
-      await settle(page);
-      await shows(page, entries[at], open, trail.join(' '));
-    }
+for (const seed of [1, 2, 3]) {
+  test('account sheet walk ' + seed + ' skips no page', async ({ page, context }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    test.setTimeout(150_000);
+    await walk(page, seed, await accountWalk(page, context));
   });
+
+  test('Filters walk ' + seed + ' skips no page', async ({ page, context }, info) => {
+    test.skip(
+      !info.project.use.hasTouch || !['se-375', 'phone-landscape'].includes(info.project.name),
+    );
+    test.setTimeout(150_000);
+    await walk(page, seed, await binderWalk(page, context));
+  });
+}

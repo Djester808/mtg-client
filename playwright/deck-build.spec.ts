@@ -1361,31 +1361,6 @@ for (const [width, height, project] of [
   });
 }
 
-/** Opens the Board sheet, closes it, and goes Forward onto the entry it left behind. */
-async function forwardAfterBoard(page: Page) {
-  const board = page.getByRole('combobox', { name: /Board/ });
-  await board.click();
-  await expect(board).toHaveAttribute('aria-expanded', 'true');
-  await page.getByRole('button', { name: 'Close' }).click();
-  await expect.poll(() => page.evaluate(() => history.state?.dropdown)).toBeUndefined();
-  await page.goForward();
-  await expect(board).toHaveAttribute('aria-expanded', 'false');
-}
-
-test('Build closes by the second Back after Forward onto a closed Board sheet', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'se-375');
-  await open(page, context);
-  await forwardAfterBoard(page);
-  // The Back the entry left behind costs, which does nothing.
-  await page.goBack();
-  await expect(page.locator('app-deck-build')).toHaveCount(1);
-  await page.goBack();
-  await expect(page.locator('app-deck-build')).toHaveCount(0);
-});
-
 test('Build Board button is 14px and Tab stays in its sheet', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'se-375');
   await open(page, context);

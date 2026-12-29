@@ -5,7 +5,7 @@ import { signal } from '@angular/core';
 import { CardFilters } from '../../models/card-filters';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { CollectionFiltersComponent } from './collection-filters.component';
-import { BackEntry } from '../../shared/back-entry';
+import { IntroState } from '../../shared/intro-state';
 
 // The panel's history entry (MtgEngine#1014). The browser's history is faked here;
 // playwright/filters-back.spec.ts uses the real one.
@@ -29,7 +29,7 @@ describe('Collection filters and the Back button', () => {
     window.dispatchEvent(new PopStateEvent('popstate', { state }));
     fixture.detectChanges();
   };
-  const marked = { navigationId: 3, filtersPanel: jasmine.any(String) };
+  const held = { filtersPanel: true };
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -43,15 +43,11 @@ describe('Collection filters and the Back button', () => {
     pushed = spyOn(history, 'pushState').and.callFake((data) => (state = data));
     spyOnProperty(history, 'state').and.callFake(() => state);
     back = spyOn(history, 'back');
-    BackEntry.reset();
     fixture = TestBed.createComponent(CollectionFiltersComponent);
     fixture.componentRef.setInput('filters', new CardFilters());
     fixture.detectChanges();
   });
-  afterEach(() => {
-    fixture.destroy();
-    BackEntry.reset();
-  });
+  afterEach(() => fixture.destroy());
 
   for (const [device, phone, touch] of [
     ['a phone', true, false],
@@ -61,7 +57,7 @@ describe('Collection filters and the Back button', () => {
       isPhone.set(phone);
       isTouch.set(touch);
       click('.filters-trigger');
-      expect(state).toEqual(marked);
+      expect(state).toEqual({ navigationId: 3, filtersPanel: true });
       click('.done');
       expect(pushed).toHaveBeenCalledTimes(1);
       expect(back).toHaveBeenCalledTimes(1);
@@ -98,18 +94,15 @@ describe('Collection filters and the Back button', () => {
   it('stays open when a layer over it goes back to its entry', () => {
     isTouch.set(true);
     click('.filters-trigger');
-    land(state);
+    land(held);
     expect(expanded()).toBe('true');
   });
 
   it('opens again on Forward onto its entry, and takes no second one', () => {
     isTouch.set(true);
-    click('.filters-trigger');
-    const entry = state;
-    land({ navigationId: 3 });
-    land(entry);
+    land(held);
     expect(expanded()).toBe('true');
-    expect(pushed).toHaveBeenCalledTimes(1);
+    expect(pushed).not.toHaveBeenCalled();
   });
 
   it('stays closed when Back has nothing to do with it', () => {
@@ -133,7 +126,7 @@ describe('Collection filters and the Back button', () => {
     land({ navigationId: 3 });
     expect(tag.getAttribute('aria-expanded')).toBe('false');
     expect(expanded()).toBe('true');
-    expect(state).toEqual(marked);
+    expect(state).toEqual({ navigationId: 3, filtersPanel: true });
     land({ navigationId: 3 });
     expect(expanded()).toBe('false');
   });
@@ -147,7 +140,7 @@ describe('Collection filters and the Back button', () => {
     click('.filters-trigger');
     isPhone.set(true);
     TestBed.flushEffects();
-    expect(state).toEqual(marked);
+    expect(state).toEqual({ navigationId: 3, filtersPanel: true });
   });
 
   it('gives the entry back when its page takes it down open', () => {
@@ -167,14 +160,42 @@ describe('Collection filters and the Back button', () => {
     fixture.detectChanges();
   };
 
-  it('stays closed on an entry an earlier load left, and leaves history alone', async () => {
+  it('opens when it starts on its own entry, and takes no second one', async () => {
+    // Nothing is on its way out: an earlier test's faked Back lands here.
+    land({ navigationId: 3 });
     isTouch.set(true);
-    state = { filtersPanel: 'earlier', dropdown: 'earlier' };
+    state = { ...held };
     await rebuild();
-    land({ ...state });
-    expect(expanded()).toBe('false');
-    expect(back).not.toHaveBeenCalled();
+    expect(expanded()).toBe('true');
     expect(pushed).not.toHaveBeenCalled();
+  });
+
+  it('waits for the intro to end before it opens on its entry', async () => {
+    land({ navigationId: 3 });
+    isTouch.set(true);
+    state = { ...held };
+    const intro = TestBed.inject(IntroState).playing;
+    intro.set(true);
+    await rebuild();
+    land({ ...held });
+    expect(expanded()).toBe('false');
+    intro.set(false);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+    expect(expanded()).toBe('true');
+  });
+
+  it('does not open once it has already left the page', async () => {
+    land({ navigationId: 3 });
+    state = { ...held };
+    const gone = TestBed.createComponent(CollectionFiltersComponent);
+    gone.componentRef.setInput('filters', new CardFilters());
+    gone.detectChanges();
+    const opening = spyOn(gone.componentInstance, 'toggle');
+    (gone.nativeElement as HTMLElement).remove();
+    await Promise.resolve();
+    expect(opening).not.toHaveBeenCalled();
   });
 
   it('stays closed when built while its entry is being given back', async () => {
@@ -205,7 +226,7 @@ describe('Collection filters and the Back button', () => {
   });
 
   it('gives nothing back when taken down closed, even on its entry', () => {
-    state = { filtersPanel: 'earlier' };
+    state = { ...held };
     fixture.destroy();
     expect(back).not.toHaveBeenCalled();
   });
