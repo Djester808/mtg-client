@@ -475,7 +475,7 @@ for (const scale of [1, 2] as const) {
           ? 'Nothing imported. See line 2.'
           : refused === 6
             ? 'Nothing imported. 6 rows need a change, from line 2.'
-            : 'Nothing imported. 500 of 501 rows marked, from line 2. More may follow after the next try.',
+            : 'Nothing imported. 500 of 501 rows marked.',
       );
       const marked = dialog.locator('.import-row.is-refused');
       await expect(marked).toHaveCount(listed);
@@ -541,6 +541,21 @@ for (const scale of [1, 2] as const) {
           await noHorizontalScroll(page, where);
           await noCutText(page, '.import-actions', { where });
           await noSmallText(page, '.import-actions', { where });
+          if (size.width === 320 && scale === 2) {
+            const widths = await footer
+              .locator('button')
+              .evaluateAll((all) => all.map((b) => Math.round(b.getBoundingClientRect().width)));
+            expect(widths, `${where}: the stacked buttons`).toEqual(Array(3).fill(widths[1]));
+          }
+          if (size.width === 1280) {
+            // As wide as its words: what is left beside them is the padding and border.
+            const spare = await bulk.evaluate((button) => {
+              const words = document.createRange();
+              words.selectNodeContents(button);
+              return button.getBoundingClientRect().width - words.getBoundingClientRect().width;
+            });
+            expect(spare, `${where}: space beside the label`).toBeLessThan(48);
+          }
         }
         await resize(page, sizes[0]);
       };
@@ -597,6 +612,9 @@ for (const scale of [1, 2] as const) {
         await send();
       }
       await expect(dialog.getByRole('button', { name: 'Done' })).toBeVisible();
+      await capture(page, `done-${refused}-${scale}`);
+      await expect(bulk).toHaveCount(0);
+      await expect(footer.getByRole('status')).toHaveText('');
       // Only the good row is left, and it was never left out.
       expect(sent.at(-1)).toEqual(['cmm-1056']);
       expect(sent.map((lines) => lines.length)).toEqual(
@@ -625,13 +643,16 @@ for (const scale of [1, 2] as const) {
     await expect(primary).toHaveAttribute('aria-disabled', 'true');
     await expect(groups.nth(1)).toHaveCSS('opacity', '0.45');
     await capture(page, `sending-${scale}`);
-    // Tab stays inside the sheet while everything else in it is off.
-    for (let press = 0; press < 6; press++) {
-      await page.keyboard.press('Tab');
-      const at = await dialog.evaluate((sheet) =>
-        sheet.contains(document.activeElement) ? 'sheet' : document.activeElement!.outerHTML,
-      );
-      expect(at, `Tab ${press + 1}`).toBe('sheet');
+    // Tab and Shift+Tab stay inside the sheet while everything else in it is off.
+    for (const key of ['Tab', 'Shift+Tab']) {
+      await primary.focus();
+      for (let press = 0; press < 6; press++) {
+        await page.keyboard.press(key);
+        const at = await dialog.evaluate((sheet) =>
+          sheet.contains(document.activeElement) ? 'sheet' : document.activeElement!.outerHTML,
+        );
+        expect(at, `${key} ${press + 1}`).toBe('sheet');
+      }
     }
     await primary.focus();
     await finish();

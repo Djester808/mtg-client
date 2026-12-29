@@ -358,8 +358,22 @@ app-select-menu {
       flex: 999 1 16em;
     }
 
+    // With a mouse's width the button is as wide as its words, at the end of the row.
     > .import-bulk {
-      flex: 1 0 auto;
+      flex: 0 0 auto;
+    }
+
+    // On a phone it is as wide as Back and Import under it, and never wider than the row.
+    @include upto($bp-phone) {
+      > .import-bulk {
+        flex: 1 1 auto;
+        min-width: 0;
+      }
+
+      // At large text 320 px has no room for the label and the full side padding.
+      :host-context([data-large-text]) & > .import-bulk {
+        padding-inline: var(--ctl-pad-x-tight);
+      }
     }
 
     // A short screen has no height for a row of its own: the button shares Back and
@@ -385,7 +399,8 @@ app-select-menu {
   @include ctl-button;
   white-space: normal;
 
-  // The bulk button while the import is sent: it keeps focus, so it is aria-disabled.
+  // The bulk button while the import is sent, and "Find card" while it looks: they keep
+  // focus, so they are aria-disabled.
   &[aria-disabled='true'] {
     opacity: 0.4;
     cursor: progress;

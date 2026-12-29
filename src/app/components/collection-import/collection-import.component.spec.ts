@@ -597,7 +597,7 @@ describe('Collection import sheet', () => {
     click('Fix name');
     sheet.rename(sheet.notFound()[0], name);
     click('Find card');
-    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(button('Finding…')?.getAttribute('aria-disabled')).toBe('true');
     sheet.find(sheet.notFound()[0]);
     http
       .expectOne((r) => r.url === '/api/cards/by-name')
@@ -608,7 +608,7 @@ describe('Collection import sheet', () => {
     expect(lookup.request.body).toEqual(['bolt']);
     if (rows) lookup.flush(rows);
     else lookup.flush({}, { status: 503, statusText: 'Unavailable' });
-    expect(button('Finding…')?.disabled).toBeTrue();
+    expect(button('Finding…')?.getAttribute('aria-disabled')).toBe('true');
     expect(sheet.fixes().get(4)?.candidates).toEqual([]);
     http
       .expectOne('/api/cards/bolt/printings')
@@ -1541,21 +1541,15 @@ describe('Collection import sheet', () => {
           ),
         );
         expect(marks().length).toBe(500);
-        expect(footer()).toBe(
-          'Nothing imported. 500 of 501 rows marked, from line 1. More may follow after the next try.',
-        );
+        expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
       });
 
       it('counts down the marked rows, then says how many more there are', () => {
         only([given(1, 'nonfoil'), given(2, 'nonfoil'), given(3, 'nonfoil')]);
         answer(refusedBody([0, 1], 4));
-        expect(footer()).toBe(
-          'Nothing imported. 2 of 4 rows marked, from line 1. More may follow after the next try.',
-        );
+        expect(footer()).toBe('Nothing imported. 2 of 4 rows marked.');
         leave(1);
-        expect(footer()).toBe(
-          'Nothing imported. 1 of 3 rows marked, from line 2. More may follow after the next try.',
-        );
+        expect(footer()).toBe('Nothing imported. 1 of 3 rows marked.');
         leave(2);
         expect(footer()).toBe(
           'Nothing imported. 2 more rows need a change. Import again to see them.',
@@ -2154,9 +2148,7 @@ describe('Collection import sheet', () => {
       request.flush(body, status);
       fixture.detectChanges();
 
-      expect(footer()).toBe(
-        'Nothing imported. 1 of 3 rows marked, from line 1. More may follow after the next try.',
-      );
+      expect(footer()).toBe('Nothing imported. 1 of 3 rows marked.');
     });
   });
 
@@ -2262,9 +2254,7 @@ describe('Collection import sheet', () => {
         Array.from({ length: 500 }, (_, i) => i + 1),
         501,
       );
-      expect(footer()).toBe(
-        'Nothing imported. 500 of 501 rows marked, from line 2. More may follow after the next try.',
-      );
+      expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
       expect(bulk()!.textContent!.trim()).toBe('Leave out all 500');
 
       press();
@@ -2295,9 +2285,7 @@ describe('Collection import sheet', () => {
       press();
       expect(sheet.dropped().size).toBe(0);
       expect(marks().length).toBe(500);
-      expect(footer()).toBe(
-        'Nothing imported. 500 of 501 rows marked, from line 2. More may follow after the next try.',
-      );
+      expect(footer()).toBe('Nothing imported. 500 of 501 rows marked.');
     });
 
     it('keeps Undo through a try that could not be saved, and holds it while one is sent', () => {
@@ -2339,6 +2327,70 @@ describe('Collection import sheet', () => {
       fixture.detectChanges();
       expect(primary.hasAttribute('aria-disabled')).toBeFalse();
       expect(document.activeElement).toBe(primary);
+    });
+
+    const undoHeaders = {
+      'X-Compleat-Undo': 'tok',
+      'X-Compleat-Undo-Expires': new Date(Date.now() + 3_600_000).toISOString(),
+      'X-Compleat-Undo-Collections': 'c1',
+      'X-Compleat-Undo-Kind': 'import',
+    };
+    for (const [what, headers] of [
+      ['with no Undo offered', {}],
+      ['that offers "Undo import"', undoHeaders],
+    ] as const) {
+      it(`drops the step on the done screen after an import ${what}`, () => {
+        readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+        refuse([1, 2]);
+        press();
+        const totals = sheet.totals();
+        send().flush(saved, { headers });
+        fixture.detectChanges();
+
+        expect(sheet.step()).toBe('done');
+        expect(!!button('Undo import')).toBe('X-Compleat-Undo' in headers);
+        expect(bulk()).toBeNull();
+        expect(said()).toBe('');
+        expect(sheet.totals()).toEqual(totals);
+      });
+    }
+
+    it('has only the footer status speak for a press, and the summary again after a row', () => {
+      readFile('', preview({ rows: [ready(1), ready(2), ready(3)] }));
+      const summary = () => el().querySelector('.import-summary')!;
+      expect(summary().getAttribute('role')).toBe('status');
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+      refuse([1, 2]);
+      press();
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      press();
+      expect(summary().getAttribute('aria-live')).toBe('off');
+      sheet.leaveOut(ready(2));
+      fixture.detectChanges();
+      expect(summary().hasAttribute('aria-live')).toBeFalse();
+    });
+
+    it('keeps focus on Find card while it looks', () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      fixture.detectChanges();
+      const find = button('Find card')!;
+      find.focus();
+      find.click();
+      fixture.detectChanges();
+      expect(find.disabled).toBeFalse();
+      expect(find.getAttribute('aria-disabled')).toBe('true');
+      expect(document.activeElement).toBe(find);
+      const input = el().querySelector<HTMLInputElement>('.import-fix input')!;
+      expect(input.disabled).toBeFalse();
+      expect(input.readOnly).toBeTrue();
+      http
+        .expectOne((r) => r.url === '/api/cards/by-name')
+        .flush(null, { status: 404, statusText: 'x' });
+      fixture.detectChanges();
+      expect(find.hasAttribute('aria-disabled')).toBeFalse();
+      expect(input.readOnly).toBeFalse();
     });
 
     const lookUp = () => {

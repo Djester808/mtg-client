@@ -60,6 +60,7 @@
           <p
             class="import-summary"
             role="status"
+            [attr.aria-live]="quietSummary() ? 'off' : null"
             tabindex="-1"
             data-step-focus
             *ngIf="preview() as p"
@@ -210,13 +211,14 @@
                         (keydown.enter)="find(row)"
                         maxlength="200"
                         autocomplete="off"
-                        [disabled]="fix.busy"
+                        [readonly]="fix.busy"
                     /></label>
+                    <!-- Not disabled while it looks, which would drop focus; find() waits. -->
                     <button
                       type="button"
                       class="import-secondary"
                       (click)="find(row)"
-                      [disabled]="fix.busy"
+                      [attr.aria-disabled]="fix.busy || null"
                     >
                       {{ fix.busy ? 'Finding…' : 'Find card' }}
                     </button>

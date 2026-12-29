@@ -138,6 +138,8 @@ export class CollectionImportComponent {
   readonly refused = signal<ImportRefusal | null>(null);
   /** The rows the last "Leave out all" took, each with its mark, kept for its one Undo. */
   readonly leftOut = signal<ReadonlyMap<number, CardFinish> | null>(null);
+  /** After that button the footer alone speaks; the summary speaks again once a row changes. */
+  readonly quietSummary = signal(false);
   /** The footer: a refusal is worded from the rows still marked, so it never names a settled one. */
   readonly footerError = computed(() => {
     const refused = this.refused();
@@ -240,6 +242,7 @@ export class CollectionImportComponent {
           this.dropped.set(new Set());
           this.refused.set(null);
           this.leftOut.set(null);
+          this.quietSummary.set(false);
           this.preview.set(withReaderWords(preview));
           this.focusStep();
         },
@@ -273,6 +276,7 @@ export class CollectionImportComponent {
   choose(row: CollectionImportRowDto, scryfallId: string) {
     if (this.busy()) return;
     this.countPage.set(0);
+    this.quietSummary.set(false);
     const candidates = row.candidates.length
       ? row.candidates
       : (this.fixes().get(row.line)?.candidates ?? []);
@@ -288,6 +292,7 @@ export class CollectionImportComponent {
 
   skip(row: CollectionImportRowDto) {
     if (this.busy()) return;
+    this.quietSummary.set(false);
     this.forget(row.line);
     if (this.unmark(row.line)) return this.focusNextRefused();
     // The Skip button goes with the choice, which would drop focus to <body>.
@@ -327,6 +332,7 @@ export class CollectionImportComponent {
   leaveOut(row: CollectionImportRowDto) {
     if (this.busy()) return;
     this.countPage.set(0);
+    this.quietSummary.set(false);
     this.dropped.update((all) => new Set(all).add(row.line));
     this.unmark(row.line);
     this.focusNextRefused();
@@ -339,6 +345,7 @@ export class CollectionImportComponent {
   leaveOutAll() {
     if (this.busy()) return;
     this.countPage.set(0);
+    this.quietSummary.set(true);
     const refused = this.refused();
     const taken = this.leftOut();
     if (taken) {
@@ -459,6 +466,8 @@ export class CollectionImportComponent {
             this.offer.set(offer);
             this.undoer.hide();
           }
+          // Nothing is left to give back once the rows are saved.
+          this.leftOut.set(null);
           this.result.set(result);
           this.imported.emit();
           this.focusStep();

@@ -228,8 +228,7 @@ export function importRefusalNote({ lines, unlisted }: ImportRefusal): string {
   if (unlisted) {
     const total = lines.size + unlisted;
     // Kept short: on a phone at large text this sentence takes its room from the rows.
-    if (lines.size)
-      return `Nothing imported. ${lines.size} of ${total} rows marked, from line ${first}. More may follow after the next try.`;
+    if (lines.size) return `Nothing imported. ${lines.size} of ${total} rows marked.`;
     const [rows, them] = total === 1 ? ['row needs', 'it'] : ['rows need', 'them'];
     return `Nothing imported. ${total} more ${rows} a change. Import again to see ${them}.`;
   }
