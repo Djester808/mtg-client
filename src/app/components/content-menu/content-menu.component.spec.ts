@@ -613,8 +613,65 @@ describe('ContentMenuComponent (MtgEngine#139)', () => {
       .expectOne('/api/safety/hidden/Post/id-1')
       .flush(null, { status: 500, statusText: 'Server Error' });
     expect(removed).toBe(0);
-    expect(toasts).toEqual(['ERR That did not go through. Check your connection and try again.']);
+    expect(toasts).toEqual(['That did not go through. Try again.']);
     expect(trigger().getAttribute('aria-disabled')).toBeNull();
+  });
+
+  // MtgEngine#1059: each kind of answer says what happened, never more than the API meant to.
+  const offline = 'That did not go through. Check your connection and try again.';
+  const retry = 'That did not go through. Try again.';
+  const html = { 'content-type': 'text/html' };
+  const answers: [string, number, unknown, Record<string, string>, string][] = [
+    ['a refused request (400)', 400, { detail: 'You cannot hide your own.' }, {}, ''],
+    ['a missing target (404)', 404, { detail: 'That content was not found.' }, {}, ''],
+    ['a conflict (409)', 409, { detail: 'Not right now.' }, {}, ''],
+    ['a rate limit (429)', 429, { detail: 'Too many requests. Try again in 9 seconds.' }, {}, ''],
+    ['no connection', 0, null, {}, offline],
+    ['a proxy in front of a stopped API', 502, '<html>Bad gateway</html>', html, offline],
+    ['a crash (500)', 500, { detail: 'System.NullReferenceException' }, {}, retry],
+    ['a text body that is not the API', 404, 'upstream says no', {}, retry],
+  ];
+  for (const [name, status, body, headers, text] of answers) {
+    it(`says the right thing for ${name}`, () => {
+      create('Post');
+      open();
+      item('Hide').click();
+      http
+        .expectOne('/api/safety/hidden/Post/id-1')
+        .flush(body as object, { status, statusText: 'x', headers });
+      expect(toasts).toEqual([text || (body as { detail: string }).detail]);
+    });
+  }
+
+  it('puts focus back on the trigger after a failed hide', () => {
+    create('Comment');
+    open();
+    item('Hide').focus();
+    item('Hide').click();
+    fixture.detectChanges();
+    http.expectOne('/api/safety/hidden/Comment/id-1').flush(null, { status: 409, statusText: 'x' });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('takes the old failure down when the action is tried again', () => {
+    const toast = TestBed.inject(ToastService);
+    (toast.show as jasmine.Spy).and.callThrough();
+    let up: string[] = [];
+    const watch = toast.toasts$.subscribe((t) => (up = t.map((x) => x.message)));
+    create('Comment');
+    const hide = () => {
+      open();
+      item('Hide').click();
+      return http.expectOne('/api/safety/hidden/Comment/id-1');
+    };
+    hide().flush({ detail: 'First.' }, { status: 409, statusText: 'x' });
+    expect(up).toEqual(['First.']);
+    const second = hide();
+    expect(up).toEqual([]);
+    second.flush({ detail: 'Second.' }, { status: 409, statusText: 'x' });
+    expect(up).toEqual(['Second.']);
+    watch.unsubscribe();
   });
 
   it('blocks only after the confirmation, then removes the comment', () => {

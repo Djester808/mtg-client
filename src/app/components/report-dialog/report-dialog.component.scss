@@ -119,6 +119,19 @@
   }
 }
 
+// Frozen while the report is on its way (`hold`): the look `disabled` gave these.
+.report-reasons[aria-disabled='true'] .report-reason {
+  cursor: default;
+
+  input {
+    opacity: 0.4;
+  }
+}
+
+.report-note:read-only {
+  opacity: 0.6;
+}
+
 .report-count {
   margin: 4px 0 0;
   text-align: right;
@@ -134,6 +147,8 @@
 
 .report-actions {
   @include dialog-actions-pair;
+  // Scrolled to with a failure: the body's own foot stays under it, so the focus ring is whole.
+  scroll-margin-bottom: 18px;
 }
 
 .report-cancel {

@@ -2,10 +2,12 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
+  ElementRef,
   EventEmitter,
   HostListener,
   Input,
   Output,
+  ViewChild,
 } from '@angular/core';
 import { NgFor, NgIf } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -19,6 +21,7 @@ import {
   REPORT_REASONS,
   ReportReason,
 } from '../../models/safety.models';
+import { describeRefusal } from '../../utils/http-error.utils';
 
 let nextId = 0;
 
@@ -63,6 +66,16 @@ export class ReportDialogComponent {
   sending = false;
   error: string | null = null;
 
+  /**
+   * A short or zoomed screen scrolls the body: the reason must be on it when it lands, and so
+   * must the button that still has focus, under it. The reason goes last, so it wins where
+   * both do not fit.
+   */
+  @ViewChild('failure') set failure(line: ElementRef<HTMLElement> | undefined) {
+    line?.nativeElement.nextElementSibling?.scrollIntoView({ block: 'nearest' });
+    line?.nativeElement.scrollIntoView({ block: 'nearest' });
+  }
+
   constructor(
     private api: SafetyApiService,
     private cdr: ChangeDetectorRef,
@@ -75,6 +88,14 @@ export class ReportDialogComponent {
   @HostListener('document:keydown.escape')
   onEscape(): void {
     if (!this.sending) this.cancelled.emit();
+  }
+
+  /**
+   * While sending the form is frozen but not `disabled`: a disabled control drops focus to the
+   * page, and the reader would not be where they were when the failure arrives.
+   */
+  hold(event: Event): void {
+    if (this.sending) event.preventDefault();
   }
 
   send(): void {
@@ -92,16 +113,9 @@ export class ReportDialogComponent {
         },
         error: (err: HttpErrorResponse) => {
           this.sending = false;
-          this.error = reportError(err);
+          this.error = describeRefusal(err, 'The report did not send.');
           this.cdr.markForCheck();
         },
       });
   }
-}
-
-/** The sentence a failed report shows: the server's own reason when it gave one. */
-export function reportError(err: HttpErrorResponse): string {
-  const detail = (err.error as { detail?: unknown } | null)?.detail;
-  if (typeof detail === 'string' && err.status >= 400 && err.status < 500) return detail;
-  return 'The report did not send. Check your connection and try again.';
 }
