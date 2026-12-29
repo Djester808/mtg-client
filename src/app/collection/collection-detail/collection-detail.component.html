@@ -12,7 +12,7 @@
   <header class="detail-header">
     <!-- Below $bp-phone the arrow stands alone, 44 px square; the word stays in the name. -->
     <button type="button" class="back-btn" (click)="goBack()">
-      ← <span class="back-word">Collections</span>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> <span class="back-word">Collections</span>
     </button>
 
     <ng-container *ngIf="collection() as col; else loadingHeader">

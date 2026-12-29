@@ -7,7 +7,9 @@
 
   <!-- Header -->
   <header class="list-header">
-    <button aria-label="Home" class="back-btn" (click)="goHome()">← <span>Home</span></button>
+    <button aria-label="Home" class="back-btn" (click)="goHome()">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> <span>Home</span>
+    </button>
     <div class="header-title">
       <h1 tabindex="-1">My collections</h1>
     </div>
@@ -66,6 +68,32 @@
           </app-tile-art>
 
           <div class="col-info">
+            <div class="col-actions" (click)="$event.stopPropagation()">
+              <button
+                #menuBtn
+                type="button"
+                class="menu-btn"
+                [disabled]="deleting().has(col.id)"
+                (click)="toggleMenu($event, col.id)"
+                [attr.aria-label]="'Options for ' + col.name"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="menuColId === col.id"
+                [attr.aria-controls]="menuColId === col.id ? 'col-menu-' + col.id : null"
+              >
+                <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+              </button>
+
+              <!-- The shared tile menu (MtgEngine#181), the same one the deck list uses. -->
+              <app-tile-menu
+                *ngIf="menuColId === col.id"
+                [anchor]="menuBtn"
+                [menuId]="'col-menu-' + col.id"
+                [label]="'Options for ' + col.name"
+                [items]="menuItems"
+                (pick)="onMenuPick($event, col)"
+                (closed)="closeMenu()"
+              ></app-tile-menu>
+            </div>
             <!-- Name or rename input -->
             <h2 class="col-name" *ngIf="renamingColId !== col.id">
               <a
@@ -106,33 +134,6 @@
                 >{{ col.cardCount }} card{{ col.cardCount !== 1 ? 's' : '' }}</span
               >
               <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
-
-              <div class="col-actions" (click)="$event.stopPropagation()">
-                <button
-                  #menuBtn
-                  type="button"
-                  class="menu-btn"
-                  [disabled]="deleting().has(col.id)"
-                  (click)="toggleMenu($event, col.id)"
-                  [attr.aria-label]="'Options for ' + col.name"
-                  aria-haspopup="menu"
-                  [attr.aria-expanded]="menuColId === col.id"
-                  [attr.aria-controls]="menuColId === col.id ? 'col-menu-' + col.id : null"
-                >
-                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
-                </button>
-
-                <!-- The shared tile menu (MtgEngine#181), the same one the deck list uses. -->
-                <app-tile-menu
-                  *ngIf="menuColId === col.id"
-                  [anchor]="menuBtn"
-                  [menuId]="'col-menu-' + col.id"
-                  [label]="'Options for ' + col.name"
-                  [items]="menuItems"
-                  (pick)="onMenuPick($event, col)"
-                  (closed)="closeMenu()"
-                ></app-tile-menu>
-              </div>
             </div>
           </div>
         </div>

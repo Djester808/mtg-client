@@ -5567,7 +5567,7 @@ describe('Free arrange — board and filter changes', () => {
       const source = tiles().find((e) => e.dataset['cardId'] === 'b')!;
       const col = root.querySelector<HTMLElement>('.free-col')!;
       const wide = where === 'beside';
-      if (wide) col.classList.add('has-fixed-width');
+      if (wide) col.classList.add('has-fixed-width', 'is-wrapped');
       // Give the pointer deterministic browser geometry, independent of Karma's viewport.
       spyOn(col, 'getBoundingClientRect').and.returnValue(new DOMRect(10, 10, 100, 500));
       tiles()

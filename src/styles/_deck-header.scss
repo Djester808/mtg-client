@@ -21,6 +21,7 @@
     }
   }
 
+  .deck-controls,
   .deck-actions,
   .deck-identity {
     display: contents;
@@ -28,6 +29,16 @@
   .detail-header:not(.compact) {
     .deck-line--title {
       display: contents;
+    }
+    // Format, status, Commander and the actions wrap together (MtgEngine#1098): on a line of
+    // their own they use both its ends, and never leave the actions alone beside a hole.
+    .deck-controls {
+      display: flex;
+      flex: 1 1 auto;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      min-width: 0;
     }
     .deck-actions {
       display: flex;
@@ -46,14 +57,6 @@
     .header-name-wrap {
       gap: 4px;
     }
-    // Too narrow for one line, a commander deck takes two whole ones: the name, then Format,
-    // status and Commander at the left with the actions at the right. Without this the actions
-    // alone dropped to the second line and left the room under the name empty (MtgEngine#1098).
-    @include upto($bp-wide) {
-      .deck-identity:has(~ .tool-btn--cmdr) {
-        flex: 1 1 calc(100% - 200px);
-      }
-    }
     .rename-btn {
       margin-block: calc((var(--title-line) - var(--ctl-h)) / 2);
     }
@@ -71,6 +74,14 @@
     }
     .deck-tag {
       margin-block: -2px;
+    }
+    // As high as the facts line it stands on; the field keeps the full target around it.
+    .tag-input-wrap::before {
+      height: calc(20px * var(--text-scale, 1));
+      border-color: var(--border-dim);
+    }
+    .tag-input-wrap:focus-within::before {
+      border-color: var(--focus);
     }
   }
   .detail-header.compact .back-btn {
@@ -181,10 +192,12 @@
     @include from($bp-phone) {
       // In em, not ch: a ch is wider in some faces (DejaVu), and 16ch then put the header's
       // actions on a second line at 1280 (MtgEngine#1098, as #780 did for the tag field).
-      min-width: 9em;
+      min-width: 9.7em;
     }
     &.is-failed {
       border-color: var(--warning-yellow);
+      // "Check failed" is the longest verdict: tighter sides keep it at the reserved width.
+      padding-inline: 7px;
     }
     &.is-fix {
       color: var(--danger-text);

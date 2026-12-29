@@ -4010,6 +4010,14 @@ app-deck-detail {
     }
   }
 
+  // One card's width, for the component to read; it draws nothing and takes no room.
+  .free-card-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    width: var(--deck-card-w);
+  }
+
   .free-col {
     flex: 0 0 calc(260px * var(--card-zoom, 1));
     min-width: calc(80px * var(--card-zoom, 1));
@@ -4021,9 +4029,10 @@ app-deck-detail {
     &.has-fixed-width {
       flex: 0 0 auto;
       min-width: 0;
-      // A resized image column is a grid. Drop markers sit on the insertion
-      // edge of a card and never consume a track (including the final marker).
-      &:has(.free-card) {
+      // A column widened to hold two cards side by side is a grid; a narrower one stays a
+      // stack. Drop markers sit on the insertion edge of a card and never consume a track
+      // (including the final marker).
+      &.is-wrapped:has(.free-card) {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--deck-card-w)), 1fr));
         // No row gap: it would start this column's first card lower than its neighbours'.

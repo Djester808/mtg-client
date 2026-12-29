@@ -106,11 +106,12 @@ async function toCommander(page: Page) {
   await page.getByRole('menuitemradio', { name: 'Commander', exact: true }).click();
 }
 
-/** The status button's size and the height of its line: neither moves what is under it. */
+/** The status button's size and the header's height: neither moves what is under it. The wide
+ * header's title line draws no box of its own (MtgEngine#1098), so the header is measured. */
 const place = (page: Page) =>
   status(page).evaluate((el) => ({
     width: el.getBoundingClientRect().width,
-    line: el.closest('.deck-line')!.getBoundingClientRect().height,
+    line: el.closest('.detail-header')!.getBoundingClientRect().height,
   }));
 
 /** Every width and text size the owner judges a state at, each with its picture. */
@@ -347,7 +348,7 @@ test('Build says a failed check and offers it again', async ({ page, context }, 
     each: async ({ width, scale, where }) => {
       await capture(page, `header-failed-${width}-${(scale ?? 1) * 100}`);
       await noHorizontalScroll(page, where);
-      await noCutText(page, '.deck-line', { where });
+      await noCutText(page, '.detail-header', { where });
     },
   });
   await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [] }));
