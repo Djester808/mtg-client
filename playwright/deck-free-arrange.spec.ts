@@ -1,5 +1,6 @@
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY, openInsights } from './support/deck-page';
 import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import {
   capture,
@@ -58,17 +59,17 @@ for (const [width, height, scale] of [
       await openRoute(page, context, {
         id: 'deck',
         path: DECK,
-        ready: '.tool-btn',
+        ready: DECK_READY,
         signedIn: true,
       });
-      if (width === 1366) await expect(page.locator('.validation-bar')).toBeVisible();
+      if (width === 1366) await expect(page.locator('.deck-status-btn')).toBeVisible();
       await textScale(page, scale);
       await pickDeckLayout(page, 'Free arrange');
       await settle(page);
       const board = page.locator('.groups-list.is-free');
       await expect(board).toBeVisible();
       if (width === 1240) {
-        await page.locator('.tool-btn[title="Stats"]:visible').first().click();
+        await openInsights(page);
         await expect(page.locator('.side-panel-close:visible')).toBeVisible();
         await settle(page);
       }
@@ -88,15 +89,11 @@ for (const [width, height, scale] of [
           return Array.from(controls)
             .filter((el) => el.offsetWidth && el.checkVisibility())
             .map((el) => {
-              const strip = el.closest('.board-row .vbar-panel-btns');
-              if (strip && strip.scrollWidth > strip.clientWidth)
-                el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' });
-              const bounds = strip?.getBoundingClientRect() ?? rect;
               const r = el.getBoundingClientRect();
               return {
                 name: el.title || el.innerText || el.className,
-                left: r.left - Math.max(rect.left + inset, bounds.left),
-                right: Math.min(rect.left + area.clientWidth - inset, bounds.right) - r.right,
+                left: r.left - (rect.left + inset),
+                right: rect.left + area.clientWidth - inset - r.right,
                 clipped:
                   el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1,
               };

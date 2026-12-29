@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test';
 import { DECK, openUnsavedDialog, type LayoutDialog } from './support/deck-layout-dialogs';
+import { DECK_READY } from './support/deck-page';
 import { viewTrigger } from './support/deck-view';
 import {
   capture,
@@ -44,7 +45,7 @@ test.beforeEach(async ({ page }, info) => {
 });
 
 async function open(page: Page, context: Parameters<typeof openRoute>[1], which: LayoutDialog) {
-  await openRoute(page, context, { id: 'deck', path: DECK, ready: '.tool-btn', signedIn: true });
+  await openRoute(page, context, { id: 'deck', path: DECK, ready: DECK_READY, signedIn: true });
   return openUnsavedDialog(page, which);
 }
 
