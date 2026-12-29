@@ -8,6 +8,7 @@ import {
   noSmallText,
   openDialog,
   openScreen,
+  resize,
   test,
   textScale,
   type TextScale,
@@ -185,6 +186,53 @@ async function refuseLines(page: Page, refused: number) {
   });
 }
 
+/** Refuses the first commit as {@link refuseLines} does, one more past 500, then saves. */
+async function refuseThenSave(page: Page, refused: number) {
+  const sent: string[][] = [];
+  await page.route(/\/api\/collections\/[^/]+\/import$/, (route) => {
+    const lines: { scryfallId: string; finish: string }[] = route.request().postDataJSON().lines;
+    sent.push(lines.map((line) => line.scryfallId));
+    const list = (from: number, count: number) =>
+      lines.slice(from, from + count).map((line, i) => ({
+        index: from + i,
+        scryfallId: line.scryfallId,
+        finish: line.finish,
+        finishes: ['foil'],
+      }));
+    const refusal =
+      sent.length === 1
+        ? { refusedLines: list(1, 500), refusedLineCount: refused }
+        : refused > 500 && sent.length === 2
+          ? { refusedLines: list(1, 1), refusedLineCount: 1 }
+          : null;
+    return refusal
+      ? answer(route, { status: 400, detail: 'Refused.', ...refusal }, 400)
+      : answer(route, { created: 1, updated: 0, unchanged: 0, copies: 1 });
+  });
+  return sent;
+}
+
+/**
+ * The footer leaves a tap target's height of the list between itself and the header, and with
+ * `rows` part of a row that tall shows in it.
+ */
+async function expectRoomAboveFooter(page: Page, where: string, rows: boolean) {
+  const shown = await page.locator('.import-body').evaluate((body) => {
+    const box = body.getBoundingClientRect();
+    const rows = Array.from(body.querySelectorAll('.import-row'), (row) => {
+      const r = row.getBoundingClientRect();
+      return Math.max(0, Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top));
+    });
+    return { body: Math.round(box.height), row: Math.round(Math.max(0, ...rows)) };
+  });
+  expect
+    .soft(
+      rows ? shown.row : shown.body,
+      `${where}: rows above the footer (${JSON.stringify(shown)})`,
+    )
+    .toBeGreaterThanOrEqual(44);
+}
+
 /** A label may break between words, never inside one ("M11 / #14 / 9"). */
 async function wholeWords(label: Locator) {
   const lines = await label.evaluate((el) => {
@@ -343,7 +391,10 @@ for (const scale of [1, 2] as const) {
     await refuseCommit(page, `Wastes (CMM 1056) doesn't come in nonfoil.`);
     const dialog = await openImport(page, [wastes], scale);
     await dialog.getByRole('button', { name: 'Import 1 card' }).click();
-    await dialog.getByRole('button', { name: /^Leave out/ }).click();
+    await dialog
+      .locator('[data-line="2"]')
+      .getByRole('button', { name: /^Leave out/ })
+      .click();
 
     await expect(dialog.locator('.import-footnote')).toHaveText(
       'Nothing to import. Go back and pick another file.',
@@ -424,7 +475,7 @@ for (const scale of [1, 2] as const) {
           ? 'Nothing imported. See line 2.'
           : refused === 6
             ? 'Nothing imported. 6 rows need a change, from line 2.'
-            : 'Nothing imported. 501 rows need a change. 500 are marked, from line 2.',
+            : 'Nothing imported. 500 of 501 rows marked, from line 2. More may follow after the next try.',
       );
       const marked = dialog.locator('.import-row.is-refused');
       await expect(marked).toHaveCount(listed);
@@ -456,4 +507,136 @@ for (const scale of [1, 2] as const) {
       }
     });
   }
+
+  // MtgEngine#1048: a refused file is imported with no row touched, by keyboard only.
+  for (const refused of [6, 501]) {
+    test(`Import leaves out ${refused} refused rows from the footer ${at}`, async ({ page }) => {
+      test.slow();
+      const rows = Array.from({ length: refused + 1 }, (_, i) => ({ ...wastes, line: i + 1 }));
+      const sent = await refuseThenSave(page, refused);
+      const dialog = await openImport(page, rows, scale);
+      const footer = dialog.locator('.import-actions');
+      const bulk = dialog.locator('.import-bulk');
+      await dialog.getByRole('button', { name: `Import ${refused + 1} cards` }).click();
+      await expect(dialog.locator('[data-line="2"]')).toBeFocused();
+      const taken = Math.min(refused, 500);
+      await expect(bulk).toHaveText(`Leave out all ${taken}`);
+
+      const sizes =
+        page.viewportSize()!.width === 375
+          ? [
+              { width: 375, height: 667 },
+              { width: 320, height: 568 },
+              { width: 667, height: 375 },
+            ]
+          : [{ width: 1280, height: 800 }];
+      const fitsAt = async (state: string) => {
+        for (const size of sizes) {
+          await resize(page, size);
+          const where = `${state} ${size.width}x${size.height}`;
+          // After the press the rows are gone, so what must stay is the room for them.
+          await expectRoomAboveFooter(page, where, state === 'bulk');
+          await capture(page, `${state}-${refused}-${size.width}x${size.height}-${scale}`);
+          await expect(bulk, where).toBeInViewport({ ratio: 1 });
+          await noHorizontalScroll(page, where);
+          await noCutText(page, '.import-actions', { where });
+          await noSmallText(page, '.import-actions', { where });
+        }
+        await resize(page, sizes[0]);
+      };
+      await fitsAt('bulk');
+
+      // Back from the marked row, past the top of the sheet, to the footer's button.
+      for (let press = 0; press < 12; press++) {
+        if (await bulk.evaluate((button) => button === document.activeElement)) break;
+        await page.keyboard.press('Shift+Tab');
+      }
+      await expect(bulk).toBeFocused();
+      const before = (await bulk.boundingBox())!;
+      await page.keyboard.press('Enter');
+
+      await expect(bulk).toHaveText('Undo');
+      await expect(bulk).toBeFocused();
+      const note = `Left out ${taken} rows.${refused > 500 ? ' More may follow after the next try.' : ''}`;
+      await expect(footer.getByRole('status')).toHaveText(note);
+      await expect(dialog.locator('.import-row.is-refused')).toHaveCount(0);
+      expect(sent).toHaveLength(1);
+      // At a desktop the sheet's own width holds the button still as it turns into Undo.
+      if (page.viewportSize()!.width === 1280)
+        expect((await bulk.boundingBox())!.x + (await bulk.boundingBox())!.width).toBeCloseTo(
+          before.x + before.width,
+          0,
+        );
+      await fitsAt('undo');
+
+      await page.keyboard.press('Enter');
+      await expect(dialog.locator('.import-row.is-refused')).toHaveCount(taken);
+      await expect(bulk).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(bulk).toHaveText('Undo');
+
+      // On to Import, still with no row touched.
+      const primary = footer.locator('.import-primary');
+      const send = async () => {
+        for (let press = 0; press < 3; press++) {
+          if (await primary.evaluate((button) => button === document.activeElement)) break;
+          await page.keyboard.press('Tab');
+        }
+        await expect(primary).toBeFocused();
+        await page.keyboard.press('Enter');
+      };
+      await send();
+      if (refused > 500) {
+        await expect(bulk).toHaveText('Leave out 1 row');
+        await page.keyboard.press('Shift+Tab');
+        for (let press = 0; press < 12; press++) {
+          if (await bulk.evaluate((button) => button === document.activeElement)) break;
+          await page.keyboard.press('Shift+Tab');
+        }
+        await page.keyboard.press('Enter');
+        await send();
+      }
+      await expect(dialog.getByRole('button', { name: 'Done' })).toBeVisible();
+      // Only the good row is left, and it was never left out.
+      expect(sent.at(-1)).toEqual(['cmm-1056']);
+      expect(sent.map((lines) => lines.length)).toEqual(
+        refused > 500 ? [502, 2, 1] : [refused + 1, 1],
+      );
+    });
+  }
+
+  test(`Import shows its rows are off while it sends ${at}`, async ({ page }) => {
+    let finish!: () => Promise<void>;
+    await page.route(/\/api\/collections\/[^/]+\/import$/, (route) => {
+      finish = () => answer(route, { status: 500, detail: 'Broke.' }, 500);
+    });
+    const dialog = await openImport(page, [wastes, bolt, pick(7)], scale);
+    const picked = dialog.locator('[data-line="7"]');
+    await picked.getByRole('combobox').click();
+    await page
+      .locator('.asm-menu')
+      .getByText(/Magic 2011/)
+      .click();
+    await expect(page.locator('.asm-menu')).toHaveCount(0);
+    const groups = dialog.locator('.import-group ul');
+    const primary = dialog.locator('.import-primary');
+    await primary.focus();
+    await page.keyboard.press('Enter');
+    await expect(primary).toHaveAttribute('aria-disabled', 'true');
+    await expect(groups.nth(1)).toHaveCSS('opacity', '0.45');
+    await capture(page, `sending-${scale}`);
+    // Tab stays inside the sheet while everything else in it is off.
+    for (let press = 0; press < 6; press++) {
+      await page.keyboard.press('Tab');
+      const at = await dialog.evaluate((sheet) =>
+        sheet.contains(document.activeElement) ? 'sheet' : document.activeElement!.outerHTML,
+      );
+      expect(at, `Tab ${press + 1}`).toBe('sheet');
+    }
+    await primary.focus();
+    await finish();
+    await expect(dialog.getByRole('alert')).toHaveText('Broke.');
+    await expect(primary).toBeFocused();
+    await expect(groups.nth(1)).toHaveCSS('opacity', '1');
+  });
 }

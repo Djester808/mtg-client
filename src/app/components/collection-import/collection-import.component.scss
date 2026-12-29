@@ -185,6 +185,11 @@ app-select-menu {
     flex-direction: column;
     gap: 6px;
   }
+
+  // While the import is sent the rows take no press, and they look it (MtgEngine#1048).
+  ul[inert] {
+    opacity: 0.45;
+  }
 }
 
 .import-row {
@@ -339,6 +344,39 @@ app-select-menu {
     flex-basis: 100%;
     margin: 0;
   }
+
+  // The sentence about the refused rows and its button, on one line where both fit.
+  .import-notice {
+    flex-basis: 100%;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+
+    > p {
+      flex: 999 1 16em;
+    }
+
+    > .import-bulk {
+      flex: 1 0 auto;
+    }
+
+    // A short screen has no height for a row of its own: the button shares Back and
+    // Import's row, and the rows keep the room.
+    @include short {
+      display: contents;
+
+      > p {
+        flex-basis: 100%;
+      }
+
+      // As wide as its words, like Back beside it.
+      > .import-bulk {
+        flex: 0 0 auto;
+      }
+    }
+  }
 }
 
 // Cancel, Back, Undo and the row actions share the secondary button. Only the current
@@ -346,6 +384,12 @@ app-select-menu {
 .import-secondary {
   @include ctl-button;
   white-space: normal;
+
+  // The bulk button while the import is sent: it keeps focus, so it is aria-disabled.
+  &[aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: progress;
+  }
 }
 
 .import-primary {

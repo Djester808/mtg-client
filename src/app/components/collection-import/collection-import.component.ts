@@ -14,23 +14,9 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  Subject,
-  Subscription,
-  catchError,
-  forkJoin,
-  map,
-  of,
-  switchMap,
-  takeUntil,
-  timeout,
-} from 'rxjs';
-import {
-  addOwnedCounts,
-  copyComparisons,
-  copyTotals,
-  recountChoices,
-} from '../../utils/import-counts';
+import { Subject, Subscription, takeUntil, timeout } from 'rxjs';
+import { copyComparisons, copyTotals, recountChoices } from '../../utils/import-counts';
+import { findPrintings } from './find-printings';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -45,13 +31,12 @@ import {
   CollectionImportRowDto,
   CollectionImportSource,
 } from '../../models/collection-import.models';
-import { CollectionCardDto } from '../../models/collection.models';
+import { CardFinish, CollectionCardDto } from '../../models/collection.models';
 import {
   IMPORT_PREVIEW_TIMEOUT_MS,
   ImportRefusal,
   candidateOptions,
   importAssumedNote,
-  importCandidates,
   importFileError,
   importLines,
   importNewLocations,
@@ -77,6 +62,9 @@ import { describeHttpError } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
 export const READY_ROWS_SHOWN = 100;
+
+/** Added when the API counted more refused lines than it listed (MtgEngine#1048). */
+const MORE_MAY_FOLLOW = ' More may follow after the next try.';
 
 /** A not-found row the user is renaming: the name typed, and the printings it found. */
 interface ImportFix {
@@ -148,10 +136,30 @@ export class CollectionImportComponent {
   readonly recounted = signal(false);
   /** The rows the last commit was refused for. */
   readonly refused = signal<ImportRefusal | null>(null);
+  /** The rows the last "Leave out all" took, each with its mark, kept for its one Undo. */
+  readonly leftOut = signal<ReadonlyMap<number, CardFinish> | null>(null);
   /** The footer: a refusal is worded from the rows still marked, so it never names a settled one. */
   readonly footerError = computed(() => {
     const refused = this.refused();
-    return refused ? importRefusalNote(refused) : this.error();
+    if (!refused) return this.error();
+    // What is left of the refusal after "Leave out all" is said by the step's own sentence.
+    return this.leftOut() ? '' : importRefusalNote(refused);
+  });
+  /** Said in the footer and to a screen reader: why Import waits, or what one press took. */
+  readonly footerNote = computed(() => {
+    if (this.looking()) return 'Looking up a card name. Import waits for it.';
+    const taken = this.leftOut();
+    if (!taken) return '';
+    const rows = taken.size === 1 ? 'row' : 'rows';
+    return `Left out ${taken.size} ${rows}.${this.refused()?.unlisted ? MORE_MAY_FOLLOW : ''}`;
+  });
+  /** The footer's one button for the marked rows: take them all, or give them back. */
+  readonly bulkLabel = computed(() => {
+    if (this.leftOut()) return 'Undo';
+    const marked = this.refused()?.lines.size ?? 0;
+    // One row too: a file must import with no row touched, and one can be left after a try.
+    if (!marked) return '';
+    return marked === 1 ? 'Leave out 1 row' : `Leave out all ${marked}`;
   });
   private readonly rows = computed(() =>
     (this.preview()?.rows ?? []).filter((row) => !this.dropped().has(row.line)),
@@ -231,6 +239,7 @@ export class CollectionImportComponent {
           this.fixes.set(new Map());
           this.dropped.set(new Set());
           this.refused.set(null);
+          this.leftOut.set(null);
           this.preview.set(withReaderWords(preview));
           this.focusStep();
         },
@@ -255,6 +264,7 @@ export class CollectionImportComponent {
     this.endRead();
     this.preview.set(null);
     this.refused.set(null);
+    this.leftOut.set(null);
     this.stale.set(false);
     this.recounted.set(false);
     this.error.set('');
@@ -322,6 +332,27 @@ export class CollectionImportComponent {
     this.focusNextRefused();
   }
 
+  /**
+   * Leaves out every row marked right now, or gives back exactly the rows the last press took.
+   * Nothing is sent, and the button stays put, so focus stays on it.
+   */
+  leaveOutAll() {
+    if (this.busy()) return;
+    this.countPage.set(0);
+    const refused = this.refused();
+    const taken = this.leftOut();
+    if (taken) {
+      this.dropped.update((all) => new Set([...all].filter((line) => !taken.has(line))));
+      this.refused.set({ lines: taken, unlisted: refused?.unlisted ?? 0 });
+      this.leftOut.set(null);
+      return;
+    }
+    const marked = refused!.lines;
+    this.dropped.update((all) => new Set([...all, ...marked.keys()]));
+    this.leftOut.set(marked);
+    this.refused.set(refused!.unlisted ? { ...refused!, lines: new Map() } : null);
+  }
+
   /** Takes one row's refusal mark off and leaves the others; false when it had none. */
   private unmark(line: number): boolean {
     const refused = this.refused();
@@ -370,32 +401,11 @@ export class CollectionImportComponent {
     this.forget(row.line);
     this.unmark(row.line);
     this.setFix(row.line, { ...fix, busy: true, error: '', candidates: [] });
-    this.cards
-      .getCardByName(name)
-      .pipe(
-        switchMap((card) => {
-          this.setFix(row.line, { ...fix, name: card.name, busy: true, error: '', candidates: [] });
-          return forkJoin({
-            list: this.printings.get(card.oracleId),
-            cards: this.api.lookupRows(this.collectionId, [card.oracleId]).pipe(
-              timeout(IMPORT_PREVIEW_TIMEOUT_MS),
-              catchError(() => of(null)),
-            ),
-          }).pipe(
-            map(({ list, cards }) => ({
-              total: list.length,
-              candidates: addOwnedCounts(
-                importCandidates(card.name, card.oracleId, list, row),
-                row,
-                cards,
-              ),
-            })),
-          );
-        }),
-        // Import waits for this, so it must end.
-        timeout({ first: IMPORT_PREVIEW_TIMEOUT_MS }),
-        takeUntil(this.cancelFixes),
-      )
+    const apis = { cards: this.cards, printings: this.printings, api: this.api };
+    findPrintings(apis, this.collectionId, row, name, (found) =>
+      this.setFix(row.line, { ...fix, name: found, busy: true, error: '', candidates: [] }),
+    )
+      .pipe(takeUntil(this.cancelFixes))
       .subscribe({
         next: ({ total, candidates }) => {
           const current = this.fixes().get(row.line) ?? fix;
@@ -472,6 +482,8 @@ export class CollectionImportComponent {
             }
             return;
           }
+          // New marks end the earlier step: the button offers these instead.
+          this.leftOut.set(null);
           this.refused.set(refused);
           this.focusNextRefused();
         },
