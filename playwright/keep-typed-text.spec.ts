@@ -62,6 +62,20 @@ async function pictures(page: Page, name: string, show: Locator): Promise<void> 
       await show.scrollIntoViewIfNeeded();
       await settle(page);
       await capture(page, `${name}-${at.width}-${scale * 100}`);
+      // A rename field grows with its text: nothing of a y or a g is cut off.
+      for (const field of await page.locator('.rename-input').all()) {
+        // An input's scrollHeight does not always count its one line, so that is measured too.
+        const cut = await field.evaluate((input) => {
+          const line = document.body.appendChild(document.createElement('span'));
+          line.textContent = 'gyp';
+          line.style.cssText = `display: block; position: absolute; line-height: normal;
+            font: ${getComputedStyle(input).font}`;
+          const needs = Math.max(input.scrollHeight, line.getBoundingClientRect().height);
+          line.remove();
+          return Math.floor(needs) - input.clientHeight;
+        });
+        expect(cut,`${name} field at ${at.width} and ${scale}`).toBeLessThanOrEqual(0);
+      }
     }
   }
   await page.setViewportSize(size);
@@ -69,6 +83,7 @@ async function pictures(page: Page, name: string, show: Locator): Promise<void> 
 
 /** The shared field: 44 px and 16 px text on touch, 36 px on desktop, a red edge once refused. */
 async function sharedField(field: Locator, phone: boolean): Promise<void> {
+  await textScale(field.page(), 1);
   const box = await field.evaluate((input) => {
     const style = getComputedStyle(input);
     const probe = document.body.appendChild(document.createElement('i'));
@@ -167,8 +182,13 @@ test('the deck page keeps a refused name, and its header stays put', async ({
   const writes = await holdWrites(page);
   await fonts(page, 'dejavu');
 
+  const below = () =>
+    page.locator('.deck-line--facts').evaluate((line) => line.getBoundingClientRect().y);
+  const atRest = await below();
   await page.locator('.header-name-wrap').dblclick();
   const field = page.locator('.rename-input');
+  // Opening the field, and a save too quick to need saying, move nothing under the header.
+  expect(await below()).toBe(atRest);
   await field.fill('Goblins and friends');
   const places = () =>
     page
@@ -176,6 +196,7 @@ test('the deck page keeps a refused name, and its header stays put', async ({
       .evaluateAll((all) => all.map((element) => element.getBoundingClientRect().y));
   const before = await places();
   await field.press('Enter');
+  expect(await below()).toBe(atRest);
   await expect(page.getByText('Saving…')).toBeVisible();
   expect(await places()).toEqual(before);
   const refused = async () => {

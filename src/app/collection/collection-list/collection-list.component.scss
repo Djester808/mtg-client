@@ -373,6 +373,9 @@
 // The shared field, as the deck list's: its height, 16 px on touch and the red edge of a refusal.
 .rename-input {
   @include controls.ctl-field;
+  // The shared height is the least here: large text is taller, and must not be cut.
+  height: auto;
+  min-height: var(--ctl-h);
   width: 100%;
   font-family: var(--font-display);
   font-weight: 600;

@@ -3029,6 +3029,9 @@ app-deck-detail {
 
   .rename-input {
     @include ctl-field;
+    // The shared height is the least here: large text is taller, and must not be cut.
+    height: auto;
+    min-height: var(--ctl-h);
     flex: 1;
     // A field's own width would run it under More on a phone.
     min-width: 0;

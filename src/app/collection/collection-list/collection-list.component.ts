@@ -20,7 +20,10 @@ import {
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, take } from 'rxjs';
+import { Observable, Subject, take, takeUntil } from 'rxjs';
+import { ActionsSubject } from '@ngrx/store';
+import { sessionChanges } from '../../store/session-boundary';
+import { toldRename } from '../../store/pending-save';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import {
@@ -106,6 +109,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   private destroy$ = new Subject<void>();
 
   private readonly toast = inject(ToastService);
+  private readonly actions = inject(ActionsSubject);
   private readonly sendSave = injectSaveAnswer();
   readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
   readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
@@ -128,6 +132,12 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    sessionChanges(this.actions)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.create.forget();
+        this.rename.forget();
+      });
     this.store.dispatch(CollectionActions.loadCollections());
   }
 
@@ -148,15 +158,19 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   /** While a save is unanswered the window reopens on it, so it is never written twice. */
   openCreateForm(): void {
     if (!this.create.busy) {
-      this.createForm.reset({ name: '', description: '' });
-      this.create.reset();
+      // A failure nobody saw comes back with what was typed.
+      if (!this.create.unseen) {
+        this.createForm.reset({ name: '', description: '' });
+        this.create.reset();
+      }
+      this.create.unseen = false;
     }
     this.showCreateForm = true;
   }
 
   /** Stays while saving, but not for ever: a save that is never answered must not trap anyone. */
   closeCreateForm(): void {
-    if (!this.create.busy || this.create.slow) this.showCreateForm = false;
+    if (!this.create.busy || this.create.slow) this.closeWindow();
   }
 
   submitCreate(): void {
@@ -168,23 +182,29 @@ export class CollectionListComponent implements OnInit, OnDestroy {
       (ticket) => CollectionActions.createCollection({ request: { name, description }, ticket }),
       (gone) => {
         if (gone || !this.showCreateForm) this.toast.show(`Created “${name}”.`, 'success');
-        else this.closeCreated();
+        else this.closeWindow();
       },
       false,
       (error) => {
-        if (!this.showCreateForm) this.toast.error(error);
+        if (this.showCreateForm) return;
+        this.create.unseen = true;
+        this.toast.error(`“${name}” wasn’t created. ${error}`);
       },
     );
   }
 
   /**
-   * The dialog hands focus back as it goes, but the opener is still off then if the connection
-   * came back with this answer: it is offered focus again once it has been drawn.
+   * The dialog hands focus back as it goes, but the opener is off while the connection is, and
+   * still off when it returns with the answer: once drawn it is offered focus again, and the
+   * page's heading takes it if the opener cannot.
    */
-  private closeCreated(): void {
+  private closeWindow(): void {
     this.showCreateForm = false;
     this.cdr.detectChanges();
-    if (document.activeElement === document.body) focusListCreateButton(this.host.nativeElement);
+    if (document.activeElement !== document.body) return;
+    focusListCreateButton(this.host.nativeElement);
+    if (document.activeElement === document.body)
+      this.host.nativeElement.querySelector<HTMLElement>('.list-header h1')?.focus();
   }
 
   // ---- Delete --------------------------------------------
@@ -258,9 +278,11 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   startRename(col: CollectionDto): void {
     this.menuColId = null;
     if (this.rename.busy) {
-      if (col.id !== this.renamingColId)
-        this.toast.show('Wait until the other name is saved.', 'info');
-      return;
+      if (col.id === this.renamingColId) return;
+      if (!this.freeRename()) {
+        this.toast.showOnce('Wait until the other name is saved.');
+        return;
+      }
     }
     this.rename.reset();
     this.renamingColId = col.id;
@@ -303,12 +325,16 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     );
   }
 
-  /** Not while saving: the answer is on its way, and the typed name must outlive a failure. */
+  /** Not while saving, until the save has gone unanswered for 5 seconds. */
   cancelRename(): void {
     // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
-    if (this.renamingColId !== null && !this.rename.busy) {
+    if (this.renamingColId !== null && (!this.rename.busy || this.freeRename())) {
       this.endRename(this.renamingColId, true);
     }
+  }
+
+  private freeRename(): boolean {
+    return this.rename.release(toldRename(this.toast, this.renameDraft.trim()));
   }
 
   private endRename(id: string, returnFocus: boolean): void {

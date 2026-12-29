@@ -10,7 +10,7 @@
     <button class="back-btn" (click)="goHome()">← Home</button>
     <div class="header-title">
       <span class="header-mark">✦</span>
-      <h1>My Collections</h1>
+      <h1 tabindex="-1">My Collections</h1>
     </div>
     <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
       + New Collection
@@ -190,7 +190,10 @@
             [readonly]="create.busy"
           ></textarea>
         </div>
-        <app-save-status [error]="create.error" />
+        <app-save-status
+          [error]="create.error"
+          [busyText]="create.busy && create.slow ? 'Still saving. You can close this window.' : ''"
+        />
         <div class="modal-actions">
           <button
             type="button"

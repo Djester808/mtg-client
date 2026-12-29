@@ -72,8 +72,9 @@
         <app-save-status
           class="header-rename-status"
           *ngIf="isRenaming"
+          [class.is-quiet]="!rename.saying && !rename.error"
           errorId="deck-rename-error"
-          [busyText]="rename.busy ? 'Saving…' : ''"
+          [busyText]="rename.saying ? 'Saving…' : ''"
           [error]="rename.error"
         />
 

@@ -4,7 +4,8 @@ import { provideHttpClient } from '@angular/common/http';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { provideEffects } from '@ngrx/effects';
-import { provideStore } from '@ngrx/store';
+import { provideStore, Store } from '@ngrx/store';
+import { AuthActions } from './auth/auth.actions';
 import { NEVER, Observable, Subject } from 'rxjs';
 import { CollectionListComponent } from '../collection/collection-list/collection-list.component';
 import { DeckListComponent } from '../deck/deck-list/deck-list.component';
@@ -204,6 +205,25 @@ for (const list of lists) {
       expect(shown).toHaveBeenCalledOnceWith('Created “Typed Name”.', 'success');
     });
 
+    for (const [where, offline, target] of [
+      ['New', false, '.list-header .create-btn'],
+      ['the heading while New is off', true, '.list-header h1'],
+    ] as const) {
+      it(`Cancel after a failure gives focus to ${where}`, async () => {
+        const f = await opened();
+        click(f, '.list-header .create-btn');
+        type(f, list.name, 'Typed Name');
+        click(f, '.modal .submit-btn');
+        refuse();
+        if (offline) TestBed.inject(ToastService).setStatus('Can’t reach the server.');
+        f.detectChanges();
+        click(f, '.modal .cancel-btn');
+
+        expect(document.activeElement).toBe(el(f, target));
+        TestBed.inject(ToastService).setStatus(null);
+      });
+    }
+
     it('gives focus to the opener when the connection returns with the answer', async () => {
       const f = await opened();
       const status = TestBed.inject(ToastService);
@@ -268,7 +288,52 @@ for (const list of lists) {
         click(f, '.modal .cancel-btn');
         refuse();
 
-        expect(toasts).toHaveBeenCalledOnceWith('Server broke');
+        expect(toasts).toHaveBeenCalledOnceWith('“Typed Name” wasn’t created. Server broke');
+      });
+
+      it('says it is still saving and that the window can be closed', async () => {
+        const f = await unanswered();
+
+        expect(el(f, '.modal app-save-status [role=status]').textContent).toBe(
+          'Still saving. You can close this window.',
+        );
+      });
+
+      it('has the text and the reason again after a failure nobody saw, and names it', async () => {
+        const f = await unanswered();
+        click(f, '.modal .cancel-btn');
+        refuse();
+        click(f, '.list-header .create-btn');
+
+        expect(toasts).toHaveBeenCalledOnceWith('“Typed Name” wasn’t created. Server broke');
+        expect(el(f, list.name).value).toBe('Typed Name');
+        expect(el(f, '.modal [role=alert]').textContent!.trim()).toBe('Server broke');
+
+        click(f, '.modal .cancel-btn');
+        click(f, '.list-header .create-btn');
+        expect(el(f, list.name).value).toBe('');
+        expect(el(f, '.modal [role=alert]')).toBeNull();
+      });
+
+      it('forgets the failed text on sign-out', async () => {
+        const f = await unanswered();
+        click(f, '.modal .cancel-btn');
+        refuse();
+        TestBed.inject(Store).dispatch(AuthActions.logout());
+        click(f, '.list-header .create-btn');
+
+        expect(el(f, list.name).value).toBe('');
+        expect(el(f, '.modal [role=alert]')).toBeNull();
+      });
+
+      it('holds the window again for the next save', async () => {
+        const f = await unanswered();
+        refuse();
+        f.detectChanges();
+        click(f, '.modal .submit-btn');
+        click(f, '.modal .cancel-btn');
+
+        expect(el(f, '.modal')).not.toBeNull();
       });
 
       it('shows the same save again when reopened, and never writes twice', async () => {
@@ -306,6 +371,68 @@ for (const list of lists) {
       expect(writes.length).toBe(1);
       expect(el(f, '.rename-input').readOnly).toBeTrue();
       expect(el(f, 'app-save-status').textContent).toContain('Saving…');
+    });
+
+    it('says to wait only once while the message is up', async () => {
+      const f = await renaming();
+      const shown = spyOn(TestBed.inject(ToastService), 'show').and.callThrough();
+      const c = f.componentInstance as { startRename(x: unknown): void };
+      c.startRename({ ...(list.what === 'binder' ? BINDER : DECK), id: 'other' });
+      c.startRename({ ...(list.what === 'binder' ? BINDER : DECK), id: 'other' });
+
+      expect(shown).toHaveBeenCalledTimes(1);
+    });
+
+    for (const [answer, said] of [
+      ['accept', ['Renamed to “Typed Name”.', 'success']],
+      ['refuse', ['“Typed Name” wasn’t saved. Server broke', 'error']],
+    ] as const) {
+      it(`lets Escape free a field 5 seconds unanswered, and tells of the ${answer}`, async () => {
+        jasmine.clock().install();
+        try {
+          const f = await opened();
+          const c = f.componentInstance as { startRename(x: unknown): void };
+          c.startRename(list.what === 'binder' ? BINDER : DECK);
+          f.detectChanges();
+          type(f, '.rename-input', 'Typed Name');
+          press(f, '.rename-input', 'Enter');
+          jasmine.clock().tick(5000);
+          press(f, '.rename-input', 'Escape');
+          expect(el(f, '.rename-input')).toBeNull();
+
+          const shown = spyOn(TestBed.inject(ToastService), 'show');
+          toasts.and.callThrough();
+          if (answer === 'accept') accept(list.renamed);
+          else refuse();
+
+          if (answer === 'accept') expect(shown).toHaveBeenCalledOnceWith(...said);
+          else expect(toasts).toHaveBeenCalledOnceWith(said[0]);
+        } finally {
+          jasmine.clock().uninstall();
+        }
+      });
+    }
+
+    it('lets another tile be renamed once the save is 5 seconds unanswered', async () => {
+      jasmine.clock().install();
+      try {
+        const f = await opened();
+        const c = f.componentInstance as {
+          startRename(x: unknown): void;
+          renamingColId?: string;
+          renamingDeckId?: string;
+        };
+        c.startRename(list.what === 'binder' ? BINDER : DECK);
+        f.detectChanges();
+        type(f, '.rename-input', 'Typed Name');
+        press(f, '.rename-input', 'Enter');
+        jasmine.clock().tick(5000);
+        c.startRename({ ...(list.what === 'binder' ? BINDER : DECK), id: 'other' });
+
+        expect(c.renamingColId ?? c.renamingDeckId).toBe('other');
+      } finally {
+        jasmine.clock().uninstall();
+      }
     });
 
     it('says why another tile cannot be renamed during the save', async () => {

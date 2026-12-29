@@ -76,7 +76,7 @@ import {
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { SaveStatusComponent } from '../../components/save-status/save-status.component';
-import { PendingSave } from '../../store/pending-save';
+import { PendingSave, toldRename } from '../../store/pending-save';
 import { injectSaveAnswer } from '../../store/save-answer';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/card.models';
@@ -3496,7 +3496,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** Not while saving: the answer is on its way, and the typed name must outlive a failure. */
   cancelRename(): void {
-    if (this.rename.busy) return;
+    const name = this.renameDraft.trim();
+    if (this.rename.busy && !this.rename.release(toldRename(this.toast, name))) return;
     this.endRename();
     this.focusRenameOpener();
   }

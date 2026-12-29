@@ -850,6 +850,38 @@ describe('DeckDetailComponent — rename', () => {
     expect(store.dispatch).toHaveBeenCalledTimes(1);
   });
 
+  it('says Saving only after half a second, and Escape frees the field after 5', async () => {
+    const { component, fixture, store } = await setup();
+    const shown = spyOn(TestBed.inject(ToastService), 'show');
+    jasmine.clock().install();
+    try {
+      component.startRename(makeDeck());
+      component.renameDraft = 'New Deck Name';
+      component.commitRename(makeDeck());
+      const line = () => {
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).querySelector('.header-rename-status')!;
+      };
+      jasmine.clock().tick(499);
+      expect(line().textContent!.trim()).toBe('');
+      expect(line().classList).toContain('is-quiet');
+      jasmine.clock().tick(1);
+      expect(line().textContent!.trim()).toBe('Saving…');
+      expect(line().classList).not.toContain('is-quiet');
+      component.cancelRename();
+      expect(component.isRenaming).toBeTrue();
+
+      jasmine.clock().tick(4500);
+      component.cancelRename();
+      expect(component.isRenaming).toBeFalse();
+      answerSave(store.dispatch as jasmine.Spy);
+
+      expect(shown).toHaveBeenCalledOnceWith('Renamed to “New Deck Name”.', 'success');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
   it('puts a refused tag back in its field and says why', async () => {
     const { component, store } = await setup();
     const toast = spyOn(TestBed.inject(ToastService), 'error');
