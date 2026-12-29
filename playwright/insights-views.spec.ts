@@ -17,6 +17,7 @@ import {
   noOverlappingText,
   noSmallText,
 } from './support/kit';
+import { DECK_READY, openInsights } from './support/deck-page';
 import { artCards, spaced, open, scope, sections, point, showAll } from './support/insights';
 test('Bars share table marks and fade only on choice', async ({ page }, info) => {
   // The reduced-motion project starts with the preference on; this test switches it itself.
@@ -1471,10 +1472,10 @@ test('Deck Stats retains the standalone pie and its legend', async ({ page, cont
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/d0000000-0000-4000-8000-000000000103',
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.tool-btn[title="Stats"]').first().click();
+  await openInsights(page);
   const drawer = page.locator('.side-panel');
   await drawer.getByRole('radio', { name: 'Pie chart', exact: true }).first().click();
   const pie = drawer.locator('app-pie-chart').first();

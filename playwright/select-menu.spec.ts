@@ -7,6 +7,7 @@ import {
   signetCard,
   signetRow,
 } from './support/arcane-signet';
+import { DECK_READY, openAddCards } from './support/deck-page';
 import { viewTrigger } from './support/deck-view';
 import { openFirstCard } from './support/open-card-modal';
 import { type BrowserContext, type Page, type Locator } from '@playwright/test';
@@ -514,7 +515,7 @@ test('Group by backdrop leaves the deck controls open', async ({ page, context }
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   const trigger = viewTrigger(page);
@@ -540,11 +541,11 @@ async function addCards(page: Page, context: BrowserContext) {
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + deck.id,
-    ready: '.vbar-add-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   const panel = page.locator('app-card-search-panel.is-open');
-  if (!(await panel.isVisible())) await page.locator('.vbar-add-btn').click();
+  if (!(await panel.isVisible())) await openAddCards(page);
   await panel.evaluate(
     (el, { card, id, printings }) => {
       const ng = (

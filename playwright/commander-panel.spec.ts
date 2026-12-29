@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
+import { DECK_READY, openCommander, openDeckDrawer, openInsights } from './support/deck-page';
 import { fonts, textScale, type TextScale } from './support/kit';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { settle } from './support/settle';
@@ -59,10 +60,10 @@ async function openPanel(page: Page, context: Parameters<typeof openRoute>[1]) {
   const api = await openRoute(page, context, {
     id: 'commander-panel',
     path: `/deck/${DECK}`,
-    ready: '.tool-btn--cmdr',
+    ready: DECK_READY,
     signedIn: true,
   });
-  await page.locator('.tool-btn--cmdr').click();
+  await openCommander(page);
   await expect(page.locator('.cp-panel')).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   return api;
@@ -197,17 +198,17 @@ test('the outline holds the drawer heading only while the drawer shows that tab'
 
   await expect(headings, 'Commander tab: one h2').toHaveText(['Commander']);
 
-  // Close it (a phone sheet covers the toolbar), then open Stats from the toolbar.
+  // Close it (a phone sheet covers the header), then open Insights on Stats.
   await page.locator('.side-panel.is-open .side-panel-close').click();
   await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
-  await expect(headings, 'closed drawer: no h2, no Stats heading').toHaveCount(0);
+  await expect(headings, 'closed drawer: no h2, no Insights heading').toHaveCount(0);
   await expect(
-    page.getByRole('button', { name: 'Close stats' }),
+    page.getByRole('button', { name: 'Close insights' }),
     'closed: out of the tab order',
   ).toHaveCount(0);
 
-  await page.locator('.tool-btn:has-text("Stats")').click();
-  await expect(headings, 'Stats tab: one h2').toHaveText(['Stats']);
+  await openInsights(page);
+  await expect(headings, 'Stats tab: one h2').toHaveText(['Insights']);
   const levels = await page.evaluate(() =>
     Array.from(
       document.querySelectorAll(
@@ -233,7 +234,7 @@ for (const tab of ['Commander', 'Stats'] as const)
     const api = await openPanel(page, context);
     if (tab === 'Stats') {
       await page.locator('.side-panel.is-open .side-panel-close').click();
-      await page.locator('.tool-btn[title="Stats"]').click();
+      await openInsights(page);
       await expect(page.locator('.side-panel.is-open .stats-section').first()).toBeVisible();
     }
     await fonts(page, 'dejavu');
@@ -266,7 +267,8 @@ for (const tab of ['Commander', 'Stats'] as const)
     expect(seen.scrolled, 'the body ran past the screen and scrolled').toBeGreaterThan(0);
     expect(seen.headerTop, 'header at the top of the drawer').toBe(0);
     expect(seen.closeOnTop, 'the close button is the element at its own centre').toBe(true);
-    await expect(page.getByRole('heading', { level: 2, name: tab })).toBeInViewport();
+    const title = tab === 'Stats' ? 'Insights' : tab;
+    await expect(page.getByRole('heading', { level: 2, name: title })).toBeInViewport();
 
     await page.locator('.side-panel.is-open .side-panel-close').click({ timeout: 2_000 });
     await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
@@ -358,7 +360,7 @@ test('the Stats rows that open a card follow the text setting, like the stat row
 }) => {
   const api = await openPanel(page, context);
   await page.locator('.side-panel.is-open .side-panel-close').click();
-  await page.locator('.tool-btn[title="Stats"]').click();
+  await openInsights(page);
   await expect(page.locator('.side-panel.is-open .stats-extra-row').first()).toBeVisible();
   await fonts(page, 'dejavu');
   const sizes = async (scale: TextScale) => {
@@ -387,15 +389,11 @@ test('the Stats rows that open a card follow the text setting, like the stat row
 // 85%, 100% and 200% text, in the system font and in DejaVu Sans, each of the five drawers shows
 // its whole title: nothing clipped, nothing spilling out of the header, no word broken.
 const DRAWERS = [
-  { name: 'Commander', open: '.tool-btn--cmdr', title: '.side-panel.is-open .side-panel-title' },
-  {
-    name: 'Stats',
-    open: '.tool-btn[title="Stats"]',
-    title: '.side-panel.is-open .side-panel-title',
-  },
-  { name: 'Mana', open: '.tool-btn--mana', title: '.mana-title' },
-  { name: 'Suggest', open: '.tool-btn--suggest', title: '.sugg-title' },
-  { name: 'Refine', open: '.tool-btn--refine', title: '.rf-title' },
+  { name: 'Commander', open: 'commander', title: '.side-panel.is-open .side-panel-title' },
+  { name: 'Stats', open: 'stats', title: '.side-panel.is-open .side-panel-title' },
+  { name: 'Mana', open: 'mana', title: '.mana-title' },
+  { name: 'Suggest', open: 'suggest', title: '.sugg-title' },
+  { name: 'Refine', open: 'refine', title: '.rf-title' },
 ] as const;
 
 for (const drawer of DRAWERS)
@@ -407,7 +405,7 @@ for (const drawer of DRAWERS)
     await openPanel(page, context);
     // openPanel leaves the Commander drawer open; every drawer starts from a closed board.
     await page.locator('.side-panel.is-open .side-panel-close').click();
-    await page.locator(drawer.open).click();
+    await openDeckDrawer(page, drawer.open);
     await expect(page.locator(drawer.title)).toBeVisible();
     const height = info.project.use.viewport?.height ?? 800;
     const failures: string[] = [];

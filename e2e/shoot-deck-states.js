@@ -18,6 +18,7 @@ const { armAiBuildReplay } = require('./helpers/ai-build-replay');
 const { loginAs } = require('./helpers/auth');
 const { baseUrl, username, password } = require('./config');
 const DEVICES = require('./devices');
+const { openDeckTool } = require('./helpers/deck-tools');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -93,16 +94,6 @@ async function findFirst(d, selectors, timeout = 10000) {
   throw new Error(`none visible: ${selectors.join(' | ')}`);
 }
 
-/** Click a deck tool button by its visible label. */
-async function tool(d, label) {
-  const btns = await d.findElements(By.css('.tool-btn'));
-  for (const b of btns) {
-    const t = (await b.getText().catch(() => '')).trim().toLowerCase();
-    if (t.includes(label)) return tap(d, b);
-  }
-  throw new Error(`no tool button labelled "${label}"`);
-}
-
 const STATES = [
   { id: 'deck-view-list', label: 'Deck — list view', run: (d) => setView(d, 0) },
   { id: 'deck-view-visual', label: 'Deck — visual view', run: (d) => setView(d, 1) },
@@ -173,7 +164,7 @@ const STATES = [
     // The five formats with Copy and Download (MtgEngine#131). Waits on the dialog's own
     // `.export-modal`, which is what registers it with tools/check-ui-states.js.
     run: async (d) => {
-      await tap(d, await findFirst(d, ['.header-actions .export-btn']));
+      await openDeckTool(d, 'export');
       await d.wait(until.elementLocated(By.css('app-export-dialog .export-modal')), 8000);
       await sleep(600);
     },
@@ -287,8 +278,8 @@ async function setView(d, index) {
   await sleep(2800);
 }
 
-async function openTool(d, label) {
-  await tool(d, label);
+async function openTool(d, name) {
+  await openDeckTool(d, name);
   await sleep(2800);
 }
 

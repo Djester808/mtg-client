@@ -2,7 +2,7 @@
  * Diagnostic: "little error" popup on the search bar closes immediately.
  *
  * Tests four candidates:
- *   A) Violation-panel badge  (Singleton / Color-ID cp-check → .violation-panel)
+ *   A) Rules status button    (.deck-status-btn → the Rules drawer)
  *   B) Search-panel set-filter dropdown  (.set-trigger → .set-dropdown)
  *   C) Card-art preview modal  (.result-art-clickable → app-card-modal)
  *   D) Add-error badge stays visible  (.add-result-btn → .result-set-error)
@@ -51,7 +51,7 @@ async function getDeckDetailState(driver) {
       const comp = ng.getComponent(el);
       if (!comp) return null;
       return {
-        violationPanelType: comp.violationPanelType,
+        sideTab:            comp.sidePanelOpen ? comp.sideTab : null,
         showSearchPanel:    comp.showSearchPanel,
       };
     } catch(e) { return { error: e.message }; }
@@ -76,11 +76,14 @@ describe('Search-bar error popup — diagnostic', () => {
 
     const importBtn = await driver.findElement(By.css('.import-btn'));
     await driver.executeScript('arguments[0].click()', importBtn);
-    await driver.wait(async () =>
-      (await driver.findElements(By.css('.import-modal'))).length > 0
-    , 5000, 'import modal did not open');
+    await driver.wait(
+      async () => (await driver.findElements(By.css('.import-modal'))).length > 0,
+      5000,
+      'import modal did not open',
+    );
 
-    await driver.executeScript(`
+    await driver.executeScript(
+      `
       const comp = ng.getComponent(document.querySelector('app-deck-list'));
       comp.importName   = arguments[0];
       comp.importText   = arguments[1];
@@ -88,14 +91,22 @@ describe('Search-bar error popup — diagnostic', () => {
       comp.importFormat = 'commander';
       ng.applyChanges(comp);
       comp.submitImport();
-    `, DECK_NAME, DECK_TEXT);
+    `,
+      DECK_NAME,
+      DECK_TEXT,
+    );
 
-    await driver.wait(() => driver.executeScript(`
+    await driver.wait(
+      () =>
+        driver.executeScript(`
       try {
         const comp = ng.getComponent(document.querySelector('app-deck-list'));
         return comp && (comp.importState === 'done' || comp.importState === 'error');
       } catch(e) { return false; }
-    `), 30_000, 'import did not complete');
+    `),
+      30_000,
+      'import did not complete',
+    );
 
     testDeckId = await driver.executeScript(`
       try {
@@ -110,17 +121,17 @@ describe('Search-bar error popup — diagnostic', () => {
     // ── Navigate to deck ─────────────────────────────────────────────────
     await driver.get(`http://localhost:4200/deck/${testDeckId}`);
     await page.waitForVisible(page.backBtn, 10_000);
-    await driver.sleep(1500);   // let store settle + async pipe bind
+    await driver.sleep(1500); // let store settle + async pipe bind
 
     console.log('[setup] ready');
-  }, 90_000);  // explicit 90s budget for beforeAll
+  }, 90_000); // explicit 90s budget for beforeAll
 
   afterAll(async () => {
     if (testDeckId && driver) {
       try {
         await driver.executeScript(
           `return fetch('/api/decks/' + arguments[0], { method: 'DELETE' })`,
-          testDeckId
+          testDeckId,
         );
         console.log('[teardown] deleted', testDeckId);
       } catch {}
@@ -130,49 +141,37 @@ describe('Search-bar error popup — diagnostic', () => {
 
   // ── A: Violation-panel badge ─────────────────────────────────────────────
 
-  test('A — violation badge: panel opens and stays open at 600 ms', async () => {
-    const hasBar = await page.isPresent(By.css('.validation-bar'), 3000);
-    console.log('[A] validation-bar present:', hasBar);
-    if (!hasBar) { console.warn('[A] no validation bar'); return; }
-
-    const allBadges = await driver.findElements(By.css('.cp-check'));
-    const badgeInfo = await Promise.all(allBadges.map(async b => ({
-      text: await b.getText().catch(() => '?'),
-      cls:  await b.getAttribute('class'),
-    })));
-    console.log('[A] all cp-check badges:', JSON.stringify(badgeInfo));
-
-    const clickable = await driver.findElements(By.css('.cp-check.clickable'));
-    console.log('[A] clickable badges:', clickable.length);
-    if (clickable.length === 0) {
-      console.warn('[A] no clickable violation badges — check if singleton violations exist');
+  test('A — rules status: drawer opens and stays open at 600 ms', async () => {
+    const status = await driver.findElements(By.css('.deck-status-btn'));
+    if (status.length === 0) {
+      console.warn('[A] no rules status button');
       return;
     }
-
-    const txt = await clickable[0].getText();
-    const cls = await clickable[0].getAttribute('class');
-    console.log('[A] clicking:', txt, '| classes:', cls);
 
     const before = await getDeckDetailState(driver);
     console.log('[A] state BEFORE click:', JSON.stringify(before));
 
-    await driver.executeScript('arguments[0].click()', clickable[0]);
+    await driver.executeScript('arguments[0].click()', status[0]);
 
     await driver.sleep(50);
     const s50 = await getDeckDetailState(driver);
-    const panel50 = (await driver.findElements(By.css('.violation-panel'))).length;
-    const overlay50 = (await driver.findElements(By.css('.violation-overlay'))).length;
     console.log('[A]  50ms — state:', JSON.stringify(s50));
-    console.log('[A]  50ms — .violation-panel:', panel50, ' .violation-overlay:', overlay50);
 
     await driver.sleep(550);
     const s600 = await getDeckDetailState(driver);
-    const panel600 = (await driver.findElements(By.css('.violation-panel'))).length;
+    const panel600 = (
+      await driver.findElements(By.css('.side-panel.is-open app-deck-status-panel'))
+    ).length;
     console.log('[A] 600ms — state:', JSON.stringify(s600));
-    console.log('[A] 600ms — .violation-panel:', panel600);
 
-    expect(s600.violationPanelType).not.toBeNull();
+    expect(s600.sideTab).toBe('rules');
     expect(panel600).toBeGreaterThan(0);
+    // Closed again, so the drawer does not cover what the next cases click.
+    await driver.executeScript(
+      'arguments[0].click()',
+      await driver.findElement(By.css('.side-panel-close')),
+    );
+    await driver.sleep(400);
   });
 
   // ── B: Set-filter dropdown ───────────────────────────────────────────────
@@ -241,11 +240,17 @@ describe('Search-bar error popup — diagnostic', () => {
 
     const rows = await driver.findElements(By.css('.result-row'));
     console.log('[C] result rows:', rows.length);
-    if (rows.length === 0) { console.warn('[C] no results'); return; }
+    if (rows.length === 0) {
+      console.warn('[C] no results');
+      return;
+    }
 
     const artEls = await driver.findElements(By.css('.result-art-clickable'));
     console.log('[C] .result-art-clickable elements:', artEls.length);
-    if (artEls.length === 0) { console.warn('[C] no art elements'); return; }
+    if (artEls.length === 0) {
+      console.warn('[C] no art elements');
+      return;
+    }
 
     const before = await getSearchPanelState(driver);
     console.log('[C] state BEFORE click:', JSON.stringify(before));
@@ -292,7 +297,10 @@ describe('Search-bar error popup — diagnostic', () => {
 
     const rows = await driver.findElements(By.css('.result-row'));
     console.log('[D] result rows:', rows.length);
-    if (rows.length === 0) { console.warn('[D] no results'); return; }
+    if (rows.length === 0) {
+      console.warn('[D] no results');
+      return;
+    }
 
     // Log printings state for the first result
     const printInfo = await driver.executeScript(`
@@ -326,10 +334,16 @@ describe('Search-bar error popup — diagnostic', () => {
       } catch(e) { return { error: e.message }; }
     `);
     console.log('[D] cleared selection:', JSON.stringify(cleared));
-    if (!cleared?.cleared) { console.warn('[D] no multi-printing card to force error'); return; }
+    if (!cleared?.cleared) {
+      console.warn('[D] no multi-printing card to force error');
+      return;
+    }
 
     const addBtns = await driver.findElements(By.css('.add-result-btn'));
-    if (addBtns.length === 0) { console.warn('[D] no Add buttons'); return; }
+    if (addBtns.length === 0) {
+      console.warn('[D] no Add buttons');
+      return;
+    }
 
     const before = await getSearchPanelState(driver);
     console.log('[D] state BEFORE clicking Add:', JSON.stringify(before));

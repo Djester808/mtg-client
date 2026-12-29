@@ -19,6 +19,7 @@ import {
   faintInks,
 } from './support/kit';
 import { FORUM_POST, forumPost } from './support/forum-post';
+import { DECK_READY, openDeckDrawer } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 import posts from './fixtures/forum-posts.json';
 import deck from './fixtures/deck-detail.json';
@@ -379,11 +380,11 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       await openRoute(page, context, {
         id: 'deck',
         path: '/deck/' + deck.id,
-        ready: '.tool-btn--suggest',
+        ready: DECK_READY,
         signedIn: true,
       });
       await scale(page);
-      await page.locator('.tool-btn--suggest').first().click();
+      await openDeckDrawer(page, 'suggest');
       await page.locator('.sugg-generate-btn').click();
       // Enter, not click: at 200% text on 1280x800 the drawer's sticky category header
       // covers this button (MtgEngine#940), which is about the drawer, not the retry.
@@ -406,7 +407,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
       await openRoute(page, context, {
         id: 'deck',
         path: '/deck/' + deck.id,
-        ready: '.tool-btn--suggest',
+        ready: DECK_READY,
         signedIn: true,
       });
       await scale(page);

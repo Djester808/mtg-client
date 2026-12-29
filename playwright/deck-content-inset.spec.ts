@@ -1,4 +1,5 @@
 import type { BrowserContext, Page } from '@playwright/test';
+import { DECK_READY } from './support/deck-page';
 import {
   capture,
   expect,
@@ -47,7 +48,7 @@ async function openDeck(page: Page, context: BrowserContext, view: (typeof VIEWS
   await openRoute(page, context, {
     id: 'deck-detail',
     path: '/deck/' + DECK,
-    ready: '.tool-btn',
+    ready: DECK_READY,
     signedIn: true,
   });
   if (view.text) {

@@ -15,6 +15,7 @@ import {
   ctlHeight,
   type TextScale,
 } from './support/kit';
+import { DECK_READY, openDeckDrawer } from './support/deck-page';
 import deck from './fixtures/deck-detail.json';
 
 const wait = 'Too many requests. Try again in 60 seconds.';
@@ -180,10 +181,10 @@ for (const [commander, fromApi] of [
         await openRoute(page, context, {
           id: 'deck',
           path: '/deck/' + deck.id,
-          ready: '.tool-btn--suggest',
+          ready: DECK_READY,
           signedIn: true,
         });
-        await page.locator('.tool-btn--suggest').first().click();
+        await openDeckDrawer(page, 'suggest');
         await page.locator('.sugg-generate-btn').click();
       }
       await expect(

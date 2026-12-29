@@ -1,5 +1,6 @@
 import { BINDER } from './support/arcane-signet';
 import { DECK } from './support/deck-layout-dialogs';
+import { DECK_READY } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 import {
   capture,
@@ -26,7 +27,7 @@ for (const deck of [true, false]) {
       await openRoute(page, context, {
         id: deck ? 'deck' : 'collection-detail',
         path: deck ? DECK : '/collection/' + BINDER,
-        ready: deck ? '.tool-btn' : '.card-wrap',
+        ready: deck ? DECK_READY : '.card-wrap',
         signedIn: true,
       });
       if (deck) {
