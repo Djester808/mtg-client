@@ -62,7 +62,10 @@ async function openDeck100(page: Page, context: BrowserContext) {
 interface ListShape {
   /** Sum of the 100 rows' heights. */
   total: number;
-  /** Rows whose - / + is not on the cost's line although the whole cost fits beside it. */
+  /**
+   * Rows whose - / + stands under the cost although the whole cost fits beside it. Above the
+   * cost's line, beside a name and type that wrap, is not under it.
+   */
   ownLine: string[];
   /** Rows whose cost of two or more pips stands one pip a line. */
   pipColumns: string[];
