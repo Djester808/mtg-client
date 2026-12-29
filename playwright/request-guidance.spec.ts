@@ -17,7 +17,8 @@ import {
 } from './support/kit';
 import deck from './fixtures/deck-detail.json';
 
-const wait = 'Too many requests. Try again in 60 seconds.';
+// Short, because Try again is held for the wait it names (MtgEngine#982).
+const wait = 'Too many requests. Try again in 3 seconds.';
 const title = 'An error occurred while processing your request.';
 
 for (const [screen, endpoint] of [
@@ -42,7 +43,7 @@ for (const [screen, endpoint] of [
           if (calls.length === 1) {
             await route.fulfill({
               status: 429,
-              headers: { 'Retry-After': '60' },
+              headers: { 'Retry-After': '3' },
               json:
                 screen === 'players'
                   ? { status: 429, title: 'Too many requests', detail: wait }
@@ -66,6 +67,7 @@ for (const [screen, endpoint] of [
       const rest = new Map<string, number>();
       for (const busy of [false, true]) {
         if (busy) {
+          await expect(button).not.toHaveAttribute('aria-disabled', 'true');
           await button.press('Enter');
           await expect(button).toHaveText('Trying again…');
           await expect(button).toBeFocused();
@@ -108,7 +110,10 @@ for (const [screen, endpoint] of [
           },
         });
       }
-      expect.soft(await panel.locator('.le-text').innerText()).toContain(wait);
+      // The wait is over by now, or still running on a fast machine; the panel says which.
+      expect
+        .soft(await panel.locator('.le-text').innerText())
+        .toMatch(/Too many requests\. (Try again in 3 seconds|You can try again now)\./);
       const { inks, unread } = await readInk(page, 'app-load-error', { skip: ['.sr-only'] });
       expect(unread).toEqual([]);
       expect(inks.length).toBeGreaterThan(0);
@@ -237,9 +242,10 @@ test('the Rules retry button is on screen or a scroll away', async ({ page, cont
         await capture(page, 'rules-' + width + 'x' + height + '-' + scale);
         // The top is never cut off by the centring.
         const top = (await panel.boundingBox())!.y;
-        expect((await panel.locator('.empty-icon').boundingBox())!.y, where).toBeGreaterThanOrEqual(
-          top,
-        );
+        expect(
+          (await panel.locator('.empty-title').boundingBox())!.y,
+          where,
+        ).toBeGreaterThanOrEqual(top);
         // Sideways at normal text, the button needs no scroll at all.
         if (width === 667) await expect(button, where).toBeInViewport({ ratio: 1 });
         // Not hover(): it scrolls the panel into view, as focus() does.
@@ -254,14 +260,7 @@ test('the Rules retry button is on screen or a scroll away', async ({ page, cont
 
 // The two failed pages the reviewer asked to see: the Rules index and the profile (MtgEngine#198).
 for (const [name, path, endpoint, status, heading, said] of [
-  [
-    'rules',
-    '/kb',
-    '/api/rules',
-    429,
-    "The rules didn't load",
-    'Too many requests. Try again in 60 seconds.',
-  ],
+  ['rules', '/kb', '/api/rules', 429, "The rules didn't load", wait],
   [
     'profile',
     '/account',
@@ -327,6 +326,7 @@ for (const [name, path, endpoint, status, heading, said] of [
     const button = panel.locator('button');
     await button.focus();
     retrying = true;
+    await expect(button).not.toHaveAttribute('aria-disabled', 'true');
     await button.press('Enter');
     await expect(button).toHaveText('Trying again…');
     await expect(button).toBeFocused();

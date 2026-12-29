@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { EmailVerificationService } from '../../services/email-verification.service';
 import { describeHttpError } from '../../utils/http-error.utils';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 
 /**
  * The verify-and-resend form. Feedback is shown inside the form, beside the buttons that
@@ -11,7 +12,7 @@ import { describeHttpError } from '../../utils/http-error.utils';
 @Component({
   selector: 'app-email-verification',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, LoadErrorComponent],
   templateUrl: './email-verification.component.html',
   styleUrls: [
     '../../account/account-security.component.scss',

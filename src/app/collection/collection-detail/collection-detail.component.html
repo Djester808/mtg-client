@@ -464,6 +464,7 @@
     [count]="selectedTiles(selCol)"
     [total]="filteredCards(selCol).length"
     [hold]="selectionHold"
+    [failed]="paging.failed"
     (retry)="paging.retry()"
     (selectAll)="moves.selectAll(filteredCards(selCol))"
     (clear)="moves.clearSelection()"

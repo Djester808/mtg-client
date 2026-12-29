@@ -4,6 +4,7 @@ import { Store } from '@ngrx/store';
 import { distinctUntilChanged, map, switchMap, tap } from 'rxjs';
 import { AccountApiService, AccountDetails } from './account-api.service';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
+import { loadFailure } from '../utils/http-error.utils';
 
 export type EmailVerificationStatus = 'unknown' | 'verified' | 'unverified';
 
@@ -36,11 +37,17 @@ export class EmailVerificationService {
   /** The last read failed; the status stays unknown, which shows nothing rather than a wrong state. */
   readonly loadFailed = signal(false);
 
+  /** Why it failed, for the message. */
+  readonly loadReason = signal('');
+
   refresh() {
     this.loadFailed.set(false);
     this.api.get().subscribe({
       next: (account) => this.account.set(account),
-      error: () => this.loadFailed.set(true),
+      error: (err) => {
+        this.loadReason.set(loadFailure(err).message);
+        this.loadFailed.set(true);
+      },
     });
   }
 

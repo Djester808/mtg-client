@@ -245,7 +245,8 @@ async function dockShots(page: Page, name: string) {
       await shot(page, `${name}-x${scale}-cards`);
       await page.locator('.select-done').scrollIntoViewIfNeeded();
     }
-    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 1 });
+    // Scrolled into view, it can stand a fraction of a pixel past the edge.
+    await expect.soft(page.locator('.select-done')).toBeInViewport({ ratio: 0.99 });
   }
   await textScale(page, 1);
 }
@@ -281,7 +282,10 @@ test('a merged page that fails keeps them off and offers Try again', async ({ pa
   const control: Control = { fail: true };
   const writes = await openSpread(page, context, control);
   await mergeOn(page);
-  await expectOff(page, 'Move and Edit are off. The list did not load.');
+  await expectOff(
+    page,
+    'Move and Edit are off. The list did not load. The server had a fault. Try again in a moment.',
+  );
   await dockShots(page, 'failed');
   control.fail = false;
   await page.locator('.select-retry').press('Enter');

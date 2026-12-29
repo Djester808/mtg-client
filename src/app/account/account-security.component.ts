@@ -10,7 +10,8 @@ import { Store } from '@ngrx/store';
 import { Observable, forkJoin } from 'rxjs';
 import { AccountApiService, AccountDetails, AccountSession } from '../services/account-api.service';
 import { AuthActions } from '../store/auth/auth.actions';
-import { describeHttpError } from '../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../utils/http-error.utils';
+import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 @Component({
   selector: 'app-account-security',
@@ -23,6 +24,7 @@ import { describeHttpError } from '../utils/http-error.utils';
     EmailVerificationComponent,
     FormsModule,
     RouterLink,
+    LoadErrorComponent,
   ],
   templateUrl: './account-security.component.html',
   styleUrls: ['./account-security.component.scss'],
@@ -33,6 +35,8 @@ export class AccountSecurityComponent implements OnInit {
   readonly sessions = signal<AccountSession[]>([]);
   readonly busy = signal(false);
   readonly error = signal('');
+  /** Why the page's own read failed, with nothing to show yet. */
+  readonly loadReason = signal<string | null>(null);
   readonly notice = signal('');
   password = '';
   newPassword = '';
@@ -46,17 +50,23 @@ export class AccountSecurityComponent implements OnInit {
   ngOnInit() {
     this.load();
   }
-  load() {
+  load(retrying = false) {
     this.busy.set(true);
     this.error.set('');
+    // A retry keeps the panel, busy, so focus stays on its button.
+    if (!retrying) this.loadReason.set(null);
     forkJoin({ account: this.api.get(), sessions: this.api.sessions() }).subscribe({
       next: ({ account, sessions }) => {
         this.account.set(account);
         this.sessions.set(sessions);
+        this.loadReason.set(null);
         this.busy.set(false);
       },
       error: (error) => {
-        this.error.set(describeHttpError(error, 'Account settings could not load.'));
+        // A reload over a shown account keeps it and says so in a line.
+        if (this.account())
+          this.error.set(describeHttpError(error, 'Account settings could not load.'));
+        else this.loadReason.set(loadFailure(error).message);
         this.busy.set(false);
       },
     });

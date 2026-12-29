@@ -10,6 +10,7 @@ import {
   EventEmitter,
   ChangeDetectionStrategy,
 } from '@angular/core';
+import { RetryHold } from '../../components/load-error/retry-hold';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 
 @Component({
@@ -25,7 +26,10 @@ export class CollectionSelectBarComponent implements AfterViewInit {
   private readonly destroy = inject(DestroyRef);
 
   constructor() {
-    this.destroy.onDestroy(() => clearTimeout(this.waiting));
+    this.destroy.onDestroy(() => {
+      clearTimeout(this.waiting);
+      this.wait.stop();
+    });
   }
 
   ngAfterViewInit(): void {
@@ -84,6 +88,14 @@ export class CollectionSelectBarComponent implements AfterViewInit {
   /** What the line says: a failure at once, loading only once it has lasted. */
   get line(): 'loading' | 'failed' | '' {
     return this.off === 'failed' || this.waited ? this.off : '';
+  }
+  /** Why the read failed, when the server gave a reason, or ''. */
+  reason = '';
+  /** Holds Try again for the wait the reason names, as the other Retry buttons do. */
+  readonly wait = new RetryHold();
+  @Input() set failed(value: boolean | string) {
+    this.reason = typeof value === 'string' ? value : '';
+    this.wait.start(this.reason);
   }
   @Output() retry = new EventEmitter<void>();
 

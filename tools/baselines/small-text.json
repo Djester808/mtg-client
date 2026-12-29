@@ -75,7 +75,7 @@
       "reason": "todo #826"
     },
     "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 4,
+      "count": 3,
       "reason": "todo #826"
     }
   },

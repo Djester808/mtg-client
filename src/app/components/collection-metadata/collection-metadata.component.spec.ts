@@ -655,7 +655,8 @@ describe('Owned card details form', () => {
       fixture.componentRef.setInput('rowId', 'r1');
       fixture.detectChanges();
       el = fixture.nativeElement;
-      const alert = el.querySelector('[role=alert]') as HTMLElement;
+      const alert = el.querySelector('app-load-error') as HTMLElement;
+      expect(alert.textContent).toContain("Card details didn't load");
       expect(alert.textContent).toContain('The service is unavailable. Try again shortly.');
       expect(el.querySelector('form')).toBeNull();
       api.get.and.returnValue(
@@ -667,7 +668,7 @@ describe('Owned card details form', () => {
       fixture.detectChanges();
       expect(api.get).toHaveBeenCalledTimes(2);
       expect(el.querySelector('form')).not.toBeNull();
-      expect(el.querySelector('[role=alert]')).toBeNull();
+      expect(el.querySelector('app-load-error')).toBeNull();
     });
   });
 

@@ -16,7 +16,9 @@
     <!-- The search field keeps its default placeholder, "Search…": the page title already says
          Players, and "Search players…" ran past a 320 px field at 200% text (MtgEngine#638). Its
          name, the title, says what it searches. -->
-    <div class="pl-filters">
+    <!-- With no list at all there is nothing to search or sort, and on a phone the bar would push
+         Try again off the first view (MtgEngine#1010). -->
+    <div class="pl-filters" *ngIf="!failed || players.length">
       <app-search-input
         class="pf-search-wrap"
         [value]="searchQuery"

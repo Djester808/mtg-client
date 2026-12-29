@@ -13,7 +13,7 @@ import { ProfileApiService } from '../../services/profile-api.service';
 import { ToastService } from '../../services/toast.service';
 import { AvatarLimits, CommanderBrief, MyProfile } from '../../models/profile.models';
 import { prepareImage } from '../../utils/avatar-image';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 
 /** Offered as a picker rather than free text, so the profile stat groups cleanly. */
 const FORMATS = [
@@ -125,7 +125,8 @@ export class ProfileEditComponent implements OnInit {
         this.cdr.markForCheck();
       },
       error: (err) => {
-        this.error = describeHttpError(err, 'Could not load your profile.');
+        this.error =
+          loadFailure(err).message || describeHttpError(err, 'Could not load your profile.');
         this.loading = false;
         this.cdr.markForCheck();
       },

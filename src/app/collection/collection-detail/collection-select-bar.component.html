@@ -4,11 +4,17 @@
     line === 'loading'
       ? 'Move and Edit are off while the list loads.'
       : line === 'failed'
-        ? 'Move and Edit are off. The list did not load.'
+        ? 'Move and Edit are off. The list did not load.' + (reason ? ' ' + wait.text() : '')
         : ''
   }}</span>
   @if (line === 'failed') {
-    <button type="button" class="select-retry" [appNeedsConnection]="false" (click)="tryAgain()">
+    <button
+      type="button"
+      class="select-retry"
+      [appNeedsConnection]="false"
+      [offButFocusable]="wait.held()"
+      (click)="wait.held() || tryAgain()"
+    >
       Try again
     </button>
   }
