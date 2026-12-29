@@ -39,13 +39,16 @@ interface StoreShape {
 
 describe('CollectionEffects — load failures', () => {
   let actions: Subject<Action>;
-  let api: jasmine.SpyObj<{ getCollections: () => unknown; getCollection: () => unknown }>;
+  let api: jasmine.SpyObj<{
+    getCollections: () => unknown;
+    getCollection: () => unknown;
+    saysFailedRefresh: (id: string) => boolean;
+  }>;
   let toast: { error: jasmine.Spy; show: jasmine.Spy };
   let state: BehaviorSubject<StoreShape>;
   let effects: CollectionEffects;
   let sub: Subscription | undefined;
   let router: { url: string };
-  let queries: CollectionQueryState;
 
   const col = (id: string): CollectionDto => ({
     id,
@@ -59,7 +62,7 @@ describe('CollectionEffects — load failures', () => {
 
   beforeEach(() => {
     actions = new Subject<Action>();
-    api = jasmine.createSpyObj('api', ['getCollections', 'getCollection']);
+    api = jasmine.createSpyObj('api', ['getCollections', 'getCollection', 'saysFailedRefresh']);
     toast = { error: jasmine.createSpy('error'), show: jasmine.createSpy('show') };
     state = new BehaviorSubject<StoreShape>({
       collection: { activeCollection: col('col-1'), collections: [] },
@@ -72,7 +75,6 @@ describe('CollectionEffects — load failures', () => {
       toast as never,
       store as never,
       router as never,
-      (queries = new CollectionQueryState()),
     );
   });
 
@@ -80,7 +82,7 @@ describe('CollectionEffects — load failures', () => {
 
   it('leaves out the toast for a failed refresh the selection bar says', () => {
     sub = effects.notifyLoadFailure$.subscribe();
-    queries.barSaysFailure = (id) => id === 'col-1';
+    api.saysFailedRefresh.and.callFake((id) => id === 'col-1');
     actions.next(
       CollectionActions.refreshCollectionFailure({ id: 'col-1', status: 500, queryNotice: null }),
     );

@@ -274,6 +274,11 @@ export class CollectionApiService {
       q.duplicatesOnly
     );
   }
+  /** Whether the page on screen already says that this collection's refresh failed. */
+  saysFailedRefresh(id: string): boolean {
+    return !!this.queries.barSaysFailure?.(id);
+  }
+
   getCollection(id: string): Observable<CollectionDetailDto> {
     // Unsubscribing at the limit cancels the request, so its late answer cannot land.
     return this.queryCollection(id, this.queries.get(id)).pipe(

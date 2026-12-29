@@ -3,6 +3,7 @@ import { TimeoutError } from 'rxjs';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { CollectionApiService } from './collection-api.service';
+import { CollectionQueryState } from './collection-query-state';
 import { CollectionUndoService } from './collection-undo.service';
 import { CollectionOwnershipService } from './collection-ownership.service';
 import { saveAuth, clearAuth } from './auth-storage';
@@ -111,6 +112,13 @@ describe('CollectionApiService card changes and owned counts', () => {
     http.expectOne('/api/collections/col/query').flush({ cards: [] });
     expect(got).toEqual({ cards: [] } as never);
   }));
+
+  it('passes on whether the page on screen says the failed refresh itself', () => {
+    expect(api.saysFailedRefresh('col-1')).toBeFalse();
+    TestBed.inject(CollectionQueryState).barSaysFailure = (id) => id === 'col-1';
+    expect(api.saysFailedRefresh('col-1')).toBeTrue();
+    expect(api.saysFailedRefresh('col-9')).toBeFalse();
+  });
 
   it('gives a page one minute, then drops the request so no late answer can land', fakeAsync(() => {
     let failed: unknown;
