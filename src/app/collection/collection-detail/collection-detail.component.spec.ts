@@ -1699,6 +1699,15 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
+  it('keeps the focus where it is when the finish pressed has no copy', () => {
+    const moved = spyOn(component as unknown as { focusPastTile: () => void }, 'focusPastTile');
+    component.decrementFoil(makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 }));
+    component.decrementNormal(makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 }));
+    expect(moved).not.toHaveBeenCalled();
+    component.decrementFoil(makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 }));
+    expect(moved).toHaveBeenCalledTimes(1);
+  });
+
   it('incrementFoil dispatches updateCard with quantityFoil+1', () => {
     const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
     component.incrementFoil(card);
@@ -4879,6 +4888,35 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     fixture.detectChanges();
   }
 
+  it('says a held binder’s failure in Build, with a Try again and no toast (MtgEngine#1110)', async () => {
+    await open([first]);
+    click('.select-done');
+    page.toggleSwapMode();
+    fixture.detectChanges();
+    TestBed.inject(OfflineNoticeService).hold();
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 500,
+        message: 'The server had a fault.',
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
+
+    expect(barSays()).toBeTrue();
+    const again = document.querySelector<HTMLButtonElement>('.side-list-header .stale-rows button');
+    expect(again).not.toBeNull();
+    // The short reason only: the side list has no room for the grid panel's two sentences.
+    expect(
+      document.querySelector('.side-list-header .stale-rows .empty-sub')!.textContent!.trim(),
+    ).toBe('Showing what was last loaded.');
+    const retry = spyOn(page['paging'], 'retry');
+    again?.click();
+    expect(retry).toHaveBeenCalled();
+  });
+
   it('holds the toast only while the selection bar says the failure, and drops the line', async () => {
     await open([first]);
     failRead();
@@ -5286,7 +5324,8 @@ describe('CollectionDetailComponent — kept filters', () => {
     expect(notice().offline()).toBeFalse();
 
     const second = failedOpen(0);
-    notice().reachedServer();
+    // Lost again straight after a return: only the server check lowers the line now.
+    notice().reachedServer(true);
     second.fixture.destroy();
     expect(notice().offline()).toBeFalse();
   });

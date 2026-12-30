@@ -1,3 +1,4 @@
+import { CountWrites } from '../../services/count-writes.service';
 import { CollectionPageRequest, CollectionQueryState } from '../../services/collection-query-state';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -75,6 +76,8 @@ describe('CollectionEffects — load failures', () => {
       toast as never,
       store as never,
       router as never,
+      new CountWrites(),
+      { cutOff: () => false } as never,
     );
   });
 
@@ -337,6 +340,8 @@ describe('CollectionEffects — create after a failed list load', () => {
       toast as never,
       store as never,
       { url: '/collection' } as never,
+      new CountWrites(),
+      { cutOff: () => false } as never,
     );
     out = [];
     sub = effects.reloadListAfterCreate$.subscribe((a) => out.push(a));
@@ -385,6 +390,8 @@ describe('CollectionEffects — list counts after a single move', () => {
       {} as never,
       store as never,
       { url: '/collection' } as never,
+      new CountWrites(),
+      { cutOff: () => false } as never,
     );
     const out: Action[] = [];
     const sub = effects.refreshListAfterTransfer$.subscribe((a) => out.push(a));
@@ -418,6 +425,8 @@ describe('CollectionEffects — delete', () => {
       {} as never,
       { select: () => of(null) } as never,
       { url: '/collection' } as never,
+      new CountWrites(),
+      { cutOff: () => false } as never,
     );
     const out: Action[] = [];
     const sub = effects.deleteCollection$.subscribe((a) => out.push(a));
@@ -505,6 +514,8 @@ describe('CollectionEffects — one request per card change', () => {
       toast as never,
       store as never,
       { url: '/collection/col-1' } as never,
+      new CountWrites(),
+      { cutOff: () => false } as never,
     );
     out = [];
     // In the race cases, publish the reduced state before effects see each action.
@@ -1131,7 +1142,8 @@ describe('CollectionEffects — one request per card change', () => {
       it(`gives a later ${later} its own 15 seconds while the first write is stuck`, fakeAsync(() => {
         plus();
         refresh();
-        tick(10000);
+        // The later fallback must fire before the first write times out at 20 seconds.
+        tick(4000);
         const finish = startWrite(later);
         tick(14999);
         expect(pageQueries()).toHaveSize(0);
@@ -1496,7 +1508,9 @@ describe('CollectionEffects — one request per card change', () => {
                 expect(active().pageData!.totalRows).toBe(2);
                 expect(active().pageData!.matchingCopies).toBe(quantity + 1);
               }
-              expect(refreshes()).toHaveSize(1);
+              // A move that lands in the open page asks again. The ask replaces the waiting one,
+              // so read() above still found a single request.
+              expect(refreshes()).toHaveSize(kind === 'move' && !endsFirst ? 2 : 1);
             });
           }
         }

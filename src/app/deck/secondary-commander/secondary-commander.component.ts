@@ -308,15 +308,13 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
     this.request?.unsubscribe();
     this.loading = true;
     const { commanderOracleId, format } = this.deck;
+    // The hunt reads the server's largest page, which holds any one commander's whole partner
+    // list today. A typed search starts with it, so one request answers.
+    const large =
+      !this.partners.length &&
+      (this.buffered.length > 0 || (!!this.query.trim() && this.main.size > 0));
     this.request = this.api
-      // The hunt reads the server's largest page: three requests cover every partner kind.
-      .partners(
-        commanderOracleId!,
-        format!,
-        this.query,
-        this.buffered.length,
-        this.hunt < 2 && !this.partners.length ? 60 : 20,
-      )
+      .partners(commanderOracleId!, format!, this.query, this.buffered.length, large ? 60 : 20)
       .subscribe({
         next: (page) => {
           this.loading = false;

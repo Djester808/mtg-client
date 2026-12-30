@@ -20,7 +20,8 @@ interface ProblemDetails {
 
 /**
  * True when an API request never got an answer from the API itself (MtgEngine#444): no
- * response at all (status 0: offline, Wi-Fi with no internet), or a server error that is not
+ * response at all (status 0: offline, Wi-Fi with no internet), a 2xx that is not the JSON
+ * asked for, or a server error that is not
  * the API's JSON. The API answers every failure, a crash included, with ProblemDetails JSON
  * (UseExceptionHandler + AddProblemDetails), so a 5xx without it came from whatever stands in
  * front of a stopped API: the dev server's proxy (500, empty text/plain) or a gateway (502-504
@@ -28,6 +29,8 @@ interface ProblemDetails {
  */
 export function neverReachedApi(err: HttpErrorResponse): boolean {
   if (err.status === 0) return true;
+  // A 2xx that failed did not parse: a captive portal's or a static host's page (#1110).
+  if (err.status >= 200 && err.status < 300) return true;
   if (err.status < 500) return false;
   // The stand-in says what it sent (text/plain, text/html); an answer with no type is left
   // to the caller as the API's.

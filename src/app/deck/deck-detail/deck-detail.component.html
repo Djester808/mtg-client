@@ -57,6 +57,7 @@
               class="rename-input"
               aria-label="Deck name"
               [(ngModel)]="renameDraft"
+              [maxlength]="limits.name"
               [readonly]="rename.busy"
               [attr.aria-invalid]="rename.error ? true : null"
               [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
@@ -347,6 +348,13 @@
       (dragleave)="onGroupsAreaDragLeave($event)"
       (drop)="onGroupsAreaDrop($event)"
     >
+      <!-- A saved copy whose reread failed stays up, read-only, with a way on (#1110). One
+           compact line in the scroller, so a short screen keeps its cards. -->
+      <ng-container
+        *ngIf="rereadFailed() && notice.holding() && !swapMode"
+        [ngTemplateOutlet]="staleDeck"
+      />
+
       <!-- Board tabs + deck tools share one line. The tools used to live in the
            validation bar, which only renders for commander decks — so on every other
            format there was no Add Cards button at all. -->
@@ -1446,6 +1454,7 @@
       [commander]="commanderCardDetails$ | async"
       (fit)="onFitRequested($event)"
       (closed)="toggleSwapMode()"
+      [notice]="rereadFailed() && notice.holding() ? staleDeck : null"
     />
 
     <!-- Suggestions panel -->
@@ -1660,6 +1669,18 @@
   </div>
 </ng-template>
 
+<!-- A held deck's failed reread, on the board or in Build, which covers the board (#1110). -->
+<ng-template #staleDeck>
+  <app-load-error
+    inline
+    class="stale-rows"
+    heading="This deck didn't load"
+    message="Showing what was last loaded."
+    [busy]="rereading()"
+    (action)="reread()"
+  />
+</ng-template>
+
 <!-- Commander decks have their Add Cards in the validation bar; every other deck had none once
      it held a card (MtgEngine#844). -->
 <ng-template #headerAdd let-deck>
@@ -1813,10 +1834,25 @@
       id="deck-notes"
       class="cp-notes-textarea"
       [(ngModel)]="notesDraft"
+      [maxlength]="limits.notes"
       placeholder="Add deck notes, strategy, combos…"
       [rows]="captioned ? 5 : 12"
+      [readonly]="notice.holding()"
+      [attr.title]="notice.holding() ? needsReason(notice) : null"
+      [attr.aria-describedby]="
+        notice.holding() ? needsReasonId + ' deck-notes-limit' : 'deck-notes-limit'
+      "
       (blur)="saveNotes()"
     ></textarea>
+    <!-- Always in place, so that words put into it are announced. -->
+    <p class="cp-notes-conflict" role="status">{{ notesConflict ? notesConflictWords : '' }}</p>
+    <p class="cp-notes-limit" id="deck-notes-limit" role="status">
+      {{
+        notesDraft.length >= limits.notes
+          ? 'Notes hold ' + (limits.notes | number) + ' characters. Check the end of your text.'
+          : ''
+      }}
+    </p>
   </div>
 </ng-template>
 

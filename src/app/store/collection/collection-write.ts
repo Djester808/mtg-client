@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { ScannedActionsSubject, Store } from '@ngrx/store';
 import { defer, finalize, MonoTypeOperatorFunction, NEVER, scan, shareReplay } from 'rxjs';
 import type { AppState } from '..';
+import type { CollectionSummary } from '../../models/card.models';
 import { sessionChanges } from '../session-boundary';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
 import type { CollectionState } from './collection.reducer';
@@ -11,6 +12,14 @@ export function writesFor(state: CollectionState, id: string) {
     (counts?.[id] ?? 0) + (counts?.[ALL_COLLECTIONS] ?? 0);
   return { pending: total(state.pendingWrites), started: total(state.writeNumbers) };
 }
+
+/** The collection totals an action carries, if its answer had them. */
+export const summaryOf = (action: object): CollectionSummary | null | undefined =>
+  'summary' in action
+    ? (action.summary as CollectionSummary | null)
+    : 'result' in action
+      ? (action.result as { summary?: CollectionSummary | null }).summary
+      : undefined;
 
 interface WriteClock {
   collection: CollectionState;

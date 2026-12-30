@@ -6,6 +6,7 @@ import {
   NEEDS_CONNECTION_ID,
   NeedsConnectionDirective,
 } from './needs-connection.directive';
+import { OfflineNoticeService } from './offline-notice.service';
 
 @Component({
   standalone: true,
@@ -120,6 +121,20 @@ describe('NeedsConnectionDirective', () => {
     expect(button.disabled).toBeTrue();
     expect(button.title).toBe(NEEDS_CONNECTION);
     expect(button.getAttribute('aria-describedby')).toBe(NEEDS_CONNECTION_ID);
+  });
+
+  // A held binder whose server has answered: the connection is not what it waits for (#1110).
+  it('says the latest cards are what is missing once the server has answered', () => {
+    const notice = TestBed.inject(OfflineNoticeService);
+    notice.hold();
+    fixture.detectChanges();
+
+    expect(el('plain').title).toBe('Needs the latest cards');
+    expect((el('plain') as HTMLButtonElement).disabled).toBeTrue();
+
+    notice.serverUnreachable();
+    fixture.detectChanges();
+    expect(el('plain').title).toBe(NEEDS_CONNECTION);
   });
 
   it('marks a link, which has no disabled state, as disabled with the reason', () => {
