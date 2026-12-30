@@ -92,14 +92,16 @@ const edges = (block: Locator) =>
 
 type Scenario = 'fit' | 'fit-fails' | 'main' | 'side' | 'foil';
 
-async function open(page: Page, host: string, scenario?: Scenario) {
+async function open(page: Page, host: string, scenario?: Scenario, noPicture = false) {
   const context = page.context();
   // A colourless result can be asked about; a red one is off this commander's colours.
   const found = scenario === 'fit-fails' ? { ...card, colorIdentity: [] } : card;
   const held = scenario === 'foil' ? { ...copy, quantityFoil: 1 } : copy;
   await routeFixtures(page);
   await page.route('**/fixture/bolt.jpg', (r) =>
-    r.fulfill({ path: process.env['BOLT'] ?? 'playwright/fixtures/placeholder.png' }),
+    noPicture
+      ? r.abort()
+      : r.fulfill({ path: process.env['BOLT'] ?? 'playwright/fixtures/placeholder.png' }),
   );
   await page.route('**/api/cards/' + oracleId + '/printings', (r) =>
     r.fulfill({ json: [printing] }),
@@ -387,6 +389,8 @@ for (const [scenario, words] of [
       ? [
           [320, 568, 2],
           [320, 667, 2],
+          [667, 375, 2],
+          [744, 1133, 2],
           [320, 568, 1],
           [375, 667, 1],
         ]
@@ -409,6 +413,8 @@ for (const [scenario, words] of [
       }
       await expect(button).toHaveText('Does it fit?');
       await expect(answer).toHaveCount(1);
+      // Under the title bar at large text on every collapsed-navbar size.
+      await expect(modal.locator('.fit-result.is-top')).toHaveCount(scale === 2 ? 1 : 0);
       await expect(answer).toContainText(words);
       if (scenario === 'fit-fails') await expect(answer).not.toContainText('%');
       await settle(page);
@@ -416,8 +422,38 @@ for (const [scenario, words] of [
       await expect(button).toBeFocused();
       await seen(button);
       await seen(answer);
+      // Sideways, the answer shares the left edge of the name beside it.
+      if (width === 667) await expect(answer).toHaveCSS('padding-left', '0px');
     }
   });
+
+test('a failed picture on the smallest face cuts no word', async ({ page }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await fonts(page, 'dejavu');
+  await open(page, 'add', 'main', true);
+  await resize(page, { width: 320, height: 568 });
+  await textScale(page, 2);
+  await settle(page);
+  const face = page.locator('.card-modal .modal-scan');
+  await expect(face.locator('.message')).toBeVisible();
+  await capture(page, 'failed-face');
+  expect((await face.boundingBox())!.width).toBeLessThan(110);
+  // Every line of text that is drawn lies whole inside the face.
+  const cut = await face.evaluate((host) => {
+    const box = host.getBoundingClientRect();
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    const bad: string[] = [];
+    while (walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const r of Array.from(range.getClientRects()))
+        if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)
+          bad.push(walker.currentNode.textContent!);
+    }
+    return bad;
+  });
+  expect(cut).toEqual([]);
+});
 
 /** Two taps at one point, faster than a person can read what the first one did. */
 for (const host of ['add', 'build'])
@@ -469,3 +505,30 @@ for (const host of ['add', 'build'])
     expect(tap.y).toBeGreaterThan(minus.y);
     expect(tap.y).toBeLessThan(minus.y + minus.height);
   });
+
+test('a held Enter on the main button adds one copy', async ({ page }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  await fonts(page, 'dejavu');
+  const writes: string[] = [];
+  await page.context().route('**/api/decks/*/cards**', (r) => {
+    writes.push(r.request().method());
+    return r.fulfill({ json: { ...deck.cards[1], ...copy, id: 'bolt', board: 'main' } });
+  });
+  await page
+    .context()
+    .route('**/api/decks/*/legality', (r) =>
+      r.fulfill({ json: { isLegal: true, issues: [], cards: [] } }),
+    );
+  await open(page, 'add');
+  const block = page.locator('.card-modal app-card-actions');
+  await block.locator('.fc-add').focus();
+  // A key already down arrives again as a repeat.
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(block.locator('.fc-row')).toHaveCount(1);
+  await page.waitForTimeout(600);
+  expect(writes).toEqual(['POST']);
+  // A second press of the key is a second copy.
+  await block.locator('.fc-add').press('Enter');
+  await expect.poll(() => writes).toEqual(['POST', 'POST']);
+});

@@ -95,6 +95,12 @@ $fd-page-width: 1300px;
 
 // A photo overlay, so it stays translucent: the page's void colour fades from 30% at the top
 // to 85% at the bottom, over whatever art the deck has.
+.header-art {
+  position: absolute;
+  inset: 0;
+  --tile-position: center;
+}
+
 .header-overlay {
   position: absolute;
   inset: 0;
@@ -118,11 +124,15 @@ $fd-page-width: 1300px;
 
 .header-flex {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 24px;
 }
 
 .fd-commander-wrap {
+  padding: 0;
+  border: 0;
+  background: none;
   flex-shrink: 0;
   width: 160px;
   position: relative;
@@ -131,16 +141,19 @@ $fd-page-width: 1300px;
   align-self: flex-end;
   cursor: pointer;
 
-  &:hover .fd-commander-hint {
+  &:hover .fd-commander-hint,
+  &:focus-visible .fd-commander-hint {
     opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 }
 
 .fd-commander-img {
-  width: 100%;
-  display: block;
-  border-radius: 12px;
-  box-shadow: none;
+  border-radius: inherit;
 }
 
 .fd-commander-hint {
@@ -161,7 +174,9 @@ $fd-page-width: 1300px;
 
 .header-text {
   @include title-box;
-  flex: 1;
+  // Narrower than this (in its own text size) the column goes under the card: beside it, at
+  // 320 px and 200% text, words broke and the Copy button was drawn over the card.
+  flex: 1 1 8.5em;
 }
 
 .fd-commander-name {
@@ -519,6 +534,8 @@ app-card-grid-filters.cgf-covering .cgf-group {
 }
 
 .visual-card-img {
+  position: relative;
+  overflow: hidden;
   width: calc(100px * var(--zoom, 1));
   height: calc(140px * var(--zoom, 1));
   border-radius: 7px;
@@ -535,20 +552,10 @@ app-card-grid-filters.cgf-covering .cgf-group {
     border-color: var(--accent-30);
     z-index: layers.local(2);
   }
-
-  &.no-image {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-raised);
-  }
 }
 
-// The stand-in glyph on a card with no art. --border-subtle reads at 3:1 on the tile; the
-// brown it was drawn in read at about 1.5:1.
-.visual-placeholder {
-  font-size: calc(22px * var(--text-scale, 1));
-  color: var(--border-subtle);
+.visual-card-wrap:has(.visual-qty-badge) .fixed-face {
+  --tile-name-top: calc(12px + 16px * var(--text-scale, 1));
 }
 
 // Over card art of any colour, so a dark scrim. 80%, not the checkbox's 78% --check-scrim:

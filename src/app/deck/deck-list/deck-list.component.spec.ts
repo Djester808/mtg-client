@@ -2274,19 +2274,19 @@ describe('Deck list organisation', () => {
       [
         'printingUnavailable',
         'Added, but changed',
-        'Printings didn’t load. Added without this printing.',
+        "Printings didn't load. Added without this printing.",
         '4 Spellstutter Sprite (MM3) 50',
       ],
       [
         'finishUnchecked',
         'Not added',
-        'The finish couldn’t be checked. Add this card in the deck.',
+        "The finish couldn't be checked. Add this card in the deck.",
         '1 Island *E*',
       ],
       [
         'printingFallback',
         'Added, but changed',
-        'That printing doesn’t exist. The newest one was used.',
+        "That printing doesn't exist. The newest one was used.",
         '1 Sol Ring (ZZZ) 1',
       ],
       [
@@ -2312,7 +2312,7 @@ describe('Deck list organisation', () => {
       [
         'finish',
         'Not added',
-        'That finish isn’t available for this printing.',
+        "That finish isn't available for this printing.",
         '1 Black Lotus *F*',
       ],
       ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
@@ -2355,7 +2355,7 @@ describe('Deck list organisation', () => {
     const row = t.query('[data-line="14"]');
     expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
     expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
-      'That printing doesn’t exist, and no other comes in that finish.',
+      "That printing doesn't exist, and no other comes in that finish.",
     ]);
     const starts = (part: string) =>
       new Set(
@@ -2386,7 +2386,7 @@ describe('Deck list organisation', () => {
     expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
     expect(row.querySelector('strong')!.textContent).toBe('1 Forest, 1 Island');
     expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
-      'Printings didn’t load for some added cards.',
+      "Printings didn't load for some added cards.",
       'No card has this name.',
     ]);
   });

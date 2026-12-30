@@ -4089,10 +4089,15 @@ app-deck-detail {
 
   .free-col-header {
     flex-shrink: 0;
+    position: relative;
     // Every column keeps the room of the board's tallest name (appLevelNames), so the pills,
     // prices and first cards stay level.
     .free-col-label {
       min-height: calc(var(--col-name-lines, 1) * 1.2em);
+    }
+    // A rename moves no card: the field lies over the heading.
+    .group-heading.is-renaming {
+      visibility: hidden;
     }
   }
 
@@ -4138,14 +4143,10 @@ app-deck-detail {
     color: var(--danger-text);
   }
 
-  @include touch-capable {
-    .col-edit-hint,
-    .col-remove-btn {
-      opacity: 1;
-    }
-  }
-
   .col-label-input {
+    position: absolute;
+    top: 0;
+    left: 0;
     width: 100%;
     background: var(--bg-surface);
     border: 1px solid rgba(167, 139, 250, 0.5);

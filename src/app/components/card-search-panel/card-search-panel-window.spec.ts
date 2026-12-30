@@ -151,45 +151,55 @@ describe('CardSearchPanelComponent — the card window in a deck', () => {
     expect(fit().getBoundingClientRect().width).toBe(width);
   });
 
-  describe('the fit answer’s place', () => {
-    const answers = () => Array.from(document.querySelectorAll('.card-modal .fit-result'));
-    const column = () => answers()[0].closest('.modal-art-col, .modal-info-col')!.className;
-    const largeText = async (on: boolean) => {
-      document.documentElement.toggleAttribute('data-large-text', on);
-      // The attribute is watched: its change arrives after this task.
-      await new Promise((done) => setTimeout(done));
-      fixture.detectChanges();
-    };
+  // The window is sideways for a touch screen on its side, and there the slot under the title
+  // is beside the name. A desktop window of that shape keeps it over the picture. The pointer is
+  // set here: GitHub's Chrome has none that hovers, a desktop's has one.
+  for (const [pointer, isTouch, slot] of [
+    ['touch', true, 'modal-side-actions'],
+    ['mouse', false, 'modal-art-col'],
+  ] as const)
+    describe(`the fit answer’s place, ${pointer}`, () => {
+      const answers = () => Array.from(document.querySelectorAll('.card-modal .fit-result'));
+      const place = () =>
+        answers()[0].closest('.modal-side-actions, .modal-art-col, .modal-info-col')!.className;
+      const largeText = async (on: boolean) => {
+        document.documentElement.toggleAttribute('data-large-text', on);
+        // The attribute is watched: its change arrives after this task.
+        await new Promise((done) => setTimeout(done));
+        fixture.detectChanges();
+      };
 
-    beforeEach(() => {
-      Object.assign(TestBed.inject(BreakpointsService), {
-        isPhone: signal(true),
-        isShortLandscape: signal(false),
+      beforeEach(() => {
+        Object.assign(TestBed.inject(BreakpointsService), {
+          // A phone on its side, or a small tablet: the navbar is collapsed.
+          isPhone: signal(false),
+          isNavCollapsed: signal(true),
+          isShortLandscape: signal(true),
+          isTouch: signal(isTouch),
+        });
+        fixture = TestBed.createComponent(CardSearchPanelComponent);
+        component = fixture.componentInstance;
+        document.body.appendChild(fixture.nativeElement);
+        show({ commanderCard: makeCard({ oracleId: 'oracle-c', name: 'Chief' }) });
       });
-      fixture = TestBed.createComponent(CardSearchPanelComponent);
-      component = fixture.componentInstance;
-      document.body.appendChild(fixture.nativeElement);
-      show({ commanderCard: makeCard({ oracleId: 'oracle-c', name: 'Chief' }) });
+
+      afterEach(() => {
+        document.documentElement.removeAttribute('data-large-text');
+        fixture.nativeElement.remove();
+      });
+
+      it('is under the title at large text, and moves back at normal text', async () => {
+        expect([answers().length, place()]).toEqual([1, 'modal-info-col']);
+
+        await largeText(true);
+        expect([answers().length, place()]).toEqual([1, slot]);
+        // First in its slot: before the picture, or before the controls beside the name.
+        expect(answers()[0].previousElementSibling).toBeNull();
+
+        await largeText(false);
+        expect([answers().length, place()]).toEqual([1, 'modal-info-col']);
+      });
     });
-
-    afterEach(() => {
-      document.documentElement.removeAttribute('data-large-text');
-      fixture.nativeElement.remove();
-    });
-
-    it('is above the picture on a phone at large text, and moves back at normal text', async () => {
-      expect([answers().length, column()]).toEqual([1, 'modal-info-col']);
-
-      await largeText(true);
-      expect([answers().length, column()]).toEqual([1, 'modal-art-col']);
-      expect(answers()[0].compareDocumentPosition(q('.modal-art'))).toBe(
-        Node.DOCUMENT_POSITION_FOLLOWING,
-      );
-
-      await largeText(false);
-      expect([answers().length, column()]).toEqual([1, 'modal-info-col']);
-    });
-  });
 
   it('gives a failed fit check its reason with no score, and offers the check again', () => {
     const commanderCard: CardDto = makeCard({ oracleId: 'oracle-c', name: 'Chief' });

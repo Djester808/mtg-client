@@ -278,26 +278,11 @@
 }
 
 .commander-card-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
   transition: transform 0.25s;
 
   .commander-card:hover & {
     transform: scale(1.04);
   }
-}
-
-.commander-card-placeholder {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 100%;
-  height: 100%;
-  font-size: 3rem;
-  color: rgba(184, 0, 224, 0.3);
-  font-weight: 700;
 }
 
 // Fills the card below the art, so the meta row (margin-top: auto) sits on the card's foot and

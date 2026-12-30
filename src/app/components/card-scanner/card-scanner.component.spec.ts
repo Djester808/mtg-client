@@ -856,8 +856,9 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       button('Scan again').click();
       render();
       take();
-      const art = el.querySelector<HTMLElement>('.guess-card img')!;
+      const art = el.querySelector<HTMLElement>('.guess-card app-tile-art')!;
       expect(getComputedStyle(art).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+      art.querySelector('img')!.dispatchEvent(new Event('load'));
     }));
   });
 
@@ -963,7 +964,9 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     const shown = thumb.querySelector('.printing-set')!.textContent!.trim();
     expect(shown).toBe('M11');
     expect(thumb.getAttribute('aria-label')!.startsWith(shown)).toBeTrue();
-    expect(thumb.querySelector('img:not(.set-icon)')!.getAttribute('alt')).toBe('');
+    const picture = thumb.querySelector('app-tile-art img')!;
+    expect(picture.getAttribute('alt')).toBe('');
+    picture.dispatchEvent(new Event('load'));
   }));
 
   // MtgEngine#568: spacing is on the 4 px scale (the 8 px steps are on it too).

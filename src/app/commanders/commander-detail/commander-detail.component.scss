@@ -40,8 +40,9 @@
 .cd-hero-bg {
   position: absolute;
   inset: 0;
-  background-size: cover;
-  background-position: center top;
+  app-tile-art {
+    height: 100%;
+  }
   opacity: 0.18;
   filter: blur(8px) saturate(0.6);
   transform: scale(1.05);
@@ -99,20 +100,28 @@
 // ── Commander card image ─────────────────────────────────────────────────────
 
 .cd-card-wrap {
+  align-self: flex-start;
+  background: none;
+  padding: 0;
+  border: 0;
   flex-shrink: 0;
   width: 200px;
   position: relative;
   overflow: hidden;
   border-radius: 14px;
 
-  &:hover .cd-card-hover-hint {
+  &:hover .cd-card-hover-hint,
+  &:focus-visible .cd-card-hover-hint {
     opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 }
 
 .cd-card-img {
-  width: 100%;
-  display: block;
   border-radius: 14px;
 }
 
@@ -129,20 +138,6 @@
   font-size: calc(28px * var(--text-scale, 1));
   color: var(--text-primary);
   pointer-events: none;
-}
-
-.cd-card-placeholder {
-  width: 200px;
-  aspect-ratio: 2/3;
-  background: rgba(20, 18, 32, 0.8);
-  border-radius: 14px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 4rem;
-  // An initial stands in for a missing picture: readable, and quieter than the name beside it.
-  color: var(--text-dim);
 }
 
 // ── Hero info ────────────────────────────────────────────────────────────────
@@ -436,22 +431,9 @@
   background: rgba(10, 8, 20, 0.5);
 }
 
-.suggest-card-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-  display: block;
-}
-
-.suggest-card-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 2.5rem;
-  color: var(--text-dim);
+.suggest-card-img,
+.cd-deck-img {
+  --tile-position: center top;
 }
 
 .suggest-card-info {
@@ -675,19 +657,6 @@
   border-radius: 5px;
   overflow: hidden;
   background: rgba(10, 8, 20, 0.5);
-}
-
-.cd-card-art {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
-.cd-card-art-placeholder {
-  width: 100%;
-  height: 100%;
-  background: rgba(20, 18, 32, 0.6);
 }
 
 .cd-card-info {
@@ -1073,24 +1042,6 @@
   overflow: hidden;
   flex-shrink: 0;
   background: rgba(10, 8, 20, 0.5);
-}
-
-.cd-deck-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  object-position: center top;
-}
-
-.cd-deck-img-placeholder {
-  width: 100%;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 1.2rem;
-  font-weight: 700;
-  color: var(--text-dim);
 }
 
 .cd-deck-info {

@@ -143,7 +143,7 @@
         <app-tile-art
           framed
           #scan
-          class="modal-scan"
+          class="modal-scan fixed-face"
           imageClass="modal-card-img"
           *ngIf="modalImage"
           [src]="modalImage"
@@ -190,7 +190,7 @@
             [cost]="effectiveCard!.manaCost"
           ></app-mana-cost>
           <span class="modal-mv" *ngIf="effectiveCard?.manaValue && !isLand">
-            <span class="modal-mv-label">CMC</span>{{ effectiveCard!.manaValue }}
+            <span class="modal-mv-label">Mana value</span>{{ effectiveCard!.manaValue }}
           </span>
         </div>
       </div>

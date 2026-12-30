@@ -1979,7 +1979,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   startEditColumnLabel(col: FreeColumn): void {
     this.editingColumnId = col.id;
     this.columnLabelDraft = col.label;
-    this.cdr.markForCheck();
+    // Drawn now, so the field can be focused: `autofocus` is not honoured on a field added late.
+    this.cdr.detectChanges();
+    const field = this.host.nativeElement.querySelector<HTMLInputElement>('.col-label-input');
+    // The model reaches the field a turn later, so it is filled here to be selected.
+    if (!field) return;
+    field.value = col.label;
+    field.focus({ preventScroll: true });
+    field.select();
+  }
+
+  /** After Enter or Escape the field goes, so focus goes back to that column's pencil. */
+  focusColumnPencil(colId: string): void {
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`.free-col[data-col-id="${colId}"] .col-edit-hint`)
+      ?.focus({ preventScroll: true });
   }
 
   commitColumnLabel(): void {

@@ -8,6 +8,25 @@ import {
 } from '../models/collection-import.models';
 import { ImportChoices, chosenPrinting, lineFinish } from './collection-import';
 
+const loaded = (row: CollectionImportRowDto) => row.reasonCode !== 'printingUnavailable';
+
+/** A second read may fail a card the first one loaded: that row stays as it was. */
+export function keepLoaded(before: CollectionImportRowDto[], after: CollectionImportRowDto[]) {
+  const good = new Map(before.filter(loaded).map((row) => [row.line, row]));
+  return after.map((row) => (loaded(row) ? row : (good.get(row.line) ?? row)));
+}
+
+/** Whether a row that loaded both times now says something else about what is owned. */
+export function ownedCountsDiffer(
+  before: CollectionImportRowDto[],
+  after: CollectionImportRowDto[],
+) {
+  const owned = (row: CollectionImportRowDto) =>
+    JSON.stringify([row.match, ...(row.candidates ?? [])].map((p) => p && [p.scryfallId, p.owned]));
+  const was = new Map(before.filter(loaded).map((row) => [row.line, owned(row)]));
+  return after.some((row) => loaded(row) && was.has(row.line) && was.get(row.line) !== owned(row));
+}
+
 /** Only manual corrections need a lookup. A failed lookup is different from an empty binder. */
 export function addOwnedCounts(
   candidates: CollectionImportPrintingDto[],

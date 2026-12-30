@@ -3867,6 +3867,22 @@ describe('DeckDetailComponent — View panel', () => {
     const header = el.querySelector('.group-header')!.textContent!;
     expect(el.querySelector('.group-price')!.textContent).toBe('No price');
     expect(header).not.toContain('$');
+    // Said once: the count of unpriced copies would only repeat it.
+    expect(el.querySelector('.group-line .sr-only')).toBeNull();
+    expect(el.querySelector('.group-line')!.getAttribute('title')).toBeNull();
+  });
+
+  it('shows no price text on a column without cards', async () => {
+    localStorage.setItem('deck-show-prices', 'true');
+    const { el, fixture, component, deck } = await page();
+    component.setLayout('free', deck);
+    component.addFreeColumn();
+    fixture.detectChanges();
+    const columns = el.querySelectorAll('.free-col-header');
+    const empty = columns[columns.length - 1];
+    expect(empty.querySelector('.group-count')!.textContent).toBe('0');
+    expect(empty.querySelector('.group-line')).toBeNull();
+    expect(columns[0].querySelector('.group-price')).not.toBeNull();
   });
 
   it('resets the view and nothing else', async () => {
@@ -7961,5 +7977,112 @@ describe('DeckDetailComponent — designating commanders', () => {
     expect(document.activeElement).toBe(
       fixture.nativeElement.querySelector('.cp-portrait-wrap button.cp-portrait'),
     );
+  });
+});
+
+// ── The calm header's controls (MtgEngine#1157) ──────────────────────────────
+
+describe('DeckDetailComponent — column rename, tag removal and header menus', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  async function page(deck: DeckDetailDto = makeDeck([makeDeckCard()], 'commander')) {
+    const ctx = await setup();
+    const show = (activeDeck: DeckDetailDto) => {
+      ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+      ctx.fixture.detectChanges();
+    };
+    show(deck);
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    const find = <T extends HTMLElement = HTMLElement>(selector: string) =>
+      el.querySelector<T>(selector)!;
+    const press = (target: Element, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    return { ...ctx, el, deck, show, find, press };
+  }
+
+  for (const key of ['Enter', 'Escape']) {
+    it(`a column rename takes focus, and ${key} gives it back to the pencil`, async () => {
+      const { component, fixture, deck, find, press, el } = await page();
+      component.setViewMode('free', deck);
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      const name = component.freeColumns[0].label;
+      find('.col-edit-hint').click();
+
+      const field = find<HTMLInputElement>('.col-label-input');
+      expect(document.activeElement).toBe(field);
+      expect(field.getAttribute('aria-label')).toBe('Column name');
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, name.length]);
+
+      const passedOn = press(field, key);
+      // Enter left to the browser would press the pencil that just took focus, and reopen.
+      expect(passedOn).toBe(key !== 'Enter');
+      expect(el.querySelector('.col-label-input')).toBeNull();
+      expect(document.activeElement).toBe(find('.col-edit-hint'));
+      el.remove();
+    });
+  }
+
+  /** The Tags drawer of a deck with three tags; `remove` presses a tag's X and draws the rest. */
+  async function tags() {
+    const ctx = await page({ ...makeDeck(), tags: ['one', 'two', 'three'] });
+    ctx.component.openSidePanel('tags');
+    ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    ctx.fixture.detectChanges();
+    const button = (tag: string) => ctx.find(`[aria-label="Remove tag ${tag}"]`);
+    // The mock store does not reduce: draw the shorter list as the reducer would.
+    (ctx.store.dispatch as jasmine.Spy).and.callFake((action: { tags?: string[] }) => {
+      if (action.tags) ctx.show({ ...ctx.deck, tags: action.tags });
+    });
+    const remove = (tag: string, detail: number) => {
+      button(tag).focus();
+      button(tag).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    };
+    return { ...ctx, button, remove };
+  }
+
+  it('leaves focus alone when a tag is removed with a pointer', async () => {
+    const { button, remove, el } = await tags();
+    remove('two', 1);
+    expect(document.activeElement).not.toBe(button('three'));
+    expect(document.activeElement).not.toBe(button('one'));
+    el.remove();
+  });
+
+  it('offers a published deck its Published link, also offline, and no Publish', async () => {
+    const { fixture, find, el } = await page({ ...makeDeck(), isPublished: true });
+    TestBed.inject(ToastService).setStatus('You’re offline.');
+    fixture.detectChanges();
+    find('.deck-more-btn').click();
+    fixture.detectChanges();
+    const item = document.querySelector('.tile-menu [data-id="published"]')!;
+    expect(item.textContent!.trim()).toBe('Published');
+    expect(item.getAttribute('aria-disabled')).toBeNull();
+    expect(document.querySelector('.tile-menu [data-id="publish"]')).toBeNull();
+    el.remove();
+  });
+
+  it('closes an open format menu when another drawer opens', async () => {
+    const { component, fixture, find, el } = await page();
+    const draw = () => {
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+    };
+    find('.deck-status-btn').click();
+    draw();
+    find('.format-btn').click();
+    draw();
+    expect(el.querySelector('.format-menu')).not.toBeNull();
+    component.openSidePanel('commander');
+    draw();
+    component.openSidePanel('rules');
+    draw();
+    expect(el.querySelector('.format-btn')).not.toBeNull();
+    expect(el.querySelector('.format-menu')).toBeNull();
+    el.remove();
   });
 });

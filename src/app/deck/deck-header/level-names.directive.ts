@@ -1,21 +1,27 @@
-import { AfterViewInit, Directive, ElementRef, OnDestroy, inject } from '@angular/core';
+import { AfterViewInit, Directive, ElementRef, NgZone, OnDestroy, inject } from '@angular/core';
 
 /** Free arrange columns keep room for the tallest column name on the board, so the counts,
  * prices and first cards stand level. `--col-name-lines` carries that name's line count. */
 @Directive({ selector: '[appLevelNames]', standalone: true })
 export class LevelNamesDirective implements AfterViewInit, OnDestroy {
   private readonly host: HTMLElement = inject(ElementRef<HTMLElement>).nativeElement;
-  private readonly sizes = new ResizeObserver(() => this.level());
-  private readonly names = new MutationObserver(() => this.watch());
+  private readonly zone = inject(NgZone);
+  private sizes?: ResizeObserver;
+  private names?: MutationObserver;
 
   ngAfterViewInit(): void {
-    this.names.observe(this.host, { childList: true, subtree: true, characterData: true });
-    this.watch();
+    // Made outside Angular: zone.js binds a MutationObserver to the zone it is created in.
+    this.zone.runOutsideAngular(() => {
+      this.sizes = new ResizeObserver(() => this.level());
+      this.names = new MutationObserver(() => this.watch());
+      this.names.observe(this.host, { childList: true, subtree: true, characterData: true });
+      this.watch();
+    });
   }
 
   ngOnDestroy(): void {
-    this.sizes.disconnect();
-    this.names.disconnect();
+    this.sizes?.disconnect();
+    this.names?.disconnect();
   }
 
   private labels(): HTMLElement[] {
@@ -23,9 +29,10 @@ export class LevelNamesDirective implements AfterViewInit, OnDestroy {
   }
 
   private watch(): void {
-    this.sizes.disconnect();
-    this.sizes.observe(this.host);
-    for (const label of this.labels()) this.sizes.observe(label);
+    const sizes = this.sizes!;
+    sizes.disconnect();
+    sizes.observe(this.host);
+    for (const label of this.labels()) sizes.observe(label);
     this.level();
   }
 

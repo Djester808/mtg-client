@@ -330,7 +330,6 @@ test('a partner added across a format change explains the result after the panel
   const { route, writes, id } = await pendingPartner(page);
   await page.locator('.side-panel.is-open .side-panel-close').click();
   await textScale(page, 2);
-  // Format sits in the Rules tab (MtgEngine#1157); close it again so no drawer covers the toast.
   await openDeckFormat(page);
   await page.locator('.format-menu-item').filter({ hasText: 'Brawl' }).click();
   await expect.poll(() => writes).toEqual([{ format: 'brawl' }]);
