@@ -96,7 +96,7 @@
             [open]="comparisons().length <= 8"
           >
             <summary class="disclosure-row">
-              <h3>
+              <h3 tabindex="-1">
                 Copy counts <span>{{ comparisons().length }}</span>
               </h3>
               <i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
@@ -125,7 +125,7 @@
             </ul>
           </details>
           <section class="import-group" *ngIf="toChoose().length" aria-labelledby="import-choose">
-            <h3 id="import-choose">
+            <h3 tabindex="-1" id="import-choose">
               Choose a printing <span>{{ toChoose().length }}</span>
             </h3>
             <ul [attr.inert]="busy() ? '' : null">
@@ -166,8 +166,61 @@
             </ul>
           </section>
 
+          <section
+            class="import-group"
+            *ngIf="unavailable().length as count"
+            aria-labelledby="import-unavailable"
+          >
+            <h3 id="import-unavailable">
+              Printings didn't load <span>{{ count }}</span>
+            </h3>
+            <div class="import-hint import-retry">
+              <span
+                >The names are right. Try again, or
+                {{ count === 1 ? 'this card is skipped.' : 'these cards are skipped.' }}</span
+              >
+              <span class="import-retry-action">
+                <button
+                  type="button"
+                  class="import-secondary"
+                  aria-label="Try again"
+                  [attr.aria-describedby]="retrySeconds() ? 'import-retry-wait' : null"
+                  [attr.aria-disabled]="
+                    reading() || busy() || looking() || !!retrySeconds() || null
+                  "
+                  [attr.aria-busy]="reading() || null"
+                  (click)="previewAgain(true)"
+                >
+                  <span>Try again</span>
+                  <span *ngIf="reading()">Trying…</span>
+                </button>
+                <span
+                  id="import-retry-wait"
+                  *ngIf="retrySeconds() as seconds"
+                  aria-live="off"
+                  >{{ ' in ' + seconds + ' s' }}</span
+                >
+              </span>
+            </div>
+            <p class="import-row-error" role="alert" *ngIf="retryError() as message">
+              {{ message }}
+            </p>
+            <ul>
+              <li
+                class="import-row"
+                *ngFor="let row of unavailable(); trackBy: trackLine"
+                [attr.data-line]="row.line"
+              >
+                <div class="import-row-text">
+                  <span class="import-row-name">{{ row.name }}</span>
+                  <span class="import-row-meta">{{ meta().get(row.line) }}</span>
+                </div>
+              </li>
+            </ul>
+          </section>
+
           <section class="import-group" *ngIf="notFound().length" aria-labelledby="import-missing">
-            <h3 id="import-missing">
+            <h3 tabindex="-1" id="import-missing">
               Not found <span>{{ notFound().length }}</span>
             </h3>
             <ul [attr.inert]="busy() ? '' : null">
@@ -209,14 +262,14 @@
                         (keydown.enter)="find(row)"
                         maxlength="200"
                         autocomplete="off"
-                        [readonly]="fix.busy"
+                        [readonly]="fix.busy || reading()"
                     /></label>
                     <!-- Not disabled while it looks, which would drop focus; find() waits. -->
                     <button
                       type="button"
                       class="import-secondary"
                       (click)="find(row)"
-                      [attr.aria-disabled]="fix.busy || null"
+                      [attr.aria-disabled]="fix.busy || reading() || null"
                     >
                       {{ fix.busy ? 'Finding…' : 'Find card' }}
                     </button>
@@ -258,7 +311,7 @@
           </section>
 
           <section class="import-group" *ngIf="invalid().length" aria-labelledby="import-bad">
-            <h3 id="import-bad">
+            <h3 tabindex="-1" id="import-bad">
               Bad rows <span>{{ invalid().length }}</span>
             </h3>
             <p class="import-hint">
@@ -281,7 +334,7 @@
             [open]="matchedCount() <= 8"
           >
             <summary class="disclosure-row">
-              <h3>
+              <h3 tabindex="-1">
                 Ready to import <span>{{ matchedCount() }}</span>
               </h3>
               <i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
@@ -337,8 +390,13 @@
                 >
                 <ng-template #noTotals
                   >Each listed finish now holds the count from the file.</ng-template
-                ></ng-container
-              >
+                >
+                <ng-container *ngIf="unavailable().length as count"
+                  >{{ ' ' }}Left out {{ count }}
+                  {{ count === 1 ? 'card because its' : 'cards because their' }} printings didn't
+                  load.
+                </ng-container>
+              </ng-container>
               <ng-template #undoneText
                 >The import was undone. <strong>{{ collectionName }}</strong> is as it was
                 before.</ng-template
@@ -380,6 +438,7 @@
         </button>
       </div>
       <p class="sr-only" role="status">{{ footerNote() }}</p>
+      <p class="sr-only" role="status">{{ retryResult() }}</p>
       <ng-container *ngSwitchCase="'choose'">
         <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
           Cancel
@@ -398,9 +457,11 @@
       <ng-container *ngSwitchCase="'preview'">
         <p class="import-footnote" *ngIf="!tally().ready">
           {{
-            tally().open + tally().notFound
-              ? 'Nothing to import yet. Choose a printing for a row, or go back and pick another file.'
-              : 'Nothing to import. Go back and pick another file.'
+            unavailable().length && !tally().open
+              ? 'Nothing to import yet.'
+              : tally().open + tally().notFound
+                ? 'Nothing to import yet. Choose a printing for a row, or go back and pick another file.'
+                : 'Nothing to import. Go back and pick another file.'
           }}
         </p>
         <p class="import-footnote" role="status" *ngIf="recounted() && !footerError()">
@@ -415,7 +476,7 @@
           class="import-primary"
           [attr.data-digits]="('' + tally().copies).length"
           (click)="commit()"
-          [disabled]="!busy() && (looking() || !tally().ready || overLimit())"
+          [disabled]="!busy() && (reading() || looking() || !tally().ready || overLimit())"
           [attr.aria-disabled]="busy() || null"
         >
           <!-- One span: the button is a flex box, which would drop the space before "cards". -->
@@ -432,7 +493,7 @@
             type="button"
             class="import-primary"
             (click)="previewAgain()"
-            [attr.aria-disabled]="reading() || null"
+            [attr.aria-disabled]="reading() || looking() || !!retrySeconds() || null"
           >
             {{ reading() ? 'Reading file…' : 'Preview again' }}
           </button>

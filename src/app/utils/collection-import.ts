@@ -27,6 +27,7 @@ export interface ImportTally {
   open: number;
   /** Rows whose card the server could not find; they are skipped unless fixed. */
   notFound: number;
+  unavailable: number;
   invalid: number;
 }
 
@@ -100,6 +101,7 @@ export function importTally(
     copies: 0,
     open: 0,
     notFound: 0,
+    unavailable: 0,
     invalid: 0,
   };
   for (const row of rows) {
@@ -109,7 +111,8 @@ export function importTally(
       tally.ready++;
       if (row.finishAssumed) tally.assumed[lineFinish(row, printing)]++;
       tally.copies += row.quantity;
-    } else if (row.status === 'unmatched') tally.notFound++;
+    } else if (row.reasonCode === 'printingUnavailable') tally.unavailable++;
+    else if (row.status === 'unmatched') tally.notFound++;
     else tally.open++;
   }
   return tally;
@@ -240,6 +243,7 @@ export function importRefusal(
 export function importSkipNote(tally: ImportTally, leftOut = 0): string {
   const parts = [
     tally.open && `${tally.open} ${tally.open === 1 ? 'needs' : 'need'} a printing`,
+    tally.unavailable && `${tally.unavailable} with printings that didn't load`,
     tally.notFound && `${tally.notFound} not found`,
     tally.invalid && `${tally.invalid} bad`,
     leftOut && `${leftOut} left out`,

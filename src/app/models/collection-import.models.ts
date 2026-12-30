@@ -56,6 +56,8 @@ export interface CollectionImportRowDto extends CollectionImportOwnerFields {
   line: number;
   status: 'matched' | 'ambiguous' | 'unmatched' | 'invalid';
   reason: string | null;
+  /** Older previews omit the code, even when the name could not be matched. */
+  reasonCode?: string | null;
   /** A text line with no finish defaults to nonfoil. Older previews only carry a reason. */
   finishAssumed?: boolean;
   name: string;

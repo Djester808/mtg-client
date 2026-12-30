@@ -60,7 +60,7 @@ import {
 import { finishInfo } from '../../models/card-finishes';
 import { rereadImport } from '../../utils/import-reread';
 import { showRefusedRow } from '../../utils/import-row-focus';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { describeHttpError, retryAfterSeconds, waitMs } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
 export const READY_ROWS_SHOWN = 100;
@@ -115,6 +115,10 @@ export class CollectionImportComponent {
    * Escape stay live and drop the request, so a lost connection cannot trap the user.
    */
   readonly reading = signal(false);
+  readonly retrySeconds = signal(0);
+  readonly retryResult = signal('');
+  readonly retryError = signal('');
+  private retryTimer?: ReturnType<typeof setTimeout>;
   private readSub: Subscription | null = null;
   private readonly cancelFixes = new Subject<void>();
   /** A commit is on its way. It locks the sheet: an import half-seen is worse than a wait. */
@@ -193,7 +197,12 @@ export class CollectionImportComponent {
     importNewLocations(this.preview()?.newLocations, importLines(this.rows(), this.choices())),
   );
   readonly toChoose = computed(() => this.rows().filter((r) => r.status === 'ambiguous'));
-  readonly notFound = computed(() => this.rows().filter((r) => r.status === 'unmatched'));
+  readonly unavailable = computed(() =>
+    this.rows().filter((r) => r.reasonCode === 'printingUnavailable'),
+  );
+  readonly notFound = computed(() =>
+    this.rows().filter((r) => r.status === 'unmatched' && r.reasonCode !== 'printingUnavailable'),
+  );
   readonly invalid = computed(() => this.rows().filter((r) => r.status === 'invalid'));
   private readonly matched = computed(() => this.rows().filter((r) => r.status === 'matched'));
   readonly matchedCount = computed(() => this.matched().length);
@@ -216,12 +225,14 @@ export class CollectionImportComponent {
   });
 
   setSource(value: string) {
+    if (this.source !== value) this.resetRetry();
     this.source = value as CollectionImportSource | '';
   }
 
   /** Takes the chosen file, and says at once when it is too large to send. */
   pickFile(input: HTMLInputElement) {
     const { file, error } = pickedImportFile(input.files);
+    this.resetRetry();
     this.file.set(file);
     this.error.set(error);
   }
@@ -256,6 +267,7 @@ export class CollectionImportComponent {
 
   /** Drops a preview in flight: the request is aborted, and nothing it returns is shown. */
   private endRead() {
+    this.resetRetry();
     this.cancelFixes.next();
     this.countPage.set(0);
     this.readSub?.unsubscribe();
@@ -400,7 +412,7 @@ export class CollectionImportComponent {
   find(row: CollectionImportRowDto) {
     const fix = this.fixes().get(row.line);
     const name = fix?.name.trim() ?? '';
-    if (!fix || fix.busy || this.busy()) return;
+    if (!fix || fix.busy || this.busy() || this.reading()) return;
     if (!name) {
       this.setFix(row.line, { ...fix, error: 'Type the card name.' });
       return;
@@ -448,7 +460,8 @@ export class CollectionImportComponent {
 
   commit() {
     const lines = importLines(this.rows(), this.choices());
-    if (this.busy() || this.looking() || !lines.length || this.overLimit()) return;
+    if (this.busy() || this.reading() || this.looking() || !lines.length || this.overLimit())
+      return;
     // Taken now: a refusal names lines by their place in this request.
     const sent = importSent(this.rows(), this.choices());
     this.busy.set(true);
@@ -469,6 +482,7 @@ export class CollectionImportComponent {
           }
           // Nothing is left to give back once the rows are saved.
           this.leftOut.set(null);
+          this.resetRetry();
           this.result.set(result);
           this.imported.emit();
           this.focusStep();
@@ -501,12 +515,16 @@ export class CollectionImportComponent {
   }
 
   /**
-   * Reads the same file again after the binder changed under the preview, for its new counts.
+   * Reads the same file again for unavailable printings or after the binder changed.
    * The reader's choices, fixed names, left-out rows and place in the list all stay.
    */
-  previewAgain() {
+  previewAgain(retry = false) {
     const file = this.file();
-    if (!file || this.busy() || this.reading()) return;
+    if (!file || this.busy() || this.reading() || this.looking() || this.retrySeconds()) return;
+    const missing = this.unavailable();
+    if (retry && !missing.length) return;
+    this.resetRetry();
+    if (retry) this.quietSummary.set(true);
     this.reading.set(true);
     this.error.set('');
     this.recounted.set(false);
@@ -516,27 +534,82 @@ export class CollectionImportComponent {
       next: ({ preview, cards }) => {
         this.readSub = null;
         this.reading.set(false);
-        this.recount(preview, cards);
+        this.recount(preview, cards, retry ? missing : null);
       },
       error: (e) => {
         this.readSub = null;
         this.reading.set(false);
-        this.error.set(previewErrorText(e));
+        const message = previewErrorText(e);
+        if (retry) this.retryError.set(message);
+        else this.error.set(message);
+        if (e.status === 429)
+          this.holdRetry(retryAfterSeconds(e.headers) ?? Math.ceil(waitMs(message) / 1000));
       },
     });
   }
 
-  private recount(preview: CollectionImportPreviewDto, cards: CollectionCardDto[]) {
+  private resetRetry() {
+    clearTimeout(this.retryTimer);
+    this.retrySeconds.set(0);
+    this.retryResult.set('');
+    this.retryError.set('');
+  }
+
+  private holdRetry(seconds: number) {
+    const until = Date.now() + seconds * 1000;
+    const update = () => {
+      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      this.retrySeconds.set(left);
+      if (left) this.retryTimer = setTimeout(update, 1000);
+      else this.retryError.set('');
+    };
+    update();
+  }
+
+  private recount(
+    preview: CollectionImportPreviewDto,
+    cards: CollectionCardDto[],
+    missing: CollectionImportRowDto[] | null,
+  ) {
+    const host = this.host.nativeElement;
+    const button = host.querySelector<HTMLElement>('.import-retry button');
+    const top = button?.getBoundingClientRect().top;
+    const sections = Array.from(host.querySelectorAll('details'), (section) => ({
+      section,
+      open: section.open,
+    }));
     const { fixes, choices } = recountChoices(preview.rows, this.fixes(), this.choices(), cards);
     this.fixes.set(fixes);
     this.choices.set(choices);
     this.preview.set(preview);
     this.stale.set(false);
     this.error.set('');
-    this.recounted.set(true);
+    this.recounted.set(!missing);
+    if (missing) {
+      const left = new Set(this.unavailable().map((row) => row.line));
+      const loaded = missing.filter((row) => !left.has(row.line)).length;
+      this.retryResult.set(
+        `${loaded} ${loaded === 1 ? 'card' : 'cards'} loaded, ${left.size} still missing`,
+      );
+      if (left.size) this.holdRetry(15);
+    }
     this.cdr.detectChanges();
+    // A count crossing eight changes the default disclosure state. Keep the reader's choice.
+    for (const { section, open } of sections) section.open = open;
+    if (missing) {
+      const target = this.unavailable().length
+        ? button
+        : (host.querySelector<HTMLElement>('#import-missing, #import-bad, .import-ready h3') ??
+          host.querySelector<HTMLElement>('#import-choose, .import-counts h3') ??
+          host.querySelector<HTMLElement>('[data-step-focus]'));
+      if (target && top !== undefined) {
+        const body = host.querySelector<HTMLElement>('.import-body')!;
+        body.scrollTop += target.getBoundingClientRect().top - top;
+        target.focus({ preventScroll: true });
+      }
+      return;
+    }
     // Without moving the list: the reader goes on from where they were.
-    const host = this.host.nativeElement;
     (
       host.querySelector<HTMLElement>('.import-actions .import-primary:not(:disabled)') ??
       host.querySelector<HTMLElement>('[data-step-focus]')
