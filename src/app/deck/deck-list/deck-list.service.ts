@@ -280,8 +280,10 @@ export class DeckListService {
   importDeck(
     request: ImportDeckRequest,
     done: (result: ImportDeckResult) => void,
-    failed: (message: string) => void,
+    failed: (message: string, unanswered: boolean) => void,
   ) {
+    // Offline from the start, nothing is sent, so there is no deck to look for.
+    const offline = !navigator.onLine;
     this.api
       .importDeck(request)
       .pipe(takeUntil(this.sessionEnd))
@@ -302,16 +304,19 @@ export class DeckListService {
         },
         error: (err) => {
           // No answer is not a refusal: the deck may be saved, so ask for the list again.
-          const unsure = [0, 408, 504].includes(err.status);
+          const unsure = !offline && [0, 408, 504].includes(err.status);
           if (unsure) this.store.dispatch(DeckActions.loadDecks());
-          const message = unsure
-            ? 'This deck may already be there. Check your decks first.'
-            : loadFailure(err).message ||
-              (err.status === 413
-                ? IMPORT_TOO_LARGE
-                : describeHttpError(err, 'Check the deck list and try again.'));
+          const message =
+            offline && err.status === 0
+              ? 'Cannot reach the server. Check your connection.'
+              : unsure
+                ? 'This deck may already be there. Check your decks first.'
+                : loadFailure(err).message ||
+                  (err.status === 413
+                    ? IMPORT_TOO_LARGE
+                    : describeHttpError(err, 'Check the deck list and try again.'));
           if (this.destroyed) this.toast.error(message);
-          else failed(message);
+          else failed(message, unsure);
         },
       });
   }

@@ -74,7 +74,9 @@
             <div role="alert">
               <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
               <div>
-                <strong>{{ fileError ? 'File not selected' : 'Import failed' }}</strong>
+                <strong>{{
+                  fileError ? 'File not selected' : unanswered ? 'No answer' : 'Import failed'
+                }}</strong>
                 <div>{{ fileError || importError }}</div>
               </div>
             </div>

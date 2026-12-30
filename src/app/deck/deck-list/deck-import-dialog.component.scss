@@ -10,6 +10,9 @@
 
 .modal-overlay {
   @include dialog-overlay;
+  // The offline bar is drawn over every window, under the navbar. While it is up the window
+  // starts below it: --nav-top then, and nothing while --status-h is 0.
+  padding-top: max(var(--safe-top), min(var(--status-h) * 100, var(--nav-top)));
 }
 
 .modal {

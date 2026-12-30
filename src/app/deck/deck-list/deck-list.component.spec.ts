@@ -2307,6 +2307,9 @@ describe('Deck list organisation', () => {
       if (message === unsure) t.get().flush(mixed);
       else t.http.expectNone('/api/decks');
       expect(t.query('[role=alert]').textContent).toContain(message);
+      expect(t.query('[role=alert] strong').textContent).toBe(
+        message === unsure ? 'No answer' : 'Import failed',
+      );
       expect(document.activeElement).toBe(t.query('.submit-btn'));
       expect(t.query('.submit-btn').textContent!.trim()).toBe('Try again');
       t.click('.import-modal .submit-btn');
@@ -2449,6 +2452,37 @@ describe('Deck list organisation', () => {
       'No card with this name. Did you mean Lightning Blow?',
     );
     expect(t.query('[data-line="2"] div > div').textContent).toBe('No card has this name.');
+  });
+  it('says the server was not reached when the device was offline and nothing was sent', async () => {
+    spyOnProperty(navigator, 'onLine').and.returnValue(false);
+    const t = await sent();
+    t.req.error(new ProgressEvent('error'));
+    t.draw();
+    t.http.expectNone('/api/decks');
+    expect(t.query('[role=alert] strong').textContent).toBe('Import failed');
+    expect(t.query('[role=alert]').textContent).toContain(
+      'Cannot reach the server. Check your connection.',
+    );
+  });
+  it('puts focus on Open deck, described by the result, when a kept review is reopened', async () => {
+    const t = await sent();
+    t.click('.import-modal .modal-close-btn');
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    t.click('button.import-btn');
+    await t.fixture.whenStable();
+    expect(document.activeElement).toBe(t.query('.submit-btn'));
+    expect(document.activeElement!.getAttribute('aria-describedby')).toBe('import-result-summary');
+  });
+  it('clears a kept review on signing out', async () => {
+    const t = await sent();
+    t.click('.import-modal .modal-close-btn');
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    t.click('button.import-btn');
+    expect(t.el.querySelector('#import-result-summary')).toBeNull();
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('');
   });
   it('opens an empty form after a review is closed', async () => {
     const t = await sent();

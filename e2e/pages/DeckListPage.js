@@ -38,7 +38,6 @@ class DeckListPage extends BasePage {
     await cards[0].click();
   }
 
-  // A clean import goes straight to the deck. With issues, the dialog holds its id.
   /** Fills the open import window and sends it. The one place that knows which component it is. */
   async submitImport(name, text, format = null) {
     await this.driver.executeScript(
@@ -56,6 +55,7 @@ class DeckListPage extends BasePage {
     );
   }
 
+  // A clean import goes straight to the deck. With issues, the dialog holds its id.
   async importedDeckId() {
     return this.driver.wait(async () => {
       const url = await this.driver.getCurrentUrl();

@@ -307,6 +307,37 @@ test('the form and twelve mixed issues keep the primary action visible at both t
     }
   }
 });
+test('no offline bar lies over the no-answer alert', async ({ page }, info) => {
+  for (const [width, height, scale] of info.project.use.hasTouch
+    ? ([
+        [375, 667, 1],
+        [667, 375, 1],
+        [320, 568, 2],
+      ] as const)
+    : ([[1280, 800, 1]] as const)) {
+    await resize(page, { width, height });
+    await textScale(page, scale);
+    const modal = await openDialog(page, 'Import Deck');
+    await modal.locator('textarea').fill('1 Island');
+    await page.route(endpoint, (r) => r.abort(), { times: 1 });
+    await page.route('**/api/decks', (r) => r.abort(), { times: 1 });
+    await submit(modal).click();
+    const bar = page.locator('.status-line.is-up');
+    await expect(bar).toBeVisible();
+    const where = width + 'x' + height + '-' + scale * 100;
+    await expect(modal.getByRole('alert').locator('strong')).toHaveText('No answer');
+    await settle(modal);
+    await capture(page, where + '-no-answer');
+    const under = (await bar.boundingBox())!;
+    for (const part of ['[role=alert] strong', '[role=alert] strong + div', '.modal-close-btn']) {
+      const box = (await modal.locator(part).boundingBox())!;
+      expect(box.y, where + ' ' + part).toBeGreaterThanOrEqual(under.y + under.height - 1);
+    }
+    await expect(modal.getByRole('alert')).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await page.reload();
+  }
+});
 test('Remove file sits by the name, no divider ends a group and the example is whole', async ({
   page,
 }, info) => {

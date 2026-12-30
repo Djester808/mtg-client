@@ -52,6 +52,7 @@ export class DeckImportDialogComponent implements OnDestroy {
   importState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
   importResult: ImportDeckResult | null = null;
   importError = '';
+  unanswered = false;
 
   constructor() {
     sessionChanges(inject(ActionsSubject))
@@ -71,6 +72,8 @@ export class DeckImportDialogComponent implements OnDestroy {
   openImportModal(): void {
     this.showImportModal = true;
     this.cdr.markForCheck();
+    // A kept review opens as it does straight after the answer.
+    if (this.review) this.focusImport('.submit-btn');
   }
 
   private resetImport() {
@@ -138,6 +141,7 @@ export class DeckImportDialogComponent implements OnDestroy {
       return;
     if (!this.importFile && this.importText.length > MAX_CHARS) {
       this.importState = 'error';
+      this.unanswered = false;
       this.importError = 'The list is over 50,000 characters. Split it and import each part.';
       this.focusImport('.submit-btn');
       return;
@@ -166,8 +170,9 @@ export class DeckImportDialogComponent implements OnDestroy {
         } else if (closed) this.resetImport();
         else this.goToImportedDeck();
       },
-      (message) => {
+      (message, unanswered) => {
         this.importState = 'error';
+        this.unanswered = unanswered;
         this.importError = message;
         if (this.showImportModal) this.focusImport('.submit-btn');
         else this.toast.error(message);
