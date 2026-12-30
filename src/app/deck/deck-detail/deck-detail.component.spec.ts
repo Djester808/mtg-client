@@ -2681,8 +2681,8 @@ describe('DeckDetailComponent — detail cover picker', () => {
       .map(([action]) => action)
       .filter((action) => action.type === DeckActions.updateDeckMeta.type);
     expect(sent.length).toBe(1);
-    const { type: _type, id, ...patch } = sent[0];
-    expect(id).toBe('deck-1');
+    const { type, id, ...patch } = sent[0];
+    expect([type, id]).toEqual([DeckActions.updateDeckMeta.type, 'deck-1']);
     expect(JSON.stringify(patch)).toBe('{"coverUri":null}');
   });
 
