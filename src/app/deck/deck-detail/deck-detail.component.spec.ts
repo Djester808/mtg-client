@@ -1206,7 +1206,10 @@ describe('DeckDetailComponent — rename', () => {
 // ── Offline: read-only, and a deck that did not load (MtgEngine#445, #443, #447) ──
 
 describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    localStorage.removeItem('deck-swap-mode');
+    TestBed.resetTestingModule();
+  });
 
   const deckWith = (notes: string) => ({ ...makeDeck([makeDeckCard()], 'commander'), notes });
 
@@ -1221,10 +1224,10 @@ describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
     };
     show(notes);
     const el = ctx.fixture.nativeElement as HTMLElement;
-    const read = (type: 'success' | 'failure') => {
+    const read = (type: 'success' | 'failure', answer = notes) => {
       TestBed.inject(ActionsSubject).next(
         type === 'success'
-          ? DeckActions.loadDeckSuccess({ deck: deckWith(notes) })
+          ? DeckActions.loadDeckSuccess({ deck: deckWith(answer) })
           : DeckActions.loadDeckFailure({ id: 'deck-1', status: 500, error: 'No' }),
       );
       ctx.fixture.detectChanges();
@@ -1340,6 +1343,57 @@ describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
     expect(line.textContent!.trim()).toBe(
       'These notes changed on another device. Yours replace them when you leave this box.',
     );
+  });
+
+  // The saved copy already said B, so the real read saying B changes nothing in the store.
+  for (const typed of [false, true])
+    it('shows the newer notes a saved copy hid, typed over them: ' + typed, async () => {
+      const { component, el, show, read } = await page();
+      const notice = TestBed.inject(OfflineNoticeService);
+      component['openSidePanel']('notes');
+      if (typed) component.notesDraft = 'mine';
+      notice.showingSaved(1);
+      show('theirs');
+      notice.reachedServer();
+
+      read('success', 'theirs');
+
+      expect(component.notesDraft).toBe(typed ? 'mine' : 'theirs');
+      expect(el.querySelector('.cp-notes-conflict')!.textContent!.includes('another device')).toBe(
+        typed,
+      );
+    });
+
+  it('takes no notes from a read while a notes save is still waiting', async () => {
+    const { component, show, read } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    show('mine', [{ edit: { id: 'deck-1', notes: 'mine' } }]);
+
+    read('success', 'older');
+
+    expect(component.notesDraft).toBe('mine');
+    expect(component.notesConflict).toBeFalse();
+  });
+
+  it('offers Try again in Build, outside the inert board, when a held deck’s reread fails', async () => {
+    // Build is remembered, so the page opens straight into it.
+    localStorage.setItem('deck-swap-mode', '1');
+    const { component, el, read } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    expect(component.swapMode).toBeTrue();
+    notice.showingSaved(1);
+    read('success');
+    notice.reachedServer();
+    read('failure');
+
+    const again = Array.from(el.querySelectorAll<HTMLButtonElement>('.stale-rows button'));
+    expect(again.length).toBe(1);
+    expect(again[0]?.closest('[inert]')).toBeNull();
+    expect(again[0]?.closest('app-deck-build')).not.toBeNull();
+    const reread = spyOn(component, 'reread');
+    again[0]?.click();
+    expect(reread).toHaveBeenCalled();
   });
 
   it('holds a saved copy read-only until a real read, and says when one fails', async () => {

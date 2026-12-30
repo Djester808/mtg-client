@@ -3041,28 +3041,6 @@ app-deck-detail {
     overflow-y: auto;
   }
 
-  // A saved deck's failed reread (MtgEngine#1110): words and button on one line while the
-  // words have room, so the cards start high on a short phone.
-  .detail-shell app-load-error.stale-rows {
-    align-content: center;
-    padding: 4px 0;
-
-    .le-text {
-      flex: 1 1 calc(130px * var(--text-scale, 1));
-      gap: 0;
-      text-align: left;
-      line-height: 1.3;
-    }
-
-    // Large text on a small upright phone leaves the body some 120px under the header: the
-    // button comes first there, so it is on the screen as the page comes.
-    @media (max-height: 600px) and (orientation: portrait) {
-      [data-large-text] & .le-actions {
-        order: -1;
-      }
-    }
-  }
-
   // Export and Publish: the deck's two outward actions, side by side.
 
   .rename-btn {
@@ -6655,5 +6633,30 @@ app-deck-build app-card-search-panel.workspace-panel {
     flex-direction: column;
     max-height: none;
     overflow: visible;
+  }
+}
+
+// A saved copy's failed reread (MtgEngine#1110), on the deck and in the binder's Build: words and
+// button on one line while the words have room, so the cards start high on a short phone.
+:is(app-deck-detail, app-collection-detail) .detail-shell app-load-error[inline].stale-rows {
+  align-content: center;
+  padding: 4px 0;
+  // In a column (Build's head, the binder's side list) it keeps its own height.
+  flex: none;
+  width: 100%;
+
+  .le-text {
+    flex: 1 1 calc(130px * var(--text-scale, 1));
+    gap: 0;
+    text-align: left;
+    line-height: 1.3;
+  }
+
+  // Large text on a small upright phone leaves some 120px under the header: the button comes
+  // first there, so it is on the screen as the page comes.
+  @media (max-height: 600px) and (orientation: portrait) {
+    [data-large-text] & .le-actions {
+      order: -1;
+    }
   }
 }

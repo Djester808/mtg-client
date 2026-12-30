@@ -349,14 +349,9 @@
     >
       <!-- A saved copy whose reread failed stays up, read-only, with a way on (#1110). One
            compact line in the scroller, so a short screen keeps its cards. -->
-      <app-load-error
-        inline
-        *ngIf="rereadFailed() && notice.holding()"
-        class="stale-rows"
-        heading="This deck didn't load"
-        message="Showing what was last loaded."
-        [busy]="rereading()"
-        (action)="reread()"
+      <ng-container
+        *ngIf="rereadFailed() && notice.holding() && !swapMode"
+        [ngTemplateOutlet]="staleDeck"
       />
 
       <!-- Board tabs + deck tools share one line. The tools used to live in the
@@ -1458,6 +1453,7 @@
       [commander]="commanderCardDetails$ | async"
       (fit)="onFitRequested($event)"
       (closed)="toggleSwapMode()"
+      [notice]="rereadFailed() && notice.holding() ? staleDeck : null"
     />
 
     <!-- Suggestions panel -->
@@ -1670,6 +1666,18 @@
       <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
     </button>
   </div>
+</ng-template>
+
+<!-- A held deck's failed reread, on the board or in Build, which covers the board (#1110). -->
+<ng-template #staleDeck>
+  <app-load-error
+    inline
+    class="stale-rows"
+    heading="This deck didn't load"
+    message="Showing what was last loaded."
+    [busy]="rereading()"
+    (action)="reread()"
+  />
 </ng-template>
 
 <!-- Commander decks have their Add Cards in the validation bar; every other deck had none once

@@ -4879,13 +4879,20 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     fixture.detectChanges();
   }
 
-  it('leaves no toast over a held binder’s failed panel (MtgEngine#1110)', async () => {
+  it('says a held binder’s failure in Build, with a Try again and no toast (MtgEngine#1110)', async () => {
     await open([first]);
     click('.select-done');
     page.toggleSwapMode();
+    fixture.detectChanges();
     TestBed.inject(OfflineNoticeService).hold();
+    failRead();
 
     expect(barSays()).toBeTrue();
+    const again = document.querySelector<HTMLButtonElement>('.side-list-header .stale-rows button');
+    expect(again).not.toBeNull();
+    const retry = spyOn(page['paging'], 'retry');
+    again?.click();
+    expect(retry).toHaveBeenCalled();
   });
 
   it('holds the toast only while the selection bar says the failure, and drops the line', async () => {

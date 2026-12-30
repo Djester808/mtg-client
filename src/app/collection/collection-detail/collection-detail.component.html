@@ -434,6 +434,15 @@
             {{ totalCopies() | number }} {{ totalCopies() === 1 ? 'card' : 'cards' }}
           </span>
           <p class="side-saved" role="status" *ngIf="savedRows">Saved copy. Changes won’t save.</p>
+          <!-- Build draws no grid, so the failed reread's way on stands here (#1110). -->
+          <app-load-error
+            inline
+            *ngIf="savedRows && paging.hold === 'failed'"
+            class="stale-rows"
+            heading="Cards didn't load"
+            [message]="staleMessage"
+            (action)="paging.retry()"
+          />
         </div>
       </app-card-side-list>
     </ng-container>

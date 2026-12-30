@@ -913,6 +913,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.rereadFailed.set(false);
         if (this.notice.cutOff()) return this.notice.hold();
         this.notice.release();
+        // Newer notes a saved copy already brought change nothing in the store, so the
+        // select below says nothing: they are taken from the read itself.
+        if (!this.notesSaving) this.takeNotes(deck.notes ?? '');
         const left = this.leftUnsaved;
         this.leftUnsaved = false;
         // Changed elsewhere meanwhile: the conflict line asks first.
@@ -933,6 +936,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         const saving = decks?.pendingMeta?.some(
           ({ edit }) => edit.id === this.deckId && edit.notes !== undefined,
         );
+        this.notesSaving = !!saving;
         return deck?.id === this.deckId && !saving ? (deck.notes ?? '') : null;
       })
       .pipe(takeUntil(this.destroy$))
@@ -3998,6 +4002,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private sentNotes: string | null = null;
   /** Typed text left in the box while the deck was held: saved once the real read is in. */
   private leftUnsaved = false;
+  /** A save of the notes waits for its answer: a read may predate it. */
+  private notesSaving = false;
 
   private takeNotes(next: string): void {
     if (next === this.serverNotes) return;

@@ -14,6 +14,7 @@ import {
   DestroyRef,
   Output,
   signal,
+  TemplateRef,
   ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -77,6 +78,8 @@ export class DeckBuildComponent implements OnInit {
     this.state.board.set(value);
   }
   @Input() commander: CardDto | null = null;
+  /** What the page behind has to say, and what to press: Build covers its own panel. */
+  @Input() notice: TemplateRef<unknown> | null = null;
   readonly counts = signal<Readonly<Record<BoardKey, number>>>({ main: 0, side: 0, maybe: 0 });
   @Input() set boardCounts(value: Readonly<Record<BoardKey, number>>) {
     this.counts.set(value);

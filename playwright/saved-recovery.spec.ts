@@ -365,6 +365,66 @@ for (const [width, height, scale] of [
     await noHorizontalScroll(page, `${width}x${height}`);
   });
 
+// Build covers the board (deck) or replaces the grid (binder): the way on has to be in it.
+for (const screen of ['binder', 'deck'] as const)
+  for (const [width, height, scale] of [
+    [375, 667, 1],
+    [1280, 800, 1],
+    [320, 568, 2],
+  ] as const)
+    test(`${screen}: a held Build page offers Try again at ${width}x${height}, ${scale * 100}%`, async ({
+      page,
+    }) => {
+      test.skip(test.info().project.name !== 'se-375');
+      const full = deck100();
+      for (const c of full.cards) c.cardDetails['cardId'] = c.oracleId;
+      if (process.env['CAPTURE_DIR'])
+        await page.route('https://cards.scryfall.io/**', (r) => r.continue());
+      const json =
+        screen === 'deck'
+          ? full
+          : { ...binder, cards: full.cards.map((c) => ({ ...binder.cards[0], ...c })) };
+      await page.route('**' + routes[screen], (r) => r.fulfill({ json }));
+      await saved(page, screen);
+      await resize(page, { width, height });
+      // The header's toggle where there is room, else the one in the View panel.
+      const toggle = page.locator('app-build-toggle button').filter({ visible: true });
+      if (await toggle.count()) await toggle.first().click();
+      else {
+        await page.locator('app-collection-view .view-trigger').click();
+        await page
+          .getByRole('dialog', { name: 'View' })
+          .getByRole('button', { name: 'Build' })
+          .click();
+      }
+      // Build is remembered: a plain open of the saved page lands in it.
+      await page.reload();
+      await page.locator('.intro-skip').press('Enter');
+      await expect(line(page)).toContainText('Lists from');
+      await textScale(page, scale);
+      await page.unroute('**/api/**');
+      let broken = true;
+      await page.route('**' + routes[screen], (r) =>
+        broken ? r.fulfill({ status: 500 }) : r.fulfill({ json }),
+      );
+      await retry(page).click();
+      const panel = page.locator('.stale-rows').filter({ visible: true });
+      const again = panel.getByRole('button', { name: 'Try again' });
+      await expect(again).toBeEnabled();
+      await again.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
+      await settleLayout(page);
+      await capture(page, `build-${screen}-${width}x${height}-${scale}`);
+      expect(
+        await again.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+        }),
+      ).toBe(true);
+      broken = false;
+      await again.click();
+      await expect(page.locator('.stale-rows')).toHaveCount(0);
+    });
+
 test('idle recovery leaves the open Filters window and its focus alone', async ({ page }) => {
   await saved(page, 'binder');
   const dialog = await openDialog(page, 'Filters');
