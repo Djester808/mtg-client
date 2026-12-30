@@ -52,12 +52,14 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
       <app-chosen-commander
         [card]="card"
         [canChange]="canPair !== false && !!deck.commanderOracleId"
+        [busy]="busy"
         (details)="details.emit($event)"
         (changeRequested)="change()"
         (remove)="removeRequested.emit()"
       />
-      @if (canPair === false) {
-        <p role="status">This commander can’t pair with another card.</p>
+      <!-- One reason at a time: the legality answer's line, when there, says it. -->
+      @if (canPair === false && !incompatible) {
+        <p role="status">These two can’t be commanders together.</p>
       }
     }
     @if (!card || (changing && canPair !== false)) {
@@ -82,7 +84,7 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
                 <button
                   class="partner-row"
                   type="button"
-                  [offButFocusable]="saving"
+                  [offButFocusable]="saving || busy"
                   appNeedsConnection
                   (click)="pick(partner)"
                 >
@@ -160,6 +162,8 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   readonly offline = inject(OfflineNoticeService).offline;
   @Input() active = true;
   @Input() saving = false;
+  /** The first commander is being added. */
+  @Input() busy = false;
   @Output() picked = new EventEmitter<CardDto>();
   private request?: Subscription;
   private key = '';
@@ -223,6 +227,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
     this.focus('input');
   }
   pick(partner: CardDto) {
+    if (this.busy) return;
     if (partner.oracleId === this.card?.oracleId) {
       this.changing = false;
       this.focus('.change');

@@ -265,7 +265,7 @@ describe('SecondaryCommanderComponent — states', () => {
     fixture.detectChanges();
     expect(root.querySelector('app-chosen-commander .remove')).not.toBeNull();
     expect(root.querySelector('app-chosen-commander .change')).toBeNull();
-    expect(root.textContent).toContain('This commander can’t pair with another card.');
+    expect(root.textContent).toContain('These two can’t be commanders together.');
   });
 
   it('offers a Brawl pair the server allows', () => {
@@ -312,5 +312,47 @@ describe('SecondaryCommanderComponent — states', () => {
     field()!.dispatchEvent(new Event('input'));
     expect(running.cancelled).toBeTrue();
     fixture.destroy();
+  });
+});
+
+describe('SecondaryCommanderComponent — one reason, and a busy slot', () => {
+  beforeEach(() =>
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    }),
+  );
+  function open(issues: string[]) {
+    const fixture = TestBed.createComponent(SecondaryCommanderComponent);
+    fixture.componentRef.setInput('deck', {
+      commanderOracleId: 'first',
+      secondaryCommanderOracleId: 'second',
+      format: 'commander',
+      cards: [card('first'), card('second')],
+      legality: { isLegal: !issues.length, cardCount: 100, issues, cards: [] },
+    });
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/partners'))
+      .flush({ canPair: false, total: 0, cards: [] });
+    fixture.detectChanges();
+    return { fixture, root: fixture.nativeElement as HTMLElement };
+  }
+
+  it('says an unpairable second once, in the words of the legality answer', () => {
+    const { root } = open(['IncompatiblePair']);
+    expect(Array.from(root.querySelectorAll('p'), (p) => p.textContent!.trim())).toEqual([
+      'These two cannot be commanders together: their partner abilities do not match.',
+    ]);
+  });
+
+  it('takes no Remove while a commander is being added', () => {
+    const { fixture, root } = open([]);
+    const removed = spyOn(fixture.componentInstance.removeRequested, 'emit');
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    const remove = root.querySelector<HTMLButtonElement>('.remove')!;
+    expect(remove.getAttribute('aria-disabled')).toBe('true');
+    remove.click();
+    expect(removed).not.toHaveBeenCalled();
   });
 });

@@ -43,8 +43,9 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
             type="button"
             class="change cp-search-btn"
             appNeedsConnection
+            [offButFocusable]="busy"
             [attr.aria-label]="'Change ' + (card.cardDetails?.name ?? card.oracleId)"
-            (click)="changeRequested.emit()"
+            (click)="busy || changeRequested.emit()"
           >
             <i class="bi bi-search" aria-hidden="true"></i> Change
           </button>
@@ -53,8 +54,9 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
           type="button"
           class="remove"
           appNeedsConnection
+          [offButFocusable]="busy"
           [attr.aria-label]="'Remove ' + (card.cardDetails?.name ?? card.oracleId)"
-          (click)="remove.emit()"
+          (click)="busy || remove.emit()"
         >
           <!-- A ringed cross fills its box as the lens does; a bare one leaves a wider gap. -->
           <i class="bi bi-x-circle" aria-hidden="true"></i> Remove
@@ -67,6 +69,8 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
 export class ChosenCommanderComponent {
   @Input({ required: true }) card!: CollectionCardDto;
   @Input() canChange = true;
+  /** A commander is being saved: the controls wait, and keep focus. */
+  @Input() busy = false;
   @Output() details = new EventEmitter<CollectionCardDto>();
   @Output() changeRequested = new EventEmitter<void>();
   @Output() remove = new EventEmitter<void>();

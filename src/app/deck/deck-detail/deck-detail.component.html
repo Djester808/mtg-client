@@ -1072,6 +1072,7 @@
                 <ng-container *ngIf="commanderCard(deck) as cmdr; else noCommander">
                   <app-chosen-commander
                     [card]="cmdr"
+                    [busy]="addingCommander"
                     (details)="openCard($event)"
                     (changeRequested)="openCommanderSearch()"
                     (remove)="askRemoveCommander(cmdr)"
@@ -1082,7 +1083,8 @@
                     type="button"
                     class="cp-portrait no-art"
                     appNeedsConnection
-                    (click)="openCommanderSearch(); $event.stopPropagation()"
+                    [offButFocusable]="addingCommander"
+                    (click)="addingCommander || openCommanderSearch(); $event.stopPropagation()"
                     title="Choose a commander, or drop a card here"
                     aria-label="Choose a commander"
                   >
@@ -1098,6 +1100,7 @@
                        placeholder above opens) rather than by a control that only exists to
                        admit the deck is in a broken state. -->
                 </ng-template>
+                <p class="cp-saving" role="status" *ngIf="addingCommander">Saving…</p>
               </div>
 
               <!-- Remove asks first, for either commander. The card itself stays in the deck. -->
@@ -1118,6 +1121,7 @@
               <app-secondary-commander
                 [active]="sidePanelOpen"
                 [saving]="addingPartner"
+                [busy]="addingCommander"
                 (picked)="choosePartner($event)"
                 [deck]="deck"
                 (removeRequested)="askRemovePartner()"

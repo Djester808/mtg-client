@@ -7140,6 +7140,57 @@ describe('DeckDetailComponent — designating commanders', () => {
     expect(metas()).toEqual([]);
   });
 
+  it('shows the add as running and takes no second pick or press', async () => {
+    const { component, fixture, deck, added, pick } = await deckOf({ commanderOracleId: 'old' });
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: deck },
+    });
+    const addCard = TestBed.inject(DeckApiService).addCard as jasmine.Spy;
+    const slot = () => fixture.nativeElement.querySelector('.cp-portrait-wrap') as HTMLElement;
+    const status = () => slot().querySelector('[role=status]')?.textContent?.trim();
+    pick('new');
+    fixture.detectChanges();
+    expect(status()).toBe('Saving…');
+    for (const button of ['.change', '.remove']) {
+      const el = slot().querySelector<HTMLButtonElement>(button)!;
+      expect(el.getAttribute('aria-disabled')).toBe('true');
+      el.click();
+    }
+    expect(component.removeCommanderTarget).toBeNull();
+    expect(component.commanderSearchMode).toBeFalse();
+    pick('other');
+    expect(addCard).toHaveBeenCalledTimes(1);
+    added.next(legend('new'));
+    fixture.detectChanges();
+    expect(status()).toBeUndefined();
+    fixture.destroy();
+  });
+
+  for (const [what, change] of [
+    ['commander', { commanderOracleId: 'other' }],
+    ['format', { format: 'brawl' }],
+  ] as const) {
+    it('says the card stayed when the ' + what + ' changed during its add', async () => {
+      const { component, deck, added, metas, toast, pick } = await deckOf({
+        commanderOracleId: 'old',
+      });
+      pick('new');
+      component.currentDeck = { ...deck, ...change };
+      added.next(legend('new'));
+      expect(metas()).toEqual([]);
+      expect(toast).toHaveBeenCalledOnceWith('new was added to the deck, but not made commander.');
+    });
+  }
+
+  it('takes another pick after a refused add', async () => {
+    const { added, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    added.error(new Error('no'));
+    pick('other');
+    expect(TestBed.inject(DeckApiService).addCard).toHaveBeenCalledTimes(2);
+  });
+
   for (const [count, calls] of [
     [1, 1],
     [2, 0],

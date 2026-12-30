@@ -3367,7 +3367,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.designateCommander(event.oracleId, event.scryfallId);
   }
 
-  private addingCommander = false;
+  addingCommander = false;
 
   /**
    * Adds the card first and names it only once it is in the deck: a refused add leaves the
@@ -3388,15 +3388,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         next: (row) => {
           this.addingCommander = false;
           this.store.dispatch(DeckActions.addCardSuccess({ deckId: deck.id, card: row }));
+          const name = row.cardDetails?.name ?? 'The card';
           if (
             this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
             this.currentDeck?.format === deck.format
           )
-            this.designateAdded(
-              row.cardDetails?.name ?? 'The card',
-              this.commanderPatch(oracleId),
-              'commander',
-            );
+            this.designateAdded(name, this.commanderPatch(oracleId), 'commander');
+          else this.toast.error(name + ' was added to the deck, but not made commander.');
           this.cdr.markForCheck();
         },
         error: (err) => {
