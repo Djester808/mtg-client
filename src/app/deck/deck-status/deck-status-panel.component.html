@@ -22,7 +22,7 @@
         [attr.aria-label]="'View ' + p.title"
         (click)="openCard.emit(p.card!)"
       >
-        <img [src]="src" alt="" />
+        <app-tile-art framed [src]="src" />
       </button>
       <ng-template #mark>
         <span class="status-mark" aria-hidden="true"

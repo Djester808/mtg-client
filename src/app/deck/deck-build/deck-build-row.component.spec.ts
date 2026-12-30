@@ -113,6 +113,16 @@ describe('DeckBuildRowComponent', () => {
     expect(host.querySelector('app-tile-art b')).toBeNull();
   });
 
+  it('says in a Find Commander tile that its picture did not load', () => {
+    const { host, fixture } = render({ search: true, choosing: true, tile: true });
+    host.querySelector('img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(host.querySelector('app-tile-art b')?.textContent).toBe('Island');
+    expect(host.querySelector('app-tile-art .message')?.textContent).toContain(
+      "Picture didn't load",
+    );
+  });
+
   it('disables an unknown preview and offers only plus at zero', () => {
     const { host, button } = render({ card: null });
     expect(button('.details').disabled).toBeTrue();

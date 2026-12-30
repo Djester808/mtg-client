@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { NgFor, NgIf } from '@angular/common';
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
@@ -18,7 +19,7 @@ export interface DeckFixRequest {
 @Component({
   selector: 'app-deck-status-panel',
   standalone: true,
-  imports: [NgFor, NgIf, NeedsConnectionDirective, LoadErrorComponent],
+  imports: [TileArtComponent, NgFor, NgIf, NeedsConnectionDirective, LoadErrorComponent],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './deck-status-panel.component.html',
   styleUrls: ['./deck-status-panel.component.scss'],

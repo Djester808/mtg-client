@@ -41,12 +41,11 @@ ul {
   overflow: hidden;
 
   // The card keeps its own shape where the touch target is wider than it.
-  img {
+  app-tile-art {
     display: block;
     width: 36px;
     height: 50px;
     border-radius: 4px;
-    object-fit: cover;
   }
 }
 

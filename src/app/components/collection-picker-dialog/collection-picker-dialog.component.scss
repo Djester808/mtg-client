@@ -109,8 +109,9 @@
   height: 32px;
   flex-shrink: 0;
   border-radius: 4px;
-  background-size: cover;
-  background-position: center 30%;
+  app-tile-art {
+    --tile-position: center 30%;
+  }
 
   &.no-cover {
     background: var(--bg-raised);

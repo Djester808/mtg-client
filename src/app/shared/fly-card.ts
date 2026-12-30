@@ -23,6 +23,15 @@ export function cardArtWindow(frame: DOMRect): DOMRect {
   );
 }
 
+/** The address of the picture a tile is showing; null while it loads or after it fails. */
+export function shownArt(el: Element | null | undefined): string | null {
+  const img = el?.querySelector<HTMLImageElement>('app-tile-art img:not(.pending)');
+  return img?.complete && img.naturalWidth ? img.src : null;
+}
+
+/** The colour of a card shape that has no picture to show. */
+export const PLAIN_CARD = '#1a1728';
+
 /**
  * Flies a small ghost of a card image from one on-screen rect to another, then removes it.
  *
@@ -38,10 +47,12 @@ export function flyCardGhost(opts: {
   from: DOMRect | null;
   to: DOMRect | null;
   imageUrl: string | null;
+  /** A card that leaves its tile still flies with no picture, as a plain card shape. */
+  plain?: boolean;
 }): Promise<boolean> {
   let { from } = opts;
-  const { to, imageUrl } = opts;
-  if (!from || !to || !imageUrl || from.width === 0) return Promise.resolve(false);
+  const { to, imageUrl, plain } = opts;
+  if (!from || !to || (!imageUrl && !plain) || from.width === 0) return Promise.resolve(false);
   if (motionReduced(document)) {
     return Promise.resolve(false);
   }
@@ -63,7 +74,7 @@ export function flyCardGhost(opts: {
     `top: ${from.top}px`,
     `width: ${from.width}px`,
     `height: ${from.height}px`,
-    `background-image: url("${imageUrl}")`,
+    imageUrl ? `background-image: url("${imageUrl}")` : `background-color: ${PLAIN_CARD}`,
     'background-size: cover',
     'background-position: center',
     // A real card's corner radius scales with its width.

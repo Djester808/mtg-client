@@ -558,13 +558,13 @@
                     [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
                     (keyOpen)="onListRowClick(card)"
                   ></button>
-                  <div
-                    class="card-thumb"
-                    [style.backgroundImage]="
-                      thumbImage(card, card.id) ? 'url(' + thumbImage(card, card.id) + ')' : 'none'
-                    "
-                    [class.no-image]="!thumbImage(card, card.id)"
-                  >
+                  <div class="card-thumb" [class.no-image]="!thumbImage(card, card.id)">
+                    <app-tile-art
+                      framed
+                      class="scan-crop"
+                      *ngIf="thumbImage(card, card.id) as image"
+                      [src]="image"
+                    />
                     <span class="thumb-placeholder" *ngIf="!thumbImage(card, card.id)">◈</span>
                     <button
                       class="ct-flip"
@@ -1395,10 +1395,9 @@
                   *ngFor="let token of stats.tokensNeeded"
                   (click)="openCard(token.creatorCard)"
                 >
-                  <img
-                    *ngIf="tokenCardCache.get(token.tokenName)?.imageUriSmall as image"
-                    [src]="image"
-                    alt=""
+                  <app-tile-art
+                    framed
+                    [src]="tokenCardCache.get(token.tokenName)?.imageUriSmall"
                   /><span
                     ><strong>{{ token.tokenName }}</strong
                     ><small
@@ -1415,9 +1414,7 @@
                   *ngFor="let emblem of stats.emblemSources"
                   (click)="openCard(emblem.sourceCard)"
                 >
-                  <img *ngIf="emblem.imageUri" [src]="emblem.imageUri" alt="" /><span>{{
-                    emblem.name
-                  }}</span>
+                  <app-tile-art framed [src]="emblem.imageUri" /><span>{{ emblem.name }}</span>
                 </button>
               </section>
             </ng-container>

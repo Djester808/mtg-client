@@ -23,9 +23,11 @@
   // rows stayed small at 200% (MtgEngine#547). Same size as the stat rows above them.
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));
-  img {
+  app-tile-art {
     width: 32px;
     height: auto;
+    aspect-ratio: 146 / 204;
+    flex-shrink: 0;
   }
   span {
     flex: 1;

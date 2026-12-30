@@ -17,7 +17,7 @@
       class="card-face"
       [src]="art() ?? null"
       [lazy]="true"
-      [name]="tile() && !choosing() ? name() : ''"
+      [name]="tile() ? name() : ''"
       #picture
     >
       <i class="bi bi-image" aria-hidden="true"></i>

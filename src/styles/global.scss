@@ -3725,8 +3725,6 @@ app-deck-detail {
     width: calc(40px * var(--card-zoom, 1));
     height: calc(56px * var(--card-zoom, 1));
     @include card-corners;
-    @include card-art-crop;
-    background-position: center top;
     flex-shrink: 0;
     cursor: pointer;
     position: relative;
