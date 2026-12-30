@@ -838,10 +838,6 @@
   );
   background-size: 300% 100%;
   animation: art-shimmer 1.1s ease-in-out infinite;
-
-  .sugg-card-art {
-    opacity: 0;
-  }
 }
 
 @keyframes art-shimmer {
@@ -857,11 +853,8 @@
   width: 64px;
   height: 48px;
   border-radius: 4px;
-  object-fit: cover;
-  object-position: center 28%; // faces sit above centre in most card art
+  --tile-position: center 28%; // faces sit above centre in most card art
   display: block;
-  opacity: 1;
-  transition: opacity 0.18s ease-in;
 }
 
 // Placeholder shown while the batch scorer is still working on this page. Doubled class: it must

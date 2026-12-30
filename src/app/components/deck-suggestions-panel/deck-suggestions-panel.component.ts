@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { loadFailure } from '../../utils/http-error.utils';
 import { RetryHold } from '../load-error/retry-hold';
 import {
@@ -58,6 +59,7 @@ export interface SuggestionCategory {
   selector: 'app-deck-suggestions-panel',
   standalone: true,
   imports: [
+    TileArtComponent,
     LoadErrorComponent,
     CommonModule,
     FormsModule,
@@ -368,22 +370,9 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
   // ---- Image loading -------------------------------------------------
 
-  private readonly loadedImages = new Set<string>();
-
   /** Art crop first: a square crop of a whole card lands on the type line, not the art. */
   artOf(card: CardDto | null | undefined): string | null {
     return card?.imageUriArtCrop || card?.imageUriSmall || null;
-  }
-
-  isImageLoaded(src: string | null): boolean {
-    return !!src && this.loadedImages.has(src);
-  }
-
-  /** Errors count as settled too, so a broken URL does not shimmer forever. */
-  onImageSettled(src: string | null): void {
-    if (!src) return;
-    this.loadedImages.add(src);
-    this.cdr.markForCheck();
   }
 
   /** Debouncing lives in the shared search box now. */

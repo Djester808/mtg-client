@@ -178,7 +178,7 @@ test.describe('card window magnifier (mouse)', () => {
     // A replacement scan that fails leaves only the placeholder under the mouse.
     await page.route(PRINTINGS[1].imageUriLarge, (route) => route.abort());
     await page.locator('.chip-select').nth(1).press('Enter');
-    await page.locator('.modal-art-placeholder').hover();
+    await page.locator('.modal-scan.no-cover').hover();
     await expect(lens(page)).toHaveCount(0);
   });
 
