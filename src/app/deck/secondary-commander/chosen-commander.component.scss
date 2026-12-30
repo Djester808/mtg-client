@@ -18,14 +18,7 @@
   cursor: pointer;
   outline: 1px solid transparent;
   outline-offset: -1px;
-  // The picture inside gives the height, so a failed one can grow for its words.
-  aspect-ratio: auto;
-  overflow: visible;
-  // A failed picture widens with the reader's text, so no word of the name breaks.
-  &:has(.message span) {
-    flex-basis: calc(var(--commander-width, 104px) * var(--text-scale, 1));
-    max-width: 100%;
-  }
+  aspect-ratio: 5 / 7;
   &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
@@ -34,7 +27,6 @@
 app-tile-art {
   --tile-fit: contain;
   --tile-position: center;
-  // The picture gives the button its card shape, and a failed one grows for its words.
   width: 100%;
   height: auto;
   aspect-ratio: 5 / 7;

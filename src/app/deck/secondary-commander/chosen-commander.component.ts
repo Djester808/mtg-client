@@ -14,12 +14,13 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
       type="button"
       class="picture"
       [attr.aria-label]="'View details of ' + (card.cardDetails?.name ?? card.oracleId)"
+      [attr.aria-description]="art.failed() ? 'Picture didn\\'t load' : null"
       (click)="details.emit(card)"
     >
+      <!-- The name stands beside the picture, so a failed one shows the icon alone. -->
       <app-tile-art
+        #art
         framed
-        class="grows"
-        [name]="card.cardDetails?.name ?? card.oracleId"
         [src]="
           card.cardDetails?.imageUriNormal ||
           card.cardDetails?.imageUriLarge ||

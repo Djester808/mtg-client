@@ -318,8 +318,13 @@ for (const screen of Object.keys(screens) as Screen[]) {
       });
     const before = await size();
     if (before[0] < 90) await expect(target.getByText("Picture didn't load")).toBeHidden();
-    if (['window', 'commander', 'cover', 'commanders'].includes(screen))
+    if (['window', 'cover', 'commanders'].includes(screen))
       await expect(target).toContainText("Picture didn't load");
+    // The commander's name stands beside its picture: the icon, and the words for a reader.
+    if (screen === 'commander') {
+      await expect(target.locator('.bi-image')).toBeVisible();
+      await expect(slots).toHaveAttribute('aria-description', "Picture didn't load");
+    }
     expect(Math.min(...before)).toBeGreaterThan(0);
     if ((await target.getAttribute('framed')) !== null)
       await expect(target).toHaveCSS('outline-style', 'solid');
@@ -404,21 +409,34 @@ test('a failed binder tile keeps each word of its name whole', async ({ page }, 
   }
 });
 
-for (const screen of ['cover', 'commander', 'find'] as const) {
+for (const screen of ['cover', 'find'] as const) {
   test(`a failed ${screen} picture shows all its words at 200% text`, async ({ page }, info) => {
     test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
-    // A phone lists Find Commander's results with a 44 px thumbnail, which has no words.
+    // Not at 375: a phone lists Find Commander's results as rows with a 44 px thumbnail,
+    // which is too small for words. The row's button says them to a screen reader.
     test.skip(screen === 'find' && !!info.project.use.hasTouch);
     await fonts(page, 'dejavu');
     await page.route('https://cards.scryfall.io/**', (r) => r.abort('internetdisconnected'));
     await visit(page, screen === 'find' ? 'commander' : screen);
-    if (screen === 'cover')
-      await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 5000));
+    // The search waits on the clock, which stands still until it is moved on.
+    const later = async () => page.clock.setFixedTime(await page.evaluate(() => Date.now() + 5000));
+    if (screen === 'cover') await later();
     if (screen === 'find') {
+      await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
+      await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [] }));
       await page.route('**/api/cards/search*', (r) =>
-        r.fulfill({ json: cards.map((card) => ({ ...card, supertypes: ['Legendary'] })) }),
+        r.fulfill({
+          json: cards.map((card) => ({
+            ...card,
+            cardTypes: ['Creature'],
+            supertypes: ['Legendary'],
+            commanderFormats: ['commander'],
+          })),
+        }),
       );
       await page.locator('app-chosen-commander .change').click();
+      await page.getByRole('textbox', { name: 'Search cards' }).fill('Acorn');
+      await later();
     }
     const slot = screen === 'find' ? '.commander-result' : screens[screen][0];
     const art = page.locator(slot + ' app-tile-art.no-cover').first();
