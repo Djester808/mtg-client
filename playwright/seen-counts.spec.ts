@@ -595,7 +595,7 @@ for (const [name, lines] of [
     });
     // An error message lasts five seconds, less than a slow runner takes to measure two sizes:
     // the clock is held here, and each frame the page asks for is stepped by hand.
-    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1500);
     await expect(local.count).toHaveText('1');
     expect(server.queries()).toBe(queries + 1);
     expect(server.writes).toEqual([{ quantity: 2, quantityFoil: 0, seen: snapshot(1) }]);
