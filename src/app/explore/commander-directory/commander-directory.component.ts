@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { ChangeDetectionStrategy, Component, DestroyRef, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -10,7 +11,7 @@ import { LoadErrorComponent } from '../../components/load-error/load-error.compo
 @Component({
   selector: 'app-commander-directory',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule, LoadErrorComponent],
+  imports: [TileArtComponent, CommonModule, FormsModule, RouterModule, LoadErrorComponent],
   templateUrl: './commander-directory.component.html',
   styleUrls: ['./commander-directory.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

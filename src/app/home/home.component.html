@@ -232,32 +232,30 @@
       <div
         class="card-tile"
         *ngFor="let card of results; trackBy: trackByCardId"
-        tabindex="0"
         (click)="openCard(card)"
-        (keydown.enter)="openCard(card)"
-        (keydown.space)="openCard(card); $event.preventDefault()"
         [title]="card.name"
       >
-        <img
-          *ngIf="card.imageUriNormal; else textCard"
-          class="card-img"
+        <app-tile-art
+          framed
+          class="card-img fixed-face"
           [src]="cardImage(card)"
-          [alt]="card.name"
-          loading="lazy"
+          [name]="card.name"
+          [lazy]="true"
         />
-        <ng-template #textCard>
-          <div class="card-text-face">
-            <div class="ctf-name">{{ card.name }}</div>
-            <app-mana-cost [cost]="card.manaCost" class="ctf-cost"></app-mana-cost>
-            <div class="ctf-type">{{ card.cardTypes.join(' ') }}</div>
-            <div class="ctf-oracle">{{ card.oracleText }}</div>
-          </div>
-        </ng-template>
+        <div *ngIf="!card.imageUriNormal" class="card-text-face">
+          <div class="ctf-name">{{ card.name }}</div>
+          <app-mana-cost [cost]="card.manaCost" class="ctf-cost"></app-mana-cost>
+          <div class="ctf-type">{{ card.cardTypes.join(' ') }}</div>
+          <div class="ctf-oracle">{{ card.oracleText }}</div>
+        </div>
+        <!-- The tile's one keyboard stop, so the text above stays readable -->
+        <button [appCardOpen]="card.name" (keyOpen)="openCard(card)"></button>
         <button
           *ngIf="card.imageUriNormalBack"
           class="card-flip-btn"
           [attr.aria-pressed]="flippedIds.has(card.cardId)"
           (click)="toggleFlip(card, $event)"
+          aria-label="Flip card"
           title="Flip card"
         >
           ⟲
@@ -274,13 +272,13 @@
       heading="More cards didn't load"
       [busy]="loadingMore"
       [focusTarget]="resultList"
-      focusNew=".card-tile, .load-more-btn"
+      focusNew=".card-tile .card-open, .load-more-btn"
       (action)="loadMore()"
     />
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
       <button
         [appLoadMore]="loadingMore"
-        entries=".card-tile"
+        entries=".card-tile .card-open"
         class="load-more-btn"
         (click)="loadMore()"
       >

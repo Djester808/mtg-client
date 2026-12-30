@@ -55,8 +55,12 @@ a {
   text-decoration: none;
   min-width: 0;
 }
-img {
+app-tile-art {
+  flex-shrink: 0;
   width: 42px;
+  height: auto;
+  aspect-ratio: 146 / 204;
+  --tile-fit: fill;
   border-radius: 4px;
 }
 span {

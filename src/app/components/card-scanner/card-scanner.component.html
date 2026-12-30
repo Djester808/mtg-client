@@ -106,15 +106,12 @@
         <p class="session-note">Read as “{{ lookup.read() }}”</p>
         @if (lookup.guess(); as best) {
           <div class="guess-card">
-            @if (best.card.imageUriNormal || best.card.imageUriSmall; as src) {
-              <img
-                [src]="src"
-                alt=""
-                #art
-                (error)="art.hidden = true"
-                (load)="art.hidden = false"
-              />
-            }
+            <app-tile-art
+              framed
+              class="fixed-face"
+              [name]="best.card.name"
+              [src]="best.card.imageUriNormal || best.card.imageUriSmall"
+            />
             <div class="guess-info">
               <span>Best guess</span>
               <strong class="result-name">{{ best.card.name }}</strong>
@@ -157,15 +154,10 @@
             @for (item of lookup.others(); track item.card.oracleId) {
               <button type="button" (click)="choose(item.card, $event)">
                 <span class="guess-thumb">
-                  @if (item.card.imageUriSmall || item.card.imageUriNormal; as src) {
-                    <img
-                      [src]="src"
-                      alt=""
-                      #thumb
-                      (error)="thumb.hidden = true"
-                      (load)="thumb.hidden = false"
-                    />
-                  }
+                  <app-tile-art
+                    framed
+                    [src]="item.card.imageUriSmall || item.card.imageUriNormal"
+                  />
                 </span>
                 <span class="guess-name"
                   >{{ item.card.name }}<small>{{ item.type }}</small></span
@@ -180,11 +172,11 @@
     <!-- ── Result ── -->
     <div class="scanner-body result-body" *ngIf="state === 'result' && matchedCard">
       <div class="result-row" [class.from-guess]="lookup.read()">
-        <img
-          class="result-img"
-          *ngIf="displayImage"
+        <app-tile-art
+          framed
+          class="result-img fixed-face scan"
           [src]="displayImage"
-          [alt]="matchedCard.name"
+          [name]="matchedCard.name"
         />
         <div class="result-info">
           <p class="result-detected" *ngIf="!lookup.read()">
@@ -250,7 +242,7 @@
               [attr.aria-label]="p | printingLabel"
               [title]="p | printingLabel"
             >
-              <img *ngIf="p.imageUriSmall" [src]="p.imageUriSmall" alt="" />
+              <app-tile-art framed [src]="p.imageUriSmall" />
               <span class="printing-set">
                 <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
                 {{ p | printingCode }}

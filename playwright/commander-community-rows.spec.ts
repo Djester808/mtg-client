@@ -42,7 +42,7 @@ async function openCards(page: Page, entries = cards) {
   await routeCommanderPage(page, { cards: { totalDecks, cards: entries } });
   await openRoute(page, page.context(), { ...COMMANDER_ROUTE, ready: list });
   await expect(page.locator(`${list} a .cd-card-name`)).toHaveText(cards.map((c) => c.card.name));
-  await expect(page.locator('.cd-card-art-placeholder')).toHaveCount(4);
+  await expect(page.locator('.cd-card-art .bi-image')).toHaveCount(4);
   await expect(page.locator('.cd-inclusion-pct')).toHaveText(
     entries.map((c) => `${c.inclusionPercent}%`),
   );
