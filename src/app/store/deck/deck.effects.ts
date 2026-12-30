@@ -35,7 +35,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { AppState } from '..';
 import { DeckActions } from './deck.actions';
-import { changesVerdict } from './deck-check';
+import { pendingVerdict, readBlocked, verdictEdits } from './deck-check';
 import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
@@ -45,7 +45,7 @@ import { deletedLabel } from '../../components/confirm-dialog/describe-deletion'
 /** How long a deck check may take before it is said to have failed. */
 const CHECK_WAIT_MS = 20_000;
 
-type BuildUndo = { deckId: string; restore: Observable<void> };
+type BuildUndo = { deckId: string; restore: Observable<void>; rowId?: string };
 type BuildStep = ReturnType<typeof DeckActions.buildStep>;
 
 @Injectable()
@@ -90,7 +90,7 @@ export class DeckEffects {
   // the queue to drain, including writes started before leaving the page.
   private readDeck(id: string) {
     return combineLatest([
-      this.store.select((s) => !!s?.deck?.buildSteps?.some((step) => step.deckId === id)),
+      this.store.select((s) => readBlocked(s?.deck, id)),
       this.writes.busy(id),
     ]).pipe(
       map(([steps, busy]) => steps || busy),
@@ -153,7 +153,8 @@ export class DeckEffects {
 
     return steps.pipe(
       concatMap((step) => {
-        if ('restore' in step) return recover(this.writes.undo(deckId, () => step.restore));
+        if ('restore' in step)
+          return recover(this.writes.undo(deckId, () => step.restore, step.rowId));
         const pending = this.store
           .select((s) => s.deck)
           .pipe(
@@ -259,6 +260,7 @@ export class DeckEffects {
       ofType(DeckActions.refreshDeck),
       switchMap(({ id }) =>
         this.readDeck(id).pipe(
+          takeUntil(verdictEdits(this.actions$, id)),
           withLatestFrom(this.store.select(selectActiveDeck)),
           filter(([deck, active]) => active?.id === deck.id),
           map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
@@ -354,8 +356,6 @@ export class DeckEffects {
     request?: UpdateCollectionCardRequest,
     name?: string,
   ) {
-    // Undo already has a read in flight. A board press must use its answer too.
-    const recovery = this.recoveries.get(deckId);
     return this.writes
       .edit(
         deckId,
@@ -371,7 +371,6 @@ export class DeckEffects {
               .pipe(map(() => ({ card: null }))),
         },
         this.toast,
-        recovery?.pipe(map((deck) => deck.cards.find((c) => c.id === row.id))),
       )
       .pipe(
         map((result) => result.card),
@@ -479,7 +478,7 @@ export class DeckEffects {
             take(1),
             // Not while a save that changes the verdict is still to be answered: the answer
             // would be about the format or commander before it. That save's answer asks.
-            filter((queue) => !queue?.some((i) => i.edit.id === deckId && changesVerdict(i.edit))),
+            filter((queue) => !pendingVerdict(queue, deckId)),
             map(() => deckId),
           ),
       ),
@@ -512,7 +511,7 @@ export class DeckEffects {
   private verdictReplaced$() {
     return merge(
       this.actions$.pipe(ofType(DeckActions.loadDeck, DeckActions.loadDeckSuccess)),
-      this.actions$.pipe(ofType(DeckActions.updateDeckMeta), filter(changesVerdict)),
+      verdictEdits(this.actions$),
     );
   }
 

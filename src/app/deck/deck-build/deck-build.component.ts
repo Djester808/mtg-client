@@ -34,6 +34,7 @@ import { finishTotal } from '../../models/card-finishes';
 import { DeckBuildService } from './deck-build.service';
 import { DeckBuildRowComponent } from './deck-build-row.component';
 import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
+import { RuleWordsComponent } from '../rule-words.component';
 
 @Component({
   selector: 'app-deck-build',
@@ -52,6 +53,7 @@ import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer
     DeckBuildRowComponent,
     CollectionUndoComponent,
     DeckCheckAnnouncerComponent,
+    RuleWordsComponent,
   ],
   providers: [DeckBuildService],
   templateUrl: './deck-build.component.html',

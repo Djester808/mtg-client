@@ -457,18 +457,11 @@
               ⟲
             </button>
             <div class="tile-flags">
-              <span
-                class="violation-badge color-violation"
-                *ngIf="isColorViolation(card)"
-                title="Outside commander color identity"
-                >⬡ Color</span
-              >
-              <span
-                class="violation-badge singleton-violation"
-                *ngIf="isSingletonViolation(card)"
-                title="Already in deck (singleton)"
-                >⊕ Copy</span
-              >
+              @if (resultWarnings(card).length) {
+                <span class="violation-badge"
+                  ><app-rule-words [words]="resultWarnings(card)"
+                /></span>
+              }
             </div>
           </div>
           <!-- Hover strip; for a collection, the finish counter's one bar (MtgEngine#741). A
@@ -526,18 +519,9 @@
                 <ng-container *ngIf="!part.match">{{ part.text }}</ng-container>
               </ng-container>
             </span>
-            <span
-              class="violation-badge color-violation"
-              *ngIf="isColorViolation(card)"
-              title="Outside commander color identity"
-              >⬡ Color</span
-            >
-            <span
-              class="violation-badge singleton-violation"
-              *ngIf="isSingletonViolation(card)"
-              title="Already in deck (singleton)"
-              >⊕ Copy</span
-            >
+            @if (resultWarnings(card).length) {
+              <span class="violation-badge"><app-rule-words [words]="resultWarnings(card)" /></span>
+            }
           </div>
 
           <!-- Set / printing selector — custom menu; open state lives in the component,
@@ -687,6 +671,10 @@
     }
   </div>
   <ng-content select="[buildWarning]" ngProjectAs="[extra-top]" />
+  <!-- Build words its own warning above; Add cards says the same as the result did. -->
+  <div extra-top class="rule-reason" *ngIf="!workspace && resultWarnings(previewCard).length">
+    <app-rule-words [words]="resultWarnings(previewCard)" />
+  </div>
   <!-- Deck: the add rides above the art and the remove below it. -->
   <div extra-top class="modal-extra-wrap modal-extra-wrap--top" *ngIf="isDeckContext">
     <button
@@ -833,6 +821,7 @@
     [card]="card.oracleId"
     [printings]="printingOptions(card.oracleId)"
     [printingsFailed]="!!printingsFailure(card.oracleId)"
+    [printingsLoaded]="printings.has(card.oracleId)"
     [printing]="searchSelectedScryfallId.get(card.oracleId) ?? null"
     [printingError]="addErrors.has(card.oracleId)"
     (menuOpened)="onSelectFocus(card.oracleId)"

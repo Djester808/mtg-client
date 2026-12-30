@@ -164,18 +164,9 @@
   flex: 1;
 }
 
-// A name is never cut to one line (MtgEngine#209). It wraps, breaking inside a word only
-// when the word alone is wider than the tile, and is clamped only past three lines: that
-// shows a 60-character name in full on the 187 px desktop tile. The link keeps the full
-// name as its accessible name.
 .col-name {
   @include tile-name;
   @include library-name;
-}
-
-// "Show full name" lifts the cut (MtgEngine#318).
-.collection-card.is-name-expanded .col-name {
-  @include tile-name-expanded;
 }
 
 .col-desc {

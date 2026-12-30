@@ -11,14 +11,14 @@ import {
 } from '@angular/core';
 
 /**
- * Lets a tile whose name is cut short show all of it (MtgEngine#318).
+ * Lets a title whose name is cut short show all of it (MtgEngine#318).
  *
- * Put it on the tile and name the element that carries the clamp. It watches that element,
+ * Put it on the box and name the element that carries the clamp. It watches that element,
  * and `clamped()` is true while the name needs more lines than the stylesheet allows
- * (`--name-lines`, set by the `tile-name` mixin). `toggle()` flips `expanded()`, which puts
- * `is-name-expanded` on the tile so the stylesheet can lift the clamp. A name that fits
- * never shows a toggle, so a short name keeps its tile height. It measures again when the
- * tile resizes, when the name's DOM changes, and when `document.fonts` finishes loading,
+ * (`--name-lines`, set by the `name-clamp` mixin). `toggle()` flips `expanded()`, which puts
+ * `is-name-expanded` on the box so the stylesheet can lift the clamp. A name that fits
+ * never shows a toggle, so a short name keeps its height. It measures again when the
+ * box resizes, when the name's DOM changes, and when `document.fonts` finishes loading,
  * because a late web font changes the line breaks without doing either of the first two.
  */
 @Directive({

@@ -1,6 +1,7 @@
 import {
   capture,
   expect,
+  settleLayout,
   fonts,
   noHorizontalScroll,
   openRoute,
@@ -12,6 +13,7 @@ import {
   ctlHeight,
 } from './support/kit';
 import { BrowserContext, Page } from '@playwright/test';
+import { ruleDeck } from './support/rule-deck';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
 import { DECK_READY } from './support/deck-page';
@@ -33,6 +35,8 @@ async function buildDeck(page: Page) {
     Object.assign(cardDetails, {
       cardId: oracleId,
       prices: i >= 95 ? null : { usd: i === 94 ? 8.59 : 4.8 },
+      // As the API does: a card has a status for each format, and a gap reads as not legal.
+      legalities: { commander: 'legal' },
     }),
   );
   const data = {
@@ -244,6 +248,19 @@ for (const [width, height, scale] of [
       }
       await shot('half');
       await failed.scrollIntoViewIfNeeded();
+      // The retry queue sends only for a picture its observer has reported on screen. An observer
+      // made after the queue's is told after it, so this waits for that report.
+      await failed.evaluate(
+        (art) =>
+          new Promise<void>((done) => {
+            const seen = new IntersectionObserver((entries) => {
+              if (!entries.some((entry) => entry.isIntersecting)) return;
+              seen.disconnect();
+              done();
+            });
+            seen.observe(art);
+          }),
+      );
       refused = false;
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
       await expect.poll(() => retries.size, { timeout: 3500 }).toBeGreaterThan(0);
@@ -344,3 +361,53 @@ for (const [width, height, scale] of [
     },
   );
 }
+
+test('857 Modern Build marks only the forty verdict rows', async ({ page, context }) => {
+  const deck = await ruleDeck(page);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  // The catalogue agrees with the verdict: a card of the first forty is not legal in Modern.
+  const popular = [64, 65, 66, 67, 7, 68, 69, 8, 10, 9, 11, 12].map((i) => ({
+    ...deck.cards[i].cardDetails,
+    legalities: { modern: i < 40 ? 'not_legal' : 'legal' },
+  }));
+  const queries: string[] = [];
+  await page.route('**/api/cards/search*', (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+    queries.push(q);
+    return r.fulfill({ json: q === 'cmc>=0 f:modern' ? popular : [] });
+  });
+  await openBuild(page, context);
+  const rows = page.locator('#build-results app-deck-build-row');
+  await expect
+    .poll(async () => {
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+      return rows.count();
+    })
+    .toBe(popular.length);
+  expect(queries).toEqual(['cmc>=0 f:modern']);
+  await expect(rows.locator('.warning[aria-label="Not legal"]')).toHaveCount(6);
+  // In the DOM is not enough: a tile's art must not paint over its mark. Pixels, because the
+  // picture takes no pointer events and a hit test passes through it. Lifting a mark that is
+  // already on top changes nothing.
+  const mark = rows.locator('.warning').first();
+  await mark.scrollIntoViewIfNeeded();
+  await settleLayout(page);
+  const clip = (await mark.boundingBox())!;
+  const shown = await page.screenshot({ clip });
+  await mark.evaluate((element) =>
+    Object.assign((element as HTMLElement).style, { position: 'relative', zIndex: '99' }),
+  );
+  const lifted = await page.screenshot({ clip });
+  await mark.evaluate((element) => element.removeAttribute('style'));
+  expect(shown.equals(lifted), 'the mark is painted over the card').toBe(true);
+  await page.locator('#build-results').evaluate((list) => list.scrollTo(0, 0));
+  await capture(page, 'modern-build-results');
+  const tab = page.locator('[aria-controls="build-deck"]');
+  if (await tab.isVisible()) await tab.click();
+  const warnings = page.locator('.side-list-row .warning');
+  await expect(page.locator('.side-list-row')).toHaveCount(102); // Two artifact creatures appear in both groups.
+  await capture(page, 'modern-build');
+  await expect(warnings).toHaveCount(42, { timeout: 1200 });
+  await expect(page.locator('.side-list-row .warning[aria-label="Not legal"]')).toHaveCount(42);
+  await noHorizontalScroll(page, 'Build');
+});

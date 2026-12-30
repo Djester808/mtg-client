@@ -181,7 +181,8 @@ export class CountWrites {
       (row) =>
         row.oracleId === request.oracleId &&
         row.scryfallId === request.scryfallId &&
-        (row.board ?? 'main') === (request.board ?? 'main'),
+        (row.board ?? 'main') === (request.board ?? 'main') &&
+        (row.language ?? 'en') === (request.language ?? 'en'),
     );
     return this.run(id, (q) =>
       save().pipe(
@@ -224,7 +225,7 @@ export class CountWrites {
             this.uncertain.delete(cardId);
             queue.rows.set(cardId, after?.id === cardId ? after : null);
             if (after) queue.rows.set(after.id, after);
-            else queue.removed.add(cardId);
+            if (after?.id !== cardId) queue.removed.add(cardId);
           },
         }),
       );
@@ -239,7 +240,6 @@ export class CountWrites {
     request: UpdateCollectionCardRequest | undefined,
     writer: Writer,
     toast: ToastService,
-    recovery?: Observable<CollectionCardDto | undefined>,
   ) {
     const was = seenCard(before);
     const normal = (request?.quantity ?? 0) - was.quantity;
@@ -257,7 +257,8 @@ export class CountWrites {
         retry = false,
         external = false,
       ): Observable<Saved> => {
-        if (!row) return failure(gone);
+        // After a lost write or an Undo the reader may have taken the row away themselves.
+        if (!row) return failure(unknown ? taken : gone);
         queue.rows.set(row.id, row);
         const seen = seenCard(row);
         const quantity = Math.max(0, seen.quantity + normal);
@@ -329,8 +330,8 @@ export class CountWrites {
           : EMPTY;
       const start = confirmed
         ? send(confirmed)
-        : unknown || queue.restored || recovery
-          ? read(recovery ?? writer.read()).pipe(
+        : unknown || queue.restored
+          ? read(writer.read()).pipe(
               switchMap((row) => {
                 const external =
                   !!unknown?.length && !unknown.some((s) => sameCounts(s, seenCard(row)));

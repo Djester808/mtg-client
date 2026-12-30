@@ -27,6 +27,7 @@ const sizes: Record<string, number[][]> = {
   'desktop-1280': [
     [1280, 800],
     [768, 1024],
+    [834, 1112],
   ],
   'desktop-1920': [[1920, 1080]],
 };

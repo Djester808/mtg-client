@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import {
@@ -48,10 +49,8 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
-import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
 import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
-import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SaveStatusComponent } from '../../components/save-status/save-status.component';
 import { ToastService } from '../../services/toast.service';
@@ -71,6 +70,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     SelectMenuComponent,
     CommonModule,
     TileArtComponent,
+    NoArtComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterLink,
@@ -81,8 +81,6 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     TabKeysDirective,
     ScrollEdgesDirective,
     DeckFormatPickerComponent,
-    NameClampDirective,
-    NameClampToggleComponent,
     LoadErrorComponent,
     NeedsConnectionDirective,
     SaveStatusComponent,
@@ -410,10 +408,15 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.deleteTarget = deck;
     this.deleteMessage = describeDeletion(
       'deck',
-      deck.cardCount + (deck.sideboardCount ?? 0) + (deck.maybeboardCount ?? 0),
+      this.cardTotal(deck),
       deck.isPublished ? 'its forum post and every comment on it' : undefined,
     );
     this.cdr.markForCheck();
+  }
+
+  /** Every card the deck holds: main, sideboard and maybeboard. */
+  cardTotal(deck: DeckDto): number {
+    return deck.cardCount + (deck.sideboardCount ?? 0) + (deck.maybeboardCount ?? 0);
   }
 
   confirmDelete(): void {
@@ -432,7 +435,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   coverUri(deck: DeckDto): string | null {
-    return deck.coverUri ?? null;
+    return deck.coverUri ?? deck.autoCoverUri ?? null;
   }
 
   goHome(): void {

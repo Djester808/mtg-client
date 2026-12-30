@@ -476,6 +476,8 @@ export class CollectionEffects {
         if (action.type === CollectionActions.updateCardSuccess.type && action.removedIds?.length)
           // mutation-gate equivalent `active.fold.local`: the reducer sets fold for this active id before effects see the success.
           return active?.id === action.collectionId && !active.fold?.local;
+        // A move's totals are the source's, and the open target was not read after it landed.
+        if ('targetCollectionId' in action && active?.id === action.targetCollectionId) return true;
         // The mutation summary has no count for the active query.
         return (
           (action.type === CollectionActions.updateCardSuccess.type && action.restore) ||

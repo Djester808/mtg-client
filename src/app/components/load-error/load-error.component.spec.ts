@@ -82,6 +82,22 @@ describe('LoadErrorComponent', () => {
     view.destroy();
   }));
 
+  it('omits a detail that just repeats the heading and retry button', fakeAsync(() => {
+    const view = TestBed.createComponent(HostComponent);
+    view.componentInstance.message = "Your collections didn't load. Try again.";
+    view.detectChanges();
+    tick(100);
+    view.detectChanges();
+    const root = view.nativeElement;
+    expect(root.querySelector('.empty-sub')).toBeNull();
+    expect(root.querySelector('[role=alert]').textContent).toBe("Your collections didn't load");
+    expect(root.querySelector('button').textContent.trim()).toBe('Try again');
+    view.componentInstance.actionLabel = 'Reload';
+    view.detectChanges();
+    expect(root.querySelector('.empty-sub').textContent).toBe(view.componentInstance.message);
+    view.destroy();
+  }));
+
   it('omits the message line when there is no message', () => {
     host.message = '';
     fixture.detectChanges();

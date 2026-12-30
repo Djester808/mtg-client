@@ -775,9 +775,9 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
   });
 });
 
-// ── A name that is cut (MtgEngine#318) ───────────────────────────────────────
+// ── A long name is whole (MtgEngine#1099, as on Decks) ───────────────────────
 
-describe('CollectionListComponent — a clamped tile name', () => {
+describe('CollectionListComponent — a wrapping tile name', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   async function withNames(names: string[]) {
@@ -794,22 +794,19 @@ describe('CollectionListComponent — a clamped tile name', () => {
     return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
   }
 
-  it('shows a way to read a 120-character name, and shows all of it when asked', async () => {
-    const { el, fixture } = await withNames(['A'.repeat(120)]);
+  it('shows the entire 120-character name inside the tile without an extra press', async () => {
+    const { el } = await withNames(['A'.repeat(120)]);
     const name = el.querySelector<HTMLElement>('.col-name')!;
-    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
-    const button = el.querySelector<HTMLButtonElement>('.name-toggle')!;
-    button.click();
-    fixture.detectChanges();
+    expect(name.clientHeight).toBeGreaterThan(3 * parseFloat(getComputedStyle(name).lineHeight));
     expect(name.scrollHeight).toBe(name.clientHeight);
-    expect(el.querySelector('.collection-card')!.scrollWidth).toBe(
-      el.querySelector('.collection-card')!.clientWidth,
-    );
+    expect(name.scrollWidth).toBe(name.clientWidth);
+    expect(el.querySelector('.name-toggle')).toBeNull();
+    const card = el.querySelector('.collection-card')!;
+    expect(card.scrollWidth).toBe(card.clientWidth);
   });
 
-  it('adds no button and no height to a short name', async () => {
+  it('keeps a short name on one line', async () => {
     const { el } = await withNames(['Mono Red']);
-    expect(el.querySelector('.name-toggle')).toBeNull();
     const name = el.querySelector<HTMLElement>('.col-name')!;
     expect(name.getBoundingClientRect().height).toBeLessThan(30);
   });

@@ -54,8 +54,6 @@
       <div class="collection-grid" *ngIf="view === 'ready'">
         <div
           class="collection-card"
-          appNameClamp=".col-name"
-          #nameClamp="appNameClamp"
           *ngFor="let col of collections$ | async; trackBy: trackById"
           [attr.data-col-id]="col.id"
           [class.is-merged-into]="mergedIntoId === col.id"
@@ -64,7 +62,11 @@
         >
           <!-- Cover art -->
           <app-tile-art class="col-cover" [src]="coverUri(col)">
-            <i class="no-cover-icon bi bi-image"></i>
+            @if (coverUri(col)) {
+              <i class="no-cover-icon bi bi-image"></i>
+            } @else {
+              <app-no-art [cards]="col.cardCount"></app-no-art>
+            }
           </app-tile-art>
 
           <div class="col-info">
@@ -104,7 +106,6 @@
                 >{{ col.name }}</a
               >
             </h2>
-            <app-name-clamp-toggle *ngIf="nameClamp.clamped()" [clamp]="nameClamp" />
             <input
               *ngIf="renamingColId === col.id"
               class="rename-input"

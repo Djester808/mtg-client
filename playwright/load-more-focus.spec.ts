@@ -327,8 +327,26 @@ test('the Add cards drawer', async ({ page, context }) => {
 });
 
 test('Build’s search results', async ({ page, context }) => {
-  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: cards(20) }));
-  const mend = await nextPage(page, '**/api/cards/search*', offset, cards(1, 20));
+  // Build can already show a full page of popular cards when the search starts (#1108).
+  const signet = '(name:"signet" or o:"signet")';
+  const search = '**/api/cards/search*';
+  await page.route(search, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get('q') === `cmc>=0 f:${deck.format}`)
+      return route.fulfill({
+        json: cards(20).map((card) => ({ ...card, name: 'Lightning Bolt' })),
+      });
+    expect(params.get('q')).toBe(signet);
+    expect(params.get('limit')).toBe('20');
+    expect(params.get('offset')).toBe('0');
+    return route.fulfill({ json: cards(20) });
+  });
+  const mend = await nextPage(
+    page,
+    search,
+    ({ searchParams }) => searchParams.get('q') === signet && searchParams.get('offset') === '20',
+    cards(1, 20),
+  );
   await openRoute(page, context, {
     id: 'deck',
     path: '/deck/' + deck.id,
@@ -339,6 +357,7 @@ test('Build’s search results', async ({ page, context }) => {
   await page.getByRole('textbox', { name: 'Search cards' }).fill('signet');
   await tick(page);
   const results = page.locator('app-deck-build .results');
+  await expect(results.locator('app-deck-build-row .row-name').first()).toHaveText('Arcane Signet');
   await expectPlaceKept(
     page,
     results.getByRole('button', { name: 'Load more' }),

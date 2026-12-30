@@ -54,8 +54,9 @@ import {
   filter,
 } from 'rxjs';
 import { CardDto, CollectionCardDto, PrintingDto, SynergyScore } from '../../models/card.models';
-import { CardType } from '../../models/enums';
-import { buildTypeLine, colorIdentityViolations } from '../../utils/card.utils';
+import { searchWarnings, SearchDeck } from '../../deck/card-rules';
+import { RuleWordsComponent } from '../../deck/rule-words.component';
+import { buildTypeLine } from '../../utils/card.utils';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { FinishChange, FinishCounterComponent } from '../finish-counter/finish-counter.component';
 import { Actions, ofType } from '@ngrx/effects';
@@ -166,6 +167,7 @@ export function setMenuPlacement(
     FilterFacetsComponent,
     ColorModeComponent,
     TileArtComponent,
+    RuleWordsComponent,
     OracleSymbolsPipe,
     FinishCounterComponent,
     TileQtySheetComponent,
@@ -535,7 +537,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   constructor(
     private api: CardApiService,
-    private printings: PrintingsService,
+    protected readonly printings: PrintingsService,
     private cdr: ChangeDetectorRef,
     private elRef: ElementRef,
   ) {
@@ -552,6 +554,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** What an open picker with no printings says: not "Loading…" once the load has failed. */
   printingsEmptyLabel(oracleId: string): string {
+    if (this.printings.has(oracleId)) return 'No printings found';
     return this.printingsFailure(oracleId) ? "Printings didn't load" : 'Loading…';
   }
 
@@ -1112,17 +1115,24 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.cardRemove.emit(card.oracleId);
   }
 
-  isColorViolation(card: CardDto): boolean {
-    if (!this.isDeckContext || !this.commanderCard?.colorIdentity?.length) return false;
-    return colorIdentityViolations(card.colorIdentity, this.commanderCard.colorIdentity).length > 0;
-  }
-
-  isSingletonViolation(card: CardDto): boolean {
-    if (this.commanderFilter || !this.isDeckContext || this.deckFormat !== 'commander')
-      return false;
-    const isBasic =
-      (card.supertypes?.includes('Basic') && card.cardTypes?.includes(CardType.Land)) ?? false;
-    return !isBasic && this.deckCount(card.oracleId) >= 1;
+  @Input() ruleDeck: SearchDeck | null = null;
+  @Input() ruleBoard = 'main';
+  private prediction?: {
+    deck: SearchDeck;
+    board: string;
+    warnings: ReturnType<typeof searchWarnings>;
+  };
+  /** Proposed additions use the full deck, even when the results show counts on just one board. */
+  resultWarnings(card: CardDto) {
+    const deck = this.ruleDeck;
+    if (!deck || this.commanderFilter) return [];
+    if (this.prediction?.deck !== deck || this.prediction.board !== this.ruleBoard)
+      this.prediction = {
+        deck,
+        board: this.ruleBoard,
+        warnings: searchWarnings(deck, this.ruleBoard),
+      };
+    return this.prediction.warnings(card);
   }
 
   /** The id of the printing an add takes: the result's picked printing, or its only one. */

@@ -1503,7 +1503,9 @@ describe('CollectionEffects — one request per card change', () => {
                 expect(active().pageData!.totalRows).toBe(2);
                 expect(active().pageData!.matchingCopies).toBe(quantity + 1);
               }
-              expect(refreshes()).toHaveSize(1);
+              // A move that lands in the open page asks again. The ask replaces the waiting one,
+              // so read() above still found a single request.
+              expect(refreshes()).toHaveSize(kind === 'move' && !endsFirst ? 2 : 1);
             });
           }
         }

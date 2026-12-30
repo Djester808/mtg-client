@@ -36,7 +36,11 @@ export class CollectionUndoService {
   /** What the banner says for a moment after an undo lands, e.g. "Bulk edit undone." */
   readonly notice = signal('');
   /** DeckEffects subscribes to the cold restore in the same lane as the row writes. */
-  readonly deckUndos = new Subject<{ deckId: string; restore: Observable<void> }>();
+  readonly deckUndos = new Subject<{
+    deckId: string;
+    restore: Observable<void>;
+    rowId?: string;
+  }>();
   readonly completed = new Subject<string[]>();
   private readonly additions = signal<CollectionUndoOffer[]>([]);
   private waiting = false;
@@ -154,7 +158,7 @@ export class CollectionUndoService {
       this.waiting = true;
       if (offer.rowId)
         this.writes.undo(offer.collections[0], () => restore, offer.rowId).subscribe();
-      else this.deckUndos.next({ deckId: offer.collections[0], restore });
+      else this.deckUndos.next({ deckId: offer.collections[0], restore, rowId: offer.deckRowId });
       return;
     }
     this.restore(offer, settled).subscribe();

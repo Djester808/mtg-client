@@ -30,7 +30,8 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { DeckCommanders } from '../deck-commanders';
-import { COMMANDER_PROBLEMS } from '../deck-legality.service';
+import { reason } from '../card-rules';
+import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
 
 @Component({
   selector: 'app-secondary-commander',
@@ -48,9 +49,13 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
     @if (incompatible) {
       <p class="problem" role="status">{{ incompatibleText }}</p>
     }
+    @if (ineligible) {
+      <p class="problem" role="status">{{ ineligibleText }}</p>
+    }
     @if (card) {
       <app-chosen-commander
         [card]="card"
+        [problems]="legality.rowWarnings(card, deck)"
         [canChange]="canPair !== false && !!deck.commanderOracleId"
         [busy]="busy"
         (details)="details.emit($event)"
@@ -160,6 +165,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   private readonly api = inject(CommandersApiService);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly offline = inject(OfflineNoticeService).offline;
+  protected readonly legality = inject(DeckLegalityService);
   @Input() active = true;
   @Input() saving = false;
   /** The first commander is being added. */
@@ -352,5 +358,16 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   /** The server's verdict on the pair (CR 702.124), not a client re-check. */
   get incompatible(): boolean {
     return this.deck.legality?.issues.includes('IncompatiblePair') ?? false;
+  }
+  readonly ineligibleText = COMMANDER_PROBLEMS.IneligibleCommander;
+  /**
+   * The server reports this for a single commander only. A banned or not-legal card already says
+   * so on its own row, so the line is left out: one cause, one line.
+   */
+  get ineligible(): boolean {
+    if (!this.deck.legality?.issues.includes('IneligibleCommander')) return false;
+    const first = this.legality.commanderCard(this.deck);
+    const own = first ? this.legality.rowWarnings(first, this.deck) : [];
+    return !own.includes(reason.Banned) && !own.includes(reason.NotLegal);
   }
 }

@@ -179,7 +179,7 @@ describe('deckStatus', () => {
 
   it('has no status without a format, and says a Commander deck is not checked yet', () => {
     expect(deckStatus(deck(null, {}))).toBeNull();
-    expect(deckStatus(deck('modern', null))).toBeNull();
+    expect(deckStatus(deck('modern', null))?.label).toBe('Not checked');
     expect(deckStatus(deck('commander', null))!.label).toBe('Not checked');
   });
 

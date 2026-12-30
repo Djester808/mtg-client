@@ -22,12 +22,19 @@ export function findPrintings(
     tap((card) => named(card.name)),
     switchMap((card) =>
       forkJoin({
-        list: apis.printings.get(card.oracleId).pipe(timeout(IMPORT_PREVIEW_TIMEOUT_MS)),
+        // Read the failure with its list, before another retry can clear it while counts load.
+        printings: apis.printings.get(card.oracleId).pipe(
+          timeout(IMPORT_PREVIEW_TIMEOUT_MS),
+          map((list) => ({ list, failure: apis.printings.failure(card.oracleId) })),
+        ),
         cards: apis.api
           .lookupRows(collectionId, [card.oracleId])
           .pipe(timeout(IMPORT_PREVIEW_TIMEOUT_MS), catchError(nothing)),
       }).pipe(
-        map(({ list, cards }) => ({
+        map(({ printings: { list, failure }, cards }) => ({
+          emptyReason: failure
+            ? failure.message || "Printings didn't load. Try again."
+            : 'No printing of this card is in the catalogue.',
           total: list.length,
           candidates: addOwnedCounts(
             importCandidates(card.name, card.oracleId, list, row),
