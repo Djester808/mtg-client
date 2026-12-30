@@ -1,7 +1,12 @@
-import { loadFailure } from '../utils/http-error.utils';
+import { refusedQuery, searchPause, LoadFailure, loadFailure } from '../utils/http-error.utils';
 import { FormControl } from '@angular/forms';
 import {
   BehaviorSubject,
+  merge,
+  skip,
+  concat,
+  NEVER,
+  finalize,
   Subject,
   Observable,
   catchError,
@@ -102,7 +107,10 @@ export abstract class CardSearchBase {
   readonly retrySearch$ = new BehaviorSubject<void>(undefined);
   setsFailed: { message: string } | null = null;
   setsLoading = false;
-  pageFailed: { message: string } | null = null;
+  pageFailed: LoadFailure | null = null;
+  refused = false;
+  /** A refusal was dropped by an edit, so the same words must be asked again. */
+  protected askAgain = false;
 
   // Capture the complete initial request so a retry (including during a filter debounce)
   // always asks for the same page with the same sort and matching rules.
@@ -115,11 +123,13 @@ export abstract class CardSearchBase {
         this.loadingMore = true;
         mark();
         return this.fetchPage(this.pageOffset + size).pipe(
+          catchError((err) =>
+            this.failedPage(err, (problem) => {
+              this.pageFailed = problem === null ? null : loadFailure(problem, 'search');
+              if (problem === null) mark();
+            }),
+          ),
           takeUntil(this.pageReset$),
-          catchError((err) => {
-            this.pageFailed = loadFailure(err);
-            return of(null);
-          }),
           tap((page) => {
             if (page) this.pageFailed = null;
             this.loadingMore = false;
@@ -195,8 +205,48 @@ export abstract class CardSearchBase {
   protected loadMore$ = new Subject<void>();
   protected readonly pageReset$ = new Subject<void>();
 
+  protected firstPage(request: Observable<CardDto[]>, showError: (err: unknown) => void) {
+    return request.pipe(
+      tap(() => showError(null)),
+      catchError((err) => this.failedPage(err, showError).pipe(map((): CardDto[] => []))),
+      takeUntil(this.pageReset$),
+    );
+  }
+
+  /** Listen from the refusal until the next edit, including the interval when
+   * the sentence is visible. Even an edit back to the same words must search again. */
+  private failedPage(err: unknown, showError: (err: unknown) => void) {
+    if (!refusedQuery(err)) {
+      showError(err);
+      return of(null);
+    }
+    const edits = merge(this.searchText.valueChanges, this.filterChange$.pipe(skip(1)));
+    return concat(searchPause(), NEVER).pipe(
+      tap(() => {
+        this.refused = true;
+        showError(err);
+      }),
+      map(() => null),
+      takeUntil(
+        edits.pipe(
+          tap(() => {
+            this.askAgain = true;
+            // Rows on screen stay. With none, "nothing found" would be a claim nobody made.
+            if (!this.results.length) this.searched = false;
+            this.loading = false;
+            this.loadingMore = false;
+            this.hasMore = false;
+            showError(null);
+          }),
+        ),
+      ),
+      finalize(() => (this.refused = false)),
+    );
+  }
+
   /** A new query owns all following pages; cancel work from the previous query. */
   protected resetPageRequests(): void {
+    this.askAgain = false;
     this.pageOffset = 0;
     this.pageFailed = null;
     this.fetchPage = undefined;

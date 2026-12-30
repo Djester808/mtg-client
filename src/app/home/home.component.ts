@@ -19,13 +19,11 @@ import {
   debounceTime,
   distinctUntilChanged,
   switchMap,
-  catchError,
   startWith,
   map,
   takeUntil,
   of,
   combineLatestWith,
-  tap,
 } from 'rxjs';
 import { TabKeysDirective } from '../shared/tab-keys.directive';
 import { CardDto, PrintingDto } from '../models/card.models';
@@ -133,6 +131,7 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
         })),
         distinctUntilChanged(
           (a, b) =>
+            !this.askAgain &&
             a.query === b.query &&
             a.sortBy === b.sortBy &&
             a.sortDir === b.sortDir &&
@@ -166,13 +165,10 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
               matchWord,
               useRegex,
             );
-          return this.fetchPage(0).pipe(
-            tap(() => (this.searchFailed = null)),
-            catchError((err) => {
-              this.searchFailed = loadFailure(err);
-              return of<CardDto[]>([]);
-            }),
-          );
+          return this.firstPage(this.fetchPage(0), (err) => {
+            this.searchFailed = err === null ? null : loadFailure(err, 'search');
+            this.cdr.markForCheck();
+          });
         }),
         takeUntil(this.destroy$),
       )

@@ -108,7 +108,11 @@
     </header>
     <form class="explore-search" (ngSubmit)="search()">
       <label
-        >Search for<select [(ngModel)]="searchKind" name="kind">
+        >Search for<select
+          [(ngModel)]="searchKind"
+          (ngModelChange)="onSearchInput(searchText)"
+          name="kind"
+        >
           <option value="commander">Commanders</option>
           <option value="card">Cards</option>
         </select></label
@@ -123,6 +127,14 @@
       /></label>
       <button type="submit" [disabled]="loading()">Search</button>
     </form>
+    @if (refusal()) {
+      <app-load-error
+        inline
+        heading="Search didn't work"
+        [reasonOnly]="true"
+        [message]="refusal()"
+      />
+    }
     @if (suggestions().length) {
       <nav class="page-links" aria-label="Search suggestions">
         @for (entry of suggestions(); track entry.name) {

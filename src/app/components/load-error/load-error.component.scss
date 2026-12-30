@@ -115,4 +115,9 @@
   .empty-icon {
     display: none;
   }
+
+  // A sentence standing as the title is several lines here: closer lines keep its field in view.
+  .le-reason {
+    line-height: 1.4;
+  }
 }
