@@ -5,6 +5,8 @@ import {
   DeckLegalityDto,
   DeckLegalityIssue,
 } from '../../services/deck-api.service';
+import { hasCommanders, judgedRows } from '../card-rules';
+export { hasCommanders, judgedRows } from '../card-rules';
 import { COMMANDER_PROBLEMS } from '../deck-legality.service';
 import { DECK_FORMATS } from '../deck-formats';
 import { finishTotal } from '../../models/card-finishes';
@@ -57,21 +59,6 @@ function uncheckedNote(format: string): string {
 /** Formats that allow one copy of a card; every other allows four. */
 const SINGLETON_FORMATS = ['commander', 'brawl', 'oathbreaker'];
 
-/** Brawl keeps Commander's construction rules (CR 903.12). */
-const COMMANDER_FORMATS = ['commander', 'brawl'];
-
-export function hasCommanders(format: string | null): boolean {
-  return COMMANDER_FORMATS.includes(format ?? '');
-}
-
-/** A card's rows the rules count: never Maybe, nor Side where only its size counts (CR 903.5e). */
-export function judgedRows(deck: DeckDetailDto, oracleId: string): CollectionCardDto[] {
-  const side = !hasCommanders(deck.format);
-  return deck.cards.filter(
-    (c) => c.oracleId === oracleId && c.board !== 'maybe' && (side || c.board !== 'side'),
-  );
-}
-
 const COMMANDER_ISSUES: readonly DeckLegalityIssue[] = [
   'NoCommander',
   'CommanderNotInDeck',
@@ -90,25 +77,21 @@ export function deckStatus(deck: DeckDetailDto): DeckStatus | null {
     return {
       state: failed ? 'failed' : 'checking',
       count: 0,
-      label: failed ? 'Check failed' : 'Checking…',
+      label: failed ? 'Not checked' : 'Checking…',
       problems: [],
       checks: checks(deck).map(({ label }) => ({ label, ok: null })),
       uncheckedNote: failed ? (deck.legalityError ?? '') : 'Checking the deck…',
     };
   }
-  // Only a Commander deck promises a verdict: it says so while it waits for one.
-  if (!verdict) {
-    return deck.format === 'commander'
-      ? {
-          state: 'unchecked',
-          count: 0,
-          label: 'Not checked',
-          problems: [],
-          checks: [],
-          uncheckedNote: note,
-        }
-      : null;
-  }
+  if (!verdict)
+    return {
+      state: 'unchecked',
+      count: 0,
+      label: 'Not checked',
+      problems: [],
+      checks: [],
+      uncheckedNote: note,
+    };
 
   const format = formatName(deck.format);
   const problems: DeckProblem[] = [];

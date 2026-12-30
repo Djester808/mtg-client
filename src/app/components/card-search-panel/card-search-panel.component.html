@@ -457,18 +457,9 @@
               ⟲
             </button>
             <div class="tile-flags">
-              <span
-                class="violation-badge color-violation"
-                *ngIf="isColorViolation(card)"
-                title="Outside commander color identity"
-                >⬡ Color</span
-              >
-              <span
-                class="violation-badge singleton-violation"
-                *ngIf="isSingletonViolation(card)"
-                title="Already in deck (singleton)"
-                >⊕ Copy</span
-              >
+              @for (warning of resultWarnings(card); track warning) {
+                <span class="violation-badge">{{ warning }}</span>
+              }
             </div>
           </div>
           <!-- Hover strip; for a collection, the finish counter's one bar (MtgEngine#741). A
@@ -526,18 +517,9 @@
                 <ng-container *ngIf="!part.match">{{ part.text }}</ng-container>
               </ng-container>
             </span>
-            <span
-              class="violation-badge color-violation"
-              *ngIf="isColorViolation(card)"
-              title="Outside commander color identity"
-              >⬡ Color</span
-            >
-            <span
-              class="violation-badge singleton-violation"
-              *ngIf="isSingletonViolation(card)"
-              title="Already in deck (singleton)"
-              >⊕ Copy</span
-            >
+            @for (warning of resultWarnings(card); track warning) {
+              <span class="violation-badge">{{ warning }}</span>
+            }
           </div>
 
           <!-- Set / printing selector — custom menu; open state lives in the component,

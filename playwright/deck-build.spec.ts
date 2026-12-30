@@ -345,7 +345,9 @@ test('Build measures both panes with long names and all warnings', async ({
           (pane === 'Deck' ? '.deck-list' : '.results') + ' app-deck-build-row',
         );
         const warned = paneRows.filter({ hasText: 'Very Long' });
-        await expect(warned.locator('.warning')).toHaveAccessibleName(reason);
+        await expect(warned.locator('.warning')).toHaveAccessibleName(
+          pane === 'Deck' ? reason : nextCopy,
+        );
         if (phone) await expect(warned.locator('.price')).toHaveText('$9.44');
         if (width === 667 && scale === 2)
           await expect
@@ -435,7 +437,7 @@ async function checkVerdict(page: Page) {
     })),
   );
   expect
-    .soft(tiles.filter((tile) => tile.warning).map((tile) => tile.name))
+    .soft(tiles.filter((tile) => tile.warning === nextCopy).map((tile) => tile.name))
     .toEqual([
       'The Very Long Name of a Legendary Creature with Five Colors',
       'Path to Exile',
@@ -443,7 +445,7 @@ async function checkVerdict(page: Page) {
       'Blasphemous Act',
     ]);
   for (const tile of tiles)
-    expect.soft(tile.warning, tile.name).toBe(rows.includes(tile.name) ? reason : null);
+    expect.soft(tile.warning, tile.name).toBe(rows.includes(tile.name) ? nextCopy : 'Too many');
 }
 
 test('Build color identity agrees across the validation header, deck and search', async ({
@@ -824,6 +826,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
 });
 
 const reason = 'Off color';
+const nextCopy = 'Off color · Too many';
 
 async function checkFonts(page: Page) {
   const controls = page.locator(
@@ -858,7 +861,9 @@ test('Build phone prices follow the metadata and warnings have a separate line',
     await expect(rows.first()).toBeVisible();
     await checkFonts(page);
     const first = rows.filter({ hasText: 'Very Long' });
-    await expect.soft(first.locator('.warning')).toHaveText(reason, { timeout: 500 });
+    await expect
+      .soft(first.locator('.warning'))
+      .toHaveText(deck ? reason : nextCopy, { timeout: 500 });
     await expect.soft(first.locator('.bi-exclamation-triangle')).toBeVisible({ timeout: 500 });
     const lines = await rows.evaluateAll((els) =>
       els.map((el) => {
@@ -1015,11 +1020,13 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
     .toBeLessThanOrEqual(5);
   // A warned tile with a stepper says why in words and keeps its price.
   await expect.soft(bad.locator('.price')).toHaveText('$9.44', { timeout: 500 });
-  await expect.soft(bad.getByRole('img', { name: reason })).toHaveText(reason, { timeout: 500 });
+  await expect
+    .soft(bad.getByRole('img', { name: nextCopy }))
+    .toHaveText(nextCopy, { timeout: 500 });
   await expect.soft(tiles.nth(5).locator('.warning')).toHaveText('Off color', { timeout: 500 });
   await expect(tiles.nth(4).locator('.steps')).toContainText('$9.44');
   await bad.locator('.details').click();
-  await expect.soft(page.locator('app-card-modal')).toContainText(reason, { timeout: 1500 });
+  await expect.soft(page.locator('app-card-modal')).toContainText(nextCopy, { timeout: 1500 });
   await capture(page, 'tile-preview');
 });
 

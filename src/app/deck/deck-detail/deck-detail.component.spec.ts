@@ -6552,6 +6552,12 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
       i.textContent!.replace(/\s+/g, ' ').trim(),
     );
 
+  it('warns before publishing a broken deck and leaves Publish enabled', async () => {
+    const { click, text, el } = await page(broken());
+    click('.publish-btn');
+    expect(text('#publish-modal-hint')).toContain('2 rules to fix. You can still publish.');
+    expect(el.querySelector<HTMLButtonElement>('.publish-modal-submit')!.disabled).toBeFalse();
+  });
   it('draws no validation strip or tool row; the status button says Legal', async () => {
     const { el, text } = await page(legalDeck());
     expect(el.querySelector('.validation-bar')).toBeNull();
@@ -6770,7 +6776,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
           legality: {
             isLegal: false,
             cardCount: 2,
-            issues: [],
+            issues: over ? ['DeckSize'] : [],
             cards: [],
             minCards: 1,
             maxCards: max,
@@ -6913,7 +6919,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
 
   it('shows the count against the format size and the price of the main board', async () => {
     const { text } = await page(legalDeck());
-    expect(text('.deck-count')).toBe('2/100 cards, wrong deck size');
+    expect(text('.deck-count')).toBe('2/100 cards');
     expect(text('.deck-price')).toBe('$6.00');
   });
 

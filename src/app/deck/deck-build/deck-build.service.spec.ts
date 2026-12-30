@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideStore, ScannedActionsSubject } from '@ngrx/store';
 import { deckReducer } from '../../store/deck/deck.reducer';
-import { CollectionCardDto, ManaColor } from '../../models/card.models';
+import { CardType, CollectionCardDto, ManaColor } from '../../models/card.models';
 import { CardPricesDto } from '../../models/collection.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityDto } from '../../services/deck-api.service';
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
@@ -38,6 +38,60 @@ describe('DeckBuildService', () => {
     build = TestBed.inject(DeckBuildService);
   });
 
+  it('predicts the next copy by English name, including every finish and card text exceptions', () => {
+    const check = (
+      format: string,
+      name: string,
+      count: number,
+      oracleText = '',
+      status = 'legal',
+      board = 'main',
+    ) => {
+      const c = makeCard({
+        name,
+        oracleText,
+        legalities: { [format === 'brawl' ? 'standardbrawl' : format]: status },
+      });
+      build.deck.set({
+        ...deck,
+        format,
+        cards: [
+          {
+            ...row,
+            board,
+            oracleId: 'other',
+            cardDetails: c,
+            quantity: count - 1,
+            quantityEtched: 1,
+          },
+        ],
+      });
+      return build.warnings(c);
+    };
+    for (const format of ['brawl', 'commander']) {
+      expect(check(format, 'Spell', 1)).toEqual(['Too many']);
+      expect(check(format, 'Spell', 1, '', 'legal', 'side')).toEqual([]);
+      expect(
+        check(
+          format,
+          'Relentless Rats',
+          12,
+          'A deck can have any number of cards named Relentless Rats.',
+        ),
+      ).toEqual([]);
+      for (const n of ['seven', '7']) {
+        const text = 'A deck can have up to ' + n + ' cards named Seven Dwarves.';
+        expect(check(format, 'Seven Dwarves', 6, text)).toEqual([]);
+        expect(check(format, 'Seven Dwarves', 7, text)).toEqual(['Too many']);
+        expect(check(format, 'Other', 1, text)).toEqual(['Too many']);
+      }
+    }
+    expect(check('modern', 'Spell', 3)).toEqual([]);
+    expect(check('modern', 'Spell', 4, '', 'legal', 'side')).toEqual(['Too many']);
+    expect(check('modern', 'Spell', 4, '', 'legal', 'maybe')).toEqual([]);
+    expect(check('oathbreaker', 'Spell', 4)).toEqual([]);
+    expect(check('vintage', 'Spell', 1, '', 'restricted')).toEqual(['Restricted']);
+  });
   it('explains the reported Main size for each format', () => {
     for (const format of [
       'commander',
@@ -71,10 +125,10 @@ describe('DeckBuildService', () => {
     return { name: card.name, oracleId: card.oracleId, copies: 2, issues, outsideColors: [] };
   }
 
-  it('uses local format flags only without a verdict, never doubling a server line', () => {
+  it('uses only the verdict, never doubling a server line', () => {
     for (const legality of [null, undefined]) {
       build.deck.set({ ...deck, legality });
-      expect(build.rules()).toEqual(['Sol Ring · Not legal']);
+      expect(build.rules()).toEqual([]);
     }
     build.deck.set({ ...deck, legality: { ...verdict, cards: [violation('NotLegal')] } });
     expect(build.rules()).toEqual(['Sol Ring · Not legal']);
@@ -130,22 +184,22 @@ describe('DeckBuildService', () => {
     const inFormat = (status: string, key = 'modern') =>
       makeCard({ legalities: { [key]: status } });
     build.deck.set(deck);
-    expect(build.warnings(inFormat('not_legal'), 'x')).toEqual(['Not legal']);
-    expect(build.warnings(inFormat('banned'), 'x')).toEqual(['Banned']);
-    expect(build.warnings(inFormat('legal'), 'x')).toEqual([]);
-    expect(build.warnings(inFormat('restricted'), 'x')).toEqual([]);
-    expect(build.warnings(makeCard(), 'x')).toEqual([]);
+    expect(build.warnings(inFormat('not_legal'))).toEqual(['Not legal']);
+    expect(build.warnings(inFormat('banned'))).toEqual(['Banned']);
+    expect(build.warnings(inFormat('legal'))).toEqual([]);
+    expect(build.warnings(inFormat('restricted'))).toEqual([]);
+    expect(build.warnings(makeCard())).toEqual([]);
     // Brawl is the Standard Brawl pool; the catalogue's "brawl" key is another game.
     build.deck.set({ ...deck, format: 'brawl' });
-    expect(build.warnings(inFormat('not_legal', 'standardbrawl'), 'x')).toEqual(['Not legal']);
-    expect(build.warnings(inFormat('not_legal', 'brawl'), 'x')).toEqual([]);
+    expect(build.warnings(inFormat('not_legal', 'standardbrawl'))).toEqual(['Not legal']);
+    expect(build.warnings(inFormat('not_legal', 'brawl'))).toEqual([]);
     build.deck.set({ ...deck, format: null });
-    expect(build.warnings(inFormat('banned'), 'x')).toEqual([]);
+    expect(build.warnings(inFormat('banned'))).toEqual([]);
   });
 
   it('marks cards of a format stored with a capital, as the search filters them', () => {
     build.deck.set({ ...deck, format: 'Modern' });
-    expect(build.warnings(makeCard({ legalities: { modern: 'banned' } }), 'x')).toEqual(['Banned']);
+    expect(build.warnings(makeCard({ legalities: { modern: 'banned' } }))).toEqual(['Banned']);
   });
 
   it('gives the pool mark beside the off-color mark, and the same list each time it is asked', () => {
@@ -156,31 +210,35 @@ describe('DeckBuildService', () => {
       cards: [{ ...row, cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }) }],
     });
     const red = makeCard({
+      name: 'Red spell',
       colorIdentity: [ManaColor.Red],
       legalities: { commander: 'banned' },
     });
-    expect(build.warnings(red, 'x')).toEqual(['Banned', 'Off color']);
+    expect(build.warnings(red)).toEqual(['Banned', 'Off color']);
     // The row input is compared by reference on every pass.
-    expect(build.warnings(red, 'x')).toBe(build.warnings(red, 'y'));
+    expect(build.warnings(red)).toBe(build.warnings(red));
   });
 
-  it('names the Vintage restriction on Main and in Rules, leaving other boards clean', () => {
+  it('names the Vintage restriction on Main and Side and in Rules, leaving Maybe clean', () => {
     build.deck.set({
       ...deck,
       format: 'vintage',
       legality: { ...verdict, cards: [violation('Restricted')] },
     });
-    expect(build.warnings(card, card.oracleId)).toEqual(['Too many']);
-    expect(build.rules()).toEqual(['Sol Ring · Too many']);
+    expect(build.rowWarnings({ ...row, board: build.board() })).toEqual(['Restricted']);
+    expect(build.rules()).toEqual(['Sol Ring · Restricted']);
     for (const board of ['side', 'maybe'] as const) {
       build.board.set(board);
-      expect(build.warnings(card, card.oracleId)).toEqual([]);
+      build.deck.set({ ...build.deck(), cards: [{ ...row, board }] });
+      expect(build.rowWarnings({ ...row, board: build.board() })).toEqual(
+        board === 'side' ? ['Restricted'] : [],
+      );
     }
   });
 
   it('lists commander problems and each card issue, using both commanders for search warnings', () => {
     const blue = makeCard({ colorIdentity: [ManaColor.Blue] });
-    const red = makeCard({ colorIdentity: [ManaColor.Red] });
+    const red = makeCard({ name: 'Red spell', colorIdentity: [ManaColor.Red] });
     build.deck.set({
       ...deck,
       format: 'commander',
@@ -199,14 +257,14 @@ describe('DeckBuildService', () => {
       'Sol Ring · Too many',
       'Sol Ring · Banned',
     ]);
-    expect(build.warnings(red, card.oracleId)).toEqual(['Off color', 'Too many', 'Banned']);
+    expect(build.rowWarnings(row)).toEqual(['Off color', 'Too many', 'Banned']);
     build.board.set('side');
-    expect(build.warnings(red, card.oracleId)).toEqual(['Off color']);
-    expect(build.warnings(card, 'green')).toEqual([]);
-    expect(build.warnings(blue, 'blue')).toEqual([]);
-    expect(build.warnings(null, 'unknown')).toEqual([]);
+    expect(build.rowWarnings({ ...row, id: 'side', board: 'side' })).toEqual([]);
+    expect(build.warnings(card)).toEqual([]);
+    expect(build.warnings(blue)).toEqual([]);
+    expect(build.warnings(null)).toEqual([]);
     build.deck.set({ ...build.deck(), format: 'modern' });
-    expect(build.warnings(red, 'red')).toEqual([]);
+    expect(build.warnings(red)).toEqual([]);
   });
 
   it('marks cards outside the colors of a Brawl commander before adding them', () => {
@@ -216,10 +274,57 @@ describe('DeckBuildService', () => {
       commanderOracleId: row.oracleId,
       cards: [{ ...row, cardDetails: makeCard({ colorIdentity: [ManaColor.Blue] }) }],
     });
-    expect(build.warnings(makeCard({ colorIdentity: [ManaColor.Red] }), 'red')).toEqual([
+    expect(build.warnings(makeCard({ name: 'Spell', colorIdentity: [ManaColor.Red] }))).toEqual([
       'Off color',
     ]);
-    expect(build.warnings(makeCard({ colorIdentity: [ManaColor.Blue] }), 'blue')).toEqual([]);
+    expect(build.warnings(makeCard({ name: 'Spell', colorIdentity: [ManaColor.Blue] }))).toEqual(
+      [],
+    );
+  });
+
+  it('shows every commander problem the server sends for Brawl', () => {
+    for (const [issue, message] of [
+      ['CommanderNotInDeck', 'The commander is not in the main deck.'],
+      ['IneligibleCommander', 'This card cannot be a commander.'],
+      [
+        'IncompatiblePair',
+        'These two cannot be commanders together: their partner abilities do not match.',
+      ],
+    ] as const) {
+      build.deck.set({ ...deck, format: 'brawl', legality: { ...verdict, issues: [issue] } });
+      expect(build.rules()).toEqual([message]);
+    }
+  });
+
+  it('allows one basic type for colorless Brawl, respecting the count and WUBRG tie break', () => {
+    const land = (name: string, color: ManaColor) =>
+      makeCard({
+        name,
+        cardTypes: [CardType.Land],
+        supertypes: ['Basic'],
+        subtypes: [name],
+        colorIdentity: [color],
+      });
+    const plains = land('Plains', ManaColor.White);
+    const island = land('Island', ManaColor.Blue);
+    const leader = { ...row, cardDetails: { ...card, colorIdentity: [] } };
+    const set = (quantity: number, format = 'brawl') =>
+      build.deck.set({
+        ...deck,
+        format,
+        commanderOracleId: row.oracleId,
+        cards: [leader, { ...row, oracleId: 'island', quantity, cardDetails: island }],
+      });
+    set(0);
+    expect(build.warnings(island)).toEqual([]);
+    set(1);
+    expect(build.warnings(plains)).toEqual([]);
+    set(2);
+    expect(build.warnings(plains)).toEqual(['Off color']);
+    expect(build.warnings(island)).toEqual([]);
+    set(0, 'commander');
+    expect(build.warnings(plains)).toEqual(['Off color']);
+    expect(build.warnings({ ...plains, supertypes: [], colorIdentity: [] })).toEqual(['Off color']);
   });
 
   it('lists a sideboard violation and the missing Brawl commander', () => {
@@ -232,7 +337,7 @@ describe('DeckBuildService', () => {
   });
 
   it('ignores commanders and partners outside Main when marking colors', () => {
-    const blue = makeCard({ colorIdentity: [ManaColor.Blue] });
+    const blue = makeCard({ name: 'Blue spell', colorIdentity: [ManaColor.Blue] });
     for (const board of ['side', 'maybe']) {
       build.deck.set({
         ...deck,
@@ -246,7 +351,7 @@ describe('DeckBuildService', () => {
         secondaryCommanderOracleId: 'partner',
         cards: [row, { ...row, board, oracleId: 'partner', cardDetails: blue }],
       });
-      expect(build.warnings(blue, 'blue')).toEqual(['Off color']);
+      expect(build.warnings(blue)).toEqual(['Off color']);
     }
   });
 
@@ -336,11 +441,9 @@ describe('DeckBuildService', () => {
     expect(build.identity()).toEqual([]);
   });
 
-  it('marks only what the card itself says on a deck the server has not judged', () => {
-    build.deck.set({ ...deck, legality: undefined });
-    expect(build.errors().size).toBe(0);
-    // The Rules list says the same of this card without a verdict.
-    expect(build.warnings(card, card.oracleId)).toEqual(['Not legal']);
+  it('ignores the catalogue on an unjudged saved row', () => {
+    build.deck.set(deck);
+    expect(build.rowWarnings(row)).toEqual([]);
   });
 
   it('groups the board by card type', () => {

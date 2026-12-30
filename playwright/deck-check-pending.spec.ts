@@ -1,6 +1,8 @@
 import type { BrowserContext, Page, Route, TestInfo } from '@playwright/test';
 import {
   capture,
+  fonts,
+  tokenDump,
   expect,
   noCutText,
   noHorizontalScroll,
@@ -11,12 +13,14 @@ import {
 } from './support/kit';
 import deckFixture from './fixtures/deck-detail.json';
 import { DECK_READY, openRules } from './support/deck-page';
-import { openDeckView } from './support/deck-view';
+import { ruleDeck, measureVerdict } from './support/rule-deck';
+import { pickDeckLayout, openDeckView } from './support/deck-view';
 
 // MtgEngine#1024: while the server has not judged a deck, nothing on the page reads as a result,
 // and a check that fails is said and can be run again.
 
 test.beforeEach(({}, info) => {
+  if (info.title.includes('857') && info.project.name === 'forced-colors') return;
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'two sizes are enough');
 });
 
@@ -166,17 +170,18 @@ test('a format change says Checking, with no tick, until the server answers', as
   await expect(panel.locator('.status-check .bi-check-circle-fill')).not.toHaveCount(0);
 });
 
-test('a failed format change brings back the old format with its own verdict', async ({
+test('857 a failed format change restores the format without certifying it', async ({
   page,
   context,
 }) => {
+  await fonts(page, 'dejavu');
   const { saves } = await open(page, context);
   await toCommander(page);
   const save = await saves.next();
   await expect(status(page)).toHaveText('Checking…');
   await save.fulfill({ status: 500, json: {} });
 
-  await expect(status(page)).toHaveText('Legal');
+  await expect(status(page)).toHaveText('Not checked');
   await expect(page.locator('.format-btn')).toContainText('Modern');
 });
 
@@ -195,7 +200,7 @@ test('a check that fails is said, shows no tick and runs again', async ({
   await expect(ticks(page)).toHaveCount(0);
   await first.fulfill({ status: 500, json: {} });
 
-  await expect(status(page)).toHaveText('Check failed');
+  await expect(status(page)).toHaveText('Not checked');
   await expect(ticks(page)).toHaveCount(0);
   await expect(panel.locator('.empty-title')).toHaveText("Deck check didn't finish");
   await looks(page, info, 'check-failed-rules');
@@ -336,7 +341,7 @@ test('Build says a failed check and offers it again', async ({ page, context }, 
   const panel = await openRules(page);
   await panel.getByRole('button', { name: 'Keep 4: ' + sprite.cardDetails.name }).click();
   await (await checks.next()).fulfill({ status: 500, json: {} });
-  await expect(status(page)).toHaveText('Check failed');
+  await expect(status(page)).toHaveText('Not checked');
   await page.locator('.side-panel.is-open .side-panel-close').click();
   const widths =
     info.project.name === 'se-375'
@@ -386,4 +391,84 @@ test('Build says a failed check and offers it again', async ({ page, context }, 
     'focus stays in the sheet',
   ).toBe(true);
   await capture(page, `build-checking-${info.project.name}`);
+});
+
+test('857 Modern replaces old marks and lists all forty problems', async ({ page, context }) => {
+  const modern = await ruleDeck(page);
+  const saves = held();
+  await page.route('**/api/decks/' + modern.id, (r) =>
+    r.request().method() === 'PUT'
+      ? saves.hold(r)
+      : r.fulfill({
+          json: {
+            ...modern,
+            format: 'legacy',
+            legality: {
+              ...modern.legality,
+              cards: [{ ...modern.legality.cards[0], issues: ['Banned'] }],
+            },
+          },
+        }),
+  );
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + modern.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await pickDeckLayout(page, 'Stacks');
+  const marks = page.locator('.rule-mark');
+  await expect.soft(marks.first()).toHaveAttribute('aria-label', 'Banned', { timeout: 1000 });
+  await page.locator('.format-btn').click();
+  await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).click();
+  const save = await saves.next();
+  expect(save.request().postDataJSON().format).toBe('modern');
+  await expect(status(page)).toHaveText('Checking…');
+  await expect(marks).toHaveCount(0);
+  await measureVerdict(page, () => save.fulfill({ json: modern }));
+  await expect(status(page)).toHaveText('40 to fix');
+  for (const layout of ['Stacks', 'List'] as const) {
+    if (layout === 'List') await pickDeckLayout(page, layout);
+    await capture(page, 'modern-' + layout);
+    await tokenDump(marks, 'marks-' + layout);
+    if (layout === 'Stacks') {
+      const icon = marks.first();
+      await expect(icon).toHaveCSS('position', 'absolute');
+      // The name and casting cost share the top strip of the scan.
+      const clearance = await icon.evaluate((el) => {
+        const tile = el.closest('app-card-tile')!.getBoundingClientRect();
+        return (el.getBoundingClientRect().top - tile.top) / tile.width;
+      });
+      expect(clearance).toBeGreaterThanOrEqual(0.12);
+      if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)))
+        await expect(icon).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    }
+    await expect.soft(marks).toHaveCount(40, { timeout: 1000 });
+    await expect.soft(marks.first()).toHaveAttribute('aria-label', 'Not legal', { timeout: 1000 });
+    await noHorizontalScroll(page, layout);
+  }
+  const panel = await openRules(page);
+  await expect(panel.locator('.status-problem')).toHaveCount(40);
+  await capture(page, 'modern-panel');
+  await panel.locator('.status-problem').last().scrollIntoViewIfNeeded();
+  await expect(panel.locator('.status-problem').last()).toBeInViewport();
+  await noHorizontalScroll(page, 'rules');
+  if (page.viewportSize()?.width === 375) {
+    await sweep(page, {
+      widths: [320, 414, 744],
+      scales: [2, 1],
+      each: async ({ where, width, scale }) => {
+        await noHorizontalScroll(page, where);
+        await capture(page, 'modern-panel-' + width + '-' + scale);
+      },
+    });
+  }
+});
+test('857 offline hides a previously legal verdict', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await open(page, context);
+  await expect(status(page)).toHaveText('Legal');
+  await context.setOffline(true);
+  await expect(status(page)).toHaveText('Not checked');
+  await expect(ticks(page)).toHaveCount(0);
 });

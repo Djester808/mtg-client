@@ -94,7 +94,7 @@ describe('DeckLegalityService', () => {
     const deck = makeDeck([card], { legality: verdict({ x: ['NotLegal'] }) });
 
     expect(svc.notLegalInCommander(deck)).toEqual([card]);
-    expect(svc.cardViolationType(card, deck)).toBe('banned');
+    expect(svc.cardViolationType(card, deck)).toBe('not-legal');
     expect(svc.notLegalNote(card, deck)).toBe('Not legal in Commander');
     expect(svc.hasCommanderViolations(deck)).toBeTrue();
   });
@@ -208,7 +208,7 @@ describe('DeckLegalityService', () => {
 
     expect(svc.hasCommanderViolations(deck)).toBeFalse();
     expect(svc.commanderProblem(deck)).toBeNull();
-    expect(svc.cardViolationType(deck.cards[0], deck)).toBeNull();
+    expect(svc.cardViolationType(deck.cards[0], deck)).toBe('singleton');
   });
 
   // ---- the commander designation -----------------------------------
@@ -242,37 +242,40 @@ describe('DeckLegalityService', () => {
     expect(svc.gameChangerCards(deck).map((c) => c.id)).toEqual(['gc']);
   });
 
-  // ---- format violations -------------------------------------------
-
-  it('flags cards not legal in a non-commander format', () => {
-    const deck = makeDeck(
-      [makeDeckCard({ id: 'x', cardDetails: makeCard({ legalities: { modern: 'banned' } }) })],
-      { format: 'modern' },
-    );
-    expect(svc.formatViolations(deck).map((c) => c.id)).toEqual(['x']);
-  });
-
-  it('does not flag a restricted card: one copy is allowed, and the server counts the rest', () => {
-    const deck = makeDeck(
-      [makeDeckCard({ cardDetails: makeCard({ legalities: { vintage: 'restricted' } }) })],
-      { format: 'vintage' },
-    );
-    expect(svc.formatViolations(deck)).toEqual([]);
-  });
-
-  it('checks Brawl against the Standard pool and skips cards missing that legality', () => {
-    const bolt = makeDeckCard({
-      id: 'bolt',
-      cardDetails: makeCard({ legalities: { standardbrawl: 'not_legal', brawl: 'legal' } }),
+  for (const format of [
+    'commander',
+    'brawl',
+    'standard',
+    'modern',
+    'legacy',
+    'vintage',
+    'pauper',
+    'pioneer',
+    'oathbreaker',
+  ]) {
+    it('marks the verdict on the judged boards in ' + format, () => {
+      const cards = ['main', 'side', 'maybe'].map((board) =>
+        makeDeckCard({ id: board, oracleId: 'x', board }),
+      );
+      const deck = makeDeck(cards, { format, legality: verdict({ x: ['NotLegal'] }) });
+      const side = ['commander', 'brawl'].includes(format) ? null : 'not-legal';
+      expect(cards.map((c) => svc.cardViolationType(c, deck))).toEqual(['not-legal', side, null]);
+      for (const legalityCheck of ['pending', 'failed'] as const)
+        expect(svc.cardViolationType(cards[0], { ...deck, legalityCheck })).toBeNull();
     });
-    const missing = makeDeckCard({
-      id: 'missing',
-      cardDetails: makeCard({ legalities: { brawl: 'not_legal' } }),
+  }
+  it('marks every printing grouped by name for a constructed restriction', () => {
+    const one = makeDeckCard({ id: 'one', oracleId: 'x', cardDetails: makeCard({ name: 'x' }) });
+    const two = { ...one, id: 'two', oracleId: 'y', board: 'side' };
+    const deck = makeDeck([one, two], {
+      format: 'vintage',
+      legality: verdict({ x: ['Restricted'] }),
     });
-    const deck = makeDeck([bolt, missing], { format: 'brawl' });
-    expect(svc.formatViolations(deck).map((c) => c.id)).toEqual(['bolt']);
+    expect(deck.cards.map((c) => svc.cardViolationType(c, deck))).toEqual([
+      'restricted',
+      'restricted',
+    ]);
   });
-
   // ---- brackets -----------------------------------------------------
 
   it('rates a game-changer-heavy deck as bracket 4', () => {
@@ -329,12 +332,16 @@ describe('DeckLegalityService', () => {
   ] as const) {
     it(`deckSize: ${total} cards between ${min} and ${max}`, () => {
       const deck = makeDeck([], {
-        legality: { ...verdict({}), minCards: min, maxCards: max },
+        legality: { ...verdict({}, wrong ? ['DeckSize'] : []), minCards: min, maxCards: max },
       });
       expect(svc.deckSize(deck, total)).toEqual({ text, wrong });
     });
   }
 
+  it('never marks the size wrong just from a local total while unchecked', () => {
+    const deck = makeDeck([], { legality: { ...verdict(), minCards: 60 } });
+    expect(svc.deckSize(deck, 1).wrong).toBeFalse();
+  });
   it('deckSize is a plain number for a deck with no verdict', () => {
     expect(svc.deckSize(makeDeck([], { legality: null }), 101)).toEqual({
       text: '101',

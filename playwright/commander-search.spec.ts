@@ -12,6 +12,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { ruleDeck } from './support/rule-deck';
 import { deck100 } from './support/deck-100';
 import { openAddCards, openCommander, DECK_READY } from './support/deck-page';
 
@@ -591,3 +592,84 @@ test('Escape dismisses the open Sort list and keeps Find Commander open', async 
   await expect(search.locator('.panel-title')).toContainText('Find Commander');
   await expect(sort).toBeFocused();
 });
+
+for (const scenario of ['partners', 'colorless', 'brawl']) {
+  test('857 Add cards ' + scenario, async ({ page, context }) => {
+    const deck = await ruleDeck(page);
+    const [first, partner, result] = [deck.cards[98], deck.cards[99], deck.cards[8]];
+    const brawl = scenario === 'brawl';
+    const format = brawl ? 'brawl' : 'commander';
+    Object.assign(first.cardDetails, {
+      name: scenario === 'colorless' ? 'Kozilek, the Great Distortion' : 'Thrasios, Triton Hero',
+      colorIdentity: scenario === 'colorless' ? [] : ['U', 'G'],
+    });
+    Object.assign(partner.cardDetails, { name: 'Tymna the Weaver', colorIdentity: ['W', 'B'] });
+    Object.assign(result.cardDetails, {
+      colorIdentity: ['G'],
+      legalities: { commander: 'legal', standardbrawl: 'legal' },
+    });
+    const cards = [
+      first,
+      ...(scenario === 'partners' ? [partner] : []),
+      ...(brawl ? [result] : []),
+    ];
+    const data = {
+      ...deck,
+      name: 'Search test',
+      cards,
+      format,
+      commanderOracleId: first.oracleId,
+      secondaryCommanderOracleId: scenario === 'partners' ? partner.oracleId : null,
+      legality: {
+        isLegal: false,
+        isComplete: true,
+        issues: ['DeckSize'],
+        cards: [],
+        cardCount: cards.length,
+        minCards: brawl ? 60 : 100,
+        maxCards: brawl ? 60 : 100,
+      },
+    };
+    await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: data }));
+    const query = scenario === 'partners' ? 'Dark Ritual' : 'Cultivate';
+    const found =
+      scenario === 'partners'
+        ? {
+            ...deck.cards[19].cardDetails,
+            colorIdentity: ['B'],
+            legalities: { commander: 'legal' },
+          }
+        : result.cardDetails;
+    const queries: string[] = [];
+    await page.route('**/api/cards/search*', (r) => {
+      const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+      queries.push(q);
+      return r.fulfill({
+        json: q === '(name:"' + query + '" or o:"' + query + '")' ? [found] : [],
+      });
+    });
+    await openRoute(page, context, {
+      id: 'deck-detail',
+      path: '/deck/' + deck.id,
+      ready: DECK_READY,
+      signedIn: true,
+    });
+    await openAddCards(page);
+    const search = page.locator('app-card-search-panel.is-open');
+    await search.locator('.search-wrap input').fill(query);
+    await expect
+      .poll(async () => {
+        await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+        return queries;
+      })
+      .toContain('(name:"' + query + '" or o:"' + query + '")');
+    await expect(search.locator('.result-row,.result-tile').first()).toBeVisible();
+    await settleLayout(page);
+    await capture(page, 'search-' + scenario);
+    await expect(search.locator('.violation-badge')).toHaveText(
+      brawl ? ['Too many'] : scenario === 'partners' ? [] : ['Off color'],
+      { timeout: 1200 },
+    );
+    await noHorizontalScroll(page, scenario);
+  });
+}

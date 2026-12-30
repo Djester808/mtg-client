@@ -127,10 +127,10 @@ describe('deck legality check: the store', () => {
     ]);
   });
 
-  it('brings back the old format and its own verdict when the save fails', () => {
+  it('restores the old format as unchecked when the save fails', () => {
     const next = run(state(), toModern, DeckActions.updateDeckMetaFailure({ error: 'no' }));
     expect(active(next).format).toBe('commander');
-    expect(status(next).state).toBe('legal');
+    expect(status(next).state).toBe('failed');
   });
 
   it('shows the answer the save carries', () => {
@@ -176,7 +176,7 @@ describe('deck legality check: the store', () => {
   it('says the check failed, with no tick, and checks again on request', () => {
     const next = run(state(), update, updated, failed);
     expect(status(next).state).toBe('failed');
-    expect(status(next).label).toBe('Check failed');
+    expect(status(next).label).toBe('Not checked');
     expect(status(next).uncheckedNote).toBe('Server fault.');
     expect(status(next).checks.every((c) => c.ok === null)).toBeTrue();
     const again = run(next, DeckActions.recheckLegality({ deckId: 'd' }));
@@ -318,7 +318,7 @@ describe('deck legality check: the request', () => {
   beforeEach(() => {
     actions$ = new Subject();
     received = [];
-    api = jasmine.createSpyObj<DeckApiService>('DeckApiService', ['getDeckLegality']);
+    api = jasmine.createSpyObj<DeckApiService>('DeckApiService', ['getDeckLegality', 'getDeck']);
     TestBed.configureTestingModule({
       providers: [
         DeckEffects,
@@ -331,6 +331,17 @@ describe('deck legality check: the request', () => {
     TestBed.inject(DeckEffects).refreshLegality$.subscribe((a) => received.push(a));
   });
 
+  it('drops a refresh of the old format even when it arrives after the new format saves', () => {
+    const late = new Subject<DeckDetailDto>();
+    api.getDeck.and.returnValue(late);
+    TestBed.inject(DeckEffects).refreshDeck$.subscribe((a) => received.push(a));
+    actions$.next(DeckActions.refreshDeck({ id: 'd' }));
+    actions$.next(toModern);
+    actions$.next(DeckActions.updateDeckMetaSuccess({ deck: detail({ format: 'modern' }) }));
+    late.next(detail());
+    late.complete();
+    expect(received).toEqual([]);
+  });
   it('reports a failed check with its reason', () => {
     api.getDeckLegality.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
     actions$.next(DeckActions.recheckLegality({ deckId: 'd' }));
@@ -516,8 +527,7 @@ describe('deck legality check: the "Breaks a rule" list', () => {
     view.filters.breaksRule = true;
   });
 
-  it('keeps listing what the card data rules out in another format, checked or not', () => {
-    // Outside Commander the list needs no server, so a failed check takes nothing from it.
+  it('never filters by catalogue data during a check or failure', () => {
     const cardDetails = makeCard({ legalities: { modern: 'banned' } });
     const modern = detail({
       format: 'modern',
@@ -525,8 +535,8 @@ describe('deck legality check: the "Breaks a rule" list', () => {
       cards: [{ ...card, cardDetails }],
       legality: null,
     });
-    expect(ids({ ...modern, legalityCheck: 'pending' })).toEqual(['c1']);
-    expect(ids({ ...modern, legalityCheck: 'failed', legalityError: 'e' })).toEqual(['c1']);
+    expect(ids({ ...modern, legalityCheck: 'pending' })).toEqual([]);
+    expect(ids({ ...modern, legalityCheck: 'failed', legalityError: 'e' })).toEqual([]);
   });
 
   const tooMany = verdict({
@@ -567,10 +577,10 @@ describe('deck legality check: the "Breaks a rule" list', () => {
     expect(ids(modern)).toEqual(['c1']);
     const pending = { ...modern, ...unjudged(modern) };
     expect(ids(pending)).toEqual(['c1']);
-    // What the card data rules out in the meantime joins the last list.
+    // An unjudged new card does not join the list.
     const cardDetails = makeCard({ legalities: { modern: 'banned' } });
     const added = { ...card, id: 'new', oracleId: 'o2', cardDetails };
-    expect(ids({ ...pending, cards: [card, added] })).toEqual(['c1', 'new']);
+    expect(ids({ ...pending, cards: [card, added] })).toEqual(['c1']);
     expect(ids({ ...pending, format: 'standard' })).toEqual([]);
     expect(ids({ ...modern, ...unjudged(modern, 'failed', 'e') })).toEqual([]);
   });

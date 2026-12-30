@@ -2925,27 +2925,18 @@ app-card-search-panel,
 }
 
 app-card-search-panel {
+  .result-info .violation-badge {
+    padding-inline: 0;
+    background: transparent;
+  }
   .violation-badge {
     display: inline-block;
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.04em;
-    border-radius: 4px;
-    padding: 1px 5px;
-    margin-left: 4px;
-    vertical-align: middle;
-
-    &.color-violation {
-      background: rgba(251, 191, 36, 0.15);
-      border: 1px solid rgba(251, 191, 36, 0.4);
-      color: var(--warning-yellow);
-    }
-
-    &.singleton-violation {
-      background: rgba(248, 113, 113, 0.12);
-      border: 1px solid rgba(248, 113, 113, 0.35);
-      color: #f87171;
-    }
+    color: var(--danger-text);
+    background: var(--bg-deep);
+    border-radius: var(--ctl-radius);
+    padding: 2px 4px;
   }
 
   .modal-foil-toggle {
@@ -3004,6 +2995,27 @@ app-card-search-panel {
 // Scoped by the host element, so behaviour is unchanged; it simply no longer
 // counts against that component's CSS budget, which it was well over.
 app-deck-detail {
+  .rule-mark {
+    color: var(--danger-text);
+  }
+  .list-name .rule-mark {
+    margin-inline-end: 4px;
+  }
+  // Clear the title and mana cost unless only the title strip is exposed.
+  app-card-tile:not(.density-name) .rule-mark {
+    inset-block-start: 10%;
+  }
+  app-card-tile .rule-mark {
+    position: absolute;
+    inset-block-start: 0;
+    inset-inline-end: 0;
+    z-index: layers.local(20);
+    padding: 2px 4px;
+    background: var(--bg-deep);
+    border-radius: var(--ctl-radius);
+    line-height: 1;
+    pointer-events: none;
+  }
   & {
     display: block;
     height: 100%;
@@ -3583,9 +3595,11 @@ app-deck-detail {
   }
 
   .card-row {
-    &.violation-banned {
-      background: rgba(180, 0, 0, 0.45);
-      animation: banned-pulse 2s ease-in-out infinite;
+    &.violation-banned,
+    &.violation-not-legal,
+    &.violation-restricted {
+      outline: 2px solid var(--danger-text);
+      outline-offset: -2px;
     }
     &.violation-singleton {
       background: rgba(230, 120, 0, 0.3);
@@ -4311,25 +4325,11 @@ app-deck-detail {
       outline: 2px dashed rgba(184, 0, 224, 0.3);
       outline-offset: -2px;
     }
-    &.violation-banned {
-      outline: 2px solid #dc2626;
-      outline-offset: -1px;
-      animation: banned-pulse 2s ease-in-out infinite;
-      &::before {
-        font-family: 'bootstrap-icons';
-        content: '\f566';
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(120px * var(--text-scale, 1));
-        line-height: 1;
-        color: rgba(220, 38, 38, 0.5);
-        animation: banned-icon-pulse 2s ease-in-out infinite;
-        z-index: layers.local(20);
-        pointer-events: none;
-      }
+    &.violation-banned,
+    &.violation-not-legal,
+    &.violation-restricted {
+      outline: 2px solid var(--danger-text);
+      outline-offset: -2px;
     }
     &.violation-singleton {
       outline: 2px solid #f97316;
@@ -4600,26 +4600,11 @@ app-deck-detail {
       pointer-events: none;
       z-index: layers.local(10);
     }
-    &.violation-banned {
-      outline: 2px solid #dc2626;
-      &::before {
-        font-family: 'bootstrap-icons';
-        content: '\f566';
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(120px * var(--text-scale, 1));
-        line-height: 1;
-        color: rgba(220, 38, 38, 0.25);
-        text-shadow:
-          0 0 20px rgba(255, 80, 80, 1),
-          0 0 50px rgba(220, 38, 38, 0.9),
-          0 0 90px rgba(180, 20, 20, 0.6);
-        z-index: layers.local(20);
-        pointer-events: none;
-      }
+    &.violation-banned,
+    &.violation-not-legal,
+    &.violation-restricted {
+      outline: 2px solid var(--danger-text);
+      outline-offset: -2px;
     }
     &.violation-singleton {
       outline: 2px solid #f97316;
@@ -5908,31 +5893,6 @@ app-deck-detail {
   }
   100% {
     transform: scale(1);
-  }
-}
-
-@keyframes banned-icon-pulse {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes banned-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(220, 38, 38, 0.2),
-      0 0 6px rgba(220, 38, 38, 0.1);
-  }
-  50% {
-    box-shadow:
-      0 0 0 3px rgba(220, 38, 38, 1),
-      0 0 28px rgba(220, 38, 38, 0.8),
-      0 0 50px rgba(220, 38, 38, 0.35);
   }
 }
 

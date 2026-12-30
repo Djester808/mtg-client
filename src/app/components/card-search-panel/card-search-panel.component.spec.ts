@@ -437,6 +437,28 @@ describe('Find Commander', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
+  it('shows Brawl copy and pool warnings in the Add cards result', fakeAsync(() => {
+    const card = makeCard({ legalities: { standardbrawl: 'not_legal' } });
+    component.deckFormat = 'brawl';
+    component.isOpen = true;
+    component.deckCards = [
+      {
+        oracleId: card.oracleId,
+        quantity: 1,
+        quantityFoil: 0,
+        cardDetails: card,
+      } as CollectionCardDto,
+    ];
+    component.ruleDeck = { cards: component.deckCards, format: 'brawl', commanderOracleId: null };
+    initComponent(fixture);
+    component.results = [card];
+    fixture.detectChanges();
+    const badges = fixture.nativeElement.querySelectorAll(
+      '.violation-badge',
+    ) as NodeListOf<HTMLElement>;
+    expect(Array.from(badges, (b) => b.textContent?.trim())).toEqual(['Not legal', 'Too many']);
+    flush();
+  }));
   function search(format: string) {
     component.deckFormat = format;
     component.isOpen = true;

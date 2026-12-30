@@ -12,6 +12,7 @@ import {
   ctlHeight,
 } from './support/kit';
 import { BrowserContext, Page } from '@playwright/test';
+import { ruleDeck } from './support/rule-deck';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
 import { DECK_READY } from './support/deck-page';
@@ -344,3 +345,35 @@ for (const [width, height, scale] of [
     },
   );
 }
+
+test('857 Modern Build marks only the forty verdict rows', async ({ page, context }) => {
+  const deck = await ruleDeck(page);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  const popular = [64, 65, 66, 67, 7, 68, 69, 8, 10, 9, 11, 12].map((i) => ({
+    ...deck.cards[i].cardDetails,
+    legalities: { modern: 'legal' },
+  }));
+  const queries: string[] = [];
+  await page.route('**/api/cards/search*', (r) => {
+    const q = new URL(r.request().url()).searchParams.get('q') ?? '';
+    queries.push(q);
+    return r.fulfill({ json: q === 'cmc>=0 f:modern' ? popular : [] });
+  });
+  await openBuild(page, context);
+  const rows = page.locator('#build-results app-deck-build-row');
+  await expect
+    .poll(async () => {
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+      return rows.count();
+    })
+    .toBe(popular.length);
+  expect(queries).toEqual(['cmc>=0 f:modern']);
+  const tab = page.locator('[aria-controls="build-deck"]');
+  if (await tab.isVisible()) await tab.click();
+  const warnings = page.locator('.side-list-row .warning');
+  await expect(page.locator('.side-list-row')).toHaveCount(102); // Two artifact creatures appear in both groups.
+  await capture(page, 'modern-build');
+  await expect(warnings).toHaveCount(42, { timeout: 1200 });
+  await expect(page.locator('.side-list-row .warning[aria-label="Not legal"]')).toHaveCount(42);
+  await noHorizontalScroll(page, 'Build');
+});

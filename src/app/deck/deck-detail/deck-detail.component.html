@@ -279,7 +279,12 @@
     >
       <h2 class="publish-modal-title" id="publish-modal-title">Publish to Forum</h2>
       <p class="publish-modal-hint" id="publish-modal-hint">
-        Share this deck with the community. Others can view and comment on it.
+        @if (currentDeck && status(currentDeck)?.state === 'fix') {
+          {{ status(currentDeck)?.count }}
+          {{ status(currentDeck)?.count === 1 ? 'rule' : 'rules' }} to fix. You can still publish.
+        } @else {
+          Share this deck with the community. Others can view and comment on it.
+        }
       </p>
       <textarea
         class="publish-modal-textarea"
@@ -575,6 +580,14 @@
                     <div class="card-layout">
                       <div class="card-info">
                         <div class="card-name">
+                          @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
+                            <i
+                              class="bi bi-exclamation-triangle-fill rule-mark"
+                              role="img"
+                              [attr.aria-label]="warning"
+                              [title]="warning"
+                            ></i>
+                          }
                           <span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
                         </div>
                         <div class="card-type">
@@ -660,7 +673,17 @@
                     (keyOpen)="onListRowClick(card)"
                   ></button>
                   <span class="list-qty">{{ cardCount(card) }}</span>
-                  <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
+                  <span class="list-name">
+                    @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
+                      <i
+                        class="bi bi-exclamation-triangle-fill rule-mark"
+                        role="img"
+                        [attr.aria-label]="warning"
+                        [title]="warning"
+                      ></i>
+                    }
+                    {{ card.cardDetails?.name ?? card.oracleId }}</span
+                  >
                   <div class="list-end">
                     <app-mana-cost
                       *ngIf="card.cardDetails?.manaCost"
@@ -744,6 +767,16 @@
                 (flip)="toggleTileFlip(group.key + '/' + i, card, $event)"
                 (details)="openCard(card, group.key + '/' + i)"
               >
+                <ng-container tileBadges>
+                  @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
+                    <i
+                      class="bi bi-exclamation-triangle-fill rule-mark"
+                      role="img"
+                      [attr.aria-label]="warning"
+                      [title]="warning"
+                    ></i>
+                  }
+                </ng-container>
                 <!-- Hover strip. A touch tap has no hover, so it raises the same controls
                      in the quantity sheet instead. -->
                 <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
@@ -904,6 +937,16 @@
                   (flip)="toggleTileFlip(slot.key, slot.card, $event)"
                   (details)="openCard(slot.card, slot.key)"
                 >
+                  <ng-container tileBadges>
+                    @if (legality.rowWarnings(slot.card, deck).join(' · '); as warning) {
+                      <i
+                        class="bi bi-exclamation-triangle-fill rule-mark"
+                        role="img"
+                        [attr.aria-label]="warning"
+                        [title]="warning"
+                      ></i>
+                    }
+                  </ng-container>
                   <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
                     <ng-container
                       *ngTemplateOutlet="
@@ -931,9 +974,17 @@
                     (keyOpen)="openCard(slot.card, slot.key)"
                   ></button>
                   <span class="list-qty">1</span>
-                  <span class="list-name">{{
-                    slot.card.cardDetails?.name ?? slot.card.oracleId
-                  }}</span>
+                  <span class="list-name">
+                    @if (legality.rowWarnings(slot.card, deck).join(' · '); as warning) {
+                      <i
+                        class="bi bi-exclamation-triangle-fill rule-mark"
+                        role="img"
+                        [attr.aria-label]="warning"
+                        [title]="warning"
+                      ></i>
+                    }
+                    {{ slot.card.cardDetails?.name ?? slot.card.oracleId }}</span
+                  >
                   <div class="list-end">
                     <app-mana-cost
                       *ngIf="slot.card.cardDetails?.manaCost"
@@ -1386,6 +1437,8 @@
       (keydown.escape)="onDrawerKeydown($event, 'search')"
       [ownedCards]="(deck$ | async)?.cards ?? []"
       [deckCards]="(deck$ | async)?.cards ?? []"
+      [ruleDeck]="deck$ | async"
+      [ruleBoard]="activeBoard"
       [isDeckContext]="true"
       [deckFormat]="(deck$ | async)?.format ?? null"
       [class.find-commander]="commanderSearchMode"
@@ -1508,10 +1561,7 @@
         [primaryScryfallId]="card.scryfallId"
         [alsoOwnedIds]="getAlsoOwnedIds(modalDeck)"
         [isGameChanger]="modalDeck.format === 'commander' && card.cardDetails?.gameChanger === true"
-        [isBanned]="
-          modalDeck.format === 'commander' &&
-          card.cardDetails?.legalities?.['commander'] === 'banned'
-        "
+        [isBanned]="cardViolationType(card, modalDeck) === 'banned'"
         [countRow]="card"
         countWhere="in deck"
         [ownedEntry]="card"
@@ -1519,6 +1569,9 @@
         (closed)="closeCard()"
       >
         <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
+          @if (legality.rowWarnings(card, modalDeck).join(' · '); as problems) {
+            <strong class="rule-mark">{{ problems }}</strong>
+          }
           <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
             <i class="bi bi-plus-lg" aria-hidden="true"></i
             ><span class="modal-btn-label"> Add Another</span>
