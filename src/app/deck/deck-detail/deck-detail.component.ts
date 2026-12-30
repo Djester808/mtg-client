@@ -4097,9 +4097,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
   saveNotes(): void {
-    // Text stored over the limit and left as it was would only be refused (MtgEngine#1143).
-    const over = this.notesDraft.length > libraryLimits.notes;
-    if (over && this.notesDraft === this.currentDeck?.notes) return;
+    // Leaving the box unedited writes nothing: stored text over the limit would be refused.
+    if (this.notesDraft === (this.currentDeck?.notes ?? '')) return;
     this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, notes: this.notesDraft }));
   }
 

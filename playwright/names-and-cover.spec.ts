@@ -24,7 +24,7 @@ test.beforeEach(async ({ page }, info) => {
   await fonts(page, 'dejavu');
 });
 
-async function pictures(page: Page, scope: Locator, name: string) {
+async function pictures(page: Page, scope: Locator, name: string, full?: Locator) {
   const size = page.viewportSize()!;
   for (const at of size.width === 375 ? [size, { width: 320, height: 568 }] : [size]) {
     if (at !== size) await resize(page, at);
@@ -34,6 +34,12 @@ async function pictures(page: Page, scope: Locator, name: string) {
     await noHorizontalScroll(page, label);
     expect(await scope.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     await capture(page, label);
+    if (full) {
+      await full.scrollIntoViewIfNeeded();
+      // Not 1: scrolled to an edge, a box on a half pixel measures 0.997.
+      await expect(full).toBeInViewport({ ratio: 0.99 });
+      await capture(page, label + '-full');
+    }
     if (name === 'move-collection' && at.width === 320) {
       const move = scope.getByRole('button', { name: 'Move', exact: true });
       await move.scrollIntoViewIfNeeded();
@@ -84,9 +90,19 @@ for (const kind of ['deck', 'collection'] as const) {
     await field.press('Enter');
     await expect(dialog).toBeVisible();
     await pasted(field, 200);
-    if (!isDeck) await pasted(dialog.locator('textarea'), 4000);
+    const full = isDeck ? undefined : dialog.locator('#create-collection-desc-limit');
+    if (full) {
+      await expect(full).toHaveText('');
+      const before = await create.boundingBox();
+      await pasted(dialog.locator('textarea'), 4000);
+      await expect(full).toHaveText(
+        'Description holds 4,000 characters. Check the end of your text.',
+      );
+      // Two lines are held free for it on a phone and wider, so the buttons stay put.
+      expect(await create.boundingBox()).toEqual(before);
+    }
     expect.soft(await create.isEnabled()).toBe(true);
-    await pictures(page, dialog, kind + '-new');
+    await pictures(page, dialog, kind + '-new', full);
     await dialog.getByRole('button', { name: 'Cancel' }).click();
     const tile = page.locator(isDeck ? '.deck-card' : '.collection-card').first();
     await rename(page, tile.locator('.menu-btn'), tile.getByRole('link').first(), kind);
@@ -120,8 +136,11 @@ test('the deck header keeps the original name after a blank rename and caps a pa
   await expect(input).toHaveCount(0);
   await expect(page.locator('.header-name')).toHaveText(deck.name);
   await pickMore(page, 'Notes');
+  const full = page.locator('#deck-notes-limit');
+  await expect(full).toHaveText('');
   await pasted(page.locator('#deck-notes'), 8000);
-  await pictures(page, page.locator('.side-panel.is-open'), 'notes');
+  await expect(full).toHaveText('Notes hold 8,000 characters. Check the end of your text.');
+  await pictures(page, page.locator('.side-panel.is-open'), 'notes', full);
 });
 
 test('Move Card sends the full 200-character collection name', async ({ page, context }) => {

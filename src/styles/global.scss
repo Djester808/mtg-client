@@ -5470,6 +5470,11 @@ app-deck-detail {
     }
   }
 
+  .cp-notes-limit {
+    @include ctl-limit-note;
+    margin-top: 4px;
+  }
+
   .cp-bracket-wrapper {
     position: relative;
     padding: 8px 16px;

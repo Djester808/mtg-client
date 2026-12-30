@@ -197,7 +197,17 @@
             placeholder="What's in this collection?"
             rows="3"
             [readonly]="create.busy"
+            aria-describedby="create-collection-desc-limit"
           ></textarea>
+          <p class="limit-note" id="create-collection-desc-limit" role="status">
+            {{
+              (createForm.value.description?.length ?? 0) >= limits.description
+                ? 'Description holds ' +
+                  (limits.description | number) +
+                  ' characters. Check the end of your text.'
+                : ''
+            }}
+          </p>
         </div>
         <app-save-status
           [error]="create.error"

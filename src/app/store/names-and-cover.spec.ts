@@ -2,17 +2,20 @@ import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { provideRouter } from '@angular/router';
 import { EffectsRunner, provideEffects } from '@ngrx/effects';
 import { provideStore, Store } from '@ngrx/store';
 import { CollectionListComponent } from '../collection/collection-list/collection-list.component';
 import { CollectionPickerDialogComponent } from '../components/collection-picker-dialog/collection-picker-dialog.component';
+import { CoverPickerModalComponent } from '../components/cover-picker-modal/cover-picker-modal.component';
 import { DeckDetailComponent } from '../deck/deck-detail/deck-detail.component';
 import { DeckListComponent } from '../deck/deck-list/deck-list.component';
 import { authInterceptor } from '../interceptors/auth.interceptor';
 import { appMetaReducers, appReducers, AuthActions } from './index';
 import { CollectionEffects } from './collection/collection.effects';
+import { DeckActions } from './deck/deck.actions';
 import { DeckEffects } from './deck/deck.effects';
 
 const chosen = 'https://cards.scryfall.io/art_crop/front/c/d/chosen.jpg';
@@ -74,7 +77,7 @@ function open(kind: 'deck' | 'collection') {
     draw();
     return field;
   };
-  return { url, http, draw, find, click, pick, type, store, login };
+  return { url, http, draw, find, click, pick, type, store, login, fixture };
 }
 
 describe('Names and cover art (#1143, #1139)', () => {
@@ -149,22 +152,76 @@ describe('Names and cover art (#1143, #1139)', () => {
     http.match('/api/cards/sets');
   });
 
-  it('notes at the limit are still saved when the field is left', async () => {
+  it('untouched notes are not sent; notes edited up to the limit are, and say it is full', async () => {
     TestBed.configureTestingModule({ providers: providers() });
     const harness = await RouterTestingHarness.create('/deck/a');
     const http = TestBed.inject(HttpTestingController);
-    const stored = { ...deck, cards: [], tags: [], notes: 'n'.repeat(8000) };
+    const put = { method: 'PUT', url: '/api/decks/a' };
+    const stored = { ...deck, cards: [], tags: [], notes: 'n'.repeat(7999) };
     http.expectOne('/api/collections/owned-oracle-ids').flush([]);
     http.expectOne('/api/decks/a').flush(stored);
     harness.detectChanges();
     const page = harness.routeDebugElement!.componentInstance as DeckDetailComponent;
     page.pickMore('notes', stored as unknown as Parameters<DeckDetailComponent['pickMore']>[1]);
     harness.detectChanges();
-    harness.routeNativeElement!.querySelector('#deck-notes')!.dispatchEvent(new FocusEvent('blur'));
-    const sent = http.expectOne({ method: 'PUT', url: '/api/decks/a' });
-    expect(sent.request.body).toEqual({ notes: stored.notes });
-    sent.flush(stored);
+    await harness.fixture.whenStable();
+    const root = harness.routeNativeElement!;
+    const field = root.querySelector<HTMLTextAreaElement>('#deck-notes')!;
+    const line = () => root.querySelector('#deck-notes-limit[role=status]')?.textContent?.trim();
+    expect(line()).toBe('');
+    field.dispatchEvent(new FocusEvent('blur'));
+    http.expectNone(put);
+
+    field.value = 'n'.repeat(8000);
+    field.dispatchEvent(new Event('input'));
+    harness.detectChanges();
+    expect(line()).toBe('Notes hold 8,000 characters. Check the end of your text.');
+    field.dispatchEvent(new FocusEvent('blur'));
+    const sent = http.expectOne(put);
+    expect(sent.request.body).toEqual({ notes: 'n'.repeat(8000) });
+    sent.flush({ ...stored, notes: 'n'.repeat(8000) });
+    http.match('/api/cards/sets');
   });
+
+  for (const state of ['waiting', 'refused'] as const) {
+    it('the deck page forgets a ' + state + ' rename when the session changes', async () => {
+      TestBed.configureTestingModule({ providers: providers() });
+      const harness = await RouterTestingHarness.create('/deck/a');
+      const http = TestBed.inject(HttpTestingController);
+      const put = { method: 'PUT', url: '/api/decks/a' };
+      const stored = { ...deck, cards: [], tags: [], notes: null };
+      http.expectOne('/api/collections/owned-oracle-ids').flush([]);
+      http.expectOne('/api/decks/a').flush(stored);
+      harness.detectChanges();
+      const root = harness.routeNativeElement!;
+      const rename = () => {
+        root.querySelector('.header-name-wrap')!.dispatchEvent(new MouseEvent('dblclick'));
+        harness.detectChanges();
+        return root.querySelector<HTMLInputElement>('.rename-input');
+      };
+      const input = rename()!;
+      input.value = 'Private';
+      input.dispatchEvent(new Event('input'));
+      input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      const write = http.expectOne(put);
+      if (state === 'refused')
+        write.flush({ detail: 'Refused' }, { status: 409, statusText: 'Conflict' });
+      const store = TestBed.inject(Store);
+      store.dispatch(AuthActions.logout());
+      store.dispatch(AuthActions.loginSuccess({ token: 'another', username: 'another' }));
+      input.dispatchEvent(new FocusEvent('blur'));
+      http.expectNone(put);
+
+      store.dispatch(DeckActions.loadDeck({ id: 'a' }));
+      harness.detectChanges();
+      http.expectOne('/api/decks/a').flush(stored);
+      harness.detectChanges();
+      const next = rename();
+      expect(next?.value).toBe(deck.name);
+      expect(next?.readOnly).toBeFalse();
+      http.match('/api/collections/owned-oracle-ids');
+    });
+  }
 
   for (const kind of ['collection', 'deck'] as const) {
     const decks = kind === 'deck';
@@ -233,9 +290,14 @@ describe('Names and cover art (#1143, #1139)', () => {
       t.type(field, name);
       if (!decks) {
         const desc = '#create-collection-desc';
+        const line = () =>
+          document.querySelector(desc + '-limit[role=status]')?.textContent?.trim();
+        t.type(desc, description.slice(1));
+        expect(line()).toBe('');
         expect(t.type(desc, description + 'x').maxLength).toBe(4000);
         expect(button.disabled).toBeTrue();
         t.type(desc, description);
+        expect(line()).toBe('Description holds 4,000 characters. Check the end of your text.');
       }
       expect(button.disabled).toBeFalse();
       expect(button.title).toBe('');
@@ -284,6 +346,37 @@ describe('Names and cover art (#1143, #1139)', () => {
     expect(t.find('.cp-modal')).not.toBeNull();
     expect(t.find('.cp-remove')).toBeNull();
     expect(t.find('.cp-modal').textContent).not.toContain(explanation);
+  });
+
+  it('choosing a cover drops the explanation at once, and a refused choice does not bring it back', () => {
+    const t = open('deck');
+    const list = () => t.find('.list-shell [aria-live=polite]').textContent?.trim();
+    const put = { method: 'PUT', url: '/api/decks/a' };
+    t.pick('cover');
+    t.click('.cp-remove');
+    t.http.expectOne(put).flush({ ...deck, coverUri: null, cards: [], tags: [], notes: null });
+    t.http.expectOne('/api/decks').flush([{ ...deck, coverUri: null, autoCoverUri: auto }]);
+    t.draw();
+    expect(list()).toBe(explanation);
+
+    t.pick('cover');
+    t.fixture.debugElement
+      .query(By.directive(CoverPickerModalComponent))
+      .triggerEventHandler('coverSelected', chosen);
+    t.draw();
+    expect(list()).toBe('');
+    // The row still holds the old automatic art until the list is read again.
+    t.pick('cover');
+    expect(t.find('.cp-modal').textContent).not.toContain(explanation);
+    t.fixture.debugElement
+      .query(By.directive(CoverPickerModalComponent))
+      .triggerEventHandler('closed', undefined);
+    t.draw();
+    t.http.expectOne(put).flush({ detail: 'Refused' }, { status: 409, statusText: 'Conflict' });
+    for (const read of t.http.match('/api/decks'))
+      read.flush([{ ...deck, coverUri: null, autoCoverUri: auto }]);
+    t.draw();
+    expect(list()).toBe('');
   });
 
   for (const art of [auto, null]) {

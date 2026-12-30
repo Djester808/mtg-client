@@ -1817,8 +1817,16 @@
       [maxlength]="limits.notes"
       placeholder="Add deck notes, strategy, combos…"
       [rows]="captioned ? 5 : 12"
+      aria-describedby="deck-notes-limit"
       (blur)="saveNotes()"
     ></textarea>
+    <p class="cp-notes-limit" id="deck-notes-limit" role="status">
+      {{
+        notesDraft.length >= limits.notes
+          ? 'Notes hold ' + (limits.notes | number) + ' characters. Check the end of your text.'
+          : ''
+      }}
+    </p>
   </div>
 </ng-template>
 

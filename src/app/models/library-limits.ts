@@ -8,8 +8,5 @@ export const libraryLimits = {
   notes: 8000,
 } as const;
 
-export const nameValidators = [
-  Validators.required,
-  Validators.pattern(/\S/),
-  Validators.maxLength(libraryLimits.name),
-];
+/** The length is the field's own `[maxlength]`, which validates too. */
+export const nameValidators = [Validators.required, Validators.pattern(/\S/)];

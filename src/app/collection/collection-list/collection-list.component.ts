@@ -12,13 +12,7 @@ import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import {
-  FormsModule,
-  ReactiveFormsModule,
-  FormBuilder,
-  FormGroup,
-  Validators,
-} from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup } from '@angular/forms';
 import { libraryLimits, nameValidators } from '../../models/library-limits';
 import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
@@ -127,7 +121,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.deleting = this.store.selectSignal(selectDeletingCollectionIds);
     this.createForm = this.fb.group({
       name: ['', nameValidators],
-      description: ['', Validators.maxLength(libraryLimits.description)],
+      description: [''],
     });
   }
 
