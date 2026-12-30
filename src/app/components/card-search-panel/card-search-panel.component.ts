@@ -26,6 +26,7 @@ import {
   HostListener,
   ElementRef,
   Injector,
+  NgZone,
   ViewChild,
   TemplateRef,
   afterNextRender,
@@ -365,12 +366,28 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** The pending search was typed, and the reader has not turned to anything else since. */
   private typedAsk = false;
+  private turnWatch?: AbortController;
+  private readonly zone = inject(NgZone);
 
-  @HostListener('document:focusin', ['$event'])
-  @HostListener('document:wheel', ['$event'])
-  @HostListener('document:touchmove', ['$event'])
-  onTurnedAway(e: Event): void {
-    if (e.target !== this.elRef.nativeElement.querySelector('.search-input')) this.typedAsk = false;
+  /**
+   * Notes a typed search as pending, and listens for the reader turning away until it is
+   * answered. Outside Angular: a wheel or a touch move must not run change detection.
+   */
+  private awaitTyped(typed: boolean): void {
+    this.turnWatch?.abort();
+    this.typedAsk = typed;
+    if (!typed) return;
+    const watch = (this.turnWatch = new AbortController());
+    const field = this.elRef.nativeElement.querySelector('.search-input');
+    const turned = (e: Event) => {
+      if (e.target === field) return;
+      this.typedAsk = false;
+      watch.abort();
+    };
+    this.zone.runOutsideAngular(() => {
+      for (const type of ['focusin', 'wheel', 'touchmove'])
+        document.addEventListener(type, turned, { passive: true, signal: watch.signal });
+    });
   }
 
   /**
@@ -381,7 +398,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     if (!this.collectionId || !this.boardMode) return;
     const host: HTMLElement = this.elRef.nativeElement;
     this.answeredByFilter = !this.typedAsk;
-    this.typedAsk = false;
+    this.awaitTyped(false);
     if (this.answeredByFilter) return;
     afterNextRender(
       () => {
@@ -732,8 +749,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
     this.searchText.valueChanges
       .pipe(takeUntil(this.destroy$))
-      .subscribe(() => (this.typedAsk = true));
-    this.filterChange$.pipe(takeUntil(this.destroy$)).subscribe(() => (this.typedAsk = false));
+      .subscribe((text) => this.awaitTyped(!!text && !!this.collectionId && this.boardMode));
+    this.filterChange$.pipe(takeUntil(this.destroy$)).subscribe(() => this.awaitTyped(false));
 
     // Main search pipeline
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
@@ -837,6 +854,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
 
   ngOnDestroy(): void {
+    this.turnWatch?.abort();
     this.destroy$.next();
     this.destroy$.complete();
   }

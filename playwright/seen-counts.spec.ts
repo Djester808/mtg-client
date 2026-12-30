@@ -706,6 +706,24 @@ for (const [width, height, scale] of [
       else await expect(result).toBeInViewport({ ratio: width === 320 ? 0.9 : 1 });
     });
 
+for (const gesture of ['wheel', 'touchmove'])
+  test(`Build rows leave the panel alone after a ${gesture} on the list`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width: 320, height: 568 });
+    await buildSearch(page, [signetCard()]);
+    await textScale(page, 2);
+    await settle(page);
+    const panel = page.locator('app-card-search-panel');
+    await panel.locator('.search-input').fill('Arcane Signet');
+    await page.locator('app-card-side-list .side-list-row').first().dispatchEvent(gesture);
+    await runDebounce(page);
+    await expect(panel.locator('.results-list .result-row').first()).toBeAttached();
+    await settle(page);
+    expect(await panel.evaluate((e) => e.scrollTop)).toBe(0);
+  });
+
 for (const open of [false, true])
   test(`Build rows Shift+Tab to Filters never stops under the field, open ${open}`, async ({
     page,
