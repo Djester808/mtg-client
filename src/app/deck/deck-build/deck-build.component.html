@@ -21,10 +21,7 @@
         as warnings
       ) {
         @if (warnings.length) {
-          <strong
-            ><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-            {{ warnings.join(' · ') }}</strong
-          >
+          <strong class="rule-reason"><app-rule-words [words]="warnings" /></strong>
         }
       }
     }

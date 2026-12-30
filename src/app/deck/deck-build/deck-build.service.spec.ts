@@ -69,7 +69,9 @@ describe('DeckBuildService', () => {
       return build.warnings(c);
     };
     for (const format of ['brawl', 'commander']) {
-      expect(check(format, 'Spell', 1)).toEqual(['Too many']);
+      // One more would break the limit: said neutrally. Past it: a fault.
+      expect(check(format, 'Spell', 1)).toEqual(['Limit reached']);
+      expect(check(format, 'Spell', 2)).toEqual(['Too many']);
       expect(check(format, 'Spell', 1, '', 'legal', 'side')).toEqual([]);
       expect(
         check(
@@ -82,15 +84,18 @@ describe('DeckBuildService', () => {
       for (const n of ['seven', '7']) {
         const text = 'A deck can have up to ' + n + ' cards named Seven Dwarves.';
         expect(check(format, 'Seven Dwarves', 6, text)).toEqual([]);
-        expect(check(format, 'Seven Dwarves', 7, text)).toEqual(['Too many']);
-        expect(check(format, 'Other', 1, text)).toEqual(['Too many']);
+        expect(check(format, 'Seven Dwarves', 7, text)).toEqual(['Limit reached']);
+        expect(check(format, 'Seven Dwarves', 8, text)).toEqual(['Too many']);
+        expect(check(format, 'Other', 1, text)).toEqual(['Limit reached']);
       }
     }
     expect(check('modern', 'Spell', 3)).toEqual([]);
-    expect(check('modern', 'Spell', 4, '', 'legal', 'side')).toEqual(['Too many']);
+    expect(check('modern', 'Spell', 4, '', 'legal', 'side')).toEqual(['Limit reached']);
+    expect(check('modern', 'Spell', 5)).toEqual(['Too many']);
     expect(check('modern', 'Spell', 4, '', 'legal', 'maybe')).toEqual([]);
     expect(check('oathbreaker', 'Spell', 4)).toEqual([]);
-    expect(check('vintage', 'Spell', 1, '', 'restricted')).toEqual(['Restricted']);
+    expect(check('vintage', 'Spell', 1, '', 'restricted')).toEqual(['Limit reached']);
+    expect(check('vintage', 'Spell', 2, '', 'restricted')).toEqual(['Restricted']);
   });
   it('explains the reported Main size for each format', () => {
     for (const format of [

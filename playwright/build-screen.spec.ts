@@ -1,6 +1,7 @@
 import {
   capture,
   expect,
+  settleLayout,
   fonts,
   noHorizontalScroll,
   openRoute,
@@ -349,9 +350,10 @@ for (const [width, height, scale] of [
 test('857 Modern Build marks only the forty verdict rows', async ({ page, context }) => {
   const deck = await ruleDeck(page);
   await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  // The catalogue agrees with the verdict: a card of the first forty is not legal in Modern.
   const popular = [64, 65, 66, 67, 7, 68, 69, 8, 10, 9, 11, 12].map((i) => ({
     ...deck.cards[i].cardDetails,
-    legalities: { modern: 'legal' },
+    legalities: { modern: i < 40 ? 'not_legal' : 'legal' },
   }));
   const queries: string[] = [];
   await page.route('**/api/cards/search*', (r) => {
@@ -368,6 +370,23 @@ test('857 Modern Build marks only the forty verdict rows', async ({ page, contex
     })
     .toBe(popular.length);
   expect(queries).toEqual(['cmc>=0 f:modern']);
+  await expect(rows.locator('.warning[aria-label="Not legal"]')).toHaveCount(6);
+  // In the DOM is not enough: a tile's art must not paint over its mark. Pixels, because the
+  // picture takes no pointer events and a hit test passes through it. Lifting a mark that is
+  // already on top changes nothing.
+  const mark = rows.locator('.warning').first();
+  await mark.scrollIntoViewIfNeeded();
+  await settleLayout(page);
+  const clip = (await mark.boundingBox())!;
+  const shown = await page.screenshot({ clip });
+  await mark.evaluate((element) =>
+    Object.assign((element as HTMLElement).style, { position: 'relative', zIndex: '99' }),
+  );
+  const lifted = await page.screenshot({ clip });
+  await mark.evaluate((element) => element.removeAttribute('style'));
+  expect(shown.equals(lifted), 'the mark is painted over the card').toBe(true);
+  await page.locator('#build-results').evaluate((list) => list.scrollTo(0, 0));
+  await capture(page, 'modern-build-results');
   const tab = page.locator('[aria-controls="build-deck"]');
   if (await tab.isVisible()) await tab.click();
   const warnings = page.locator('.side-list-row .warning');

@@ -100,12 +100,18 @@
   <strong
     class="warning"
     role="img"
+    [class.neutral]="neutral()"
     [attr.title]="compact() ? warnings().join(' · ') : null"
     [attr.aria-label]="warnings().join(' · ')"
   >
-    <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
+    <i
+      class="bi"
+      [class.bi-exclamation-triangle]="!neutral()"
+      [class.bi-info-circle]="neutral()"
+      aria-hidden="true"
+    ></i>
     @if (!compact()) {
-      {{ warnings().join(' · ') }}
+      <app-rule-words [words]="warnings()" />
     }
   </strong>
 </ng-template>

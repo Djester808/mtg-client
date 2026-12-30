@@ -593,11 +593,12 @@ test('Escape dismisses the open Sort list and keeps Find Commander open', async 
   await expect(sort).toBeFocused();
 });
 
-for (const scenario of ['partners', 'colorless', 'brawl']) {
+for (const scenario of ['partners', 'colorless', 'brawl', 'brawl-over']) {
   test('857 Add cards ' + scenario, async ({ page, context }) => {
     const deck = await ruleDeck(page);
     const [first, partner, result] = [deck.cards[98], deck.cards[99], deck.cards[8]];
-    const brawl = scenario === 'brawl';
+    const brawl = scenario.startsWith('brawl');
+    if (scenario === 'brawl-over') result.quantity = 2;
     const format = brawl ? 'brawl' : 'commander';
     Object.assign(first.cardDetails, {
       name: scenario === 'colorless' ? 'Kozilek, the Great Distortion' : 'Thrasios, Triton Hero',
@@ -666,10 +667,38 @@ for (const scenario of ['partners', 'colorless', 'brawl']) {
     await expect(search.locator('.result-row,.result-tile').first()).toBeVisible();
     await settleLayout(page);
     await capture(page, 'search-' + scenario);
-    await expect(search.locator('.violation-badge')).toHaveText(
-      brawl ? ['Too many'] : scenario === 'partners' ? [] : ['Off color'],
-      { timeout: 1200 },
-    );
+    const badges = search.locator('.violation-badge');
+    const words =
+      scenario === 'partners'
+        ? []
+        : [
+            { brawl: 'Limit reached', 'brawl-over': 'Too many', colorless: 'Off color' }[
+              scenario as 'brawl'
+            ],
+          ];
+    await expect(badges).toHaveText(words, { timeout: 1200 });
     await noHorizontalScroll(page, scenario);
+    if (!words.length) return;
+    // Red is for a fault: a limit that is only reached takes the muted text colour.
+    const colour = (token: string) =>
+      page.evaluate((name) => {
+        const probe = document.body.appendChild(document.createElement('i'));
+        probe.style.color = `var(${name})`;
+        const drawn = getComputedStyle(probe).color;
+        probe.remove();
+        return drawn;
+      }, token);
+    if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)))
+      await expect(badges).toHaveCSS(
+        'color',
+        await colour(scenario === 'brawl' ? '--text-secondary' : '--danger-text'),
+      );
+    // The card window says the same, for a reader with no pointer.
+    await search.locator('.result-row .result-art, .result-tile app-tile-art').first().click();
+    if (await page.locator('.qty-sheet').isVisible())
+      await page.getByRole('button', { name: 'Card details' }).click();
+    await expect(page.locator('app-card-modal .rule-reason')).toHaveText(words);
+    await settleLayout(page);
+    await capture(page, 'search-window-' + scenario);
   });
 }

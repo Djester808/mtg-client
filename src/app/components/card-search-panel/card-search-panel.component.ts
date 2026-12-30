@@ -54,7 +54,8 @@ import {
   filter,
 } from 'rxjs';
 import { CardDto, CollectionCardDto, PrintingDto, SynergyScore } from '../../models/card.models';
-import { searchWarnings, SearchDeck } from '../../deck/card-rules';
+import { LIMIT_REACHED, searchWarnings, SearchDeck } from '../../deck/card-rules';
+import { RuleWordsComponent } from '../../deck/rule-words.component';
 import { buildTypeLine } from '../../utils/card.utils';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { FinishChange, FinishCounterComponent } from '../finish-counter/finish-counter.component';
@@ -166,6 +167,7 @@ export function setMenuPlacement(
     FilterFacetsComponent,
     ColorModeComponent,
     TileArtComponent,
+    RuleWordsComponent,
     OracleSymbolsPipe,
     FinishCounterComponent,
     TileQtySheetComponent,
@@ -1112,6 +1114,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.cardRemove.emit(card.oracleId);
   }
 
+  protected readonly limitReached = LIMIT_REACHED;
   @Input() ruleDeck: SearchDeck | null = null;
   @Input() ruleBoard = 'main';
   private prediction?: {

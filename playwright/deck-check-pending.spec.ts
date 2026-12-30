@@ -8,13 +8,14 @@ import {
   noHorizontalScroll,
   openRoute,
   routeFixtures,
+  settleLayout,
   sweep,
   test,
 } from './support/kit';
 import deckFixture from './fixtures/deck-detail.json';
 import { DECK_READY, openRules } from './support/deck-page';
 import { ruleDeck, measureVerdict } from './support/rule-deck';
-import { pickDeckLayout, openDeckView } from './support/deck-view';
+import { pickDeckLayout, openDeckView, closeDeckView } from './support/deck-view';
 
 // MtgEngine#1024: while the server has not judged a deck, nothing on the page reads as a result,
 // and a check that fails is said and can be run again.
@@ -464,6 +465,108 @@ test('857 Modern replaces old marks and lists all forty problems', async ({ page
     });
   }
 });
+/** How a marked tile and its triangle are drawn. */
+const measureMarks = (page: Page) =>
+  page.locator('app-card-tile .rule-mark').evaluateAll((marks) =>
+    marks.map((mark) => {
+      const tile = mark.closest('app-card-tile')!;
+      const box = mark.getBoundingClientRect();
+      const card = tile.querySelector('.ct-art')!.getBoundingClientRect();
+      const siblings = Array.from(tile.parentElement!.querySelectorAll(':scope > app-card-tile'));
+      // The card stacked over this one: lower down in the same column, not a grid neighbour.
+      const next = siblings
+        .slice(siblings.indexOf(tile) + 1)
+        .map((other) => other.getBoundingClientRect())
+        .find(
+          (other) => other.top > card.top + 1 && other.left < box.right && other.right > box.left,
+        );
+      return {
+        inset: Math.round(card.right - box.right),
+        // The title strip with the name and the cost ends about 0.15 card widths down.
+        belowTitle: (box.top - card.top) / card.width,
+        covered: next ? Math.round(box.bottom - next.top) : 0,
+        outline: getComputedStyle(tile).outlineStyle,
+      };
+    }),
+  );
+
+for (const [layout, density] of [
+  ['Stacks', 'Half'],
+  ['Stacks', 'Name'],
+  ['Grid', 'Full card'],
+] as const) {
+  test(`857 marks sit on the card with no box, ${layout} ${density}`, async ({ page, context }) => {
+    const deck = await ruleDeck(page);
+    await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+    await openRoute(page, context, {
+      id: 'deck-detail',
+      path: '/deck/' + deck.id,
+      ready: DECK_READY,
+      signedIn: true,
+    });
+    await pickDeckLayout(page, layout);
+    const view = await openDeckView(page);
+    await view.getByRole('radio', { name: density, exact: true }).click();
+    await closeDeckView(page);
+    await expect(page.locator('app-card-tile .rule-mark')).toHaveCount(40);
+    await settleLayout(page);
+    await capture(page, `marks-${layout}-${density.split(' ')[0]}`);
+    const marks = await measureMarks(page);
+    for (const mark of marks) {
+      expect(mark.inset).toBeGreaterThanOrEqual(5);
+      expect(mark.inset).toBeLessThanOrEqual(7);
+      expect(mark.belowTitle).toBeGreaterThanOrEqual(0.155);
+      expect(mark.covered).toBeLessThanOrEqual(0);
+      expect(mark.outline).toBe('none');
+    }
+  });
+}
+
+test('857 a marked list row is drawn like every other row', async ({ page, context }) => {
+  const deck = await ruleDeck(page);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await pickDeckLayout(page, 'List');
+  await expect(page.locator('.card-row .rule-mark')).toHaveCount(40);
+  const looks = await page.locator('.card-row').evaluateAll((rows) =>
+    rows.map((row) => {
+      const style = getComputedStyle(row);
+      return `${style.outlineStyle} ${style.backgroundColor} ${style.borderTopColor}`;
+    }),
+  );
+  expect(new Set(looks).size).toBe(1);
+});
+
+test('857 a phone reader can find out why a card is marked', async ({ page, context }, info) => {
+  test.skip(!info.project.use.hasTouch, 'a mouse has the name on the mark');
+  const deck = await ruleDeck(page);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await pickDeckLayout(page, 'Grid');
+  await page.locator('app-card-tile:has(.rule-mark)').first().tap();
+  const sheet = page.locator('.qty-sheet');
+  await expect(sheet.locator('.rule-reason')).toHaveText('Not legal', { timeout: 2000 });
+  await settleLayout(page);
+  await capture(page, 'why-sheet');
+  await sheet.getByRole('button', { name: 'Card details' }).tap();
+  const window = page.locator('app-card-modal');
+  await expect(window.locator('.rule-reason')).toBeVisible();
+  await expect(window.locator('.rule-reason')).toHaveText('Not legal');
+  await settleLayout(page);
+  await capture(page, 'why-window');
+  await noHorizontalScroll(page, 'card window');
+});
+
 test('857 offline hides a previously legal verdict', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await open(page, context);

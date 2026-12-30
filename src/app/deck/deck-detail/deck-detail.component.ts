@@ -1,12 +1,6 @@
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
-import {
-  deckStatus,
-  DeckStatus,
-  formatName,
-  hasCommanders,
-  judgedRows,
-  keepCopies,
-} from '../deck-status/deck-status';
+import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
+import { hasCommanders, judgedRows } from '../card-rules';
 import {
   DeckFixRequest,
   DeckStatusPanelComponent,

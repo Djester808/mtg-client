@@ -445,7 +445,9 @@ async function checkVerdict(page: Page) {
       'Blasphemous Act',
     ]);
   for (const tile of tiles)
-    expect.soft(tile.warning, tile.name).toBe(rows.includes(tile.name) ? nextCopy : 'Too many');
+    expect
+      .soft(tile.warning, tile.name)
+      .toBe(rows.includes(tile.name) ? nextCopy : 'Limit reached');
 }
 
 test('Build color identity agrees across the validation header, deck and search', async ({
@@ -826,7 +828,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
 });
 
 const reason = 'Off color';
-const nextCopy = 'Off color · Too many';
+const nextCopy = 'Off color · Limit reached';
 
 async function checkFonts(page: Page) {
   const controls = page.locator(

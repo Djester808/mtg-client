@@ -6,7 +6,6 @@ import {
   DeckLegalityIssue,
 } from '../../services/deck-api.service';
 import { hasCommanders, judgedRows } from '../card-rules';
-export { hasCommanders, judgedRows } from '../card-rules';
 import { COMMANDER_PROBLEMS } from '../deck-legality.service';
 import { DECK_FORMATS } from '../deck-formats';
 import { finishTotal } from '../../models/card-finishes';

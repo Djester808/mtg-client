@@ -27,6 +27,23 @@ describe('DeckBuildRowComponent', () => {
     return { fixture, host, button };
   }
 
+  it('says a reached limit neutrally, with no warning triangle', () => {
+    const { host } = render({ warnings: ['Limit reached'] });
+    const mark = host.querySelector('.warning')!;
+    expect(mark.classList).toContain('neutral');
+    expect(mark.querySelector('.bi-exclamation-triangle')).toBeNull();
+    expect(mark.getAttribute('aria-label')).toBe('Limit reached');
+    expect(mark.textContent?.trim()).toBe('Limit reached');
+  });
+
+  it('keeps the red mark when a fault stands beside a reached limit', () => {
+    const { host } = render({ warnings: ['Off color', 'Limit reached'] });
+    const mark = host.querySelector('.warning')!;
+    expect(mark.classList).not.toContain('neutral');
+    expect(mark.querySelector('.bi-exclamation-triangle')).not.toBeNull();
+    expect(mark.querySelector('.is-limit')?.textContent?.trim()).toBe('Limit reached');
+  });
+
   it('names the card, ownership and warning, and sends relative steps or preview', () => {
     const { host, fixture, button } = render({
       unowned: true,

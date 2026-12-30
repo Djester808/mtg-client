@@ -458,7 +458,9 @@
             </button>
             <div class="tile-flags">
               @for (warning of resultWarnings(card); track warning) {
-                <span class="violation-badge">{{ warning }}</span>
+                <span class="violation-badge" [class.is-limit]="warning === limitReached">{{
+                  warning
+                }}</span>
               }
             </div>
           </div>
@@ -518,7 +520,9 @@
               </ng-container>
             </span>
             @for (warning of resultWarnings(card); track warning) {
-              <span class="violation-badge">{{ warning }}</span>
+              <span class="violation-badge" [class.is-limit]="warning === limitReached">{{
+                warning
+              }}</span>
             }
           </div>
 
@@ -669,6 +673,10 @@
     }
   </div>
   <ng-content select="[buildWarning]" ngProjectAs="[extra-top]" />
+  <!-- Build words its own warning above; Add cards says the same as the result did. -->
+  <div extra-top class="rule-reason" *ngIf="!workspace && resultWarnings(previewCard).length">
+    <app-rule-words [words]="resultWarnings(previewCard)" />
+  </div>
   <!-- Deck: the add rides above the art and the remove below it. -->
   <div extra-top class="modal-extra-wrap modal-extra-wrap--top" *ngIf="isDeckContext">
     <button

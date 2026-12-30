@@ -2937,6 +2937,10 @@ app-card-search-panel {
     background: var(--bg-deep);
     border-radius: var(--ctl-radius);
     padding: 2px 4px;
+
+    &.is-limit {
+      color: var(--text-secondary);
+    }
   }
 
   .modal-foil-toggle {
@@ -3001,14 +3005,12 @@ app-deck-detail {
   .list-name .rule-mark {
     margin-inline-end: 4px;
   }
-  // Clear the title and mana cost unless only the title strip is exposed.
-  app-card-tile:not(.density-name) .rule-mark {
-    inset-block-start: 10%;
-  }
+  // Under the title strip, which holds the name and the cost, and wholly on the card (a card
+  // is 1.4 times as tall as it is wide).
   app-card-tile .rule-mark {
     position: absolute;
-    inset-block-start: 0;
-    inset-inline-end: 0;
+    inset-block-start: 12%;
+    inset-inline-end: 6px;
     z-index: layers.local(20);
     padding: 2px 4px;
     background: var(--bg-deep);
@@ -3595,12 +3597,6 @@ app-deck-detail {
   }
 
   .card-row {
-    &.violation-banned,
-    &.violation-not-legal,
-    &.violation-restricted {
-      outline: 2px solid var(--danger-text);
-      outline-offset: -2px;
-    }
     &.violation-singleton {
       background: rgba(230, 120, 0, 0.3);
       outline: 2px solid #f97316;
@@ -4325,12 +4321,6 @@ app-deck-detail {
       outline: 2px dashed rgba(184, 0, 224, 0.3);
       outline-offset: -2px;
     }
-    &.violation-banned,
-    &.violation-not-legal,
-    &.violation-restricted {
-      outline: 2px solid var(--danger-text);
-      outline-offset: -2px;
-    }
     &.violation-singleton {
       outline: 2px solid #f97316;
       outline-offset: -1px;
@@ -4429,6 +4419,11 @@ app-deck-detail {
   .free-card.density-name,
   .visual-card.density-name {
     --stack-overlap: calc(140% - 32px);
+  }
+  // A marked name strip shows enough below the title bar to hold its triangle.
+  .visual-card.density-name:has(.rule-mark),
+  .free-card.density-name:has(.rule-mark) + .drop-line + .free-card.density-name {
+    --stack-overlap: calc(123% - 24px);
   }
 
   // Negative margin on the TOP of subsequent stacked cards so the last card's
@@ -4599,12 +4594,6 @@ app-deck-detail {
       inset: 0;
       pointer-events: none;
       z-index: layers.local(10);
-    }
-    &.violation-banned,
-    &.violation-not-legal,
-    &.violation-restricted {
-      outline: 2px solid var(--danger-text);
-      outline-offset: -2px;
     }
     &.violation-singleton {
       outline: 2px solid #f97316;
@@ -6028,6 +6017,13 @@ app-deck-detail {
 
 // ---- Card flip button -----------------------------------------
 //
+// Why a card breaks a rule, in the card window and the touch sheet (both may sit on <body>).
+.rule-reason {
+  color: var(--danger-text);
+  font-weight: 700;
+  text-align: center;
+}
+
 // One definition for every flip button in the app. The collection grid called it
 // `.flip-btn` and the deck called it `.thumb-flip`, with rules that had already drifted
 // (a fixed corner radius against a zoom-scaled one). Top level rather than inside

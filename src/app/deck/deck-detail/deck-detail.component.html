@@ -1535,6 +1535,9 @@
       (closed)="closeQtySheet()"
       (details)="openCardFromSheet()"
     >
+      @if (legality.rowWarnings(sheet.card, sheetDeck).join(' · '); as problems) {
+        <strong class="rule-reason">{{ problems }}</strong>
+      }
       <ng-container
         *ngTemplateOutlet="
           tileControls;
@@ -1570,7 +1573,7 @@
       >
         <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
           @if (legality.rowWarnings(card, modalDeck).join(' · '); as problems) {
-            <strong class="rule-mark">{{ problems }}</strong>
+            <strong class="rule-reason">{{ problems }}</strong>
           }
           <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
             <i class="bi bi-plus-lg" aria-hidden="true"></i

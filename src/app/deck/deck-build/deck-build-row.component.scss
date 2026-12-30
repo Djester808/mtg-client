@@ -88,6 +88,9 @@ app-mana-cost {
 }
 .warning {
   color: var(--danger-text);
+  &.neutral {
+    color: var(--text-secondary);
+  }
 }
 .unowned {
   color: var(--text-secondary);
@@ -183,6 +186,8 @@ button:focus-visible {
     grid-area: 1/1;
   }
   > .warning {
+    // The art is positioned, so an unpositioned mark was painted underneath it.
+    position: relative;
     align-self: end;
     justify-self: start;
     pointer-events: none;

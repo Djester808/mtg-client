@@ -256,11 +256,6 @@ export class DeckLegalityService {
     return format ? (labels[format] ?? format.toUpperCase()) : 'FORMAT';
   }
 
-  /** The server's verdict; a Commander deck it has not judged yet shows no violations. */
-  hasCommanderViolations(deck: DeckDetailDto): boolean {
-    return deck.format === 'commander' && deck.legality?.isLegal === false;
-  }
-
   /** Why the commander designation is not legal, in words; null when it is. */
   commanderProblem(deck: DeckDetailDto): string | null {
     if (deck.format !== 'commander') return null;
@@ -280,12 +275,13 @@ export class DeckLegalityService {
     return this.compute(deck).typeByCardId.get(card.id) ?? null;
   }
 
+  /** Commander's card treatments. Elsewhere the triangle is the whole mark. */
   cardViolationClass(card: CollectionCardDto, deck: DeckDetailDto): string {
+    if (deck.format !== 'commander') return '';
     const classes: string[] = [];
     const type = this.cardViolationType(card, deck);
     if (type !== null) classes.push(`violation-${type}`);
-    if (deck.format === 'commander' && card.cardDetails?.gameChanger)
-      classes.push('is-game-changer');
+    if (card.cardDetails?.gameChanger) classes.push('is-game-changer');
     return classes.join(' ');
   }
 }

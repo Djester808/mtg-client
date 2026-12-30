@@ -456,7 +456,11 @@ describe('Find Commander', () => {
     const badges = fixture.nativeElement.querySelectorAll(
       '.violation-badge',
     ) as NodeListOf<HTMLElement>;
-    expect(Array.from(badges, (b) => b.textContent?.trim())).toEqual(['Not legal', 'Too many']);
+    expect(Array.from(badges, (b) => b.textContent?.trim())).toEqual([
+      'Not legal',
+      'Limit reached',
+    ]);
+    expect(Array.from(badges, (b) => b.classList.contains('is-limit'))).toEqual([false, true]);
     flush();
   }));
   function search(format: string) {

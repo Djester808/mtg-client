@@ -18,6 +18,9 @@ export const reason: Record<CardLegalityIssue, string> = {
   NotLegal: 'Not legal',
 };
 
+/** A proposed add only: the deck is within the limit, and one more copy would break it. */
+export const LIMIT_REACHED = 'Limit reached';
+
 export function hasCommanders(format: string | null): boolean {
   return format === 'commander' || format === 'brawl';
 }
@@ -149,9 +152,10 @@ export function searchWarnings(deck: SearchDeck, board: string) {
     if (identity && outsideIdentity(card, identity, preferred)) found.push(reason.ColorIdentity);
     const copies = byName.get(card.name.toLowerCase()) ?? 0;
     if (copies && format !== 'oathbreaker') {
-      if (status === 'restricted' && groupedByName(format)) found.push(reason.Restricted);
-      else if (copies >= copyLimit(card, hasCommanders(format) ? 1 : 4))
-        found.push(reason.TooManyCopies);
+      const restricted = status === 'restricted' && groupedByName(format);
+      const limit = restricted ? 1 : copyLimit(card, hasCommanders(format) ? 1 : 4);
+      if (copies > limit) found.push(restricted ? reason.Restricted : reason.TooManyCopies);
+      else if (copies === limit) found.push(LIMIT_REACHED);
     }
     memo.set(card, found);
     return found;

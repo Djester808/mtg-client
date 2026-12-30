@@ -82,7 +82,6 @@ describe('DeckLegalityService', () => {
 
     expect(svc.singletonViolations(deck)).toEqual([]);
     expect(svc.cardViolationType(rats, deck)).toBeNull();
-    expect(svc.hasCommanderViolations(deck)).toBeFalse();
   });
 
   it('flags a not_legal card the server reports, which the old banned-only check missed (#129)', () => {
@@ -96,7 +95,6 @@ describe('DeckLegalityService', () => {
     expect(svc.notLegalInCommander(deck)).toEqual([card]);
     expect(svc.cardViolationType(card, deck)).toBe('not-legal');
     expect(svc.notLegalNote(card, deck)).toBe('Not legal in Commander');
-    expect(svc.hasCommanderViolations(deck)).toBeTrue();
   });
 
   it('says banned for a banned card and reads each card its own verdict', () => {
@@ -196,8 +194,18 @@ describe('DeckLegalityService', () => {
   it('shows no violations on a Commander deck the server has not judged yet', () => {
     const deck = makeDeck([makeDeckCard({ quantity: 3 })]);
 
-    expect(svc.hasCommanderViolations(deck)).toBeFalse();
     expect(svc.commanderProblem(deck)).toBeNull();
+  });
+
+  it('adds no card treatment outside Commander: the triangle is the mark', () => {
+    const card = makeDeckCard({ quantity: 5 });
+    const deck = makeDeck([card], {
+      format: 'modern',
+      legality: verdict({ 'oracle-1': ['TooManyCopies'] }),
+    });
+
+    expect(svc.cardViolationClass(card, deck)).toBe('');
+    expect(svc.rowWarnings(card, deck)).toEqual(['Too many']);
   });
 
   it('reports no commander violations outside the commander format', () => {
@@ -206,7 +214,6 @@ describe('DeckLegalityService', () => {
       legality: verdict({ 'oracle-1': ['TooManyCopies'] }, ['NoCommander']),
     });
 
-    expect(svc.hasCommanderViolations(deck)).toBeFalse();
     expect(svc.commanderProblem(deck)).toBeNull();
     expect(svc.cardViolationType(deck.cards[0], deck)).toBe('singleton');
   });
@@ -229,7 +236,6 @@ describe('DeckLegalityService', () => {
     const deck = makeDeck([], { legality: verdict({}, ['DeckSize']) });
 
     expect(svc.commanderProblem(deck)).toBeNull();
-    expect(svc.hasCommanderViolations(deck)).toBeTrue();
   });
 
   // ---- game changers -----------------------------------------------
