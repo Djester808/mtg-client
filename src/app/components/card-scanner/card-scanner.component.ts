@@ -170,6 +170,13 @@ export class CardScannerComponent implements OnDestroy {
     return !this.detectedScryfallId;
   }
 
+  /** The list came back empty, with no failure to retry. */
+  get noPrintingsNote(): string {
+    if (this.printingsLoading || this.printings.length || this.printingsFailed) return '';
+    const adds = this.addsWithoutPrinting ? ' The card will be added without a printing.' : '';
+    return 'No printings found.' + adds;
+  }
+
   retryPrintings(): void {
     this.loadPrintings(this.matchedCard!.oracleId);
   }

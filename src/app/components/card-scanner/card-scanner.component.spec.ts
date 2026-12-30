@@ -511,6 +511,33 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       tick(60);
     }));
 
+    it('lets repeated taps on Add act once the wait is over, though the browser counts them on', fakeAsync(() => {
+      camera();
+      take();
+      tap();
+      tick(340); // 400 ms: a new press, still on the waiting Add
+      expect(press(button('Add to'), 1)).toBeTrue();
+      tick(350);
+      expect(press(button('Add to'), 2)).toBeFalse();
+      expect(found.length).toBe(1);
+      tick(60);
+    }));
+
+    for (const [api, note] of [
+      [read, 'No printings found. The card will be added without a printing.'],
+      [IDENTIFIED, 'No printings found.'],
+    ] as const) {
+      it(`shows and announces “${note}” for an empty list of printings`, fakeAsync(() => {
+        const { identify } = camera(() => of([]));
+        identify.and.returnValue(of(api));
+        take();
+        if (api === read) use();
+        expect(el.textContent).not.toContain('Select your printing');
+        expect(el.querySelector('.printing-section')!.textContent!.trim()).toBe(note);
+        expect(status()).toEqual([note]);
+      }));
+    }
+
     it('does not hold the next Add past the double press when no choice came between', fakeAsync(() => {
       const { identify } = camera();
       identify.and.returnValue(of(IDENTIFIED));

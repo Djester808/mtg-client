@@ -12,6 +12,8 @@ interface Armed {
   press: MouseEvent;
   target: EventTarget | null;
   at: number;
+  /** A new press came after SETTLE_MS, so a higher click count belongs to that one. */
+  newer?: boolean;
 }
 
 /**
@@ -30,6 +32,8 @@ export class PressGuard {
   /** A capture listener: it runs before the control's own. */
   readonly swallow = (event: MouseEvent): void => {
     if (!this.armed) return;
+    if (event.detail === 1 && performance.now() - this.armed.at >= SETTLE_MS)
+      this.armed.newer = true;
     if (this.repeats(event, this.armed)) {
       event.stopPropagation();
       event.preventDefault();
@@ -43,7 +47,7 @@ export class PressGuard {
     if (event.repeat && event.key === 'Enter') event.preventDefault();
   };
 
-  private repeats(event: MouseEvent, { action, press, target, at }: Armed): boolean {
+  private repeats(event: MouseEvent, { action, press, target, at, newer }: Armed): boolean {
     const elapsed = performance.now() - at;
     const soon = elapsed < SETTLE_MS;
     // A click from the keyboard or a screen reader has no place (detail 0): only the control
@@ -54,7 +58,7 @@ export class PressGuard {
     if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > SLOP_PX)
       return false;
     // The browser counts a slow double press as one (detail above 1) after the time is up.
-    if (soon || event.detail > 1) return true;
+    if (soon || (event.detail > 1 && !newer)) return true;
     return (
       action === 'choose' &&
       elapsed < ADD_MS &&
