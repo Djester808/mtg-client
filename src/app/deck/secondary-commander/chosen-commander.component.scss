@@ -11,7 +11,6 @@
 .picture {
   @include card-surface;
   flex: 0 0 var(--commander-width, 104px);
-  aspect-ratio: 5 / 7;
   padding: 0;
   border: 0;
   background: var(--bg-raised);
@@ -19,6 +18,7 @@
   cursor: pointer;
   outline: 1px solid transparent;
   outline-offset: -1px;
+  aspect-ratio: 5 / 7;
   &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
@@ -27,15 +27,10 @@
 app-tile-art {
   --tile-fit: contain;
   --tile-position: center;
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-  &.no-cover {
-    border: 1px solid var(--border-subtle);
-    border-radius: inherit;
-  }
+  width: 100%;
+  height: auto;
+  aspect-ratio: 5 / 7;
+  border-radius: inherit;
 }
 // The words stay beside the scan while the longest of them fits there, and go under it whole
 // when it does not. Only a word longer than the full line breaks.

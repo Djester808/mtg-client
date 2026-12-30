@@ -302,7 +302,7 @@ describe('CardPrintingsComponent', () => {
     fixture.componentRef.setInput('flipped', true);
     fixture.detectChanges();
     expect(flip[0].getAttribute('aria-pressed')).toBe('true');
-    expect(chips()[0].querySelector('.chip-thumb')!.getAttribute('style')).toContain('back.jpg');
+    expect(chips()[0].querySelector('.chip-thumb img')!.getAttribute('src')).toBe('back.jpg');
   });
 
   it('starts again at the first page for another card, and not for the same one', async () => {

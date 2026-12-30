@@ -13,6 +13,7 @@ import { mountStyled, setPointer, StyledFrame, styledFrame } from '../../testing
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 import { By } from '@angular/platform-browser';
 import { InViewDirective } from '../../shared/in-view.directive';
+import { cardArtWindow } from '../../shared/fly-card';
 
 function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
   return {
@@ -38,14 +39,21 @@ describe('CardModalComponent', () => {
   let component: CardModalComponent;
   let fixture: ComponentFixture<CardModalComponent>;
 
-  it('uses the existing placeholder after artwork fails without suppressing another face', () => {
-    component.card = makeCard({ imageUriNormal: '/broken.jpg', imageUriNormalBack: '/back.jpg' });
-    component.onImageError();
-    expect(component.modalImage).toBeNull();
-    component.flipped = true;
-    expect(component.modalImage).toBe('/back.jpg');
-    component.flipped = false;
-    expect(component.modalImage).toBeNull();
+  it('keeps a refused scan retryable and clears the failure on the other face', () => {
+    fixture.componentRef.setInput(
+      'card',
+      makeCard({ imageUriNormal: '/broken.jpg', imageUriNormalBack: '/back.jpg' }),
+    );
+    fixture.detectChanges();
+    const art = fixture.nativeElement.querySelector('.modal-art');
+    art.querySelector('img').dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(art.textContent).toContain("Picture didn't load");
+    expect(component.modalImage).toBe('/broken.jpg');
+    fixture.componentRef.setInput('flipped', true);
+    fixture.detectChanges();
+    expect(art.querySelector('img').getAttribute('src')).toBe('/back.jpg');
+    expect(art.textContent).not.toContain("Picture didn't load");
   });
 
   beforeEach(async () => {
@@ -97,6 +105,24 @@ describe('CardModalComponent', () => {
       fixture.nativeElement.remove();
       root.style.removeProperty('--safe-top');
       root.style.removeProperty('--safe-bottom');
+    }
+  });
+
+  // The add-to-deck flight starts from the card's slot, whatever its picture is doing.
+  it('measures the art of a refused scan as the slot, not the hidden image in it', () => {
+    fixture.componentRef.setInput('card', makeCard({ imageUriNormal: '/refused.jpg' }));
+    document.body.appendChild(fixture.nativeElement);
+    try {
+      fixture.detectChanges();
+      const slot = () =>
+        (fixture.nativeElement as HTMLElement).querySelector('.modal-scan') as HTMLElement;
+      slot().querySelector('img')!.dispatchEvent(new Event('error'));
+      fixture.detectChanges();
+      const box = slot().getBoundingClientRect();
+      expect(box.width).toBeGreaterThan(100);
+      expect(component.artRect()!.toJSON()).toEqual(cardArtWindow(box).toJSON());
+    } finally {
+      fixture.nativeElement.remove();
     }
   });
 

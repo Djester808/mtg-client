@@ -55,11 +55,9 @@
         appTabKeys
       >
         <ng-template #destination let-t>
-          <span
-            class="picker-target-cover"
-            [style.backgroundImage]="t.coverUri ? 'url(' + t.coverUri + ')' : null"
-            [class.no-cover]="!t.coverUri"
-            ><i *ngIf="bulk && !t.coverUri" class="bi bi-collection" aria-hidden="true"></i
+          <span class="picker-target-cover" [class.no-cover]="!t.coverUri">
+            <app-tile-art *ngIf="t.coverUri" framed [src]="t.coverUri" />
+            <i *ngIf="bulk && !t.coverUri" class="bi bi-collection" aria-hidden="true"></i
           ></span>
           <span class="picker-target-text">
             <span class="picker-target-name">{{ t.name }}</span>

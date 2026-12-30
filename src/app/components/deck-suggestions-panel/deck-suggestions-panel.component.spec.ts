@@ -106,7 +106,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     ]) {
       const row = document.querySelector(selector)!;
       expect(row.querySelector('.sugg-cmdr-name, .sugg-card-name')?.textContent).toBe(name);
-      expect(row.querySelector('img.sugg-card-art')?.getAttribute('alt'))
+      expect(row.querySelector('app-tile-art.sugg-card-art img')?.getAttribute('alt'))
         .withContext(selector)
         .toBe('');
     }

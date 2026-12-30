@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { loadFailure } from '../../utils/http-error.utils';
 import {
   Component,
@@ -21,7 +22,14 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 @Component({
   selector: 'app-cover-picker-modal',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective, TabKeysDirective, LoadErrorComponent],
+  imports: [
+    TileArtComponent,
+    CommonModule,
+    FormsModule,
+    DialogFocusDirective,
+    TabKeysDirective,
+    LoadErrorComponent,
+  ],
   templateUrl: './cover-picker-modal.component.html',
   styleUrls: ['./cover-picker-modal.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

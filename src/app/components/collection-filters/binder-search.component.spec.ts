@@ -118,17 +118,16 @@ describe('Binder name suggestions', () => {
     const [first, last] = fixture.nativeElement.querySelectorAll('[role=option]');
     const left = (row: HTMLElement, part: string) =>
       row.querySelector(part)!.getBoundingClientRect().left;
-    const art = last.querySelector('img[width="22"]');
+    const art = last.querySelector('.art img');
     art.dispatchEvent(new Event('error'));
     last.querySelector('app-set-icon img').dispatchEvent(new Event('error'));
     fixture.detectChanges();
-    expect(art.hidden).toBeTrue();
+    expect(last.querySelector('.art .bi-image')).not.toBeNull();
     expect(left(last, '.name')).toBe(left(first, '.name'));
     expect(left(last, 'app-mana-cost')).toBe(left(first, 'app-mana-cost'));
     expect(first.querySelector('.sr-only').textContent).toBe('m10');
     expect(last.querySelector('.set-code:not(.sr-only)')?.textContent).toBe('m10');
-    art.dispatchEvent(new Event('load'));
-    expect(art.hidden).toBeFalse();
+    expect(last.querySelector('.art').getBoundingClientRect().height).toBe(30);
   });
 
   for (const pointer of ['mouse', 'touch'] as const) {

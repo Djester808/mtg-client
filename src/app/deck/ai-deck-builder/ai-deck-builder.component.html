@@ -163,9 +163,10 @@
           class="ab-cmd-art"
           [title]="'View ' + c.name"
           [attr.aria-label]="'View ' + c.name"
-          [style.background-image]="c.imageUriArtCrop ? 'url(' + c.imageUriArtCrop + ')' : 'none'"
           (click)="openCard(c.oracleId, $event)"
-        ></button>
+        >
+          <app-tile-art framed [name]="c.name" [src]="c.imageUriArtCrop" />
+        </button>
 
         <div class="ab-cmd-body">
           <h2 class="ab-cmd-name">{{ c.name }}</h2>
@@ -349,12 +350,7 @@
         <ul class="ab-list">
           <li class="ab-row" *ngFor="let row of reviewRows">
             <button type="button" class="ab-row-btn" (click)="openCard(row.card.oracleId)">
-              <span
-                class="ab-row-art"
-                [style.background-image]="
-                  row.card.imageUriArtCrop ? 'url(' + row.card.imageUriArtCrop + ')' : 'none'
-                "
-              ></span>
+              <app-tile-art framed class="ab-row-art" [src]="row.card.imageUriArtCrop" />
               <span class="ab-row-name">{{ row.card.name }}</span>
               <span class="ab-row-count" *ngIf="row.count > 1">×{{ row.count }}</span>
               <span class="ab-row-type">{{ row.card.typeLine }}</span>
