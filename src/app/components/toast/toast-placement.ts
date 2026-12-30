@@ -145,12 +145,18 @@ export function toastObstacles(
   return rects;
 }
 
-/** The area of each obstacle under `box` shifted vertically by `dy`, weighted. */
+/**
+ * The area of each obstacle under `box` shifted vertically by `dy`, weighted. A control kept in
+ * sight is lost to any touch, so a touch costs its whole box on top: by area alone a third of a
+ * pixel of a count was cheaper than two more of the sheet's title (MtgEngine#1140).
+ */
 export function covered(box: DOMRect, obstacles: [DOMRect, number][], dy = 0): number {
   return obstacles.reduce((sum, [rect, weight]) => {
     const across = Math.min(box.right, rect.right) - Math.max(box.left, rect.left);
     const down = Math.min(box.bottom + dy, rect.bottom) - Math.max(box.top + dy, rect.top);
-    return across > 0 && down > 0 ? sum + across * down * weight : sum;
+    if (across <= 0 || down <= 0) return sum;
+    const lost = weight === KEEP_WEIGHT ? rect.width * rect.height : 0;
+    return sum + (across * down + lost) * weight;
   }, 0);
 }
 

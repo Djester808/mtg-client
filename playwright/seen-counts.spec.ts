@@ -566,8 +566,15 @@ test('Undo then plus uses the restored row before the page reload', async ({ pag
 });
 
 // The long name makes the sheet's title and the message taller: no edge is left free.
-for (const name of [initial.cardDetails.name, 'Acornelia, Fashionable Filcher']) {
-  test(`stalled press reloads once and the message clears the counter: ${name}`, async ({
+// The last case draws the message as tall as a Linux runner wraps it: six lines. No place is then
+// free at 320 px, and the free-place search once took a third of a pixel of the count.
+for (const [name, lines] of [
+  [initial.cardDetails.name, 0],
+  ['Acornelia, Fashionable Filcher', 0],
+  ['Acornelia, Fashionable Filcher', 6],
+] as const) {
+  const drawnIn = lines ? ` in ${lines} lines` : '';
+  test(`stalled press reloads once and the message clears the counter: ${name}${drawnIn}`, async ({
     page,
   }, info) => {
     const server = binder(1, undefined, undefined, name);
@@ -575,6 +582,8 @@ for (const name of [initial.cardDetails.name, 'Acornelia, Fashionable Filcher'])
     // The wider face a Linux runner draws: the message wraps to more lines in it.
     await fonts(page, 'dejavu');
     await server.open(page, true);
+    if (lines)
+      await page.addStyleTag({ content: `.toast-stack .toast-msg { min-height: ${lines}lh }` });
     const local = await controls(page);
     const queries = server.queries();
     await local.plus.click();
@@ -584,6 +593,9 @@ for (const name of [initial.cardDetails.name, 'Acornelia, Fashionable Filcher'])
     await expect(toast).toContainText(name + ' may have changed. The server did not reply.', {
       timeout: 3500,
     });
+    // An error message lasts five seconds, less than a slow runner takes to measure two sizes:
+    // the clock is held here, and each frame the page asks for is stepped by hand.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
     await expect(local.count).toHaveText('1');
     expect(server.queries()).toBe(queries + 1);
     expect(server.writes).toEqual([{ quantity: 2, quantityFoil: 0, seen: snapshot(1) }]);
@@ -595,14 +607,15 @@ for (const name of [initial.cardDetails.name, 'Acornelia, Fashionable Filcher'])
       : [[1280, 800]]) {
       await resize(page, { width, height });
       await textScale(page, 2);
+      await page.clock.runFor(100);
       await settle(page);
-      await capture(page, `timeout-${width}-${name.length}`);
+      await capture(page, `timeout-${width}-${name.length}-${lines}`);
       await tokenDump(
         page.locator('.toast-stack .toast, .toast-stack .toast *'),
-        `timeout-${width}-${name.length}`,
+        `timeout-${width}-${name.length}-${lines}`,
       );
       const box = (await toast.boundingBox())!;
-      await tokenDump(local.plus, `counter-${width}-${name.length}`);
+      await tokenDump(local.plus, `counter-${width}-${name.length}-${lines}`);
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(
         await toast.evaluate(
