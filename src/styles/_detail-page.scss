@@ -755,11 +755,19 @@ $text-body: 15px;
   position: relative;
   // The text sets a row's height, so rows with and without a picture match (MtgEngine#1017).
   contain: size;
+  // `app-no-art` asks here whether its words fit (MtgEngine#1099).
+  container-type: inline-size;
   &.no-cover {
     background: var(--bg-raised);
     display: grid;
     place-items: center;
     color: var(--text-dim);
+  }
+  // No picture to show: the tile's own surface, in the words' size for the query.
+  // With `.no-cover`, or the grey box above outweighs it.
+  &.no-cover:has(app-no-art) {
+    background: none;
+    font-size: calc(12px * var(--text-scale, 1));
   }
   @include from($bp-phone) {
     width: 100%;
