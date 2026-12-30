@@ -593,6 +593,9 @@ for (const [name, lines] of [
     await expect(toast).toContainText(name + ' may have changed. The server did not reply.', {
       timeout: 3500,
     });
+    // An error message lasts five seconds, less than a slow runner takes to measure two sizes:
+    // the clock is held here, and each frame the page asks for is stepped by hand.
+    await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 500);
     await expect(local.count).toHaveText('1');
     expect(server.queries()).toBe(queries + 1);
     expect(server.writes).toEqual([{ quantity: 2, quantityFoil: 0, seen: snapshot(1) }]);
@@ -604,14 +607,15 @@ for (const [name, lines] of [
       : [[1280, 800]]) {
       await resize(page, { width, height });
       await textScale(page, 2);
+      await page.clock.runFor(100);
       await settle(page);
-      await capture(page, `timeout-${width}-${name.length}`);
+      await capture(page, `timeout-${width}-${name.length}-${lines}`);
       await tokenDump(
         page.locator('.toast-stack .toast, .toast-stack .toast *'),
-        `timeout-${width}-${name.length}`,
+        `timeout-${width}-${name.length}-${lines}`,
       );
       const box = (await toast.boundingBox())!;
-      await tokenDump(local.plus, `counter-${width}-${name.length}`);
+      await tokenDump(local.plus, `counter-${width}-${name.length}-${lines}`);
       expect(box.y).toBeGreaterThanOrEqual(0);
       expect(
         await toast.evaluate(
