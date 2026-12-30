@@ -415,7 +415,7 @@ export class CollectionImportComponent {
     )
       .pipe(takeUntil(this.cancelFixes))
       .subscribe({
-        next: ({ total, candidates }) => {
+        next: ({ total, candidates, emptyReason }) => {
           const current = this.fixes().get(row.line) ?? fix;
           this.setFix(row.line, {
             ...current,
@@ -424,7 +424,7 @@ export class CollectionImportComponent {
               ? ''
               : total
                 ? `No printing of this card comes in ${finishInfo(row.finish).short}. Change the finish in the file and import it again.`
-                : 'No printing of this card is in the catalogue.',
+                : emptyReason,
             candidates,
           });
           // A lone printing is picked only when the catalogue holds one: after others were left

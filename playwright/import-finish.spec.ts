@@ -267,6 +267,46 @@ test.beforeEach(async ({ page, context }, info) => {
   await openScreen(page, context, 'binder');
 });
 
+test('Find card retries a failed printing lookup without losing the name', async ({ page }) => {
+  const dialog = await openImport(page, [bolt], 1);
+  const oracleId = '4457ed35-7c10-48c8-9776-456485fdf070';
+  const name = 'Lightning Bolt';
+  const detail = "Printings didn't load. Try again.";
+  await page.route('**/api/cards/by-name*', (route) => {
+    expect(new URL(route.request().url()).searchParams.get('name')).toBe(name);
+    return answer(route, { name, oracleId, cardId: oracleId });
+  });
+  await page.route('**/api/collections/*/rows', (route) => {
+    expect(route.request().postDataJSON()).toEqual([oracleId]);
+    return answer(route, []);
+  });
+  const path = '**/api/cards/' + oracleId + '/printings';
+  await page.route(path, (route) =>
+    answer(route, [
+      {
+        scryfallId: 'e768c957-3a1f-42f5-853a-96942f645df5',
+        setCode: 'm11',
+        setName: 'Magic 2011',
+        collectorNumber: '149',
+        finishes: ['nonfoil', 'foil'],
+      },
+    ]),
+  );
+  await page.route(path, (route) => answer(route, { status: 502, detail }, 502), { times: 1 });
+  await dialog.getByRole('button', { name: 'Fix Lightnig Bolt' }).click();
+  const field = dialog.getByLabel('Card name');
+  await field.fill(name);
+  const find = dialog.getByRole('button', { name: 'Find card' });
+  await find.press('Enter');
+  const row = dialog.locator('[data-line="5"]');
+  await expect(row.getByRole('alert')).toHaveText(detail);
+  await expect(field).toHaveValue(name);
+  await expect(find).toBeFocused();
+  await find.press('Enter');
+  await expect(row).toContainText('Matched to Lightning Bolt.');
+  await expect(row.getByRole('alert')).toHaveCount(0);
+});
+
 for (const scale of [1, 2] as const) {
   const at = `at ${scale * 100}% text`;
 

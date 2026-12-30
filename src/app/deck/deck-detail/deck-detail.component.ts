@@ -1,13 +1,8 @@
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
-import {
-  deckStatus,
-  DeckStatus,
-  formatName,
-  hasCommanders,
-  judgedRows,
-  keepCopies,
-} from '../deck-status/deck-status';
+import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
+import { hasCommanders, judgedRows } from '../card-rules';
+import { RuleMarkComponent } from '../rule-mark.component';
 import {
   DeckFixRequest,
   DeckStatusPanelComponent,
@@ -73,7 +68,12 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ActionsSubject, Store } from '@ngrx/store';
 import { ofType } from '@ngrx/effects';
 import type { DeckState } from '../../store/deck/deck.reducer';
+import { toObservable } from '@angular/core/rxjs-interop';
 import {
+  combineLatest,
+  startWith,
+  distinctUntilChanged,
+  shareReplay,
   Observable,
   Subject,
   switchMap,
@@ -83,7 +83,6 @@ import {
   concat,
   map,
   take,
-  startWith,
   EMPTY,
 } from 'rxjs';
 import { AppState } from '../../store';
@@ -171,7 +170,8 @@ import {
 import { deckExportOptions } from '../deck-export-options';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { ForumActions } from '../../store/forum/forum.actions';
-import { selectForumPublishLoading } from '../../store/forum/forum.selectors';
+import { selectForumError, selectForumPublishing } from '../../store/forum/forum.selectors';
+import { PublishWindow } from '../../store/forum/publish-window';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { CardOpenDirective } from '../../shared/card-open.directive';
@@ -270,6 +270,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     DeckPriceComponent,
     HeaderCoverArtComponent,
     TileMenuComponent,
+    RuleMarkComponent,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
@@ -316,10 +317,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The narrow header: a phone, and the rail of a phone held sideways. Commander, Publish,
-   * Rename and the tags move to More, and Insights and Add cards take a line of their own.
+   * The narrow header: phones, small tablets and the landscape rail. Publish, Rename and the
+   * tags move to More. Insights and Add cards stay beside the rules when they fit.
    */
   get compactHeader(): boolean {
+    return this.isPhone || this.breakpoints.isNavCollapsed() || this.toolsInRail;
+  }
+
+  /** A small tablet still names the commander beside the format (MtgEngine#1113). */
+  get commanderInMore(): boolean {
     return this.isPhone || this.toolsInRail;
   }
 
@@ -337,7 +343,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private readonly statusMemo = new WeakMap<DeckDetailDto, DeckStatus | null>();
   private readonly headerPriceMemo = new WeakMap<DeckDetailDto, ReturnType<typeof deckPrice>>();
   private readonly changersMemo = new WeakMap<DeckDetailDto, string[]>();
-  private moreMemo: { deck: DeckDetailDto; phone: boolean; items: TileMenuItem[] } | null = null;
+  private moreMemo: {
+    deck: DeckDetailDto;
+    compact: boolean;
+    commander: boolean;
+    items: TileMenuItem[];
+  } | null = null;
   /** The More button while its menu is open. */
   moreAnchor: HTMLElement | null = null;
 
@@ -374,22 +385,46 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
-    const phone = this.compactHeader;
-    if (this.moreMemo?.deck !== deck || this.moreMemo.phone !== phone) {
-      this.moreMemo = { deck, phone, items: deckMoreItems(deck, phone) };
+    const compact = this.compactHeader;
+    const commander = this.commanderInMore;
+    let memo = this.moreMemo;
+    if (memo?.deck !== deck || memo.compact !== compact || memo.commander !== commander) {
+      const items = deckMoreItems(deck, compact, commander);
+      memo = this.moreMemo = { deck, compact, commander, items };
     }
-    return this.moreMemo.items;
+    return memo.items;
   }
 
   toggleMore(button: HTMLElement): void {
     this.moreAnchor = this.moreAnchor ? null : button;
+    this.moreOpenedRows = this.moreRows;
+  }
+
+  /** What decides More's rows, and what it was when the menu opened. */
+  private get moreRows(): string {
+    return `${this.compactHeader}|${this.commanderInMore}`;
+  }
+  private moreOpenedRows = '';
+
+  /**
+   * A turned screen changes More's rows and takes the focused one with it. The menu is on
+   * <body>, outside what `movedFocus` hears, so it closes and More takes the focus.
+   */
+  private closeMoreOnTurn(): void {
+    if (!this.moreAnchor || this.moreOpenedRows === this.moreRows) return;
+    this.moreAnchor = null;
+    this.host.nativeElement.querySelector<HTMLElement>('.deck-more-btn')?.focus();
+    this.cdr.markForCheck();
   }
 
   pickMore(id: string, deck: DeckDetailDto): void {
     this.moreAnchor = null;
-    if (id === 'commander' || id === 'notes' || id === 'tags') this.openSidePanel(id);
-    else if (id === 'suggest') this.toggleSuggestionsPanel();
-    else if (id === 'refine') this.toggleRefinePanel();
+    // Focus was back on More; it follows into the drawer, whose Escape returns it there.
+    if (id === 'commander' || id === 'notes' || id === 'tags')
+      this.openSidePanel(id, () => this.focusDrawerClose());
+    else if (id === 'suggest')
+      this.toggleSuggestionsPanel(() => this.focusDrawerClose('.sugg-close'));
+    else if (id === 'refine') this.toggleRefinePanel(() => this.focusDrawerClose('.rf-close'));
     else if (id === 'export') this.openExport(deck);
     else if (id === 'cover') this.openDetailCoverPicker(deck);
     else if (id === 'publish') this.openPublishModal();
@@ -464,8 +499,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(DeckActions.recheckLegality({ deckId: this.deckId }));
   }
 
-  private focusDrawerClose(): void {
-    this.host.nativeElement.querySelector<HTMLElement>('.side-panel-close')?.focus();
+  private focusDrawerClose(close = '.side-panel-close'): void {
+    this.host.nativeElement.querySelector<HTMLElement>(close)?.focus();
   }
 
   /** The verdict each card's fix was pressed under. */
@@ -506,7 +541,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** Only too many cards turns the count red: a short deck is the status button's to say. */
   countOver(deck: DeckDetailDto): boolean {
     const max = deck.legality?.maxCards;
-    return max != null && this.totalCount(deck) > max;
+    return (
+      !deck.legalityCheck &&
+      max != null &&
+      deck.legality!.issues.includes('DeckSize') &&
+      deck.legality!.cardCount > max
+    );
   }
 
   /** The header's count: "95/100" where the format has one size, else the count alone. */
@@ -612,6 +652,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.publicationDrafts.write('publish', this.deckId, value);
   }
   publishLoading = false;
+  publishError = '';
+  private readonly forumError = inject(Store).selectSignal(selectForumError);
+  private readonly publishWindow = inject(PublishWindow);
 
   tokenCardCache = new Map<string, CardDto | null>();
   landCardCache = new Map<string, CardDto | null>();
@@ -664,7 +707,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    for (const group of this.movedFocus) group.note(el);
+    // Publish has no twin on a narrower header: More holds it there.
+    const at = el.closest('.publish-btn')
+      ? this.host.nativeElement.querySelector<HTMLElement>('.deck-more-btn')!
+      : el;
+    for (const group of this.movedFocus) group.note(el, at);
   }
 
   @HostListener('focusout', ['$event.target'])
@@ -803,12 +850,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private prefs: PreferencesApiService,
     private host: ElementRef<HTMLElement>,
     private zone: NgZone,
-    private legality: DeckLegalityService,
+    readonly legality: DeckLegalityService,
     private stats: DeckStatsService,
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
-    this.deck$ = this.store.select(selectActiveDeck);
+    this.deck$ = combineLatest([
+      this.store.select(selectActiveDeck),
+      toObservable(this.offline).pipe(startWith(this.offline()), distinctUntilChanged()),
+    ]).pipe(
+      map(([deck, offline]) =>
+        deck && offline
+          ? {
+              ...deck,
+              legality: null,
+              legalityCheck: 'failed' as const,
+              legalityError: 'Reconnect to check the deck.',
+            }
+          : deck,
+      ),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
     this.loading$ = this.store.select(selectDeckLoading);
     this.commanderCardDetails$ = this.deck$.pipe(
       map((deck) =>
@@ -823,8 +885,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       '.header-add-btn',
       '.deck-insights-btn',
       '.deck-more-btn',
+      '.deck-status-btn',
+      '.tool-btn--cmdr',
     ].map((selector) => new FocusFollowsMove(host.nativeElement, selector, zone));
-    afterRender(() => this.movedFocus.forEach((group) => group.restore()));
+    afterRender(() => {
+      this.closeMoreOnTurn();
+      this.movedFocus.forEach((group) => group.restore());
+    });
   }
 
   ngOnInit(): void {
@@ -878,9 +945,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
 
     this.store
-      .select(selectForumPublishLoading)
+      .select(selectForumPublishing)
       .pipe(takeUntil(this.destroy$))
-      .subscribe((loading) => {
+      .subscribe((publishing) => {
+        const loading = publishing.includes(this.deckId);
+        // The forum shares one error across actions. Read it only as this save finishes.
+        if (this.publishLoading && !loading) {
+          this.publishError = this.forumError() ?? '';
+          if (!this.publishError) this.closePublishModal();
+        }
         this.publishLoading = loading;
         this.cdr.markForCheck();
       });
@@ -985,6 +1058,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cardProbeSize?.disconnect();
     if (this.boardBumpTimer) clearTimeout(this.boardBumpTimer);
     if (this.commanderBumpTimer) clearTimeout(this.commanderBumpTimer);
+    this.publishWindow.deckId = null;
   }
 
   goBack(): void {
@@ -992,7 +1066,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   openPublishModal(): void {
+    this.publishError = '';
     this.showPublishModal = true;
+    this.publishWindow.deckId = this.deckId;
     this.publicationText =
       this.publicationDrafts.read(
         'publish',
@@ -1003,6 +1079,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   closePublishModal(): void {
     this.showPublishModal = false;
+    this.publishWindow.deckId = null;
   }
 
   /** The export dialog's formats and fetch for the open deck; built once on open, not on every check. */
@@ -1026,14 +1103,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   submitPublish(): void {
-    if (!this.currentDeck) return;
+    if (this.publishLoading || !this.currentDeck) return;
+    this.publishError = '';
     this.store.dispatch(
       ForumActions.publishDeck({
         deckId: this.currentDeck.id,
         description: this.publishDescription.trim() || null,
       }),
     );
-    this.showPublishModal = false;
   }
 
   // ---- Sort & filter ----------------------------------------
@@ -3182,7 +3259,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  toggleRefinePanel(): void {
+  /** `opened` runs once the drawer is drawn open. */
+  toggleRefinePanel(opened?: () => void): void {
     if (this.showRefinePanel) {
       this.showRefinePanel = false;
       this.cdr.markForCheck();
@@ -3191,6 +3269,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.switchRightPanel(() => {
       this.showRefinePanel = true;
       this.cdr.markForCheck();
+      if (opened) {
+        this.cdr.detectChanges();
+        opened();
+      }
     });
   }
 
@@ -3211,7 +3293,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  toggleSuggestionsPanel(): void {
+  /** `opened` runs once the drawer is drawn open. */
+  toggleSuggestionsPanel(opened?: () => void): void {
     if (this.showSuggestionsPanel) {
       this.showSuggestionsPanel = false;
       this.cdr.markForCheck();
@@ -3220,6 +3303,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.switchRightPanel(() => {
       this.showSuggestionsPanel = true;
       this.cdr.markForCheck();
+      if (opened) {
+        this.cdr.detectChanges();
+        opened();
+      }
     });
   }
 
@@ -3501,7 +3588,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const { card, commanderCard } = event;
 
     const isColorViolation =
-      identityViolations(card.colorIdentity, commanderCard.colorIdentity).length > 0;
+      identityViolations(
+        card.colorIdentity,
+        (this.currentDeck && DeckCommanders.identity(this.currentDeck)) ??
+          commanderCard.colorIdentity,
+      ).length > 0;
 
     if (isColorViolation) {
       (this.build?.panel ?? this.searchPanel)?.setSynergyScore(card.oracleId, {
@@ -4249,8 +4340,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.cardViolationType(card, deck);
   }
 
-  cardViolationClass(card: CollectionCardDto, deck: DeckDetailDto): string {
-    return this.legality.cardViolationClass(card, deck);
+  gameChangerClass(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return this.legality.gameChangerClass(card, deck);
   }
 
   // ── Stats chart ────────────────────────────────────────────────────────────

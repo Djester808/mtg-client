@@ -1042,6 +1042,20 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (!this.printings.has(card.oracleId)) this.loadPrintings(card.oracleId);
   }
 
+  printingsLoaded(card: CollectionCardDto): boolean {
+    return this.printings.has(card.oracleId);
+  }
+
+  printingsFailed(card: CollectionCardDto): boolean {
+    return !!this.printings.failure(card.oracleId);
+  }
+
+  /** What a tile's open picker with no printings says, as on a search result (MtgEngine#1135). */
+  printingsEmptyLabel(card: CollectionCardDto): string {
+    if (this.printingsLoaded(card)) return 'No printings found';
+    return this.printingsFailed(card) ? "Printings didn't load" : 'Loading…';
+  }
+
   onSetChange(card: CollectionCardDto, scryfallId: string): void {
     // Grouped: picking a set only changes which of your copies the tile shows (the value
     // is a row id, not a printing). Re-pinning the row here would silently rewrite what

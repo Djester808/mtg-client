@@ -33,7 +33,7 @@ const INITIAL_STATE = {
     activePost: null,
     loading: false,
     postLoading: false,
-    publishLoading: false,
+    publishing: [],
     error: null,
   },
   auth: { isLoggedIn: false, user: null, token: null, loading: false, error: null },

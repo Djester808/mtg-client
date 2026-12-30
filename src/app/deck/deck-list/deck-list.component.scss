@@ -288,15 +288,7 @@
 }
 .deck-name {
   @include tile-name;
-  --name-lines: 2;
   @include library-name;
-  @include upto($bp-phone) {
-    @include tile-name-expanded;
-    --name-lines: none;
-  }
-}
-.deck-card.is-name-expanded .deck-name {
-  @include tile-name-expanded;
 }
 // Its own box beside the floated menu: a flex line next to a float ignores its negative margin,
 // which left every facts line 24 px right of the name (MtgEngine#1098).
@@ -326,6 +318,23 @@
 }
 .deck-actions {
   @include library-tile-actions;
+}
+// The float ends above the facts, which then have the tile's width: the price stays on their
+// line at 1280 (MtgEngine#1099). It still reaches a name's second line, so that line stops short
+// of the menu, and the drag handle sits beside the menu so the float is no taller with it.
+@include from($bp-phone) {
+  .deck-actions {
+    flex-direction: row;
+    margin-bottom: -8px;
+  }
+  // The facts' own box stays clear of floats, so the gap above the facts goes outside it: it
+  // then starts under the menu.
+  .deck-meta {
+    margin-top: 4px;
+  }
+  .deck-facts {
+    margin-top: 0;
+  }
 }
 .menu-btn {
   @include library-menu-button;

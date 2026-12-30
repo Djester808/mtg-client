@@ -216,6 +216,42 @@ describe('SecondaryCommanderComponent', () => {
     );
   });
 
+  /** The line under a lone commander whose own row carries `own`. */
+  function ineligibleLine(own: string[], board = 'main') {
+    const fixture = TestBed.createComponent(SecondaryCommanderComponent);
+    fixture.componentRef.setInput('deck', {
+      commanderOracleId: 'first',
+      format: 'commander',
+      cards: [card('first', true, board)],
+      legality: {
+        isLegal: false,
+        cardCount: 100,
+        issues: ['IneligibleCommander'],
+        cards: own.length
+          ? [{ oracleId: 'first', name: 'first', copies: 1, issues: own, outsideColors: [] }]
+          : [],
+      },
+    });
+    fixture.detectChanges();
+    return (fixture.nativeElement as HTMLElement).querySelector('.problem')?.textContent?.trim();
+  }
+
+  it('says a card may not be a commander when the server reports it', () => {
+    expect(ineligibleLine([])).toBe('This card cannot be a commander.');
+    // A fault of another kind is not why it cannot command, so the line stays.
+    expect(ineligibleLine(['TooManyCopies'])).toBe('This card cannot be a commander.');
+  });
+
+  it('reads the fault off a row on the commander board, as the server counts it', () => {
+    expect(ineligibleLine(['Banned'], 'commander')).toBeUndefined();
+  });
+
+  for (const issue of ['Banned', 'NotLegal']) {
+    it('leaves one line for one cause when the commander itself is ' + issue, () => {
+      expect(ineligibleLine([issue])).toBeUndefined();
+    });
+  }
+
   it('shares commander membership across views and excludes sideboard matches', () => {
     const first = card('first'),
       second = card('second'),

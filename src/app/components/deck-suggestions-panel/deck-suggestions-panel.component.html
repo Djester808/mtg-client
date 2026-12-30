@@ -205,16 +205,17 @@
     (click)="$event.stopPropagation()"
     (keydown.escape)="closeMore()"
   >
-    <div class="sugg-more-header" [style.--accent]="moreCategory.accent">
-      <i class="bi" [ngClass]="moreCategory.icon" aria-hidden="true"></i>
-      <span id="sugg-more-title">{{ moreCategory.label }}</span>
-      <span class="sugg-more-total" *ngIf="moreTotal">
-        {{ moreTotal }} card{{ moreTotal === 1 ? '' : 's'
-        }}<ng-container *ngIf="scoringInFlight"> · scoring…</ng-container>
-      </span>
+    <div class="sugg-more-header">
+      <div class="sugg-more-heading">
+        <h2 id="sugg-more-title">{{ moreCategory.label }}</h2>
+        <span class="sugg-more-total" *ngIf="moreTotal">
+          {{ moreTotal }} card{{ moreTotal === 1 ? '' : 's'
+          }}<ng-container *ngIf="scoringInFlight"> · scoring…</ng-container>
+        </span>
+      </div>
       <button
         type="button"
-        class="sugg-more-close"
+        class="sugg-more-close modal-close-btn"
         (click)="closeMore()"
         title="Close"
         aria-label="Close"

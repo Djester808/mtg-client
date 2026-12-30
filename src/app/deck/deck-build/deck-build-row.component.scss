@@ -87,7 +87,14 @@ app-mana-cost {
   }
 }
 .warning {
+  // The sign keeps its own column, so a second line starts under the words.
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
   color: var(--danger-text);
+  &.neutral {
+    color: var(--text-secondary);
+  }
 }
 .unowned {
   color: var(--text-secondary);
@@ -185,9 +192,13 @@ button:focus-visible {
     grid-area: 1/1;
   }
   > .warning {
+    // The art is positioned, so an unpositioned mark was painted underneath it.
+    position: relative;
     align-self: end;
     justify-self: start;
     pointer-events: none;
+    margin: 6px;
+    max-width: calc(100% - 12px);
     background: var(--bg-deep);
     padding: 2px 4px;
     border-radius: var(--ctl-radius);
@@ -212,6 +223,9 @@ button:focus-visible {
   > .warning {
     grid-area: 2/1;
     align-self: start;
+    // Under the card, not on it: the whole column is its own.
+    margin: 0;
+    max-width: 100%;
   }
   .steps {
     grid-row: 3;

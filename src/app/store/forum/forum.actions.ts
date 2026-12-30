@@ -18,7 +18,7 @@ export const ForumActions = createActionGroup({
 
     'Publish Deck': props<{ deckId: string; description: string | null }>(),
     'Publish Deck Success': props<{ post: ForumPostSummary }>(),
-    'Publish Deck Failure': props<{ error: string }>(),
+    'Publish Deck Failure': props<{ error: string; deckId: string }>(),
 
     'Delete Post': props<{ id: string }>(),
     'Delete Post Success': props<{ id: string }>(),

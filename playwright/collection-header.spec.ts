@@ -417,7 +417,11 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
       expect(g.docOverflow, at).toBe(0);
       for (const b of g.buttons) {
         expect.soft(b.height, `${b.label} height at ${at}`).toBe(36);
-        expect.soft(b.pad, `${b.label} padding at ${at}`).toEqual(['12px', '12px']);
+        // Below 900 px the way back is its arrow in a square, with no padding, and the other
+        // controls but Insights have the deck header's 8 px sides up to 800 px (MtgEngine#1113).
+        const eight = width < 800 && b.label !== 'Insights';
+        const pad = b.label === 'Collections' && width < 900 ? '0px' : eight ? '8px' : '12px';
+        expect.soft(b.pad, `${b.label} padding at ${at}`).toEqual([pad, pad]);
       }
       const back = g.buttons.find((b) => b.label === 'Collections')!;
       const actions = g.buttons.filter((b) => ACTIONS.includes(b.label));
@@ -428,17 +432,27 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
       // system-ui face, so the test holds every face to the shape, not to one width.
       expect.soft(rowsOf(actions).length, `action rows at ${at}`).toBeLessThanOrEqual(2);
       if (width < 900) {
-        // Back shares the title's row, and the actions start on its left edge below.
+        // Back shares the title's row; the actions are one row below, at their own widths,
+        // ending as far from the right edge as Back starts from the left (MtgEngine#1113).
         expect
           .soft(Math.abs(back.mid - g.title.mid), `back beside title at ${at}`)
           .toBeLessThanOrEqual(1);
-        expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+        expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
+        expect
+          .soft(actions[4].right, `one right edge at ${at}`)
+          .toBe(g.header.right - (back.left - g.header.left));
       } else {
         // One row: back, cover, title and the five actions; or, where a wide face cannot fit
-        // them, the five together on a row of their own from the back button's edge.
+        // them, the five together on a row of their own: below 1200 at their own widths on the
+        // right (MtgEngine#1113), from there from the back button's edge.
         expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
-        if (actions[0].top !== back.top)
-          expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+        if (actions[0].top !== back.top) {
+          if (width < 1200)
+            expect
+              .soft(actions[4].right, `one right edge at ${at}`)
+              .toBe(g.header.right - (back.left - g.header.left));
+          else expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+        }
         expect.soft(back.left).toBeLessThan(g.title.left);
       }
     }
@@ -660,7 +674,12 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
               .soft(offLine(row.actions), `actions on the first line at ${at}`)
               .toBeLessThanOrEqual(1);
           } else {
-            expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+            // Below 1200 at normal text the row ends on the right (MtgEngine#1113).
+            if (width < 1200 && scale === 1)
+              expect
+                .soft(actions[4].right, `one right edge at ${at}`)
+                .toBeCloseTo(g.header.right - (back.left - g.header.left), 0);
+            else expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
             // A row of their own keeps the header's gap above it, or at large text the step
             // down to the block's middle where that is more.
             expect

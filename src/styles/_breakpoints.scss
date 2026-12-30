@@ -127,6 +127,14 @@ $finish-step-width: 30px;
   }
 }
 
+/// Every window but one `short-landscape` could match: where a detail page keeps its header
+/// and toolbar above the cards.
+@mixin not-short-landscape {
+  @media (min-height: #{$bp-short + 1px}), (orientation: portrait) {
+    @content;
+  }
+}
+
 /// Devices with no hovering pointer — phones, tablets, the packaged build's target.
 ///
 /// Anything a `:hover` rule reveals needs a counterpart in here or it does not exist on

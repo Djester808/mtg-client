@@ -73,7 +73,9 @@ async function countBackToasts(page: Page): Promise<() => number> {
 }
 
 test.beforeEach(({}, info) =>
-  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name)),
+  test.skip(
+    !['se-375', 'phone-landscape', 'desktop-1280', 'forced-colors'].includes(info.project.name),
+  ),
 );
 
 for (const screen of ['binder', 'deck', 'binders', 'decks'] as const) {
@@ -248,9 +250,9 @@ for (const screen of ['binder', 'deck', 'decks'] as const) {
     await expect(page.locator('#needs-connection-reason')).toHaveText('Needs the latest cards');
     // Not "back" while what is shown is still the old copy.
     expect(toasts()).toBe(0);
-    const touch = !!info.project.use.hasTouch;
     await sweep(page, {
-      widths: [touch ? { width: 375, height: 667 } : { width: 1280, height: 800 }],
+      // The project's own screen: a sideways phone stays sideways.
+      widths: [info.project.use.viewport!],
       scales: [1, 2],
       each: async ({ width, scale, where }) => {
         // At the foot of its scroller, under a pinned toolbar: that is where a reader brings it.
