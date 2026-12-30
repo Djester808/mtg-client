@@ -432,6 +432,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
           this.working.set(null);
           this.error.set(describeHttpError(e, 'The bulk edit could not be applied.'));
           this.stale.set(isStaleSelection(e));
+          // No answer in time: it may have happened, so the page is read again.
+          if (e.status === 504) this.changed.emit(null);
         },
       });
   }

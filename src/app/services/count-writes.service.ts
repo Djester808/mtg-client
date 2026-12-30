@@ -15,14 +15,17 @@ import {
   take,
   tap,
   throwError,
+  timeout,
 } from 'rxjs';
 import {
+  AddCardToCollectionRequest,
   CollectionCardDto,
   CollectionSummary,
   UpdateCollectionCardRequest,
 } from '../models/card.models';
 import { finishTotal } from '../models/card-finishes';
 import { seenCard, SeenCard } from '../utils/seen-cards';
+import { neverReachedApi } from '../utils/http-error.utils';
 import { ToastService } from './toast.service';
 
 interface Saved {
@@ -46,17 +49,68 @@ interface Queue {
   removed: Set<string>;
 }
 
+/** 20 s for one request, counted from subscription, so a wait in the queue is free.
+ * Each request has its own: a slow server is not cut off halfway through an edit. */
+function deadline<T>(detail: string) {
+  return timeout<T, Observable<never>>({
+    first: 20_000,
+    with: () => throwError(() => new HttpErrorResponse({ status: 504, error: { detail } })),
+  });
+}
+
+/** For a request that writes: it may have arrived. */
+export function countDeadline<T>(name = 'The card') {
+  return deadline<T>(name + ' may have changed. The server did not reply.');
+}
+
+function sameCounts(a: SeenCard, b: SeenCard) {
+  return (
+    a.quantity === b.quantity &&
+    a.quantityFoil === b.quantityFoil &&
+    a.quantityEtched === b.quantityEtched
+  );
+}
+
 const gone = 'Card removed on another device.';
+// The reader's own queued removal or move took the row.
+const taken = 'Card is no longer here. Change not saved.';
 const refused = 'Count changed again on another device. Change not saved.';
 function failure(detail: string) {
   return throwError(() => new HttpErrorResponse({ status: 409, error: { detail } }));
 }
 
-/** PUT, DELETE and Undo share the same order. Keep replies only while another
- * edit is waiting. The first edit after the queue drains starts from its own page. */
+/** Row writes and Undo share one order per collection. Confirmed rows live only
+ * until the queue drains. An uncertain result requires a read even after that. */
 @Injectable({ providedIn: 'root' })
 export class CountWrites {
   private readonly queues = new Map<string, Queue>();
+
+  // An Undo returns 204. A lost response may mean either the old counts or the
+  // requested counts. Remember those possibilities even if the queue drains.
+  private readonly uncertain = new Map<string, SeenCard[]>();
+
+  resetSession() {
+    this.uncertain.clear();
+  }
+
+  /** A page read settles a lost write, unless the row still has the counts from before it:
+   * the write may yet arrive. An entry whose row is never read or pressed again costs nothing. */
+  reloaded(id: string, rows: readonly CollectionCardDto[] = []) {
+    if (this.queues.has(id)) return;
+    for (const row of rows) {
+      const before = this.uncertain.get(row.id)?.[0];
+      if (!before || !sameCounts(before, seenCard(row))) this.uncertain.delete(row.id);
+    }
+  }
+
+  /** `possible` is the counts before the write, then the counts it asked for. */
+  private lost(queue: Queue, cardId: string, error: unknown, possible: SeenCard[] = []) {
+    if (error instanceof HttpErrorResponse && (error.status === 504 || neverReachedApi(error))) {
+      queue.rows.delete(cardId);
+      const earlier = this.uncertain.get(cardId) ?? [];
+      this.uncertain.set(cardId, possible.length ? [...earlier, ...possible] : []);
+    }
+  }
 
   private readonly changes = new BehaviorSubject<void>(undefined);
   /** A reload started before an edit cannot overwrite its answer. */
@@ -104,11 +158,12 @@ export class CountWrites {
     });
   }
 
-  undo(id: string, restore: () => Observable<void>) {
+  undo(id: string, restore: () => Observable<void>, rowId?: string) {
     return this.run(id, (q) =>
       restore().pipe(
         tap(() => {
           q.rows.clear();
+          if (rowId) this.uncertain.set(rowId, []);
           q.restored = true;
         }),
       ),
@@ -116,8 +171,64 @@ export class CountWrites {
   }
 
   /** Adding copies is already relative on the server. Order it with replacements. */
-  add<T extends CollectionCardDto>(id: string, save: () => Observable<T>) {
-    return this.run(id, (q) => save().pipe(tap((row) => q.rows.set(row.id, row))));
+  add<T extends CollectionCardDto>(
+    id: string,
+    save: () => Observable<T>,
+    request: AddCardToCollectionRequest,
+    rows: readonly CollectionCardDto[] = [],
+  ) {
+    const before = rows.find(
+      (row) =>
+        row.oracleId === request.oracleId &&
+        row.scryfallId === request.scryfallId &&
+        (row.board ?? 'main') === (request.board ?? 'main'),
+    );
+    return this.run(id, (q) =>
+      save().pipe(
+        countDeadline<T>(before?.cardDetails?.name),
+        tap({
+          next: (row) => {
+            q.rows.set(row.id, row);
+            this.uncertain.delete(row.id);
+          },
+          error: (error) => {
+            if (before) this.lost(q, before.id, error);
+          },
+        }),
+      ),
+    );
+  }
+
+  /** Keep a bulk confirmation tied to the exact rows shown when it opened. */
+  bulk<T>(id: string, save: () => Observable<T>) {
+    return this.run(id, () => save().pipe(countDeadline<T>('The selection')));
+  }
+
+  /** A move is absolute. Never replay it on a refusal or move a different row after a fold. */
+  move<T>(
+    id: string,
+    cardId: string,
+    name: string,
+    save: (confirmed?: SeenCard) => Observable<T>,
+    remaining: (reply: T) => CollectionCardDto | null,
+  ) {
+    return this.run(id, (queue) => {
+      const row = queue.rows.get(cardId);
+      if (row === null) return failure(name + ' is no longer here. Nothing moved.');
+      return save(row ? seenCard(row) : undefined).pipe(
+        countDeadline<T>(name),
+        tap({
+          error: (error) => this.lost(queue, cardId, error),
+          next: (reply) => {
+            const after = remaining(reply);
+            this.uncertain.delete(cardId);
+            queue.rows.set(cardId, after?.id === cardId ? after : null);
+            if (after) queue.rows.set(after.id, after);
+            else queue.removed.add(cardId);
+          },
+        }),
+      );
+    });
   }
 
   /** The difference belongs to the press. The absolute values and snapshot belong
@@ -128,6 +239,7 @@ export class CountWrites {
     request: UpdateCollectionCardRequest | undefined,
     writer: Writer,
     toast: ToastService,
+    recovery?: Observable<CollectionCardDto | undefined>,
   ) {
     const was = seenCard(before);
     const normal = (request?.quantity ?? 0) - was.quantity;
@@ -135,9 +247,15 @@ export class CountWrites {
     const etched =
       (request ? (request.quantityEtched ?? was.quantityEtched) : 0) - was.quantityEtched;
     return this.run(id, (queue) => {
+      const unknown = this.uncertain.get(before.id);
+      const name = before.cardDetails?.name;
+      const unsent = `The change to ${name ?? 'the card'} was not saved. The server did not reply.`;
+      const read = (source: Observable<CollectionCardDto | undefined>) =>
+        source.pipe(deadline<CollectionCardDto | undefined>(unsent));
       const send = (
         row: CollectionCardDto | undefined | null,
         retry = false,
+        external = false,
       ): Observable<Saved> => {
         if (!row) return failure(gone);
         queue.rows.set(row.id, row);
@@ -151,7 +269,11 @@ export class CountWrites {
           quantityFoil === seen.quantityFoil &&
           quantityEtched === seen.quantityEtched
         ) {
-          toast.show('Count changed on another device. No copies left in this finish.');
+          toast.show(
+            external
+              ? 'Count changed on another device. No copies left in this finish.'
+              : 'No copies left in this finish.',
+          );
           return of({ card: row });
         }
         const update = {
@@ -161,10 +283,13 @@ export class CountWrites {
           ...(etched || request?.quantityEtched != null ? { quantityEtched } : {}),
           seen,
         };
+        const possible = [seen, { ...seen, quantity, quantityFoil, quantityEtched }];
         const write = finishTotal({ quantity, quantityFoil, quantityEtched })
           ? writer.put(update)
           : writer.remove(seen);
         return write.pipe(
+          countDeadline<Saved>(name),
+          tap({ error: (error) => this.lost(queue, row.id, error, possible) }),
           tap(({ card, removedIds }) => {
             for (const id of removedIds ?? []) queue.rows.set(id, null);
             if (card) queue.rows.set(card.id, card);
@@ -172,7 +297,7 @@ export class CountWrites {
               queue.rows.set(row.id, null);
               queue.removed.add(row.id);
             }
-            if (retry) toast.show('Count changed on another device.');
+            if (external) toast.show('Count changed on another device.');
           }),
           catchError((err: HttpErrorResponse) => {
             if (err.status === 404) return failure(gone);
@@ -182,7 +307,16 @@ export class CountWrites {
             )
               return throwError(() => err);
             if (retry) return failure(refused);
-            return writer.read().pipe(switchMap((fresh) => send(fresh, true)));
+            return read(writer.read()).pipe(
+              switchMap((fresh) =>
+                send(
+                  fresh,
+                  true,
+                  !sameCounts(seen, seenCard(fresh)) &&
+                    !unknown?.some((s) => sameCounts(s, seenCard(fresh))),
+                ),
+              ),
+            );
           }),
         );
       };
@@ -191,10 +325,20 @@ export class CountWrites {
       // A copy added to a removed card is said to be lost, never dropped quietly.
       if (confirmed === null)
         return queue.removed.has(before.id) && (normal > 0 || foil > 0 || etched > 0)
-          ? failure(`${gone} Change not saved.`)
+          ? failure(taken)
           : EMPTY;
-      if (confirmed) return send(confirmed);
-      return queue.restored ? writer.read().pipe(switchMap((row) => send(row))) : send(before);
+      const start = confirmed
+        ? send(confirmed)
+        : unknown || queue.restored || recovery
+          ? read(recovery ?? writer.read()).pipe(
+              switchMap((row) => {
+                const external =
+                  !!unknown?.length && !unknown.some((s) => sameCounts(s, seenCard(row)));
+                return send(row, false, external);
+              }),
+            )
+          : send(before);
+      return start.pipe(tap(() => this.uncertain.delete(before.id)));
     });
   }
 }

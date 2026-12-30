@@ -1,7 +1,7 @@
 import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { AuthActions } from '../auth/auth.actions';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { getEffectsMetadata } from '@ngrx/effects';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore } from '@ngrx/store/testing';
@@ -60,6 +60,7 @@ describe('DeckEffects Build queue', () => {
       queue.removeCard$,
     ).subscribe((action) => store.dispatch(action));
     effects.add(queue.buildFailure$.subscribe());
+    effects.add(queue.notifyFailure$.subscribe());
     store.select('deck').subscribe((s) => (state = s));
     TestBed.inject(ToastService).toasts$.subscribe(
       (items) => (messages = items.map((t) => t.message)),
@@ -479,6 +480,35 @@ describe('DeckEffects Build queue', () => {
       );
       expect(undo.offer()?.label).toBe('Island: 3 copies');
     });
+
+    it('rebases a board plus on the single recovery read after Undo', () => {
+      const api = server(3);
+      step(-1);
+      api.minus();
+      api.undo();
+      api.restore();
+      press(1);
+      http.expectNone(cards + '/r');
+      api.read();
+      const put = http.expectOne(cards + '/r');
+      expect(put.request.body).toEqual({ quantity: 4, quantityFoil: 0, seen: seen(3) });
+      put.flush({ ...row, quantity: 4 });
+      expect(shown()).toEqual([4]);
+      expect(messages).toEqual([]);
+    });
+
+    it('reloads the deck after twenty seconds without repeating the board write', fakeAsync(() => {
+      press(1);
+      const put = http.expectOne(cards + '/r');
+      tick(19999);
+      expect(put.cancelled).toBeFalse();
+      tick(1);
+      expect(put.cancelled).toBeTrue();
+      expect(messages).toEqual(['Island may have changed. The server did not reply.']);
+      http.expectOne(url).flush(deck);
+      expect(shown()).toEqual([1]);
+      tick(5000);
+    }));
 
     it('holds minus behind the restore read and leaves one of two copies', () => {
       const api = server(2);

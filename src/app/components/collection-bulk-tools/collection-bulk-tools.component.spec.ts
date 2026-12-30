@@ -1,4 +1,4 @@
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { CollectionBulkToolsComponent } from './collection-bulk-tools.component';
@@ -200,6 +200,16 @@ describe('CollectionBulkToolsComponent', () => {
   it('sends no condition when set-condition is applied with "Not specified"', () => {
     expect(sentBody('condition', '').condition).toBeNull();
   });
+
+  it('asks the page to read again when a bulk remove gets no answer', fakeAsync(() => {
+    const tools = open('tag');
+    tools.confirmRemove();
+    const sent = http.expectOne('/api/collections/col/cards/bulk');
+    tick(20000);
+    expect(sent.cancelled).toBeTrue();
+    expect(emitted).toEqual([null]);
+    expect(tools.error()).toBe('The selection may have changed. The server did not reply.');
+  }));
 
   it('asks for everything again when an older API sends no changes', () => {
     const tools = open('tag');
