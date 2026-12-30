@@ -129,13 +129,15 @@ describe('CardTileComponent — keyboard open', () => {
     };
     const [name, note] = Array.from(el.querySelectorAll('.ct-placeholder > span'));
     const message = build.nativeElement.querySelector('.message');
-    expect(look(name)).toEqual(look(message.querySelector('b')));
+    // The name keeps the 13 px a binder tile gave it: larger, a long word breaks in two.
+    const [align, , weight, color] = look(message.querySelector('b'));
+    expect(look(name)).toEqual([align, '13px', weight, color, '17.55px']);
     expect(look(note)).toEqual(look(message.querySelector('span')));
     // It starts at the leading edge, not centred in the tile.
     const range = document.createRange();
     range.selectNodeContents(note);
     const from = range.getBoundingClientRect().left - el.getBoundingClientRect().left;
-    expect(Math.round(from)).toBe(10);
+    expect(Math.round(from)).toBe(5);
     expect(name.getBoundingClientRect().top - el.getBoundingClientRect().top).toBeLessThan(30);
     el.remove();
     build.nativeElement.remove();

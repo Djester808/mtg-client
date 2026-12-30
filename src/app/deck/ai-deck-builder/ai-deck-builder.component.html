@@ -165,7 +165,7 @@
           [attr.aria-label]="'View ' + c.name"
           (click)="openCard(c.oracleId, $event)"
         >
-          <app-tile-art framed class="w-full h-full" [name]="c.name" [src]="c.imageUriArtCrop" />
+          <app-tile-art framed [name]="c.name" [src]="c.imageUriArtCrop" />
         </button>
 
         <div class="ab-cmd-body">

@@ -801,6 +801,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     }
   }
   aspect-ratio: 488 / 680;
+  height: auto;
   display: block;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
   @include card-corners;

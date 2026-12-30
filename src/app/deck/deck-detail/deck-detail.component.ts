@@ -129,7 +129,13 @@ import { SortDir } from '../../models/card-filters';
 import { CardTileComponent } from '../../components/card-tile/card-tile.component';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
+import {
+  flyCardGhost,
+  FlightSource,
+  PLAIN_CARD,
+  shownArt,
+  visibleRect,
+} from '../../shared/fly-card';
 import { ReorderMotionDirective, motionReduced } from '../../shared/reorder-motion.directive';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { CardModalComponent } from '../../components/card-modal/card-modal.component';
@@ -1863,13 +1869,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       grabOffsetY = startY - r.top;
       ghost.style.width = `${r.width || 120}px`;
       ghost.style.height = `${r.height || 168}px`;
-      const scan = artEl.querySelector<HTMLImageElement>('.card-thumb img:not(.pending)');
-      ghost.style.backgroundImage = scan?.naturalWidth
-        ? 'url("' + scan.src + '")'
-        : artEl.style.backgroundImage;
+      const art = shownArt(artEl);
+      ghost.style.backgroundImage = art ? `url("${art}")` : '';
       ghost.style.backgroundSize = 'cover';
       ghost.style.backgroundPosition = 'center';
-      ghost.style.backgroundColor = '#1a1728';
+      ghost.style.backgroundColor = PLAIN_CARD;
       ghost.style.borderRadius = '6px';
       ghost.style.boxShadow = '0 24px 48px rgba(0,0,0,0.6), 0 0 0 2px rgba(184,0,224,0.4)';
     } else {
@@ -1952,6 +1956,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   private freeCardGhost(cardEl: HTMLElement, r: DOMRect): HTMLDivElement {
+    const art = shownArt(cardEl.querySelector('.ct-art'));
     const ghost = document.createElement('div');
     ghost.classList.add('drag-ghost');
     Object.assign(ghost.style, {
@@ -1960,10 +1965,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       top: '0',
       width: `${r.width || 120}px`,
       height: `${r.height || 168}px`,
-      backgroundImage: cardEl.querySelector<HTMLElement>('.ct-art')?.style.backgroundImage || '',
+      backgroundImage: art ? `url("${art}")` : '',
       backgroundSize: 'cover',
       backgroundPosition: 'center',
-      backgroundColor: '#1a1728',
+      backgroundColor: PLAIN_CARD,
       borderRadius: '6px',
       opacity: '0.9',
       pointerEvents: 'none',

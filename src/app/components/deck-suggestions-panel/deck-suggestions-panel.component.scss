@@ -855,8 +855,6 @@
   border-radius: 4px;
   --tile-position: center 28%; // faces sit above centre in most card art
   display: block;
-  opacity: 1;
-  transition: opacity 0.18s ease-in;
 }
 
 // Placeholder shown while the batch scorer is still working on this page. Doubled class: it must

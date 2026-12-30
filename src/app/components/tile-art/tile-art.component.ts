@@ -1,4 +1,5 @@
 import {
+  booleanAttribute,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   Component,
@@ -6,6 +7,7 @@ import {
   Output,
   EventEmitter,
   ElementRef,
+  HostBinding,
   inject,
   NgZone,
   OnDestroy,
@@ -61,6 +63,20 @@ import { TileRetryQueue } from './tile-retry-queue';
     :host([framed]) {
       position: relative;
       container-type: inline-size;
+    }
+    /* It fills its slot unless the slot's own styles size it (:where adds no weight). */
+    :host(:where([framed])) {
+      width: 100%;
+      height: 100%;
+    }
+    /* A slot that marks itself grows with large text instead of cutting the words. */
+    /* An aspect ratio gives way to taller content only where the box does not clip it. */
+    :host([framed].grows.no-cover) {
+      height: auto;
+      overflow: visible;
+    }
+    :host([framed].grows) .message {
+      position: static;
     }
     :host([framed]) img {
       object-position: var(--tile-position, center);
@@ -150,8 +166,10 @@ export class TileArtComponent implements OnDestroy {
   /** A magnifier must close when the scan under it disappears. */
   @Output() readonly loadFailed = new EventEmitter<void>();
   /** Fixed slots supply their own dimensions and use the shared missing-art icon. */
-  protected get framed(): boolean {
-    return this.host.hasAttribute('framed');
+  @Input({ transform: booleanAttribute }) framed = false;
+  /** The styles above select on the attribute, which a bound input would not leave behind. */
+  @HostBinding('attr.framed') get framedAttr(): '' | null {
+    return this.framed ? '' : null;
   }
   /** Small thumbnails use the name already beside them. Covers project their own fallback. */
   @Input() name = '';

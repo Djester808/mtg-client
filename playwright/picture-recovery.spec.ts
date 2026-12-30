@@ -1,6 +1,15 @@
 import { join } from 'node:path';
-import type { Page } from '@playwright/test';
-import { capture, expect, fonts, openRoute, openScreen, settleLayout, test } from './support/kit';
+import type { Locator, Page } from '@playwright/test';
+import {
+  capture,
+  expect,
+  fonts,
+  openRoute,
+  openScreen,
+  settleLayout,
+  test,
+  textScale,
+} from './support/kit';
 import { openDeckDrawer, DECK_READY } from './support/deck-page';
 import { pickDeckLayout } from './support/deck-view';
 import { openFirstCard } from './support/open-card-modal';
@@ -42,7 +51,7 @@ const screens = {
   plan: ['.ab-row-art', 'Acorn Stash'],
   deck: ['.header-cover-art', deck.name],
   list: ['.card-thumb', first.name],
-  commander: ['.cp-portrait', second.name],
+  commander: ['app-chosen-commander .picture', second.name],
   stats: ['.stats-extras .stats-extra-row', 'Squirrel'],
   rules: ['.status-thumb', first.name],
   mana: ['.mana-land-art', 'Shivan Reef'],
@@ -356,5 +365,144 @@ for (const screen of Object.keys(screens) as Screen[]) {
       await expect(page.locator('.img-magnifier-lens app-tile-art img')).toBeVisible();
       await capture(page, 'zoom');
     }
+  });
+}
+
+/** The words of an element that are cut across two lines: such a word draws two boxes. */
+function cutWords(name: Locator) {
+  return name.evaluate((el) => {
+    const text = Array.from(el.childNodes).find((n) => n.textContent!.trim()) as Text;
+    const range = document.createRange();
+    return Array.from(text.data.matchAll(/\S+/g))
+      .filter((word) => {
+        range.setStart(text, word.index!);
+        range.setEnd(text, word.index! + word[0].length);
+        return range.getClientRects().length > 1;
+      })
+      .map((word) => word[0]);
+  });
+}
+
+test('a failed binder tile keeps each word of its name whole', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await fonts(page, 'dejavu');
+  const was = first.name;
+  first.name = 'Acornelia, Fashionable Filcher';
+  try {
+    await page.route('https://cards.scryfall.io/**', (r) => r.abort('internetdisconnected'));
+    await visit(page, 'binder');
+    for (const width of [1280, 1440, 1600, 1960]) {
+      await page.setViewportSize({ width, height: 900 });
+      const name = page.locator('.ct-placeholder > span', { hasText: 'Fashionable' }).first();
+      await name.scrollIntoViewIfNeeded();
+      await settleLayout(page);
+      await capture(page, `binder-name-${width}`);
+      expect(await cutWords(name), `words cut at ${width}`).toEqual([]);
+    }
+  } finally {
+    first.name = was;
+  }
+});
+
+for (const screen of ['cover', 'commander', 'find'] as const) {
+  test(`a failed ${screen} picture shows all its words at 200% text`, async ({ page }, info) => {
+    test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+    // A phone lists Find Commander's results with a 44 px thumbnail, which has no words.
+    test.skip(screen === 'find' && !!info.project.use.hasTouch);
+    await fonts(page, 'dejavu');
+    await page.route('https://cards.scryfall.io/**', (r) => r.abort('internetdisconnected'));
+    await visit(page, screen === 'find' ? 'commander' : screen);
+    if (screen === 'cover')
+      await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 5000));
+    if (screen === 'find') {
+      await page.route('**/api/cards/search*', (r) =>
+        r.fulfill({ json: cards.map((card) => ({ ...card, supertypes: ['Legendary'] })) }),
+      );
+      await page.locator('app-chosen-commander .change').click();
+    }
+    const slot = screen === 'find' ? '.commander-result' : screens[screen][0];
+    const art = page.locator(slot + ' app-tile-art.no-cover').first();
+    await expect(art).toContainText("Picture didn't load");
+    await textScale(page, 2);
+    const widths = info.project.use.hasTouch ? [320, 375] : [1280];
+    for (const width of widths) {
+      await page.setViewportSize({ width, height: info.project.use.hasTouch ? 568 : 800 });
+      await art.scrollIntoViewIfNeeded();
+      await settleLayout(page);
+      await capture(page, `${screen}-200-${width}`);
+      // The words end inside every box that could clip them: the picture and its button.
+      const under = await art.evaluate((el) => {
+        const end = el.querySelector('.message')!.getBoundingClientRect().bottom;
+        return Math.max(
+          end - el.getBoundingClientRect().bottom,
+          end - el.closest('button')!.getBoundingClientRect().bottom,
+        );
+      });
+      expect(under, `words cut off at ${width}`).toBeLessThanOrEqual(0.5);
+      expect(await cutWords(art.locator('b')), `words cut at ${width}`).toEqual([]);
+    }
+  });
+}
+
+/** Records the background of every card that flies, as it is put on the page. */
+async function watchFlights(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    (window as unknown as { flights: string[] }).flights = seen;
+    new MutationObserver((changes) => {
+      for (const node of changes.flatMap((c) => Array.from(c.addedNodes)))
+        if (node instanceof HTMLElement && node.classList.contains('fly-card-ghost'))
+          seen.push(node.style.backgroundImage);
+    }).observe(document.body, { childList: true });
+  });
+}
+
+test('a card moved out of a binder flies with its picture', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.route('**/api/collections', (r) =>
+    r.fulfill({ json: [...collections, { id: 'target', name: 'Trade binder', cardCount: 0 }] }),
+  );
+  await page.route('**/api/collections/*/cards/move', (r) =>
+    r.fulfill({
+      json: { removedCardIds: r.request().postDataJSON().cardIds, copiesTransferred: 1 },
+    }),
+  );
+  await visit(page, 'binder');
+  const picture = page.locator('.card-wrap app-tile-art img').first();
+  await expect
+    .poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
+  const src = (await picture.getAttribute('src'))!;
+  await watchFlights(page);
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-move-btn').press('Enter');
+  const dialog = page.getByRole('dialog', { name: 'Move 1 card' });
+  await dialog.getByRole('radio', { name: /Trade binder/ }).press('Space');
+  await dialog.getByRole('button', { name: 'Move to Trade binder' }).press('Enter');
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as { flights: string[] }).flights.join()))
+    .toContain(src);
+});
+
+for (const layout of ['Stacks', 'Free arrange'] as const) {
+  test(`a card dragged in ${layout} carries its picture`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await visit(page, 'deck');
+    await pickDeckLayout(page, layout);
+    const picture = page.locator('.ct-art app-tile-art img').last();
+    await expect
+      .poll(() => picture.evaluate((el) => (el as HTMLImageElement).naturalWidth))
+      .toBeGreaterThan(0);
+    const src = (await picture.getAttribute('src'))!;
+    const at = (await picture.boundingBox())!;
+    await page.mouse.move(at.x + at.width / 2, at.y + 20);
+    await page.mouse.down();
+    await page.mouse.move(at.x + 90, at.y + 110, { steps: 10 });
+    expect(
+      await page.locator('.drag-ghost').evaluate((el) => (el as HTMLElement).style.backgroundImage),
+    ).toContain(src);
+    await page.mouse.up();
   });
 }

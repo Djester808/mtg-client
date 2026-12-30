@@ -9,13 +9,7 @@
 <div class="sugg-commander" *ngIf="commanderCard">
   <div class="sugg-cmdr-id">
     <div class="sugg-card-art-wrap sugg-cmdr-art-wrap">
-      <app-tile-art
-        framed
-        class="sugg-card-art"
-        imageClass="sugg-card-art"
-        *ngIf="artOf(commanderCard) as src"
-        [src]="src"
-      />
+      <app-tile-art framed class="sugg-card-art" *ngIf="artOf(commanderCard) as src" [src]="src" />
     </div>
     <div class="sugg-cmdr-info">
       <span class="sugg-cmdr-name">{{ commanderCard.name }}</span>
@@ -134,7 +128,6 @@
           <app-tile-art
             framed
             class="sugg-card-art"
-            imageClass="sugg-card-art"
             *ngIf="artOf(s.card) as src; else artPlaceholder"
             [src]="src"
           />
@@ -336,7 +329,6 @@
           <app-tile-art
             framed
             class="sugg-card-art"
-            imageClass="sugg-card-art"
             *ngIf="artOf(c.card) as src; else morePlaceholder"
             [src]="src"
           />

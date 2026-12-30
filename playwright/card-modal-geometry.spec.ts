@@ -352,7 +352,7 @@ test('a card without a picture keeps its place beside the deck buttons', async (
   await resize(page, { width: 932, height: 430 });
   await page.route('https://cards.scryfall.io/**', (r) => r.abort());
   await openFirstCard(page, context, 'deck');
-  const placeholder = page.locator('.modal-art-placeholder');
+  const placeholder = page.locator('.modal-scan.no-cover');
   await expect(placeholder).toBeVisible();
   await capture(page, 'deck-missing-mouse-932');
   const art = (await placeholder.boundingBox())!;

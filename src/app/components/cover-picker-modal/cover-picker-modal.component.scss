@@ -89,6 +89,19 @@ $cp-pad-x: 18px;
   }
 }
 
+.cp-grid {
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  // Each cover keeps its own height beside one that grew for its words.
+  align-items: start;
+  // A failed cover widens with the reader's text (100 px at 100%), so no word of a name breaks.
+  &:has(.message span) {
+    grid-template-columns: repeat(
+      auto-fill,
+      minmax(min(100%, calc(116px * var(--text-scale, 1) - 16px)), 1fr)
+    );
+  }
+}
+
 .cp-thumb {
   position: relative;
   border-radius: 8px;
@@ -116,6 +129,7 @@ $cp-pad-x: 18px;
   app-tile-art {
     display: block;
     width: 100%;
+    height: auto;
     aspect-ratio: 5/7;
     border-radius: 6px;
   }

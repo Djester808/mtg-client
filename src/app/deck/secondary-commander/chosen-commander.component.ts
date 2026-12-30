@@ -17,15 +17,16 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
       (click)="details.emit(card)"
     >
       <app-tile-art
+        framed
+        class="grows"
+        [name]="card.cardDetails?.name ?? card.oracleId"
         [src]="
           card.cardDetails?.imageUriNormal ||
           card.cardDetails?.imageUriLarge ||
           card.cardDetails?.imageUriSmall ||
           null
         "
-      >
-        <i class="bi bi-image" aria-hidden="true"></i>
-      </app-tile-art>
+      />
     </button>
     <div class="text">
       <div class="copy">

@@ -25,6 +25,7 @@
   font-size: calc(12px * var(--text-scale, 1));
   app-tile-art {
     width: 32px;
+    height: auto;
     aspect-ratio: 146 / 204;
     flex-shrink: 0;
   }

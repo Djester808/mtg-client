@@ -81,7 +81,7 @@ describe('Tile art recovery', () => {
         'name',
         'Sol Ring with a very long name that cannot resize its picture',
       );
-      a.el.setAttribute('framed', '');
+      a.f.componentRef.setInput('framed', true);
       a.f.detectChanges();
       a.el.style.width = width + 'px';
       a.el.style.aspectRatio = '5 / 7';
@@ -104,9 +104,31 @@ describe('Tile art recovery', () => {
     }
   }));
 
+  it('fills the slot it frames, and grows past it for its words only when asked', fakeAsync(() => {
+    const a = picture();
+    a.f.componentRef.setInput('framed', true);
+    const slot = document.createElement('div');
+    slot.dataset['tileTest'] = '';
+    slot.style.cssText = 'width: 100px; height: 140px; --text-scale: 2';
+    slot.append(a.el);
+    document.body.append(slot);
+    a.fail();
+    expect(a.el.getBoundingClientRect().width).toBe(100);
+    expect(a.el.getBoundingClientRect().height).toBe(140);
+
+    slot.style.height = 'auto';
+    a.el.style.aspectRatio = '5 / 7';
+    a.el.classList.add('grows');
+    const box = a.el.getBoundingClientRect();
+    const words = a.el.querySelector('.message')!.getBoundingClientRect();
+    expect(box.height).toBeGreaterThan(140);
+    expect(words.bottom).toBeLessThanOrEqual(box.bottom);
+    a.f.destroy();
+  }));
+
   it('keeps a decorative frame visible without a second name while its image is unavailable', fakeAsync(() => {
     const a = picture(null);
-    a.el.setAttribute('framed', '');
+    a.f.componentRef.setInput('framed', true);
     a.f.componentRef.setInput('name', '');
     a.set('/other');
     tick(120);

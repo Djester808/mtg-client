@@ -71,8 +71,7 @@
       <!-- One cover of the results, so a radio group (MtgEngine#648). A radio checks as focus
            moves, so a pick only checks; Set cover, or Enter on a card, writes it. -->
       <div
-        class="grid gap-2.5"
-        style="grid-template-columns: repeat(auto-fill, minmax(100px, 1fr))"
+        class="cp-grid grid gap-2.5"
         role="radiogroup"
         aria-label="Cards found"
         appTabKeys
@@ -91,7 +90,13 @@
           [title]="card.name"
           [attr.aria-label]="card.name"
         >
-          <app-tile-art framed *ngIf="cardImageUri(card) as src" [name]="card.name" [src]="src" />
+          <app-tile-art
+            framed
+            class="grows"
+            *ngIf="cardImageUri(card) as src"
+            [name]="card.name"
+            [src]="src"
+          />
           <div
             class="w-full aspect-[5/7] flex items-center justify-center bg-raised rounded-[6px] text-[length:calc(28px*var(--text-scale,1))] text-parchment-faint opacity-30"
             *ngIf="!cardImageUri(card)"
