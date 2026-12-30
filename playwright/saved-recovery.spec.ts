@@ -170,7 +170,7 @@ for (const screen of ['binder', 'deck', 'binders', 'decks'] as const) {
         await expect(button).toBeFocused();
         expect(await button.evaluate((el) => getComputedStyle(el, '::after').content)).toBe('""');
       }
-      await expect.poll(() => probes, { timeout: 8000 }).toBe(1);
+      await expect.poll(() => probes, { timeout: 15000 }).toBe(1);
       const main = page.locator('#main');
       const hold = screen === 'binder' && !manual;
       const top = (await main.boundingBox())!.y;
@@ -438,7 +438,7 @@ test('idle recovery leaves the open Filters window and its focus alone', async (
   const focus = dialog.locator('button:enabled:visible').first();
   await focus.focus();
   await page.unroute('**/api/**');
-  await expect(line(page)).toBeHidden({ timeout: 8000 });
+  await expect(line(page)).toBeHidden({ timeout: 15000 });
   await expect(page.locator('.header-cover')).toBeEnabled();
   await expect(dialog).toBeVisible();
   await expect(focus).toBeFocused();

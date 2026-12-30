@@ -199,15 +199,19 @@
             [readonly]="create.busy"
             aria-describedby="create-collection-desc-limit"
           ></textarea>
-          <p class="limit-note" id="create-collection-desc-limit" role="status">
-            {{
+          <!-- textContent, not {{ }}: the empty line must match :empty on a short screen. -->
+          <p
+            class="limit-note"
+            id="create-collection-desc-limit"
+            role="status"
+            [textContent]="
               (createForm.value.description?.length ?? 0) >= limits.description
                 ? 'Description holds ' +
                   (limits.description | number) +
                   ' characters. Check the end of your text.'
                 : ''
-            }}
-          </p>
+            "
+          ></p>
         </div>
         <app-save-status
           [error]="create.error"

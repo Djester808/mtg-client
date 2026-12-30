@@ -401,6 +401,7 @@
     <!-- Swap mode: the collection itself as a compact side list -->
     <ng-container *ngIf="swapMode && collection() as col">
       <app-card-side-list
+        appBodyClass="binder-build"
         [cards]="filteredCards(col)"
         [foilMode]="true"
         emptyText="No cards yet"

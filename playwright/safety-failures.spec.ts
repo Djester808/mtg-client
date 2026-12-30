@@ -141,7 +141,9 @@ for (const size of [
     await textScale(page, 2);
 
     const trigger = page.locator('.comment-menu .content-menu-btn');
-    const toasts = page.locator('.toast');
+    // The reasons only. The report's lost connection put the offline line up, and a refusal is
+    // an answer: the line comes down and "Back online." queues behind the reason (#1110).
+    const toasts = page.locator('.toast.error');
     const hide = async () => {
       await trigger.click();
       await page.getByRole('menuitem', { name: 'Hide this comment' }).click();

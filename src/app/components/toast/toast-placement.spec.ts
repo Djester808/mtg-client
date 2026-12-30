@@ -9,6 +9,12 @@ describe('toastObstacles (MtgEngine#1112)', () => {
     dialog.innerHTML =
       '<div data-toast-keep><button style="width: 40px; height: 20px">+</button></div>' +
       '<button style="width: 30px; height: 10px">Other</button>';
+    dialog
+      .querySelector('[data-toast-keep]')!
+      .insertAdjacentHTML(
+        'beforeend',
+        '<span class="fc-num" style="display: inline-block; width: 25px; height: 20px">1</span>',
+      );
     document.body.append(dialog);
   });
   afterEach(() => dialog.remove());
@@ -19,6 +25,11 @@ describe('toastObstacles (MtgEngine#1112)', () => {
       found.filter(([box]) => box.width === width).reduce((sum, [, w]) => sum + w, 0);
     expect(weight(40)).toBe(106);
     expect(weight(30)).toBe(6);
+  });
+
+  it('keeps the number of a counter in sight too, not only its buttons', () => {
+    const count = toastObstacles(document, null).filter(([box]) => box.width === 25);
+    expect(count.map(([, weight]) => weight)).toEqual([100]);
   });
 });
 
