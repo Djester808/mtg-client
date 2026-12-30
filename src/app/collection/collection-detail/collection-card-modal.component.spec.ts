@@ -262,6 +262,27 @@ describe('CollectionCardModalComponent', () => {
       expect(printings.get).not.toHaveBeenCalled();
     });
 
+    // MtgEngine#1174: the price chart follows the printing, so it must be the row's own.
+    it('a card with no printing opens on the printing its row shows, cached or fetched', () => {
+      const list = [
+        { scryfallId: 'scry-newest', setCode: 'new', collectorNumber: '7' },
+        { scryfallId: 'scry-row', setCode: 'old', collectorNumber: '7' },
+      ] as PrintingDto[];
+      const row = makeCollectionCard({
+        scryfallId: null,
+        cardDetails: { setCode: 'old', collectorNumber: '7' } as CollectionCardDto['cardDetails'],
+      });
+      printings.cached.and.returnValue(list);
+
+      modal.open(row);
+      const cached = modal.modalViewScryfallId;
+      printings.cached.and.returnValue(null);
+      printings.get.and.returnValue(of(list));
+      modal.open(row);
+
+      expect([cached, modal.modalViewScryfallId]).toEqual(['scry-row', 'scry-row']);
+    });
+
     it('a card with no printing and an empty cached list stays unpicked', () => {
       printings.cached.and.returnValue([]);
 

@@ -189,7 +189,7 @@ import { CardOpenDirective } from '../../shared/card-open.directive';
 import { isTouchTap } from '../../shared/touch-tap';
 import { TileQtySheetComponent } from '../../components/tile-qty-sheet/tile-qty-sheet.component';
 import { finishTotal } from '../../models/card-finishes';
-import { isDefaultPrinting } from '../../components/card-modal/card-modal-price.pipe';
+import { shownPrintingId } from '../../components/card-modal/card-modal-price.pipe';
 
 export type ViewMode = 'list' | 'visual' | 'free';
 
@@ -3883,9 +3883,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this._modalFlipped = slotKey ? this.flippedCardIds.has(slotKey) : false;
     const cached = this.printings.cached(card.oracleId);
     // A card that names no printing opens on the one its tile shows, not the newest (#1012).
-    const shown = (list: PrintingDto[]) =>
-      (list.find((p) => card.cardDetails && isDefaultPrinting(p, card.cardDetails)) ?? list[0])
-        ?.scryfallId ?? null;
+    const shown = (list: PrintingDto[]) => shownPrintingId(list, card.cardDetails);
     this.modalViewScryfallId = card.scryfallId ?? shown(cached ?? []);
     if (!cached) {
       this.printings

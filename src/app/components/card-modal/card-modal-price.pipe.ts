@@ -34,6 +34,18 @@ export function isDefaultPrinting(printing: PrintingDto, card: CardDto): boolean
   return printing.setCode === card.setCode && printing.collectorNumber === card.collectorNumber;
 }
 
+/**
+ * The printing a card with none named opens on: the one its tile shows (MtgEngine#1012,
+ * #1174), else the first of the list.
+ */
+export function shownPrintingId(
+  printings: readonly PrintingDto[],
+  card: CardDto | null | undefined,
+): string | null {
+  const shown = card && printings.find((p) => isDefaultPrinting(p, card));
+  return (shown ?? printings[0])?.scryfallId ?? null;
+}
+
 /** The Finish menu, the same list while the printing and the copies are the same. */
 export class FinishChoices {
   private memo: {
