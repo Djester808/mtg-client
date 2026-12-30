@@ -69,6 +69,15 @@ describe('DeckLegalityService', () => {
   let svc: DeckLegalityService;
   beforeEach(() => (svc = new DeckLegalityService()));
 
+  it('takes the commander from a row the format counts, not a side copy listed first', () => {
+    const side = makeDeckCard({ id: 'side', board: 'side' });
+    const main = makeDeckCard({ id: 'main' });
+    const deck = makeDeck([side, main], { format: 'commander', commanderOracleId: 'oracle-1' });
+    expect(svc.commanderCard(deck)).toBe(main);
+    // With nothing else to draw, the side copy is still the commander's picture.
+    expect(svc.commanderCard({ ...deck, cards: [side] })).toBe(side);
+  });
+
   // ---- the server's verdict, mapped onto rows ----------------------
 
   it('does not flag Relentless Rats x30 when the server finds the deck legal (#129)', () => {

@@ -217,12 +217,12 @@ describe('SecondaryCommanderComponent', () => {
   });
 
   /** The line under a lone commander whose own row carries `own`. */
-  function ineligibleLine(own: string[]) {
+  function ineligibleLine(own: string[], board = 'main') {
     const fixture = TestBed.createComponent(SecondaryCommanderComponent);
     fixture.componentRef.setInput('deck', {
       commanderOracleId: 'first',
       format: 'commander',
-      cards: [card('first')],
+      cards: [card('first', true, board)],
       legality: {
         isLegal: false,
         cardCount: 100,
@@ -240,6 +240,10 @@ describe('SecondaryCommanderComponent', () => {
     expect(ineligibleLine([])).toBe('This card cannot be a commander.');
     // A fault of another kind is not why it cannot command, so the line stays.
     expect(ineligibleLine(['TooManyCopies'])).toBe('This card cannot be a commander.');
+  });
+
+  it('reads the fault off a row on the commander board, as the server counts it', () => {
+    expect(ineligibleLine(['Banned'], 'commander')).toBeUndefined();
   });
 
   for (const issue of ['Banned', 'NotLegal']) {

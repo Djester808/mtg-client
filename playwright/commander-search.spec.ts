@@ -594,7 +594,7 @@ test('Escape dismisses the open Sort list and keeps Find Commander open', async 
 });
 
 for (const scenario of ['partners', 'colorless', 'brawl', 'brawl-over']) {
-  test('857 Add cards ' + scenario, async ({ page, context }) => {
+  test('857 Add cards ' + scenario, async ({ page, context }, info) => {
     const deck = await ruleDeck(page);
     const [first, partner, result] = [deck.cards[98], deck.cards[99], deck.cards[8]];
     const brawl = scenario.startsWith('brawl');
@@ -693,6 +693,45 @@ for (const scenario of ['partners', 'colorless', 'brawl', 'brawl-over']) {
         'color',
         await colour(scenario === 'brawl' ? '--text-secondary' : '--danger-text'),
       );
+    if (info.project.name === 'se-375') {
+      // A reason reads on one line and stays in its row, down to 320 px and at large text.
+      for (const width of [375, 320]) {
+        await resize(page, { width, height: 667 });
+        for (const scale of [1, 2] as const) {
+          await textScale(page, scale);
+          await settleLayout(page);
+          const where = scenario + '-' + width + '-' + scale;
+          await capture(page, 'row-' + where);
+          const drawn = await badges.locator('app-rule-words span').evaluateAll((spans) =>
+            spans.map((span) => {
+              const range = document.createRange();
+              range.selectNodeContents(span);
+              const row = span.closest('.result-row')!.getBoundingClientRect();
+              return {
+                lines: new Set(Array.from(range.getClientRects()).map((r) => Math.round(r.top)))
+                  .size,
+                inside: span.getBoundingClientRect().right <= row.right,
+              };
+            }),
+          );
+          expect.soft(drawn, where).toEqual([{ lines: 1, inside: true }]);
+          await noHorizontalScroll(page, where, true);
+          // The printing and the add button stay together, both under the words.
+          const row = search.locator('.result-row').first();
+          const info = (await row.locator('.result-info').boundingBox())!;
+          const set = (await row.locator('.result-set-wrap').boundingBox())!;
+          const add = (await row.locator('.result-action').boundingBox())!;
+          expect.soft(set.y, where).toBeGreaterThanOrEqual(info.y + info.height);
+          expect.soft(add.y, where).toBeGreaterThanOrEqual(info.y + info.height);
+          expect
+            .soft(Math.abs(set.y + set.height / 2 - add.y - add.height / 2), where)
+            .toBeLessThan(8);
+        }
+      }
+      await textScale(page, 1);
+      await resize(page, { width: 375, height: 667 });
+      await settleLayout(page);
+    }
     // The card window says the same, for a reader with no pointer.
     await search.locator('.result-row .result-art, .result-tile app-tile-art').first().click();
     if (await page.locator('.qty-sheet').isVisible())

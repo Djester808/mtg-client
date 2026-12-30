@@ -16,6 +16,8 @@ import { LIMIT_REACHED } from './card-rules';
     /* A line breaks between reasons. Only a reason wider than the whole line breaks inside. */
     span {
       display: inline-block;
+      /* A broken reason keeps the sign and the dot beside its first line. */
+      vertical-align: top;
     }
     .is-limit {
       color: var(--text-secondary);

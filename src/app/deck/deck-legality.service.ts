@@ -54,7 +54,9 @@ export class DeckLegalityService {
 
   commanderCard(deck: DeckDetailDto): CollectionCardDto | null {
     if (!deck.commanderOracleId) return null;
-    return deck.cards.find((c) => c.oracleId === deck.commanderOracleId) ?? null;
+    // A side or maybe copy carries no verdict, so a row the format counts speaks first.
+    const rows = deck.cards.filter((c) => c.oracleId === deck.commanderOracleId);
+    return rows.find((c) => judgedBoard(deck.format, c.board)) ?? rows[0] ?? null;
   }
 
   private compute(deck: DeckDetailDto): NonNullable<typeof this.cache> {

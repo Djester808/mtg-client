@@ -2929,6 +2929,11 @@ app-card-search-panel {
     padding-inline: 0;
     background: transparent;
   }
+  // In a list row the column beside the picture shrinks to its longest word, so a reason
+  // would break there with room to spare. A tile keeps the break (rule-words).
+  .result-info app-rule-words span {
+    white-space: nowrap;
+  }
   .violation-badge {
     display: inline-block;
     font-size: calc(12px * var(--text-scale, 1));
@@ -6227,9 +6232,9 @@ app-collection-detail .card-tile {
   app-card-search-panel .result-info {
     min-width: 56px;
 
-    // Two or more reasons take the line, so the printing and add controls drop under them
-    // together instead of splitting around the words.
-    &:has(app-rule-words span ~ span) {
+    // A reason takes the line, so the printing and add controls drop under it together
+    // instead of splitting around the words.
+    &:has(app-rule-words) {
       flex-basis: calc(100% - 60px);
     }
   }

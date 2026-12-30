@@ -366,9 +366,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
    */
   get ineligible(): boolean {
     if (!this.deck.legality?.issues.includes('IneligibleCommander')) return false;
-    const first = this.deck.cards.find(
-      (row) => row.oracleId === this.deck.commanderOracleId && (row.board ?? 'main') === 'main',
-    );
+    const first = this.legality.commanderCard(this.deck);
     const own = first ? this.legality.rowWarnings(first, this.deck) : [];
     return !own.includes(reason.Banned) && !own.includes(reason.NotLegal);
   }

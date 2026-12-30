@@ -248,6 +248,19 @@ for (const [width, height, scale] of [
       }
       await shot('half');
       await failed.scrollIntoViewIfNeeded();
+      // The retry queue sends only for a picture its observer has reported on screen. An observer
+      // made after the queue's is told after it, so this waits for that report.
+      await failed.evaluate(
+        (art) =>
+          new Promise<void>((done) => {
+            const seen = new IntersectionObserver((entries) => {
+              if (!entries.some((entry) => entry.isIntersecting)) return;
+              seen.disconnect();
+              done();
+            });
+            seen.observe(art);
+          }),
+      );
       refused = false;
       await page.evaluate(() => window.dispatchEvent(new Event('online')));
       await expect.poll(() => retries.size, { timeout: 3500 }).toBeGreaterThan(0);
