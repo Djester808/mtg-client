@@ -2,10 +2,10 @@
 <span class="sr-only" role="alert">{{ announcement() }}</span>
 <span class="sr-only le-ready" aria-live="polite">{{ ready() }}</span>
 <div class="le-text">
-  <p class="empty-title">{{ heading }}</p>
-  <p class="empty-sub" *ngIf="detail">{{ shown }}</p>
+  <p class="empty-title" [class.le-reason]="reasonOnly">{{ reasonOnly ? message : heading }}</p>
+  <p class="empty-sub" *ngIf="!reasonOnly && detail">{{ shown }}</p>
 </div>
-<div class="le-actions">
+<div class="le-actions" *ngIf="!reasonOnly">
   <button
     type="button"
     class="le-action"
