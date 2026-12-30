@@ -71,7 +71,7 @@ async function openPanel(page: Page, context: Parameters<typeof openRoute>[1]) {
 
 // Every text the panel draws as a label or a button caption.
 const LABELS = [
-  '.cp-portrait-actions button',
+  'app-chosen-commander .actions button, app-chosen-commander strong',
   'app-secondary-commander .label',
   '.cp-notes-label',
   '.cp-bracket',
@@ -79,9 +79,9 @@ const LABELS = [
 
 // The first element of each block, which is what draws that block's left edge.
 const BLOCKS = [
-  '.cp-portrait-actions button:first-child',
+  '.cp-portrait-wrap app-tile-art',
   'app-secondary-commander .label',
-  'app-secondary-commander app-select-menu',
+  'app-secondary-commander app-search-input',
   '.cp-notes-label',
   '.cp-notes-textarea',
   '.cp-bracket',
@@ -160,14 +160,14 @@ test('the panel is one heading named Commander, then the labelled fields', async
   await expect(group.getByRole('button', { name: 'Change' })).toBeVisible();
   await expect(group.getByRole('button', { name: 'Remove' })).toBeVisible();
 
-  // With the caption gone the card sits one 8 px gap under the drawer header, not against it.
+  // The first picture stands 16 px under the drawer header's line.
   const gap = await page.evaluate(
     () =>
       document.querySelector('.cp-portrait-wrap')!.getBoundingClientRect().top -
       document.querySelector('.side-panel.is-open .side-panel-header')!.getBoundingClientRect()
         .bottom,
   );
-  expect(gap, 'header to card').toBe(8);
+  expect(gap, 'header to card').toBe(16);
 
   // The fields below carry their own names.
   await expect(panel.getByText('Second commander', { exact: true })).toHaveCount(1);
@@ -225,12 +225,15 @@ const DEJAVU = "'DejaVu Sans'";
 
 // MtgEngine#547: the whole drawer scrolled, header included, so once the body ran past the fold
 // the title and the close button went with it. At 200% text in DejaVu Sans every project's drawer
-// is taller than its screen, so both tabs have to scroll here.
+// is taller than a low window, so both tabs have to scroll here. The height is capped: a tall
+// tablet fits the whole drawer, and then nothing would be proved.
 for (const tab of ['Commander', 'Stats'] as const)
   test(`${tab}: the header and its close button stay on screen while the body scrolls`, async ({
     page,
     context,
   }) => {
+    const { width, height } = page.viewportSize()!;
+    await resize(page, { width, height: Math.min(height, 667) });
     const api = await openPanel(page, context);
     if (tab === 'Stats') {
       await page.locator('.side-panel.is-open .side-panel-close').click();
@@ -278,7 +281,7 @@ for (const tab of ['Commander', 'Stats'] as const)
 // MtgEngine#547: Change and Remove shared a row in two fixed columns, and a label that did not fit
 // its column ran out of the button. At every width from 320 to 1920, at 100% and 200% text, in
 // the system font and in DejaVu Sans (CI's, about 18% wider), each label stays inside its button.
-// When the pair does not fit side by side it stacks, each button the full width of the panel.
+// When the pair does not fit side by side it stacks, each button keeping its natural width.
 test('Change and Remove keep their labels inside their buttons, 320-1920 px', async ({
   page,
   context,
@@ -303,8 +306,10 @@ test('Change and Remove keep their labels inside their buttons, 320-1920 px', as
               if (font) root.setProperty(prop, font);
               else root.removeProperty(prop);
             const at = `${innerWidth}px ${scale * 100}% ${font ? 'dejavu' : 'system'}`;
-            const row = document.querySelector('.cp-portrait-actions')!.getBoundingClientRect();
-            const pair = ['.cp-search-btn', '.cp-clear-btn-overlay'].map(
+            const row = document
+              .querySelector('app-chosen-commander .actions')!
+              .getBoundingClientRect();
+            const pair = ['.cp-search-btn', 'app-chosen-commander .remove'].map(
               (sel) => document.querySelector<HTMLElement>(sel)!,
             );
             const boxes = pair.map((el) => el.getBoundingClientRect());
@@ -328,15 +333,11 @@ test('Change and Remove keep their labels inside their buttons, 320-1920 px', as
             const overlapH = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
             if (overlapW > 0.5 && overlapH > 0.5) out.lines.push(`${at}: Change overlaps Remove`);
             if (Math.abs(a.top - b.top) > 0.5) {
-              // Stacked whole: each takes the row's full width, never one short button alone.
               out.stacked++;
-              for (const [i, box] of boxes.entries())
-                if (Math.abs(box.width - row.width) > 0.5)
-                  out.lines.push(`${at}: stacked ${i ? 'Remove' : 'Change'} is not full width`);
-            } else if (Math.abs(a.left - row.left) > 0.5 || Math.abs(b.right - row.right) > 0.5)
-              // Side by side the pair fills the row between them: equal halves while both
-              // labels fit in one, the wider label's own width just before they stack.
-              out.lines.push(`${at}: side by side but not across the row`);
+              if (Math.abs(a.left - b.left) > 0.5) out.lines.push(at + ': uneven stack');
+            } else if (Math.abs(b.left - a.right - 8) > 0.5) out.lines.push(at + ': wrong gap');
+            if (Math.abs(a.left - row.left) > 0.5 || Math.max(a.right, b.right) > row.right + 0.5)
+              out.lines.push(at + ': outside the action row');
           }
           return out;
         },

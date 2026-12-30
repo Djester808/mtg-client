@@ -13,10 +13,10 @@ const SRC = path.join(__dirname, '..', 'src');
 // Files whose full-screen rules take the shared rule.
 const SHARED = [
   'app/components/card-modal/card-modal.component.scss',
+  'app/components/card-search-panel/build-search-tools.component.scss',
   'app/components/collection-import/collection-import.component.scss',
   'app/components/deck-suggestions-panel/deck-suggestions-panel.component.scss',
   'app/components/keyword-sheet/keyword-sheet.component.scss',
-  'app/deck/deck-build/deck-build.component.scss',
   'app/explore/explore.component.scss',
   'app/tools/life-counter/background-picker/background-picker.component.scss',
   'app/tools/life-counter/seat-sheet/seat-sheet.component.scss',
@@ -27,6 +27,8 @@ const SHARED = [
 // Files whose full-screen rules need none, and why.
 const EXEMPT = {
   'app/app.component.ts': 'the shell, which starts at --nav-top',
+  'app/deck/deck-build/deck-build.component.scss':
+    'the Build host; its workspace pads by --status-h',
   'app/community/players-list/players-list.component.scss': 'decoration behind the page',
   'app/forum/forum-detail/forum-detail.component.scss': 'decoration behind the page',
   'app/forum/forum-list/forum-list.component.scss': 'decoration behind the page',

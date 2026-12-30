@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
-import { DECK_READY, openCommander, openMore, openRules } from './support/deck-page';
+import { DECK_READY, openMore, openRules } from './support/deck-page';
 import {
   capture,
   expect,
@@ -330,31 +330,6 @@ for (const [width, scale] of [
     expect(box.x + box.width).toBeLessThanOrEqual(width);
     expect(await count.evaluate((c) => c.scrollWidth - c.clientWidth)).toBeLessThanOrEqual(0);
     await capture(page, `count-${width}-x${scale}`);
-  });
-}
-
-for (const project of ['se-375', 'desktop-1280']) {
-  test(`the Second commander dropdown has the shared label size on ${project}`, async ({
-    page,
-    context,
-  }, info) => {
-    test.skip(info.project.name !== project);
-    await openDeck(page, context, { format: 'commander' });
-    await openCommander(page);
-    const type = (selector: string) =>
-      page
-        .locator(selector)
-        .first()
-        .evaluate((el) => {
-          const label = [el, ...Array.from(el.querySelectorAll('*'))].find((node) =>
-            Array.from(node.childNodes).some((c) => c.nodeType === 3 && c.textContent!.trim()),
-          )!;
-          const css = getComputedStyle(label);
-          return `${css.fontSize} ${css.fontWeight}`;
-        });
-    expect(await type('app-secondary-commander app-select-menu button')).toBe(
-      await type('.format-btn'),
-    );
   });
 }
 

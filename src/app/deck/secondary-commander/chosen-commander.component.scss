@@ -1,0 +1,78 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/add-controls' as *;
+:host {
+  @include ctl-label;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: flex-start;
+  min-width: 0;
+}
+.picture {
+  @include card-surface;
+  flex: 0 0 var(--commander-width, 104px);
+  aspect-ratio: 5 / 7;
+  padding: 0;
+  border: 0;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+app-tile-art {
+  --tile-fit: contain;
+  --tile-position: center;
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  &.no-cover {
+    border: 1px solid var(--border-subtle);
+    border-radius: inherit;
+  }
+}
+// The words stay beside the scan while the longest of them fits there, and go under it whole
+// when it does not. Only a word longer than the full line breaks.
+.text {
+  flex: 1 1 min-content;
+  min-width: 0;
+  max-width: 100%;
+}
+.copy {
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+strong {
+  font-size: calc(15px * var(--text-scale, 1));
+}
+.meta,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.actions {
+  margin-top: 8px;
+}
+.meta {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  gap: 4px 8px;
+}
+.actions button {
+  @include ctl-button;
+  gap: 4px;
+  padding-inline: 8px;
+}
+.actions .remove {
+  color: var(--danger-text);
+}

@@ -25,6 +25,7 @@
 // Use the mixins rather than raw queries — `upto()` subtracts a hair so a rule and its
 // `from()` counterpart can never both match at exactly the boundary width.
 
+$bp-commander-pair: 600px; // Two chosen cards fit across the full-width sheet.
 $bp-phone: 640px;
 $bp-nav: 900px;
 $bp-wide: 1200px;

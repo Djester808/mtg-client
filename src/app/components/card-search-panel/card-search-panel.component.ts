@@ -1,3 +1,7 @@
+import { BuildSearchToolsComponent } from './build-search-tools.component';
+import { DeckBuildRowComponent } from '../../deck/deck-build/deck-build-row.component';
+import { DeckCommanders } from '../../deck/deck-commanders';
+import { commanderPages } from './commander-pages';
 import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { TileArtComponent } from '../tile-art/tile-art.component';
 import { ColorMode } from '../../utils/color-filter';
@@ -167,6 +171,8 @@ export function setMenuPlacement(
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
+    BuildSearchToolsComponent,
+    DeckBuildRowComponent,
     LoadMoreDirective,
     SearchClearComponent,
     SearchTogglesComponent,
@@ -258,7 +264,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
   @Input() deckCards: CollectionCardDto[] = [];
   @Input() isDeckContext = false;
-  @Input() deckFormat: string | null = null;
+  private format: string | null = null;
+  get deckFormat() {
+    return this.format;
+  }
+  @Input() set deckFormat(value: string | null) {
+    this.format = value;
+    if (this.commanderFilter) this.refreshCommanderSearch();
+  }
 
   /** Pass the commander's CardDto to enable the "Fit?" analysis button. */
   @Input() commanderCard: CardDto | null = null;
@@ -296,7 +309,19 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this._commanderFilter;
   }
   @Input() set commanderFilter(v: boolean) {
+    if (this._commanderFilter !== v) {
+      this.commanderSheet = null;
+      // Vehicle and Spacecraft are specific to this picker. Never leave a hidden type active.
+      if (v) this.selectedTypes.clear();
+      else this.clearFilters();
+    }
     this._commanderFilter = v;
+    this.refreshCommanderSearch();
+  }
+
+  private refreshCommanderSearch() {
+    this.resetPageRequests();
+    this.hasMore = false;
     this.results = [];
     this.searched = false;
     this.filterChange$.next();
@@ -359,6 +384,15 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       buttonLabel: code === 'popular' && i ? 'Least popular' : label + (i ? ' ↓' : ''),
     })),
   );
+  readonly commanderOrders = this.buildOrders.filter(
+    (option) => !option.value.startsWith('popular-'),
+  );
+  readonly commanderTypes = ['Creature', 'Planeswalker', 'Vehicle', 'Spacecraft'].map((label) => ({
+    code: label,
+    label,
+  }));
+  commanderSheet: 'Filters' | 'Rules' | null = null;
+  readonly noWarnings: string[] = [];
   get order() {
     return this.askedSort + '-' + this.sortDir;
   }
@@ -689,7 +723,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
               useRegex,
               colorMode,
             );
-          this.fetchPage = (offset) =>
+          const fetch = (offset: number) =>
             ordered(sortBy, offset).pipe(
               // An API that refuses the popular order still lists the cards, by name.
               catchError((err: HttpErrorResponse) =>
@@ -698,6 +732,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
                   : throwError(() => err),
               ),
             );
+          this.fetchPage = this.commanderFilter
+            ? commanderPages(fetch, this.deckFormat, this.PAGE_SIZE)
+            : fetch;
           return this.fetchPage(0).pipe(
             takeUntil(this.pageReset$),
             tap(() => (this.searchError = null)),
@@ -865,6 +902,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   // ---- Search history suggestions ------------------------------------
 
   histOpen = false;
+
+  dismissHistory(event: Event) {
+    if (this.histOpen && this.histSuggestions.length) event.preventDefault();
+    this.histOpen = false;
+  }
 
   get histSuggestions(): string[] {
     const q = (this.searchText.value ?? '').trim().toLowerCase();
@@ -1076,7 +1118,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
 
   isSingletonViolation(card: CardDto): boolean {
-    if (!this.isDeckContext || this.deckFormat !== 'commander') return false;
+    if (this.commanderFilter || !this.isDeckContext || this.deckFormat !== 'commander')
+      return false;
     const isBasic =
       (card.supertypes?.includes('Basic') && card.cardTypes?.includes(CardType.Land)) ?? false;
     return !isBasic && this.deckCount(card.oracleId) >= 1;
@@ -1098,15 +1141,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       return;
     }
     this.addErrors.delete(card.oracleId);
-    const isLegendary = card.supertypes?.includes('Legendary') ?? false;
-    const isCreatureOrPw =
-      (card.cardTypes?.includes(CardType.Creature) ||
-        card.cardTypes?.includes(CardType.Planeswalker)) ??
-      false;
     this.cardAdd.emit({
       oracleId: card.oracleId,
       scryfallId,
-      isCommanderEligible: isLegendary && isCreatureOrPw,
+      isCommanderEligible: DeckCommanders.eligible(card, this.deckFormat),
       foil: finish === 'foil',
       ...(finish === 'etched' ? { etched: true } : {}),
       ...(this.addLanguage === 'en' ? {} : { language: this.addLanguage }),
@@ -1118,8 +1156,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** The clicked row's or tile's art, carried on the add event as the flight source. */
   private rowFlight(e: Event | undefined, card: CardDto): FlightSource | undefined {
-    const row = (e?.currentTarget as HTMLElement | null)?.closest('.result-row, .result-tile');
-    const from = row?.querySelector('.result-art, .tile-art')?.getBoundingClientRect();
+    const row = (e?.currentTarget as HTMLElement | null)?.closest(
+      '.result-row, .result-tile, app-deck-build-row',
+    );
+    const from = row
+      ?.querySelector('.result-art, .tile-art, app-tile-art')
+      ?.getBoundingClientRect();
     if (!from) return undefined;
     const imageUrl = card.imageUriArtCrop || card.imageUriSmall || card.imageUriNormal || null;
     return { from, imageUrl };
@@ -1153,12 +1195,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         'application/x-search-card',
         JSON.stringify({ oracleId: card.oracleId, scryfallId, language: this.addLanguage }),
       );
-      const isLegendary = card.supertypes?.includes('Legendary') ?? false;
-      const isCreatureOrPw =
-        (card.cardTypes?.includes(CardType.Creature) ||
-          card.cardTypes?.includes(CardType.Planeswalker)) ??
-        false;
-      if (isLegendary && isCreatureOrPw) {
+      if (DeckCommanders.eligible(card, this.deckFormat)) {
         event.dataTransfer.setData('application/x-commander-card', '1');
       }
       const artEl = (event.target as HTMLElement)
@@ -1205,16 +1242,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       this.printings.cached(this.previewCard.oracleId)?.[0]?.scryfallId ??
       null;
     if (!scryfallId) return;
-    const isLegendary = this.previewCard.supertypes?.includes('Legendary') ?? false;
-    const isCreatureOrPw =
-      (this.previewCard.cardTypes?.includes(CardType.Creature) ||
-        this.previewCard.cardTypes?.includes(CardType.Planeswalker)) ??
-      false;
     const from = this.previewModal?.artRect();
     this.cardAdd.emit({
       oracleId: this.previewCard.oracleId,
       scryfallId,
-      isCommanderEligible: isLegendary && isCreatureOrPw,
+      isCommanderEligible: DeckCommanders.eligible(this.previewCard, this.deckFormat),
       foil: finish === 'foil',
       ...(finish === 'etched' ? { etched: true } : {}),
       ...(this.addLanguage === 'en' ? {} : { language: this.addLanguage }),
@@ -1244,6 +1276,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   // ---- Internals ----------------------------------------------------
 
   private resetPanel(): void {
+    this.commanderSheet = null;
     this.resetPageRequests();
     if (this.searchText.value) this.searchText.setValue('');
     this.hasMore = false;
@@ -1277,7 +1310,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private buildQuery(text: string): string {
     const base = this.buildNonSetQuery(text);
     const setToken = this.activeSet ? `s:${this.activeSet}` : '';
-    const cmdrToken = this.commanderFilter ? 't:legendary (t:creature OR t:planeswalker)' : '';
+    const cmdrToken = this.commanderFilter
+      ? 't:legendary f:' + (this.deckFormat ?? 'commander')
+      : '';
     return [base, setToken, cmdrToken].filter(Boolean).join(' ');
   }
 }

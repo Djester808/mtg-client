@@ -1,0 +1,143 @@
+<div class="tools" [class.commander-tools]="search.commanderFilter">
+  <app-search-input
+    [ariaLabel]="deckQuery !== null ? 'Search deck' : 'Search cards'"
+    [placeholder]="
+      search.commanderFilter || narrow || (!phone() && bp.isShortLandscape())
+        ? 'Search'
+        : deckQuery !== null
+          ? 'Search deck'
+          : phone()
+            ? 'Search cards'
+            : 'Search every card'
+    "
+    [value]="deckQuery !== null ? deckQuery : (search.searchText.value ?? '')"
+    (valueChange)="
+      deckQuery !== null ? deckQueryChange.emit($event) : search.searchText.setValue($event)
+    "
+  >
+    @if (!phone() && !search.commanderFilter) {
+      <span trailing><ng-container *ngTemplateOutlet="flags" /></span>
+    }
+  </app-search-input>
+  <ng-content />
+  <!-- On a desktop the sort and the match switches stand beside Filters and show their own
+             state; a phone keeps them inside it, so there they count as changed filters. -->
+  <button
+    class="filters"
+    [attr.aria-label]="active ? 'Filters, active' : 'Filters'"
+    [attr.aria-expanded]="sheet === 'Filters'"
+    (click)="sheetChange.emit('Filters')"
+  >
+    <i class="bi bi-funnel" aria-hidden="true"></i>
+    @if (active) {
+      <span class="active-dot" aria-hidden="true"></span>
+    }
+    @if (!phone() || search.commanderFilter) {
+      Filters
+    }
+  </button>
+  @if (!phone() || search.commanderFilter) {
+    <app-select-menu
+      class="sort"
+      ariaLabel="Sort"
+      [options]="search.commanderFilter ? search.commanderOrders : search.buildOrders"
+      [value]="search.order"
+      (valueChange)="search.chooseOrder($event)"
+    />
+  }
+</div>
+@if (sheet; as title) {
+  <dialog
+    #shade
+    class="shade"
+    [attr.aria-label]="title"
+    (click)="closeSheet()"
+    (cancel)="$event.preventDefault(); closeSheet()"
+    (keydown.escape)="escape($event)"
+  >
+    <section
+      #sheetBox
+      class="sheet"
+      [class.filter-sheet]="title === 'Filters'"
+      aria-modal="true"
+      [attr.aria-label]="title"
+      appDialogFocus="responsive"
+      [returnFocusTo]="
+        search.commanderFilter
+          ? '.find-commander .tools .filters'
+          : title === 'Filters'
+            ? '.workspace .filters'
+            : '.workspace .rules'
+      "
+      (click)="$event.stopPropagation()"
+    >
+      <header>
+        <b>{{ title }}</b>
+        <!-- Filters wears the binder panel's head: Clear all, then Done. The last button is
+                 there from the start, so the sheet's first focus has somewhere to land. -->
+        @if (title === 'Filters' && active) {
+          <button
+            class="clear"
+            aria-label="Clear all filters"
+            (click)="search.clearFilters(); done.focus()"
+          >
+            Clear all
+          </button>
+        }
+        <button
+          #done
+          autofocus
+          class="done"
+          [class.icon]="title === 'Rules'"
+          [attr.aria-label]="title === 'Rules' ? 'Close' : null"
+          (click)="closeSheet()"
+        >
+          @if (title === 'Rules') {
+            <i class="bi bi-x-lg" aria-hidden="true"></i>
+          } @else {
+            Done
+          }
+        </button>
+      </header>
+      @if (phone() && !search.commanderFilter) {
+        <app-collection-undo [localBanner]="true" />
+      }
+      @if (title === 'Rules') {
+        <ng-container *ngTemplateOutlet="rules; context: { $implicit: sheetBox }" />
+      } @else {
+        @if (phone() || search.commanderFilter) {
+          <div class="facets search-facet">
+            <div class="facet" role="group" aria-label="Search">
+              <span>Search</span>
+              <div class="flag-row">
+                @for (option of searchOptions; track option.key) {
+                  <button
+                    type="button"
+                    class="ctl-switch"
+                    role="switch"
+                    [attr.aria-checked]="flagOn(option.key)"
+                    (click)="toggleFlag(option.key)"
+                  >
+                    <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span
+                    >{{ option.label }}
+                  </button>
+                }
+              </div>
+            </div>
+          </div>
+        }
+        <ng-container *ngTemplateOutlet="facets" />
+      }
+    </section>
+  </dialog>
+}
+<ng-template #flags
+  ><app-search-toggles
+    [matchCase]="search.matchCase"
+    [matchWord]="search.matchWord"
+    [useRegex]="search.useRegex"
+    (matchCaseToggled)="search.toggleMatchCase()"
+    (matchWordToggled)="search.toggleMatchWord()"
+    (useRegexToggled)="search.toggleUseRegex()"
+    [collection]="true"
+/></ng-template>
