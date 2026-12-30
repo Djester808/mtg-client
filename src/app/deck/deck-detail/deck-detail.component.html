@@ -172,7 +172,7 @@
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
-          *ngIf="!compactHeader && hasCommanders(deck.format)"
+          *ngIf="!commanderInMore && hasCommanders(deck.format)"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
           [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"

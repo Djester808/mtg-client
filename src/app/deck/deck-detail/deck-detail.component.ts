@@ -299,10 +299,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The narrow header: a phone, and the rail of a phone held sideways. Commander, Publish,
-   * Rename and the tags move to More, and Insights and Add cards take a line of their own.
+   * The narrow header: phones, small tablets and the landscape rail. Publish, Rename and the
+   * tags move to More. Insights and Add cards stay beside the rules when they fit.
    */
   get compactHeader(): boolean {
+    return this.isPhone || this.breakpoints.isNavCollapsed() || this.toolsInRail;
+  }
+
+  /** A small tablet still names the commander beside the format (MtgEngine#1113). */
+  get commanderInMore(): boolean {
     return this.isPhone || this.toolsInRail;
   }
 
@@ -320,7 +325,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private readonly statusMemo = new WeakMap<DeckDetailDto, DeckStatus | null>();
   private readonly headerPriceMemo = new WeakMap<DeckDetailDto, ReturnType<typeof deckPrice>>();
   private readonly changersMemo = new WeakMap<DeckDetailDto, string[]>();
-  private moreMemo: { deck: DeckDetailDto; phone: boolean; items: TileMenuItem[] } | null = null;
+  private moreMemo: {
+    deck: DeckDetailDto;
+    compact: boolean;
+    commander: boolean;
+    items: TileMenuItem[];
+  } | null = null;
   /** The More button while its menu is open. */
   moreAnchor: HTMLElement | null = null;
 
@@ -357,22 +367,46 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
-    const phone = this.compactHeader;
-    if (this.moreMemo?.deck !== deck || this.moreMemo.phone !== phone) {
-      this.moreMemo = { deck, phone, items: deckMoreItems(deck, phone) };
+    const compact = this.compactHeader;
+    const commander = this.commanderInMore;
+    let memo = this.moreMemo;
+    if (memo?.deck !== deck || memo.compact !== compact || memo.commander !== commander) {
+      const items = deckMoreItems(deck, compact, commander);
+      memo = this.moreMemo = { deck, compact, commander, items };
     }
-    return this.moreMemo.items;
+    return memo.items;
   }
 
   toggleMore(button: HTMLElement): void {
     this.moreAnchor = this.moreAnchor ? null : button;
+    this.moreOpenedRows = this.moreRows;
+  }
+
+  /** What decides More's rows, and what it was when the menu opened. */
+  private get moreRows(): string {
+    return `${this.compactHeader}|${this.commanderInMore}`;
+  }
+  private moreOpenedRows = '';
+
+  /**
+   * A turned screen changes More's rows and takes the focused one with it. The menu is on
+   * <body>, outside what `movedFocus` hears, so it closes and More takes the focus.
+   */
+  private closeMoreOnTurn(): void {
+    if (!this.moreAnchor || this.moreOpenedRows === this.moreRows) return;
+    this.moreAnchor = null;
+    this.host.nativeElement.querySelector<HTMLElement>('.deck-more-btn')?.focus();
+    this.cdr.markForCheck();
   }
 
   pickMore(id: string, deck: DeckDetailDto): void {
     this.moreAnchor = null;
-    if (id === 'commander' || id === 'notes' || id === 'tags') this.openSidePanel(id);
-    else if (id === 'suggest') this.toggleSuggestionsPanel();
-    else if (id === 'refine') this.toggleRefinePanel();
+    // Focus was back on More; it follows into the drawer, whose Escape returns it there.
+    if (id === 'commander' || id === 'notes' || id === 'tags')
+      this.openSidePanel(id, () => this.focusDrawerClose());
+    else if (id === 'suggest')
+      this.toggleSuggestionsPanel(() => this.focusDrawerClose('.sugg-close'));
+    else if (id === 'refine') this.toggleRefinePanel(() => this.focusDrawerClose('.rf-close'));
     else if (id === 'export') this.openExport(deck);
     else if (id === 'cover') this.openDetailCoverPicker(deck);
     else if (id === 'publish') this.openPublishModal();
@@ -447,8 +481,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(DeckActions.recheckLegality({ deckId: this.deckId }));
   }
 
-  private focusDrawerClose(): void {
-    this.host.nativeElement.querySelector<HTMLElement>('.side-panel-close')?.focus();
+  private focusDrawerClose(close = '.side-panel-close'): void {
+    this.host.nativeElement.querySelector<HTMLElement>(close)?.focus();
   }
 
   /** The verdict each card's fix was pressed under. */
@@ -650,7 +684,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    for (const group of this.movedFocus) group.note(el);
+    // Publish has no twin on a narrower header: More holds it there.
+    const at = el.closest('.publish-btn')
+      ? this.host.nativeElement.querySelector<HTMLElement>('.deck-more-btn')!
+      : el;
+    for (const group of this.movedFocus) group.note(el, at);
   }
 
   @HostListener('focusout', ['$event.target'])
@@ -799,8 +837,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       '.header-add-btn',
       '.deck-insights-btn',
       '.deck-more-btn',
+      '.deck-status-btn',
+      '.tool-btn--cmdr',
     ].map((selector) => new FocusFollowsMove(host.nativeElement, selector, zone));
-    afterRender(() => this.movedFocus.forEach((group) => group.restore()));
+    afterRender(() => {
+      this.closeMoreOnTurn();
+      this.movedFocus.forEach((group) => group.restore());
+    });
   }
 
   ngOnInit(): void {
@@ -3133,7 +3176,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  toggleRefinePanel(): void {
+  /** `opened` runs once the drawer is drawn open. */
+  toggleRefinePanel(opened?: () => void): void {
     if (this.showRefinePanel) {
       this.showRefinePanel = false;
       this.cdr.markForCheck();
@@ -3142,6 +3186,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.switchRightPanel(() => {
       this.showRefinePanel = true;
       this.cdr.markForCheck();
+      if (opened) {
+        this.cdr.detectChanges();
+        opened();
+      }
     });
   }
 
@@ -3162,7 +3210,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     });
   }
 
-  toggleSuggestionsPanel(): void {
+  /** `opened` runs once the drawer is drawn open. */
+  toggleSuggestionsPanel(opened?: () => void): void {
     if (this.showSuggestionsPanel) {
       this.showSuggestionsPanel = false;
       this.cdr.markForCheck();
@@ -3171,6 +3220,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.switchRightPanel(() => {
       this.showSuggestionsPanel = true;
       this.cdr.markForCheck();
+      if (opened) {
+        this.cdr.detectChanges();
+        opened();
+      }
     });
   }
 

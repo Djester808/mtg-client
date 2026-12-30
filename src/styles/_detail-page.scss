@@ -783,14 +783,55 @@ $text-body: 15px;
   font-size: calc(18px * var(--text-scale, 1));
 }
 
-@mixin workspace-tools($select: false) {
-  // The empty final track absorbs spare room, even with a full-width chip row.
+@mixin workspace-tools($select: false, $fit: false) {
+  @if $fit {
+    align-items: start;
+    // No track stretches to fill a wide bar.
+    justify-content: start;
+
+    // Blockify the inline field so its baseline adds no space above it at 200%.
+    .cgf-center {
+      display: flex;
+    }
+  }
   @if $select {
+    // The empty final track absorbs spare room, even with a full-width chip row.
     grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto minmax(0, 1fr);
     grid-template-areas: 'center facets view select .';
   } @else {
     grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) minmax(0, 1fr);
     grid-template-areas: 'center facets view .';
+  }
+  // From $bp-nav the empty track stays, so a chip row spans the bar. The last control takes
+  // its gap back: with no spare room the row still ends where the bar does.
+  @if $fit {
+    @include from($bp-nav) {
+      @if $select {
+        .collection-select {
+          margin-inline-end: -8px;
+        }
+      } @else {
+        .view-trigger {
+          margin-inline-end: -8px;
+        }
+      }
+    }
+  }
+  // Below $bp-nav search takes the spare room past its own 480 px cap, View keeps its whole
+  // label, and the row ends where the bar does: no empty last track with a gap before it.
+  @if $fit {
+    @include upto($bp-nav) {
+      @if $select {
+        grid-template-columns: minmax(240px, 1fr) auto max-content auto;
+        grid-template-areas: 'center facets view select';
+      } @else {
+        grid-template-columns: minmax(240px, 1fr) auto max-content;
+        grid-template-areas: 'center facets view';
+      }
+      .filter-wrap {
+        max-width: none;
+      }
+    }
   }
   gap: 8px;
 }

@@ -61,8 +61,8 @@
   @include workspace-header;
 }
 
-// On a phone, upright or on its side, the way back is its arrow in a --ctl-h square; the word
-// stays in the button's name (MtgEngine#1022).
+// Below $bp-nav and on a phone's side, the way back is its arrow in a --ctl-h square; the word
+// stays in the button's name (MtgEngine#1022, #1113).
 @mixin back-arrow-only {
   // Outranks `ctl-wrap`, further down, which lets a labelled button shrink.
   .detail-header .back-btn {
@@ -85,7 +85,7 @@
   }
 }
 
-@include upto($bp-phone) {
+@include upto($bp-nav) {
   @include back-arrow-only;
 }
 

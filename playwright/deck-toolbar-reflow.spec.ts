@@ -447,8 +447,9 @@ for (const { step, width, scale, shown } of STEPS)
       },
       { text: shown },
     );
-    // On a phone the fill stands 3 px in from the target's top and bottom (MtgEngine#848).
-    const inset = width < 600 ? 3 : 0;
+    // Each target reaches over the frame, so the fill stands 3 px in from its top and bottom
+    // (MtgEngine#848, #1113).
+    const inset = 3;
     const [x, y, w, h] = state.on;
     expect(state.thumb).toEqual([x, y + inset, w, h - 2 * inset]);
     expect(state.nameText).toBe('Sideboard');

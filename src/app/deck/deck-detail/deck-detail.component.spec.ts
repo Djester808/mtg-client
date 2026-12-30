@@ -6818,6 +6818,27 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     ]);
   });
 
+  it('a tablet keeps the commander and primary actions and moves the rest into More', async () => {
+    const tablet = signal(true);
+    const { fixture, store } = await setup([breakpoints(signal(false), signal(false), tablet)]);
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: legalDeck() } });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const more = el.querySelector<HTMLElement>('.deck-more-btn')!;
+    expect(el.querySelector('.deck-line--facts .tool-btn--cmdr')).not.toBeNull();
+    expect(el.querySelector('.deck-insights-btn')).not.toBeNull();
+    expect(el.querySelector('.header-add-btn')).not.toBeNull();
+    expect(el.querySelector('.publish-btn')).toBeNull();
+    more.click();
+    fixture.detectChanges();
+    expect(menuRows().slice(0, 3)).toEqual(['Publish', 'Rename', 'Tags']);
+    expect(menuRows()).not.toContain('Commander');
+    tablet.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('.publish-btn')).not.toBeNull();
+    expect(menuRows()[0]).toBe('Notes');
+  });
+
   it('a phone moves Commander, Publish and Rename into More', async () => {
     const { el, click } = await page(legalDeck(), true);
     expect(el.querySelector('.tool-btn--cmdr')).toBeNull();
