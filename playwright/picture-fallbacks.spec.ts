@@ -64,13 +64,13 @@ const directory = {
   window: 'all',
 };
 
-async function open(page: Page, id: string) {
+async function open(page: Page, id: string, found: object = card) {
   const context = page.context();
   const answer = (url: string, json: unknown) =>
     page.route('**/api/' + url, (r) => r.fulfill({ json }));
   const search = (q: string) =>
     page.route('**/api/cards/search?*', (r) =>
-      r.fulfill({ json: new URL(r.request().url()).searchParams.get('q') === q ? [card] : [] }),
+      r.fulfill({ json: new URL(r.request().url()).searchParams.get('q') === q ? [found] : [] }),
     );
   const visit = (path: string, ready: string) =>
     openRoute(page, context, { id, path, ready, signedIn: true });
@@ -307,3 +307,165 @@ for (const [screen, slots] of Object.entries(screens)) {
     }
   });
 }
+
+const RULES = Array(6)
+  .fill('Whenever another creature you control dies, you get an experience counter.')
+  .join('\n');
+
+/** Local pictures that load, for the tests about layout and keys. */
+const pictures = (page: Page) =>
+  page.route('**' + base + '*', (r) =>
+    r.fulfill({ path: join(__dirname, 'fixtures', 'placeholder.png') }),
+  );
+
+async function openCommander(page: Page) {
+  await pictures(page);
+  await routeFixtures(page);
+  await routeCommanderPage(page, { profile: { ...commander, oracleText: RULES } });
+  await openRoute(page, page.context(), COMMANDER_ROUTE);
+}
+
+async function openPost(page: Page, commanderImageUri: string | null) {
+  await pictures(page);
+  await routeFixtures(page);
+  const post = JSON.parse(forumPost());
+  await page.route('**/api/forum/' + FORUM_POST + '*', (r) =>
+    r.fulfill({ json: { ...post, commanderName: name, commanderImageUri } }),
+  );
+  await openRoute(page, page.context(), {
+    id: 'forum',
+    path: '/forum/' + FORUM_POST,
+    ready: '.detail-header',
+    signedIn: true,
+  });
+}
+
+test('the commander’s card starts level with the text beside it', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await fonts(page, 'dejavu');
+  await openCommander(page);
+  const wrap = (await page.locator('.cd-card-wrap').boundingBox())!;
+  const art = (await page.locator('.cd-card-wrap app-tile-art').boundingBox())!;
+  const column = (await page.locator('.cd-hero-info').boundingBox())!;
+  await capture(page, 'commander-top');
+  expect(column.height).toBeGreaterThan(art.height);
+  expect(Math.abs(art.y - column.y)).toBeLessThanOrEqual(1);
+  expect(Math.abs(wrap.height - art.height)).toBeLessThanOrEqual(1);
+});
+
+test('the commander’s card and a shared deck’s show keyboard focus', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await openCommander(page);
+  const shows = async (wrap: string, hint: string) => {
+    await page.locator(wrap).focus();
+    await page.keyboard.press('Shift+Tab');
+    await page.keyboard.press('Tab');
+    await expect(page.locator(wrap)).toBeFocused();
+    await expect(page.locator(wrap)).toHaveCSS('outline-style', 'solid');
+    await expect(page.locator(wrap)).toHaveCSS('outline-width', '2px');
+    await expect(page.locator(wrap)).toHaveCSS('outline-offset', '2px');
+    await expect(page.locator(hint)).toHaveCSS('opacity', '1');
+  };
+  await shows('.cd-card-wrap', '.cd-card-hover-hint');
+  await openPost(page, card.imageUriNormal);
+  await shows('.fd-commander-wrap', '.fd-commander-hint');
+});
+
+for (const [deck, picture] of [
+  ['with a commander picture', card.imageUriNormal],
+  ['without a commander picture', null],
+] as const) {
+  test('a shared deck ' + deck + ' stacks its header when narrow', async ({ page }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    await fonts(page, 'dejavu');
+    await openPost(page, picture);
+    const art = page.locator('.fd-commander-wrap');
+    const text = page.locator('.header-text');
+    // At 375 and normal text the column is wide enough to stay beside the card.
+    const beside = (await art.boundingBox())!;
+    expect((await text.boundingBox())!.x).toBeGreaterThan(beside.x + beside.width);
+
+    await resize(page, { width: 320, height: 568 });
+    await textScale(page, 2);
+    await settleLayout(page);
+    const cardBox = (await art.boundingBox())!;
+    const column = (await text.boundingBox())!;
+    expect(column.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height);
+    const copy = page.locator('.copy-deck-btn');
+    expect(await copy.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0);
+    const lines = await page.locator('.header-desc').evaluate((el) => {
+      const node = el.firstChild!;
+      const range = document.createRange();
+      const start = node.textContent!.indexOf('actually');
+      range.setStart(node, start);
+      range.setEnd(node, start + 'actually'.length);
+      return range.getClientRects().length;
+    });
+    expect(lines).toBe(1);
+    const author = (await page.locator('.author-link').boundingBox())!;
+    expect(author.x + author.width).toBeLessThanOrEqual(320 - 16);
+  });
+}
+
+test('a Home tile reads its card to a screen reader and takes each key once', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await pictures(page);
+  await open(page, 'home', {
+    ...card,
+    imageUriNormal: null,
+    imageUriNormalBack: card.imageUriNormal,
+    oracleText: 'Flying',
+  });
+  const tile = page.locator('app-home .card-tile');
+  await expect(tile).not.toHaveAttribute('role');
+  await expect(tile).not.toHaveAttribute('aria-label');
+  const modal = page.locator('app-card-modal');
+  await page.getByRole('button', { name: 'Flip card' }).press('Enter');
+  await expect(tile.locator('.card-flip-btn')).toHaveAttribute('aria-pressed', 'true');
+  await expect(modal).toHaveCount(0);
+  const opener = tile.getByRole('button', { name, exact: true });
+  await expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
+  await opener.press('Enter');
+  await expect(modal).toHaveCount(1);
+});
+
+test('a Home card with no picture shows its rules from 180 px wide', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await fonts(page, 'dejavu');
+  await pictures(page);
+  await open(page, 'home', { ...card, imageUriNormal: null, oracleText: 'Flying' });
+  const tile = page.locator('app-home .card-tile');
+  const art = tile.locator('app-tile-art');
+  const face = tile.locator('.card-text-face');
+  const width = (px: number) =>
+    page.addStyleTag({
+      content: `app-home .card-grid { grid-template-columns: ${px}px !important; }`,
+    });
+  await width(179);
+  await expect(art).toBeVisible();
+  await expect(face).not.toBeVisible();
+  await width(181);
+  await expect(face).toBeVisible();
+  await expect(art).not.toBeVisible();
+  await capture(page, 'home-rules-181', tile);
+  for (const part of ['.ctf-name', '.ctf-type', '.ctf-oracle', 'app-mana-cost']) {
+    const size = await face
+      .locator(part)
+      .evaluate((el) => parseFloat(getComputedStyle(el).fontSize));
+    expect(size, part).toBeGreaterThanOrEqual(12);
+  }
+});
+
+test('an Explore header’s picture keeps its width beside long text', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await pictures(page);
+  await open(page, 'explore-subject');
+  const art = page.locator('.explore-hero app-tile-art');
+  expect((await art.boundingBox())!.width).toBeCloseTo(220, 0);
+  await page
+    .locator('.explore-hero h1')
+    .evaluate((el) => (el.textContent = 'Keeper of the very long and winding title '.repeat(5)));
+  expect((await art.boundingBox())!.width).toBeCloseTo(220, 0);
+});

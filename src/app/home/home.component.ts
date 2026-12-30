@@ -1,5 +1,6 @@
 import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { loadFailure } from '../utils/http-error.utils';
+import { CardOpenDirective } from '../shared/card-open.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -43,6 +44,7 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
   standalone: true,
   imports: [
     TileArtComponent,
+    CardOpenDirective,
     LoadErrorComponent,
     LoadMoreDirective,
     CommonModule,

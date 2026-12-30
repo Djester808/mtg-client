@@ -78,6 +78,8 @@
   gap: 24px;
   margin: 16px 0 24px;
   app-tile-art {
+    // The tile has no content of its own to hold its width against long text beside it.
+    flex-shrink: 0;
     height: auto;
     aspect-ratio: 420 / 307;
     width: 220px;

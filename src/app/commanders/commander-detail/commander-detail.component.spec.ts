@@ -23,7 +23,10 @@ describe('CommanderDetailComponent hero under the bar', () => {
   const HERO = `<div class="commander-detail-page"><div class="cd-hero">
     <div class="cd-hero-bg"></div>
     <div class="cd-hero-content">
-      <div class="cd-card-wrap"><div class="cd-card-placeholder"><span>A</span></div></div>
+      <button type="button" class="cd-card-wrap">
+        <app-tile-art framed class="cd-card-img fixed-face scan"></app-tile-art>
+        <span class="cd-card-hover-hint"></span>
+      </button>
       <div class="cd-hero-info">
         <div class="cd-back"><a class="back-link">Commander Hub</a></div>
         <h1 class="cd-name">Atraxa, Praetors' Voice</h1>

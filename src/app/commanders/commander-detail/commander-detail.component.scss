@@ -100,7 +100,7 @@
 // ── Commander card image ─────────────────────────────────────────────────────
 
 .cd-card-wrap {
-  align-content: start;
+  align-self: flex-start;
   background: none;
   padding: 0;
   border: 0;
@@ -110,8 +110,14 @@
   overflow: hidden;
   border-radius: 14px;
 
-  &:hover .cd-card-hover-hint {
+  &:hover .cd-card-hover-hint,
+  &:focus-visible .cd-card-hover-hint {
     opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 }
 
