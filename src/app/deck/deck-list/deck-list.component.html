@@ -118,7 +118,7 @@
     />
     <!-- Saved decks whose reread failed stay up, read-only, with a way on (#1110). -->
     <app-load-error
-      *ngIf="rereadFailed() && notice.holding()"
+      *ngIf="rereadFailed() && notice.holding() && !listLoadFailed()"
       class="stale-rows"
       heading="Your decks didn't load"
       message="Showing what was last loaded."

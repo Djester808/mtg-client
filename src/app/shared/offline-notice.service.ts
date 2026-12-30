@@ -99,6 +99,9 @@ export class OfflineNoticeService {
    * "offline" only when the device is; otherwise the server is what could not be reached.
    */
   showingSaved(savedAt: number): void {
+    // The copy can arrive after a good answer took the line down: that is a relapse too.
+    if (this.toasts.status() === null && this.window?.navigator.onLine !== false)
+      this.countsAsOutage();
     this.savedAt = savedAt;
     this.outage.set(this.window?.navigator.onLine === false ? 'network' : 'server');
     this.say();
@@ -126,6 +129,7 @@ export class OfflineNoticeService {
 
   /** The probe's one check, asked for by {@link verify}, found no server. */
   confirmedLost(): void {
+    if (this.window?.navigator.onLine === false) return this.wentOffline();
     this.calm();
     this.lost('server');
   }

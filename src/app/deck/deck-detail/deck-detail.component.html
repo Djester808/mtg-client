@@ -307,16 +307,6 @@
     </div>
   </div>
 
-  <!-- A saved copy whose reread failed stays up, read-only, with a way on (#1110). -->
-  <app-load-error
-    *ngIf="rereadFailed() && notice.holding()"
-    class="stale-rows"
-    heading="This deck didn't load"
-    message="Showing what was last loaded."
-    [busy]="rereading()"
-    (action)="reread()"
-  />
-
   <!-- Body -->
   <div class="detail-body">
     <!-- Left: card groups -->
@@ -337,6 +327,18 @@
       (dragleave)="onGroupsAreaDragLeave($event)"
       (drop)="onGroupsAreaDrop($event)"
     >
+      <!-- A saved copy whose reread failed stays up, read-only, with a way on (#1110). One
+           compact line in the scroller, so a short screen keeps its cards. -->
+      <app-load-error
+        inline
+        *ngIf="rereadFailed() && notice.holding()"
+        class="stale-rows"
+        heading="This deck didn't load"
+        message="Showing what was last loaded."
+        [busy]="rereading()"
+        (action)="reread()"
+      />
+
       <!-- Board tabs + deck tools share one line. The tools used to live in the
            validation bar, which only renders for commander decks — so on every other
            format there was no Add Cards button at all. -->
@@ -1784,9 +1786,8 @@
       [attr.aria-describedby]="notice.holding() ? needsReasonId : null"
       (blur)="saveNotes()"
     ></textarea>
-    <p class="cp-notes-conflict" role="status" *ngIf="notesConflict">
-      These notes changed elsewhere. Leaving the box saves yours over them.
-    </p>
+    <!-- Always in place, so that words put into it are announced. -->
+    <p class="cp-notes-conflict" role="status">{{ notesConflict ? notesConflictWords : '' }}</p>
   </div>
 </ng-template>
 

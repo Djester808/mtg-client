@@ -844,8 +844,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         if (deck.id !== this.deckId) return;
         this.rereading.set(false);
         this.rereadFailed.set(false);
-        if (this.notice.cutOff()) this.notice.hold();
-        else this.notice.release();
+        if (this.notice.cutOff()) return this.notice.hold();
+        this.notice.release();
+        const left = this.leftUnsaved;
+        this.leftUnsaved = false;
+        // Changed elsewhere meanwhile: the conflict line asks first.
+        if (left && !this.notesConflict) this.saveNotes();
       });
     this.actions
       .pipe(ofType(DeckActions.loadDeckFailure), takeUntil(this.destroy$))
@@ -3894,13 +3898,25 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private serverNotes: string | null = null;
   /** The reader's notes and the server's both changed: the draft stays, and the page says so. */
   notesConflict = false;
+  readonly notesConflictWords =
+    'These notes changed on another device. Yours replace them when you leave this box.';
   readonly needsReason = needsReason;
   readonly needsReasonId = NEEDS_CONNECTION_ID;
 
+  /** The text last sent to be saved, until the server's notes show it. */
+  private sentNotes: string | null = null;
+  /** Typed text left in the box while the deck was held: saved once the real read is in. */
+  private leftUnsaved = false;
+
   private takeNotes(next: string): void {
     if (next === this.serverNotes) return;
-    if (this.serverNotes === null || this.notesDraft === this.serverNotes) this.notesDraft = next;
-    this.notesConflict = this.notesDraft !== next;
+    // A saved copy may be older than the last save: it says nothing once notes are in.
+    if (this.notice.cutOff() && this.serverNotes !== null) return;
+    const own = next === this.sentNotes;
+    if (own) this.sentNotes = null;
+    if (this.serverNotes === null || (!own && this.notesDraft === this.serverNotes))
+      this.notesDraft = next;
+    this.notesConflict = !own && this.notesDraft !== next;
     this.serverNotes = next;
     this.cdr.markForCheck();
   }
@@ -4058,8 +4074,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
   saveNotes(): void {
-    // Nothing typed, or a saved copy whose newer notes are not in yet: nothing to write.
-    if (this.notice.holding() || this.notesDraft === (this.currentDeck?.notes ?? '')) return;
+    // Nothing typed: nothing to write.
+    if (this.notesDraft === (this.currentDeck?.notes ?? '')) return;
+    if (this.sentNotes === null && this.notesDraft === this.serverNotes) return;
+    // A saved copy's newer notes are not in yet: the write waits for them.
+    if (this.notice.holding()) {
+      this.leftUnsaved = true;
+      return;
+    }
+    this.sentNotes = this.notesDraft;
     this.notesConflict = false;
     this.cdr.markForCheck();
     this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, notes: this.notesDraft }));

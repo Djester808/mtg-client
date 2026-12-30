@@ -1247,14 +1247,14 @@ describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
 
     expect(component.notesDraft).toBe('mine');
     expect(el.querySelector('.cp-notes-conflict')?.textContent?.trim()).toBe(
-      'These notes changed elsewhere. Leaving the box saves yours over them.',
+      'These notes changed on another device. Yours replace them when you leave this box.',
     );
     component.saveNotes();
     fixture.detectChanges();
     expect(writes(store)).toContain(
       DeckActions.updateDeckMeta({ id: 'deck-1', notes: 'mine' }) as never,
     );
-    expect(el.querySelector('.cp-notes-conflict')).toBeNull();
+    expect(el.querySelector('.cp-notes-conflict')!.textContent!.trim()).toBe('');
   });
 
   it('does not take a failed save’s rollback for newer notes', async () => {
@@ -1266,6 +1266,74 @@ describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
     show('saved');
 
     expect(component.notesDraft).toBe('mine');
+  });
+
+  it('does not call the reader’s own save a change made elsewhere', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    // Typed again before the answer to the first save came back.
+    component.notesDraft = 'mine, and more';
+
+    show('mine');
+
+    expect(component.notesConflict).toBeFalse();
+    expect(component.notesDraft).toBe('mine, and more');
+  });
+
+  it('ignores the notes of a saved copy that is older than what it has', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    show('mine');
+    component.notesDraft = 'mine, and more';
+    TestBed.inject(OfflineNoticeService).showingSaved(1);
+
+    show('saved');
+
+    expect(component.notesDraft).toBe('mine, and more');
+    expect(component.notesConflict).toBeFalse();
+  });
+
+  for (const theirs of [false, true])
+    it(
+      'saves text left while held once the real read is in, changed elsewhere: ' + theirs,
+      async () => {
+        const { component, el, show, read, store } = await page();
+        const notice = TestBed.inject(OfflineNoticeService);
+        component['openSidePanel']('notes');
+        component.notesDraft = 'typed before the hold';
+        notice.showingSaved(1);
+        read('success');
+        component.saveNotes();
+        notice.reachedServer();
+
+        show(theirs ? 'theirs' : 'saved');
+        read('success');
+
+        const sent = DeckActions.updateDeckMeta({ id: 'deck-1', notes: 'typed before the hold' });
+        if (theirs) {
+          expect(writes(store)).not.toContain(sent as never);
+          expect(el.querySelector('.cp-notes-conflict')!.textContent).toContain('another device');
+        } else expect(writes(store)).toContain(sent as never);
+      },
+    );
+
+  it('has its conflict line in place, empty, before there is anything to announce', async () => {
+    const { component, fixture, el, show } = await page();
+    component['openSidePanel']('notes');
+    fixture.detectChanges();
+    const line = el.querySelector('.cp-notes-conflict')!;
+    expect(line?.getAttribute('role')).toBe('status');
+    expect(line?.textContent!.trim()).toBe('');
+
+    component.notesDraft = 'mine';
+    show('theirs');
+
+    expect(el.querySelector('.cp-notes-conflict')).toBe(line);
+    expect(line.textContent!.trim()).toBe(
+      'These notes changed on another device. Yours replace them when you leave this box.',
+    );
   });
 
   it('holds a saved copy read-only until a real read, and says when one fails', async () => {

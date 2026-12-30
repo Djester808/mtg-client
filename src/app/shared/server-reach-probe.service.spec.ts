@@ -3,7 +3,11 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ToastContainerComponent } from '../components/toast/toast-container.component';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
+import { offlineReadInterceptor } from '../interceptors/offline-read.interceptor';
 import { serverReachInterceptor } from '../interceptors/server-reach.interceptor';
+import { OfflineReadCache } from '../services/offline-read-cache.service';
+import { selectUsername } from '../store/auth/auth.selectors';
 import { ToastService } from '../services/toast.service';
 import { answerUnparsable } from '../../testing/unparsable-answer';
 import { OfflineNoticeService } from './offline-notice.service';
@@ -264,11 +268,23 @@ describe('ServerReachProbe (MtgEngine#1110)', () => {
     tick(60000);
   }));
 
+  it('says the device is offline when the one check finds no network', fakeAsync(() => {
+    notice.verify.next();
+    online = false;
+    const toasts = TestBed.inject(ToastService);
+    ask().error(new ProgressEvent('error'));
+    expect(toasts.status()).toContain('You’re offline.');
+    TestBed.resetTestingModule();
+  }));
+
   it('starts asking again when the line returns before anything saw it go', fakeAsync(() => {
     away();
     notice.reachedServer();
     away();
-    tick(5000);
+    // Lost straight after a return: the second pause.
+    tick(9999);
+    none();
+    tick(1);
     ask().flush({});
     TestBed.flushEffects();
     tick(60000);
@@ -309,5 +325,71 @@ describe('ServerReachProbe (MtgEngine#1110)', () => {
     TestBed.resetTestingModule();
     tick(60000);
     none();
+  }));
+});
+
+/** The real read path: the saved copy comes out of its store after the good answer is in. */
+describe('ServerReachProbe with the saved copy (MtgEngine#1110)', () => {
+  it('does not loop when the saved copy of the broken read arrives last', fakeAsync(() => {
+    spyOn(Math, 'random').and.returnValue(0.5);
+    const cache = {
+      generation: 0,
+      put: () => Promise.resolve(),
+      get: () => new Promise((resolve) => setTimeout(() => resolve({ body: {}, savedAt: 1 }), 50)),
+    };
+    TestBed.configureTestingModule({
+      imports: [NoopAnimationsModule],
+      providers: [
+        provideHttpClient(withInterceptors([offlineReadInterceptor, serverReachInterceptor])),
+        provideHttpClientTesting(),
+        provideMockStore(),
+        { provide: OfflineReadCache, useValue: cache },
+      ],
+    });
+    TestBed.inject(MockStore).overrideSelector(selectUsername, 'alice');
+    const backend = TestBed.inject(HttpTestingController);
+    const http = TestBed.inject(HttpClient);
+    const notice = TestBed.inject(OfflineNoticeService);
+    TestBed.inject(ServerReachProbe).start();
+    let reads = 0;
+    let failed = 0;
+    const read = () => {
+      reads++;
+      http.get('/api/decks/d1').subscribe({ error: () => failed++ });
+      http.get('/api/decks/folders').subscribe({ error: () => undefined });
+    };
+    const sub = notice.restored.subscribe(read);
+    read();
+    // The network takes 100 ms, the saved copy's store 50: the copy lands between.
+    for (let ms = 0; ms < 300_000; ms += 100) {
+      for (const request of backend.match(() => true)) {
+        if (request.request.url === '/api/decks/d1')
+          request.flush('gateway', {
+            status: 502,
+            statusText: 'Bad gateway',
+            headers: { 'Content-Type': 'text/html' },
+          });
+        else request.flush({});
+      }
+      tick(100);
+      TestBed.flushEffects();
+      if (reads > 20) break;
+    }
+
+    expect(reads).toBeLessThanOrEqual(6);
+    // It ends with the read failing on its own, not with its saved copy and the line.
+    expect(notice.answeringElsewhere()).toBeTrue();
+    sub.unsubscribe();
+    read();
+    backend.expectOne('/api/decks/folders').flush({});
+    backend
+      .expectOne('/api/decks/d1')
+      .error(new ProgressEvent('error'), { status: 0, statusText: '' });
+    backend.match(() => true).forEach((r) => r.flush({}));
+    tick(1000);
+    expect(failed).toBe(1);
+    // overrideSelector writes into the shared selector: left set, later specs see "alice".
+    TestBed.inject(MockStore).resetSelectors();
+    TestBed.resetTestingModule();
   }));
 });

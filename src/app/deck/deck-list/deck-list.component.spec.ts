@@ -869,6 +869,19 @@ describe('DeckListComponent — offline', () => {
     expect(notice.holding()).toBeFalse();
   });
 
+  it('says it once when a saved list with no decks fails to reread (#1110)', async () => {
+    const ctx = await setup();
+    const notice = TestBed.inject(OfflineNoticeService);
+    notice.showingSaved(1);
+    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksSuccess({ decks: [] }));
+    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true } });
+    ctx.fixture.detectChanges();
+
+    expect(ctx.fixture.nativeElement.querySelectorAll('app-load-error').length).toBe(1);
+    ctx.fixture.destroy();
+  });
+
   it('says the decks did not load, never "No decks yet", when the list never arrived', async () => {
     const { el } = await failed();
 

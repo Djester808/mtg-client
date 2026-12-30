@@ -20,6 +20,7 @@ import {
   settleLayout,
   sweep,
   test,
+  textScale,
   tokenDump,
 } from './support/kit';
 
@@ -278,27 +279,88 @@ for (const screen of ['binder', 'deck', 'decks'] as const) {
     await expect.poll(toasts).toBe(1);
   });
 
-  test(screen + ': one read that stays broken does not loop', async ({ page }) => {
-    test.skip(test.info().project.name !== 'se-375');
-    await saved(page, screen);
-    await page.unroute('**/api/**');
-    const other = {
-      binder: '/api/collections',
-      deck: '/api/collections/owned-oracle-ids',
-      decks: '/api/decks/folders',
-    }[screen];
-    let reads = 0;
-    await page.route('**' + other, (r) => {
-      reads++;
-      return r.fulfill({ status: 502, contentType: 'text/html', body: '<p>gateway</p>' });
+  // A companion read, and the screen's own, whose saved copy then comes back each time.
+  for (const own of [false, true])
+    test(`${screen}: one read that stays broken does not loop (${own ? 'its own' : 'a companion'})`, async ({
+      page,
+    }) => {
+      test.skip(test.info().project.name !== 'se-375');
+      await saved(page, screen);
+      await page.unroute('**/api/**');
+      const other = own
+        ? routes[screen]
+        : {
+            binder: '/api/collections',
+            deck: '/api/collections/owned-oracle-ids',
+            decks: '/api/decks/folders',
+          }[screen];
+      let reads = 0;
+      await page.route('**' + other, (r) => {
+        reads++;
+        return r.fulfill({ status: 502, contentType: 'text/html', body: '<p>gateway</p>' });
+      });
+      const toasts = await countBackToasts(page);
+      await retry(page).click();
+      await page.waitForTimeout(20000);
+      expect(reads).toBeLessThanOrEqual(3);
+      expect(toasts()).toBeLessThanOrEqual(1);
     });
-    const toasts = await countBackToasts(page);
-    await retry(page).click();
-    await page.waitForTimeout(20000);
-    expect(reads).toBeLessThanOrEqual(3);
-    expect(toasts()).toBeLessThanOrEqual(1);
-  });
 }
+
+// The smallest screens the reader may hold a saved deck on, at the text they chose.
+for (const [width, height, scale] of [
+  [320, 568, 1],
+  [320, 568, 2],
+  [375, 667, 2],
+  [667, 375, 1],
+  [667, 375, 2],
+] as const)
+  test(`a held deck stays readable at ${width}x${height} and ${scale * 100}% text`, async ({
+    page,
+  }) => {
+    test.skip(test.info().project.name !== 'se-375');
+    const full = deck100();
+    for (const c of full.cards) c.cardDetails['cardId'] = c.oracleId;
+    if (process.env['CAPTURE_DIR'])
+      await page.route('https://cards.scryfall.io/**', (r) => r.continue());
+    await page.route('**' + routes.deck, (r) => r.fulfill({ json: full }));
+    await saved(page, 'deck');
+    await page.unroute('**/api/**');
+    await page.route('**' + routes.deck, (r) => r.fulfill({ status: 500 }));
+    await retry(page).click();
+    const again = page.locator('app-load-error').getByRole('button', { name: 'Try again' });
+    await expect(again).toBeEnabled();
+    await resize(page, { width, height });
+    await textScale(page, scale);
+    await settleLayout(page);
+    const body = page.locator('.detail-body');
+    expect((await body.boundingBox())!.height).toBeGreaterThan(0);
+    // Try again is on screen as the page comes, with nothing over it.
+    const uncovered = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+      return el.contains(hit);
+    };
+    await capture(page, `held-deck-${width}x${height}-${scale}`);
+    expect(await again.evaluate(uncovered)).toBe(true);
+    const card = page.locator('.groups-area img').first();
+    // At their own text size the cards show without a scroll.
+    if (scale === 1) expect((await card.boundingBox())!.y).toBeLessThan(height - 40);
+    // And at any size a card can be brought onto the screen.
+    await card.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await settleLayout(page);
+    const seen = await card.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const x = r.left + r.width / 2;
+      return [r.bottom - 8, r.bottom - 24].some((y) => {
+        const hit = document.elementFromPoint(x, y);
+        return !!hit && (el.parentElement!.contains(hit) || hit.contains(el));
+      });
+    });
+    expect(seen).toBe(true);
+    await capture(page, `held-deck-card-${width}x${height}-${scale}`);
+    await noHorizontalScroll(page, `${width}x${height}`);
+  });
 
 test('idle recovery leaves the open Filters window and its focus alone', async ({ page }) => {
   await saved(page, 'binder');
