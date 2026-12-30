@@ -222,6 +222,18 @@ describe('OfflineNoticeService', () => {
     expect(await toastsUp(toasts)).toEqual([['Back online.', 'success']]);
   });
 
+  it('takes "Back online." down when the line goes up again', async () => {
+    const notice = start();
+    notice.showingSaved(1);
+    notice.reachedServer();
+    toasts.show('Saved.');
+
+    notice.serverUnreachable();
+
+    expect(toasts.status()).toContain('Can’t reach the server.');
+    expect(await toastsUp(toasts)).toEqual([['Saved.', 'info']]);
+  });
+
   it('says nothing when the server answers and no notice was up', async () => {
     start().reachedServer();
 

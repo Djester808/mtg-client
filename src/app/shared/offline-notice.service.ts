@@ -193,6 +193,8 @@ export class OfflineNoticeService {
   private say(): void {
     if (this.toasts.status() === null) this.ups.update((n) => n + 1);
     this.backOwed = false;
+    // One still up would stand beside the line that says the opposite.
+    this.toasts.dismissStarting('Back online.');
     const offline = this.outage() === 'network';
     const why = offline ? 'You’re offline.' : 'Can’t reach the server.';
     if (this.savedAt === null) {

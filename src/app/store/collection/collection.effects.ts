@@ -27,7 +27,7 @@ import {
 import { AppState } from '..';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
 import { failureOf, queryNoticeOf } from './collection-failures';
-import { collectionWriteClock, writesFor } from './collection-write';
+import { collectionWriteClock, summaryOf, writesFor } from './collection-write';
 import { editCollectionCard } from './collection-count-edit';
 import {
   selectActiveCollection,
@@ -35,7 +35,7 @@ import {
   selectCollections,
 } from './collection.selectors';
 import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
-import { CollectionCardDto, CollectionSummary } from '../../models/card.models';
+import { CollectionCardDto } from '../../models/card.models';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
@@ -43,14 +43,6 @@ import { moveFailure } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
-
-/** The collection totals an action carries, if its answer had them. */
-const summaryOf = (action: object): CollectionSummary | null | undefined =>
-  'summary' in action
-    ? (action.summary as CollectionSummary | null)
-    : 'result' in action
-      ? (action.result as { summary?: CollectionSummary | null }).summary
-      : undefined;
 
 @Injectable()
 export class CollectionEffects {

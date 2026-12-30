@@ -1346,6 +1346,29 @@ describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
     );
   });
 
+  it('does not promise that leaving the box saves while the page is a saved copy', async () => {
+    const { component, el, show, read, store } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    const line = () => el.querySelector('.cp-notes-conflict')!.textContent!.trim();
+    component['openSidePanel']('notes');
+    component.notesDraft = 'mine';
+    show('theirs');
+
+    notice.showingSaved(1);
+    read('success', 'theirs');
+    component.saveNotes();
+
+    expect(line()).toBe('These notes changed on another device. Yours are not saved yet.');
+    expect(writes(store)).toEqual([]);
+
+    notice.reachedServer();
+    read('success', 'theirs');
+
+    expect(line()).toBe(
+      'These notes changed on another device. Yours replace them when you leave this box.',
+    );
+  });
+
   // The saved copy already said B, so the real read saying B changes nothing in the store.
   for (const typed of [false, true])
     it('shows the newer notes a saved copy hid, typed over them: ' + typed, async () => {

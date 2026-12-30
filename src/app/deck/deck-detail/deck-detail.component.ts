@@ -4079,8 +4079,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private serverNotes: string | null = null;
   /** The reader's notes and the server's both changed: the draft stays, and the page says so. */
   notesConflict = false;
-  readonly notesConflictWords =
-    'These notes changed on another device. Yours replace them when you leave this box.';
+  /** A saved copy is read-only: leaving the box sends nothing until the latest arrive. */
+  get notesConflictWords(): string {
+    const changed = 'These notes changed on another device. ';
+    return (
+      changed +
+      (this.notice.holding()
+        ? 'Yours are not saved yet.'
+        : 'Yours replace them when you leave this box.')
+    );
+  }
   readonly needsReason = needsReason;
   readonly needsReasonId = NEEDS_CONNECTION_ID;
 
