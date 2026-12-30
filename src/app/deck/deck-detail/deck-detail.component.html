@@ -1076,17 +1076,6 @@
                     (changeRequested)="openCommanderSearch()"
                     (remove)="askRemoveCommander(cmdr)"
                   />
-                  <!-- Remove asks first (the danger button was one tap from taking the
-                       commander off the deck). The card itself stays in the deck. -->
-                  <app-confirm-dialog
-                    *ngIf="removeCommanderTarget as target"
-                    heading="Remove commander?"
-                    [subject]="target.cardDetails?.name ?? target.oracleId"
-                    message="The card stays in the deck. Choose Change to name a commander again."
-                    confirmLabel="Remove commander"
-                    (confirmed)="confirmRemoveCommander()"
-                    (cancelled)="cancelRemoveCommander()"
-                  ></app-confirm-dialog>
                 </ng-container>
                 <ng-template #noCommander>
                   <button
@@ -1111,12 +1100,27 @@
                 </ng-template>
               </div>
 
+              <!-- Remove asks first, for either commander. The card itself stays in the deck. -->
+              <app-confirm-dialog
+                *ngIf="removeCommanderTarget as target"
+                heading="Remove commander?"
+                [subject]="target.cardDetails?.name ?? target.oracleId"
+                [message]="
+                  removingPartner
+                    ? 'The card stays in the deck.'
+                    : 'The card stays in the deck. Choose Change to name a commander again.'
+                "
+                confirmLabel="Remove commander"
+                (confirmed)="confirmRemoveCommander()"
+                (cancelled)="cancelRemoveCommander()"
+              ></app-confirm-dialog>
+
               <app-secondary-commander
                 [active]="sidePanelOpen"
                 [saving]="addingPartner"
                 (picked)="choosePartner($event)"
                 [deck]="deck"
-                (selected)="setSecondaryCommander($event)"
+                (removeRequested)="askRemovePartner()"
                 (details)="openCard($event)"
               />
 

@@ -111,7 +111,7 @@ async function panel(
       q.length > 200
     )
       return r.fulfill({ status: 400 });
-    const canPair = format === 'commander';
+    const canPair = format === 'commander' || format === 'brawl';
     const names = [
       'Raised by Giants',
       'Acolyte of Bahamut',
@@ -329,13 +329,17 @@ for (const existing of [false, true]) {
   );
 }
 
-test('Brawl explains why pairing is unavailable', async ({ page }) => {
-  await panel(page, 'brawl');
+test('Brawl offers the pair the server allows', async ({ page }) => {
+  const { writes, id } = await panel(page, 'brawl');
   const partners = page.locator('app-secondary-commander');
-  await expect(partners).toContainText('Brawl allows only one commander.');
-  await expect(partners.locator('input,app-select-menu')).toHaveCount(0);
-  await partners.scrollIntoViewIfNeeded();
-  await capture(page, 'solo');
+  await partners.locator('input').fill('Raised');
+  await partners.locator('.partner-row', { hasText: 'Raised by Giants' }).click();
+  await expect(partners.locator('app-chosen-commander')).toContainText('Raised by Giants');
+  expect(writes).toEqual([
+    { oracleId: id, quantity: 1, board: 'main' },
+    { secondaryCommanderOracleId: id },
+  ]);
+  await capture(page, 'brawl-pair');
 });
 
 test('ordinary Add cards retains its original field and facets', async ({ page }) => {
@@ -374,6 +378,8 @@ test('In deck comes first and keyboard selection, change and removal move focus'
   await page.keyboard.press('Tab');
   await expect(partners.getByRole('button', { name: 'Remove' })).toBeFocused();
   await page.keyboard.press('Space');
+  // The second asks as the first does.
+  await page.locator('app-confirm-dialog .confirm-ok').click();
   await expect(partners.locator('input')).toBeFocused();
   await expect
     .poll(() => writes)
@@ -486,6 +492,21 @@ for (const scale of [1, 2] as const) {
           expect(b.left, where).toBeCloseTo(a.left, 1);
           expect(b.top).toBeGreaterThanOrEqual(a.bottom + 16);
         }
+        // A name wraps between its words, never inside one that fits the line.
+        const split = await rows.locator('strong').evaluateAll((all) =>
+          all.flatMap((el) => {
+            const text = el.firstChild as Text;
+            return Array.from(text.data.matchAll(/\S+/g))
+              .filter((word) => {
+                const range = document.createRange();
+                range.setStart(text, word.index);
+                range.setEnd(text, word.index + word[0].length);
+                return range.getClientRects().length > 1;
+              })
+              .map((word) => word[0]);
+          }),
+        );
+        expect(split, where).toEqual([]);
         const buttons = rows.locator('.change, .remove');
         if (w === 600 && scale === 2) {
           const lines = await rows

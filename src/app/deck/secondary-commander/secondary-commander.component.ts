@@ -20,6 +20,8 @@ import {
   EventEmitter,
   Input,
   Output,
+  effect,
+  untracked,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { DeckDetailDto } from '../../services/deck-api.service';
@@ -46,27 +48,34 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
     @if (incompatible) {
       <p class="problem" role="status">{{ incompatibleText }}</p>
     }
-    @if (card && !changing) {
+    @if (card) {
       <app-chosen-commander
         [card]="card"
+        [canChange]="canPair !== false && !!deck.commanderOracleId"
         (details)="details.emit($event)"
         (changeRequested)="change()"
-        (remove)="selected.emit(null)"
+        (remove)="removeRequested.emit()"
       />
-    } @else {
+      @if (canPair === false) {
+        <p role="status">This commander can’t pair with another card.</p>
+      }
+    }
+    @if (!card || (changing && canPair !== false)) {
       <div #panel class="label" [hidden]="canPair === false">Second commander</div>
       @if (offline()) {
-        <p role="status">Connect to search for a partner.</p>
-      } @else {
-        @if (canPair) {
-          <app-search-input
-            class="is-field"
-            ariaLabel="Search partners"
-            placeholder="Search by name"
-            [value]="query"
-            (valueChange)="type($event)"
-            (debouncedChange)="load()"
-          />
+        <p role="status">Search needs a connection.</p>
+      }
+      @if (canPair) {
+        <app-search-input
+          class="is-field"
+          ariaLabel="Search partners"
+          placeholder="Search by name"
+          [maxLength]="200"
+          [value]="query"
+          (valueChange)="type($event)"
+          (debouncedChange)="load()"
+        />
+        @if (!offline()) {
           @if (partners.length) {
             <div class="partner-list">
               @for (partner of partners | slice: 0 : limit; track partner.oracleId) {
@@ -89,20 +98,16 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
           } @else if (!loading && !failure) {
             <p role="status">No partners found. Try another name.</p>
           }
-        } @else if (canPair === false) {
-          <p role="status">
-            {{
-              deck.format === 'brawl'
-                ? 'Brawl allows only one commander.'
-                : 'This commander can’t pair with another card.'
-            }}
-          </p>
-        } @else if (!deck.commanderOracleId) {
-          <p>Choose a commander first.</p>
         }
-        @if (saving) {
-          <p role="status">Adding partner…</p>
-        }
+      } @else if (canPair === false) {
+        <p role="status">This commander can’t pair with another card.</p>
+      } @else if (!deck.commanderOracleId) {
+        <p>Choose a commander first.</p>
+      }
+      @if (saving) {
+        <p role="status">Adding partner…</p>
+      }
+      @if (!offline()) {
         @if (failure) {
           <app-load-error
             inline
@@ -169,6 +174,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   private readonly injector = inject(Injector);
   private readonly phone = inject(BreakpointsService).isPhone;
   private focusAfterLoad = 0;
+  private wasOffline = false;
   /** Extra reads left to find the deck's own cards before the first list is drawn. */
   private hunt = 2;
   private buffered: CardDto[] = [];
@@ -179,6 +185,21 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   changing = false;
   main = new Set<string>();
   card?: CollectionCardDto;
+  constructor() {
+    // Back online, the search is read again: what was typed offline never left.
+    effect(() => {
+      const offline = this.offline();
+      untracked(() => {
+        if (this.wasOffline && !offline && this.key) {
+          this.type(this.query);
+          this.load();
+          this.cdr.markForCheck();
+        }
+        this.wasOffline = offline;
+      });
+    });
+  }
+
   private focus(selector: string) {
     afterNextRender(
       () => {
@@ -272,7 +293,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   }
 
   load() {
-    if (!this.key) return;
+    if (!this.key || this.offline()) return;
     this.request?.unsubscribe();
     this.loading = true;
     const { commanderOracleId, format } = this.deck;
@@ -320,7 +341,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   }
 
   @Input({ required: true }) deck!: DeckDetailDto;
-  @Output() selected = new EventEmitter<string | null>();
+  @Output() removeRequested = new EventEmitter<void>();
   @Output() details = new EventEmitter<CollectionCardDto>();
   readonly incompatibleText = COMMANDER_PROBLEMS.IncompatiblePair;
   /** The server's verdict on the pair (CR 702.124), not a client re-check. */

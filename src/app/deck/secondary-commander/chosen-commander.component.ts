@@ -27,41 +27,46 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
         <i class="bi bi-image" aria-hidden="true"></i>
       </app-tile-art>
     </button>
-    <div class="copy">
-      <strong>{{ card.cardDetails?.name ?? card.oracleId }}</strong>
-      @if (card.cardDetails; as info) {
-        <div class="meta">
-          {{ info.subtypes.includes('Background') ? 'Background' : info.cardTypes.join(' ') }}
-          <app-mana-cost [cost]="'{' + (info.colorIdentity.join('}{') || 'C') + '}'" />
-        </div>
-      }
-    </div>
-    <div class="actions">
-      <button
-        type="button"
-        class="change cp-search-btn"
-        appNeedsConnection
-        [attr.aria-label]="'Change ' + (card.cardDetails?.name ?? card.oracleId)"
-        (click)="changeRequested.emit()"
-      >
-        <i class="bi bi-search" aria-hidden="true"></i> Change
-      </button>
-      <button
-        type="button"
-        class="remove"
-        appNeedsConnection
-        [attr.aria-label]="'Remove ' + (card.cardDetails?.name ?? card.oracleId)"
-        (click)="remove.emit()"
-      >
-        <!-- A ringed cross fills its box as the lens does; a bare one leaves a wider gap. -->
-        <i class="bi bi-x-circle" aria-hidden="true"></i> Remove
-      </button>
+    <div class="text">
+      <div class="copy">
+        <strong>{{ card.cardDetails?.name ?? card.oracleId }}</strong>
+        @if (card.cardDetails; as info) {
+          <div class="meta">
+            {{ info.subtypes.includes('Background') ? 'Background' : info.cardTypes.join(' ') }}
+            <app-mana-cost [cost]="'{' + (info.colorIdentity.join('}{') || 'C') + '}'" />
+          </div>
+        }
+      </div>
+      <div class="actions">
+        @if (canChange) {
+          <button
+            type="button"
+            class="change cp-search-btn"
+            appNeedsConnection
+            [attr.aria-label]="'Change ' + (card.cardDetails?.name ?? card.oracleId)"
+            (click)="changeRequested.emit()"
+          >
+            <i class="bi bi-search" aria-hidden="true"></i> Change
+          </button>
+        }
+        <button
+          type="button"
+          class="remove"
+          appNeedsConnection
+          [attr.aria-label]="'Remove ' + (card.cardDetails?.name ?? card.oracleId)"
+          (click)="remove.emit()"
+        >
+          <!-- A ringed cross fills its box as the lens does; a bare one leaves a wider gap. -->
+          <i class="bi bi-x-circle" aria-hidden="true"></i> Remove
+        </button>
+      </div>
     </div>
   `,
   styleUrl: './chosen-commander.component.scss',
 })
 export class ChosenCommanderComponent {
   @Input({ required: true }) card!: CollectionCardDto;
+  @Input() canChange = true;
   @Output() details = new EventEmitter<CollectionCardDto>();
   @Output() changeRequested = new EventEmitter<void>();
   @Output() remove = new EventEmitter<void>();

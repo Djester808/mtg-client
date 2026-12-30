@@ -3341,9 +3341,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       return;
     }
     // A commander pick lands on the commander slot, not the board tab.
-    if (this.commanderSearchMode && event.isCommanderEligible) this.flyToCommander(event.flight);
-    else this.flyIntoBoard(event.flight, this.activeBoard);
-    if (!this.commanderSearchMode || !this.inMain(this.currentDeck, event.oracleId))
+    if (!this.commanderSearchMode) {
+      this.flyIntoBoard(event.flight, this.activeBoard);
       this.store.dispatch(
         DeckActions.addCard({
           deckId: this.deckId,
@@ -3351,20 +3350,75 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
             oracleId: event.oracleId,
             quantity: 1,
             scryfallId: event.scryfallId,
-            board: this.commanderSearchMode ? 'main' : this.activeBoard,
+            board: this.activeBoard,
           },
         }),
       );
-    if (this.commanderSearchMode) {
-      // Keep the same Back entry while switching from Find to the chosen card.
-      this.commanderSearchMode = false;
-      this.showSearchPanel = this.swapMode;
-      this.openSidePanel('commander');
-      if (this.currentDeck?.commanderOracleId === event.oracleId)
-        afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
-      else this.focusCommanderId = event.oracleId;
-      this.setCommander(event.oracleId);
+      return;
     }
+    this.flyToCommander(event.flight);
+    // Keep the same Back entry while switching from Find to the chosen card.
+    this.commanderSearchMode = false;
+    this.showSearchPanel = this.swapMode;
+    this.openSidePanel('commander');
+    if (this.currentDeck?.commanderOracleId === event.oracleId)
+      afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
+    else this.focusCommanderId = event.oracleId;
+    this.designateCommander(event.oracleId, event.scryfallId);
+  }
+
+  private addingCommander = false;
+
+  /**
+   * Adds the card first and names it only once it is in the deck: a refused add leaves the
+   * old commander in place, and no deck names a card it does not hold.
+   */
+  private designateCommander(oracleId: string, scryfallId: string): void {
+    const deck = this.currentDeck;
+    if (!deck || this.addingCommander) return;
+    if (this.inMain(deck, oracleId)) {
+      this.setCommander(oracleId);
+      return;
+    }
+    this.addingCommander = true;
+    this.deckApi
+      .addCard(deck.id, { oracleId, scryfallId, quantity: 1, board: 'main' })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (row) => {
+          this.addingCommander = false;
+          this.store.dispatch(DeckActions.addCardSuccess({ deckId: deck.id, card: row }));
+          if (
+            this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
+            this.currentDeck?.format === deck.format
+          )
+            this.designateAdded(
+              row.cardDetails?.name ?? 'The card',
+              this.commanderPatch(oracleId),
+              'commander',
+            );
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          this.addingCommander = false;
+          this.focusCommanderId = null;
+          this.store.dispatch(
+            DeckActions.addCardFailure({ deckId: deck.id, error: describeHttpError(err) }),
+          );
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  /** Naming the second card first swaps the two in one write, so no card holds both slots. */
+  private commanderPatch(oracleId: string | null) {
+    const deck = this.currentDeck;
+    return {
+      commanderOracleId: oracleId,
+      ...(oracleId && deck?.secondaryCommanderOracleId === oracleId
+        ? { secondaryCommanderOracleId: deck.commanderOracleId ?? null }
+        : {}),
+    };
   }
 
   onFitRequested(event: { card: CardDto; commanderCard: CardDto }): void {
@@ -3812,7 +3866,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   setCommander(oracleId: string | null): void {
     this.showCommanderPicker = false;
     this.store.dispatch(
-      DeckActions.updateDeckMeta({ id: this.deckId, commanderOracleId: oracleId }),
+      DeckActions.updateDeckMeta({ id: this.deckId, ...this.commanderPatch(oracleId) }),
     );
     this.cdr.markForCheck();
   }
@@ -3821,12 +3875,35 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   // dialog's outputs), and Angular marks an OnPush view dirty for those: no markForCheck.
   /** Remove only opens the question: one tap must not take the commander off the deck. */
   askRemoveCommander(card: CollectionCardDto): void {
+    this.removingPartner = false;
     this.removeCommanderTarget = card;
+  }
+
+  removingPartner = false;
+
+  askRemovePartner(): void {
+    const id = this.currentDeck?.secondaryCommanderOracleId;
+    this.removeCommanderTarget = this.currentDeck?.cards.find((c) => c.oracleId === id) ?? null;
+    this.removingPartner = true;
   }
 
   confirmRemoveCommander(): void {
     this.removeCommanderTarget = null;
-    this.setCommander(null);
+    const partner = this.removingPartner;
+    if (partner) this.setSecondaryCommander(null);
+    else this.setCommander(null);
+    // The button that asked is gone with its card.
+    const next = partner
+      ? ['app-secondary-commander input', '.cp-portrait-wrap .change']
+      : ['.cp-portrait-wrap button.cp-portrait'];
+    afterNextRender(
+      () =>
+        next
+          .map((s) => this.host.nativeElement.querySelector<HTMLElement>('.side-panel ' + s))
+          .find((el) => el)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   cancelRemoveCommander(): void {
@@ -3854,7 +3931,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
             this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
             this.currentDeck?.format === deck.format
           )
-            this.designateAdded(card);
+            this.designateAdded(
+              card.name,
+              { secondaryCommanderOracleId: card.oracleId },
+              'second commander',
+            );
           this.cdr.markForCheck();
         },
         error: (err) => {
@@ -3868,19 +3949,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /** A refusal here leaves a card the reader did not add by hand, so it says so. */
-  private designateAdded(card: CardDto): void {
+  private designateAdded(
+    name: string,
+    patch: { commanderOracleId?: string | null; secondaryCommanderOracleId?: string | null },
+    role: string,
+  ): void {
     this.sendSave(
-      (ticket) =>
-        DeckActions.updateDeckMeta({
-          id: this.deckId,
-          secondaryCommanderOracleId: card.oracleId,
-          ticket,
-        }),
+      (ticket) => DeckActions.updateDeckMeta({ id: this.deckId, ...patch, ticket }),
       (error, gone) => {
         if (error && !gone)
-          this.toast.error(
-            card.name + ' was added to the deck, but not made second commander: ' + error,
-          );
+          this.toast.error(name + ' was added to the deck, but not made ' + role + ': ' + error);
       },
     );
   }
@@ -3928,18 +4006,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
       // Dropped onto the commander slot — the drag was the motion, so just bump the slot.
       this.flyToCommander();
-      if (!this.inMain(deck, searchCard.oracleId))
-        this.store.dispatch(
-          DeckActions.addCard({
-            deckId: this.deckId,
-            request: {
-              oracleId: searchCard.oracleId,
-              quantity: 1,
-              scryfallId: searchCard.scryfallId,
-            },
-          }),
-        );
-      this.setCommander(searchCard.oracleId);
+      this.designateCommander(searchCard.oracleId, searchCard.scryfallId);
       return;
     }
 

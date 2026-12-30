@@ -3,6 +3,8 @@ import { provideHttpClientTesting, HttpTestingController } from '@angular/common
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 
 import { SecondaryCommanderComponent } from './secondary-commander.component';
+import { signal } from '@angular/core';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { CollectionCardDto } from '../../models/card.models';
@@ -152,7 +154,7 @@ describe('SecondaryCommanderComponent', () => {
     const { root, fixture, request } = open('brawl');
     request().flush({ canPair: false, total: 0, cards: [] });
     fixture.detectChanges();
-    expect(root.textContent).toContain('Brawl allows only one commander.');
+    expect(root.textContent).toContain('This commander can’t pair with another card.');
     expect(root.querySelector('input,app-select-menu')).toBeNull();
     const solo = open();
     solo.request().flush({ canPair: false, total: 0, cards: [] });
@@ -185,11 +187,11 @@ describe('SecondaryCommanderComponent', () => {
       cards: [second],
     });
     fixture.detectChanges();
-    const selected = spyOn(fixture.componentInstance.selected, 'emit');
+    const removed = spyOn(fixture.componentInstance.removeRequested, 'emit');
     const details = spyOn(fixture.componentInstance.details, 'emit');
     const root: HTMLElement = fixture.nativeElement;
     root.querySelector<HTMLButtonElement>('app-chosen-commander .remove')!.click();
-    expect(selected).toHaveBeenCalledWith(null);
+    expect(removed).toHaveBeenCalled();
     root.querySelector<HTMLButtonElement>('button:has(app-tile-art)')!.click();
     expect(details).toHaveBeenCalledWith(second);
   });
@@ -225,5 +227,90 @@ describe('SecondaryCommanderComponent', () => {
     } as DeckDetailDto;
     expect(DeckCommanders.cards(deck)).toEqual([first, second]);
     expect(DeckCommanders.isSelected(deck, other)).toBeFalse();
+  });
+});
+
+describe('SecondaryCommanderComponent — states', () => {
+  const offline = signal(false);
+  const first = '0000cccc-0000-4000-8000-000000000001';
+  beforeEach(() => {
+    offline.set(false);
+    TestBed.configureTestingModule({
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: OfflineNoticeService, useValue: { offline } },
+      ],
+    });
+  });
+  function open(extra: Partial<DeckDetailDto> = {}, format = 'commander') {
+    const fixture = TestBed.createComponent(SecondaryCommanderComponent);
+    fixture.componentRef.setInput('deck', {
+      commanderOracleId: first,
+      format,
+      cards: [card(first), card('second')],
+      ...extra,
+    });
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const request = () =>
+      TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/partners'));
+    const field = () => root.querySelector<HTMLInputElement>('input');
+    return { fixture, root, request, field };
+  }
+
+  it('keeps a set second card and Remove, with the reason and no Change, when it cannot pair', () => {
+    const { fixture, root, request } = open({ secondaryCommanderOracleId: 'second' });
+    request().flush({ canPair: false, total: 0, cards: [] });
+    fixture.detectChanges();
+    expect(root.querySelector('app-chosen-commander .remove')).not.toBeNull();
+    expect(root.querySelector('app-chosen-commander .change')).toBeNull();
+    expect(root.textContent).toContain('This commander can’t pair with another card.');
+  });
+
+  it('offers a Brawl pair the server allows', () => {
+    const { fixture, root, request } = open({}, 'brawl');
+    request().flush({ canPair: true, total: 1, cards: [makeCard({ oracleId: 'p', name: 'Pal' })] });
+    fixture.detectChanges();
+    expect(root.querySelector('.partner-row')!.textContent).toContain('Pal');
+  });
+
+  it('keeps the field and its focus offline, says why, and searches again online', () => {
+    const { fixture, root, request, field } = open();
+    request().flush({ canPair: true, total: 0, cards: [] });
+    fixture.detectChanges();
+    document.body.appendChild(root);
+    const input = field()!;
+    input.focus();
+    offline.set(true);
+    TestBed.flushEffects();
+    fixture.detectChanges();
+    expect(field()).toBe(input);
+    expect(document.activeElement).toBe(input);
+    expect(root.textContent).toContain('Search needs a connection.');
+    offline.set(false);
+    TestBed.flushEffects();
+    fixture.detectChanges();
+    request().flush({ canPair: true, total: 0, cards: [] });
+    root.remove();
+  });
+
+  it('limits the partner search to 200 characters', () => {
+    const { fixture, request, field } = open();
+    request().flush({ canPair: true, total: 0, cards: [] });
+    fixture.detectChanges();
+    expect(field()!.maxLength).toBe(200);
+  });
+
+  it('cancels the running partner request as soon as the reader types', () => {
+    const { fixture, request, field } = open();
+    request().flush({ canPair: true, total: 0, cards: [] });
+    fixture.detectChanges();
+    fixture.componentInstance.load();
+    const running = request();
+    field()!.value = 'a';
+    field()!.dispatchEvent(new Event('input'));
+    expect(running.cancelled).toBeTrue();
+    fixture.destroy();
   });
 });

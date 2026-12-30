@@ -2,18 +2,15 @@
 @use '../../../styles/add-controls' as *;
 :host {
   @include ctl-label;
-  display: grid;
-  grid-template-columns: var(--commander-width, 104px) minmax(0, 1fr);
-  grid-template-rows: auto 1fr;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px 12px;
-  align-items: start;
-  container-type: inline-size;
+  align-items: flex-start;
   min-width: 0;
 }
 .picture {
   @include card-surface;
-  width: 100%;
-  grid-row: 1 / 3;
+  flex: 0 0 var(--commander-width, 104px);
   aspect-ratio: 5 / 7;
   padding: 0;
   border: 0;
@@ -40,8 +37,15 @@ app-tile-art {
     border-radius: inherit;
   }
 }
+// The words stay beside the scan while the longest of them fits there, and go under it whole
+// when it does not. Only a word longer than the full line breaks.
+.text {
+  flex: 1 1 min-content;
+  min-width: 0;
+  max-width: 100%;
+}
 .copy {
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   line-height: 1.35;
 }
 strong {
@@ -53,6 +57,9 @@ strong {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
+}
+.actions {
+  margin-top: 8px;
 }
 .meta {
   margin-top: 4px;
@@ -68,21 +75,4 @@ strong {
 }
 .actions .remove {
   color: var(--danger-text);
-}
-// At large text a single control can outgrow the space beside the scan.
-@container (max-width: 16em) {
-  .picture {
-    grid-row: 1;
-  }
-  .actions {
-    grid-column: 1 / -1;
-  }
-}
-
-// Beside a 144 px picture at the start of the two-column range, keep the
-// enlarged name at the control size so punctuation stays with its word.
-@container (max-width: 10em) {
-  strong {
-    font-size: calc(13px * var(--text-scale, 1));
-  }
 }
