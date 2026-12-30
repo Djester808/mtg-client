@@ -821,6 +821,7 @@
     [card]="card.oracleId"
     [printings]="printingOptions(card.oracleId)"
     [printingsFailed]="!!printingsFailure(card.oracleId)"
+    [printingsLoaded]="printings.has(card.oracleId)"
     [printing]="searchSelectedScryfallId.get(card.oracleId) ?? null"
     [printingError]="addErrors.has(card.oracleId)"
     (menuOpened)="onSelectFocus(card.oracleId)"

@@ -8,6 +8,7 @@ import {
 } from '../../models/collection-import.models';
 import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
+import { PrintingsService } from '../../services/printings.service';
 import { NO_OWNER_FIELDS, importPrinting, importRow } from '../../utils/collection-import.spec';
 import { IMPORT_MAX_FILE_BYTES, IMPORT_PREVIEW_TIMEOUT_MS } from '../../utils/collection-import';
 
@@ -716,6 +717,67 @@ describe('Collection import sheet', () => {
     expect(sheet.fixes().get(4)?.candidates.length).toBe(2);
     expect(text()).not.toContain('No printing of this card is in the catalogue.');
   });
+
+  it('distinguishes failed printings from an empty catalogue and retries Find card', () => {
+    readFile();
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+    const find = () => {
+      click('Find card');
+      http
+        .expectOne('/api/cards/by-name?name=Lightning%20Bolt')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      const rows = http.expectOne('/api/collections/c1/rows');
+      expect(rows.request.body).toEqual(['bolt']);
+      rows.flush([]);
+      return http.expectOne('/api/cards/bolt/printings');
+    };
+    const detail = "Printings didn't load. Try again.";
+    find().flush({ detail }, { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.import-row-error').textContent.trim()).toBe(
+      detail,
+    );
+    expect(text()).not.toContain('No printing of this card is in the catalogue.');
+    expect(sheet.choices().has(4)).toBeFalse();
+    find().flush([
+      { scryfallId: 'm11', setCode: 'm11', setName: 'Magic 2011', collectorNumber: '149' },
+    ]);
+    fixture.detectChanges();
+    expect(text()).not.toContain(detail);
+    expect(sheet.choices().get(4)?.scryfallId).toBe('m11');
+  });
+
+  // The counts answer last, by when another screen's retry has cleared the noted failure.
+  for (const [name, status, detail, shown] of [
+    [
+      'the failure that came with the list',
+      429,
+      'Too many requests. Try again in 3 seconds.',
+      'Too many requests. Try again in 3 seconds.',
+    ],
+    ['the standard words for a failure with none', 400, '', "Printings didn't load. Try again."],
+  ] as const) {
+    it(`keeps ${name} after a later lookup succeeds`, () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      http
+        .expectOne('/api/cards/by-name?name=Lightning%20Bolt')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      const rows = http.expectOne('/api/collections/c1/rows');
+      http.expectOne('/api/cards/bolt/printings').flush({ detail }, { status, statusText: 'x' });
+      TestBed.inject(PrintingsService).get('bolt').subscribe();
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      expect(TestBed.inject(PrintingsService).failure('bolt')).toBeNull();
+      rows.flush([]);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.import-row-error').textContent.trim()).toBe(
+        shown,
+      );
+    });
+  }
 
   it('says so when the catalogue holds no printing of the card', () => {
     readFile();

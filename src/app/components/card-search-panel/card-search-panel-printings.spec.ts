@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { ComponentFixture, fakeAsync, flush, TestBed, tick } from '@angular/core/testing';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { Actions } from '@ngrx/effects';
+import { provideMockStore } from '@ngrx/store/testing';
 import { NEVER } from 'rxjs';
 import { makeCard } from '../../testing/test-factories';
 import { CardSearchPanelComponent } from './card-search-panel.component';
@@ -37,6 +38,8 @@ describe('CardSearchPanelComponent printings that fail', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideNoopAnimations(),
+        // The collection strip reads the collection from the store.
+        provideMockStore(),
         { provide: Actions, useValue: new Actions(NEVER) },
       ],
     });
@@ -56,6 +59,39 @@ describe('CardSearchPanelComponent printings that fail', () => {
     fixture.detectChanges();
     expect(line()).toBeNull();
     expect(el().querySelector('.result-row .set-static')!.textContent).toContain('ELD');
+    fixture.destroy();
+    flush();
+  }));
+
+  it('stops loading when Try again finds no printings', fakeAsync(() => {
+    search(502, "Printings didn't load. Try again.");
+    expect(line()!.querySelector('.empty-title')!.textContent).toBe("Printings didn't load");
+    retry().click();
+    printings().flush([]);
+    fixture.detectChanges();
+    expect(line()).toBeNull();
+    el().querySelector<HTMLButtonElement>('.result-row .result-set-menu .asm-btn')!.click();
+    fixture.detectChanges();
+    expect(document.querySelector('.asm-menu .app-menu-empty')!.textContent?.trim()).toBe(
+      'No printings found',
+    );
+    http.expectNone('/api/cards/o/printings');
+    fixture.destroy();
+    flush();
+  }));
+
+  it('says none were found in the collection strip after an empty answer', fakeAsync(() => {
+    // The strip is the board tile's; a narrow Karma window would draw rows instead.
+    spyOn(fixture.componentInstance.breakpoints, 'isNavCollapsed').and.returnValue(false);
+    fixture.componentInstance.boardMode = true;
+    fixture.componentInstance.collectionId = 'col-1';
+    search(502, "Printings didn't load. Try again.");
+    el().querySelector<HTMLButtonElement>('.result-tile app-load-error button')!.click();
+    printings().flush([]);
+    fixture.detectChanges();
+    el().querySelector<HTMLButtonElement>('.result-tile .fc-pick')!.click();
+    fixture.detectChanges();
+    expect(document.querySelector('.tile-menu')!.textContent).toContain('None found');
     fixture.destroy();
     flush();
   }));

@@ -5,6 +5,8 @@ const skipped = 'Not added';
 const changed = 'Added, but changed';
 const check = 'Check in deck';
 const reasons = new Map<string, [string, string]>([
+  ['printingUnavailable', [changed, 'Printings didn’t load. Added without this printing.']],
+  ['finishUnchecked', [skipped, 'The finish couldn’t be checked. Add this card in the deck.']],
   ['printingFallback', [changed, 'That printing doesn’t exist. The newest one was used.']],
   ['extraCommander', [changed, 'There are already two commanders. Kept in the main deck.']],
   ['commanderNotAllowed', [changed, 'This format has no commanders. Kept in the main deck.']],
@@ -67,9 +69,15 @@ export function importReview(result: ImportDeckResult) {
   // "The newest one was used" is untrue of a line that was then left out.
   const fallback = reasons.get('printingFallback')![1];
   const finish = reasons.get('finish')![1];
+  const unavailable = reasons.get('printingUnavailable')![1];
   for (const row of rows) {
     if (row.messages.includes(fallback) && row.messages.includes(finish))
       row.messages = [noSuchPrinting];
+    // A .dek line can hold skipped and added cards: "Added" alone would read as all of them.
+    if (row.group === skipped)
+      row.messages = row.messages.map((message) =>
+        message === unavailable ? 'Printings didn’t load for some added cards.' : message,
+      );
   }
   const groups = [skipped, changed, check]
     .map((heading) => ({ heading, rows: rows.filter((r) => r.group === heading) }))

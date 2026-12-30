@@ -1,5 +1,6 @@
 import {
   test,
+  fonts,
   expect,
   openScreen,
   openDialog,
@@ -16,6 +17,18 @@ import type { Locator } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 const endpoint = '**/api/decks/import';
 const cases = [
+  [
+    'printingUnavailable',
+    'Added, but changed',
+    'Printings didn’t load. Added without this printing.',
+    '4 Spellstutter Sprite (MM3) 50',
+  ],
+  [
+    'finishUnchecked',
+    'Not added',
+    'The finish couldn’t be checked. Add this card in the deck.',
+    '1 Island *E*',
+  ],
   [
     'printingFallback',
     'Added, but changed',
@@ -49,7 +62,7 @@ const cases = [
   ['other', 'Check in deck', 'Check this line in the deck.', '1 Plains'],
 ];
 const issues = cases.map(([reason, , , text], i) => ({ reason, text, line: i + 1 }));
-issues.push({ reason: 'unmatched', line: 12, text: '1 Goblin Guidee' });
+issues.push({ reason: 'unmatched', line: cases.length + 1, text: '1 Goblin Guidee' });
 const list = issues.map((i) => i.text).join('\n');
 const file = {
   name: 'Faeries.txt',
@@ -66,8 +79,8 @@ const result = {
 const mixed = {
   ...result,
   issues,
-  cardsResolved: 5,
-  cardsTotal: 12,
+  cardsResolved: 6,
+  cardsTotal: issues.length,
   unresolvedCards: issues
     .filter((i) => cases.find(([key]) => key === i.reason)?.[1] === 'Not added')
     .map((i) => i.text),
@@ -145,7 +158,7 @@ test('each issue names its line and consequence before Open deck', async ({ page
   await page.route(endpoint, (r) => r.fulfill({ json: mixed }));
   await modal.locator('textarea').fill(list);
   await submit(modal).click();
-  await expect(modal.getByRole('status')).toContainText('16 cards added. 12 lines need a look.');
+  await expect(modal.getByRole('status')).toContainText('16 cards added. 14 lines need a look.');
   for (const [i, [, heading, why, text]] of cases.entries()) {
     const row = modal
       .locator('section')
@@ -166,6 +179,48 @@ test('each issue names its line and consequence before Open deck', async ({ page
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(new RegExp('/deck/' + deck.id + '$'));
 });
+test('printing lookup failures give each line its next step', async ({ page }) => {
+  const modal = await openDialog(page, 'Import Deck');
+  const entries = issues.slice(0, 2);
+  const text = entries.map((i) => i.text).join('\n');
+  const card = deck.cards[0];
+  const cardDetails = { ...card.cardDetails, cardId: card.oracleId };
+  const unpinned = { ...card, cardDetails, scryfallId: null };
+  const json = {
+    ...result,
+    deck: { ...deck, name: 'Imported Deck', cards: [unpinned] },
+    cardsResolved: 1,
+    cardsTotal: 2,
+    unresolvedCards: [entries[1].text],
+    issues: entries,
+  };
+  await page.route(endpoint, (r) => r.fulfill({ json }));
+  await modal.locator('textarea').fill(text);
+  const request = page.waitForRequest(endpoint);
+  await submit(modal).click();
+  const sent = await request;
+  expect(sent.method()).toBe('POST');
+  expect(sent.postDataJSON()).toEqual({ text });
+  await expect(modal.getByRole('status')).toContainText('4 cards added. 2 lines need a look.');
+  const messages = modal.locator('[data-line] div > div');
+  await expect(messages).toHaveText([cases[1][2], cases[0][2]]);
+  if (page.viewportSize()?.width === 375) {
+    await fonts(page, 'dejavu');
+    const lines = await messages.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        return range.getClientRects().length;
+      }),
+    );
+    expect(lines).toHaveLength(2);
+    for (const count of lines) {
+      expect(count).toBeGreaterThan(0);
+      expect(count).toBeLessThanOrEqual(2);
+    }
+  }
+});
+
 test('the window is titled Import deck and Format reads like the name field', async ({ page }) => {
   const modal = await openDialog(page, 'Import Deck');
   await expect(modal.getByRole('heading', { name: 'Import deck', exact: true })).toBeVisible();
@@ -249,7 +304,7 @@ for (const [status, why] of [
     await expect.poll(() => attempts).toBe(2);
   });
 }
-test('the form and twelve mixed issues keep the primary action visible at both text sizes', async ({
+test('the form and mixed issues keep the primary action visible at both text sizes', async ({
   page,
 }, info) => {
   test.setTimeout(90000);
@@ -300,7 +355,7 @@ test('the form and twelve mixed issues keep the primary action visible at both t
       await expect(modal.getByRole('alert')).toBeVisible();
       await shot('failure');
       await submit(modal).click();
-      await expect(modal.getByRole('listitem')).toHaveCount(12);
+      await expect(modal.getByRole('listitem')).toHaveCount(issues.length);
       await shot('issues');
       await page.keyboard.press('Escape');
       await expect(modal).toHaveCount(0);

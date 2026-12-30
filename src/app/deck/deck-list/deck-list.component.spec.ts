@@ -2324,6 +2324,18 @@ describe('Deck list organisation', () => {
     const t = await importing();
     const cases = [
       [
+        'printingUnavailable',
+        'Added, but changed',
+        'Printings didn’t load. Added without this printing.',
+        '4 Spellstutter Sprite (MM3) 50',
+      ],
+      [
+        'finishUnchecked',
+        'Not added',
+        'The finish couldn’t be checked. Add this card in the deck.',
+        '1 Island *E*',
+      ],
+      [
         'printingFallback',
         'Added, but changed',
         'That printing doesn’t exist. The newest one was used.',
@@ -2365,7 +2377,7 @@ describe('Deck list organisation', () => {
     const both = ['printingFallback', 'finish'].map((reason) => ({
       reason,
       text: '1 Forest *E*',
-      line: 12,
+      line: 14,
     }));
     t.fill('textarea', issues.map((i) => i.text).join('\n'));
     t.click('.import-modal .submit-btn');
@@ -2373,15 +2385,15 @@ describe('Deck list organisation', () => {
     // A .dek line is XML: the reader is shown its count and name.
     const dek = {
       reason: 'unmatched',
-      line: 13,
+      line: 15,
       text: '<Cards CatID="1" Quantity="4" Sideboard="false" Name="Urza&apos;s Saga" />',
     };
     t.http.expectOne(endpoint).flush({ ...answer, issues: [...issues, issues[0], ...both, dek] });
     t.get().flush(mixed);
     const summary = t.query('#import-result-summary');
     expect(summary.textContent).toContain('Imported Deck');
-    expect(summary.textContent).toContain('4 cards added. 13 lines need a look.');
-    expect(t.query('[data-line="13"] strong').textContent).toBe("4 Urza's Saga");
+    expect(summary.textContent).toContain('4 cards added. 15 lines need a look.');
+    expect(t.query('[data-line="15"] strong').textContent).toBe("4 Urza's Saga");
     expect(document.activeElement).toBe(t.query('.submit-btn'));
     expect(document.activeElement!.getAttribute('aria-describedby')).toBe(summary.id);
     cases.forEach(([, heading, why, text], i) => {
@@ -2392,7 +2404,7 @@ describe('Deck list organisation', () => {
       expect(row.textContent).toContain(why);
     });
     expect(t.el.querySelectorAll('[data-line="1"] div > div').length).toBe(1);
-    const row = t.query('[data-line="12"]');
+    const row = t.query('[data-line="14"]');
     expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
     expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
       'That printing doesn’t exist, and no other comes in that finish.',
@@ -2405,10 +2417,30 @@ describe('Deck list organisation', () => {
       );
     expect(starts('.line-number').size).toBe(1);
     expect(starts('div').size).toBe(1);
-    expect(t.el.querySelectorAll('[data-line]').length).toBe(13);
+    expect(t.el.querySelectorAll('[data-line]').length).toBe(15);
     t.click('.import-modal .submit-btn');
     await t.fixture.whenStable();
     expect(TestBed.inject(Router).url).toBe('/deck/' + detail.id);
+  });
+  it('keeps a mixed .dek line under Not added and distinguishes its added and skipped cards', async () => {
+    const t = await importing();
+    const text = '<Cards Quantity="1" Name="Forest" /><Cards Quantity="1" Name="Island" />';
+    t.fill('textarea', text);
+    t.click('.import-modal .submit-btn');
+    const issues = ['printingUnavailable', 'unmatched'].map((reason) => ({
+      reason,
+      line: 1,
+      text,
+    }));
+    t.http.expectOne(endpoint).flush({ ...answer, issues });
+    t.get().flush(mixed);
+    const row = t.query('[data-line="1"]');
+    expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
+    expect(row.querySelector('strong')!.textContent).toBe('1 Forest, 1 Island');
+    expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
+      'Printings didn’t load for some added cards.',
+      'No card has this name.',
+    ]);
   });
   const blue = {
     ...answer,

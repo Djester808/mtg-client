@@ -537,7 +537,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   constructor(
     private api: CardApiService,
-    private printings: PrintingsService,
+    protected readonly printings: PrintingsService,
     private cdr: ChangeDetectorRef,
     private elRef: ElementRef,
   ) {
@@ -554,6 +554,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** What an open picker with no printings says: not "Loading…" once the load has failed. */
   printingsEmptyLabel(oracleId: string): string {
+    if (this.printings.has(oracleId)) return 'No printings found';
     return this.printingsFailure(oracleId) ? "Printings didn't load" : 'Loading…';
   }
 
