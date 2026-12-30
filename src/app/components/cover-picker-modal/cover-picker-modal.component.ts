@@ -36,6 +36,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 })
 export class CoverPickerModalComponent implements OnDestroy {
   @Input() currentCoverUri: string | null = null;
+  @Input() allowRemoval = false;
   @Output() coverSelected = new EventEmitter<string | null>();
   @Output() closed = new EventEmitter<void>();
 

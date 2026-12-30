@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import {
   FormsModule,
@@ -41,10 +42,8 @@ import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
-import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
 import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
-import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { flyCardGhost } from '../../shared/fly-card';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SaveStatusComponent } from '../../components/save-status/save-status.component';
@@ -58,6 +57,7 @@ import { injectSaveAnswer } from '../../store/save-answer';
   imports: [
     CommonModule,
     TileArtComponent,
+    NoArtComponent,
     FormsModule,
     ReactiveFormsModule,
     CoverPickerModalComponent,
@@ -67,8 +67,6 @@ import { injectSaveAnswer } from '../../store/save-answer';
     RouterLink,
     DialogFocusDirective,
     TileMenuComponent,
-    NameClampDirective,
-    NameClampToggleComponent,
     NeedsConnectionDirective,
     SaveStatusComponent,
   ],

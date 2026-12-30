@@ -52,8 +52,23 @@ async function open(page: Page, context: BrowserContext) {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   await sweepFixtures(page, 'deck-detail');
+  // The server's verdict is what marks a card; the bolt is the one outside the format.
+  const legality = {
+    isLegal: false,
+    cardCount: 17,
+    issues: [],
+    cards: [
+      {
+        oracleId: 'oracle-bolt',
+        name: 'Lightning Bolt',
+        copies: 1,
+        issues: ['NotLegal'],
+        outsideColors: [],
+      },
+    ],
+  };
   await page.route('**/api/decks/' + deck.id, (r) =>
-    r.fulfill({ json: { ...deck, cards: CARDS } }),
+    r.fulfill({ json: { ...deck, cards: CARDS, legality } }),
   );
   // The server answers with the oracle ids the account owns a copy of.
   await page.route('**/api/collections/owned-oracle-ids', (r) =>
