@@ -1868,6 +1868,34 @@ describe('CollectionDetailComponent — the tile’s bar (MtgEngine#741)', () =>
     fixture.destroy();
     host.remove();
   });
+
+  // A row with no set code has an empty printing menu until the lookup answers (MtgEngine#1135).
+  for (const [state, strip, picker] of [
+    ['failed', "Didn't load", "Printings didn't load"],
+    ['found nothing', 'None found', 'No printings found'],
+  ]) {
+    it(`says so in both printing menus of a tile when the lookup ${state}`, async () => {
+      const { printings } = await setupTestBed();
+      printings.has.and.returnValue(state === 'found nothing');
+      printings.failure.and.returnValue(state === 'failed' ? { message: '' } : null);
+      const fixture = TestBed.createComponent(CollectionDetailComponent);
+      withCards(TestBed.inject(MockStore), [row('bare', '')]);
+      fixture.detectChanges();
+      const host: HTMLElement = fixture.nativeElement;
+      document.body.appendChild(host);
+      host.querySelector<HTMLElement>('.card-wrap .fc-pick')!.click();
+      fixture.detectChanges();
+      expect(document.querySelector('.tile-menu')!.textContent).toContain(strip);
+      fixture.componentInstance.qtySheetId = 'bare';
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      document.querySelector<HTMLButtonElement>('.set-select-menu .asm-btn')!.click();
+      fixture.detectChanges();
+      expect(document.querySelector('.asm-menu .app-menu-empty')!.textContent!.trim()).toBe(picker);
+      fixture.destroy();
+      host.remove();
+    });
+  }
 });
 
 // A strip's − on a card's last copy takes the tile, and the control pressed, off the page.

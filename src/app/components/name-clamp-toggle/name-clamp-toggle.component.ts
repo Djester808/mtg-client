@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 import { NameClampDirective } from '../../shared/name-clamp.directive';
 
 /**
- * The button that opens a clamped tile name in full (MtgEngine#318). It sits under the
- * name in the collection and deck tiles, and only exists while the name is cut.
+ * The button that opens a clamped name in full (MtgEngine#318). It sits under the binder
+ * title in the collection header, and only exists while the name is cut.
  */
 @Component({
   selector: 'app-name-clamp-toggle',

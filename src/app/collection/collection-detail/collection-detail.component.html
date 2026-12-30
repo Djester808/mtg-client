@@ -625,7 +625,7 @@
     </span>
     <app-select-menu
       ariaLabel="Printing"
-      emptyLabel="Loading…"
+      [emptyLabel]="printingsEmptyLabel(card)"
       *ngIf="!singlePrintingLabel(card)"
       class="set-select-menu"
       [disabled]="offline()"
@@ -642,6 +642,8 @@
     [density]="density"
     [card]="card.id"
     [printings]="printingOptions(card)"
+    [printingsFailed]="printingsFailed(card)"
+    [printingsLoaded]="printingsLoaded(card)"
     [printing]="pickerValue(card)"
     (menuOpened)="onSelectFocus(card)"
     (printingChange)="onSetChange(card, $event)"

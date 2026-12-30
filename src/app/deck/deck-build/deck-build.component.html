@@ -16,12 +16,12 @@
 >
   <div buildWarning>
     @if (search.previewCard; as card) {
-      @if (state.warnings(card, card.oracleId); as warnings) {
+      @if (
+        state.previewRow ? state.rowWarnings(state.previewRow) : state.warnings(card);
+        as warnings
+      ) {
         @if (warnings.length) {
-          <strong
-            ><i class="bi bi-exclamation-triangle" aria-hidden="true"></i>
-            {{ warnings.join(' · ') }}</strong
-          >
+          <strong class="rule-reason"><app-rule-words [words]="warnings" /></strong>
         }
       }
     }
@@ -154,8 +154,9 @@
                 state.byOracle().get(card.oracleId)?.[0]?.scryfallId
               )
             "
-            [warnings]="state.warnings(card, card.oracleId)"
+            [warnings]="state.warnings(card)"
             (preview)="
+              state.previewRow = null;
               search.openPreview(card, state.byOracle().get(card.oracleId)?.[0]?.scryfallId)
             "
             (step)="searchEdit(card, $event)"
@@ -242,10 +243,12 @@
               #item
               [card]="row.cardDetails"
               [row]="row"
-              [warnings]="state.warnings(row.cardDetails, row.oracleId)"
+              [warnings]="state.rowWarnings(row)"
               [unowned]="state.isUnowned(row.oracleId)"
               (step)="edit(row, $event, item.element)"
-              (preview)="search.openPreview(row.cardDetails!, row.scryfallId)"
+              (preview)="
+                state.previewRow = row; search.openPreview(row.cardDetails!, row.scryfallId)
+              "
             />
           }
         } @empty {

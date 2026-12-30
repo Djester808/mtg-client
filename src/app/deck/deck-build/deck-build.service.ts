@@ -2,24 +2,19 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
-import { BRAWL_LEGALITY_KEY, CardDto, CollectionCardDto } from '../../models/card.models';
+import { CardDto, CollectionCardDto } from '../../models/card.models';
 import { EMPTY_FILTER } from '../../models/card-filters';
 import { collectionValuation } from '../../models/collection-valuation';
 import { CardGridFilterService, CardSection } from '../../services/card-grid-filter.service';
-import { DeckDetailDto, CardLegalityIssue } from '../../services/deck-api.service';
+import { DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { colorIdentityViolations, isUnowned } from '../../utils/card.utils';
+import { isUnowned } from '../../utils/card.utils';
 import { colorSelectionToken } from '../../utils/color-filter';
 import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
 import { deckStatus } from '../deck-status/deck-status';
 
-const reason: Record<CardLegalityIssue, string> = {
-  ColorIdentity: 'Off color',
-  TooManyCopies: 'Too many',
-  Restricted: 'Too many',
-  Banned: 'Banned',
-  NotLegal: 'Not legal',
-};
+import { reason, searchWarnings } from '../card-rules';
+import { DeckCommanders } from '../deck-commanders';
 
 @Injectable()
 export class DeckBuildService {
@@ -49,14 +44,7 @@ export class DeckBuildService {
     const { copies, value, priced } = collectionValuation(cards);
     return { count: copies, cost: value, unpriced: copies - priced };
   });
-  readonly identity = computed(() => {
-    const deck = this.deck();
-    const main = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
-    const commander = main.find((c) => c.oracleId === deck.commanderOracleId)?.cardDetails;
-    if (!commander || (deck.format !== 'commander' && deck.format !== 'brawl')) return null;
-    const partner = main.find((c) => c.oracleId === deck.secondaryCommanderOracleId);
-    return [...(commander.colorIdentity ?? []), ...(partner?.cardDetails?.colorIdentity ?? [])];
-  });
+  readonly identity = computed(() => DeckCommanders.identity(this.deck()));
   /** Keeps a search with no typed name to the cards the deck's format allows. A format that is
    *  not one plain word would be read as a card name. The API ignores a format it does not know. */
   readonly pool = computed(() => {
@@ -72,10 +60,15 @@ export class DeckBuildService {
     const pool = this.pool();
     return pool ? `${colors ?? 'cmc>=0'} ${pool}` : colors;
   });
-  readonly errors = computed(
-    () =>
-      new Map(this.deck().legality?.cards.map((c) => [c.oracleId, c.issues.map((i) => reason[i])])),
-  );
+  private readonly predict = computed(() => searchWarnings(this.deck(), this.board()));
+  warnings(card: CardDto | null) {
+    return this.predict()(card);
+  }
+  rowWarnings(row: CollectionCardDto) {
+    return this.legality.rowWarnings(row, this.deck());
+  }
+  previewRow: CollectionCardDto | null = null;
+
   /** Whether the server's verdict is being asked for, or could not be had. */
   readonly check = computed(() => this.deck().legalityCheck);
   readonly status = computed(() => deckStatus(this.deck()));
@@ -99,37 +92,12 @@ export class DeckBuildService {
       else lines.push('Main must have at least 60 cards.');
     }
     if (deck.legality?.issues.includes('SideboardSize')) lines.push('Check the sideboard size.');
-    const problem =
-      deck.format === 'brawl' && deck.legality?.issues.includes('NoCommander')
-        ? COMMANDER_PROBLEMS.NoCommander
-        : this.legality.commanderProblem(deck);
-    if (problem) lines.push(problem);
+    for (const issue of deck.legality?.issues ?? [])
+      if (issue !== 'DeckSize' && issue !== 'SideboardSize') lines.push(COMMANDER_PROBLEMS[issue]);
     for (const card of deck.legality?.cards ?? [])
       for (const issue of card.issues) lines.push(card.name + ' · ' + reason[issue]);
-    if (!deck.legality)
-      for (const card of this.legality.formatViolations(deck))
-        // mutation-gate equivalent `card.cardDetails.name`: formatViolations only returns rows with a truthy cardDetails.legalities entry.
-        lines.push(card.cardDetails?.name + ' · Not legal');
     return lines;
   });
-  /** One list per combination: a row compares its warnings by reference. */
-  private readonly marks = new Map<string, string[]>();
-  warnings(card: CardDto | null, oracleId: string) {
-    const issues = this.errors().get(oracleId);
-    if (issues?.length && this.board() === 'main') return issues;
-    const found: string[] = [];
-    // Legality keys are lowercase; a stored format may not be, and the search accepts either.
-    const format = this.deck().format?.toLowerCase() ?? '';
-    const status = card?.legalities?.[format === 'brawl' ? BRAWL_LEGALITY_KEY : format] ?? '';
-    if (status === 'banned') found.push(reason.Banned);
-    if (status === 'not_legal') found.push(reason.NotLegal);
-    const identity = this.identity();
-    if (identity && card && colorIdentityViolations(card.colorIdentity, identity).length)
-      found.push(reason.ColorIdentity);
-    const key = found.join();
-    if (!this.marks.has(key)) this.marks.set(key, found);
-    return this.marks.get(key)!;
-  }
 
   private grouped?: { rows: CollectionCardDto[]; key: string; result: CardSection[] };
   groups(panel: CardSearchPanelComponent, deckTab = false) {

@@ -437,6 +437,53 @@ describe('Find Commander', () => {
     http = TestBed.inject(HttpTestingController);
   });
 
+  it('shows Brawl copy and pool warnings in the Add cards result', fakeAsync(() => {
+    const card = makeCard({ legalities: { standardbrawl: 'not_legal' } });
+    component.deckFormat = 'brawl';
+    component.isOpen = true;
+    component.deckCards = [
+      {
+        oracleId: card.oracleId,
+        quantity: 1,
+        quantityFoil: 0,
+        cardDetails: card,
+      } as CollectionCardDto,
+    ];
+    component.ruleDeck = { cards: component.deckCards, format: 'brawl', commanderOracleId: null };
+    initComponent(fixture);
+    component.results = [card];
+    fixture.detectChanges();
+    const badges = fixture.nativeElement.querySelectorAll(
+      '.violation-badge app-rule-words span',
+    ) as NodeListOf<HTMLElement>;
+    expect(Array.from(badges, (b) => b.textContent?.trim())).toEqual([
+      'Not legal',
+      'Limit reached',
+    ]);
+    expect(Array.from(badges, (b) => b.classList.contains('is-limit'))).toEqual([false, true]);
+    // Two reasons read as two, never run together.
+    expect(
+      fixture.nativeElement.querySelector('.violation-badge').textContent.replace(/\s+/g, ' '),
+    ).toContain('Not legal · Limit reached');
+    // Laid out on its own, so the width of the line is the only thing that changes.
+    const words = badges[0].parentElement!.cloneNode(true) as HTMLElement;
+    document.body.appendChild(words);
+    words.style.cssText = 'display:block;width:max-content';
+    const spans = Array.from(words.querySelectorAll('span'));
+    const one = spans[1].offsetHeight;
+    const wide = Math.ceil(spans[1].getBoundingClientRect().width);
+    // Room for the longer reason alone: the line breaks between the two, inside neither.
+    words.style.width = `${wide + 1}px`;
+    expect(spans.map((span) => span.offsetHeight)).toEqual([one, one]);
+    expect(spans[1].offsetTop).toBeGreaterThan(spans[0].offsetTop);
+    // Narrower than the reason itself: it breaks inside rather than run out of its tile.
+    const narrow = Math.ceil(wide * 0.75);
+    words.style.width = `${narrow}px`;
+    expect(spans[1].offsetWidth).toBeLessThanOrEqual(narrow);
+    expect(spans[1].offsetHeight).toBeGreaterThan(one);
+    words.remove();
+    flush();
+  }));
   function search(format: string) {
     component.deckFormat = format;
     component.isOpen = true;

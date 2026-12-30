@@ -1,5 +1,4 @@
 import { DeckStatsService } from './deck-stats.service';
-import { DeckLegalityService } from './deck-legality.service';
 import { CardType, CollectionCardDto } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
 import { makeCard } from '../testing/test-factories';
@@ -61,19 +60,5 @@ describe('Audited deck regressions', () => {
       { color: 'R', count: 2 },
       { color: 'G', count: 2 },
     ]);
-  });
-  it('ignores side and maybe boards for format violations while reporting illegal main cards', () => {
-    const service = new DeckLegalityService();
-    expect(
-      service.formatViolations({
-        format: 'modern',
-        cards: [row('side', 'side'), row('maybe', 'maybe')],
-      } as DeckDetailDto),
-    ).toEqual([]);
-    expect(
-      service
-        .formatViolations({ format: 'modern', cards: [row('main')] } as DeckDetailDto)
-        .map((c) => c.id),
-    ).toEqual(['main']);
   });
 });

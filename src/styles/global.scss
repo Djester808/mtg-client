@@ -2930,27 +2930,23 @@ app-card-search-panel,
 }
 
 app-card-search-panel {
+  .result-info .violation-badge {
+    padding-inline: 0;
+    background: transparent;
+  }
+  // In a list row the column beside the picture shrinks to its longest word, so a reason
+  // would break there with room to spare. A tile keeps the break (rule-words).
+  .result-info app-rule-words span {
+    white-space: nowrap;
+  }
   .violation-badge {
     display: inline-block;
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.04em;
-    border-radius: 4px;
-    padding: 1px 5px;
-    margin-left: 4px;
-    vertical-align: middle;
-
-    &.color-violation {
-      background: rgba(251, 191, 36, 0.15);
-      border: 1px solid rgba(251, 191, 36, 0.4);
-      color: var(--warning-yellow);
-    }
-
-    &.singleton-violation {
-      background: rgba(248, 113, 113, 0.12);
-      border: 1px solid rgba(248, 113, 113, 0.35);
-      color: #f87171;
-    }
+    color: var(--danger-text);
+    background: var(--bg-deep);
+    border-radius: var(--ctl-radius);
+    padding: 2px 4px;
   }
 
   .modal-foil-toggle {
@@ -3009,6 +3005,24 @@ app-card-search-panel {
 // Scoped by the host element, so behaviour is unchanged; it simply no longer
 // counts against that component's CSS budget, which it was well over.
 app-deck-detail {
+  .rule-mark {
+    color: var(--danger-text);
+  }
+  .list-name .rule-mark {
+    margin-inline-end: 4px;
+  }
+  // Under the title strip, which holds the name and the cost, and wholly on the card (a card
+  // is 1.4 times as tall as it is wide).
+  app-card-tile .rule-mark {
+    position: absolute;
+    inset-block-start: 12%;
+    inset-inline-end: 6px;
+    z-index: layers.local(20);
+    padding: 2px 4px;
+    background: var(--bg-deep);
+    border-radius: var(--ctl-radius);
+    line-height: 1;
+  }
   & {
     display: block;
     height: 100%;
@@ -3150,113 +3164,56 @@ app-deck-detail {
   // header has it (#848). Sized as its neighbours are.
 
   .publish-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.7);
-    // The dialog layer, so toasts and what opens over a dialog stay above it (it was 2000).
-    z-index: layers.$z-dialog;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    backdrop-filter: blur(4px);
+    @include dialog.dialog-overlay;
     // Above the bar and edge to edge, so the modal is centred in what the insets leave.
     @include safe-area-padding($gap: 16px);
     @include below-status-line(16px);
   }
 
   .publish-modal {
-    background: #111113;
-    border: 1px solid rgba(184, 0, 224, 0.3);
-    border-radius: 14px;
-    padding: 28px;
-    width: 440px;
-    max-width: calc(100vw - 40px);
-    // Inside the backdrop's padding, so a landscape phone scrolls it rather than clip it.
+    @include dialog.dialog-panel;
     max-height: 100%;
-    overflow-y: auto;
-    box-shadow: 0 16px 64px rgba(0, 0, 0, 0.7);
   }
 
-  .publish-modal-title {
-    font-family: var(--font-display);
-    font-size: calc(16px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--accent-text);
-    margin: 0 0 6px;
+  .publish-modal-header {
+    @include dialog.dialog-header;
+  }
+
+  .publish-modal-body {
+    @include dialog.dialog-form;
+
+    label {
+      @include ctl-caption;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      color: var(--text-secondary);
+    }
+
+    .publish-modal-textarea {
+      @include ctl-field;
+      height: auto;
+      min-width: 0;
+      padding-block: 8px;
+      resize: vertical;
+    }
   }
 
   .publish-modal-hint {
-    font-size: calc(12px * var(--text-scale, 1));
-    color: var(--text-dim);
-    margin: 0 0 16px;
-    line-height: 1.5;
-  }
-
-  .publish-modal-textarea {
-    width: 100%;
-    background: #1a1816;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: var(--text-primary);
-    font-size: calc(13px * var(--text-scale, 1));
-    font-family: inherit;
-    padding: 10px 12px;
-    resize: vertical;
-    line-height: 1.5;
-    box-sizing: border-box;
-    margin-bottom: 16px;
-    transition: border-color 0.15s;
-
-    &:focus {
-      outline: none;
-      border-color: rgba(184, 0, 224, 0.4);
-    }
-
-    &::placeholder {
-      color: #5a5048;
-    }
+    @include dialog.dialog-lead;
+    margin: 0;
   }
 
   .publish-modal-actions {
-    display: flex;
-    gap: 10px;
-  }
+    @include dialog.dialog-actions-pair;
+    margin-top: 0;
 
-  .publish-modal-submit {
-    padding: 9px 20px;
-    background: #b800e0;
-    border: none;
-    @include ctl-filled-forced(9px, 20px);
-    border-radius: 8px;
-    color: #ffffff;
-    font-size: calc(12px * var(--text-scale, 1));
-    font-weight: 700;
-    font-family: var(--font-display);
-    letter-spacing: 0.08em;
-    cursor: pointer;
-    transition: background 0.15s;
-    &:hover:not(:disabled) {
-      background: #ca33e9;
+    button {
+      @include ctl-button;
     }
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-  }
 
-  .publish-modal-cancel {
-    padding: 9px 16px;
-    background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: var(--text-dim);
-    font-size: calc(12px * var(--text-scale, 1));
-    cursor: pointer;
-    transition: all 0.15s;
-    &:hover {
-      border-color: rgba(255, 255, 255, 0.2);
-      color: var(--text-primary);
+    .publish-modal-submit {
+      @include ctl-button-variant(primary);
     }
   }
 
@@ -3588,25 +3545,6 @@ app-deck-detail {
   }
 
   .card-row {
-    &.violation-banned {
-      background: rgba(180, 0, 0, 0.45);
-      animation: banned-pulse 2s ease-in-out infinite;
-    }
-    &.violation-singleton {
-      background: rgba(230, 120, 0, 0.3);
-      outline: 2px solid #f97316;
-      outline-offset: -1px;
-    }
-    &.violation-color-id {
-      background: rgba(129, 140, 248, 0.2);
-      outline: 2px solid #818cf8;
-      outline-offset: -1px;
-    }
-    &.violation-both {
-      background: rgba(140, 0, 200, 0.3);
-      outline: 2px solid #a855f7;
-      outline-offset: -1px;
-    }
     &.is-game-changer {
       background: rgba(184, 0, 224, 0.07);
       animation: gc-pulse 2s ease-in-out infinite;
@@ -4322,62 +4260,6 @@ app-deck-detail {
       outline: 2px dashed rgba(184, 0, 224, 0.3);
       outline-offset: -2px;
     }
-    &.violation-banned {
-      outline: 2px solid #dc2626;
-      outline-offset: -1px;
-      animation: banned-pulse 2s ease-in-out infinite;
-      &::before {
-        font-family: 'bootstrap-icons';
-        content: '\f566';
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(120px * var(--text-scale, 1));
-        line-height: 1;
-        color: rgba(220, 38, 38, 0.5);
-        animation: banned-icon-pulse 2s ease-in-out infinite;
-        z-index: layers.local(20);
-        pointer-events: none;
-      }
-    }
-    &.violation-singleton {
-      outline: 2px solid #f97316;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(230, 120, 0, 0.4);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
-    &.violation-color-id {
-      outline: 2px solid #818cf8;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(129, 140, 248, 0.3);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
-    &.violation-both {
-      outline: 2px solid #a855f7;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(140, 0, 200, 0.4);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
     &.is-game-changer {
       animation: gc-pulse 2s ease-in-out infinite;
     }
@@ -4440,6 +4322,11 @@ app-deck-detail {
   .free-card.density-name,
   .visual-card.density-name {
     --stack-overlap: calc(140% - 32px);
+  }
+  // A marked name strip shows enough below the title bar to hold its triangle.
+  .visual-card.density-name:has(.rule-mark),
+  .free-card.density-name:has(.rule-mark) + .drop-line + .free-card.density-name {
+    --stack-overlap: calc(123% - 8px - 16px * var(--text-scale, 1));
   }
 
   // Negative margin on the TOP of subsequent stacked cards so the last card's
@@ -4602,54 +4489,6 @@ app-deck-detail {
       transform: translateY(14px);
     }
 
-    &.violation-singleton .ct-art::after,
-    &.violation-color-id .ct-art::after,
-    &.violation-both .ct-art::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: layers.local(10);
-    }
-    &.violation-banned {
-      outline: 2px solid #dc2626;
-      &::before {
-        font-family: 'bootstrap-icons';
-        content: '\f566';
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(120px * var(--text-scale, 1));
-        line-height: 1;
-        color: rgba(220, 38, 38, 0.25);
-        text-shadow:
-          0 0 20px rgba(255, 80, 80, 1),
-          0 0 50px rgba(220, 38, 38, 0.9),
-          0 0 90px rgba(180, 20, 20, 0.6);
-        z-index: layers.local(20);
-        pointer-events: none;
-      }
-    }
-    &.violation-singleton {
-      outline: 2px solid #f97316;
-      .ct-art::after {
-        background: rgba(230, 120, 0, 0.4);
-      }
-    }
-    &.violation-color-id {
-      outline: 2px solid #818cf8;
-      .ct-art::after {
-        background: rgba(129, 140, 248, 0.3);
-      }
-    }
-    &.violation-both {
-      outline: 2px solid #a855f7;
-      .ct-art::after {
-        background: rgba(140, 0, 200, 0.4);
-      }
-    }
     &.is-game-changer {
       animation: gc-pulse 2s ease-in-out infinite;
     }
@@ -5922,31 +5761,6 @@ app-deck-detail {
   }
 }
 
-@keyframes banned-icon-pulse {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes banned-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(220, 38, 38, 0.2),
-      0 0 6px rgba(220, 38, 38, 0.1);
-  }
-  50% {
-    box-shadow:
-      0 0 0 3px rgba(220, 38, 38, 1),
-      0 0 28px rgba(220, 38, 38, 0.8),
-      0 0 50px rgba(220, 38, 38, 0.35);
-  }
-}
-
 @keyframes gc-icon-pulse {
   0%,
   100% {
@@ -6079,6 +5893,17 @@ app-deck-detail {
 
 // ---- Card flip button -----------------------------------------
 //
+// Why a card breaks a rule, in the card window and the touch sheet (both may sit on <body>).
+.rule-reason {
+  color: var(--danger-text);
+  font-weight: 700;
+  text-align: center;
+}
+// Beside the art the actions share a row. The reason takes its own line, not part of theirs.
+.card-modal .modal-side-actions > :is(.rule-reason, [buildWarning]) {
+  flex: 1 0 100%;
+}
+
 // One definition for every flip button in the app. The collection grid called it
 // `.flip-btn` and the deck called it `.thumb-flip`, with rules that had already drifted
 // (a fixed corner radius against a zoom-scaled one). Top level rather than inside
@@ -6362,6 +6187,12 @@ app-collection-detail .card-tile {
 
   app-card-search-panel .result-info {
     min-width: 56px;
+
+    // A reason takes the line, so the printing and add controls drop under it together
+    // instead of splitting around the words.
+    &:has(app-rule-words) {
+      flex-basis: calc(100% - 60px);
+    }
   }
 
   app-card-search-panel .set-static {
