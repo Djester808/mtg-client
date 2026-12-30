@@ -49,7 +49,7 @@ const route = {
 };
 
 // Both pages use one server. Omitting seen still replaces the counts, just as on the API.
-function binder(start: number, rest: { id: string }[] = [detail.cards[1]]) {
+function binder(start: number, rest: { id: string }[] = [detail.cards[1]], name = detail.name) {
   let count = start;
   const writes: unknown[] = [];
   let conflicts = 0;
@@ -74,7 +74,7 @@ function binder(start: number, rest: { id: string }[] = [detail.cards[1]]) {
     await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [] }));
     await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
     await page.route('**' + path + '/query', (r) =>
-      r.fulfill({ json: { ...detail, cards: [row(), ...rest], pageData: summary() } }),
+      r.fulfill({ json: { ...detail, name, cards: [row(), ...rest], pageData: summary() } }),
     );
     await page.route('**' + path + '/rows', (r) => {
       expect(r.request().method()).toBe('POST');
@@ -159,11 +159,11 @@ async function controls(page: Page, side = false) {
 }
 
 /** Binder Build with a catalog that answers every search with `found`. */
-async function buildSearch(page: Page, found: readonly unknown[]) {
+async function buildSearch(page: Page, found: readonly unknown[], name?: string) {
   const rest = deck100()
     .cards.slice(0, 12)
     .map((c) => ({ ...c, cardDetails: { ...c.cardDetails, cardId: c.oracleId } }));
-  await binder(4, rest).open(page);
+  await binder(4, rest, name).open(page);
   await page.route('**/api/cards/search*', (r) => r.fulfill({ json: found }));
   await servePrintings(page);
   // The results ask which of them the binder holds: none.
@@ -764,3 +764,77 @@ for (const open of [false, true])
     await expect(filters).toBeFocused();
     expect(stops).toEqual([]);
   });
+
+const LONG_NAME =
+  'Commander staples and old foils for trade, second box from the closet, sorted by colour too';
+
+/** The one control that closes Build. */
+const wayOut = (page: Page) =>
+  page.locator('app-card-side-list').getByRole('button', { name: 'Build' });
+
+for (const [width, height, scale] of [
+  [320, 568, 2],
+  [375, 380, 1],
+] as const)
+  test(`Build rows keep the way out under a long binder name, ${width} x ${height}`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width, height });
+    await buildSearch(page, [signetCard()], LONG_NAME);
+    await textScale(page, scale);
+    await settle(page);
+    const header = page.locator('app-collection-detail .detail-header');
+    expect((await header.boundingBox())!.height).toBeLessThanOrEqual(60);
+    await expect(header.getByRole('heading', { level: 1 })).toHaveText(LONG_NAME);
+    await expect(header.getByRole('button', { name: /full name/ })).toBeHidden();
+    await expect(wayOut(page)).toBeInViewport({ ratio: 1 });
+  });
+
+for (const [width, height] of [
+  [320, 568],
+  [375, 667],
+  [667, 375],
+  [375, 380],
+] as const)
+  test(`Build rows keep the way out while the list scrolls, ${width} x ${height}`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width, height });
+    await buildSearch(page, [signetCard()]);
+    await textScale(page, 2);
+    await settle(page);
+    const list = page.locator('app-card-side-list');
+    const row = list.locator('.side-list-row').nth(5);
+    await expect(wayOut(page)).toBeInViewport({ ratio: 1 });
+    await row.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await settle(page);
+    await expect(wayOut(page)).toBeInViewport({ ratio: 1 });
+    expect(await wayOut(page).evaluate(uncovered)).toBe(true);
+    // With the keyboard up (380 high) there is room for the way out alone.
+    if (height === 380) return;
+    // A whole row fits between the way out and the foot of the list.
+    const toggle = (await wayOut(page).boundingBox())!;
+    const pane = (await list.boundingBox())!;
+    expect(pane.y + pane.height - (toggle.y + toggle.height)).toBeGreaterThanOrEqual(
+      (await row.boundingBox())!.height,
+    );
+  });
+
+test('Build rows show Insights as a named icon at large text, without the other actions', async ({
+  page,
+}, info) => {
+  test.skip(!info.project.use.hasTouch);
+  await resize(page, { width: 320, height: 568 });
+  await buildSearch(page, [signetCard()]);
+  await textScale(page, 2);
+  await settle(page);
+  const header = page.locator('app-collection-detail .detail-header');
+  const insights = header.getByRole('button', { name: 'Insights', exact: true });
+  await expect(insights).toHaveCSS('font-size', '0px');
+  await expect(insights.locator('i').first()).toBeVisible();
+  await expect(header.locator('.export-btn')).toBeHidden();
+  await expect(header.locator('.scan-btn-header')).toBeHidden();
+  await expect(page.locator('app-card-search-panel .panel-header')).toBeHidden();
+});

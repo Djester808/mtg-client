@@ -298,8 +298,19 @@ $board-full-names: 1100px;
         .header-cover,
         .tools-meta,
         .header-desc,
-        .header-actions > :not(.insights-btn) {
+        .header-actions > :not(.insights-btn),
+        app-name-clamp-toggle {
           display: none;
+        }
+        // CLAUDE.md keeps an ellipsis for the last resort, and this is it: a name on two or
+        // three lines pushed "Build", the way out, off a short screen. The heading keeps the
+        // whole text, and the name shows in full outside Build.
+        // may-truncate: one header row keeps "Build" on screen; the full name is outside Build.
+        .header-name {
+          display: block;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
         }
         .back-btn {
           margin: 0;
@@ -467,12 +478,54 @@ $board-full-names: 1100px;
       order: 1;
       margin-left: auto;
     }
+    // At large text the whole side list scrolls (below), except upright on a tall enough
+    // screen with an answer, where only its rows do and the header stays as it is.
+    .detail-body > app-card-search-panel:not(.has-answer) ~ app-card-side-list {
+      @include way-out-row;
+    }
+    @media (orientation: landscape), (max-height: 499px) {
+      .detail-body > app-card-search-panel.has-answer ~ app-card-side-list {
+        @include way-out-row;
+      }
+    }
+  }
+}
+
+// A side list that scrolls as a whole keeps the row with "Build": nothing else on screen
+// closes Build. The header's box is dissolved so that row can stick to the list, and the
+// other lines scroll away with the cards.
+@mixin way-out-row {
+  html[data-large-text] & {
+    // With the keyboard up the search gives up room for this row.
+    min-height: calc(var(--ctl-h) + 9px);
+    scroll-padding-top: calc(var(--ctl-h) + 8px);
+    .side-list-header {
+      display: contents;
+    }
+    app-build-toggle {
+      order: -1;
+      position: sticky;
+      top: 0;
+      z-index: layers.local(2);
+      display: flex;
+      flex: none;
+      justify-content: flex-end;
+      margin: 0;
+      padding: 4px var(--page-x-phone);
+      background: var(--bg-deep);
+    }
+    .side-list-title,
+    .side-list-count,
+    .side-saved,
+    .side-list-header app-load-error {
+      padding-inline: var(--page-x-phone);
+    }
   }
 }
 
 @mixin workspace-layouts {
-  // Binder Build opens on the two work panes. The header is still a scroll away
-  // above them. Anchor the bottom even when text, orientation or Undo changes.
+  // Binder Build keeps its one-row header over the two work panes, with no page scroll,
+  // whatever the text size, orientation or Undo line.
   @include upto($bp-nav) {
     @include binder-build;
   }
