@@ -197,11 +197,7 @@
         <div *ngIf="fineTuneResult.landSuggestions.length > 0" class="mana-finetune-lands">
           <div class="mana-finetune-sublabel">Suggested Lands</div>
           <div class="mana-land-suggestion" *ngFor="let ls of fineTuneResult.landSuggestions">
-            <div
-              class="mana-land-art"
-              *ngIf="artOf(ls) as art"
-              [style.backgroundImage]="'url(' + art + ')'"
-            ></div>
+            <app-tile-art framed class="mana-land-art" *ngIf="artOf(ls) as art" [src]="art" />
             <div class="mana-land-body">
               <span class="mana-land-suggestion-name">{{ ls.name }}</span>
               <span class="mana-land-suggestion-reason">{{ ls.reason }}</span>

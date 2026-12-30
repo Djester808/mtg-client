@@ -352,8 +352,8 @@ describe('CollectionDetailComponent — header', () => {
     fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     expect(cover().getAttribute('aria-label')).toBe('Change cover image');
-    expect(cover().querySelector<HTMLElement>('.header-cover-art')!.style.backgroundImage).toBe(
-      'url("https://cards.example/art.jpg")',
+    expect(cover().querySelector('.header-cover-art img')?.getAttribute('src')).toBe(
+      'https://cards.example/art.jpg',
     );
     expect(cover().querySelector('.header-cover-placeholder')).toBeNull();
     expect(getComputedStyle(cover()).borderTopStyle).toBe('solid');

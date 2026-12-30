@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { loadFailure } from '../../utils/http-error.utils';
 import { CardCommunityComponent } from '../card-community/card-community.component';
 import { computed, inject } from '@angular/core';
@@ -78,6 +79,7 @@ type InfoTabItem = { key: InfoTab; label: string };
   selector: 'app-card-modal',
   standalone: true,
   imports: [
+    TileArtComponent,
     LoadErrorComponent,
     CardCommunityComponent,
     OwnedCardBadgeComponent,
@@ -295,8 +297,9 @@ export class CardModalComponent implements OnChanges, OnDestroy {
    * ghost of the artwork (e.g. add-to-deck).
    */
   artRect(): DOMRect | null {
-    const img = this.host.nativeElement.querySelector('.modal-card-img');
-    return img ? cardArtWindow(img.getBoundingClientRect()) : null;
+    // The slot, not its image: a loading or refused picture is a hidden 1 px box inside it.
+    const scan = this.host.nativeElement.querySelector('.modal-scan');
+    return scan ? cardArtWindow(scan.getBoundingClientRect()) : null;
   }
 
   /** The artwork image for that ghost; falls back to the full card when no crop exists. */
@@ -492,14 +495,6 @@ export class CardModalComponent implements OnChanges, OnDestroy {
     return !!(p?.imageUriNormalBack ?? this.card?.imageUriNormalBack);
   }
 
-  private readonly failedImages = new Set<string>();
-
-  onImageError(): void {
-    const image = this.modalImage;
-    if (image) this.failedImages.add(image);
-    this.hideLens();
-  }
-
   get modalImage(): string | null {
     const p = this.currentPrinting;
     const front =
@@ -509,8 +504,7 @@ export class CardModalComponent implements OnChanges, OnDestroy {
       this.card?.imageUriNormal ??
       null;
     const back = p?.imageUriNormalBack ?? this.card?.imageUriNormalBack ?? null;
-    const image = this.flipped && back ? back : front;
-    return image && !this.failedImages.has(image) ? image : null;
+    return this.flipped && back ? back : front;
   }
 
   /** Active face name — handles DFC "Front // Back" format. */
@@ -639,8 +633,9 @@ export class CardModalComponent implements OnChanges, OnDestroy {
 
   /** A finger covers what it points at, and its tap would leave the lens behind: mouse only. */
   onArtPointerMove(e: PointerEvent): void {
-    if (e.pointerType === 'touch' || this.isResizing) return;
-    this.lensArt = e.target as HTMLImageElement;
+    if (!(e.target instanceof HTMLImageElement) || e.pointerType === 'touch' || this.isResizing)
+      return;
+    this.lensArt = e.target;
     this.lens = lensOver(e, this.lensArt.getBoundingClientRect(), currentViewport());
     // Scroll does not bubble, so one capturing listener hears the column, the body and the sheet.
     document.addEventListener('scroll', this.onScrollUnderLens, true);

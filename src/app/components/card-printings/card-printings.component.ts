@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   AfterViewInit,
   ChangeDetectionStrategy,
@@ -37,7 +38,7 @@ import { chipsPerRow, clampStart, MAX_PER_PAGE, printingLabel } from './printing
 @Component({
   selector: 'app-card-printings',
   standalone: true,
-  imports: [CommonModule, SetIconComponent],
+  imports: [TileArtComponent, CommonModule, SetIconComponent],
   templateUrl: './card-printings.component.html',
   styleUrls: ['./card-printings.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

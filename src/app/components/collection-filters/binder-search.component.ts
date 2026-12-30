@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { CommonModule } from '@angular/common';
 import {
   AfterViewInit,
@@ -24,7 +25,13 @@ import { binderMatches } from './binder-matches';
 @Component({
   selector: 'app-binder-search',
   standalone: true,
-  imports: [CommonModule, ManaCostComponent, SearchClearComponent, SetIconComponent],
+  imports: [
+    TileArtComponent,
+    CommonModule,
+    ManaCostComponent,
+    SearchClearComponent,
+    SetIconComponent,
+  ],
   templateUrl: './binder-search.component.html',
   styleUrls: ['./binder-search.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

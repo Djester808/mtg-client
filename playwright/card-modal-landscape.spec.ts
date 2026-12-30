@@ -561,7 +561,7 @@ test('missing art stays in its column and leaves Add Another uncovered', async (
   await resize(page, sizes[3]);
   await page.route('https://cards.scryfall.io/**', (r) => r.abort());
   await openFirstCard(page, context, 'deck');
-  const placeholder = page.locator('.modal-art-placeholder');
+  const placeholder = page.locator('.modal-scan.no-cover');
   await expect(placeholder).toBeVisible();
   const add = page.getByRole('button', { name: 'Add Another' });
   await expect(add).toBeInViewport({ ratio: 1 });

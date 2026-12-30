@@ -51,18 +51,7 @@
         (mousedown)="$event.preventDefault()"
         (click)="pick(item.card)"
       >
-        <span class="art">
-          <img
-            *ngIf="item.card.imageUriSmall as src"
-            #art
-            [src]="src"
-            alt=""
-            width="22"
-            height="30"
-            (error)="art.hidden = true"
-            (load)="art.hidden = false"
-          />
-        </span>
+        <app-tile-art class="art" framed [src]="item.card.imageUriSmall" />
         <span class="name"
           >{{ item.before }}<strong *ngIf="item.match">{{ item.match }}</strong
           >{{ item.after }}</span

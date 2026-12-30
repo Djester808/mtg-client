@@ -172,6 +172,8 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     ctx.component.onInput();
     tick(350);
     ctx.fixture.detectChanges();
+    // Each result's picture words itself as loading after this long.
+    tick(120);
     return ctx.fixture.nativeElement as HTMLElement;
   }
   const group = (el: HTMLElement) => radioGroup(el, 'Cards found');

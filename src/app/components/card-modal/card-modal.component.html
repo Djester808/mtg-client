@@ -9,9 +9,10 @@
   [style.top.px]="lens.y"
   aria-hidden="true"
 >
-  <img
+  <app-tile-art
+    class="lens-scan"
     [src]="modalImage"
-    alt=""
+    [name]="displayName"
     [style.left.px]="lens.bgX"
     [style.top.px]="lens.bgY"
     [style.width.px]="lens.bgWidth"
@@ -139,12 +140,15 @@
         <ng-container *ngTemplateOutlet="above"></ng-container>
       </ng-container>
       <div class="modal-art" [class.is-game-changer]="isGameChanger" [class.is-banned]="isBanned">
-        <img
-          class="modal-card-img"
+        <app-tile-art
+          framed
+          #scan
+          class="modal-scan"
+          imageClass="modal-card-img"
           *ngIf="modalImage"
           [src]="modalImage"
-          (error)="onImageError()"
-          [alt]="card?.name ?? ''"
+          [name]="displayName"
+          (loadFailed)="hideLens()"
           (pointermove)="onArtPointerMove($event)"
           (pointerleave)="hideLens()"
         />

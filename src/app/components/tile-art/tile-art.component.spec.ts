@@ -74,6 +74,72 @@ describe('Tile art recovery', () => {
   const tiles = (n: number) => Array.from({ length: n }, () => picture());
   const asking = (all: ReturnType<typeof tiles>) => all.filter((a) => a.asked());
 
+  it('keeps the frame and shows the failure sentence only from 90px', fakeAsync(() => {
+    for (const width of [89, 90]) {
+      const a = picture();
+      a.f.componentRef.setInput(
+        'name',
+        'Sol Ring with a very long name that cannot resize its picture',
+      );
+      a.f.componentRef.setInput('framed', true);
+      a.f.detectChanges();
+      a.el.style.width = width + 'px';
+      a.el.style.aspectRatio = '5 / 7';
+      document.body.append(a.el);
+      const height = () => a.el.getBoundingClientRect().height;
+      const original = height();
+      tick(121);
+      expect(a.el.textContent).toContain('Sol Ring');
+      expect(height()).toBe(original);
+      a.fail();
+      const note = a.el.querySelector('.message span')!;
+      expect(note.textContent).toBe("Picture didn't load");
+      expect(getComputedStyle(note).display).toBe(width < 90 ? 'none' : 'block');
+      expect(a.el.getAttribute('aria-hidden')).toBe('true');
+      expect(height()).toBe(original);
+      tick(5000);
+      a.answer('load');
+      expect(height()).toBe(original);
+      expect(a.el.querySelector('.message')).toBeNull();
+    }
+  }));
+
+  it('fills the slot it frames, and grows past it for its words only when asked', fakeAsync(() => {
+    const a = picture();
+    a.f.componentRef.setInput('framed', true);
+    const slot = document.createElement('div');
+    slot.dataset['tileTest'] = '';
+    slot.style.cssText = 'width: 100px; height: 140px; --text-scale: 2';
+    slot.append(a.el);
+    document.body.append(slot);
+    a.fail();
+    expect(a.el.getBoundingClientRect().width).toBe(100);
+    expect(a.el.getBoundingClientRect().height).toBe(140);
+
+    slot.style.height = 'auto';
+    a.el.style.aspectRatio = '5 / 7';
+    a.el.classList.add('grows');
+    const box = a.el.getBoundingClientRect();
+    const words = a.el.querySelector('.message')!.getBoundingClientRect();
+    expect(box.height).toBeGreaterThan(140);
+    expect(words.bottom).toBeLessThanOrEqual(box.bottom);
+    a.f.destroy();
+  }));
+
+  it('keeps a decorative frame visible without a second name while its image is unavailable', fakeAsync(() => {
+    const a = picture(null);
+    a.f.componentRef.setInput('framed', true);
+    a.f.componentRef.setInput('name', '');
+    a.set('/other');
+    tick(120);
+    expect(a.el.querySelector('.bi-image')).not.toBeNull();
+    a.fail();
+    expect(a.el.querySelector('.bi-image')).not.toBeNull();
+    expect(a.el.textContent?.trim()).toBe('');
+    expect(a.el.getAttribute('aria-hidden')).toBe('true');
+    a.f.destroy();
+  }));
+
   it('asks again for the same address, keeps the words meanwhile and stops after three tries once others load', fakeAsync(() => {
     const a = picture();
     a.fail();
@@ -122,6 +188,37 @@ describe('Tile art recovery', () => {
     expect(last.length).toBe(1);
     last[0].answer('load');
     expect(all.every((a) => !a.el.textContent!.trim())).toBeTrue();
+  }));
+
+  it('asks for 500 failed pictures one test and three at a time, never for removed or hidden ones', fakeAsync(() => {
+    const all = tiles(500);
+    all.forEach((a) => a.fail());
+    const removed = all.slice(0, 100);
+    const hidden = all.slice(100, 200);
+    removed.forEach((a) => a.f.destroy());
+    hidden.forEach((a) => visible(a.el, false));
+    const rest = all.slice(100);
+    let requests = 0;
+    let most = 0;
+    const out = () => {
+      const fresh = asking(rest);
+      expect(fresh.filter((a) => hidden.includes(a)).length).toBe(0);
+      requests += fresh.length;
+      most = Math.max(most, fresh.length);
+      return fresh;
+    };
+    tick(4999);
+    expect(out().length).toBe(0);
+    tick(1);
+    let batch = out();
+    expect(batch.length).toBe(1);
+    while (batch.length) {
+      batch.forEach((a) => a.answer('load'));
+      batch = out();
+    }
+    expect(most).toBe(3);
+    expect(requests).toBe(300);
+    made.forEach((f) => f.destroy());
   }));
 
   it('waits longer after each failed test request, then asks every two minutes', fakeAsync(() => {

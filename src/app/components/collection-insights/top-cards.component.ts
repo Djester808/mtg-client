@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { ChartMarkDirective } from '../collection-insights/chart-actions';
 import { ChangeDetectionStrategy, Component, computed, input } from '@angular/core';
 import { InsightChart } from '../../services/collection-insights.service';
@@ -5,7 +6,7 @@ import { InsightChart } from '../../services/collection-insights.service';
 @Component({
   selector: 'app-top-cards',
   standalone: true,
-  imports: [ChartMarkDirective],
+  imports: [TileArtComponent, ChartMarkDirective],
   templateUrl: './top-cards.component.html',
   styleUrls: ['./top-cards.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -24,5 +25,4 @@ export class TopCardsComponent {
       split: gains.length && losses.length ? gains.length : Math.ceil(points.length / 2),
     };
   });
-  readonly failed = new Set<string>();
 }

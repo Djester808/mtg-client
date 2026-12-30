@@ -92,7 +92,8 @@ test('the sheet reserves the art and keeps the counter still while the scan load
       if (width <= 375) await capture(page, `sheet-${width}-${state}`);
       boxes.push({
         width,
-        art: await art.boundingBox(),
+        // The slot holds the shape: the image in it is hidden until it arrives.
+        art: await page.locator('.modal-scan').boundingBox(),
         counter: await page.locator('.modal-counter').boundingBox(),
       });
     }
@@ -351,7 +352,7 @@ test('a card without a picture keeps its place beside the deck buttons', async (
   await resize(page, { width: 932, height: 430 });
   await page.route('https://cards.scryfall.io/**', (r) => r.abort());
   await openFirstCard(page, context, 'deck');
-  const placeholder = page.locator('.modal-art-placeholder');
+  const placeholder = page.locator('.modal-scan.no-cover');
   await expect(placeholder).toBeVisible();
   await capture(page, 'deck-missing-mouse-932');
   const art = (await placeholder.boundingBox())!;
