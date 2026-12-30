@@ -654,7 +654,7 @@ for (const scale of [1, 2] as const) {
         expect(b.width, where).toBeCloseTo(a.width, 1);
         expect(b.height, where).toEqual(a.height);
         // A band of the art 22% of the window high, between 96 and 220 px.
-        const tall = Math.min(220,Math.max(96, 0.22 * page.viewportSize()!.height));
+        const tall = Math.min(220, Math.max(96, 0.22 * page.viewportSize()!.height));
         expect(a.height, where).toBeCloseTo(tall, 0);
         expect(a.height, where).toBeLessThan(a.width);
         expect(b.left, where).toBeCloseTo(a.left, 1);

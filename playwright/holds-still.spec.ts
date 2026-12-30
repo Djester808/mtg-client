@@ -518,7 +518,11 @@ test('the deck holds still switching between every kind of panel', async ({ page
     await step(page, name, { press: await opener(page, name), visible: to, gone: from });
     from = to;
   }
-  await step(page, 'Rules', { press: '.deck-status-btn', visible: drawers.Rules.panel, gone: from });
+  await step(page, 'Rules', {
+    press: '.deck-status-btn',
+    visible: drawers.Rules.panel,
+    gone: from,
+  });
 });
 
 // Add cards is the wider panel: with the board scrolled to its end, the narrower one that

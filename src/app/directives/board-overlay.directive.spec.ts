@@ -27,8 +27,12 @@ import { BoardOverlayDirective } from './board-overlay.directive';
         </div>
       } @else {
         <div style="position:relative;flex-shrink:0;width:2000px;height:1500px">
-          <div class="card-tile" tabindex="0" style="position:absolute;left:100px;width:50px">a</div>
-          <div class="card-tile" tabindex="0" style="position:absolute;left:700px;width:50px">b</div>
+          <div class="card-tile" tabindex="0" style="position:absolute;left:100px;width:50px">
+            a
+          </div>
+          <div class="card-tile" tabindex="0" style="position:absolute;left:700px;width:50px">
+            b
+          </div>
         </div>
       }
     </div>
