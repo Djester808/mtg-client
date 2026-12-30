@@ -647,7 +647,7 @@
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
       <button
         [appLoadMore]="loadingMore"
-        entries=".result-cell, .result-row"
+        entries=".result-cell, .result-row, .commander-result"
         class="load-more-btn"
         (click)="loadMore()"
       >

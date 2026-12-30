@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { signetCard } from './support/arcane-signet';
-import { DECK_READY } from './support/deck-page';
+import { DECK_READY, openCommander } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 import { openScreen } from './support/dialogs';
 import { capture, expect, openRoute, routeFixtures, settle, test } from './support/kit';
@@ -345,4 +345,42 @@ test('Build’s search results', async ({ page, context }) => {
     mend,
     results.locator('app-deck-build-row').nth(20),
   );
+});
+
+// Find Commander draws its own rows: the last page has to know them too (MtgEngine#239).
+test('Find Commander: the last page takes the focus', async ({ page, context }) => {
+  await page.route('**/api/decks/' + deck.id, (r) =>
+    r.fulfill({ json: { ...deck, format: 'commander' } }),
+  );
+  const found = (count: number, from = 0) =>
+    cards(count, from).map((card, i) => ({
+      ...card,
+      name: 'Legend ' + (from + i),
+      commanderFormats: ['commander'],
+    }));
+  await page.route('**/api/cards/search*', (r) =>
+    r.fulfill({ json: offset(new URL(r.request().url())) ? found(2, 20) : found(20) }),
+  );
+  await openRoute(page, context, {
+    id: 'deck',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await openCommander(page);
+  await page.locator('.cp-portrait-wrap :is(.change, button.cp-portrait)').click();
+  const panel = page.locator('app-card-search-panel.is-open');
+  const results = panel.locator('.commander-result');
+  await expect
+    .poll(async () => {
+      await tick(page);
+      return results.count();
+    })
+    .toBe(20);
+  const more = panel.locator('.load-more-btn');
+  await more.focus();
+  await more.press('Enter');
+  await expect(results).toHaveCount(22);
+  await expect(more).toHaveCount(0);
+  await expect(results.nth(20)).toBeFocused();
 });
