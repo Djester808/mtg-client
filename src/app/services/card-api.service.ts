@@ -28,8 +28,8 @@ export interface CardVisionResult {
   setCode: string | null;
   oracleId: string | null;
   scryfallId: string | null;
-  /** True when the card name resolved against Scryfall. */
-  verified: boolean;
+  /** False means cardName is the raw reading. Older servers omitted this flag. */
+  verified?: boolean;
   error: string | null;
 }
 
