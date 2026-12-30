@@ -170,6 +170,13 @@ export class CardScannerComponent implements OnDestroy {
     return !this.detectedScryfallId;
   }
 
+  /** The list came back empty, with no failure to retry. */
+  get noPrintingsNote(): string {
+    if (this.printingsLoading || this.printings.length || this.printingsFailed) return '';
+    const adds = this.addsWithoutPrinting ? ' The card will be added without a printing.' : '';
+    return 'No printings found.' + adds;
+  }
+
   retryPrintings(): void {
     this.loadPrintings(this.matchedCard!.oracleId);
   }
@@ -444,7 +451,7 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   choose(card: CardDto, press?: MouseEvent): void {
-    this.pressGuard.arm(press);
+    this.pressGuard.arm('choose', press);
     this.review(card);
     const modal = this.modalEl.nativeElement;
     modal.scrollTop = 0;
@@ -530,7 +537,8 @@ export class CardScannerComponent implements OnDestroy {
     const storageLocationId = this.session.location();
     this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
     // A second press of this one would fall on the backdrop, which closes the scanner.
-    this.pressGuard.arm(press);
+    // mutation-gate equivalent `""`: the guard only asks whether the action is 'choose'
+    this.pressGuard.arm('add', press);
     // The session goes on: back to the camera for the next card, into the same location.
     this.session.sent(name, this.target);
     this.retry();
