@@ -7,12 +7,9 @@ import { Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
-  EMPTY,
   Observable,
-  distinctUntilChanged,
   catchError,
   concat,
-  combineLatest,
   concatMap,
   defaultIfEmpty,
   groupBy,
@@ -35,10 +32,11 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { AppState } from '..';
 import { DeckActions } from './deck.actions';
-import { pendingVerdict, readBlocked, verdictEdits } from './deck-check';
+import { pendingVerdict, readWhenIdle, verdictEdits } from './deck-check';
 import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
@@ -86,19 +84,16 @@ export class DeckEffects {
   // A reopen or refresh already waiting on the failed write can share its recovery.
   private readonly recoveries = new Map<string, Observable<DeckDetailDto>>();
 
-  // A press during a refresh cancels the stale read. Reopen and Undo also wait for
-  // the queue to drain, including writes started before leaving the page.
   private readDeck(id: string) {
-    return combineLatest([
-      this.store.select((s) => readBlocked(s?.deck, id)),
-      this.writes.busy(id),
-    ]).pipe(
-      map(([steps, busy]) => steps || busy),
-      distinctUntilChanged(),
-      switchMap((busy) => (busy ? EMPTY : (this.recoveries.get(id) ?? this.api.getDeck(id)))),
-      take(1),
-      tap((deck) => this.writes.reloaded(id, deck.cards)),
+    const read = () => this.recoveries.get(id) ?? this.api.getDeck(id);
+    return readWhenIdle(this.store, this.writes.busy(id), id, read).pipe(
+      tap((deck) => this.settle(id, deck)),
     );
+  }
+
+  // Only rows from the server settle a lost count write: a saved copy says nothing of it (#1110).
+  private settle(id: string, deck: DeckDetailDto) {
+    if (!this.notice.cutOff()) this.writes.reloaded(id, deck.cards);
   }
 
   build$ = createEffect(() =>
@@ -125,7 +120,7 @@ export class DeckEffects {
         withLatestFrom(this.store.select((s) => s.deck)),
         tap(([deck, state]) => {
           retry = false;
-          this.writes.reloaded(deckId, deck.cards);
+          this.settle(deckId, deck);
           if (state.buildSteps?.some((step) => step.deckId === deckId)) recovered = deck;
         }),
         filter(([, state]) => state.activeDeck?.id === deckId),
@@ -552,5 +547,6 @@ export class DeckEffects {
     private toast: ToastService,
     private store: Store<AppState>,
     private writes: CountWrites,
+    private notice: OfflineNoticeService,
   ) {}
 }

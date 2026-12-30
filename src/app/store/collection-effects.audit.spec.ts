@@ -34,7 +34,9 @@ for (const kind of ['deck', 'collection'] as const) {
       const toast: any = { error: jasmine.createSpy(), show: jasmine.createSpy() };
       effects =
         kind === 'deck'
-          ? new DeckEffects(new Actions(actions), api, toast, store, new CountWrites())
+          ? new DeckEffects(new Actions(actions), api, toast, store, new CountWrites(), {
+              cutOff: () => false,
+            } as never)
           : new CollectionEffects(
               new Actions(actions),
               api,

@@ -12,7 +12,8 @@ import {
 } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { provideStore, Store } from '@ngrx/store';
+import { ActionsSubject, provideStore, Store } from '@ngrx/store';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
@@ -1204,6 +1205,248 @@ describe('DeckDetailComponent — rename', () => {
 });
 
 // ── Offline: read-only, and a deck that did not load (MtgEngine#445, #443, #447) ──
+
+describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
+  afterEach(() => {
+    localStorage.removeItem('deck-swap-mode');
+    TestBed.resetTestingModule();
+  });
+
+  const deckWith = (notes: string) => ({ ...makeDeck([makeDeckCard()], 'commander'), notes });
+
+  async function page(notes = 'saved') {
+    const ctx = await setup();
+    const show = (next: string, pendingMeta: unknown[] = []) => {
+      ctx.store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: deckWith(next), pendingMeta },
+      });
+      ctx.fixture.detectChanges();
+    };
+    show(notes);
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const read = (type: 'success' | 'failure', answer = notes) => {
+      TestBed.inject(ActionsSubject).next(
+        type === 'success'
+          ? DeckActions.loadDeckSuccess({ deck: deckWith(answer) })
+          : DeckActions.loadDeckFailure({ id: 'deck-1', status: 500, error: 'No' }),
+      );
+      ctx.fixture.detectChanges();
+    };
+    return { ...ctx, el, show, read };
+  }
+
+  const writes = (store: MockStore) => (store.dispatch as jasmine.Spy).calls.allArgs().flat();
+
+  it('takes newer notes the reader has not touched, and writes nothing on leaving', async () => {
+    const { component, show, store } = await page();
+
+    show('newer');
+
+    expect(component.notesDraft).toBe('newer');
+    component.saveNotes();
+    expect(writes(store)).toEqual([]);
+  });
+
+  it('keeps typed notes when the server’s changed too, and says which would win', async () => {
+    const { component, fixture, el, show, store } = await page();
+    component['openSidePanel']('notes');
+    component.notesDraft = 'mine';
+
+    show('theirs');
+
+    expect(component.notesDraft).toBe('mine');
+    expect(el.querySelector('.cp-notes-conflict')?.textContent?.trim()).toBe(
+      'These notes changed on another device. Yours replace them when you leave this box.',
+    );
+    component.saveNotes();
+    fixture.detectChanges();
+    expect(writes(store)).toContain(
+      DeckActions.updateDeckMeta({ id: 'deck-1', notes: 'mine' }) as never,
+    );
+    expect(el.querySelector('.cp-notes-conflict')!.textContent!.trim()).toBe('');
+  });
+
+  it('does not take a failed save’s rollback for newer notes', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+
+    show('mine', [{ edit: { id: 'deck-1', notes: 'mine' } }]);
+    show('saved');
+
+    expect(component.notesDraft).toBe('mine');
+  });
+
+  it('does not call the reader’s own save a change made elsewhere', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    // Typed again before the answer to the first save came back.
+    component.notesDraft = 'mine, and more';
+
+    show('mine');
+
+    expect(component.notesConflict).toBeFalse();
+    expect(component.notesDraft).toBe('mine, and more');
+  });
+
+  it('ignores the notes of a saved copy that is older than what it has', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    show('mine');
+    component.notesDraft = 'mine, and more';
+    TestBed.inject(OfflineNoticeService).showingSaved(1);
+
+    show('saved');
+
+    expect(component.notesDraft).toBe('mine, and more');
+    expect(component.notesConflict).toBeFalse();
+  });
+
+  for (const theirs of [false, true])
+    it(
+      'saves text left while held once the real read is in, changed elsewhere: ' + theirs,
+      async () => {
+        const { component, el, show, read, store } = await page();
+        const notice = TestBed.inject(OfflineNoticeService);
+        component['openSidePanel']('notes');
+        component.notesDraft = 'typed before the hold';
+        notice.showingSaved(1);
+        read('success');
+        component.saveNotes();
+        notice.reachedServer();
+
+        show(theirs ? 'theirs' : 'saved');
+        read('success');
+
+        const sent = DeckActions.updateDeckMeta({ id: 'deck-1', notes: 'typed before the hold' });
+        if (theirs) {
+          expect(writes(store)).not.toContain(sent as never);
+          expect(el.querySelector('.cp-notes-conflict')!.textContent).toContain('another device');
+        } else expect(writes(store)).toContain(sent as never);
+      },
+    );
+
+  it('has its conflict line in place, empty, before there is anything to announce', async () => {
+    const { component, fixture, el, show } = await page();
+    component['openSidePanel']('notes');
+    fixture.detectChanges();
+    const line = el.querySelector('.cp-notes-conflict')!;
+    expect(line?.getAttribute('role')).toBe('status');
+    expect(line?.textContent!.trim()).toBe('');
+
+    component.notesDraft = 'mine';
+    show('theirs');
+
+    expect(el.querySelector('.cp-notes-conflict')).toBe(line);
+    expect(line.textContent!.trim()).toBe(
+      'These notes changed on another device. Yours replace them when you leave this box.',
+    );
+  });
+
+  // The saved copy already said B, so the real read saying B changes nothing in the store.
+  for (const typed of [false, true])
+    it('shows the newer notes a saved copy hid, typed over them: ' + typed, async () => {
+      const { component, el, show, read } = await page();
+      const notice = TestBed.inject(OfflineNoticeService);
+      component['openSidePanel']('notes');
+      if (typed) component.notesDraft = 'mine';
+      notice.showingSaved(1);
+      show('theirs');
+      notice.reachedServer();
+
+      read('success', 'theirs');
+
+      expect(component.notesDraft).toBe(typed ? 'mine' : 'theirs');
+      expect(el.querySelector('.cp-notes-conflict')!.textContent!.includes('another device')).toBe(
+        typed,
+      );
+    });
+
+  it('takes no notes from a read while a notes save is still waiting', async () => {
+    const { component, show, read } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    show('mine', [{ edit: { id: 'deck-1', notes: 'mine' } }]);
+
+    read('success', 'older');
+
+    expect(component.notesDraft).toBe('mine');
+    expect(component.notesConflict).toBeFalse();
+  });
+
+  it('reads the deck again after a refused notes save', async () => {
+    const { component, store } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+
+    TestBed.inject(ActionsSubject).next(DeckActions.updateDeckMetaFailure({ error: 'No' }));
+
+    expect(writes(store)).toContain(DeckActions.refreshDeck({ id: 'deck-1' }) as never);
+  });
+
+  it('offers Try again in Build, outside the inert board, when a held deck’s reread fails', async () => {
+    // Build is remembered, so the page opens straight into it.
+    localStorage.setItem('deck-swap-mode', '1');
+    const { component, el, read } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    expect(component.swapMode).toBeTrue();
+    notice.showingSaved(1);
+    read('success');
+    notice.reachedServer();
+    read('failure');
+
+    const again = Array.from(el.querySelectorAll<HTMLButtonElement>('.stale-rows button'));
+    expect(again.length).toBe(1);
+    expect(again[0]?.closest('[inert]')).toBeNull();
+    expect(again[0]?.closest('app-deck-build')).not.toBeNull();
+    const reread = spyOn(component, 'reread');
+    again[0]?.click();
+    expect(reread).toHaveBeenCalled();
+  });
+
+  it('holds a saved copy read-only until a real read, and says when one fails', async () => {
+    const { el, read, fixture, component, store } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    component['openSidePanel']('notes');
+    notice.showingSaved(1);
+    read('success');
+    notice.reachedServer();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.rename-btn')!.getAttribute('title')).toBe('Needs the latest cards');
+    expect(el.querySelector<HTMLTextAreaElement>('#deck-notes')!.readOnly).toBeTrue();
+    component.notesDraft = 'typed before the hold';
+    component.saveNotes();
+    expect(writes(store).map((a) => (a as { type: string }).type)).not.toContain(
+      DeckActions.updateDeckMeta.type,
+    );
+
+    read('failure');
+    const panel = el.querySelector('app-load-error.stale-rows')!;
+    expect(panel.textContent).toContain('Showing what was last loaded.');
+    (store.dispatch as jasmine.Spy).calls.reset();
+    panel.querySelector('button')!.click();
+    expect(writes(store)).toContain(DeckActions.refreshDeck({ id: 'deck-1' }) as never);
+
+    read('success');
+    expect(el.querySelector('app-load-error.stale-rows')).toBeNull();
+    expect(el.querySelector('.rename-btn')!.getAttribute('title')).toBe('Rename deck');
+  });
+
+  it('lets go of the hold when the page is left', async () => {
+    const { read, fixture } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    notice.showingSaved(1);
+    read('success');
+
+    fixture.destroy();
+
+    expect(notice.holding()).toBeFalse();
+  });
+});
 
 describe('DeckDetailComponent — offline', () => {
   afterEach(() => TestBed.resetTestingModule());

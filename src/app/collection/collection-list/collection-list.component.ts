@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import {
@@ -129,7 +130,10 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     });
   }
 
+  private readonly notice = inject(OfflineNoticeService);
+
   ngOnInit(): void {
+    this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => this.retry());
     sessionChanges(this.actions)
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {

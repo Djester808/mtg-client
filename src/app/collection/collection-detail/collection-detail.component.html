@@ -426,6 +426,16 @@
         (rowDecFoil)="decrementFoil($event)"
       >
         <div side-list-header class="side-list-header">
+          <!-- Build draws no grid, so the failed reread's way on stands here (#1110): first, so
+               that it is on a 375 px phone's screen without a scroll. -->
+          <app-load-error
+            inline
+            *ngIf="savedRows && paging.hold === 'failed'"
+            class="stale-rows"
+            heading="Cards didn't load"
+            message="Showing what was last loaded."
+            (action)="paging.retry()"
+          />
           <div class="side-list-title-row">
             <span class="side-list-title">Collection</span>
             <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />

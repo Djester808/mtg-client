@@ -19,7 +19,7 @@ import { LocationManagerComponent } from '../location-manager/location-manager.c
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
-import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
+import { needsReason } from '../../shared/needs-connection.directive';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { RetryHoldDirective } from '../load-error/retry-hold';
 
@@ -49,8 +49,11 @@ export class LocationSelectComponent implements OnInit {
   private readonly dismissed = new Subject<void>();
   @ViewChild(SelectMenuComponent) menu?: SelectMenuComponent;
   @ViewChild(LocationManagerComponent) private manager?: LocationManagerComponent;
-  readonly offline = inject(OfflineNoticeService).offline;
-  readonly reason = NEEDS_CONNECTION;
+  private readonly notice = inject(OfflineNoticeService);
+  readonly offline = this.notice.offline;
+  get reason(): string {
+    return needsReason(this.notice);
+  }
   /** Undefined is no choice yet: a language move leaves it to the destination rule. */
   @Input() value: string | null | undefined = null;
   /** What the trigger says while value is undefined. */

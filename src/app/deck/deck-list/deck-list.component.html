@@ -116,6 +116,15 @@
       [busy]="list.reading()"
       (action)="list.loadFolders()"
     />
+    <!-- Saved decks whose reread failed stay up, read-only, with a way on (#1110). -->
+    <app-load-error
+      *ngIf="rereadFailed() && notice.holding() && !listLoadFailed()"
+      class="stale-rows"
+      heading="Your decks didn't load"
+      message="Showing what was last loaded."
+      [busy]="(loading$ | async) === true"
+      (action)="retry()"
+    />
     <!-- Did not load: not the same as having none, so it must not say "No decks yet" (#447).
          A retry keeps the panel up, busy, until the load settles. -->
     <app-load-error

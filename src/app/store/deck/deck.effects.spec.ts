@@ -17,6 +17,7 @@ import { DeckActions } from './deck.actions';
 import { DeckApiService, DeckDetailDto, DeckLegalityDto } from '../../services/deck-api.service';
 import { CollectionCardDto } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 
 describe('DeckEffects Build queue', () => {
   const row: CollectionCardDto = {
@@ -695,6 +696,32 @@ describe('DeckEffects Build queue', () => {
     expect(state.activeDeck?.cards).toEqual([row]);
   });
 
+  for (const which of ['recovery', 'reread'] as const)
+    it(`keeps the memory of a lost write when the ${which} read is a saved copy (#1110)`, () => {
+      const two = { ...row, ...counts(2) };
+      store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [two] } }));
+      step(-1, two);
+      http.expectOne(cards + '/r').error(new ProgressEvent('error'));
+      const notice = TestBed.inject(OfflineNoticeService);
+      const saved = { ...deck, cards: [{ ...two, ...counts(5) }] };
+      if (which === 'recovery') {
+        notice.showingSaved(1);
+        http.expectOne(url).flush(saved);
+      } else {
+        http.expectOne(url).flush({ ...deck, cards: [two] });
+        notice.showingSaved(1);
+        store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+        http.expectOne(url).flush(saved);
+      }
+
+      step(-1, { ...two, ...counts(5) });
+
+      // Still unsure of the row: it reads before it writes.
+      http.expectNone(cards + '/r');
+      http.expectOne(url).flush(saved);
+      http.expectOne(cards + '/r').flush({ ...two, ...counts(4) });
+    });
+
   function loseAdd() {
     step(1);
     http.expectOne({ method: 'POST', url: cards }).error(new ProgressEvent('error'));
@@ -996,6 +1023,19 @@ describe('DeckEffects Build queue', () => {
     expect(put.request.body.quantity).toBe(2);
     put.flush({ ...row, quantity: 2 });
     http.expectNone(url);
+  });
+
+  // A reread on reconnect must not put the old name back over a save still out (#1110).
+  it('reads the deck again only after a save of its name or notes is answered', () => {
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    store.dispatch(DeckActions.updateDeckMeta({ id: 'd', notes: 'mine' }));
+    store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+    http.expectNone(url);
+
+    store.dispatch(DeckActions.updateDeckMetaSuccess({ deck: { ...deck, notes: 'mine' } }));
+
+    http.expectOne(url).flush({ ...deck, notes: 'mine' });
+    expect(state.activeDeck?.notes).toBe('mine');
   });
 
   for (const read of [DeckActions.loadDeck, DeckActions.refreshDeck]) {

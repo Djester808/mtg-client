@@ -5468,6 +5468,22 @@ app-deck-detail {
     &::placeholder {
       color: var(--text-dim);
     }
+
+    // A saved copy's notes, until the latest arrive (MtgEngine#1110): readable, not writable.
+    &:read-only {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .cp-notes-conflict {
+    margin: 8px 0 0;
+    font-size: calc(13px * var(--text-scale, 1));
+    color: var(--text-primary);
+
+    &:empty {
+      margin: 0;
+    }
   }
 
   .cp-bracket-wrapper {
@@ -6214,6 +6230,11 @@ app-collection-detail .card-tile {
       order: 4;
       min-width: 0;
     }
+    // A failed reread and its Try again come first, at their own height (MtgEngine#1110).
+    > app-load-error.stale-rows {
+      order: 0;
+      flex: none;
+    }
 
     // The card columns must not widen the column beyond the screen: making .groups-area
     // a flex container let .groups-list size to its content, which pushed it off the
@@ -6612,5 +6633,50 @@ app-deck-build app-card-search-panel.workspace-panel {
     flex-direction: column;
     max-height: none;
     overflow: visible;
+  }
+}
+
+// A saved copy's failed reread (MtgEngine#1110), on the deck and in the binder's Build: words and
+// button on one line while the words have room, so the cards start high on a short phone.
+:is(app-deck-detail, app-collection-detail) .detail-shell app-load-error[inline].stale-rows {
+  align-content: center;
+  padding: 4px 0;
+  // In a column (Build's head, the binder's side list) it keeps its own height.
+  flex: none;
+  width: 100%;
+
+  // From the left edge of what is under it, the button straight after the words: nothing floats.
+  justify-content: flex-start;
+  column-gap: 8px;
+
+  // The words take no more than they need. Without 190 px of room for them (one line) the
+  // button goes below, as in the binder's side list at desktop width.
+  .le-text {
+    flex: 1 1 calc(190px * var(--text-scale, 1));
+    max-width: max-content;
+    gap: 0;
+    text-align: left;
+    text-wrap: wrap;
+    line-height: 1.3;
+  }
+
+  // The meta size and 12 px sides leave the words one line beside the button on a 375px phone.
+  .empty-sub {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .le-action {
+    padding-inline: 12px;
+  }
+
+  @include from($bp-nav) {
+    column-gap: 16px;
+  }
+
+  // Large text on a small upright phone leaves some 120px under the header: the button comes
+  // first there, so it is on the screen as the page comes.
+  @media (max-height: 600px) and (orientation: portrait) {
+    [data-large-text] & .le-actions {
+      order: -1;
+    }
   }
 }

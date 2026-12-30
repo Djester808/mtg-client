@@ -789,8 +789,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     toObservable(this.notice.answered, { injector: this.injector })
       .pipe(takeUntil(this.destroy$))
       .subscribe((answered) => {
-        if (answered && this.notice.holding())
+        if (answered && this.notice.holding()) {
           this.store.dispatch(CollectionActions.refreshCollection({ id: this.collectionId }));
+          // Move destinations came from the saved collections list too.
+          this.store.dispatch(CollectionActions.loadCollections());
+        }
       });
     const asked = this.restoreKept();
     this.askedKept = !!asked;
@@ -803,6 +806,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     // neither, so the toast says it there, as it does anywhere else (MtgEngine#1046).
     this.queries.pageSaysFailure = (id, refused) => {
       if (id !== this.collectionId) return refused;
+      // A held binder says it in its own panel: a toast would repeat it and cover Try again.
+      if (this.notice.holding()) return true;
       return !this.swapMode && (refused || (this.moves.selectMode && this.selectionHold !== ''));
     };
     // The store handed its collection over before bind() started the page service afresh.

@@ -32,6 +32,7 @@ import { Store } from '@ngrx/store';
 import { Observable, Subject, filter, take } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
 import { ActionsSubject } from '@ngrx/store';
+import { ofType } from '@ngrx/effects';
 import { sessionChanges } from '../../store/session-boundary';
 import { toldRename } from '../../store/pending-save';
 import { AppState } from '../../store';
@@ -91,7 +92,9 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DeckListComponent implements OnInit, OnDestroy {
-  readonly offline = inject(OfflineNoticeService).offline;
+  readonly notice = inject(OfflineNoticeService);
+  readonly rereadFailed = signal(false);
+  readonly offline = this.notice.offline;
   readonly list = inject(DeckListService);
   loading$: Observable<boolean>;
 
@@ -152,6 +155,21 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.retry();
+      this.list.loadFolders();
+    });
+    // Saved decks are read-only until a real read, as a saved binder is (MtgEngine#1110).
+    this.actions
+      .pipe(ofType(DeckActions.loadDecksSuccess), takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.rereadFailed.set(false);
+        if (this.notice.cutOff()) this.notice.hold();
+        else this.notice.release();
+      });
+    this.actions
+      .pipe(ofType(DeckActions.loadDecksFailure), takeUntil(this.destroy$))
+      .subscribe(() => this.rereadFailed.set(true));
     this.store.dispatch(DeckActions.loadDecks());
     sessionChanges(this.actions)
       .pipe(takeUntil(this.destroy$))
@@ -165,6 +183,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.notice.release();
     this.fit.disconnect();
     this.destroy$.next();
     this.destroy$.complete();

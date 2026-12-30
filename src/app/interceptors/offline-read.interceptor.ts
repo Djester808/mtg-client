@@ -36,7 +36,8 @@ export const offlineReadInterceptor: HttpInterceptorFn = (request, next) => {
         return throwError(() => error);
       return from(cache.get(owner, request)).pipe(
         mergeMap((saved) => {
-          if (!saved) return throwError(() => error);
+          // One broken read beside a server that answers: the page says it did not load.
+          if (!saved || notice.answeringElsewhere()) return throwError(() => error);
           notice.showingSaved(saved.savedAt);
           return [new HttpResponse({ body: saved.body, status: 200, url: request.urlWithParams })];
         }),
