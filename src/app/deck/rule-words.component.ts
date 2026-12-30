@@ -13,9 +13,9 @@ import { LIMIT_REACHED } from './card-rules';
     <span [class.is-limit]="word === limit">{{ word }}</span>
   }`,
   styles: `
-    /* A line breaks between reasons, never inside one. */
+    /* A line breaks between reasons. Only a reason wider than the whole line breaks inside. */
     span {
-      white-space: nowrap;
+      display: inline-block;
     }
     .is-limit {
       color: var(--text-secondary);

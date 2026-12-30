@@ -30,6 +30,7 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { DeckCommanders } from '../deck-commanders';
+import { reason } from '../card-rules';
 import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
 
 @Component({
@@ -359,8 +360,16 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
     return this.deck.legality?.issues.includes('IncompatiblePair') ?? false;
   }
   readonly ineligibleText = COMMANDER_PROBLEMS.IneligibleCommander;
-  /** The verdict names no card, so the line stands for the commanders together. */
+  /**
+   * The server reports this for a single commander only. A banned or not-legal card already says
+   * so on its own row, so the line is left out: one cause, one line.
+   */
   get ineligible(): boolean {
-    return this.deck.legality?.issues.includes('IneligibleCommander') ?? false;
+    if (!this.deck.legality?.issues.includes('IneligibleCommander')) return false;
+    const first = this.deck.cards.find(
+      (row) => row.oracleId === this.deck.commanderOracleId && (row.board ?? 'main') === 'main',
+    );
+    const own = first ? this.legality.rowWarnings(first, this.deck) : [];
+    return !own.includes(reason.Banned) && !own.includes(reason.NotLegal);
   }
 }

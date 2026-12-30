@@ -5938,6 +5938,10 @@ app-deck-detail {
   font-weight: 700;
   text-align: center;
 }
+// Beside the art the actions share a row. The reason takes its own line, not part of theirs.
+.card-modal .modal-side-actions > :is(.rule-reason, [buildWarning]) {
+  flex: 1 0 100%;
+}
 
 // One definition for every flip button in the app. The collection grid called it
 // `.flip-btn` and the deck called it `.thumb-flip`, with rules that had already drifted

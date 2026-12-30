@@ -35,6 +35,8 @@ async function buildDeck(page: Page) {
     Object.assign(cardDetails, {
       cardId: oracleId,
       prices: i >= 95 ? null : { usd: i === 94 ? 8.59 : 4.8 },
+      // As the API does: a card has a status for each format, and a gap reads as not legal.
+      legalities: { commander: 'legal' },
     }),
   );
   const data = {
