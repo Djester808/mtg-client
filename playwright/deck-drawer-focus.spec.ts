@@ -170,7 +170,7 @@ test.describe('Escape in a layer over a drawer closes that layer, not the drawer
   test('the Remove commander confirm', async ({ page, context }) => {
     await openDeck(page, context);
     await open(page, commander);
-    await page.locator('button[title="Remove commander"]:visible').first().click();
+    await page.locator('.cp-portrait-wrap button.remove:visible').click();
     const confirm = page.locator('[role="alertdialog"]');
     await expect(confirm).toBeVisible();
     await expect.poll(() => confirm.evaluate((d) => d.contains(document.activeElement))).toBe(true);
