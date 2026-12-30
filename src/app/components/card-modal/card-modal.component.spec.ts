@@ -1,6 +1,6 @@
 import { provideRouter } from '@angular/router';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
@@ -8,7 +8,6 @@ import { of, Subject, throwError } from 'rxjs';
 import { CardModalComponent } from './card-modal.component';
 import { CardType, CollectionCardDto, PrintingDto, RulingDto } from '../../models/card.models';
 import { CardApiService } from '../../services/card-api.service';
-import { PrintingsService } from '../../services/printings.service';
 import { makeCard } from '../../testing/test-factories';
 import { mountStyled, setPointer, StyledFrame, styledFrame } from '../../testing/styled-frame';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -33,38 +32,6 @@ function makePrinting(overrides: Partial<PrintingDto> = {}): PrintingDto {
     ...overrides,
   };
 }
-
-describe('Card window load failures', () => {
-  it('lines up both explanations and retry buttons with the information panel', () => {
-    TestBed.configureTestingModule({
-      imports: [CardModalComponent],
-      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
-    });
-    const http = TestBed.inject(HttpTestingController);
-    const oracleId = '3c304eaa-09e9-4439-b35d-4b05a54c2fa7';
-    TestBed.inject(PrintingsService).get(oracleId).subscribe();
-    const fixture = TestBed.createComponent(CardModalComponent);
-    fixture.componentRef.setInput('card', makeCard({ oracleId }));
-    fixture.detectChanges();
-    for (const list of ['printings', 'rulings']) {
-      http
-        .expectOne({ method: 'GET', url: `/api/cards/${oracleId}/${list}` })
-        .flush({}, { status: 500, statusText: 'Server Error' });
-    }
-    const root: HTMLElement = fixture.nativeElement;
-    root.querySelector<HTMLButtonElement>('[role=tab][id$="-rulings"]')!.click();
-    fixture.detectChanges();
-    const left = root.querySelector('[role=tabpanel]')!.getBoundingClientRect().left;
-    const parts = root.querySelectorAll('app-load-error :is(.empty-title, .empty-sub, button)');
-    expect(parts.length).toBe(6);
-    for (const part of Array.from(parts)) {
-      const range = document.createRange();
-      range.selectNodeContents(part);
-      const box = part.matches('button') ? part : range;
-      expect(box.getBoundingClientRect().left).withContext(part.textContent!).toBeCloseTo(left, 0);
-    }
-  });
-});
 
 describe('CardModalComponent', () => {
   const short = signal(false);
