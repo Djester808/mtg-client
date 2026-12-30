@@ -102,7 +102,10 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   @Input() card!: string;
   /** Strip: the printings the tile can show; one is named as text. */
   @Input() printings!: readonly SelectMenuOption[];
-  /** Strip: the printings did not load; the host shows why, with its Try again. */
+  /**
+   * Strip: the printings did not load. A search result shows why, with its Try again; the
+   * collection page shows no reason or button, and opening the menu again asks again.
+   */
   @Input() printingsFailed = false;
   /** Strip: the lookup finished successfully, even if it found no printings. */
   @Input() printingsLoaded = false;
