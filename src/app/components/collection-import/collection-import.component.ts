@@ -66,7 +66,7 @@ import {
 import { finishInfo } from '../../models/card-finishes';
 import { rereadImport } from '../../utils/import-reread';
 import { showRefusedRow } from '../../utils/import-row-focus';
-import { holdImportPlace, ImportRetry } from '../../utils/import-retry';
+import { holdImportPlace, ImportRetry, secondRead } from '../../utils/import-retry';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
@@ -489,10 +489,10 @@ export class CollectionImportComponent {
    */
   previewAgain(retry = false) {
     const file = this.file();
-    if (!file || this.busy() || this.reading() || this.looking() || this.retry.seconds()) return;
+    if (!file || this.busy() || this.reading() || this.looking() || this.retry.holds(retry)) return;
     const missing = this.unavailable();
     if (retry && !missing.length) return;
-    this.retry.reset();
+    this.retry.clearSaid();
     if (retry) this.quietSummary.set(true);
     this.reading.set(true);
     this.error.set('');
@@ -510,7 +510,7 @@ export class CollectionImportComponent {
         this.reading.set(false);
         const message = previewErrorText(e);
         (retry ? this.retry.error : this.error).set(message);
-        this.retry.refused(e, message);
+        this.retry.refused(e, message, () => this.error() === message && this.error.set(''));
       },
     });
   }
@@ -521,13 +521,15 @@ export class CollectionImportComponent {
     missing: CollectionImportRowDto[] | null,
   ) {
     const restorePlace = holdImportPlace(this.host.nativeElement);
+    const second = secondRead(this.preview()!.rows, preview, !!missing, this.stale());
+    preview = second.preview;
     const { fixes, choices } = recountChoices(preview.rows, this.fixes(), this.choices(), cards);
     this.fixes.set(fixes);
     this.choices.set(choices);
     this.preview.set(preview);
     this.stale.set(false);
     this.error.set('');
-    this.recounted.set(!missing);
+    this.recounted.set(!missing || second.changed);
     if (missing) this.retry.answered(missing, this.unavailable());
     this.cdr.detectChanges();
     restorePlace(missing && { rowsLeft: !!this.unavailable().length });

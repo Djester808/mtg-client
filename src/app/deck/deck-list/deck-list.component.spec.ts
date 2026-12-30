@@ -2229,7 +2229,7 @@ describe('Deck list organisation', () => {
       [
         'printingUnavailable',
         'Added, but changed',
-        'Printings didn’t load. Added without this printing.',
+        "Printings didn't load. Added without this printing.",
         '4 Spellstutter Sprite (MM3) 50',
       ],
       [
@@ -2341,7 +2341,7 @@ describe('Deck list organisation', () => {
     expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
     expect(row.querySelector('strong')!.textContent).toBe('1 Forest, 1 Island');
     expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
-      'Printings didn’t load for some added cards.',
+      "Printings didn't load for some added cards.",
       'No card has this name.',
     ]);
   });

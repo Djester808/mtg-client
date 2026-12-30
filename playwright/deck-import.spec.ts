@@ -20,7 +20,7 @@ const cases = [
   [
     'printingUnavailable',
     'Added, but changed',
-    'Printings didn’t load. Added without this printing.',
+    "Printings didn't load. Added without this printing.",
     '4 Spellstutter Sprite (MM3) 50',
   ],
   [

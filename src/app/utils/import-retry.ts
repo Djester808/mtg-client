@@ -2,8 +2,12 @@
 
 import { HttpErrorResponse } from '@angular/common/http';
 import { signal } from '@angular/core';
-import { CollectionImportRowDto } from '../models/collection-import.models';
-import { retryAfterSeconds, waitMs } from './http-error.utils';
+import {
+  CollectionImportPreviewDto,
+  CollectionImportRowDto,
+} from '../models/collection-import.models';
+import { retryAfterSeconds, waitMs, withoutWait } from './http-error.utils';
+import { keepLoaded, ownedCountsDiffer } from './import-counts';
 
 /** The wait after a retry that left rows missing, so that Import keeps one of the requests. */
 const HOLD_SECONDS = 15;
@@ -11,13 +15,27 @@ const HOLD_SECONDS = 15;
 /** The retry button's hold, its refusal and the sentence said once after it. */
 export class ImportRetry {
   readonly seconds = signal(0);
+  /** A 429's wait, which holds Preview again too. */
+  readonly limited = signal(false);
   readonly result = signal('');
   readonly error = signal('');
+  readonly copies = copiesOf;
   private timer?: ReturnType<typeof setTimeout>;
 
   reset() {
     clearTimeout(this.timer);
     this.seconds.set(0);
+    this.limited.set(false);
+    this.clearSaid();
+  }
+
+  /** Try again keeps its own short hold; a 429 holds both buttons. */
+  holds(retry: boolean): boolean {
+    return retry ? !!this.seconds() : this.limited();
+  }
+
+  /** A new read starts with nothing said; a running hold goes on. */
+  clearSaid() {
     this.result.set('');
     this.error.set('');
   }
@@ -25,35 +43,62 @@ export class ImportRetry {
   /** Says how a retry of `missing` went, and holds the button while some are still missing. */
   answered(missing: CollectionImportRowDto[], stillMissing: CollectionImportRowDto[]) {
     const left = new Set(stillMissing.map((row) => row.line));
-    const loaded = missing.filter((row) => !left.has(row.line)).length;
+    const loaded = copiesOf(missing.filter((row) => !left.has(row.line)));
     this.result.set(
-      `${loaded} ${loaded === 1 ? 'card' : 'cards'} loaded, ${left.size} still missing`,
+      `${loaded} ${loaded === 1 ? 'card' : 'cards'} loaded, ${copiesOf(stillMissing)} still missing`,
     );
     if (left.size) this.hold(HOLD_SECONDS);
   }
 
   /** A 429 holds the button for the header's wait, else the one its sentence names. */
-  refused(err: HttpErrorResponse, message: string) {
-    if (err.status === 429)
-      this.hold(retryAfterSeconds(err.headers) ?? Math.ceil(waitMs(message) / 1000));
+  /** `over` runs when a 429's wait ends. */
+  refused(err: HttpErrorResponse, message: string, over: () => void) {
+    if (err.status !== 429) return;
+    const seconds = retryAfterSeconds(err.headers) ?? Math.ceil(waitMs(message) / 1000);
+    // The countdown says how long; beside it the sentence must not repeat a number.
+    if (this.error()) this.error.set(withoutWait(message));
+    if (!seconds) return;
+    this.limited.set(true);
+    this.hold(seconds, over);
   }
 
-  private hold(seconds: number) {
-    const until = Date.now() + seconds * 1000;
+  private hold(seconds: number, over?: () => void) {
+    clearTimeout(this.timer);
+    let until = Date.now() + seconds * 1000;
+    let shown = seconds;
     const update = () => {
-      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-      this.seconds.set(left);
-      if (left) this.timer = setTimeout(update, 1000);
-      else this.error.set('');
+      // A clock set back would lengthen the wait: carry on from what was last shown.
+      until = Math.min(until, Date.now() + shown * 1000);
+      shown = Math.max(0, Math.ceil((until - Date.now()) / 1000));
+      this.seconds.set(shown);
+      if (shown) this.timer = setTimeout(update, 1000);
+      else {
+        this.limited.set(false);
+        this.error.set('');
+        over?.();
+      }
     };
     update();
   }
 }
 
-/**
- * Notes where the reader is in the sheet before the rows are read again. Call the answer once the
- * new rows are drawn: `retried` is null for a read that Try again did not ask for.
- */
+/** Copies, as "Saved N cards" counts them; a row can hold several. */
+export function copiesOf(rows: CollectionImportRowDto[]): number {
+  return rows.reduce((sum, row) => sum + row.quantity, 0);
+}
+
+/** What a second read shows, and whether it says something new about what is owned. */
+export function secondRead(
+  before: CollectionImportRowDto[],
+  preview: CollectionImportPreviewDto,
+  retrying: boolean,
+  stale: boolean,
+) {
+  // Only Try again keeps the rows: after a 409 Preview again must take the fresh ones.
+  const rows = retrying ? keepLoaded(before, preview.rows) : preview.rows;
+  return { preview: { ...preview, rows }, changed: stale || ownedCountsDiffer(before, rows) };
+}
+
 export function holdImportPlace(sheet: HTMLElement) {
   const find = (selector: string) => sheet.querySelector<HTMLElement>(selector);
   const button = find('.import-retry button');
@@ -75,12 +120,14 @@ export function holdImportPlace(sheet: HTMLElement) {
     // The button while rows are left, else the heading of the section after it.
     const target = retried.rowsLeft
       ? button
-      : (find('#import-missing, #import-bad, .import-ready h3') ??
-        find('#import-choose, .import-counts h3') ??
+      : (find('#import-missing, #import-bad, .import-ready summary') ??
+        find('#import-choose, .import-counts summary') ??
         find('[data-step-focus]'));
     if (target && top !== undefined) {
       find('.import-body')!.scrollTop += target.getBoundingClientRect().top - top;
-      target.focus({ preventScroll: true });
+      // A reader who moved on keeps their place.
+      const at = document.activeElement;
+      if (!at || at === document.body || at === button) target.focus({ preventScroll: true });
     }
   };
 }

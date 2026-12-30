@@ -96,7 +96,7 @@
             [open]="comparisons().length <= 8"
           >
             <summary class="disclosure-row">
-              <h3 tabindex="-1">
+              <h3>
                 Copy counts <span>{{ comparisons().length }}</span>
               </h3>
               <i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
@@ -292,7 +292,7 @@
                   </div>
                 </ng-container>
                 <ng-template #fixButton>
-                  <div class="import-row-actions">
+                  <div class="import-row-actions import-lone">
                     <button
                       type="button"
                       class="import-secondary"
@@ -331,7 +331,7 @@
             [open]="matchedCount() <= 8"
           >
             <summary class="disclosure-row">
-              <h3 tabindex="-1">
+              <h3>
                 Ready to import <span>{{ matchedCount() }}</span>
               </h3>
               <i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
@@ -388,7 +388,7 @@
                 <ng-template #noTotals
                   >Each listed finish now holds the count from the file.</ng-template
                 >
-                <ng-container *ngIf="unavailable().length as count"
+                <ng-container *ngIf="retry.copies(unavailable()) as count"
                   >{{ ' ' }}Left out {{ count }}
                   {{ count === 1 ? 'card because its' : 'cards because their' }} printings didn't
                   load.
@@ -489,7 +489,7 @@
             type="button"
             class="import-primary"
             (click)="previewAgain()"
-            [attr.aria-disabled]="reading() || looking() || !!retry.seconds() || null"
+            [attr.aria-disabled]="reading() || looking() || retry.limited() || null"
           >
             {{ reading() ? 'Reading file…' : 'Preview again' }}
           </button>

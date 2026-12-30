@@ -233,6 +233,12 @@ export function waitMs(message: string): number {
   return until === undefined ? ms : Math.max(0, Math.min(ms, until - Date.now()));
 }
 
+/** The message without its "Try again in N seconds", for a screen that counts the wait down. */
+export function withoutWait(message: string): string {
+  const said = message.replace(new RegExp('(please )?' + WAIT.source + '\\.?', 'i'), '').trim();
+  return said || 'Too many requests.';
+}
+
 /** The same message once its wait is over; other messages are unchanged. */
 export function waitOver(message: string): string {
   return message.replace(new RegExp(WAIT.source + '\\.?', 'i'), 'You can try again now.');

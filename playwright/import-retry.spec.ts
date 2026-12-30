@@ -174,10 +174,11 @@ test('retry unavailable printings in place, announcing partial and full recovery
     const spoken: string[] = [];
     new MutationObserver((records) => {
       for (const { target } of records) {
-        const live = target.parentElement?.closest('[role=status]:not([aria-live=off])');
+        const at = target instanceof Element ? target : target.parentElement;
+        const live = at?.closest('[role=status]:not([aria-live=off])');
         if (live?.textContent?.trim()) spoken.push(live.textContent.trim());
       }
-    }).observe(el, { subtree: true, characterData: true });
+    }).observe(el, { subtree: true, characterData: true, childList: true });
     Object.assign(el, { spoken });
   });
   await retry.press('Enter');
@@ -193,20 +194,30 @@ test('retry unavailable printings in place, announcing partial and full recovery
   await expect(retry).toHaveCSS('cursor', 'not-allowed');
   await expect(retry).toHaveAccessibleDescription('in 15 s');
   expect((await retry.boundingBox())?.width).toBe(box?.width);
+  // Rows arrived above the button; the list scrolled so that it stayed under the finger. At a
+  // desktop the sheet itself grows and the list is too short to scroll that far.
+  if (info.project.name === 'se-375')
+    expect(Math.abs((await retry.boundingBox())!.y - box!.y)).toBeLessThanOrEqual(1);
   await expect(dialog.locator('.import-ready .import-row-name')).toHaveText(['Lightning Bolt']);
   await expect(retry).toBeInViewport({ ratio: 1 });
   await shot('hold');
   // openScreen freezes Date. Move past the hold and let the next timer tick run.
-  await page.clock.setSystemTime(new Date(await page.evaluate(() => Date.now() + 16000)));
+  await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now() + 16000)));
   await expect(retry).toBeEnabled();
   await expect(retry).toHaveCSS('opacity', '1');
   await retry.press('Enter');
-  await expect(group.getByRole('alert')).toHaveText('Too many imports. Try again in 20 seconds.');
+  const alert = group.getByRole('alert');
+  await expect(alert).toHaveText('Too many imports.');
   await expect(retry).toBeFocused();
   await expect(retry).toHaveAccessibleDescription('in 20 s');
-  await expect(group.getByRole('alert')).toBeInViewport({ ratio: 1 });
+  await expect(alert).toBeInViewport({ ratio: 1 });
+  const below = (await group.locator('li').first().boundingBox())!.y;
+  const sentence = (await alert.boundingBox())!;
+  expect(Math.round(below - sentence.y - sentence.height)).toBe(8);
+  // A lone button keeps its own width beside the card's name.
+  await expect(dialog.locator('.import-row-actions').first()).toHaveCSS('flex', '0 0 auto');
   await shot('limited');
-  await page.clock.setSystemTime(new Date(await page.evaluate(() => Date.now() + 21000)));
+  await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now() + 21000)));
   await expect(retry).toBeEnabled();
   await retry.press('Enter');
   await expect(group).toHaveCount(0);

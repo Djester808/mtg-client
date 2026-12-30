@@ -5,7 +5,7 @@ const skipped = 'Not added';
 const changed = 'Added, but changed';
 const check = 'Check in deck';
 const reasons = new Map<string, [string, string]>([
-  ['printingUnavailable', [changed, 'Printings didn’t load. Added without this printing.']],
+  ['printingUnavailable', [changed, "Printings didn't load. Added without this printing."]],
   ['finishUnchecked', [skipped, 'The finish couldn’t be checked. Add this card in the deck.']],
   ['printingFallback', [changed, 'That printing doesn’t exist. The newest one was used.']],
   ['extraCommander', [changed, 'There are already two commanders. Kept in the main deck.']],
@@ -76,7 +76,7 @@ export function importReview(result: ImportDeckResult) {
     // A .dek line can hold skipped and added cards: "Added" alone would read as all of them.
     if (row.group === skipped)
       row.messages = row.messages.map((message) =>
-        message === unavailable ? 'Printings didn’t load for some added cards.' : message,
+        message === unavailable ? "Printings didn't load for some added cards." : message,
       );
   }
   const groups = [skipped, changed, check]

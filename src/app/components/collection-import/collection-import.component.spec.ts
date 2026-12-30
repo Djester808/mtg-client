@@ -1,6 +1,10 @@
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { CollectionImportComponent, READY_ROWS_SHOWN } from './collection-import.component';
 import {
   CollectionImportPreviewDto,
@@ -105,7 +109,9 @@ describe('Collection import sheet', () => {
       reasonCode: 'printingUnavailable',
     });
     const url = '/api/collections/c1/import/preview';
+    // A click in a test moves no focus, a press does.
     const retry = () => {
+      button('Try again')?.focus();
       click('Try again');
       return http.expectOne((r) => r.url === url);
     };
@@ -136,7 +142,8 @@ describe('Collection import sheet', () => {
       expect(sent.request.body.lines.length).toBe(1);
       sent.flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
       fixture.detectChanges();
-      expect(text()).toContain("Left out 1 card because its printings didn't load.");
+      // Copies, as "Saved N cards" counts them: the one row holds two.
+      expect(text()).toContain("Left out 2 cards because their printings didn't load.");
     });
 
     it('re-reads the same file and source with a choice, a fixed name and a dropped row intact', () => {
@@ -183,7 +190,7 @@ describe('Collection import sheet', () => {
       retry().flush(partial);
       fixture.detectChanges();
       expect(text()).toContain('Try again in 15 s');
-      expect(text()).toContain('1 card loaded, 1 still missing');
+      expect(text()).toContain('2 cards loaded, 2 still missing');
       expect(button('Import 1 card')?.disabled).toBeFalse();
       tick(14999);
       fixture.detectChanges();
@@ -198,8 +205,9 @@ describe('Collection import sheet', () => {
       retry().flush(preview({ rows: [ready, importRow({ line: 3, match: m11 })] }));
       fixture.detectChanges();
       expect(group()).toBeNull();
-      expect(document.activeElement?.closest('.import-ready')?.tagName).toBe('DETAILS');
-      expect(text()).toContain('1 card loaded, 0 still missing');
+      expect(document.activeElement?.tagName).toBe('SUMMARY');
+      expect(document.activeElement?.closest('.import-ready')).not.toBeNull();
+      expect(text()).toContain('2 cards loaded, 0 still missing');
       expect(text()).not.toContain('Counts updated');
     }));
 
@@ -211,14 +219,14 @@ describe('Collection import sheet', () => {
         { status: 429, statusText: 'Slow down', headers: { 'Retry-After': '23' } },
       );
       fixture.detectChanges();
-      expect(text()).toContain(detail);
+      expect(group().querySelector('[role="alert"]')?.textContent.trim()).toBe('Too many imports.');
       tick(22999);
       fixture.detectChanges();
       group().querySelector('button').click();
       http.expectNone(url);
       tick(1);
       fixture.detectChanges();
-      expect(text()).not.toContain(detail);
+      expect(text()).not.toContain('Too many imports.');
       expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
     }));
 
@@ -252,26 +260,156 @@ describe('Collection import sheet', () => {
       expect(held().hasAttribute('aria-describedby')).toBeFalse();
     }));
 
-    for (const reset of ['source', 'file', 'close']) {
-      it(
-        'clears the hold on a change of ' + reset,
-        fakeAsync(() => {
-          readFile('', partial);
-          retry().flush(partial);
-          fixture.detectChanges();
-          expect(text()).toContain('0 cards loaded, 1 still missing');
-          if (reset === 'source') sheet.setSource('text');
-          if (reset === 'file')
-            sheet.pickFile({
-              files: [new File(['1 Bolt'], 'new.txt')],
-            } as unknown as HTMLInputElement);
-          if (reset === 'close') sheet.close();
-          fixture.detectChanges();
-          expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
-          expect(text()).not.toContain('still missing');
-        }),
+    it('clears the hold when the sheet closes', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      fixture.detectChanges();
+      expect(text()).toContain('0 cards loaded, 2 still missing');
+      sheet.close();
+      fixture.detectChanges();
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+      expect(text()).not.toContain('still missing');
+    }));
+
+    it('clears the hold on Back, so the next preview can try at once', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      fixture.detectChanges();
+      click('Back');
+      click('Preview import');
+      http.expectOne((r) => r.url === url).flush(partial);
+      fixture.detectChanges();
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+      expect(text()).not.toContain('Try again in');
+    }));
+
+    it('keeps a chosen and a matched row that fail to load on the second read', () => {
+      const open = importRow({ line: 4, status: 'ambiguous', candidates: [clb, m11] });
+      readFile('', preview({ rows: [ready, open, missing(6)] }));
+      sheet.choose(open, 'm11');
+      fixture.detectChanges();
+      retry().flush(preview({ rows: [missing(2), missing(4), missing(6)] }));
+      fixture.detectChanges();
+      expect(sheet.unavailable().map((r) => r.line)).toEqual([6]);
+      expect(sheet.choices().get(4)?.scryfallId).toBe('m11');
+      expect(sheet.tally().ready).toBe(2);
+    });
+
+    const conflict = () => {
+      click('Import 1 card');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush(
+          { detail: 'The binder changed. Preview the file again.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      fixture.detectChanges();
+    };
+    const limited = (request: TestRequest, headers: Record<string, string> = {}) => {
+      request.flush(
+        { detail: 'Too many imports. Try again in 20 seconds.' },
+        { status: 429, statusText: 'Slow down', headers },
       );
-    }
+      fixture.detectChanges();
+    };
+
+    it('leaves Preview again open while only Try again waits', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      fixture.detectChanges();
+      conflict();
+      expect(button('Preview again')?.hasAttribute('aria-disabled')).toBeFalse();
+      click('Preview again');
+      http.expectOne((r) => r.url === url).flush(partial);
+      fixture.detectChanges();
+      // The hold still runs: Preview again did not end it.
+      expect(text()).toContain('Try again in 15 s');
+      expect(text()).toContain('Counts updated. Check them, then import.');
+      tick(15000);
+    }));
+
+    it('holds both buttons after a 429 and clears its sentence when the wait ends', fakeAsync(() => {
+      readFile('', preview({ rows: [ready] }));
+      conflict();
+      click('Preview again');
+      limited(http.expectOne((r) => r.url === url));
+      expect(button('Preview again')?.getAttribute('aria-disabled')).toBe('true');
+      // No countdown on this screen, so the sentence says how long.
+      expect(text()).toContain('Too many imports. Try again in 20 seconds.');
+      tick(20000);
+      fixture.detectChanges();
+      expect(button('Preview again')?.hasAttribute('aria-disabled')).toBeFalse();
+      expect(text()).not.toContain('Too many imports.');
+    }));
+
+    it('leaves the wait to the countdown in the sentence of a refused retry', fakeAsync(() => {
+      readFile('', partial);
+      limited(retry(), { 'Retry-After': '20' });
+      const alert = group().querySelector('[role="alert"]');
+      expect(alert.textContent.trim()).toBe('Too many imports.');
+      expect(text()).toContain('Try again in 20 s');
+      conflict();
+      expect(button('Preview again')?.getAttribute('aria-disabled')).toBe('true');
+      tick(20000);
+    }));
+
+    it('waits for the time in the sentence when a 429 has no Retry-After', fakeAsync(() => {
+      readFile('', partial);
+      limited(retry());
+      expect(text()).toContain('Try again in 20 s');
+      tick(20000);
+    }));
+
+    it('does not wait longer because the clock was set back', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      let now = Date.now() - 60000;
+      spyOn(Date, 'now').and.callFake(() => now);
+      tick(1000);
+      fixture.detectChanges();
+      expect(text()).toContain('Try again in 15 s');
+      now += 15000;
+      tick(1000);
+      fixture.detectChanges();
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+    }));
+
+    it('says why a retry failed, keeps the rows and offers it again at once', () => {
+      readFile('', partial);
+      retry().flush({ detail: 'The server is busy.' }, { status: 500, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(group().querySelector('[role="alert"]')?.textContent).toContain('The server is busy.');
+      expect(sheet.tally().copies).toBe(1);
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+    });
+
+    it('keeps an open section open when its count passes eight', () => {
+      const eight = Array.from({ length: 8 }, (_, i) => importRow({ line: i + 10, match: clb }));
+      readFile('', preview({ rows: [...eight, missing(3)] }));
+      retry().flush(preview({ rows: [...eight, importRow({ line: 3, match: m11 })] }));
+      fixture.detectChanges();
+      expect(sheet.matchedCount()).toBe(9);
+      expect(fixture.nativeElement.querySelector('.import-ready').open).toBeTrue();
+    });
+
+    it('leaves focus where the reader moved it while the retry was read', () => {
+      readFile('', preview({ rows: [ready, missing(3)] }));
+      const request = retry();
+      const back = button('Back')!;
+      back.focus();
+      request.flush(preview({ rows: [ready, importRow({ line: 3, match: m11 })] }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(back);
+    });
+
+    it('asks for a check when a retry finds other counts than the first read', () => {
+      const owned = (nonfoil: number) =>
+        importRow({ line: 2, match: { ...clb, owned: { nonfoil, foil: 0, etched: 0 } } });
+      readFile('', preview({ rows: [owned(1), missing(3)] }));
+      retry().flush(preview({ rows: [owned(2), missing(3)] }));
+      fixture.detectChanges();
+      expect(text()).toContain('Counts updated. Check them, then import.');
+    });
   });
 
   it('asks for a file before reading, then uploads it with the source the user named', () => {
