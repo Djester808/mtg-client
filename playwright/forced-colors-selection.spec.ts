@@ -1,6 +1,6 @@
 import { ROUTES } from './routes';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
-import { DECK_READY, openInsights } from './support/deck-page';
+import { DECK_READY, openInsights, pickMore } from './support/deck-page';
 import { FORUM_POST } from './support/forum-post';
 import deck from './fixtures/deck-detail.json';
 import { resize, sweepFixtures, textScale } from './support/kit';
@@ -834,7 +834,7 @@ test('filter proof deck and forum actions retain their edges', async ({ page, co
     signedIn: true,
   });
   await edge('.header-add-btn');
-  await page.locator('.publish-btn').first().click({ timeout: 3000 });
+  await pickMore(page, 'Publish');
   await edge('.publish-modal-submit');
   await sweepFixtures(page, 'forum-post');
   await openRoute(page, context, {
