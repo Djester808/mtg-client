@@ -2,6 +2,7 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
 import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
 import { hasCommanders, judgedRows } from '../card-rules';
+import { RuleMarkComponent } from '../rule-mark.component';
 import {
   DeckFixRequest,
   DeckStatusPanelComponent,
@@ -261,6 +262,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     DeckPriceComponent,
     HeaderCoverArtComponent,
     TileMenuComponent,
+    RuleMarkComponent,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
@@ -4183,8 +4185,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.cardViolationType(card, deck);
   }
 
-  cardViolationClass(card: CollectionCardDto, deck: DeckDetailDto): string {
-    return this.legality.cardViolationClass(card, deck);
+  gameChangerClass(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return this.legality.gameChangerClass(card, deck);
   }
 
   // ── Stats chart ────────────────────────────────────────────────────────────

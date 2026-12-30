@@ -30,7 +30,7 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { DeckCommanders } from '../deck-commanders';
-import { COMMANDER_PROBLEMS } from '../deck-legality.service';
+import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.service';
 
 @Component({
   selector: 'app-secondary-commander',
@@ -51,6 +51,7 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
     @if (card) {
       <app-chosen-commander
         [card]="card"
+        [problems]="legality.rowWarnings(card, deck)"
         [canChange]="canPair !== false && !!deck.commanderOracleId"
         [busy]="busy"
         (details)="details.emit($event)"
@@ -160,6 +161,7 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   private readonly api = inject(CommandersApiService);
   private readonly cdr = inject(ChangeDetectorRef);
   readonly offline = inject(OfflineNoticeService).offline;
+  protected readonly legality = inject(DeckLegalityService);
   @Input() active = true;
   @Input() saving = false;
   /** The first commander is being added. */

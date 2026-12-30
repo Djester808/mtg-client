@@ -143,7 +143,8 @@ describe('deckReducer', () => {
       DeckActions.updateDeckMeta({ id: base.activeDeck!.id, format: 'modern' }),
     );
     const refused = deckReducer(pending, DeckActions.updateDeckMetaFailure({ error: 'Failed' }));
-    expect(refused.activeDeck!.legalityCheck).toBe('failed');
+    expect(refused.activeDeck!.legalityCheck).toBeUndefined();
+    expect(refused.activeDeck!.legality).toBe(legality);
   });
 
   // ---- did not load (MtgEngine#447) ---------------------------------
@@ -518,7 +519,8 @@ describe('list metadata reconciliation', () => {
     const restored = deckReducer(next, DeckActions.updateDeckMetaFailure({ error: 'Failed' }));
     expect(restored.decks).toEqual(base.decks);
     expect(restored.activeDeck?.format).toBe('modern');
-    expect(restored.activeDeck?.legalityCheck).toBe('failed');
+    expect(restored.activeDeck?.legalityCheck).toBeUndefined();
+    expect(restored.activeDeck?.legality).toEqual(base.activeDeck.legality);
     expect(
       deckReducer(base, DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' })).decks[0]
         .brokenRuleCount,

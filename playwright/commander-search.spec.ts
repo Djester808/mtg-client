@@ -689,7 +689,7 @@ for (const scenario of ['partners', 'colorless', 'brawl', 'brawl-over']) {
         return drawn;
       }, token);
     if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)))
-      await expect(badges).toHaveCSS(
+      await expect(badges.locator('app-rule-words span')).toHaveCSS(
         'color',
         await colour(scenario === 'brawl' ? '--text-secondary' : '--danger-text'),
       );

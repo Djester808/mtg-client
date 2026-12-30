@@ -542,7 +542,7 @@
                   class="card-row list-drag-row"
                   [style.--i]="i"
                   [class.is-list-dragging]="listDragGroupKey === group.key && listDragFromIdx === i"
-                  [ngClass]="cardViolationClass(card, deck)"
+                  [ngClass]="gameChangerClass(card, deck)"
                   [class.is-unowned]="isUnowned(card)"
                   (pointerdown)="
                     onListCardPointerDown(
@@ -581,12 +581,7 @@
                       <div class="card-info">
                         <div class="card-name">
                           @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
-                            <i
-                              class="bi bi-exclamation-triangle-fill rule-mark"
-                              role="img"
-                              [attr.aria-label]="warning"
-                              [title]="warning"
-                            ></i>
+                            <app-rule-mark [words]="warning" />
                           }
                           <span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
                         </div>
@@ -656,7 +651,7 @@
                   class="card-row list-row list-drag-row"
                   [style.--i]="i"
                   [class.is-list-dragging]="listDragGroupKey === group.key && listDragFromIdx === i"
-                  [ngClass]="cardViolationClass(card, deck)"
+                  [ngClass]="gameChangerClass(card, deck)"
                   [class.is-unowned]="isUnowned(card)"
                   (pointerdown)="
                     onListCardPointerDown(
@@ -675,12 +670,7 @@
                   <span class="list-qty">{{ cardCount(card) }}</span>
                   <span class="list-name">
                     @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
-                      <i
-                        class="bi bi-exclamation-triangle-fill rule-mark"
-                        role="img"
-                        [attr.aria-label]="warning"
-                        [title]="warning"
-                      ></i>
+                      <app-rule-mark [words]="warning" />
                     }
                     {{ card.cardDetails?.name ?? card.oracleId }}</span
                   >
@@ -741,7 +731,7 @@
                 class="visual-card"
                 [class.density-half]="stackDensity === 'half'"
                 [class.density-name]="stackDensity === 'name'"
-                [ngClass]="cardViolationClass(card, deck)"
+                [ngClass]="gameChangerClass(card, deck)"
                 [class.is-unowned]="isUnowned(card)"
                 *ngFor="let card of stack; let i = index; trackBy: trackByIdx"
                 [style.--i]="i"
@@ -769,12 +759,7 @@
               >
                 <ng-container tileBadges>
                   @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
-                    <i
-                      class="bi bi-exclamation-triangle-fill rule-mark"
-                      role="img"
-                      [attr.aria-label]="warning"
-                      [title]="warning"
-                    ></i>
+                    <app-rule-mark [words]="warning" />
                   }
                 </ng-container>
                 <!-- Hover strip. A touch tap has no hover, so it raises the same controls
@@ -915,7 +900,7 @@
                   [attr.data-card-id]="slot.card.id"
                   [class.density-half]="stackDensity === 'half'"
                   [class.density-name]="stackDensity === 'name'"
-                  [ngClass]="cardViolationClass(slot.card, deck)"
+                  [ngClass]="gameChangerClass(slot.card, deck)"
                   [class.is-unowned]="isUnowned(slot.card)"
                   [style.z-index]="slot.index + 1"
                   [class.is-selected-card]="selectedCardSlots.has(slot.key)"
@@ -939,12 +924,7 @@
                 >
                   <ng-container tileBadges>
                     @if (legality.rowWarnings(slot.card, deck).join(' · '); as warning) {
-                      <i
-                        class="bi bi-exclamation-triangle-fill rule-mark"
-                        role="img"
-                        [attr.aria-label]="warning"
-                        [title]="warning"
-                      ></i>
+                      <app-rule-mark [words]="warning" />
                     }
                   </ng-container>
                   <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
@@ -965,7 +945,7 @@
                 <div
                   class="card-row list-row"
                   *ngIf="textStyle"
-                  [ngClass]="cardViolationClass(slot.card, deck)"
+                  [ngClass]="gameChangerClass(slot.card, deck)"
                   [class.is-unowned]="isUnowned(slot.card)"
                   (click)="$event.stopPropagation(); openCard(slot.card, slot.key)"
                 >
@@ -976,12 +956,7 @@
                   <span class="list-qty">1</span>
                   <span class="list-name">
                     @if (legality.rowWarnings(slot.card, deck).join(' · '); as warning) {
-                      <i
-                        class="bi bi-exclamation-triangle-fill rule-mark"
-                        role="img"
-                        [attr.aria-label]="warning"
-                        [title]="warning"
-                      ></i>
+                      <app-rule-mark [words]="warning" />
                     }
                     {{ slot.card.cardDetails?.name ?? slot.card.oracleId }}</span
                   >
@@ -1088,7 +1063,6 @@
             <app-deck-status-panel
               *ngIf="status(deck) as s"
               [status]="s"
-              [commander]="hasCommanders(deck.format)"
               [gameChangers]="gameChangerList(deck)"
               (fix)="applyFix($event, deck)"
               (openCard)="openCard($event)"
@@ -1123,6 +1097,7 @@
                 <ng-container *ngIf="commanderCard(deck) as cmdr; else noCommander">
                   <app-chosen-commander
                     [card]="cmdr"
+                    [problems]="legality.rowWarnings(cmdr, deck)"
                     [busy]="commanderBusy"
                     (details)="openCard($event)"
                     (changeRequested)="openCommanderSearch()"
@@ -1561,7 +1536,6 @@
         [primaryScryfallId]="card.scryfallId"
         [alsoOwnedIds]="getAlsoOwnedIds(modalDeck)"
         [isGameChanger]="modalDeck.format === 'commander' && card.cardDetails?.gameChanger === true"
-        [isBanned]="cardViolationType(card, modalDeck) === 'banned'"
         [countRow]="card"
         countWhere="in deck"
         [ownedEntry]="card"

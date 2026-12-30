@@ -5,6 +5,24 @@ import { makeCard } from '../../testing/test-factories';
 import { ChosenCommanderComponent } from './chosen-commander.component';
 
 describe('ChosenCommanderComponent', () => {
+  it('says each rule its commander breaks, and nothing when it breaks none', () => {
+    TestBed.configureTestingModule({ providers: [provideMockStore()] });
+    const fixture = TestBed.createComponent(ChosenCommanderComponent);
+    fixture.componentRef.setInput('card', {
+      oracleId: 'oracle-1',
+      cardDetails: makeCard({ name: 'Acornelia' }),
+    } as CollectionCardDto);
+    fixture.detectChanges();
+    const words = () => fixture.nativeElement.querySelector('.rule-reason')?.textContent.trim();
+    expect(words()).toBeUndefined();
+
+    fixture.componentRef.setInput('problems', ['Banned', 'Off color']);
+    fixture.detectChanges();
+
+    expect(words()).toBe('Banned · Off color');
+    fixture.destroy();
+  });
+
   it('shows an icon for a failed picture in the same box, and says so on its button', () => {
     TestBed.configureTestingModule({ providers: [provideMockStore()] });
     const fixture = TestBed.createComponent(ChosenCommanderComponent);

@@ -16,7 +16,7 @@ export class DeckCommanders {
     );
   }
 
-  /** Null means no known commander. An empty identity still excludes coloured cards. */
+  /** Null means a named commander is not known. An empty identity still excludes coloured cards. */
   static identity(
     deck: Pick<
       DeckDetailDto,
@@ -32,13 +32,9 @@ export class DeckCommanders {
       deck.cards.find((c) => c.oracleId === id && c.board !== 'side' && c.board !== 'maybe')
         ?.cardDetails;
     const first = leader(deck.commanderOracleId);
-    if (!first) return null;
-    return [
-      ...new Set([
-        ...(first.colorIdentity ?? []),
-        ...(leader(deck.secondaryCommanderOracleId)?.colorIdentity ?? []),
-      ]),
-    ];
+    const second = leader(deck.secondaryCommanderOracleId);
+    if (!first || (deck.secondaryCommanderOracleId && !second)) return null;
+    return [...new Set([...(first.colorIdentity ?? []), ...(second?.colorIdentity ?? [])])];
   }
 
   static isSelected(deck: DeckDetailDto, card: CollectionCardDto): boolean {

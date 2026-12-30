@@ -178,7 +178,7 @@ describe('DeckLegalityService', () => {
     expect(svc.colorIdentityViolations(deck)).toEqual([color, both, all]);
     expect(svc.cardViolationType(color, deck)).toBe('color-id');
     expect(svc.cardViolationType(both, deck)).toBe('both');
-    expect(svc.cardViolationClass(both, deck)).toContain('violation-both');
+    expect(svc.gameChangerClass(both, deck)).toBe('');
     expect(svc.cardViolationType(all, deck)).toBe('banned');
   });
 
@@ -197,14 +197,14 @@ describe('DeckLegalityService', () => {
     expect(svc.commanderProblem(deck)).toBeNull();
   });
 
-  it('adds no card treatment outside Commander: the triangle is the mark', () => {
+  it('adds no card treatment for a rule: the triangle is the mark', () => {
     const card = makeDeckCard({ quantity: 5 });
     const deck = makeDeck([card], {
       format: 'modern',
       legality: verdict({ 'oracle-1': ['TooManyCopies'] }),
     });
 
-    expect(svc.cardViolationClass(card, deck)).toBe('');
+    expect(svc.gameChangerClass(card, deck)).toBe('');
     expect(svc.rowWarnings(card, deck)).toEqual(['Too many']);
   });
 

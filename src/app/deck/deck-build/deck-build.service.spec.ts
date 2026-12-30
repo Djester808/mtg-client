@@ -7,9 +7,22 @@ import { CardLegalityIssue, DeckDetailDto, DeckLegalityDto } from '../../service
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
 import { EMPTY_FILTER } from '../../models/card-filters';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { makeCard } from '../../testing/test-factories';
+import { makeCard as bareCard } from '../../testing/test-factories';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { DeckBuildService } from './deck-build.service';
+
+/** A real card carries a status for every format; a test that needs a gap names its own. */
+const LEGAL = {
+  commander: 'legal',
+  standardbrawl: 'legal',
+  modern: 'legal',
+  vintage: 'legal',
+  standard: 'legal',
+  pauper: 'legal',
+  oathbreaker: 'legal',
+};
+const makeCard = (over: Parameters<typeof bareCard>[0] = {}) =>
+  bareCard({ legalities: LEGAL, ...over });
 
 describe('DeckBuildService', () => {
   const card = makeCard({
@@ -197,7 +210,8 @@ describe('DeckBuildService', () => {
     // Brawl is the Standard Brawl pool; the catalogue's "brawl" key is another game.
     build.deck.set({ ...deck, format: 'brawl' });
     expect(build.warnings(inFormat('not_legal', 'standardbrawl'))).toEqual(['Not legal']);
-    expect(build.warnings(inFormat('not_legal', 'brawl'))).toEqual([]);
+    const otherGame = makeCard({ legalities: { brawl: 'not_legal', standardbrawl: 'legal' } });
+    expect(build.warnings(otherGame)).toEqual([]);
     build.deck.set({ ...deck, format: null });
     expect(build.warnings(inFormat('banned'))).toEqual([]);
   });
@@ -356,8 +370,24 @@ describe('DeckBuildService', () => {
         secondaryCommanderOracleId: 'partner',
         cards: [row, { ...row, board, oracleId: 'partner', cardDetails: blue }],
       });
-      expect(build.warnings(blue)).toEqual(['Off color']);
+      // A named partner that is not on Main: the identity is not known, so nothing is off it.
+      expect(build.identity()).toBeNull();
+      expect(build.warnings(blue)).toEqual([]);
     }
+  });
+
+  it('keeps the predicted words while a check runs and after it failed', () => {
+    const card = makeCard({ legalities: { modern: 'banned' } });
+    for (const legalityCheck of ['pending', 'failed'] as const) {
+      build.deck.set({ ...deck, format: 'modern', cards: [], legalityCheck });
+      expect(build.warnings(card)).withContext(legalityCheck).toEqual(['Banned']);
+    }
+  });
+
+  it('calls a card without a status for the format not legal, as the server does', () => {
+    build.deck.set({ ...deck, format: 'modern', cards: [] });
+    expect(build.warnings(makeCard({ legalities: {} }))).toEqual(['Not legal']);
+    expect(build.warnings(makeCard({ legalities: { modern: 'legal' } }))).toEqual([]);
   });
 
   it('counts and prices only unowned Main copies once ownership data exists', () => {
@@ -438,12 +468,15 @@ describe('DeckBuildService', () => {
             : [{ ...row, oracleId: 'partner', cardDetails: partner ?? null }]),
         ],
       });
+    // A named partner that is off Main, or has no card data, leaves the colours unknown.
     set(red, null);
-    expect(build.identity()).toEqual([ManaColor.Red]);
+    expect(build.identity()).toBeNull();
     set(red, undefined);
-    expect(build.identity()).toEqual([ManaColor.Red]);
+    expect(build.identity()).toBeNull();
     set(blank, blank);
     expect(build.identity()).toEqual([]);
+    set(red, makeCard({ colorIdentity: [ManaColor.Blue] }));
+    expect(build.identity()).toEqual([ManaColor.Red, ManaColor.Blue]);
   });
 
   it('ignores the catalogue on an unjudged saved row', () => {

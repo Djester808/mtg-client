@@ -168,7 +168,7 @@ function patchMeta(
 }
 
 // Rebase later optimistic edits on the server answer or the pre-edit values on failure.
-function settleMeta(state: DeckState, deck?: DeckDetailDto, error?: string): DeckState {
+function settleMeta(state: DeckState, deck?: DeckDetailDto): DeckState {
   const queue = state.pendingMeta ?? [];
   let settled: DeckState = { ...state, pendingMeta: [] };
   for (const item of queue.slice().reverse()) {
@@ -196,10 +196,6 @@ function settleMeta(state: DeckState, deck?: DeckDetailDto, error?: string): Dec
         legalityError: undefined,
       },
     );
-  }
-  const edit = queue[0]?.edit;
-  if (!deck && edit?.format !== undefined && edit.format !== settled.activeDeck?.format) {
-    settled = failCheck(settled, edit.id, error ?? '');
   }
   settled = queue.slice(1).reduce((next, item) => optimisticMeta(next, item.edit), settled);
   const head = queue[0];
@@ -368,7 +364,7 @@ export const deckReducer = createReducer(
     optimisticMeta(state, edit),
   ),
   on(DeckActions.updateDeckMetaSuccess, (state, { deck }) => settleMeta(state, deck)),
-  on(DeckActions.updateDeckMetaFailure, (state, { error }) => settleMeta(state, undefined, error)),
+  on(DeckActions.updateDeckMetaFailure, (state) => settleMeta(state)),
 
   on(DeckActions.refreshLegalitySuccess, (state, { deckId, legality }) =>
     answers(state, deckId)

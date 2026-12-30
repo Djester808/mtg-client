@@ -457,10 +457,10 @@
               ⟲
             </button>
             <div class="tile-flags">
-              @for (warning of resultWarnings(card); track warning) {
-                <span class="violation-badge" [class.is-limit]="warning === limitReached">{{
-                  warning
-                }}</span>
+              @if (resultWarnings(card).length) {
+                <span class="violation-badge"
+                  ><app-rule-words [words]="resultWarnings(card)"
+                /></span>
               }
             </div>
           </div>
@@ -519,10 +519,8 @@
                 <ng-container *ngIf="!part.match">{{ part.text }}</ng-container>
               </ng-container>
             </span>
-            @for (warning of resultWarnings(card); track warning) {
-              <span class="violation-badge" [class.is-limit]="warning === limitReached">{{
-                warning
-              }}</span>
+            @if (resultWarnings(card).length) {
+              <span class="violation-badge"><app-rule-words [words]="resultWarnings(card)" /></span>
             }
           </div>
 

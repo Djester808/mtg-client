@@ -275,13 +275,8 @@ export class DeckLegalityService {
     return this.compute(deck).typeByCardId.get(card.id) ?? null;
   }
 
-  /** Commander's card treatments. Elsewhere the triangle is the whole mark. */
-  cardViolationClass(card: CollectionCardDto, deck: DeckDetailDto): string {
-    if (deck.format !== 'commander') return '';
-    const classes: string[] = [];
-    const type = this.cardViolationType(card, deck);
-    if (type !== null) classes.push(`violation-${type}`);
-    if (card.cardDetails?.gameChanger) classes.push('is-game-changer');
-    return classes.join(' ');
+  /** A Commander Game Changer keeps its own look. A broken rule is the triangle alone. */
+  gameChangerClass(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return deck.format === 'commander' && card.cardDetails?.gameChanger ? 'is-game-changer' : '';
   }
 }

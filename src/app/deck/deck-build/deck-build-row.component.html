@@ -101,7 +101,6 @@
     class="warning"
     role="img"
     [class.neutral]="neutral()"
-    [attr.title]="compact() ? warnings().join(' · ') : null"
     [attr.aria-label]="warnings().join(' · ')"
   >
     <i
@@ -109,6 +108,7 @@
       [class.bi-exclamation-triangle]="!neutral()"
       [class.bi-info-circle]="neutral()"
       aria-hidden="true"
+      [attr.title]="compact() ? warnings().join(' · ') : null"
     ></i>
     @if (!compact()) {
       <app-rule-words [words]="warnings()" />

@@ -43,6 +43,7 @@ import { PreferencesApiService, UserPreferences } from '../../services/preferenc
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { DeckBuildComponent } from '../deck-build/deck-build.component';
+import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { answerSave } from '../../testing/answer-save';
@@ -3669,6 +3670,18 @@ describe('DeckDetailComponent — where an added card lands', () => {
     expect(bumped(fixture, '.board-tab')).toEqual(['Mainboard']);
   });
 
+  it('gives Add cards the deck and the board its predictions are for', async () => {
+    const { component, fixture } = await setup();
+    component.activeBoard = 'maybe';
+    fixture.detectChanges();
+
+    const panel = fixture.debugElement.query(By.directive(CardSearchPanelComponent))
+      .componentInstance as CardSearchPanelComponent;
+
+    expect(panel.ruleBoard).toBe('maybe');
+    expect(panel.ruleDeck).toEqual(jasmine.objectContaining({ cards: jasmine.any(Array) }));
+  });
+
   it('bumps the active board tab in the board view', async () => {
     const { component, fixture } = await setup();
     component.activeBoard = 'side';
@@ -3854,9 +3867,9 @@ describe('DeckDetailComponent — gameChangerCards', () => {
   });
 });
 
-// ── cardViolationClass (is-game-changer) ──────────────────────────────────────
+// ── gameChangerClass (is-game-changer) ────────────────────────────────────────
 
-describe('DeckDetailComponent — cardViolationClass game changer', () => {
+describe('DeckDetailComponent — gameChangerClass', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('adds is-game-changer class for a commander game changer card', async () => {
@@ -3866,17 +3879,17 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
       cardDetails: makeCard({ gameChanger: true, legalities: { commander: 'legal' } }),
     });
     const deck = { ...makeDeck([card]), format: 'commander' };
-    expect(component.cardViolationClass(card, deck)).toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('is-game-changer');
   });
 
   it('does not add is-game-changer for non-commander format', async () => {
     const { component } = await setup();
     const card = makeDeckCard({ id: 'gc1', cardDetails: makeCard({ gameChanger: true }) });
     const deck = { ...makeDeck([card]), format: 'standard' };
-    expect(component.cardViolationClass(card, deck)).not.toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('');
   });
 
-  it('combines violation-banned and is-game-changer when both apply', async () => {
+  it('adds no frame or tint for a banned Game Changer, only the Game Changer mark', async () => {
     const { component } = await setup();
     const card = makeDeckCard({
       id: 'bc1',
@@ -3900,16 +3913,14 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
         ],
       },
     };
-    const cls = component.cardViolationClass(card, deck);
-    expect(cls).toContain('violation-banned');
-    expect(cls).toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('is-game-changer');
   });
 
   it('returns empty string for a clean card in a non-commander deck', async () => {
     const { component } = await setup();
     const card = makeDeckCard({ cardDetails: makeCard({ gameChanger: false }) });
     const deck = { ...makeDeck([card]), format: 'standard' };
-    expect(component.cardViolationClass(card, deck)).toBe('');
+    expect(component.gameChangerClass(card, deck)).toBe('');
   });
 });
 

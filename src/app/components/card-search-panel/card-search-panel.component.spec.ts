@@ -454,13 +454,19 @@ describe('Find Commander', () => {
     component.results = [card];
     fixture.detectChanges();
     const badges = fixture.nativeElement.querySelectorAll(
-      '.violation-badge',
+      '.violation-badge app-rule-words span',
     ) as NodeListOf<HTMLElement>;
     expect(Array.from(badges, (b) => b.textContent?.trim())).toEqual([
       'Not legal',
       'Limit reached',
     ]);
     expect(Array.from(badges, (b) => b.classList.contains('is-limit'))).toEqual([false, true]);
+    // Two reasons read as two, never run together.
+    expect(
+      fixture.nativeElement.querySelector('.violation-badge').textContent.replace(/\s+/g, ' '),
+    ).toContain('Not legal · Limit reached');
+    // A narrow row wraps between reasons, never inside one.
+    expect(Array.from(badges, (b) => getComputedStyle(b).whiteSpace)).toEqual(['nowrap', 'nowrap']);
     flush();
   }));
   function search(format: string) {

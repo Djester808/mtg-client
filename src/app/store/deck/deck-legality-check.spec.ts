@@ -127,10 +127,10 @@ describe('deck legality check: the store', () => {
     ]);
   });
 
-  it('restores the old format as unchecked when the save fails', () => {
+  it('restores the old format and its verdict when the save fails', () => {
     const next = run(state(), toModern, DeckActions.updateDeckMetaFailure({ error: 'no' }));
     expect(active(next).format).toBe('commander');
-    expect(status(next).state).toBe('failed');
+    expect(status(next).state).toBe('legal');
   });
 
   it('shows the answer the save carries', () => {

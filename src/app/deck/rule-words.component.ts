@@ -13,6 +13,10 @@ import { LIMIT_REACHED } from './card-rules';
     <span [class.is-limit]="word === limit">{{ word }}</span>
   }`,
   styles: `
+    /* A line breaks between reasons, never inside one. */
+    span {
+      white-space: nowrap;
+    }
     .is-limit {
       color: var(--text-secondary);
     }

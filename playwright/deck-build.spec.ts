@@ -26,6 +26,7 @@ async function searchTick(page: Page) {
 
 type CardRow = ReturnType<typeof deck100>['cards'][number];
 const colors = ['W', 'U', 'B', 'R', 'G'];
+const LEGAL = { commander: 'legal', standardbrawl: 'legal', modern: 'legal' };
 // The compact fixture has costs and land types but no rules text. Supply the
 // coloured symbols in abilities that would otherwise be missing from identity.
 const abilities: Record<string, string> = {
@@ -131,6 +132,8 @@ async function open(
   const cards = deck.cards.slice(0, count);
   for (const row of deck.cards) {
     row.cardDetails['cardId'] = row.oracleId;
+    // As the API does: a real card has a status for each format, and a gap reads as not legal.
+    row.cardDetails['legalities'] = LEGAL;
     row.cardDetails['colorIdentity'] = identity(row);
     row.cardDetails['prices'] = edgeCases && row === deck.cards[2] ? null : { usd: 9.44 };
   }
@@ -913,7 +916,15 @@ test('Build opens on widely played cards, and a tile mark stays off its card', a
     ] as const
   ).map(([name, edhrecRank, colorIdentity], i) => {
     const oracleId = `0000cccc-0000-4000-8000-00000000000${i}`;
-    return { ...base, name, edhrecRank, colorIdentity, oracleId, cardId: oracleId };
+    return {
+      ...base,
+      name,
+      edhrecRank,
+      colorIdentity,
+      oracleId,
+      cardId: oracleId,
+      legalities: LEGAL,
+    };
   });
   // As the API does: the start list is inside the commander's colors, a typed name finds any card.
   await open(page, context, 3, false, 'commander', undefined, (r) => {
@@ -1010,7 +1021,7 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
   expect.soft(new Set(sizes.map((s) => s.join())).size).toBe(1);
   const bad = tiles.nth(1);
   const mark = page.locator('.deck-list .warning').first();
-  await expect.soft(mark).toHaveAttribute('title', reason, { timeout: 500 });
+  await expect.soft(mark.locator('i')).toHaveAttribute('title', reason, { timeout: 500 });
   await expect.soft(mark).toHaveAccessibleName(reason);
   await expect
     .soft(page.locator('.side-list-header .board-tab').first())

@@ -171,18 +171,19 @@ test('a format change says Checking, with no tick, until the server answers', as
   await expect(panel.locator('.status-check .bi-check-circle-fill')).not.toHaveCount(0);
 });
 
-test('857 a failed format change restores the format without certifying it', async ({
+test('857 a failed format change restores the format and its verdict', async ({
   page,
   context,
 }) => {
   await fonts(page, 'dejavu');
   const { saves } = await open(page, context);
+  const before = await status(page).innerText();
   await toCommander(page);
   const save = await saves.next();
   await expect(status(page)).toHaveText('Checking…');
   await save.fulfill({ status: 500, json: {} });
 
-  await expect(status(page)).toHaveText('Not checked');
+  await expect(status(page)).toHaveText(before);
   await expect(page.locator('.format-btn')).toContainText('Modern');
 });
 
@@ -490,13 +491,28 @@ const measureMarks = (page: Page) =>
     }),
   );
 
-for (const [layout, density] of [
-  ['Stacks', 'Half'],
-  ['Stacks', 'Name'],
-  ['Grid', 'Full card'],
+// Commander once drew its own tints and frames, so both formats are held to the one look.
+async function markedDeck(page: Page, format: 'modern' | 'commander') {
+  const deck = await ruleDeck(page);
+  if (format === 'modern') return deck;
+  const kinds = [['TooManyCopies'], ['ColorIdentity'], ['TooManyCopies', 'ColorIdentity']];
+  deck.legality.cards.forEach((card, i) => (card.issues = kinds[i % 3]));
+  return { ...deck, format };
+}
+
+for (const [layout, density, format] of [
+  ['Stacks', 'Half', 'modern'],
+  ['Stacks', 'Name', 'modern'],
+  ['Grid', 'Full card', 'modern'],
+  ['Stacks', 'Half', 'commander'],
+  ['Stacks', 'Name', 'commander'],
+  ['Grid', 'Full card', 'commander'],
 ] as const) {
-  test(`857 marks sit on the card with no box, ${layout} ${density}`, async ({ page, context }) => {
-    const deck = await ruleDeck(page);
+  test(`857 marks sit on the card with no box, ${format} ${layout} ${density}`, async ({
+    page,
+    context,
+  }) => {
+    const deck = await markedDeck(page, format);
     await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
     await openRoute(page, context, {
       id: 'deck-detail',
@@ -510,7 +526,7 @@ for (const [layout, density] of [
     await closeDeckView(page);
     await expect(page.locator('app-card-tile .rule-mark')).toHaveCount(40);
     await settleLayout(page);
-    await capture(page, `marks-${layout}-${density.split(' ')[0]}`);
+    await capture(page, `marks-${format}-${layout}-${density.split(' ')[0]}`);
     const marks = await measureMarks(page);
     for (const mark of marks) {
       expect(mark.inset).toBeGreaterThanOrEqual(5);
@@ -519,10 +535,52 @@ for (const [layout, density] of [
       expect(mark.covered).toBeLessThanOrEqual(0);
       expect(mark.outline).toBe('none');
     }
+    // No tint over the card, and each mark reads once: a name and no description.
+    const tints = await page
+      .locator('app-card-tile:has(.rule-mark)')
+      .evaluateAll((tiles) =>
+        tiles.map(
+          (tile) =>
+            `${getComputedStyle(tile, '::after').backgroundColor} ${getComputedStyle(tile.querySelector('.ct-art')!, '::after').backgroundColor}`,
+        ),
+      );
+    // Clear, whatever colour the clear is: forced colors reports a transparent white.
+    for (const tint of tints) expect(tint).toMatch(/^rgba\([\d, ]+, 0\) rgba\([\d, ]+, 0\)$/);
+    const first = page.locator('app-card-tile .rule-mark').first();
+    await expect(first).toHaveRole('img');
+    await expect(first).toHaveAccessibleName(
+      format === 'modern' ? 'Not legal' : /^(Too many|Off color)/,
+    );
+    await expect(first).toHaveAccessibleDescription('');
   });
 }
 
-test('857 a marked list row is drawn like every other row', async ({ page, context }) => {
+for (const format of ['modern', 'commander'] as const) {
+  test(`857 a marked list row is drawn like every other row, ${format}`, async ({
+    page,
+    context,
+  }) => {
+    const deck = await markedDeck(page, format);
+    await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+    await openRoute(page, context, {
+      id: 'deck-detail',
+      path: '/deck/' + deck.id,
+      ready: DECK_READY,
+      signedIn: true,
+    });
+    await pickDeckLayout(page, 'List');
+    await expect(page.locator('.card-row .rule-mark')).toHaveCount(40);
+    const looks = await page.locator('.card-row').evaluateAll((rows) =>
+      rows.map((row) => {
+        const style = getComputedStyle(row);
+        return `${style.outlineStyle} ${style.backgroundColor} ${style.borderTopColor}`;
+      }),
+    );
+    expect(new Set(looks).size).toBe(1);
+  });
+}
+
+test('857 Free arrange marks the same cards', async ({ page, context }) => {
   const deck = await ruleDeck(page);
   await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
   await openRoute(page, context, {
@@ -531,19 +589,52 @@ test('857 a marked list row is drawn like every other row', async ({ page, conte
     ready: DECK_READY,
     signedIn: true,
   });
-  await pickDeckLayout(page, 'List');
-  await expect(page.locator('.card-row .rule-mark')).toHaveCount(40);
-  const looks = await page.locator('.card-row').evaluateAll((rows) =>
-    rows.map((row) => {
-      const style = getComputedStyle(row);
-      return `${style.outlineStyle} ${style.backgroundColor} ${style.borderTopColor}`;
-    }),
+  await pickDeckLayout(page, 'Free arrange');
+  await expect(page.locator('app-card-tile.free-card .rule-mark')).toHaveCount(40);
+});
+
+test('857 a mouse on a mark still reaches its card', async ({ page, context }, info) => {
+  test.skip(!!info.project.use.hasTouch, 'no pointer to hover or drag with');
+  const deck = await ruleDeck(page);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await pickDeckLayout(page, 'Stacks');
+  const tile = page.locator('app-card-tile:has(.rule-mark)').first();
+  const mark = tile.locator('.rule-mark');
+  await mark.scrollIntoViewIfNeeded();
+  await settleLayout(page);
+  const at = (await mark.boundingBox())!;
+  const x = at.x + at.width / 2;
+  const y = at.y + at.height / 2;
+  // The mark is what the pointer is on, so its name can show.
+  expect(
+    await page.evaluate(
+      ([px, py]) => !!document.elementFromPoint(px, py)?.closest('.rule-mark'),
+      [x, y],
+    ),
+  ).toBe(true);
+  await page.mouse.move(x, y);
+  await expect(tile.locator('.card-bottom')).toHaveCSS('opacity', '1');
+  await tile.evaluate((el) =>
+    el.addEventListener('contextmenu', () => el.setAttribute('data-menu', ''), { once: true }),
   );
-  expect(new Set(looks).size).toBe(1);
+  await page.mouse.click(x, y, { button: 'right' });
+  await expect(tile).toHaveAttribute('data-menu', '');
+  await page.mouse.down();
+  await page.mouse.move(x, y + 60, { steps: 6 });
+  await expect(page.locator('app-card-tile.is-stack-dragging')).toHaveCount(1);
+  await page.mouse.up();
+  await mark.dblclick();
+  await expect(page.locator('app-card-modal')).toBeVisible();
 });
 
 test('857 a phone reader can find out why a card is marked', async ({ page, context }, info) => {
-  test.skip(!info.project.use.hasTouch, 'a mouse has the name on the mark');
+  test.skip(!info.project.use.hasTouch, 'a mouse reads the name on the mark itself');
   const deck = await ruleDeck(page);
   await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
   await openRoute(page, context, {

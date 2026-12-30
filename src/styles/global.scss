@@ -2937,10 +2937,6 @@ app-card-search-panel {
     background: var(--bg-deep);
     border-radius: var(--ctl-radius);
     padding: 2px 4px;
-
-    &.is-limit {
-      color: var(--text-secondary);
-    }
   }
 
   .modal-foil-toggle {
@@ -3016,7 +3012,6 @@ app-deck-detail {
     background: var(--bg-deep);
     border-radius: var(--ctl-radius);
     line-height: 1;
-    pointer-events: none;
   }
   & {
     display: block;
@@ -3597,21 +3592,6 @@ app-deck-detail {
   }
 
   .card-row {
-    &.violation-singleton {
-      background: rgba(230, 120, 0, 0.3);
-      outline: 2px solid #f97316;
-      outline-offset: -1px;
-    }
-    &.violation-color-id {
-      background: rgba(129, 140, 248, 0.2);
-      outline: 2px solid #818cf8;
-      outline-offset: -1px;
-    }
-    &.violation-both {
-      background: rgba(140, 0, 200, 0.3);
-      outline: 2px solid #a855f7;
-      outline-offset: -1px;
-    }
     &.is-game-changer {
       background: rgba(184, 0, 224, 0.07);
       animation: gc-pulse 2s ease-in-out infinite;
@@ -4319,42 +4299,6 @@ app-deck-detail {
       outline: 2px dashed rgba(184, 0, 224, 0.3);
       outline-offset: -2px;
     }
-    &.violation-singleton {
-      outline: 2px solid #f97316;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(230, 120, 0, 0.4);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
-    &.violation-color-id {
-      outline: 2px solid #818cf8;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(129, 140, 248, 0.3);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
-    &.violation-both {
-      outline: 2px solid #a855f7;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(140, 0, 200, 0.4);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
     &.is-game-changer {
       animation: gc-pulse 2s ease-in-out infinite;
     }
@@ -4584,33 +4528,6 @@ app-deck-detail {
       transform: translateY(14px);
     }
 
-    &.violation-singleton .ct-art::after,
-    &.violation-color-id .ct-art::after,
-    &.violation-both .ct-art::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: layers.local(10);
-    }
-    &.violation-singleton {
-      outline: 2px solid #f97316;
-      .ct-art::after {
-        background: rgba(230, 120, 0, 0.4);
-      }
-    }
-    &.violation-color-id {
-      outline: 2px solid #818cf8;
-      .ct-art::after {
-        background: rgba(129, 140, 248, 0.3);
-      }
-    }
-    &.violation-both {
-      outline: 2px solid #a855f7;
-      .ct-art::after {
-        background: rgba(140, 0, 200, 0.4);
-      }
-    }
     &.is-game-changer {
       animation: gc-pulse 2s ease-in-out infinite;
     }
@@ -6305,6 +6222,12 @@ app-collection-detail .card-tile {
 
   app-card-search-panel .result-info {
     min-width: 56px;
+
+    // Two or more reasons take the line, so the printing and add controls drop under them
+    // together instead of splitting around the words.
+    &:has(app-rule-words span ~ span) {
+      flex-basis: calc(100% - 60px);
+    }
   }
 
   app-card-search-panel .set-static {

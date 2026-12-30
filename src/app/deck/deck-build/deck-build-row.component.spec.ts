@@ -97,7 +97,10 @@ describe('DeckBuildRowComponent', () => {
     expect(host.classList.contains('compact')).toBeTrue();
     expect(host.firstElementChild?.textContent).toBe('2');
     expect(host.querySelector('.warning')?.getAttribute('aria-label')).toBe('Too many');
-    expect(host.querySelector('.warning')?.getAttribute('title')).toBe('Too many');
+    // The tip is on the hidden icon, so the named image carries no description.
+    expect(host.querySelector('.warning')?.hasAttribute('title')).toBeFalse();
+    expect(host.querySelector('.warning i')?.getAttribute('title')).toBe('Too many');
+    expect(host.querySelector('.warning i')?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('.warning')?.textContent?.trim()).toBe('');
     expect(host.querySelector('img,.steps b,.price')).toBeNull();
   });

@@ -120,8 +120,18 @@ function copyLimit(card: CardDto, standard: number) {
 
 export type SearchDeck = Pick<
   DeckDetailDto,
-  'cards' | 'format' | 'commanderOracleId' | 'secondaryCommanderOracleId' | 'legalityCheck'
+  'cards' | 'format' | 'commanderOracleId' | 'secondaryCommanderOracleId'
 >;
+
+/**
+ * As the server judges the card pool: anything but legal breaks it, a status the card lacks
+ * included. Only a constructed format counts a restricted card as in.
+ */
+function poolProblem(status: string | undefined, format: string): 'Banned' | 'NotLegal' | null {
+  if (status === 'banned') return 'Banned';
+  if (status === 'legal' || (status === 'restricted' && groupedByName(format))) return null;
+  return 'NotLegal';
+}
 
 /** Index the current deck once, then cache each prospective addition for the life of the search. */
 export function searchWarnings(deck: SearchDeck, board: string) {
@@ -141,14 +151,15 @@ export function searchWarnings(deck: SearchDeck, board: string) {
   const memo = new WeakMap<CardDto, string[]>();
   const none: string[] = [];
   return (card: CardDto | null) => {
-    if (!card || !format || deck.legalityCheck || !judgedBoard(format, board)) return none;
+    // A prediction needs no verdict, so it stays through a check and rows do not jump.
+    if (!card || !format || !judgedBoard(format, board)) return none;
     const prior = memo.get(card);
     if (prior) return prior;
     const found: string[] = [];
     const status =
       card.legalities?.[format === 'brawl' ? BRAWL_LEGALITY_KEY : format]?.toLowerCase();
-    if (status === 'banned') found.push(reason.Banned);
-    if (status === 'not_legal') found.push(reason.NotLegal);
+    const pool = card.legalities && poolProblem(status, format);
+    if (pool) found.push(reason[pool]);
     if (identity && outsideIdentity(card, identity, preferred)) found.push(reason.ColorIdentity);
     const copies = byName.get(card.name.toLowerCase()) ?? 0;
     if (copies && format !== 'oathbreaker') {
