@@ -375,6 +375,10 @@
 .printing-section {
   width: 100%;
   margin: 8px 0 4px;
+
+  .scanner-hint {
+    margin-inline: auto;
+  }
 }
 
 // The caption over the printings and over Finish (MtgEngine#559): the shared caption, at the

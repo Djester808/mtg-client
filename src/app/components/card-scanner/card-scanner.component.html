@@ -44,6 +44,8 @@
       }}<span *ngIf="session.reason() as reason" aria-hidden="true"> {{ reason }}</span>
       @if (state === 'guess' && lookup.announcement()) {
         <span class="sr-only">{{ lookup.announcement() }}</span>
+      } @else if (state === 'result' && noPrintingsNote) {
+        <span class="sr-only">{{ noPrintingsNote }}</span>
       }
     </p>
 
@@ -218,7 +220,7 @@
           @if (!offline() && addsWithoutPrinting) {
             <p class="scanner-hint">The card will be added without a printing.</p>
           }
-        } @else {
+        } @else if (printingsLoading || printings.length) {
           <p class="printing-label" id="scan-printing-label">
             <i class="bi bi-layers" aria-hidden="true"></i> Select your printing:
           </p>
@@ -253,6 +255,8 @@
               </span>
             </button>
           </div>
+        } @else {
+          <p class="scanner-hint">{{ noPrintingsNote }}</p>
         }
       </div>
 
@@ -283,7 +287,12 @@
         <button class="scan-btn secondary" (click)="retry()">
           <i class="bi bi-arrow-repeat"></i> Scan again
         </button>
-        <button class="scan-btn primary" [disabled]="addWaits" (click)="confirm($event)">
+        <button
+          class="scan-btn primary"
+          data-scan-add
+          [disabled]="addWaits"
+          (click)="confirm($event)"
+        >
           <i class="bi bi-plus-circle"></i> Add to
           {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>
