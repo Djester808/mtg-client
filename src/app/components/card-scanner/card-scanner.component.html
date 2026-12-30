@@ -140,7 +140,7 @@
               type="submit"
               [class.primary]="!lookup.rows().length"
               [disabled]="!lookup.query().trim()"
-              [attr.aria-disabled]="lookup.result() === 'searching'"
+              [attr.aria-disabled]="lookup.refused() || lookup.result() === 'searching'"
             >
               {{ lookup.failed() ? 'Try again' : 'Search' }}
             </button>
@@ -148,7 +148,9 @@
           </div>
         </form>
         @if (!lookup.guess() && lookup.message()) {
-          <p class="session-note" [class.is-error]="lookup.failed()">{{ lookup.message() }}</p>
+          <p class="session-note" [class.is-error]="lookup.failed() || lookup.refused()">
+            {{ lookup.message() }}
+          </p>
         }
         @if (lookup.others().length) {
           <div class="guess-options">
