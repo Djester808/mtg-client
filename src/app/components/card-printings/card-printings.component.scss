@@ -10,7 +10,7 @@
   border-top: 1px solid var(--border-dim);
   background: var(--bg-raised);
   flex-shrink: 0;
-  padding: 10px 14px 14px;
+  padding: 10px 0 14px;
 }
 
 // The modal's section titles (Format legality, Printings) share the control label type.
@@ -24,6 +24,9 @@
   align-items: center;
   justify-content: space-between;
   gap: 4px 8px;
+  // The card window's information column: the title and the pager share its two edges. The
+  // chips keep their own narrower sides, so a page holds as many of them as before.
+  padding-inline: var(--info-inset, 14px);
 }
 
 .modal-printings-count {
@@ -64,7 +67,7 @@
   display: flex;
   justify-content: center;
   gap: 8px;
-  margin: 4px 0 0;
+  margin: 4px 14px 0;
   padding: 6px;
   list-style: none;
 }
