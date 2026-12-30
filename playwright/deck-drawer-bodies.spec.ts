@@ -365,7 +365,13 @@ test('deck windows match New Deck with and without a count and return focus', as
       const css = getComputedStyle(title);
       const close = el.querySelector('[aria-label="Close"]')?.getBoundingClientRect();
       const box = el.getBoundingClientRect();
+      // The shared title drops its tracking when its bar is under ten of the bar's ems.
+      let bar = title.parentElement!;
+      while (getComputedStyle(bar).containerType !== 'inline-size') bar = bar.parentElement!;
+      const pad = getComputedStyle(bar);
+      const inner = bar.clientWidth - parseFloat(pad.paddingLeft) - parseFloat(pad.paddingRight);
       return {
+        narrow: inner < 10 * parseFloat(pad.fontSize),
         font: css.fontFamily,
         size: css.fontSize,
         weight: css.fontWeight,
@@ -399,19 +405,19 @@ test('deck windows match New Deck with and without a count and return focus', as
         const actual = await measure(target, label + '-' + key);
         expect.soft(actual, label + ' ' + key).toEqual({
           ...baseline,
+          narrow: actual.narrow,
+          spacing: actual.narrow ? 'normal' : parseFloat(actual.size) * 0.08 + 'px',
           actions: label === 'publish' ? baseline.actions : [],
         });
         if (label === 'results') {
-          const lines = await target
-            .locator('h2')
-            .evaluate((el) =>
-              Math.round(
-                el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
-              ),
-            );
-          expect
-            .soft(lines, 'The count leaves the title room for whole phrases')
-            .toBeLessThanOrEqual(2);
+          // A title that has to wrap gets the whole bar: the count goes under it, not beside it.
+          const squeezed = await target.locator('h2').evaluate((el) => {
+            const title = el.getBoundingClientRect();
+            const count = el.nextElementSibling!.getBoundingClientRect();
+            const wrapped = title.height > 1.5 * parseFloat(getComputedStyle(el).lineHeight);
+            return wrapped && count.top < title.bottom - 1;
+          });
+          expect.soft(squeezed, 'The count squeezes the title ' + key).toBeFalsy();
         }
         if (label === 'publish') {
           const submit = target.locator('.publish-modal-submit');
@@ -428,7 +434,7 @@ test('deck windows match New Deck with and without a count and return focus', as
     await resize(page, sizes[0]);
     await textScale(page, 1);
   };
-  await expect(more.locator('h2')).toHaveText('New from Latest Sets');
+  await expect.soft(more.locator('h2')).toHaveText('New from Latest Sets');
   await visit(more, 'results');
   await page.route('**/api/cards/candidates*', (r) => r.fulfill(json({ cards: [], total: 0 })), {
     times: 1,
