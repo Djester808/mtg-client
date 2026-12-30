@@ -291,6 +291,47 @@
         }
       }
     }
+    // A short screen with something to show: it comes up under the search field, and the
+    // controls it passes scroll in below it. The field keeps its place.
+    @media (max-height: 699.98px) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
+        &:has(> .panel-body > :is(.search-spinner, .search-empty, app-load-error, .results-count)) {
+          > .panel-body {
+            flex: 1 0 calc(190px * var(--text-scale, 1));
+            // At 320 px a result is two lines high: the count takes no padding.
+            .results-count {
+              padding-block: 0;
+            }
+            .results-list {
+              padding-top: 0;
+            }
+          }
+          > app-copy-language-picker {
+            order: 3;
+          }
+          // Upright, the list keeps its header and two rows; with the keyboard up the
+          // field and the answer come first.
+          @media (orientation: portrait) {
+            & ~ app-card-side-list .side-list-header {
+              padding-block: 0;
+            }
+            flex-basis: max(
+              100dvh - var(--nav-top) - 206px,
+              min(100dvh - var(--nav-top) - 60px, 290px * var(--text-scale, 1))
+            );
+          }
+          // Very short or large text: the filters give their place up too.
+          @media (max-height: 599.98px) {
+            > .panel-filters {
+              order: 3;
+            }
+          }
+          html[data-large-text] & > .panel-filters {
+            order: 3;
+          }
+        }
+      }
+    }
     app-card-search-panel.is-board.is-open {
       overflow-y: auto;
       > .panel-body {

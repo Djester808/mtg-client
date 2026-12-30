@@ -13,7 +13,7 @@ import { join } from 'node:path';
 import { noUnansweredApi } from './support/open-route';
 import fixture from './fixtures/collection-detail.json';
 import { deck100 } from './support/deck-100';
-import { signetCard } from './support/arcane-signet';
+import { servePrintings, signetCard } from './support/arcane-signet';
 
 const detail = structuredClone(fixture);
 const art = process.env['COUNT_ART_DIR'];
@@ -161,6 +161,8 @@ async function controls(page: Page, side = false) {
 test.beforeEach(({}, info) => {
   const projects = ['se-375', 'desktop-1280'];
   if (info.title.startsWith('Build rows')) projects.push('forced-colors', 'ipad-744');
+  // These set their own screen: the phone projects add their engines' text metrics.
+  if (info.title.includes('short screen')) projects.push('android-412', 'phone-landscape');
   test.skip(!projects.includes(info.project.name));
 });
 
@@ -526,3 +528,63 @@ for (const [width, height, shown] of [
     await expect(field).toBeFocused();
     expect(await field.boundingBox()).toEqual(before);
   });
+
+for (const [width, height] of [
+  [375, 667],
+  [320, 568],
+  [375, 380],
+] as const)
+  for (const [answer, found] of [
+    ['a result', [signetCard()]],
+    ['no cards', []],
+  ] as const)
+    test(`Build rows put ${answer} in view on a short screen, ${width} x ${height}`, async ({
+      page,
+    }, info) => {
+      test.skip(!info.project.use.hasTouch);
+      await resize(page, { width, height });
+      const server = binder(4);
+      await server.open(page);
+      await page.route('**/api/cards/search*', (r) => r.fulfill({ json: found }));
+      await servePrintings(page);
+      // The results ask which of them the binder holds: none.
+      await page.route('**' + path + '/rows', (r) => r.fulfill({ json: [] }));
+      await controls(page, true);
+      await settle(page);
+      const field = page.locator('app-card-search-panel .search-input');
+      await field.focus();
+      const before = await field.boundingBox();
+      await field.fill('Arcane Signet');
+      // The search debounce runs on Date.now, which openRoute fixed: move the clock past it.
+      const now = await page.evaluate(() => Date.now());
+      await page.clock.setFixedTime(now + 5000);
+      const answered = page.locator(
+        found.length
+          ? 'app-card-search-panel .results-list > *'
+          : 'app-card-search-panel .search-empty',
+      );
+      await expect(answered.first()).toBeAttached();
+      await settle(page);
+      await expect(answered.first()).toBeInViewport({ ratio: 1 });
+      await expect(field).toBeFocused();
+      expect(await field.boundingBox()).toEqual(before);
+      // With the keyboard up the field and the answer come before the list.
+      if (height > 500) {
+        await expect(page.locator('app-card-side-list .side-list-header')).toBeInViewport();
+        const whole = await page
+          .locator('app-card-side-list .side-list-row')
+          .evaluateAll((rows) => {
+            const pane = rows[0].closest('.side-list-rows')!.getBoundingClientRect();
+            return rows.filter((r) => {
+              const b = r.getBoundingClientRect();
+              return b.top >= pane.top && b.bottom <= Math.min(pane.bottom, innerHeight);
+            }).length;
+          });
+        expect(whole).toBeGreaterThanOrEqual(2);
+      }
+      await textScale(page, 2);
+      await settle(page);
+      const count = found.length ? page.locator('app-card-search-panel .results-count') : answered;
+      await expect(count).toBeInViewport();
+      if (found.length) await expect(answered.first()).toBeInViewport();
+    });
