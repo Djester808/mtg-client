@@ -26,6 +26,7 @@ import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { buildTypeLine } from '../../utils/card.utils';
 import { matchPrinting } from './printing-match';
+import { edgeMap } from './edge-map';
 import { describeAiError } from '../../utils/http-error.utils';
 import { freezeFrame } from '../../shared/layer-motion';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -262,8 +263,7 @@ export class CardScannerComponent implements OnDestroy {
 
     this.detectCtx.drawImage(video, 0, 0, DW, DH);
     const imgData = this.detectCtx.getImageData(0, 0, DW, DH);
-    const gray = this.toGray(imgData.data);
-    const edges = this.sobel(gray, DW, DH);
+    const edges = edgeMap(imgData.data, DW, DH);
 
     const xProj = new Float32Array(DW);
     const yProj = new Float32Array(DH);
@@ -295,37 +295,6 @@ export class CardScannerComponent implements OnDestroy {
     if (rw / DW < 0.1 || rh / DH < 0.1) return null;
 
     return { x: x0 / DW, y: y0 / DH, w: rw / DW, h: rh / DH };
-  }
-
-  private toGray(data: Uint8ClampedArray): Float32Array {
-    const gray = new Float32Array(DW * DH);
-    for (let i = 0; i < DW * DH; i++)
-      gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-    return gray;
-  }
-
-  private sobel(gray: Float32Array, w: number, h: number): Float32Array {
-    const out = new Float32Array(w * h);
-    for (let y = 1; y < h - 1; y++)
-      for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        const gx =
-          -gray[i - w - 1] +
-          gray[i - w + 1] -
-          2 * gray[i - 1] +
-          2 * gray[i + 1] -
-          gray[i + w - 1] +
-          gray[i + w + 1];
-        const gy =
-          -gray[i - w - 1] -
-          2 * gray[i - w] -
-          gray[i - w + 1] +
-          gray[i + w - 1] +
-          2 * gray[i + w] +
-          gray[i + w + 1];
-        out[i] = Math.sqrt(gx * gx + gy * gy);
-      }
-    return out;
   }
 
   private findBounds(proj: Float32Array, len: number, thresh: number): [number, number] | null {
