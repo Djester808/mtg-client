@@ -81,6 +81,18 @@ const scrolled = (more: Locator) =>
 const listTop = (page: Page) =>
   page.evaluate(() => document.querySelector('[data-pw-list]')!.scrollTop);
 
+/** Where the list is once it has stood still for a quarter of a second. */
+const listAtRest = (page: Page) =>
+  page.evaluate(async () => {
+    const list = document.querySelector('[data-pw-list]')!;
+    let top = list.scrollTop;
+    for (let since = performance.now(); performance.now() - since < 250; ) {
+      await new Promise(requestAnimationFrame);
+      if (list.scrollTop !== top) [top, since] = [list.scrollTop, performance.now()];
+    }
+    return top;
+  });
+
 /** Presses "Load more", leaves its place behind while it loads, and lets it fail. */
 async function leaveAndFail(page: Page, more: Locator, fail: () => void, by: 'wheel' | 'PageUp') {
   await more.scrollIntoViewIfNeeded();
@@ -100,7 +112,8 @@ async function leaveAndFail(page: Page, more: Locator, fail: () => void, by: 'wh
   }
   await expect.poll(() => listTop(page)).toBeLessThan(before - 700);
   await settle(page);
-  const left = await listTop(page);
+  // PageUp and the wheel scroll smoothly, which is no animation that `settle` waits for.
+  const left = await listAtRest(page);
   fail();
   await expect(page.locator('app-load-error')).toContainText('Try again');
   await settle(page);
