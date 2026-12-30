@@ -242,6 +242,7 @@
                 class="rename-input"
                 aria-label="Deck name"
                 [(ngModel)]="renameDraft"
+                [maxlength]="limits.name"
                 [readonly]="rename.busy"
                 [attr.aria-invalid]="rename.error ? true : null"
                 [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
@@ -443,7 +444,7 @@
                 id="folder-name"
                 [ngModelOptions]="{ standalone: true }"
                 [(ngModel)]="folderDraft"
-                maxlength="60"
+                [maxlength]="limits.folder"
                 required
                 [attr.aria-invalid]="!!list.error()"
               />
@@ -516,6 +517,7 @@
             class="form-input"
             type="text"
             formControlName="name"
+            [maxlength]="limits.name"
             placeholder="e.g. Mono Red"
             [readonly]="create.busy"
             autofocus
@@ -546,6 +548,7 @@
             type="submit"
             class="submit-btn"
             [disabled]="createForm.invalid"
+            [attr.title]="createForm.value.name?.trim() ? null : 'Enter a name.'"
             [attr.aria-disabled]="create.busy || null"
           >
             {{ create.busy ? 'Creating…' : 'Create' }}
@@ -595,10 +598,14 @@
     </div>
   </div>
 
+  <!-- The picker has closed by the time the list gets its automatic art. -->
+  <span class="sr-only" aria-live="polite">{{ coverHint(removedCoverId) }}</span>
+
   <!-- Cover picker modal -->
   <app-cover-picker-modal
     *ngIf="coverPickerDeck"
     [allowRemoval]="true"
+    [coverHint]="coverHint(coverPickerDeck.id)"
     [currentCoverUri]="coverPickerDeck.coverUri ?? null"
     (coverSelected)="onCoverSelected(coverPickerDeck, $event)"
     (closed)="closeCoverPicker()"

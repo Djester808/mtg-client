@@ -65,7 +65,9 @@ import {
 import { HeightVarDirective } from '../../directives/height-var.directive';
 import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Store } from '@ngrx/store';
+import { libraryLimits } from '../../models/library-limits';
+import { sessionChanges } from '../../store/session-boundary';
+import { ActionsSubject, Store } from '@ngrx/store';
 import { toObservable } from '@angular/core/rxjs-interop';
 import {
   combineLatest,
@@ -625,6 +627,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   dragColId: string | null = null;
   dragOverColInsertIdx: number | null = null;
 
+  readonly limits = libraryLimits;
   isRenaming = false;
   renameDraft = '';
   tagDraft = '';
@@ -838,6 +841,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
+    sessionChanges(inject(ActionsSubject))
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.endRename();
+        this.rename.forget();
+      });
     this.deck$ = combineLatest([
       this.store.select(selectActiveDeck),
       toObservable(this.offline).pipe(startWith(this.offline()), distinctUntilChanged()),
@@ -4088,6 +4097,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
   saveNotes(): void {
+    // Text stored over the limit and left as it was would only be refused (MtgEngine#1143).
+    const over = this.notesDraft.length > libraryLimits.notes;
+    if (over && this.notesDraft === this.currentDeck?.notes) return;
     this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, notes: this.notesDraft }));
   }
 

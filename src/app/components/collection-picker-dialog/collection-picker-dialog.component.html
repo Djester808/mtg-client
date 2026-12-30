@@ -117,7 +117,7 @@
       <label class="picker-field" *ngIf="allowCreate"
         ><span>New collection</span
         ><input
-          maxlength="100"
+          [maxlength]="limits.name"
           placeholder="Collection name"
           [(ngModel)]="newName"
           (ngModelChange)="select('__new__')"
@@ -162,9 +162,9 @@
           *ngIf="!stale; else reloading"
           type="button"
           class="picker-confirm"
-          [attr.title]="bulk && selectedId ? actionLabel : null"
-          [disabled]="blocked || !selectedId || (!bulk && busy)"
-          [attr.aria-disabled]="blocked || busy || !selectedId"
+          [attr.title]="invalidNewName ? 'Enter a name.' : bulk && selectedId ? actionLabel : null"
+          [disabled]="blocked || !selectedId || invalidNewName || (!bulk && busy)"
+          [attr.aria-disabled]="blocked || busy || !selectedId || invalidNewName"
           (click)="confirm()"
         >
           <span>{{ bulk && busy ? 'Moving…' : actionLabel }}</span>

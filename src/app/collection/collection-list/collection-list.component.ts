@@ -19,6 +19,7 @@ import {
   FormGroup,
   Validators,
 } from '@angular/forms';
+import { libraryLimits, nameValidators } from '../../models/library-limits';
 import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, take, takeUntil } from 'rxjs';
@@ -84,6 +85,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   readonly deleting: Signal<ReadonlySet<string>>;
 
   showCreateForm = false;
+  readonly limits = libraryLimits;
   createForm: FormGroup;
 
   menuColId: string | null = null;
@@ -124,8 +126,8 @@ export class CollectionListComponent implements OnInit, OnDestroy {
     this.view$ = this.store.select(selectCollectionListView);
     this.deleting = this.store.selectSignal(selectDeletingCollectionIds);
     this.createForm = this.fb.group({
-      name: ['', [Validators.required, Validators.maxLength(256)]],
-      description: ['', Validators.maxLength(1000)],
+      name: ['', nameValidators],
+      description: ['', Validators.maxLength(libraryLimits.description)],
     });
   }
 
@@ -134,7 +136,10 @@ export class CollectionListComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
         this.create.forget();
+        // The focused field can still blur while the old page is being removed.
+        this.renamingColId = null;
         this.rename.forget();
+        this.cdr.markForCheck();
       });
     this.store.dispatch(CollectionActions.loadCollections());
   }
