@@ -73,17 +73,18 @@ export class BoardOverlayDirective implements OnDestroy {
       }
     }
     const origin = this.host.getBoundingClientRect();
+    const edge = area.getBoundingClientRect().top;
     const tools = this.watched.filter((el) => el !== panel);
-    // A pinned row is measured where it stays. Any other row is measured where it is with the
-    // board at the top, or the panel would cover it once the board is scrolled back up.
+    // A pinned row is measured where it stays. A row that has scrolled away, a sticky one the
+    // board has pushed out included, is measured where it stands with the board at the top,
+    // or the panel would cover it once the reader scrolls back up.
     const bottom = Math.max(
       0,
-      ...tools.map(
-        (el) =>
-          el.getBoundingClientRect().bottom -
-          origin.top +
-          (getComputedStyle(el).position === 'sticky' ? 0 : area.scrollTop),
-      ),
+      ...tools.map((el) => {
+        const rect = el.getBoundingClientRect();
+        const moves = rect.top < edge - 1 || getComputedStyle(el).position !== 'sticky';
+        return rect.bottom - origin.top + (moves ? area.scrollTop : 0);
+      }),
     );
     const row = tools.find((el) => el.classList.contains('board-row'));
     const filter = tools.find((el) => el.matches('app-card-grid-filters'));

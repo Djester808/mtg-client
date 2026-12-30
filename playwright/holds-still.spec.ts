@@ -124,10 +124,26 @@ async function buildDeck(page: Page) {
   return deck;
 }
 
-async function arrive(page: Page, host: 'deck' | 'binder', build = false, count = 0) {
+async function arrive(
+  page: Page,
+  host: 'deck' | 'binder',
+  build = false,
+  count = 0,
+  layout?: 'list' | 'free',
+) {
   await sweepFixtures(page, host === 'deck' ? 'deck-detail' : 'binder');
+  // Free arrange is kept on the device, not in the account.
+  if (layout === 'free')
+    await page.addInitScript(
+      (id) => localStorage.setItem('deck-layout-free-' + id, '1'),
+      DECK.split('/')[2],
+    );
   if (host === 'deck') {
     const json = build ? await buildDeck(page) : await commanderDeck(page);
+    if (layout)
+      await page.route('**/api/preferences', (r) =>
+        r.fulfill({ json: { deckLayout: layout, deckGroup: 'cmc', deckDisplay: 'full' } }),
+      );
     if (count) {
       for (const i of [0, 1]) {
         const card = json.cards[i];
@@ -435,15 +451,136 @@ for (const method of ['wheel', 'keyboard', 'focus'])
     await page.locator('.deck-status-btn').click();
     await expect.poll(() => area.evaluate((a) => a.scrollLeft)).toBe(0);
   });
+const PANELS = ['desktop-1280', 'se-375'];
+
 test('binder Add cards overlays the grid', async ({ page }, info) => {
-  test.skip(info.project.name !== 'desktop-1280');
+  test.skip(![...PANELS, 'desktop-1920'].includes(info.project.name));
   await arrive(page, 'binder');
   await pair(
     page,
     '.detail-header .add-btn',
     'app-card-search-panel.is-open',
-    '.detail-header .add-btn',
+    info.project.use.hasTouch
+      ? 'app-card-search-panel.is-open .panel-close'
+      : '.detail-header .add-btn',
   );
+});
+
+// The panels beside the tabbed one, with what opens and closes each.
+const others = {
+  'Add cards': {
+    more: null,
+    panel: 'app-card-search-panel.is-open',
+    close: 'app-card-search-panel.is-open .panel-close',
+  },
+  'Suggest cards': {
+    more: 'Suggest cards',
+    panel: '.suggestions-panel-wrap.is-open',
+    close: '.sugg-close',
+  },
+  'Refine with AI': {
+    more: 'Refine with AI',
+    panel: '.refine-panel-wrap.is-open',
+    close: '.rf-close',
+  },
+  Tags: { more: 'Tags', panel: '.side-panel.is-open .cp-panel--tags', close: '.side-panel-close' },
+  Notes: {
+    more: 'Notes',
+    panel: '.side-panel.is-open .cp-panel--notes',
+    close: '.side-panel-close',
+  },
+} as const;
+type Other = keyof typeof others;
+
+/** The control that opens `name`; More is opened first when the panel is one of its items. */
+async function opener(page: Page, name: Other): Promise<Press> {
+  // With room in the header, its own tag line opens Tags and More leaves them out.
+  if (name === 'Tags' && (await page.locator('.deck-tag-summary').isVisible()))
+    return '.deck-tag-summary';
+  const item = others[name].more;
+  return item ? moreItem(await openMore(page), item) : '.header-add-btn';
+}
+
+for (const name of Object.keys(others) as Other[])
+  test('the deck holds still around ' + name, async ({ page }, info) => {
+    test.skip(!PANELS.includes(info.project.name));
+    await arrive(page, 'deck');
+    await pair(page, await opener(page, name), others[name].panel, others[name].close);
+  });
+
+test('the deck holds still switching between every kind of panel', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await arrive(page, 'deck');
+  await openDeckDrawer(page, 'rules');
+  let from: string = drawers.Rules.panel;
+  for (const name of Object.keys(others) as Other[]) {
+    const to = others[name].panel;
+    await step(page, name, { press: await opener(page, name), visible: to, gone: from });
+    from = to;
+  }
+  await step(page, 'Rules', { press: '.deck-status-btn', visible: drawers.Rules.panel, gone: from });
+});
+
+// Add cards is the wider panel: with the board scrolled to its end, the narrower one that
+// follows must not take that room back.
+test('a board scrolled to its end holds still when a narrower panel follows', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await arrive(page, 'deck');
+  await openDeckDrawer(page, 'add');
+  const area = page.locator('.groups-area');
+  await settleLayout(page);
+  await area.evaluate((el) => (el.scrollLeft = el.scrollWidth));
+  expect(await area.evaluate((el) => el.scrollLeft)).toBeGreaterThan(400);
+  await step(page, 'switch', {
+    press: '.deck-status-btn',
+    visible: drawers.Rules.panel,
+    gone: others['Add cards'].panel,
+  });
+});
+
+for (const layout of ['list', 'free'] as const)
+  test('the ' + layout + ' view holds still around Rules', async ({ page }, info) => {
+    test.skip(!PANELS.includes(info.project.name));
+    await arrive(page, 'deck', false, 0, layout);
+    await expect(page.locator('.groups-area.is-' + layout)).toBeVisible();
+    await pair(page, drawers.Rules.press, drawers.Rules.panel, '.side-panel-close');
+  });
+
+// At 520 px high the rows scroll with the board, so their place is not where they are now.
+for (const host of ['deck', 'binder'] as const)
+  test(`a short ${host} page keeps its rows clear after a scroll`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    await page.setViewportSize({ width: 1280, height: 520 });
+    await arrive(page, host);
+    const area = page.locator(host === 'deck' ? '.groups-area' : '.grid-area');
+    await area.evaluate((el) => (el.scrollTop = 500));
+    if (host === 'deck') await openDeckDrawer(page, 'rules');
+    else await page.locator('.detail-header .add-btn').click();
+    const panel = page.locator(
+      host === 'deck' ? '.side-panel.is-open' : 'app-card-search-panel.is-open',
+    );
+    await settleLayout(page);
+    await area.evaluate((el) => (el.scrollTop = 0));
+    await settleLayout(page);
+    // The binder's filters are a rail beside the board here; the deck's stand above it.
+    if (host === 'deck') {
+      const rows = (await page.locator('app-card-grid-filters').boundingBox())!;
+      expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(rows.y + rows.height - 1);
+    }
+    await page.locator('.view-trigger').click({ trial: true, timeout: 3000 });
+  });
+
+test('large text on a small window leaves the panel 320 px', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await page.setViewportSize({ width: 900, height: 700 });
+  await arrive(page, 'deck');
+  await textScale(page, 2);
+  await openDeckDrawer(page, 'rules');
+  await settleLayout(page);
+  await capture(page, 'rules-900x700-large');
+  expect((await page.locator('.side-panel').boundingBox())!.height).toBeGreaterThanOrEqual(319);
 });
 for (const count of [0, 1, 2])
   test('Commander layout with ' + count + ' chosen', async ({ page }, info) => {

@@ -60,7 +60,9 @@ export async function holdsStill(
         watched.set(el, name);
       }
       async function watchPage() {
-        if (document.querySelector('.side-panel.is-open') && visible)
+        // Leaving the deck panel for another one, the panel itself is the thing that goes.
+        const leaves = !!gone?.startsWith('.side-panel') && !visible?.match(/^\.(side|mana)-panel/);
+        if (document.querySelector('.side-panel.is-open') && visible && !leaves)
           watch('drawer', '.side-panel');
         const build = document.querySelector('app-deck-build .workspace');
         const binderBuild = document.querySelector('app-card-side-list');
@@ -88,7 +90,7 @@ export async function holdsStill(
           ? '.workspace app-deck-build-row'
           : binderBuild
             ? '.side-list-row'
-            : '.groups-list .visual-card, .card-grid .card-tile';
+            : '.groups-list :is(.visual-card, .card-row, .free-card), .card-grid .card-tile';
         await watchCards(selector);
         if (visible?.startsWith('.side-panel') || gone?.startsWith('.side-panel')) watchDeck();
       }
@@ -98,7 +100,9 @@ export async function holdsStill(
         watch('Commander button', '.tool-btn--cmdr');
         watch('More button', '.deck-more-btn');
         for (const el of Array.from(
-          document.querySelectorAll('.groups-list .group-header, .groups-list .visual-card'),
+          document.querySelectorAll(
+            '.groups-list :is(.group-header, .visual-card, .card-row, .free-card)',
+          ),
         )) {
           if (!watched.has(el) && drawn(el))
             watched.set(

@@ -605,6 +605,8 @@ for (const scale of [1, 2] as const) {
         'View details of Wilson, Refined Grizzly',
       );
       await expect(rows.locator('app-tile-art img')).toHaveCSS('object-fit', 'cover');
+      // Cut above the middle, where the face is.
+      await expect(rows.locator('app-tile-art img')).toHaveCSS('object-position', '50% 25%');
       await expect(rows.locator('.picture')).toHaveCSS('outline-style', 'solid');
       await expect(body.getByText('Second commander', { exact: true })).toBeVisible();
       expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
@@ -651,6 +653,9 @@ for (const scale of [1, 2] as const) {
         expect(a.width, where).toBeGreaterThan(245);
         expect(b.width, where).toBeCloseTo(a.width, 1);
         expect(b.height, where).toEqual(a.height);
+        // A band of the art 22% of the window high, between 96 and 240 px.
+        const tall = Math.min(240, Math.max(96, 0.22 * page.viewportSize()!.height));
+        expect(a.height, where).toBeCloseTo(tall, 0);
         expect(a.height, where).toBeLessThan(a.width);
         expect(b.left, where).toBeCloseTo(a.left, 1);
         expect(b.top).toBeGreaterThanOrEqual(a.bottom + 16);
