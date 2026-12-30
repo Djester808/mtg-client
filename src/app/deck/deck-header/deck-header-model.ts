@@ -1,7 +1,7 @@
 import { TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { collectionValuation } from '../../models/collection-valuation';
 import { DeckDetailDto } from '../../services/deck-api.service';
-import { hasCommanders } from '../deck-status/deck-status';
+import { hasCommanders } from '../card-rules';
 
 /**
  * The main board's price for the header, counted as the deck list's is. Null when no copy

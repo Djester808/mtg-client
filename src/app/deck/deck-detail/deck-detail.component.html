@@ -290,7 +290,12 @@
       </div>
       <div class="publish-modal-body">
         <p class="publish-modal-hint" id="publish-modal-hint">
-          Others can view and comment on this deck.
+          @if (currentDeck && status(currentDeck)?.state === 'fix') {
+            {{ status(currentDeck)?.count }}
+            {{ status(currentDeck)?.count === 1 ? 'rule' : 'rules' }} to fix. You can still publish.
+          } @else {
+            Others can view and comment on this deck.
+          }
         </p>
         <label>
           Description (optional)
@@ -552,7 +557,7 @@
                   class="card-row list-drag-row"
                   [style.--i]="i"
                   [class.is-list-dragging]="listDragGroupKey === group.key && listDragFromIdx === i"
-                  [ngClass]="cardViolationClass(card, deck)"
+                  [ngClass]="gameChangerClass(card, deck)"
                   [class.is-unowned]="isUnowned(card)"
                   (pointerdown)="
                     onListCardPointerDown(
@@ -590,6 +595,9 @@
                     <div class="card-layout">
                       <div class="card-info">
                         <div class="card-name">
+                          @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
+                            <app-rule-mark [words]="warning" />
+                          }
                           <span>{{ card.cardDetails?.name ?? card.oracleId }}</span>
                         </div>
                         <div class="card-type">
@@ -658,7 +666,7 @@
                   class="card-row list-row list-drag-row"
                   [style.--i]="i"
                   [class.is-list-dragging]="listDragGroupKey === group.key && listDragFromIdx === i"
-                  [ngClass]="cardViolationClass(card, deck)"
+                  [ngClass]="gameChangerClass(card, deck)"
                   [class.is-unowned]="isUnowned(card)"
                   (pointerdown)="
                     onListCardPointerDown(
@@ -675,7 +683,12 @@
                     (keyOpen)="onListRowClick(card)"
                   ></button>
                   <span class="list-qty">{{ cardCount(card) }}</span>
-                  <span class="list-name">{{ card.cardDetails?.name ?? card.oracleId }}</span>
+                  <span class="list-name">
+                    @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
+                      <app-rule-mark [words]="warning" />
+                    }
+                    {{ card.cardDetails?.name ?? card.oracleId }}</span
+                  >
                   <div class="list-end">
                     <app-mana-cost
                       *ngIf="card.cardDetails?.manaCost"
@@ -733,7 +746,7 @@
                 class="visual-card"
                 [class.density-half]="stackDensity === 'half'"
                 [class.density-name]="stackDensity === 'name'"
-                [ngClass]="cardViolationClass(card, deck)"
+                [ngClass]="gameChangerClass(card, deck)"
                 [class.is-unowned]="isUnowned(card)"
                 *ngFor="let card of stack; let i = index; trackBy: trackByIdx"
                 [style.--i]="i"
@@ -759,6 +772,11 @@
                 (flip)="toggleTileFlip(group.key + '/' + i, card, $event)"
                 (details)="openCard(card, group.key + '/' + i)"
               >
+                <ng-container tileBadges>
+                  @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
+                    <app-rule-mark [words]="warning" />
+                  }
+                </ng-container>
                 <!-- Hover strip. A touch tap has no hover, so it raises the same controls
                      in the quantity sheet instead. -->
                 <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
@@ -897,7 +915,7 @@
                   [attr.data-card-id]="slot.card.id"
                   [class.density-half]="stackDensity === 'half'"
                   [class.density-name]="stackDensity === 'name'"
-                  [ngClass]="cardViolationClass(slot.card, deck)"
+                  [ngClass]="gameChangerClass(slot.card, deck)"
                   [class.is-unowned]="isUnowned(slot.card)"
                   [style.z-index]="slot.index + 1"
                   [class.is-selected-card]="selectedCardSlots.has(slot.key)"
@@ -919,6 +937,11 @@
                   (flip)="toggleTileFlip(slot.key, slot.card, $event)"
                   (details)="openCard(slot.card, slot.key)"
                 >
+                  <ng-container tileBadges>
+                    @if (legality.rowWarnings(slot.card, deck).join(' · '); as warning) {
+                      <app-rule-mark [words]="warning" />
+                    }
+                  </ng-container>
                   <div class="card-bottom" tileBottom (click)="$event.stopPropagation()">
                     <ng-container
                       *ngTemplateOutlet="
@@ -937,7 +960,7 @@
                 <div
                   class="card-row list-row"
                   *ngIf="textStyle"
-                  [ngClass]="cardViolationClass(slot.card, deck)"
+                  [ngClass]="gameChangerClass(slot.card, deck)"
                   [class.is-unowned]="isUnowned(slot.card)"
                   (click)="$event.stopPropagation(); openCard(slot.card, slot.key)"
                 >
@@ -946,9 +969,12 @@
                     (keyOpen)="openCard(slot.card, slot.key)"
                   ></button>
                   <span class="list-qty">1</span>
-                  <span class="list-name">{{
-                    slot.card.cardDetails?.name ?? slot.card.oracleId
-                  }}</span>
+                  <span class="list-name">
+                    @if (legality.rowWarnings(slot.card, deck).join(' · '); as warning) {
+                      <app-rule-mark [words]="warning" />
+                    }
+                    {{ slot.card.cardDetails?.name ?? slot.card.oracleId }}</span
+                  >
                   <div class="list-end">
                     <app-mana-cost
                       *ngIf="slot.card.cardDetails?.manaCost"
@@ -1052,7 +1078,6 @@
             <app-deck-status-panel
               *ngIf="status(deck) as s"
               [status]="s"
-              [commander]="hasCommanders(deck.format)"
               [gameChangers]="gameChangerList(deck)"
               (fix)="applyFix($event, deck)"
               (openCard)="openCard($event)"
@@ -1087,6 +1112,7 @@
                 <ng-container *ngIf="commanderCard(deck) as cmdr; else noCommander">
                   <app-chosen-commander
                     [card]="cmdr"
+                    [problems]="legality.rowWarnings(cmdr, deck)"
                     [busy]="commanderBusy"
                     (details)="openCard($event)"
                     (changeRequested)="openCommanderSearch()"
@@ -1398,6 +1424,8 @@
       (keydown.escape)="onDrawerKeydown($event, 'search')"
       [ownedCards]="(deck$ | async)?.cards ?? []"
       [deckCards]="(deck$ | async)?.cards ?? []"
+      [ruleDeck]="deck$ | async"
+      [ruleBoard]="activeBoard"
       [isDeckContext]="true"
       [deckFormat]="(deck$ | async)?.format ?? null"
       [class.find-commander]="commanderSearchMode"
@@ -1495,6 +1523,9 @@
       (closed)="closeQtySheet()"
       (details)="openCardFromSheet()"
     >
+      @if (legality.rowWarnings(sheet.card, sheetDeck).join(' · '); as problems) {
+        <strong class="rule-reason">{{ problems }}</strong>
+      }
       <ng-container
         *ngTemplateOutlet="
           tileControls;
@@ -1521,10 +1552,6 @@
         [primaryScryfallId]="card.scryfallId"
         [alsoOwnedIds]="getAlsoOwnedIds(modalDeck)"
         [isGameChanger]="modalDeck.format === 'commander' && card.cardDetails?.gameChanger === true"
-        [isBanned]="
-          modalDeck.format === 'commander' &&
-          card.cardDetails?.legalities?.['commander'] === 'banned'
-        "
         [countRow]="card"
         countWhere="in deck"
         [ownedEntry]="card"
@@ -1532,6 +1559,9 @@
         (closed)="closeCard()"
       >
         <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
+          @if (legality.rowWarnings(card, modalDeck).join(' · '); as problems) {
+            <strong class="rule-reason">{{ problems }}</strong>
+          }
           <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
             <i class="bi bi-plus-lg" aria-hidden="true"></i
             ><span class="modal-btn-label"> Add Another</span>

@@ -16,6 +16,27 @@ export class DeckCommanders {
     );
   }
 
+  /** Null means a named commander is not known. An empty identity still excludes coloured cards. */
+  static identity(
+    deck: Pick<
+      DeckDetailDto,
+      'cards' | 'format' | 'commanderOracleId' | 'secondaryCommanderOracleId'
+    >,
+  ) {
+    if (
+      !deck.commanderOracleId ||
+      !['commander', 'brawl'].includes(deck.format?.toLowerCase() ?? '')
+    )
+      return null;
+    const leader = (id: string | null | undefined) =>
+      deck.cards.find((c) => c.oracleId === id && c.board !== 'side' && c.board !== 'maybe')
+        ?.cardDetails;
+    const first = leader(deck.commanderOracleId);
+    const second = leader(deck.secondaryCommanderOracleId);
+    if (!first || (deck.secondaryCommanderOracleId && !second)) return null;
+    return [...new Set([...(first.colorIdentity ?? []), ...(second?.colorIdentity ?? [])])];
+  }
+
   static isSelected(deck: DeckDetailDto, card: CollectionCardDto): boolean {
     return (
       card.oracleId === deck.commanderOracleId || card.oracleId === deck.secondaryCommanderOracleId

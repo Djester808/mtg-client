@@ -26,7 +26,6 @@ export interface DeckFixRequest {
 })
 export class DeckStatusPanelComponent {
   @Input({ required: true }) status!: DeckStatus;
-  @Input() commander = false;
   /** Names of the Game Changers in the deck: information, not a broken rule. */
   @Input() gameChangers: string[] = [];
   @Output() readonly fix = new EventEmitter<DeckFixRequest>();

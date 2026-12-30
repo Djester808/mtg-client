@@ -224,7 +224,6 @@ export class CardModalComponent implements OnChanges, OnDestroy {
   /** Set to false to suppress the full-screen backdrop overlay (e.g. when the modal is embedded
    *  in a panel and click-outside is handled by the parent). */
   @Input() showOverlay = true;
-  @Input() isBanned = false;
 
   /** Position and size, managed here (card-modal-geometry.ts): centred on open, then re-fit. */
   box: ModalBox = openingBox(currentViewport());

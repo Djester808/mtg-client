@@ -1,13 +1,8 @@
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
-import {
-  deckStatus,
-  DeckStatus,
-  formatName,
-  hasCommanders,
-  judgedRows,
-  keepCopies,
-} from '../deck-status/deck-status';
+import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
+import { hasCommanders, judgedRows } from '../card-rules';
+import { RuleMarkComponent } from '../rule-mark.component';
 import {
   DeckFixRequest,
   DeckStatusPanelComponent,
@@ -71,7 +66,22 @@ import { HeightVarDirective } from '../../directives/height-var.directive';
 import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, switchMap, takeUntil, of, catchError, concat, map, take } from 'rxjs';
+import { toObservable } from '@angular/core/rxjs-interop';
+import {
+  combineLatest,
+  startWith,
+  distinctUntilChanged,
+  shareReplay,
+  Observable,
+  Subject,
+  switchMap,
+  takeUntil,
+  of,
+  catchError,
+  concat,
+  map,
+  take,
+} from 'rxjs';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
@@ -253,6 +263,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     DeckPriceComponent,
     HeaderCoverArtComponent,
     TileMenuComponent,
+    RuleMarkComponent,
   ],
   templateUrl: './deck-detail.component.html',
   styleUrls: ['./deck-detail.component.scss'],
@@ -523,7 +534,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** Only too many cards turns the count red: a short deck is the status button's to say. */
   countOver(deck: DeckDetailDto): boolean {
     const max = deck.legality?.maxCards;
-    return max != null && this.totalCount(deck) > max;
+    return (
+      !deck.legalityCheck &&
+      max != null &&
+      deck.legality!.issues.includes('DeckSize') &&
+      deck.legality!.cardCount > max
+    );
   }
 
   /** The header's count: "95/100" where the format has one size, else the count alone. */
@@ -817,12 +833,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private prefs: PreferencesApiService,
     private host: ElementRef<HTMLElement>,
     private zone: NgZone,
-    private legality: DeckLegalityService,
+    readonly legality: DeckLegalityService,
     private stats: DeckStatsService,
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
-    this.deck$ = this.store.select(selectActiveDeck);
+    this.deck$ = combineLatest([
+      this.store.select(selectActiveDeck),
+      toObservable(this.offline).pipe(startWith(this.offline()), distinctUntilChanged()),
+    ]).pipe(
+      map(([deck, offline]) =>
+        deck && offline
+          ? {
+              ...deck,
+              legality: null,
+              legalityCheck: 'failed' as const,
+              legalityError: 'Reconnect to check the deck.',
+            }
+          : deck,
+      ),
+      shareReplay({ bufferSize: 1, refCount: true }),
+    );
     this.loading$ = this.store.select(selectDeckLoading);
     this.commanderCardDetails$ = this.deck$.pipe(
       map((deck) =>
@@ -3505,7 +3536,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const { card, commanderCard } = event;
 
     const isColorViolation =
-      identityViolations(card.colorIdentity, commanderCard.colorIdentity).length > 0;
+      identityViolations(
+        card.colorIdentity,
+        (this.currentDeck && DeckCommanders.identity(this.currentDeck)) ??
+          commanderCard.colorIdentity,
+      ).length > 0;
 
     if (isColorViolation) {
       (this.build?.panel ?? this.searchPanel)?.setSynergyScore(card.oracleId, {
@@ -4217,8 +4252,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return this.legality.cardViolationType(card, deck);
   }
 
-  cardViolationClass(card: CollectionCardDto, deck: DeckDetailDto): string {
-    return this.legality.cardViolationClass(card, deck);
+  gameChangerClass(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return this.legality.gameChangerClass(card, deck);
   }
 
   // ── Stats chart ────────────────────────────────────────────────────────────

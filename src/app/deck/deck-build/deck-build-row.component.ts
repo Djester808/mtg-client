@@ -17,6 +17,8 @@ import { CardDto, CollectionCardDto, PrintingDto } from '../../models/card.model
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { unitPrice } from '../../services/card-grid-filter.service';
 import { finishTotal } from '../../models/card-finishes';
+import { LIMIT_REACHED } from '../card-rules';
+import { RuleWordsComponent } from '../rule-words.component';
 
 @Component({
   selector: 'app-deck-build-row',
@@ -27,6 +29,7 @@ import { finishTotal } from '../../models/card-finishes';
     ManaCostComponent,
     CurrencyPipe,
     NeedsConnectionDirective,
+    RuleWordsComponent,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './deck-build-row.component.html',
@@ -50,6 +53,8 @@ export class DeckBuildRowComponent {
     return this.tile();
   }
   readonly warnings = input.required<string[]>();
+  /** A reached limit alone is information, not a fault. */
+  readonly neutral = computed(() => this.warnings().every((word) => word === LIMIT_REACHED));
   readonly unowned = input(false);
   private readonly touch = inject(BreakpointsService).isTouch;
   readonly showCost = computed(() => this.compact() && !this.touch());

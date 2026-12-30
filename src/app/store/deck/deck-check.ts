@@ -1,3 +1,7 @@
+import { Actions, ofType } from '@ngrx/effects';
+import { filter } from 'rxjs';
+import { DeckActions } from './deck.actions';
+import type { DeckState } from './deck.reducer';
 import { DeckDetailDto } from '../../services/deck-api.service';
 
 /**
@@ -32,5 +36,24 @@ export function changesVerdict(edit: {
     edit.format !== undefined ||
     edit.commanderOracleId !== undefined ||
     edit.secondaryCommanderOracleId !== undefined
+  );
+}
+
+/** A pending format or commander save supersedes both full-deck and verdict reads. */
+export function pendingVerdict(queue: DeckState['pendingMeta'], id: string) {
+  return !!queue?.some(({ edit }) => edit.id === id && changesVerdict(edit));
+}
+
+export function readBlocked(state: DeckState | undefined, id: string) {
+  return (
+    !!state?.buildSteps?.some((step) => step.deckId === id) ||
+    pendingVerdict(state?.pendingMeta, id)
+  );
+}
+
+export function verdictEdits(actions: Actions, id?: string) {
+  return actions.pipe(
+    ofType(DeckActions.updateDeckMeta),
+    filter((edit) => (id === undefined || edit.id === id) && changesVerdict(edit)),
   );
 }
