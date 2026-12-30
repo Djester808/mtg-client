@@ -210,10 +210,17 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     this.placedAt = { top: anchorBox.top, left: anchorBox.left };
     const anchor = this.bar?.getBoundingClientRect() ?? anchorBox;
     const safe = safeAreaBox(document);
-    if (this.belowNav) safe.top = Math.max(safe.top, navBarBottom(document));
+    // A menu on a bar stays under the navbar too: it would be drawn beneath it (z-index).
+    if (this.belowNav || this.bar) safe.top = Math.max(safe.top, navBarBottom(document));
     // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
     const options: PlaceMenuOptions = this.bar
-      ? { align: 'start', gap: BAR_GAP, prefer: 'above' }
+      ? {
+          align: 'start',
+          gap: BAR_GAP,
+          prefer: 'above',
+          // A sideways phone has room for the menu on neither side of a tile's bar.
+          cover: true,
+        }
       : { align: 'end' };
 
     // Start fresh on resize or a change of count. The printing can wrap at the safe width.

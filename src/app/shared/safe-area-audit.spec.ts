@@ -111,7 +111,7 @@ const CASES: Case[] = [
     name: 'toast stack',
     host: 'app-toast-container',
     component: ToastContainerComponent,
-    html: '<div class="toast-stack" style="width: 200px; height: 40px"></div>',
+    html: '<div class="toast-layer"><div class="toast-stack" style="width: 200px; height: 40px"></div></div>',
     inside: '.toast-stack',
     gap: 16,
     edges: ['right', 'bottom'],

@@ -30,7 +30,7 @@
   // its title bar and its actions do not both fit (MtgEngine#709).
   @include short {
     top: 0;
-    @include safe-area-padding(top, $gap: 16px);
+    @include below-status-line(16px);
   }
 }
 

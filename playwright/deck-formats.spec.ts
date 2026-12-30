@@ -208,6 +208,8 @@ test('the deck page and the list dialogs offer the same formats', async ({ page,
   ] as const) {
     await page.getByRole('button', { name: opener }).first().click();
     const open = page.getByRole('dialog', { name: dialog });
+    // A list opened while the window still slides in can close again under a late scroll.
+    await settle(open);
     const first = opener === 'Import' ? 'From the list' : 'No format';
     await formatButton(open, first).click();
     await expect(page.getByRole('option')).toHaveText([first, ...FORMATS]);

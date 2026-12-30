@@ -61,6 +61,8 @@
   z-index: layers.$z-dialog;
   // The panel centres inside the safe area, so a tall one stops short of the island.
   @include safe-area-padding;
+  // And below the status line while it is up (the one rule for every window that wears this).
+  @include below-status-line;
 }
 
 @mixin dialog-panel($motion: true) {

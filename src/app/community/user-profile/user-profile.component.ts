@@ -26,6 +26,7 @@ import {
   takeUntil,
 } from 'rxjs';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { Store } from '@ngrx/store';
 import { selectUsername } from '../../store/auth/auth.selectors';
 import { SafetyApiService } from '../../services/safety-api.service';
@@ -61,6 +62,7 @@ const COMMENT_PAGE_SIZE = 10;
     ContentMenuComponent,
     TabKeysDirective,
     LoadErrorComponent,
+    LoadMoreDirective,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-profile.component.html',

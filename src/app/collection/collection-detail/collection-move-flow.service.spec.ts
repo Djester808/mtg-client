@@ -109,7 +109,11 @@ describe('CollectionMoveFlow', () => {
         cardId: 'b',
         targetName: 'Trades',
         cardName: 'Card',
-        request: { targetCollectionId: 'trade', ...counts },
+        request: {
+          targetCollectionId: 'trade',
+          ...counts,
+          seen: { board: 'main', quantity: 3, quantityFoil: 1, quantityEtched: 0 },
+        },
       }),
     );
     expect(flow.moveCard).toBeNull();
@@ -143,7 +147,10 @@ describe('CollectionMoveFlow', () => {
         cardId: 'a',
         targetName: 'Trades',
         cardName: 'Card',
-        request: { targetCollectionId: 'trade' },
+        request: {
+          targetCollectionId: 'trade',
+          seen: { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+        },
       }),
     );
   });
@@ -408,7 +415,10 @@ describe('CollectionMoveFlow', () => {
           cardId: 'a',
           targetName: 'Trades',
           cardName: 'Card',
-          request: { targetCollectionId: 'trade' },
+          request: {
+            targetCollectionId: 'trade',
+            seen: { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+          },
         }),
       );
       const normal = { name: 'Bolt', imageUriNormal: image + '#normal' };

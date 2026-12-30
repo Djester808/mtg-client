@@ -2,6 +2,12 @@
   display: block;
 }
 
+// With nothing to show it leaves the flow, so a window or tile keeps no gap for it. The status
+// element stays, to be heard when its words arrive.
+:host:not(:has(p:not(.sr-only))) {
+  position: absolute;
+}
+
 p {
   margin: 0;
   font-size: calc(13px * var(--text-scale, 1));

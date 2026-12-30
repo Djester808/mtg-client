@@ -27,7 +27,7 @@
     {{ locations.loading() ? '' : locationsHold.text() || problem }}
     <button
       type="button"
-      [appRetryHold]="problem"
+      [appRetryHold]="locations.loading() ? '' : problem"
       #locationsHold="retryHold"
       [attr.aria-busy]="locations.loading() || null"
       (click)="locationsHold.held() || retry($event)"

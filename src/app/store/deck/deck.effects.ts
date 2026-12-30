@@ -1,5 +1,7 @@
-import { buildTarget, changeCopy } from './deck.reducer';
-import { finishTotal } from '../../models/card-finishes';
+import { CountWrites } from '../../services/count-writes.service';
+import { UpdateCollectionCardRequest } from '../../models/card.models';
+import { buildTarget, changeCopy, DeckState, isPending } from './deck.reducer';
+
 import { CollectionCardDto } from '../../models/card.models';
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
@@ -11,7 +13,9 @@ import {
   distinctUntilChanged,
   catchError,
   concat,
+  combineLatest,
   concatMap,
+  defaultIfEmpty,
   groupBy,
   shareReplay,
   filter,
@@ -86,13 +90,15 @@ export class DeckEffects {
   // A press during a refresh cancels the stale read. Reopen and Undo also wait for
   // the queue to drain, including writes started before leaving the page.
   private readDeck(id: string) {
-    return this.store
-      .select((s) => !!s?.deck?.buildSteps?.some((step) => step.deckId === id))
-      .pipe(
-        distinctUntilChanged(),
-        switchMap((busy) => (busy ? EMPTY : (this.recoveries.get(id) ?? this.api.getDeck(id)))),
-        take(1),
-      );
+    return combineLatest([
+      this.store.select((s) => !!s?.deck?.buildSteps?.some((step) => step.deckId === id)),
+      this.writes.busy(id),
+    ]).pipe(
+      map(([steps, busy]) => steps || busy),
+      distinctUntilChanged(),
+      switchMap((busy) => (busy ? EMPTY : (this.recoveries.get(id) ?? this.api.getDeck(id)))),
+      take(1),
+    );
   }
 
   build$ = createEffect(() =>
@@ -146,7 +152,7 @@ export class DeckEffects {
 
     return steps.pipe(
       concatMap((step) => {
-        if ('restore' in step) return recover(step.restore);
+        if ('restore' in step) return recover(this.writes.undo(deckId, () => step.restore));
         const pending = this.store
           .select((s) => s.deck)
           .pipe(
@@ -162,16 +168,17 @@ export class DeckEffects {
               'Could not change ' +
               (step.row.cardDetails?.name ?? 'card') +
               '. ' +
-              // A stale minus is reread below, so the server's "reload" would ask for nothing.
-              (step.delta === -1 && (err as { status?: number })?.status === 409
-                ? 'It changed somewhere else. Check the count and press again.'
-                : describeHttpError(err)),
+              describeHttpError(err),
           });
         const run = pending.pipe(
           switchMap(({ activeDeck }) => {
             const deck = recovered ?? activeDeck;
             recovered = undefined;
-            return step.delta === -1 && deck?.id !== deckId ? this.api.getDeck(deckId) : of(deck);
+            // A minus needs its row. The open deck can be another one, or lack it: the press was
+            // made under a temporary id, or a waiting board Remove has taken it off the screen.
+            return step.delta === -1 && (deck?.id !== deckId || !buildTarget(deck.cards, step.row))
+              ? this.api.getDeck(deckId)
+              : of(deck);
           }),
           switchMap((deck) =>
             this.writeStep(step, deck).pipe(
@@ -195,29 +202,18 @@ export class DeckEffects {
     let write: Observable<CollectionCardDto | null>;
     if (delta === 1) {
       const { oracleId, scryfallId, board, language } = row;
-      write = this.api.addCard(deckId, {
-        oracleId,
-        scryfallId,
-        board: board ?? 'main',
-        language,
-        quantity: 1,
-      });
+      write = this.writes.add(deckId, () =>
+        this.api.addCard(deckId, {
+          oracleId,
+          scryfallId,
+          board: board ?? 'main',
+          language,
+          quantity: 1,
+        }),
+      );
     } else if (current) {
       const { quantity, quantityFoil, quantityEtched } = changeCopy(current, -1);
-      write =
-        finishTotal(current) === 1
-          ? this.api.removeCard(deckId, current.id, current.cardDetails?.name).pipe(map(() => null))
-          : this.api.updateCard(deckId, current.id, {
-              quantity,
-              quantityFoil,
-              quantityEtched,
-              seen: {
-                board: current.board ?? 'main',
-                quantity: current.quantity,
-                quantityFoil: current.quantityFoil,
-                quantityEtched: current.quantityEtched ?? 0,
-              },
-            });
+      write = this.change(deckId, current, { quantity, quantityFoil, quantityEtched });
     } else
       return of(
         DeckActions.buildSettled({
@@ -339,49 +335,118 @@ export class DeckEffects {
     this.actions$.pipe(
       ofType(DeckActions.addCard),
       mergeMap(({ deckId, request }) =>
-        this.api.addCard(deckId, request).pipe(
-          map((card) => DeckActions.addCardSuccess({ deckId, card })),
-          catchError((err) =>
-            of(DeckActions.addCardFailure({ deckId, error: describeHttpError(err) })),
+        this.writes
+          .add(deckId, () => this.api.addCard(deckId, request))
+          .pipe(
+            map((card) => DeckActions.addCardSuccess({ deckId, card })),
+            catchError((err) =>
+              of(DeckActions.addCardFailure({ deckId, error: describeHttpError(err) })),
+            ),
           ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  // concatMap, not mergeMap: quantity updates are absolute writes, so they must
-  // reach the server in dispatch order or rapid +/- clicks race last-write-wins.
+  private change(
+    deckId: string,
+    row: CollectionCardDto,
+    request?: UpdateCollectionCardRequest,
+    name?: string,
+  ) {
+    return this.writes
+      .edit(
+        deckId,
+        row,
+        request,
+        {
+          read: () =>
+            this.api.getDeck(deckId).pipe(map((deck) => deck.cards.find((c) => c.id === row.id))),
+          put: (req) => this.api.updateCard(deckId, row.id, req).pipe(map((card) => ({ card }))),
+          remove: (seen) =>
+            this.api
+              .removeCard(deckId, row.id, name ?? row.cardDetails?.name, seen)
+              .pipe(map(() => ({ card: null }))),
+        },
+        this.toast,
+      )
+      .pipe(
+        map((result) => result.card),
+        // A row an earlier write retired has no target. The press still has to end.
+        defaultIfEmpty(null),
+      );
+  }
   updateCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.updateCard),
-      concatMap(({ deckId, cardId, request }) =>
-        this.api.updateCard(deckId, cardId, request).pipe(
-          map((card) => DeckActions.updateCardSuccess({ deckId, card })),
-          catchError((err) =>
-            of(DeckActions.updateCardFailure({ deckId, error: describeHttpError(err) })),
-          ),
-        ),
-      ),
+      withLatestFrom(this.store.select((s) => s.deck)),
+      mergeMap(([{ deckId, cardId, request }, state]) => this.edit(deckId, cardId, state, request)),
       restartOnSessionChange(this.actions$),
     ),
   );
-
   removeCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(DeckActions.removeCard),
-      concatMap(({ deckId, cardId, name }) =>
-        this.api.removeCard(deckId, cardId, name).pipe(
-          map(() => DeckActions.removeCardSuccess({ deckId, cardId })),
-          catchError((err) =>
-            of(DeckActions.removeCardFailure({ deckId, error: describeHttpError(err) })),
-          ),
-        ),
+      withLatestFrom(this.store.select((s) => s.deck)),
+      mergeMap(([{ deckId, cardId, name }, state]) =>
+        this.edit(deckId, cardId, state, undefined, name),
       ),
       restartOnSessionChange(this.actions$),
     ),
   );
+  private edit(
+    deckId: string,
+    cardId: string,
+    { beforeEdit: row, buildSteps }: DeckState,
+    request?: UpdateCollectionCardRequest,
+    name?: string,
+  ) {
+    if (!row || row.id !== cardId) return of(DeckActions.refreshDeck({ id: deckId }));
+    return this.afterBuild(deckId, row, buildSteps).pipe(
+      mergeMap((target) => {
+        if (!target) return of(DeckActions.refreshDeck({ id: deckId }));
+        return this.change(deckId, target, request, name).pipe(
+          map((card) =>
+            card
+              ? DeckActions.updateCardSuccess({ deckId, card, ...(!request && { restore: true }) })
+              : DeckActions.removeCardSuccess({ deckId, cardId: target.id }),
+          ),
+        );
+      }),
+      catchError((err) =>
+        of(
+          request
+            ? DeckActions.updateCardFailure({ deckId, error: describeHttpError(err) })
+            : DeckActions.removeCardFailure({ deckId, error: describeHttpError(err) }),
+        ),
+      ),
+    );
+  }
 
+  /** The Build presses made before a board press are saved first: the row on screen counts
+   * them, and only they learn the id of a card still being added. */
+  private afterBuild(deckId: string, row: CollectionCardDto, steps: BuildStep[] = []) {
+    const ahead = steps.filter((step) => step.deckId === deckId);
+    return this.store
+      .select((s) => s.deck)
+      .pipe(
+        filter((deck) => !deck.buildSteps?.some((step) => ahead.includes(step))),
+        take(1),
+        switchMap(({ activeDeck }) => {
+          if (!isPending(row.id)) return of(row);
+          const cards =
+            activeDeck?.id === deckId
+              ? of(activeDeck.cards)
+              : this.api.getDeck(deckId).pipe(map((deck) => deck.cards));
+          return cards.pipe(
+            map((list) => {
+              const id = buildTarget(list, row)?.id;
+              return id ? { ...row, id } : undefined;
+            }),
+          );
+        }),
+      );
+  }
   // Legality is the server's (one rule source), so a card edit that landed asks for the new
   // verdict, as does "Try again". switchMap: only the latest answer matters while edits are
   // still arriving. A save that leaves the deck without a verdict asks once it has ended.
@@ -484,5 +549,6 @@ export class DeckEffects {
     private api: DeckApiService,
     private toast: ToastService,
     private store: Store<AppState>,
+    private writes: CountWrites = new CountWrites(),
   ) {}
 }

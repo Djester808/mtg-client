@@ -1,3 +1,4 @@
+import { CountWrites } from './count-writes.service';
 import { injectCollectionWrite } from '../store/collection/collection-write';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
@@ -11,6 +12,7 @@ import { sessionChanges } from '../store/session-boundary';
 export interface CollectionUndoOffer {
   token: string;
   deckRowId?: string;
+  rowId?: string;
   expires: number;
   collections: string[];
   kind: string;
@@ -23,6 +25,7 @@ export interface CollectionUndoOffer {
 @Injectable({ providedIn: 'root' })
 export class CollectionUndoService {
   private readonly trackWrite = injectCollectionWrite();
+  private readonly writes = inject(CountWrites);
   private readonly http = inject(HttpClient);
   private readonly ownership = inject(CollectionOwnershipService);
   readonly offer = signal<CollectionUndoOffer | null>(null);
@@ -54,7 +57,13 @@ export class CollectionUndoService {
           this.busy.set(false);
         });
   }
-  accept(headers: HttpHeaders, owner: string | null, label?: string, deckRowId?: string): void {
+  accept(
+    headers: HttpHeaders,
+    owner: string | null,
+    label?: string,
+    deckRowId?: string,
+    rowId?: string,
+  ): void {
     const token = headers.get('X-Compleat-Undo'),
       expires = Date.parse(headers.get('X-Compleat-Undo-Expires') ?? '');
     if (
@@ -73,6 +82,7 @@ export class CollectionUndoService {
       owner,
       label,
       deckRowId,
+      ...(rowId && { rowId }),
     };
     if (!offer.collections.length) return;
     this.show(offer);
@@ -122,7 +132,7 @@ export class CollectionUndoService {
     this.busy.set(true);
     this.error.set('');
     clearTimeout(this.timer);
-    if (offer.deckRowId && this.deckUndos.observed) {
+    if (offer.rowId || (offer.deckRowId && this.deckUndos.observed)) {
       const restore = defer(() => {
         this.waiting = false;
         // A second edit can finish while Undo waits. Only its own row can
@@ -131,6 +141,7 @@ export class CollectionUndoService {
         const target =
           latest &&
           latest.deckRowId === offer.deckRowId &&
+          latest.rowId === offer.rowId &&
           latest.owner === offer.owner &&
           latest.collections[0] === offer.collections[0]
             ? latest
@@ -138,7 +149,8 @@ export class CollectionUndoService {
         return this.restore(target, settled);
       });
       this.waiting = true;
-      this.deckUndos.next({ deckId: offer.collections[0], restore });
+      if (offer.rowId) this.writes.undo(offer.collections[0], () => restore).subscribe();
+      else this.deckUndos.next({ deckId: offer.collections[0], restore });
       return;
     }
     this.restore(offer, settled).subscribe();

@@ -3,6 +3,9 @@
 import type { Page, Route } from '@playwright/test';
 import {
   capture,
+  fonts,
+  resize,
+  noHorizontalScroll,
   ctlHeight,
   expect,
   noClippedControls,
@@ -73,7 +76,7 @@ test('at twice the text size no button is cut, and saving does not move the row'
 
   await page.locator('.comment-actions').first().getByRole('button', { name: 'Edit' }).click();
   for (const size of sizes) {
-    await page.setViewportSize(size);
+    await resize(page, size);
     await textScale(page, 2);
     const where = `${size.width} at 200%`;
     await noCutText(page, '.comments-block .comment-form', { where });
@@ -134,18 +137,20 @@ async function pictures(page: Page, name: string, form: string, phone: boolean) 
       ]
     : [page.viewportSize()!];
   for (const size of sizes) {
-    await page.setViewportSize(size);
+    await resize(page, size);
     for (const scale of [1, 2] as const) {
       await textScale(page, scale);
       await page.locator(form).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+      await noHorizontalScroll(page, `${name} ${size.width} x${scale}`);
       await capture(page, `${name}-${size.width}-${scale * 100}`);
     }
   }
   await textScale(page, 1);
-  await page.setViewportSize(sizes[0]);
+  await resize(page, sizes[0]);
 }
 
 async function open(page: Page, context: Parameters<typeof openRoute>[1], body = post) {
+  await fonts(page, 'dejavu');
   await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill(json(body)));
   await page.route('**/api/preferences', (r) => r.fulfill(json({})));
   await openRoute(page, context, {
@@ -177,6 +182,8 @@ test('after a reload, an unanswered comment warns and an older edit is not put b
   await page.route(`**/api/forum/${FORUM_POST}*`, (r) => r.fulfill(json(changed)));
   await page.reload();
 
+  const note = page.locator('[data-comment="c1"] [role="status"]');
+  await expect(note).toBeEmpty();
   await expect(box).toHaveValue(TEXT);
   await expect(line).toHaveText('This may already be posted. Check the comments first.');
   await edit.click();
@@ -184,7 +191,12 @@ test('after a reload, an unanswered comment warns and an older edit is not put b
   await expect(page.locator('.comment-older')).toHaveText(EDITED);
   await pictures(page, 'maybe-posted', '.comment-form', phone);
   await pictures(page, 'older-edit', '.comment-edit', phone);
-  if (phone) await page.setViewportSize({ width: 320, height: 568 });
+  await editor.fill('Trying a different wording.');
+  await page.getByRole('button', { name: 'Cancel', exact: true }).press('Enter');
+  await expect(edit).toBeFocused();
+  await edit.press('Enter');
+  await expect(note.locator('.comment-older')).toHaveText(EDITED);
+  if (phone) await resize(page, { width: 320, height: 568 });
   await textScale(page, 2);
   await noCutText(page, '.comments-block .comment-form', { where: 'the warning at 200%' });
   await noCutText(page, '.comments-block .comment-edit', { where: 'the older edit at 200%' });
@@ -218,6 +230,7 @@ test('a comment survives a 500 and a dropped connection, then posts once', async
   await first.fulfill({ status: 500, body: '' });
   await expect(button).toHaveText('Post Comment');
   await expect(box).toHaveValue(TEXT);
+  await expect(page.locator('.toast.error').last()).toBeVisible();
   await pictures(page, 'failed', '.comment-form', phone);
 
   await button.click();
@@ -268,4 +281,244 @@ test('an edited comment survives a failure and saves on the retry', async ({
   await expect(box).toHaveCount(0);
   await expect(page.locator('.comment-body')).toHaveText(EDITED);
   await expect(edit).toBeFocused();
+});
+
+test('comment fields use the shared frame, captions and spacing', async ({
+  page,
+  context,
+}, info) => {
+  await open(page, context);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const phone = info.project.name === 'se-375';
+  for (const [selector, name, picture] of [
+    ['.comment-form', 'Your comment', 'comment'],
+    ['.comment-edit', 'Edit your comment', 'reply'],
+  ]) {
+    const group = page.locator(selector);
+    const field = group.locator('textarea');
+    await field.focus();
+    await pictures(page, picture, selector, phone);
+    await noHorizontalScroll(page, picture);
+    expect
+      .soft(await field.evaluate((el: HTMLTextAreaElement) => el.labels?.[0]?.innerText))
+      .toBe(name);
+    const style = await field.evaluate((el) => {
+      const css = getComputedStyle(el);
+      const token = (name: string) => css.getPropertyValue(name).trim();
+      const color = (name: string) => {
+        const probe = document.createElement('span');
+        el.parentElement!.append(probe);
+        probe.style.color = token(name);
+        const value = getComputedStyle(probe).color;
+        probe.remove();
+        return value;
+      };
+      return {
+        minHeight: css.minHeight,
+        font: css.fontSize,
+        radius: css.borderRadius,
+        expectedRadius: token('--ctl-radius'),
+        frame: [css.outlineWidth, css.outlineOffset, css.outlineColor],
+        weight: css.fontWeight,
+        accent: color('--accent'),
+        fill: css.backgroundColor,
+        raised: color('--bg-raised'),
+        edge: color('--border-subtle'),
+        gap:
+          el.parentElement!.querySelector('.comment-submit-btn')!.getBoundingClientRect().top -
+          el.getBoundingClientRect().bottom,
+      };
+    });
+    expect
+      .soft(style.minHeight)
+      .toBe(ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width) + 'px');
+    expect.soft(style.font).toBe(info.project.use.hasTouch ? '16px' : '13px');
+    expect.soft(style.radius).toBe(style.expectedRadius);
+    expect.soft(style.frame).toEqual(['2px', '-2px', style.accent]);
+    // The border fades in, so it is waited for, not read once.
+    await expect.soft(field).toHaveCSS('border-color', style.accent);
+    expect.soft(style.weight, 'typed words are not bold').toBe('400');
+    expect.soft(style.fill).toBe(style.raised);
+    expect.soft(style.gap).toBe(8);
+    await field.blur();
+    await page.mouse.move(0, 0);
+    await expect(field).toHaveCSS('border-color', style.edge);
+  }
+  await page.emulateMedia({ forcedColors: 'active', reducedMotion: 'reduce' });
+  for (const field of await page.locator('.comment-textarea').all()) {
+    await field.focus();
+    await expect(field).toHaveCSS('outline-width', '2px');
+    await expect(field).toHaveCSS('outline-style', 'solid');
+  }
+});
+
+test('a plain Load more moves beside an uncertain send and checks the next page', async ({
+  page,
+  context,
+}) => {
+  const comments = Array.from({ length: 50 }, (_, i) => comment('c' + i, 'Comment ' + i));
+  await open(page, context, { ...post, comments });
+  const more = page.locator('.load-more-comments');
+  const box = page.locator('.comment-form textarea');
+  expect
+    .soft(await more.evaluate((el) => getComputedStyle(el).backgroundColor))
+    .toBe(await box.evaluate((el) => getComputedStyle(el).backgroundColor));
+  await box.fill(TEXT);
+  const next = await holdRequests(page, `**/api/forum/${FORUM_POST}/comments`, 'POST');
+  await page.locator('.comment-form .comment-submit-btn').click();
+  const request = await next(1);
+  expect(request.request().postDataJSON()).toEqual({ content: TEXT });
+  await request.fulfill({ status: 504 });
+  await expect(page.locator('.comment-form [role="status"]')).toContainText(
+    'Check the comments first',
+  );
+  await expect(page.locator('.comment-form .load-more-comments')).toHaveText('Load more', {
+    timeout: 3000,
+  });
+  await more.evaluate((button) => button.scrollIntoView({ block: 'center' }));
+  await capture(page, 'check-comments');
+  const read = await holdRequests(page, `**/api/forum/${FORUM_POST}?*`, 'GET');
+  await more.press('Enter');
+  const second = await read(1);
+  expect(new URL(second.request().url()).search).toBe('?commentOffset=50&commentLimit=50');
+  await expect(more).toHaveAttribute('aria-disabled', 'true');
+  await second.fulfill(
+    json({ ...post, comments: [{ ...comment('last', TEXT), createdAt: '2026-06-15T17:00:00Z' }] }),
+  );
+  await expect(box).toHaveValue('');
+  await expect(box).toBeFocused();
+  await expect(more).toHaveCount(0);
+});
+
+test('a key press on the last Load more rings the first new comment, clear of its words', async ({
+  page,
+  context,
+}) => {
+  const comments = Array.from({ length: 50 }, (_, i) => comment('c' + i, 'Comment ' + i));
+  await open(page, context, { ...post, comments });
+  const read = await holdRequests(page, `**/api/forum/${FORUM_POST}?*`, 'GET');
+  await page.locator('.load-more-comments').press('Enter');
+  await (await read(1)).fulfill(json({ ...post, comments: [comment('n0', 'The next one.')] }));
+  const next = page.locator('[data-comment="n0"]');
+  await expect(next).toBeFocused();
+  await expect(next).toHaveCSS('outline-offset', '4px');
+  await capture(page, 'ring-on-new-comment');
+});
+
+test('the comment buttons are one size, with Post and Save the main action', async ({
+  page,
+  context,
+}, info) => {
+  const comments = Array.from({ length: 50 }, (_, i) => comment('c' + i, 'Comment ' + i));
+  await open(page, context, { ...post, comments });
+  await page.locator('.comment-form textarea').fill(TEXT);
+  await page.locator('[data-comment="c49"]').getByRole('button', { name: 'Edit' }).click();
+  const looks = () =>
+    page
+      .locator(
+        '.comment-form .comment-submit-btn, .comment-save-btn, .comment-cancel-btn, .load-more-comments',
+      )
+      .evaluateAll((all) =>
+        Array.from(all, (b) => {
+          const css = getComputedStyle(b);
+          return {
+            name: b.textContent!.trim(),
+            size: [
+              css.minHeight,
+              css.fontSize,
+              css.fontWeight,
+              css.borderRadius,
+              css.letterSpacing,
+            ],
+            fill: css.backgroundColor,
+            height: b.getBoundingClientRect().height,
+          };
+        }),
+      );
+  const all = await looks();
+  const by = (name: string) => all.find((b) => b.name === name)!;
+  expect(all.map((b) => b.name).sort()).toEqual([
+    'Cancel',
+    'Load more comments',
+    'Post Comment',
+    'Save',
+  ]);
+  for (const b of all) {
+    expect.soft(b.size, b.name).toEqual(by('Save').size);
+    expect
+      .soft(b.height, b.name)
+      .toBe(ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width));
+  }
+  const accent = await page
+    .locator('.comment-save-btn')
+    .evaluate((el) => getComputedStyle(el).getPropertyValue('--accent').trim());
+  await page.evaluate((value) => document.body.style.setProperty('--probe', value), accent);
+  const filled = await page.evaluate(() => {
+    const probe = document.body.appendChild(document.createElement('i'));
+    probe.style.color = 'var(--probe)';
+    const colour = getComputedStyle(probe).color;
+    probe.remove();
+    return colour;
+  });
+  for (const name of ['Post Comment', 'Save']) await expect.soft(by(name).fill, name).toBe(filled);
+  for (const name of ['Cancel', 'Load more comments'])
+    expect.soft(by(name).fill, name).not.toBe(filled);
+  await pictures(page, 'buttons-edit', '.comment-edit', info.project.name === 'se-375');
+  await pictures(page, 'buttons-post', '.comment-form', info.project.name === 'se-375');
+});
+
+test('a tap on the last Load more goes to the first new comment, and a failure says so', async ({
+  page,
+  context,
+}, info) => {
+  const comments = Array.from({ length: 50 }, (_, i) => comment('c' + i, 'Comment ' + i));
+  await open(page, context, { ...post, comments });
+  const more = page.locator('.load-more-comments');
+  const read = await holdRequests(page, `**/api/forum/${FORUM_POST}?*`, 'GET');
+  const press = () => (info.project.use.hasTouch ? more.tap() : more.click());
+  await press();
+  await (await read(1)).fulfill({ status: 500, body: '' });
+  await expect
+    .soft(page.locator('.toast.error'))
+    .toContainText("More comments didn't load. Try again.");
+  await expect(more).toHaveText('Load more comments');
+  await expect(more).not.toHaveAttribute('aria-disabled', 'true');
+  await capture(page, 'load-more-failed');
+  await press();
+  await (await read(2)).fulfill(json({ ...post, comments: [comment('n0', 'The next one.')] }));
+  await expect(more).toHaveCount(0);
+  await expect(page.locator('[data-comment="n0"]')).toBeFocused();
+  await expect(page.locator('.comment-form textarea')).not.toBeFocused();
+  await capture(page, 'after-last-load-more');
+});
+
+test('two tabs clear the refusal warning and keep independent typing through acceptance', async ({
+  page,
+  context,
+}) => {
+  await open(page, context);
+  const next = await holdRequests(page, `**/api/forum/${FORUM_POST}/comments`, 'POST');
+  const box = page.locator('.comment-form textarea');
+  const send = page.locator('.comment-form .comment-submit-btn');
+  await box.fill(TEXT);
+  await send.click();
+  const first = await next(1);
+  expect(first.request().postDataJSON()).toEqual({ content: TEXT });
+  const other = await context.newPage();
+  await open(other, context);
+  const warning = other.locator('.comment-form [role="status"]');
+  const draft = other.locator('.comment-form textarea');
+  await expect(warning).toContainText('Check the comments first');
+  await first.fulfill({ status: 500, body: '' });
+  await expect.soft(warning).toBeEmpty({ timeout: 3000 });
+  await expect(draft).toHaveValue(TEXT);
+  await send.click();
+  const second = await next(2);
+  expect(second.request().postDataJSON()).toEqual({ content: TEXT });
+  const longer = TEXT + ' Keep the last land.';
+  await draft.fill(longer);
+  await second.fulfill(json(comment('c2', TEXT)));
+  await expect(box).toHaveValue('');
+  await other.reload();
+  await expect(draft).toHaveValue(longer, { timeout: 5000 });
 });

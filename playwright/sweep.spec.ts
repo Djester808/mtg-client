@@ -162,7 +162,8 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     deck: [10, 7],
     // A phone header keeps Publish, tags and the other tools behind More (MtgEngine#848).
     'deck-detail': phone ? [16, 13] : [22, 16],
-    'deck-violations': phone ? [15, 13] : [27, 19],
+    // The header draws "17 cards" as one run of text, not two (MtgEngine#1098).
+    'deck-violations': phone ? [15, 13] : [26, 19],
     'commander-detail': [160, 38],
     'forum-post': [40, 10],
     explore: [28, 19],

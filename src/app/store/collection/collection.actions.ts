@@ -96,11 +96,13 @@ export const CollectionActions = createActionGroup({
 
     // Update card
     'Update Card': props<{
+      row: CollectionCardDto;
       collectionId: string;
       cardId: string;
       request: UpdateCollectionCardRequest;
     }>(),
     'Update Card Success': props<{
+      restore?: boolean;
       /** Only a fold can answer with a different row than the one edited. */
       cardId?: string;
       removedIds?: string[];
@@ -112,7 +114,7 @@ export const CollectionActions = createActionGroup({
     'Update Card Failure': props<{ collectionId: string; cardId: string; error: string }>(),
 
     // Remove card
-    'Remove Card': props<{ collectionId: string; cardId: string }>(),
+    'Remove Card': props<{ row: CollectionCardDto; collectionId: string; cardId: string }>(),
     'Remove Card Success': props<{
       collectionId: string;
       cardId: string;

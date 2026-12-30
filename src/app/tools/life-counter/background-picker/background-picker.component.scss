@@ -16,6 +16,7 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   @include safe-area-padding;
+  @include below-status-line;
 }
 
 .picker-scrim {
@@ -50,6 +51,7 @@
     border-radius: 0;
     border: none;
     @include safe-area-padding;
+    @include below-status-line;
   }
 }
 
@@ -81,6 +83,8 @@
 
 .upload {
   display: flex;
+  // The list above gives way on a short screen, never this button's own text.
+  flex-shrink: 0;
   align-items: center;
   gap: 12px;
   padding: 12px;

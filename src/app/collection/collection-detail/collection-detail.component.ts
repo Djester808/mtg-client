@@ -901,7 +901,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       const card = col.cards.find((c) => c.oracleId === oracleId);
       if (!card) return;
       this.store.dispatch(
-        CollectionActions.removeCard({ collectionId: this.collectionId, cardId: card.id }),
+        CollectionActions.removeCard({
+          row: card,
+          collectionId: this.collectionId,
+          cardId: card.id,
+        }),
       );
     });
   }
@@ -1064,6 +1068,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (card.scryfallId === printing.scryfallId) return;
     this.store.dispatch(
       CollectionActions.updateCard({
+        row: card,
         collectionId: this.collectionId,
         cardId: card.id,
         request: {

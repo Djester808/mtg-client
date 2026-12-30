@@ -3,7 +3,13 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 import { Observable, filter, map, take } from 'rxjs';
-import { MAX_BULK_ROWS, TOO_MANY_ROWS, seenCards, selectionWords } from '../../utils/seen-cards';
+import {
+  MAX_BULK_ROWS,
+  TOO_MANY_ROWS,
+  seenCard,
+  seenCards,
+  selectionWords,
+} from '../../utils/seen-cards';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
@@ -126,6 +132,7 @@ export class CollectionMoveFlow {
         cardId: entry.id,
         request: {
           targetCollectionId: target.id,
+          seen: seenCard(entry),
           ...(options?.quantity != null
             ? {
                 quantity: options.quantity,

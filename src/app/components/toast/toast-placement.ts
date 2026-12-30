@@ -1,8 +1,91 @@
-/** The drawn dialog on top: a closed panel may stay in the page with `aria-modal` on it. */
+import { navBarBottom } from '../../shared/shell-metrics';
+
+/**
+ * The drawn dialog on top: a closed panel may stay in the page with `aria-modal` on it. A sheet
+ * that fills the width counts too, as the View panel does on a phone (MtgEngine#1078).
+ */
 function openDialog(document: Document): Element | undefined {
-  return Array.from(document.querySelectorAll('[aria-modal="true"]'))
-    .filter((el) => el.getClientRects().length > 0)
+  const width = document.documentElement.clientWidth;
+  return Array.from(document.querySelectorAll('[aria-modal="true"], [role="dialog"]:popover-open'))
+    .filter(
+      (el) =>
+        el.getClientRects().length > 0 &&
+        (el.getAttribute('aria-modal') === 'true' ||
+          el.getBoundingClientRect().width >= width * 0.9),
+    )
     .at(-1);
+}
+
+/** A sheet's title and its Done or Close, which a toast must leave in reach (MtgEngine#1078). */
+function heads(document: Document): DOMRect[] {
+  const dialog = openDialog(document);
+  if (!dialog) return [];
+  const tallest = document.defaultView!.innerHeight / 3;
+  return Array.from(
+    dialog.querySelectorAll('header, [class*="-header"], h2, [aria-label^="Close"]'),
+    (el) => el.getBoundingClientRect(),
+  ).filter((box) => box.height > 0 && box.height <= tallest);
+}
+
+const ROWS = 'footer, [class*="-actions"], [class*="-footer"]';
+const FIELD_WEIGHT = 6;
+// A list box's first lines (its first 96 visible px), where reading and typing start, weigh
+// more than the rest of it and less than a control. A place is ranked by covered area times
+// weight, so this is a preference, not a rule: a tall message can still lie on a field when
+// that costs less than the list, as on Import Deck's optional name at 320 x 568 and 200% text
+// (MtgEngine#1104).
+const LIST_HEAD = 96;
+const LIST_HEAD_WEIGHT = 3;
+const LIST_FOOT_WEIGHT = 2;
+const CONTROLS = 'button, input, select, label:has(input[type="file"]), [role="combobox"]';
+const ACTIONS = `:is(${ROWS}) button`;
+
+/**
+ * The part of `el` that is drawn: what its window has scrolled out of sight cannot be covered,
+ * and counting it moved the toast onto a button that is in sight (MtgEngine#1078). A fixed box
+ * or a popover is not clipped by what holds it, so the walk ends there.
+ */
+function drawn(el: Element): DOMRect {
+  let { top, bottom } = el.getBoundingClientRect();
+  const { left, width } = el.getBoundingClientRect();
+  for (let at = el; at.parentElement; at = at.parentElement) {
+    if (getComputedStyle(at).position === 'fixed') break;
+    if (getComputedStyle(at.parentElement).overflowY === 'visible') continue;
+    const clip = at.parentElement.getBoundingClientRect();
+    [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)];
+  }
+  return new DOMRect(left, top, width, Math.max(0, bottom - top));
+}
+
+/**
+ * A window's or sheet's action row, buttons and fields. A toast may lie on its plain text, not
+ * on these (MtgEngine#1078). A row's padding weighs least, so it goes before a field does; its
+ * buttons weigh most, as they finish the window. A box of half the screen or more is a
+ * wrapper, not a row.
+ */
+function controls(document: Document): [DOMRect, number][] {
+  const dialog = openDialog(document);
+  if (!dialog) return [];
+  const tallest = document.defaultView!.innerHeight / 2;
+  const boxes = (selector: string, weight: number) =>
+    Array.from(dialog.querySelectorAll(selector))
+      .filter((el) => !el.closest('.toast-layer'))
+      .map((el): [DOMRect, number] => [drawn(el), weight])
+      .filter(([box]) => box.height > 0 && box.height < tallest);
+  return [...boxes(ROWS, 1), ...boxes(CONTROLS, FIELD_WEIGHT), ...boxes(ACTIONS, 6)];
+}
+
+/**
+ * Where to start looking for a free place when both edges cover something: under the open
+ * dialog's head, or under the bar when it has none at the top. Undefined with no dialog open.
+ */
+export function underHead(document: Document): number | undefined {
+  if (!openDialog(document)) return undefined;
+  const top = document.defaultView!.innerHeight / 3;
+  const ends = heads(document)
+    .filter((box) => box.top < top)
+    .map((box) => box.bottom);
+  return Math.max(navBarBottom(document), ...ends) + 8;
 }
 
 /** The Undo banner the reader can reach, if one is up: none behind an open dialog. */
@@ -21,8 +104,8 @@ function words(title: Element): DOMRect[] {
 /**
  * What a toast must not sit on (MtgEngine#1066), with its weight: the field being typed in, the
  * one last typed in (its button has focus by the time a failure arrives), the undo banner, which
- * runs out, the page title's words and a comment box. The part of the screen a keyboard covers
- * counts as much as the field in use.
+ * runs out, the page title's words and a comment or list box. The part of the screen a keyboard
+ * covers counts as much as the field in use.
  */
 export function toastObstacles(
   document: Document,
@@ -30,20 +113,21 @@ export function toastObstacles(
 ): [DOMRect, number][] {
   // Behind an open dialog the page is out of reach, so only what the dialog holds counts.
   const dialog = openDialog(document);
-  const found = Array.from(
-    (dialog ?? document).querySelectorAll('textarea'),
-    (el): [Element, number] => [el, 2],
-  );
+  const found: [Element, number][] = [];
   if (lastField?.isConnected) found.push([lastField, 3]);
   if (isField(document.activeElement)) found.push([document.activeElement, 4]);
-  const rects = found.map(([el, weight]): [DOMRect, number] => [
-    el.getBoundingClientRect(),
-    weight,
-  ]);
+  const rects = found.map(([el, weight]): [DOMRect, number] => [drawn(el), weight]);
+  for (const list of Array.from((dialog ?? document).querySelectorAll('textarea'))) {
+    const box = drawn(list);
+    const head = new DOMRect(box.x, box.y, box.width, Math.min(LIST_HEAD, box.height));
+    rects.push([box, LIST_FOOT_WEIGHT], [head, LIST_HEAD_WEIGHT - LIST_FOOT_WEIGHT]);
+  }
   if (!dialog) {
     for (const title of Array.from(document.querySelectorAll('main h1')))
       rects.push(...words(title).map((rect): [DOMRect, number] => [rect, 2]));
   }
+  rects.push(...heads(document).map((rect): [DOMRect, number] => [rect, 6]));
+  rects.push(...controls(document));
   const banner = undoBanner(document);
   if (banner) rects.push([banner, 5]);
   const view = document.defaultView!;
@@ -52,11 +136,11 @@ export function toastObstacles(
   return rects;
 }
 
-/** The area of each obstacle under `box`, weighted. */
-export function covered(box: DOMRect, obstacles: [DOMRect, number][]): number {
+/** The area of each obstacle under `box` shifted vertically by `dy`, weighted. */
+export function covered(box: DOMRect, obstacles: [DOMRect, number][], dy = 0): number {
   return obstacles.reduce((sum, [rect, weight]) => {
     const across = Math.min(box.right, rect.right) - Math.max(box.left, rect.left);
-    const down = Math.min(box.bottom, rect.bottom) - Math.max(box.top, rect.top);
+    const down = Math.min(box.bottom + dy, rect.bottom) - Math.max(box.top + dy, rect.top);
     return across > 0 && down > 0 ? sum + across * down * weight : sum;
   }, 0);
 }
