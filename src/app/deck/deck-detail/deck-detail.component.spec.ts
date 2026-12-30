@@ -4281,20 +4281,89 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     cardDetails: makeCard({ cardTypes: [CardType.Creature], supertypes: ['Legendary'] }),
   });
 
-  // Deliberately structural only. TestBed hosts the component in a plain <div>, so the
-  // "app-deck-detail .cp-portrait-actions" rules in global.scss never match here, and any
-  // getComputedStyle assertion would pass whatever the stylesheet says. That the controls
-  // are visible without a hover is measured in e2e, which renders the real host tag.
-  it('renders all three portrait controls when a commander is set', async () => {
-    const { fixture } = await setup();
-    openCommanderPanel(fixture, { ...makeDeck([CMDR], 'commander'), commanderOracleId: 'o-cmdr' });
+  const partner = makeDeckCard({
+    id: 'c-partner',
+    oracleId: 'o-partner',
+    cardDetails: makeCard({ name: 'Raised by Giants', subtypes: ['Background'] }),
+  });
+  const pair = {
+    ...makeDeck([CMDR, partner], 'commander'),
+    commanderOracleId: CMDR.oracleId,
+    secondaryCommanderOracleId: partner.oracleId,
+  };
 
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('.cp-portrait-actions')).toBeTruthy();
-    const labels = Array.from(el.querySelectorAll('.cp-portrait-actions > button')).map((b) =>
-      b.textContent!.trim(),
+  it('opens the corresponding card from each picture in the shared component', async () => {
+    const { fixture, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const rows = fixture.debugElement.queryAll(By.css('app-chosen-commander'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].componentInstance.constructor).toBe(rows[1].componentInstance.constructor);
+    for (const [index, card] of pair.cards.entries()) {
+      const picture = rows[index].query(By.css('button:has(app-tile-art)')).nativeElement;
+      expect(picture.getAttribute('aria-label')).toBe('View details of ' + card.cardDetails!.name);
+      picture.click();
+      expect(component.selectedCard).toBe(card);
+    }
+  });
+
+  it('changes the partner in place and the primary through Find Commander', async () => {
+    const { fixture, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const root: HTMLElement = fixture.nativeElement;
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/partners'))
+      .flush({ canPair: true, total: 0, cards: [] });
+    const change = root.querySelectorAll<HTMLButtonElement>('app-chosen-commander .change');
+    expect(change.length).toBe(2);
+    change[1].click();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(root.querySelector('app-secondary-commander input')).toBe(document.activeElement);
+    expect(component.commanderSearchMode).toBeFalse();
+    change[0].click();
+    expect(component.commanderSearchMode).toBeTrue();
+  });
+
+  it('clears only the second designation and asks before clearing the primary', async () => {
+    const { fixture, store, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const root: HTMLElement = fixture.nativeElement;
+    const remove = root.querySelectorAll<HTMLButtonElement>('app-chosen-commander .remove');
+    expect(remove.length).toBe(2);
+    (store.dispatch as jasmine.Spy).calls.reset();
+    remove[1].click();
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', secondaryCommanderOracleId: null }),
     );
-    expect(labels).toEqual(['View details', 'Change', 'Remove']);
+    expect(component.removeCommanderTarget).toBeNull();
+    remove[0].click();
+    expect(component.removeCommanderTarget).toBe(CMDR);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses primary Change when the chosen row arrives after the designation', async () => {
+    const { fixture, component, store } = await setup();
+    const deck = { ...makeDeck([CMDR], 'commander'), commanderOracleId: CMDR.oracleId };
+    const show = (activeDeck: DeckDetailDto) => {
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+      fixture.detectChanges();
+    };
+    show(deck);
+    component.commanderSearchMode = true;
+    component.showSearchPanel = true;
+    component.onPanelCardAdd({
+      oracleId: partner.oracleId,
+      scryfallId: partner.scryfallId!,
+      isCommanderEligible: true,
+    });
+    const picked = { ...deck, commanderOracleId: partner.oracleId };
+    show(picked);
+    show({ ...picked, cards: pair.cards });
+    TestBed.inject(ApplicationRef).tick();
+    expect(component.sidePanelOpen).toBeTrue();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.cp-portrait-wrap .change'),
+    );
   });
 
   // Remove is the danger button, and one tap must not take the commander off the deck: it
@@ -4310,7 +4379,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
       });
       (ctx.store.dispatch as jasmine.Spy).calls.reset();
       const el: HTMLElement = ctx.fixture.nativeElement;
-      el.querySelector<HTMLButtonElement>('.cp-clear-btn-overlay')!.click();
+      el.querySelector<HTMLButtonElement>('.cp-portrait-wrap .remove')!.click();
       ctx.fixture.detectChanges();
       // The dialog re-parents itself to <body>.
       const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');

@@ -159,6 +159,8 @@ describe('SecondaryCommanderComponent', () => {
     solo.fixture.detectChanges();
     expect(solo.root.textContent).toContain('This commander can’t pair with another card.');
     expect(solo.root.querySelector('input,app-select-menu')).toBeNull();
+    // Nothing to choose, so no heading over the one line.
+    expect(solo.root.querySelector<HTMLElement>('.label')!.hidden).toBe(true);
   });
 
   it('offers unique main-deck legendary cards other than the primary commander', () => {
@@ -186,9 +188,9 @@ describe('SecondaryCommanderComponent', () => {
     const selected = spyOn(fixture.componentInstance.selected, 'emit');
     const details = spyOn(fixture.componentInstance.details, 'emit');
     const root: HTMLElement = fixture.nativeElement;
-    root.querySelector<HTMLButtonElement>('.actions button:last-child')!.click();
+    root.querySelector<HTMLButtonElement>('app-chosen-commander .remove')!.click();
     expect(selected).toHaveBeenCalledWith(null);
-    root.querySelector<HTMLButtonElement>('.partner-row')!.click();
+    root.querySelector<HTMLButtonElement>('button:has(app-tile-art)')!.click();
     expect(details).toHaveBeenCalledWith(second);
   });
 

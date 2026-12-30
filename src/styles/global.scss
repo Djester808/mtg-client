@@ -5321,23 +5321,49 @@ app-deck-detail {
     flex-shrink: 0;
   }
 
+  // Only a sheet has room for two columns. A desktop drawer is still 300 px.
+  .cp-panel:has(app-chosen-commander) {
+    padding-top: 16px;
+
+    .cp-notes {
+      max-width: 560px;
+    }
+    app-secondary-commander:has(app-chosen-commander) {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-dim);
+    }
+    @include from($bp-commander-pair) {
+      @include upto($bp-nav) {
+        --commander-width: 144px;
+        &:has(app-secondary-commander app-chosen-commander) {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+          align-items: start;
+          app-secondary-commander:has(app-chosen-commander) {
+            margin: 0;
+            padding: 0;
+            border: 0;
+          }
+          .cp-notes {
+            grid-column: 1 / -1;
+          }
+        }
+      }
+    }
+  }
+
   .cp-portrait-wrap {
     position: relative;
     transition: box-shadow 0.2s;
 
-    // No clip and no radius here any more: both existed to shape the overlay that used to
-    // cover the portrait. The portrait carries its own corners via `card-surface`, and the
-    // actions are now flow content below it, which a clip would shave.
-
-    &.is-cmdr-drop-target .cp-portrait {
+    &.is-cmdr-drop-target :is(.cp-portrait, .picture) {
       outline: 3px solid rgba(167, 139, 250, 0.9);
       box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.2);
     }
 
-    // At full sheet width the card is 371 × 517 and fills a phone screen on its own, which
-    // pushed the controls to y=662 of a 667px viewport. Capped, the label, the card, its
-    // buttons and the notes all land above the fold.
-    // The card is capped and centred; the buttons under it keep the panel's one left edge.
+    // The empty slot is capped and centred: at full sheet width it would fill a phone screen.
     // Below the nav breakpoint: a tablet or a phone held sideways has the full-width sheet too.
     @include upto($bp-nav) {
       .cp-portrait {
@@ -5350,8 +5376,6 @@ app-deck-detail {
   .cp-portrait {
     width: 100%;
     @include card-surface;
-    @include card-art-crop;
-    background-position: center top;
     cursor: pointer;
     display: block;
     transition: box-shadow 0.2s;
@@ -5381,65 +5405,6 @@ app-deck-detail {
         outline-offset: 2px;
       }
     }
-  }
-
-  // Under the card, always visible, on every device.
-  //
-  // These three were an overlay across the whole portrait, revealed on `:hover`, and that
-  // was wrong twice over. The reveal never fired at all: once the block moved under the
-  // `app-deck-detail` wrapper, `.cp-portrait-wrap:hover &` compiled to
-  // `.cp-portrait-wrap:hover app-deck-detail .cp-portrait-actions` — `&` is the *whole*
-  // parent selector, so the prefix landed in front of the component tag and the rule asked
-  // for the wrap to contain the component. It matched nothing, anywhere, on any device.
-  // And had it worked it still would not exist on touch, where nothing hovers.
-  //
-  // Meanwhile the invisible box kept `pointer-events: auto` over the entire card, so every
-  // click on the art hit a button nobody could see — dead centre was "Change", a few pixels
-  // lower was "Remove". Hence commanders coming off when you meant to look at the card.
-  // A control you cannot see is not a control, so these stopped being a hover affordance.
-  .cp-portrait-actions {
-    // View details on its own row, Change and Remove as a pair under it: no control alone
-    // on a row with room beside it, and the destructive one next to its own opposite.
-    // The pair shares the row in equal halves while both labels fit; when they do not (large
-    // text, a wide face, a narrow phone) the row wraps and each takes the full width, so a
-    // label never runs past its button (MtgEngine#547). A button grows from 0 but never
-    // shrinks below its own label, which is what makes the row wrap instead of clip. Just
-    // before they stack, the wider label keeps its own width and the other takes the rest.
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 0 0;
-
-    > * {
-      flex: 1 1 0;
-      min-width: max-content;
-
-      @include touch {
-        min-height: $tap-min;
-      }
-    }
-
-    > :first-child {
-      flex-basis: 100%;
-    }
-  }
-
-  // The commander's three actions are the shared button: the control label at --ctl-h, one
-  // frame with the second commander's button under it (MtgEngine#521).
-  .cp-search-btn,
-  .cp-detail-btn-overlay,
-  .cp-clear-btn-overlay {
-    @include ctl-button;
-  }
-
-  .cp-clear-btn-overlay {
-    @include ctl-button-variant(danger);
-  }
-
-  // A menu button, not a typed field: its words are a button's size on touch too, where
-  // ctl-field takes 16 px. The repeated class outranks app-select-menu's own rule.
-  app-secondary-commander button.asm-btn.asm-btn.asm-btn[aria-expanded] {
-    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
   }
 
   .cp-no-cmdr {
@@ -5672,8 +5637,9 @@ app-deck-detail {
     user-select: none;
     transition: filter 0.15s;
     // A <button> (it toggles the bracket guide, MtgEngine#92), drawn as the badge it was:
-    // full width, as the flex span was.
-    width: 100%;
+    // sized to its caption.
+    width: fit-content;
+    min-height: var(--ctl-h);
     margin: 0;
     line-height: inherit;
 

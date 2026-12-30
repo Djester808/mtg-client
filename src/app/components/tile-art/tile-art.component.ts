@@ -82,7 +82,7 @@ import { TileRetryQueue } from './tile-retry-queue';
       display: block;
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: var(--tile-fit, cover);
       object-position: var(--tile-position, center top);
     }
     /* Match the card-art-crop treatment on both faces. */

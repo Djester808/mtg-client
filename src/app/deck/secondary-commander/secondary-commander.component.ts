@@ -1,3 +1,4 @@
+import { ChosenCommanderComponent } from './chosen-commander.component';
 import { Subscription } from 'rxjs';
 import { CommandersApiService } from '../../services/commanders-api.service';
 import { SearchInputComponent } from '../../components/search-input/search-input.component';
@@ -34,6 +35,7 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
   standalone: true,
   imports: [
     CommonModule,
+    ChosenCommanderComponent,
     TileArtComponent,
     ManaCostComponent,
     SearchInputComponent,
@@ -41,30 +43,20 @@ import { COMMANDER_PROBLEMS } from '../deck-legality.service';
     NeedsConnectionDirective,
   ],
   template: `
-    <div #panel class="label">Second commander</div>
     @if (incompatible) {
       <p class="problem" role="status">{{ incompatibleText }}</p>
     }
-    @if (offline()) {
-      <p role="status">Connect to search for a partner.</p>
+    @if (card && !changing) {
+      <app-chosen-commander
+        [card]="card"
+        (details)="details.emit($event)"
+        (changeRequested)="change()"
+        (remove)="selected.emit(null)"
+      />
     } @else {
-      @if (card && !changing) {
-        <button
-          class="partner-row"
-          type="button"
-          (click)="details.emit(card)"
-          title="View card details"
-        >
-          @if (card.cardDetails; as info) {
-            <ng-container *ngTemplateOutlet="summary; context: { $implicit: info }" />
-          } @else {
-            View card details
-          }
-        </button>
-        <div class="actions">
-          <button type="button" class="change" (click)="change()">Change</button>
-          <button type="button" (click)="selected.emit(null)">Remove</button>
-        </div>
+      <div #panel class="label" [hidden]="canPair === false">Second commander</div>
+      @if (offline()) {
+        <p role="status">Connect to search for a partner.</p>
       } @else {
         @if (canPair) {
           <app-search-input
@@ -189,10 +181,19 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   card?: CollectionCardDto;
   private focus(selector: string) {
     afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(selector)
-          ?.focus({ preventScroll: true }),
+      () => {
+        const target = this.host.nativeElement.querySelector<HTMLElement>(selector);
+        if (!target) return;
+        target.focus({ preventScroll: true });
+        // The list was scrolled to the pick. Start the pair at the top, moving only
+        // far enough to reveal Change if the enlarged pair cannot fit together.
+        if (selector === '.change') {
+          const body = target.closest('.side-panel-body');
+          if (body) body.scrollTop = 0;
+        }
+        if (selector === '.change' || selector === 'input')
+          target.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      },
       { injector: this.injector },
     );
   }

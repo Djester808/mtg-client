@@ -1070,46 +1070,12 @@
                 [class.is-bumped]="commanderBumped"
               >
                 <ng-container *ngIf="commanderCard(deck) as cmdr; else noCommander">
-                  <div
-                    class="cp-portrait"
-                    [style.backgroundImage]="
-                      cmdr.cardDetails?.imageUriLarge || cmdr.cardDetails?.imageUriNormal
-                        ? 'url(' +
-                          (cmdr.cardDetails!.imageUriLarge ?? cmdr.cardDetails!.imageUriNormal) +
-                          ')'
-                        : 'none'
-                    "
-                    [class.no-art]="
-                      !cmdr.cardDetails?.imageUriLarge && !cmdr.cardDetails?.imageUriNormal
-                    "
-                    (click)="openCard(cmdr)"
-                    title="View card details"
-                  ></div>
-                  <div class="cp-portrait-actions">
-                    <button
-                      class="cp-detail-btn-overlay"
-                      (click)="openCard(cmdr); $event.stopPropagation()"
-                      title="View card details"
-                    >
-                      View details
-                    </button>
-                    <button
-                      class="cp-search-btn"
-                      appNeedsConnection
-                      (click)="openCommanderSearch(); $event.stopPropagation()"
-                      title="Search for new commander"
-                    >
-                      <i class="bi bi-search"></i> Change
-                    </button>
-                    <button
-                      class="cp-clear-btn-overlay"
-                      appNeedsConnection
-                      (click)="askRemoveCommander(cmdr); $event.stopPropagation()"
-                      title="Remove commander"
-                    >
-                      <i class="bi bi-x"></i> Remove
-                    </button>
-                  </div>
+                  <app-chosen-commander
+                    [card]="cmdr"
+                    (details)="openCard($event)"
+                    (changeRequested)="openCommanderSearch()"
+                    (remove)="askRemoveCommander(cmdr)"
+                  />
                   <!-- Remove asks first (the danger button was one tap from taking the
                        commander off the deck). The card itself stays in the deck. -->
                   <app-confirm-dialog

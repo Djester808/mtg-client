@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import {
   capture,
+  ctlHeight,
   expect,
   fonts,
   noHorizontalScroll,
@@ -53,10 +54,17 @@ async function panel(
       imageUriNormal:
         'https://cards.scryfall.io/normal/front/d/f/dfe0daf8-43da-484b-baa1-76f8313c5a0c.jpg?1783922700',
     },
-    { name: 'Wilson, Refined Grizzly', cardTypes: ['Creature'], commanderFormats: [format] },
+    {
+      name: 'Wilson, Refined Grizzly',
+      colorIdentity: ['G'],
+      cardTypes: ['Creature'],
+      commanderFormats: [format],
+    },
   );
   Object.assign(background.cardDetails, legendary, {
     name: 'Raised by Giants',
+    imageUriNormal:
+      'https://cards.scryfall.io/normal/front/1/1/11c93414-935e-462b-ad89-27ca21d01bf9.jpg?1783922704',
     cardTypes: ['Enchantment'],
     subtypes: ['Background'],
     colorIdentity: ['G'],
@@ -251,7 +259,7 @@ async function pictures(page: Page, name: string) {
       }
       if (name === 'partners' && width < 900) {
         // The first commander's card is not blown up to the width of a sheet.
-        const portrait = await page.locator('.cp-portrait').boundingBox();
+        const portrait = await page.locator('.cp-portrait-wrap app-tile-art').boundingBox();
         expect(portrait!.width).toBeLessThanOrEqual(241);
       }
       const button = page
@@ -309,7 +317,7 @@ for (const existing of [false, true]) {
       await expect(row).toContainText('Raised by Giants');
       await row.click();
       await expect(partners.locator('input')).toHaveCount(0);
-      await expect(partners.locator('.partner-row')).toContainText('Raised by Giants');
+      await expect(partners.locator('app-chosen-commander')).toContainText('Raised by Giants');
       expect(writes).toEqual([
         ...(existing ? [] : [{ oracleId: id, quantity: 1, board: 'main' }]),
         { secondaryCommanderOracleId: id },
@@ -403,4 +411,131 @@ test('commander Filters sends Vehicle and keeps format and eligibility', async (
   await expect.poll(() => queries.at(-1)).toBe('t:vehicle t:legendary f:commander');
   await expect(search.locator('.results-count')).toHaveText('1 commander');
   await expect(search).not.toContainText('Owned');
+});
+
+for (const scale of [1, 2] as const) {
+  test(
+    'chosen commanders share whole pictures and actions at ' + scale * 100 + '%',
+    async ({ page }, info) => {
+      await panel(page, 'commander', true);
+      await textScale(page, scale);
+      const body = page.locator('.side-panel-body');
+      const rows = body.locator('app-chosen-commander');
+      const { width } = page.viewportSize()!;
+      const captureState = async (name: string) => {
+        await settleLayout(page);
+        await capture(page, name + '-' + width + '-' + scale);
+      };
+      await expect(body.locator('.partner-row').first()).toContainText('Raised by Giants');
+      await captureState('one');
+      await expect(rows).toHaveCount(1);
+      await expect(rows.locator('.picture')).toHaveAccessibleName(
+        'View details of Wilson, Refined Grizzly',
+      );
+      await expect(rows.locator('app-tile-art img')).toHaveCSS('object-fit', 'contain');
+      await expect(rows.locator('.picture')).toHaveCSS('outline-style', 'solid');
+      await expect(body.getByText('Second commander', { exact: true })).toBeVisible();
+      expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+      await body.locator('.partner-row').first().click();
+      await expect(body.locator('app-secondary-commander .change')).toBeFocused();
+      await settleLayout(page);
+      if (width === 375) expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+      await body.locator('textarea').scrollIntoViewIfNeeded();
+      await page.locator('.side-panel-close').click();
+      await openCommander(page);
+      await captureState('two');
+      expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+      await expect(rows).toHaveCount(2);
+      await expect(body.getByText('Second commander', { exact: true })).toHaveCount(0);
+      await expect(rows.locator('strong')).toHaveText([
+        'Wilson, Refined Grizzly',
+        'Raised by Giants',
+      ]);
+      await expect(rows.locator('.meta')).toHaveText(['Creature', 'Background']);
+      await expect(rows.locator('.meta .ms-g')).toHaveCount(2);
+      await expect(rows.locator('.picture').last()).toHaveAccessibleName(
+        'View details of Raised by Giants',
+      );
+      expect((await body.locator('textarea').boundingBox())!.width).toBeLessThanOrEqual(560);
+      expect((await body.locator('.cp-bracket').boundingBox())!.width).toBeLessThan(
+        (await body.locator('textarea').boundingBox())!.width,
+      );
+      const measure = async (w: number) => {
+        const where = w + 'px at ' + scale;
+        const wide = w >= 600 && w < 900;
+        const pics = rows.locator('button app-tile-art');
+        await expect(pics).toHaveCount(2);
+        const [a, b] = await pics.evaluateAll((all) =>
+          all.map((el) => {
+            const { width, height, top, left, bottom, right } = el.getBoundingClientRect();
+            return { width, height, top, left, bottom, right };
+          }),
+        );
+        for (const box of [a, b]) {
+          expect(box.width, where).toBe(wide ? 144 : 104);
+          expect(Math.abs(box.height - (box.width * 7) / 5), where).toBeLessThan(1);
+        }
+        if (wide) {
+          expect(b.top, where).toBeCloseTo(a.top, 1);
+          expect(b.left).toBeGreaterThan(a.right);
+          const widths = await rows.evaluateAll((all) =>
+            all.map((el) => el.getBoundingClientRect().width),
+          );
+          expect(widths[0]).toBeCloseTo(widths[1], 1);
+        } else {
+          expect(b.left, where).toBeCloseTo(a.left, 1);
+          expect(b.top).toBeGreaterThanOrEqual(a.bottom + 16);
+        }
+        const buttons = rows.locator('.change, .remove');
+        if (w === 600 && scale === 2) {
+          const lines = await rows
+            .first()
+            .locator('strong')
+            .evaluate((el) => {
+              const range = document.createRange();
+              range.selectNodeContents(el);
+              return range.getClientRects().length;
+            });
+          expect(lines, 'Wilson, Refined Grizzly fits one word per line').toBeLessThanOrEqual(3);
+        }
+        const height = ctlHeight(!!info.project.use.hasTouch, w);
+        expect(
+          await buttons.evaluateAll((all) => all.map((el) => el.getBoundingClientRect().height)),
+          where,
+        ).toEqual([height, height, height, height]);
+        expect(await body.evaluate((el) => el.scrollWidth - el.clientWidth), where).toBe(0);
+        await noHorizontalScroll(page, where);
+      };
+      await expect(rows.first().locator('app-tile-art')).toBeInViewport();
+      if (scale === 1) {
+        const first = (await rows.first().locator('.picture').boundingBox())!;
+        expect(first.y + first.height).toBeLessThanOrEqual(page.viewportSize()!.height);
+      }
+      await measure(width);
+      if (width === 375) {
+        for (const w of [320, 599, 600]) {
+          await resize(page, { width: w, height: 667 });
+          await settleLayout(page);
+          await measure(w);
+          await capture(page, 'two-' + w + '-' + scale);
+        }
+      }
+    },
+  );
+}
+
+test('Escape dismisses the open Sort list and keeps Find Commander open', async ({ page }) => {
+  const { queries } = await panel(page);
+  await page.locator('.cp-search-btn').click();
+  await asked(page, queries);
+  const search = page.locator('app-card-search-panel.is-open');
+  const sort = search.locator('.sort .asm-btn');
+  await sort.click();
+  await expect(sort).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('.asm-menu:visible')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.asm-menu:visible')).toHaveCount(0);
+  await expect(sort).toHaveAttribute('aria-expanded', 'false');
+  await expect(search.locator('.panel-title')).toContainText('Find Commander');
+  await expect(sort).toBeFocused();
 });

@@ -23,6 +23,7 @@ import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { BackEntry } from '../../shared/back-entry';
 import { DeckCommanders } from '../deck-commanders';
+import { ChosenCommanderComponent } from '../secondary-commander/chosen-commander.component';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { FocusFollowsMove } from '../../shared/focus-follows-move';
@@ -205,6 +206,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   standalone: true,
   imports: [
     SecondaryCommanderComponent,
+    ChosenCommanderComponent,
     ReorderMotionDirective,
     CommonModule,
     FormsModule,
@@ -844,6 +846,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
     this.deck$.pipe(takeUntil(this.destroy$)).subscribe((deck) => {
       this.currentDeck = deck;
+      // The new designation and its main-board row can arrive in either order.
+      if (
+        deck &&
+        this.focusCommanderId &&
+        this.commanderCard(deck)?.oracleId === this.focusCommanderId
+      ) {
+        this.focusCommanderId = null;
+        afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
+      }
       if (deck && !this.notesInitialized) {
         this.notesDraft = deck.notes ?? '';
         this.notesInitialized = true;
@@ -3007,6 +3018,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     const open = () => {
       this.sideTab = tab;
+      this.focusCommanderId = null;
+      if (tab === 'commander') {
+        const body = this.host.nativeElement.querySelector('.side-panel-body');
+        if (body) body.scrollTop = 0;
+      }
       if (tab === 'commander' && !this.commanderEntry.held) this.commanderEntry.push();
       this.showSidePanel = true;
       this.cdr.markForCheck();
@@ -3141,6 +3157,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (this.commanderEntry.held) return;
     if (this.commanderSearchMode) this.closeCommanderSearch();
     else if (this.sidePanelOpen && this.sideTab === 'commander') this.closeDrawer('commander');
+  }
+
+  private focusCommanderId: string | null = null;
+
+  private focusChosenCommander() {
+    const button = this.host.nativeElement.querySelector<HTMLElement>(
+      '.side-panel.is-open .cp-portrait-wrap .change',
+    );
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
   private closeCommanderSearch() {
@@ -3330,8 +3356,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         }),
       );
     if (this.commanderSearchMode) {
+      // Keep the same Back entry while switching from Find to the chosen card.
+      this.commanderSearchMode = false;
+      this.showSearchPanel = this.swapMode;
+      this.openSidePanel('commander');
+      if (this.currentDeck?.commanderOracleId === event.oracleId)
+        afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
+      else this.focusCommanderId = event.oracleId;
       this.setCommander(event.oracleId);
-      this.closeCommanderSearch();
     }
   }
 

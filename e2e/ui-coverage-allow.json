@@ -1,4 +1,5 @@
 {
+  "src/app/deck/secondary-commander/chosen-commander.component.ts": "Both chosen slots in the deck drawer are measured in playwright/commander-search.spec.ts.",
   "src/app/components/card-search-panel/build-search-tools.component.ts": "Shared toolbar and dialog exercised in playwright/deck-build.spec.ts and playwright/commander-search.spec.ts through the deck editor.",
   "src/app/components/header-cover-art/header-cover-art.component.ts": "The 48 px cover in the deck and binder headers, both captured as routes. playwright/sister-pages.spec.ts measures its size and its empty look on both pages at phone and desktop widths.",
   "src/app/deck/deck-status/deck-check-announcer.component.ts": "A screen-reader-only status line (sr-only) in the deck header; it draws nothing. Its spec covers what it says.",

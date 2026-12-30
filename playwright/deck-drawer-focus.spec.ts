@@ -184,7 +184,7 @@ test.describe('Escape in a layer over a drawer closes that layer, not the drawer
     await page.route('**/api/explore/commanders/**', (r) => r.fulfill({ status: 404, body: '' }));
     await openDeck(page, context);
     await open(page, commander);
-    await page.locator('.cp-detail-btn-overlay:visible').first().click();
+    await page.locator('.cp-portrait-wrap button:has(app-tile-art):visible').first().click();
     const modal = page.locator('app-card-modal [role="dialog"]');
     await expect(modal).toBeVisible();
     await expect.poll(() => modal.evaluate((d) => d.contains(document.activeElement))).toBe(true);

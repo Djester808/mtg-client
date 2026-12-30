@@ -8,8 +8,15 @@
   margin: 16px 0;
   scroll-margin-top: 16px;
 }
+:host:has(app-chosen-commander) .problem {
+  // Keep the pictures aligned when the server reports an incompatible pair.
+  order: 1;
+}
 .label {
   @include ctl-caption;
+  &[hidden] {
+    display: none;
+  }
 }
 p {
   margin: 0;
@@ -28,14 +35,6 @@ button:not(.partner-row) {
   min-height: var(--ctl-h);
 }
 
-.actions button {
-  flex: 1 1 auto;
-}
-.actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
 .partner-row,
 .placeholder {
   @include ctl-option;
