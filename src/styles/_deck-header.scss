@@ -61,7 +61,6 @@
       margin-block: calc((var(--title-line) - var(--ctl-h)) / 2);
     }
     .deck-tags-row {
-      min-width: 0;
       overflow-wrap: anywhere;
       &::before {
         content: '·' / '';
@@ -127,13 +126,48 @@
     align-items: center;
   }
 
+  // A short name leaves a field too narrow for a long one (MtgEngine#1098). The block takes up
+  // to 20rem of its row's free room and no more, so nothing wraps and Format stays clear.
+  .detail-header:not(.compact) .deck-identity:has(.header-rename-field) {
+    flex-grow: 1000;
+    min-width: fit-content;
+    max-width: 20rem;
+  }
+  // A phone has no free room beside the name: the field takes the row, up to More.
+  @include upto($bp-phone) {
+    .detail-header.compact:has(.header-rename-field) {
+      position: relative;
+
+      .deck-identity {
+        position: static;
+      }
+      .header-rename-field {
+        inset: 12px calc(var(--page-x) + var(--ctl-h) + 8px) auto var(--page-x);
+        height: var(--cover-size);
+        background: var(--bg-deep);
+      }
+    }
+  }
+
   // The line under the name, on every width.
   .deck-meta-line {
     @include facts-type;
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    // At large text the tags share the count's line and wrap within themselves: a row moved
+    // down whole started the next line with its dot (MtgEngine#1098).
+    html[data-large-text] & .deck-tags-row:has(.deck-tag) {
+      flex: 1 1 0;
+      min-width: min(12rem, 100%);
+    }
+    // The count stays with the first line of tags.
+    align-items: flex-start;
     gap: 8px;
+
+    // As high as a tag's line (its box less its margins), so both centre alike.
+    &:has(.deck-tag) .deck-totals {
+      min-height: calc(26px * var(--text-scale, 1) - 4px);
+    }
   }
 
   // The More menu floats over the page: its host takes no line, and so no gap, of the column.
