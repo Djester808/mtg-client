@@ -114,14 +114,13 @@
   </ng-container>
 
   <!-- Body: grid + optional search panel -->
-  <div class="detail-body">
+  <div class="detail-body" [appBoardOverlay]="showSearchPanel && !swapMode">
     <!-- Card grid area -->
     <div
       #results
       tabindex="-1"
       class="grid-area"
       (focusin)="revealSelection($event)"
-      [class.is-panel-open]="showSearchPanel"
       *ngIf="!swapMode || (load$ | async)?.failure"
       [style.--card-zoom]="zoomLevel"
       (dragover)="onAreaDragOver($event)"

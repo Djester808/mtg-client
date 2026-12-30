@@ -83,7 +83,6 @@ function countPips(manaCost: string): Partial<Record<ManaColor, number>> {
 })
 export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   @Input() deck: DeckDetailDto | null = null;
-  @Output() panelClose = new EventEmitter<void>();
 
   /** Same contract as the suggestions panel: the parent owns the fly-to-deck landing. */
   @Output() cardAdd = new EventEmitter<{
@@ -217,10 +216,6 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   retry(): void {
     this.retrying = true;
     this.retry$.next();
-  }
-
-  close(): void {
-    this.panelClose.emit();
   }
 
   // ---- Actionable land suggestions -----------------------------------

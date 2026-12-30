@@ -999,18 +999,6 @@ $board-full-names: 1100px;
         @include deck-toolbar-line;
       }
       @include upto($bp-wide) {
-        // Below the wide layout, an open desktop drawer leaves the switch on its
-        // own line. Keep the search pinned below that line as the board scrolls.
-        @include from($bp-nav) {
-          &:has(~ .is-open) {
-            > .board-row {
-              flex-basis: 100%;
-            }
-            > app-card-grid-filters.filter-bar {
-              --cgf-sticky-top: var(--deck-head-h, 74px);
-            }
-          }
-        }
         > .board-row {
           padding-block: 8px 0;
 
@@ -1109,7 +1097,7 @@ $board-full-names: 1100px;
       width: 100%;
     }
     // Drawers must escape BOTH pages' header stacking contexts.
-    :is(app-collection-detail, app-deck-detail) .detail-body:has(> .is-open:not(.is-board)) {
+    :is(app-collection-detail, app-deck-detail) .detail-body.has-overlay {
       z-index: layers.$z-sheet-host;
     }
     :is(app-collection-detail, app-deck-detail) .detail-body {

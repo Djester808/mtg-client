@@ -18,11 +18,12 @@ import { RuleWordsComponent } from '../rule-words.component';
       [attr.aria-description]="art.failed() ? 'Picture didn\\'t load' : null"
       (click)="details.emit(card)"
     >
-      <!-- The name stands beside the picture, so a failed one shows the icon alone. -->
+      <!-- The name stands below the picture, so a failed one shows the icon alone. -->
       <app-tile-art
         #art
         framed
         [src]="
+          card.cardDetails?.imageUriArtCrop ||
           card.cardDetails?.imageUriNormal ||
           card.cardDetails?.imageUriLarge ||
           card.cardDetails?.imageUriSmall ||

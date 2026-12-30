@@ -1,3 +1,5 @@
+import { TabKeysDirective } from '../../shared/tab-keys.directive';
+import { BoardOverlayDirective } from '../../directives/board-overlay.directive';
 import { CardActionsComponent } from '../../components/card-actions/card-actions.component';
 import { CountWrites } from '../../services/count-writes.service';
 import { seenCard } from '../../utils/seen-cards';
@@ -259,7 +261,9 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     StatsChartComponent,
     ChartTypeToggleComponent,
     BoardSwitchComponent,
+    BoardOverlayDirective,
     HeightVarDirective,
+    TabKeysDirective,
     PinRoomDirective,
     SelectMenuComponent,
     CardGridFiltersComponent,
@@ -313,6 +317,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return hasCommanders(this.currentDeck?.format ?? null);
   }
 
+  readonly panelTabs = [
+    { id: 'rules', label: 'Rules' },
+    { id: 'commander', label: 'Commander' },
+    { id: 'stats', label: 'Insights' },
+  ] as const;
+
   get drawerName(): string {
     if (this.sideTab === 'stats') return 'Insights';
     if (this.sideTab === 'commander') return 'Commander';
@@ -324,10 +334,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   get drawerIcon(): string {
-    if (this.sideTab === 'stats') return 'bi-bar-chart-line';
-    if (this.sideTab === 'commander') return 'bi-person-badge';
-    if (this.sideTab === 'tags') return 'bi-tags';
-    return this.sideTab === 'notes' ? 'bi-journal-text' : 'bi-list-check';
+    return this.sideTab === 'notes' ? 'bi-journal-text' : 'bi-tags';
   }
 
   /**
@@ -456,26 +463,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  /** The header's Insights button closes whichever of its two drawers is open. */
+  /** The header's Insights button closes the active view. */
   toggleInsights(): void {
-    if (this.showManaSuggestPanel) this.toggleManaSuggestPanel();
-    else this.openSidePanel('stats');
+    this.openSidePanel('stats');
   }
 
-  /** The Insights switch: the two drawers change places at once, and focus follows. */
+  /** Both choices live in the same drawer. The pressed radio keeps focus. */
   showInsights(tab: InsightsTab): void {
     this.showManaSuggestPanel = tab === 'mana';
     this.showSidePanel = tab === 'stats';
-    if (tab === 'stats') this.sideTab = 'stats';
     this.cdr.markForCheck();
-    const region = tab === 'mana' ? '.mana-panel-wrap' : '.side-panel';
-    afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>(`${region} .insights-tab[aria-checked="true"]`)
-          ?.focus({ preventScroll: true }),
-      { injector: this.injector },
-    );
   }
 
   /** One of the rules panel's fixes. */
@@ -483,7 +480,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (fix === 'add') {
       // Build holds its own search under the drawer: close the drawer and go to it.
       if (this.swapMode) {
-        this.showSidePanel = false;
+        this.closeDrawer('rules');
         this.build?.find();
       } else if (!this.showSearchPanel) this.toggleSearchPanel();
       return;
@@ -523,7 +520,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   private focusDrawerClose(close = '.side-panel-close'): void {
-    this.host.nativeElement.querySelector<HTMLElement>(close)?.focus();
+    this.host.nativeElement.querySelector<HTMLElement>(close)?.focus({ preventScroll: true });
   }
 
   /** The verdict each card's fix was pressed under. */
@@ -645,7 +642,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** The side drawer is on screen: chosen, and not given up to the search panel. */
   get sidePanelOpen(): boolean {
-    return this.showSidePanel && (this.swapMode || !this.showSearchPanel);
+    return (
+      (this.showSidePanel || this.showManaSuggestPanel) && (this.swapMode || !this.showSearchPanel)
+    );
   }
 
   freeColumns: FreeColumn[] = [];
@@ -2152,7 +2151,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const cols = Array.from(board.querySelectorAll<HTMLElement>('.free-col'));
     const zone = Math.min(80, rect.width / 2);
     const last = cols[cols.length - 1];
-    if (x > rect.right - zone && x > last.getBoundingClientRect().right) return last;
+    if (x > this.boardEdge(board, rect.right) - zone && x > last.getBoundingClientRect().right)
+      return last;
     if (x < rect.left + zone && x < cols[0].getBoundingClientRect().left) return cols[0];
     return;
   }
@@ -2284,6 +2284,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.markCommanderSlot(overSlot, eligible);
       if (overSlot) return;
       // Edge scroll the free area
+      if (e.clientX >= this.boardEdge(cardEl, innerWidth)) {
+        this.stopEdgeScroll();
+        this.dragOverColId = this.dragOverIndex = null;
+        this.rafCheck();
+        return;
+      }
       if (scrollEl) this.updateEdgeScroll(e, scrollEl, () => onMove(e));
 
       let target: HTMLElement | undefined;
@@ -2388,6 +2394,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.onDragEnd();
   }
 
+  /** The overlay reserves scroll distance without changing the board's box. */
+  private boardEdge(item: HTMLElement, right: number): number {
+    const width = parseFloat(
+      item.closest<HTMLElement>('.detail-body')?.style.getPropertyValue('--board-cover') || '0',
+    );
+    return width ? Math.min(right, innerWidth - width) : right;
+  }
+
   private updateEdgeScroll(event: MouseEvent, listEl: HTMLElement, refresh?: () => void): void {
     const rect = listEl.getBoundingClientRect();
     const speed = (position: number, start: number, end: number) => {
@@ -2396,7 +2410,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       if (position > end - zone) return 15 * Math.min(1, (position - end + zone) / zone);
       return 0;
     };
-    const dx = speed(event.clientX, rect.left, rect.right);
+    const dx = speed(event.clientX, rect.left, this.boardEdge(listEl, rect.right));
     const dy =
       listEl.classList.contains('is-free') && getComputedStyle(listEl).overflowY === 'auto'
         ? speed(event.clientY, rect.top, rect.bottom)
@@ -3200,7 +3214,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   closeDrawer(drawer: DeckDrawer): void {
     const host = this.host.nativeElement;
     const hadFocus = focusIsInDrawer(host, drawer);
-    if (drawer === 'commander') this.commanderEntry.release();
+    if (isSideTab(drawer) || drawer === 'mana') this.commanderEntry.release();
     if (isSideTab(drawer)) this.showSidePanel = false;
     else if (drawer === 'mana') this.showManaSuggestPanel = false;
     else if (drawer === 'suggest') this.showSuggestionsPanel = false;
@@ -3228,70 +3242,46 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.closeDrawer(drawer);
   }
 
-  /** `opened` runs once the drawer is drawn open. */
+  /** Switch the contents synchronously. Only a press on the active opener closes the panel. */
   openSidePanel(tab: SideTab, opened?: () => void): void {
     this.showFormatMenu = false;
     if (this.commanderSearchMode) this.closeCommanderSearch();
-    if (this.sideTab === 'commander' && this.showSidePanel) this.commanderEntry.release();
-    if (this.sideTab === tab && this.showSidePanel) {
-      this.showSidePanel = false;
-      this.cdr.markForCheck();
+    if (this.sideTab === tab && this.sidePanelOpen) {
+      this.closeDrawer(this.showManaSuggestPanel ? 'mana' : tab);
       return;
     }
-    // In swap mode the search panel IS the board area — leave it alone.
-    const hadAny =
-      (!this.swapMode && this.showSearchPanel) ||
-      this.showManaSuggestPanel ||
-      this.showSuggestionsPanel ||
-      this.showRefinePanel ||
-      this.showSidePanel;
+    if (this.sideTab === 'commander' && this.showSidePanel && !this.breakpoints.isNavCollapsed())
+      this.commanderEntry.release();
+    if (!this.swapMode) this.showSearchPanel = false;
+    this.showManaSuggestPanel = false;
+    this.showSuggestionsPanel = false;
+    this.showRefinePanel = false;
+    this.sideTab = tab;
+    this.focusCommanderId = null;
+    const body = this.host.nativeElement.querySelector('.side-panel-body');
+    if (body) body.scrollTop = 0;
+    if ((tab === 'commander' || this.breakpoints.isNavCollapsed()) && !this.commanderEntry.held)
+      this.commanderEntry.push();
+    // One Back entry for the whole sheet. Old entries carry only deckCommander.
+    if (this.commanderEntry.held && this.breakpoints.isNavCollapsed())
+      history.replaceState({ ...history.state, deckPanelTab: tab }, '');
+    this.showSidePanel = true;
+    this.cdr.markForCheck();
+    if (opened) {
+      this.cdr.detectChanges();
+      opened();
+    }
+  }
+
+  private switchRightPanel(openFn: () => void): void {
+    if (!this.commanderSearchMode && this.sidePanelOpen) this.commanderEntry.release();
+    // In swap mode the search panel is the board itself.
     if (!this.swapMode) this.showSearchPanel = false;
     this.showManaSuggestPanel = false;
     this.showSuggestionsPanel = false;
     this.showRefinePanel = false;
     this.showSidePanel = false;
-    this.cdr.markForCheck();
-    const open = () => {
-      this.sideTab = tab;
-      this.focusCommanderId = null;
-      if (tab === 'commander') {
-        const body = this.host.nativeElement.querySelector('.side-panel-body');
-        if (body) body.scrollTop = 0;
-      }
-      if (tab === 'commander' && !this.commanderEntry.held) this.commanderEntry.push();
-      this.showSidePanel = true;
-      this.cdr.markForCheck();
-      if (opened) {
-        this.cdr.detectChanges();
-        opened();
-      }
-    };
-    if (hadAny) {
-      setTimeout(open, 300);
-    } else {
-      open();
-    }
-  }
-
-  private switchRightPanel(openFn: () => void): void {
-    if (!this.commanderSearchMode && this.sideTab === 'commander' && this.showSidePanel)
-      this.commanderEntry.release();
-    // In swap mode the search panel IS the board area — leave it alone.
-    const hasOpen =
-      (!this.swapMode && this.showSearchPanel) ||
-      this.showManaSuggestPanel ||
-      this.showSuggestionsPanel ||
-      this.showSidePanel;
-    if (!this.swapMode) this.showSearchPanel = false;
-    this.showManaSuggestPanel = false;
-    this.showSuggestionsPanel = false;
-    this.showSidePanel = false;
-    this.cdr.markForCheck();
-    if (hasOpen) {
-      setTimeout(openFn, 300);
-    } else {
-      openFn();
-    }
+    openFn();
   }
 
   toggleSearchPanel(): void {
@@ -3322,9 +3312,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.swapMode = !this.swapMode;
     if (this.swapMode) {
       this.boardScroll = board?.scrollTop ?? 0;
+      if (this.sidePanelOpen) this.commanderEntry.release();
       this.showManaSuggestPanel = false;
       this.showSuggestionsPanel = false;
-      if (this.showSidePanel && this.sideTab === 'commander') this.commanderEntry.release();
       this.showSidePanel = false;
       this.showSearchPanel = true;
     } else {
@@ -3368,18 +3358,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
   }
 
-  toggleManaSuggestPanel(): void {
-    if (this.showManaSuggestPanel) {
-      this.showManaSuggestPanel = false;
-      this.cdr.markForCheck();
-      return;
-    }
-    this.switchRightPanel(() => {
-      this.showManaSuggestPanel = true;
-      this.cdr.markForCheck();
-    });
-  }
-
   /** `opened` runs once the drawer is drawn open. */
   toggleSuggestionsPanel(opened?: () => void): void {
     if (this.showSuggestionsPanel) {
@@ -3405,18 +3383,24 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       !this.commanderEntry.waiting ||
       !this.currentDeck ||
       this.commanderSearchMode ||
-      (this.sidePanelOpen && this.sideTab === 'commander')
+      this.sidePanelOpen
     )
       return;
-    if (!this.hasCommander) return this.commanderEntry.release();
-    this.openSidePanel('commander');
+    const tab: SideTab = history.state?.deckPanelTab ?? 'commander';
+    if (!isSideTab(tab) || (tab === 'commander' && !this.hasCommander))
+      return this.commanderEntry.release();
+    this.openSidePanel(tab);
   }
 
   @HostListener('window:popstate')
   backFromCommander() {
     if (this.commanderEntry.held) return this.restoreCommander();
     if (this.commanderSearchMode) this.closeCommanderSearch();
-    else if (this.sidePanelOpen && this.sideTab === 'commander') this.closeDrawer('commander');
+    else if (
+      this.sidePanelOpen &&
+      (this.sideTab === 'commander' || this.breakpoints.isNavCollapsed())
+    )
+      this.closeDrawer(this.showManaSuggestPanel ? 'mana' : this.sideTab);
   }
 
   private focusCommanderId: string | null = null;

@@ -181,6 +181,53 @@ test('Brawl mana advice starts with a 60-card base', async ({ page, context }, i
   });
 });
 
+// MtgEngine#613: each section drew a 3 px frame on three sides, and its text was 10 and 11 px
+// capitals. A section is divided from the next by one rule, and reads like the Stats tab.
+test('mana drawer: sections carry one bottom rule and no frame, sentence-case text of 12 px or more', async ({
+  page,
+  context,
+}, info) => {
+  const widths = WIDTHS[info.project.name];
+  test.skip(!widths, 'the phone floor, the SE and desktop');
+  await page.setViewportSize({ width: widths[0], height: 800 });
+  await openDrawer(page, context, DRAWERS[0]);
+  await sweep(page, {
+    widths,
+    scales: [1],
+    each: async ({ where }) => {
+      const found = await page.locator('app-mana-suggest-panel').evaluate((host) => {
+        const sections = Array.from(host.querySelectorAll('.mana-section'));
+        const texts = Array.from(host.querySelectorAll('*')).filter((el) =>
+          Array.from(el.childNodes).some((n) => n.nodeType === 3 && n.textContent!.trim()),
+        );
+        return {
+          borders: sections.map((el) => {
+            const s = getComputedStyle(el);
+            return [s.borderTopWidth, s.borderRightWidth, s.borderBottomWidth, s.borderLeftWidth];
+          }),
+          small: texts
+            .filter((el) => parseFloat(getComputedStyle(el).fontSize) < 12)
+            .map((el) => `${el.textContent!.trim()} ${getComputedStyle(el).fontSize}`),
+          capitals: texts
+            .filter((el) => getComputedStyle(el).textTransform === 'uppercase')
+            .map((el) => el.textContent!.trim()),
+        };
+      });
+      expect(found.borders.length, `${where}: sections`).toBeGreaterThan(2);
+      expect(found.borders, `${where}: top, right, bottom, left border`).toEqual(
+        found.borders.map((_, i) => [
+          '0px',
+          '0px',
+          i === found.borders.length - 1 ? '0px' : '1px',
+          '0px',
+        ]),
+      );
+      expect(found.small, `${where}: text under 12 px`).toEqual([]);
+      expect(found.capitals, `${where}: spaced capitals`).toEqual([]);
+    },
+  });
+});
+
 /** The drawer as the reader sees it, then with its body scrolled to the end. */
 async function captureDrawer(page: Page, drawer: Drawer, name: string) {
   await capture(page, name);

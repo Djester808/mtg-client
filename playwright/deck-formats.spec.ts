@@ -157,6 +157,18 @@ test('a Modern deck reads and saves its notes', async ({ page, context }) => {
   await expect.poll(() => saved).toContain('Sideboard the sweepers.');
 });
 
+// MtgEngine#1158: one panel for every format; a format without commanders has no Commander tab.
+test('the panel of a Modern deck offers Rules and Insights only', async ({ page, context }) => {
+  await openDeck(page, context, { format: 'modern', count: 61 });
+  await openInsights(page);
+  await expect(page.locator('.side-panel .panel-tabs [role=tab]')).toHaveText([
+    'Rules',
+    'Insights',
+  ]);
+  await settle(page);
+  await capture(page, 'modern-insights-tabs');
+});
+
 test('a deck with no format saves its notes from the keyboard', async ({ page, context }) => {
   const saved = await openDeck(page, context, { format: null, count: 3 });
   await page.locator('.deck-more-btn').press('Enter');
@@ -172,7 +184,7 @@ test('a deck with no format saves its notes from the keyboard', async ({ page, c
 test('a Commander deck keeps its Commander drawer', async ({ page, context }) => {
   await openDeck(page, context, { format: 'commander', count: 100 });
   await openCommander(page);
-  await expect(page.locator('.side-panel-title')).toHaveText(/Commander/);
+  await expect(page.locator('.side-panel [role=tab][aria-selected=true]')).toHaveText('Commander');
   await expect(page.locator('.side-panel .cp-portrait-wrap')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible();
   // One button that adds cards, the header's.

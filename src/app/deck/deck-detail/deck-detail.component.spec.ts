@@ -1855,6 +1855,16 @@ describe('DeckDetailComponent — side panel', () => {
     localStorage.clear();
   });
 
+  it('switches the drawer immediately and never reopens a closed tab', async () => {
+    const { component } = await setup();
+    component.openSidePanel('rules');
+    component.openSidePanel('stats');
+    expect(component.sideTab).toBe('stats');
+    expect(component.sidePanelOpen).toBeTrue();
+    component.openSidePanel('stats');
+    expect(component.sidePanelOpen).toBeFalse();
+  });
+
   it('openSidePanel opens the panel', async () => {
     const { component } = await setup();
     component.showSidePanel = false;
@@ -1980,7 +1990,7 @@ describe('DeckDetailComponent — side panel', () => {
     // One chart of three, so a radio group (MtgEngine#588).
     const card = radioGroup(
       fixture.nativeElement.querySelector('.side-panel'),
-      'Card Types chart type',
+      'Card types chart type',
     );
     const buttons = radios(card);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
@@ -5798,6 +5808,7 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
       // The side drawer drawn open, so it is not inert; the three panels are only flagged, never
       // drawn, since each is a component with services of its own.
       opener(OPENER_OF.stats).click();
+      if (drawer === 'mana') fixture.componentInstance.showInsights('mana');
       fixture.detectChanges();
       for (const flag of new Set(Object.values(FLAGS))) component[flag] = true;
       const inside = el
@@ -7184,8 +7195,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     // The same words as the header's button.
     expect(text('.status-fix[data-fix="commander"]')).toBe('Choose commander');
     click('.status-fix[data-fix="commander"]');
-    // The rules drawer closes before the commander's opens.
-    await new Promise((done) => setTimeout(done, 320));
+    // The fix changes the active tab in the same turn.
     fixture.detectChanges();
     expect(
       el.querySelector('.side-panel.is-open [aria-label="Choose a commander"]'),
@@ -7309,7 +7319,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(component.showSidePanel).toBeTrue();
     click('.side-panel .insights-tab[data-tab="mana"]');
     expect(component.showManaSuggestPanel).toBeTrue();
-    expect(component.showSidePanel).toBeFalse();
+    expect(component.sidePanelOpen).toBeTrue();
   });
 
   for (const phone of [false, true]) {

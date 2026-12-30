@@ -1,5 +1,6 @@
 @use '../../../styles/add-controls' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/controls' as *;
 
 :host {
   display: flex;
@@ -7,19 +8,6 @@
   height: 100%;
   overflow: hidden;
   background: var(--bg-surface);
-}
-
-.mana-header {
-  @include drawer-header;
-}
-
-.mana-title {
-  // Blue: the colour this panel's own charts and its droplet already carry.
-  @include drawer-title(#60a5fa);
-}
-
-.mana-close {
-  @include drawer-close;
 }
 
 .mana-body {
@@ -42,23 +30,19 @@
 .mana-section {
   // The land count reflows against the section's own width (MtgEngine#604).
   container-type: inline-size;
-  padding: 14px 16px 12px;
+  padding: 16px 16px 12px;
   border-bottom: 1px solid var(--border-subtle);
   &:last-child {
     border-bottom: none;
   }
+}
 
-  // First child = section label div (no class name)
-  > div:first-child:not(.mana-land-row):not(.mana-color-row):not(.mana-tip):not(.mana-meta-row):not(
-      .mana-land-delta
-    ) {
-    font-size: calc(10px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    margin-bottom: 12px;
-  }
+// One heading style with the Stats view: sentence case, on the control type scale.
+.mana-heading {
+  @include ctl-label;
+  font-weight: 700;
+  color: var(--text-primary);
+  margin: 0 0 12px;
 }
 
 // ── Land count ───────────────────────────────────────────────
@@ -103,9 +87,19 @@
   color: #60a5fa;
 }
 
+.mana-land-caption {
+  @include ctl-caption;
+  color: var(--text-dim);
+}
+
+.mana-land-row > i {
+  font-size: calc(20px * var(--text-scale, 1));
+  color: var(--text-dim);
+}
+
 .mana-land-reason {
   margin-top: 8px;
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   line-height: 1.45;
   color: var(--text-dim);
   text-align: center;
@@ -142,7 +136,13 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 9px;
+  margin-bottom: 8px;
+
+  > i {
+    flex-shrink: 0;
+    width: 1.125em;
+    font-size: calc(16px * var(--text-scale, 1));
+  }
 
   > div {
     // bar track
@@ -175,6 +175,19 @@
   }
 }
 
+// Match the Stats view when the system replaces palette fills with Canvas.
+@media (forced-colors: active) {
+  .mana-color-bar {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+
+  .mana-color-row > div {
+    outline: 1px solid GrayText;
+    outline-offset: -1px;
+  }
+}
+
 // The two figures after each bar line up from row to row at the widest value they hold, and
 // grow with the text: fixed 32 and 44 px boxes drew "100%" over "~31" at 200% (MtgEngine#604).
 .mana-color-pct,
@@ -186,17 +199,18 @@
 }
 
 .mana-color-pct {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
 }
 
 .mana-color-rec {
-  font-size: calc(12px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   font-weight: 600;
+  color: var(--text-secondary);
 }
 
 .mana-color-note {
-  font-size: calc(10px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   color: var(--text-dim);
   margin-top: 6px;
   line-height: 1.4;
@@ -214,6 +228,17 @@
   color: var(--text-secondary);
   &:last-child {
     margin-bottom: 0;
+  }
+
+  > i {
+    flex-shrink: 0;
+    margin-top: 2px;
+    font-size: calc(13px * var(--text-scale, 1));
+    color: #facc15;
+  }
+
+  &--ai > i {
+    color: #a78bfa;
   }
 }
 
@@ -240,13 +265,11 @@
 .mana-ai-header {
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  margin-bottom: 10px;
+  gap: 8px;
+
+  .bi-stars {
+    color: #a78bfa;
+  }
 }
 
 .mana-spin {
@@ -283,13 +306,9 @@
 }
 
 .mana-finetune-sublabel {
-  font-size: calc(10px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
-  margin-top: 12px;
-  margin-bottom: 8px;
+  @include ctl-caption;
+  color: var(--text-primary);
+  margin: 12px 0 8px;
 }
 
 .mana-finetune-lands {
@@ -340,7 +359,7 @@
 }
 
 .mana-land-suggestion-reason {
-  font-size: calc(11px * var(--text-scale, 1));
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
   line-height: 1.4;
   color: var(--text-dim);
 }

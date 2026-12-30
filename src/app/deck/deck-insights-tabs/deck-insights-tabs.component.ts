@@ -5,8 +5,7 @@ import { TabKeysDirective } from '../../shared/tab-keys.directive';
 export type InsightsTab = 'stats' | 'mana';
 
 /**
- * The two halves of Insights (MtgEngine#848): Stats and Mana each live in their own drawer,
- * and this switch at the top of both moves between them.
+ * The two views share one Insights drawer and keep the switch mounted.
  */
 @Component({
   selector: 'app-deck-insights-tabs',

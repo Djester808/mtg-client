@@ -333,12 +333,19 @@
   </div>
 
   <!-- Body -->
-  <div class="detail-body">
+  <div
+    class="detail-body"
+    [appBoardOverlay]="
+      sidePanelOpen ||
+      (showSearchPanel && (!swapMode || commanderSearchMode)) ||
+      showSuggestionsPanel ||
+      showRefinePanel
+    "
+  >
     <!-- Left: card groups -->
     <div
       class="groups-area"
       appPinRoom
-      [class.is-panel-open]="showSearchPanel && !swapMode"
       [class.is-list]="viewMode === 'list'"
       [class.is-text]="textStyle"
       [class.is-visual]="viewMode === 'visual'"
@@ -1071,42 +1078,74 @@
       </ng-container>
     </div>
 
-    <!-- Stats / Commander drawer: a column beside the board. Closed, it is inert at once, so
+    <!-- Deck drawer over the board. Closed, it is inert at once, so
          focus cannot land in it while it is still sliding out (MtgEngine#645). -->
     <aside
       class="side-panel"
       appDialogFocus="inline"
-      [dialogActive]="sidePanelOpen && sideTab === 'commander'"
+      [dialogActive]="sidePanelOpen"
+      [class.mana-panel-wrap]="showManaSuggestPanel"
+      [attr.role]="breakpoints.isNavCollapsed() && sidePanelOpen ? 'dialog' : null"
+      [attr.aria-modal]="breakpoints.isNavCollapsed() && sidePanelOpen ? 'true' : null"
       [trapFocus]="breakpoints.isNavCollapsed()"
       [attr.aria-labelledby]="sidePanelOpen ? 'side-panel-title' : null"
       [class.is-open]="sidePanelOpen"
       [attr.inert]="sidePanelOpen ? null : ''"
-      (keydown.escape)="onDrawerKeydown($event, sideTab)"
+      (keydown.escape)="onDrawerKeydown($event, showManaSuggestPanel ? 'mana' : sideTab)"
     >
       <div class="side-panel-header">
-        <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
-             the four drawers you are looking at the way the other three do. -->
-        <h2 class="side-panel-title" id="side-panel-title">
-          <i class="bi" [ngClass]="drawerIcon" aria-hidden="true"></i>
-          {{ drawerName }}
-        </h2>
+        @if (sideTab === 'tags' || sideTab === 'notes') {
+          <h2 class="side-panel-title" id="side-panel-title">
+            <i class="bi" [ngClass]="drawerIcon" aria-hidden="true"></i>{{ drawerName }}
+          </h2>
+        } @else {
+          <h2 class="sr-only" id="side-panel-title">{{ drawerName }}</h2>
+          <div class="panel-tabs" role="tablist" aria-label="Deck details" appTabKeys>
+            @for (tab of panelTabs; track tab.id) {
+              @if (tab.id !== 'commander' || hasCommander) {
+                <button
+                  type="button"
+                  role="tab"
+                  [id]="'panel-' + tab.id"
+                  [attr.data-tab]="tab.id"
+                  aria-controls="deck-panel-content"
+                  [attr.aria-selected]="sideTab === tab.id"
+                  [attr.tabindex]="sideTab === tab.id ? 0 : -1"
+                  (click)="sideTab === tab.id || openSidePanel(tab.id)"
+                >
+                  {{ tab.label }}
+                </button>
+              }
+            }
+          </div>
+        }
         <button
           type="button"
           class="side-panel-close"
+          autofocus
           [attr.aria-label]="'Close ' + drawerName.toLowerCase()"
-          (click)="closeDrawer(sideTab)"
+          (click)="closeDrawer(showManaSuggestPanel ? 'mana' : sideTab)"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
       <app-deck-insights-tabs
         *ngIf="sideTab === 'stats'"
-        active="stats"
+        [active]="showManaSuggestPanel ? 'mana' : 'stats'"
         (pick)="showInsights($event)"
       />
       <ng-container *ngIf="deck$ | async as deck">
         <!-- A press on a place a fix has just emptied stays in the Rules drawer. -->
-        <div class="side-panel-body" [attr.tabindex]="sideTab === 'rules' ? -1 : null">
+        <div
+          class="side-panel-body"
+          id="deck-panel-content"
+          [attr.role]="sideTab === 'notes' || sideTab === 'tags' ? null : 'tabpanel'"
+          [attr.aria-labelledby]="
+            sideTab === 'notes' || sideTab === 'tags' ? 'side-panel-title' : 'panel-' + sideTab
+          "
+          [class.commander-body]="sideTab === 'commander'"
+          [attr.tabindex]="sideTab === 'rules' ? -1 : null"
+        >
           <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
           <ng-container *ngIf="sideTab === 'rules'">
             <ng-container
@@ -1157,6 +1196,7 @@
                   />
                 </ng-container>
                 <ng-template #noCommander>
+                  <p class="empty-commander">This deck has no commander.</p>
                   <button
                     type="button"
                     class="cp-portrait no-art"
@@ -1166,9 +1206,7 @@
                     title="Choose a commander, or drop a card here"
                     aria-label="Choose a commander"
                   >
-                    <span class="cp-no-cmdr">
-                      <i class="bi bi-person-plus" aria-hidden="true"></i><br />Choose a commander
-                    </span>
+                    <span class="cp-no-cmdr"> Choose a commander </span>
                   </button>
                   <!-- No controls here at all. There is no commander in this slot, so there is
                        nothing to remove, and a button that says otherwise is the app claiming
@@ -1197,6 +1235,7 @@
               ></app-confirm-dialog>
 
               <app-secondary-commander
+                *ngIf="commanderCard(deck) || deck.secondaryCommanderOracleId"
                 [active]="sidePanelOpen"
                 [saving]="addingPartner"
                 [busy]="commanderBusy"
@@ -1322,12 +1361,21 @@
           </ng-container>
 
           <!-- Stats tab -->
-          <div class="stats-section" *ngIf="sideTab === 'stats' && (loading$ | async) === false">
+          <app-mana-suggest-panel
+            *ngIf="showManaSuggestPanel"
+            [deck]="deck"
+            (cardAdd)="addSuggestedCard($event)"
+            (cardRemove)="removeSuggestedCard($event)"
+          />
+          <div
+            class="stats-section"
+            *ngIf="!showManaSuggestPanel && sideTab === 'stats' && (loading$ | async) === false"
+          >
             <ng-container *ngIf="getDeckStats(deck) as stats">
-              <div class="stats-header">Deck Stats</div>
+              <div class="stats-header">Deck stats</div>
 
               <div class="stat-row" *ngIf="deckSize(deck, stats.total) as size">
-                <span class="stat-label">Total Cards</span>
+                <span class="stat-label">Total cards</span>
                 <span class="stat-val" [class.over-limit]="size.wrong">
                   <i
                     *ngIf="size.wrong"
@@ -1344,9 +1392,9 @@
               </div>
 
               <div class="curve-header chart-section-header">
-                Card Types
+                Card types
                 <app-chart-type-toggle
-                  label="Card Types"
+                  label="Card types"
                   [chart]="getChartType('cardTypes')"
                   (chartChange)="setChartType('cardTypes', $event)"
                 />
@@ -1356,14 +1404,14 @@
                 [type]="getChartType('cardTypes')"
               ></app-stats-chart>
 
-              <div class="curve-header">Mana Curve</div>
+              <div class="curve-header">Mana curve</div>
               <app-stats-chart [data]="stats.curve" type="vbar"></app-stats-chart>
 
               <ng-container *ngIf="stats.manaPips.length > 0">
                 <div class="curve-header chart-section-header">
-                  Mana Cost Pips
+                  Mana cost pips
                   <app-chart-type-toggle
-                    label="Mana Cost Pips"
+                    label="Mana cost pips"
                     [chart]="getChartType('manaPips')"
                     (chartChange)="setChartType('manaPips', $event)"
                   />
@@ -1376,9 +1424,9 @@
 
               <ng-container *ngIf="stats.manaProduction.length > 0">
                 <div class="curve-header chart-section-header">
-                  Mana Production
+                  Mana production
                   <app-chart-type-toggle
-                    label="Mana Production"
+                    label="Mana production"
                     [chart]="getChartType('manaProduction')"
                     (chartChange)="setChartType('manaProduction', $event)"
                   />
@@ -1391,9 +1439,9 @@
 
               <ng-container *ngIf="stats.creatureSubtypes.length > 0">
                 <div class="curve-header chart-section-header">
-                  Creature Types
+                  Creature types
                   <app-chart-type-toggle
-                    label="Creature Types"
+                    label="Creature types"
                     [chart]="getChartType('subtypes')"
                     (chartChange)="setChartType('subtypes', $event)"
                   />
@@ -1521,23 +1569,6 @@
           (panelClose)="closeDrawer('refine')"
         ></app-deck-refine-panel>
       </ng-container>
-    </div>
-
-    <!-- Mana suggestions panel -->
-    <div
-      class="mana-panel-wrap"
-      [class.is-open]="showManaSuggestPanel"
-      (keydown.escape)="onDrawerKeydown($event, 'mana')"
-    >
-      <app-mana-suggest-panel
-        *ngIf="showManaSuggestPanel"
-        [deck]="deck$ | async"
-        (cardAdd)="addSuggestedCard($event)"
-        (cardRemove)="removeSuggestedCard($event)"
-        (panelClose)="closeDrawer('mana')"
-      >
-        <app-deck-insights-tabs active="mana" (pick)="showInsights($event)" />
-      </app-mana-suggest-panel>
     </div>
   </div>
   <!-- /detail-body -->
@@ -1866,7 +1897,12 @@
     ></textarea>
     <!-- Always in place, so that words put into it are announced. -->
     <p class="cp-notes-conflict" role="status">{{ notesConflict ? notesConflictWords : '' }}</p>
-    <p class="cp-notes-limit" id="deck-notes-limit" role="status">
+    <p
+      class="cp-notes-limit"
+      [class.at-limit]="notesDraft.length >= limits.notes"
+      id="deck-notes-limit"
+      role="status"
+    >
       {{
         notesDraft.length >= limits.notes
           ? 'Notes hold ' + (limits.notes | number) + ' characters. Check the end of your text.'

@@ -16,7 +16,7 @@ import {
 } from './support/kit';
 import { ruleDeck } from './support/rule-deck';
 import { deck100 } from './support/deck-100';
-import { openAddCards, openCommander, DECK_READY } from './support/deck-page';
+import { openAddCards, openCommander, openDeckFormat, DECK_READY } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 
 async function panel(
@@ -330,9 +330,11 @@ test('a partner added across a format change explains the result after the panel
   const { route, writes, id } = await pendingPartner(page);
   await page.locator('.side-panel.is-open .side-panel-close').click();
   await textScale(page, 2);
-  await page.locator('.format-btn').click();
+  // Format sits in the Rules tab (MtgEngine#1157); close it again so no drawer covers the toast.
+  await openDeckFormat(page);
   await page.locator('.format-menu-item').filter({ hasText: 'Brawl' }).click();
   await expect.poll(() => writes).toEqual([{ format: 'brawl' }]);
+  await page.locator('.side-panel.is-open .side-panel-close').click();
   await route.fallback();
   const toast = page.locator('.toast');
   await expect(toast.locator('.toast-msg')).toHaveText(
@@ -392,9 +394,9 @@ async function pictures(page: Page, name: string) {
         expect(choose!.width).toBeGreaterThanOrEqual(art!.width - 1);
       }
       if (name === 'partners' && width < 900) {
-        // The first commander's card is not blown up to the width of a sheet.
+        // The art crop fills the available line, leaving the panel gutters.
         const portrait = await page.locator('.cp-portrait-wrap app-tile-art').boundingBox();
-        expect(portrait!.width).toBeLessThanOrEqual(241);
+        expect(portrait!.width).toBeGreaterThanOrEqual(width - 40);
       }
       const button = page
         .locator(name === 'find' ? '.commander-result .add-result-btn' : '.partner-row')
@@ -586,7 +588,7 @@ test('commander Filters sends Vehicle and keeps format and eligibility', async (
 
 for (const scale of [1, 2] as const) {
   test(
-    'chosen commanders share whole pictures and actions at ' + scale * 100 + '%',
+    'chosen commanders share art crops and actions at ' + scale * 100 + '%',
     async ({ page }, info) => {
       await panel(page, 'commander', true);
       await textScale(page, scale);
@@ -603,14 +605,16 @@ for (const scale of [1, 2] as const) {
       await expect(rows.locator('.picture')).toHaveAccessibleName(
         'View details of Wilson, Refined Grizzly',
       );
-      await expect(rows.locator('app-tile-art img')).toHaveCSS('object-fit', 'contain');
+      await expect(rows.locator('app-tile-art img')).toHaveCSS('object-fit', 'cover');
       await expect(rows.locator('.picture')).toHaveCSS('outline-style', 'solid');
       await expect(body.getByText('Second commander', { exact: true })).toBeVisible();
       expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
       await body.locator('.partner-row').first().click();
       await expect(body.locator('app-secondary-commander .change')).toBeFocused();
       await settleLayout(page);
-      if (width === 375) expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
+      // At double text both art crops no longer fit. The new partner's action must be visible.
+      await expect(body.locator('app-secondary-commander .change')).toBeInViewport();
+      if (width === 375 && scale === 1) expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
       await body.locator('textarea').scrollIntoViewIfNeeded();
       await page.locator('.side-panel-close').click();
       await openCommander(page);
@@ -627,13 +631,16 @@ for (const scale of [1, 2] as const) {
       await expect(rows.locator('.picture').last()).toHaveAccessibleName(
         'View details of Raised by Giants',
       );
-      expect((await body.locator('textarea').boundingBox())!.width).toBeLessThanOrEqual(560);
+      expect((await body.locator('textarea').boundingBox())!.width).toBeCloseTo(
+        (await rows.first().boundingBox())!.width,
+        0,
+      );
       expect((await body.locator('.cp-bracket').boundingBox())!.width).toBeLessThan(
         (await body.locator('textarea').boundingBox())!.width,
       );
       const measure = async (w: number) => {
         const where = w + 'px at ' + scale;
-        const wide = w >= 600 && w < 900;
+
         const pics = rows.locator('button app-tile-art');
         await expect(pics).toHaveCount(2);
         const [a, b] = await pics.evaluateAll((all) =>
@@ -642,21 +649,12 @@ for (const scale of [1, 2] as const) {
             return { width, height, top, left, bottom, right };
           }),
         );
-        for (const box of [a, b]) {
-          expect(box.width, where).toBe(wide ? 144 : 104);
-          expect(Math.abs(box.height - (box.width * 7) / 5), where).toBeLessThan(1);
-        }
-        if (wide) {
-          expect(b.top, where).toBeCloseTo(a.top, 1);
-          expect(b.left).toBeGreaterThan(a.right);
-          const widths = await rows.evaluateAll((all) =>
-            all.map((el) => el.getBoundingClientRect().width),
-          );
-          expect(widths[0]).toBeCloseTo(widths[1], 1);
-        } else {
-          expect(b.left, where).toBeCloseTo(a.left, 1);
-          expect(b.top).toBeGreaterThanOrEqual(a.bottom + 16);
-        }
+        expect(a.width, where).toBeGreaterThan(245);
+        expect(b.width, where).toBeCloseTo(a.width, 1);
+        expect(b.height, where).toEqual(a.height);
+        expect(a.height, where).toBeLessThan(a.width);
+        expect(b.left, where).toBeCloseTo(a.left, 1);
+        expect(b.top).toBeGreaterThanOrEqual(a.bottom + 16);
         // A name wraps between its words, never inside one that fits the line.
         const split = await rows.locator('strong').evaluateAll((all) =>
           all.flatMap((el) => {

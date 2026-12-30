@@ -58,7 +58,7 @@ const OWNS_ESCAPE = [
   'input',
   'textarea',
   'select',
-  '[role="dialog"]',
+  '[role="dialog"]:not(.side-panel)',
   '[role="alertdialog"]',
   '[role="menu"]',
   '[role="listbox"]',

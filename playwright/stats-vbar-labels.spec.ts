@@ -41,8 +41,8 @@ const CARD_TYPES = [
 /** The chart drawn under a section's header, found by the header's chart-type switch. */
 const CHART = (section: string) =>
   `.chart-section-header:has([aria-label="${section} chart type"]) + app-stats-chart`;
-const CARD_TYPES_CHART = CHART('Card Types');
-const CREATURE_TYPES_CHART = CHART('Creature Types');
+const CARD_TYPES_CHART = CHART('Card types');
+const CREATURE_TYPES_CHART = CHART('Creature types');
 /** The Mana Curve has no chart-type switch: the chart under the one section title without one. */
 const MANA_CURVE = '.stats-section > .curve-header:not(.chart-section-header) + *';
 
@@ -112,10 +112,11 @@ test('deck stats: every vertical-bar label is read whole at 320, 375, 667 x 375 
         await noCutText(page, chart, { where: `${where} ${chart}` });
         await noOverlappingText(page, chart, { where: `${where} ${chart}` });
       }
-      // Ten turned labels at 200% text are 316 px, wider than the desktop drawer (267 px) and a
-      // 320 px phone's (288 px): there, and only there, they are drawn as horizontal bars
-      // (MtgEngine#731). Every other chart keeps the vertical bars the reader chose.
-      const rows = scale === 2 && (width === 320 || width === 1280);
+      // Ten turned labels at 200% text are 316 px, wider than a 320 px phone's sheet (288 px):
+      // there, and only there, they are drawn as horizontal bars (MtgEngine#731). The desktop
+      // panel grows with the text (MtgEngine#1158), so at 1280 px they fit. Every other chart
+      // keeps the vertical bars the reader chose.
+      const rows = scale === 2 && width === 320;
       await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-bar-row`)).toHaveCount(rows ? 10 : 0);
       await expect(page.locator(`${CREATURE_TYPES_CHART} .sc-vbar-col`)).toHaveCount(rows ? 0 : 10);
       await expect(page.locator(`${CARD_TYPES_CHART} .sc-vbar-label`)).toHaveText(CARD_TYPES);
