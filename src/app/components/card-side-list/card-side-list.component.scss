@@ -368,10 +368,28 @@
       background: var(--ctl-hover);
     }
   }
-  // No room for the pair beside a readable name: the sheet alone.
-  @container side-item (width < calc(220px + 7em)) {
+  // Narrow (320 px): the deck row's form, the total between minus and plus. The pair's box
+  // is dissolved so the total can stand between its buttons; the chevron gives up its room.
+  @container side-item (min-width: 14em) and (width < calc(220px + 7em)) {
+    .side-list-row {
+      gap: 4px;
+    }
     .row-ctrls {
+      display: contents;
+    }
+    .row-chevron {
       display: none;
+    }
+    .row-dec {
+      order: 1;
+    }
+    .row-count {
+      order: 2;
+      justify-content: center;
+      min-width: 1.6em;
+    }
+    .row-inc {
+      order: 3;
     }
   }
   // Large text on a phone: no picture, and the name takes a whole line over the count, so
@@ -389,10 +407,6 @@
     }
     .row-count {
       flex: 1;
-    }
-    // The count's line has room for the pair, as the deck's row does.
-    .row-ctrls {
-      display: flex;
     }
   }
 }

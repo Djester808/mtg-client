@@ -269,12 +269,24 @@ test('Build rows open the live quantity sheet at 320px', async ({ page }, info) 
   const { count, plus } = await controls(page, true);
   await settle(page);
   const row = page.locator('.side-list-row').first();
-  await expect(plus).toBeHidden({ timeout: 1000 });
+  // The pair is in the row at this size too, as on the deck: minus, the total, plus.
+  await expect(plus).toBeVisible({ timeout: 1000 });
+  const boxes = await Promise.all(
+    ['.row-dec', '.row-count', '.row-inc'].map(
+      async (s) => (await row.locator(s).first().boundingBox())!,
+    ),
+  );
+  const [dec, total, inc] = boxes;
+  expect.soft([dec.width, dec.height, inc.width, inc.height]).toEqual([44, 44, 44, 44]);
+  expect.soft(dec.x + dec.width).toBeLessThanOrEqual(total.x);
+  expect.soft(total.x + total.width).toBeLessThanOrEqual(inc.x);
   expect.soft((await row.locator('.card-open').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await noCutText(page, 'app-card-side-list .side-list-row', { where: '320 px' });
   await textScale(page, 2);
   await noCutText(page, 'app-card-side-list .side-list-row', { where: '320 px at 200%' });
+  await expect(plus).toBeVisible();
   await textScale(page, 1);
-  await row.tap();
+  await row.locator('.row-thumb').tap({ force: true });
   const sheet = page.locator('.qty-sheet');
   await expect(sheet).toBeVisible();
   await settle(page);
@@ -472,21 +484,45 @@ for (const [via, rest] of [
     ).toBeFocused();
   });
 
-test('Build rows leave a whole search result in view on a tall phone', async ({ page }, info) => {
-  test.skip(!info.project.use.hasTouch);
-  await resize(page, { width: 414, height: 896 });
-  const server = binder(4);
-  await server.open(page);
-  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [signetCard()] }));
-  // The results ask which of them the binder holds: none.
-  await page.route('**' + path + '/rows', (r) => r.fulfill({ json: [] }));
-  await controls(page, true);
-  await page.locator('app-card-search-panel .search-input').fill('Arcane Signet');
-  // The search debounce runs on Date.now, which openRoute fixed: move the clock past it.
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.setFixedTime(now + 5000);
-  const result = page.locator('app-card-search-panel .results-list > *').first();
-  await expect(result).toBeAttached();
-  await settle(page);
-  await expect(result).toBeInViewport({ ratio: 1 });
-});
+for (const [width, height, shown] of [
+  [414, 896, 6],
+  [744, 1024, 7],
+] as const)
+  test(`Build rows give the search room only for results, ${width} x ${height}`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width, height });
+    const rest = deck100()
+      .cards.slice(0, 12)
+      .map((c) => ({ ...c, cardDetails: { ...c.cardDetails, cardId: c.oracleId } }));
+    const server = binder(4, rest);
+    await server.open(page);
+    await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [signetCard()] }));
+    // The results ask which of them the binder holds: none.
+    await page.route('**' + path + '/rows', (r) => r.fulfill({ json: [] }));
+    await controls(page, true);
+    await settle(page);
+    const whole = () =>
+      page.locator('app-card-side-list .side-list-row').evaluateAll((rows) => {
+        const pane = rows[0].closest('.side-list-rows')!.getBoundingClientRect();
+        return rows.filter((r) => {
+          const b = r.getBoundingClientRect();
+          return b.top >= pane.top && b.bottom <= Math.min(pane.bottom, innerHeight);
+        }).length;
+      });
+    expect(await whole()).toBeGreaterThanOrEqual(shown);
+    const field = page.locator('app-card-search-panel .search-input');
+    await field.focus();
+    const before = await field.boundingBox();
+    await field.fill('Arcane Signet');
+    // The search debounce runs on Date.now, which openRoute fixed: move the clock past it.
+    const now = await page.evaluate(() => Date.now());
+    await page.clock.setFixedTime(now + 5000);
+    const result = page.locator('app-card-search-panel .results-list > *').first();
+    await expect(result).toBeAttached();
+    await settle(page);
+    await expect(result).toBeInViewport({ ratio: 1 });
+    await expect(field).toBeFocused();
+    expect(await field.boundingBox()).toEqual(before);
+  });

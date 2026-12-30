@@ -266,11 +266,29 @@
         order: 1;
       }
     }
-    // A tall phone: the list keeps about four rows and the search gets the rest. The search
-    // is the sized pane, so Undo takes its room from the list and no button moves.
+    // A tall phone: the search is as high as its controls until it has something to show, and
+    // then the list keeps about four rows. The search is the sized pane either way, so Undo
+    // takes its room from the list and no button moves.
     @media (min-height: 700px) {
       .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
-        flex-basis: max(32dvh, 100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1)));
+        $share: 'max(32dvh, 100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1)))';
+        flex: 0 0 auto;
+        max-height: #{$share};
+        > .panel-body {
+          flex: none;
+          min-height: 0;
+          // The one line takes a line, not an empty board.
+          > .search-hint {
+            padding-block: var(--space-2);
+          }
+        }
+        &:has(> .panel-body > :is(.search-spinner, .search-empty, app-load-error, .results-count)) {
+          flex-basis: #{$share};
+          > .panel-body {
+            flex: 1;
+            min-height: calc(3 * var(--ctl-h));
+          }
+        }
       }
     }
     app-card-search-panel.is-board.is-open {
