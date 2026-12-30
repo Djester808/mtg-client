@@ -117,7 +117,7 @@
               <span>Best guess</span>
               <strong class="result-name">{{ best.card.name }}</strong>
               <span>{{ best.type }}</span>
-              <button class="scan-btn primary" type="button" (click)="choose(best.card)">
+              <button class="scan-btn primary" type="button" (click)="choose(best.card, $event)">
                 Use this card
               </button>
             </div>
@@ -151,7 +151,7 @@
         @if (lookup.others().length) {
           <div class="guess-options">
             @for (item of lookup.others(); track item.card.oracleId) {
-              <button type="button" (click)="choose(item.card)">
+              <button type="button" (click)="choose(item.card, $event)">
                 <span class="guess-thumb">
                   @if (item.card.imageUriSmall || item.card.imageUriNormal; as src) {
                     <img
@@ -283,7 +283,7 @@
         <button class="scan-btn secondary" (click)="retry()">
           <i class="bi bi-arrow-repeat"></i> Scan again
         </button>
-        <button class="scan-btn primary" [disabled]="addWaits" (click)="confirm()">
+        <button class="scan-btn primary" [disabled]="addWaits" (click)="confirm($event)">
           <i class="bi bi-plus-circle"></i> Add to
           {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>

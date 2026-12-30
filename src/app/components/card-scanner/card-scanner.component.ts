@@ -150,6 +150,7 @@ export class CardScannerComponent implements OnDestroy {
   ) {
     // Capture phase, over the backdrop and every control of the dialog.
     host.nativeElement.addEventListener('click', this.pressGuard.swallow, true);
+    host.nativeElement.addEventListener('keydown', this.pressGuard.holdKey, true);
   }
 
   /** The printing is still unknown: an add now would file the card without one. */
@@ -442,8 +443,8 @@ export class CardScannerComponent implements OnDestroy {
     this.triggerScan();
   }
 
-  choose(card: CardDto): void {
-    this.pressGuard.arm();
+  choose(card: CardDto, press?: MouseEvent): void {
+    this.pressGuard.arm(press);
     this.review(card);
     const modal = this.modalEl.nativeElement;
     modal.scrollTop = 0;
@@ -521,7 +522,7 @@ export class CardScannerComponent implements OnDestroy {
 
   // ---- confirm / retry / close -------------------------
 
-  confirm(): void {
+  confirm(press?: MouseEvent): void {
     if (!this.matchedCard || this.addWaits) return;
     // The picked printing wins; without a printing list, the one the API identified.
     const scryfallId = this.selectedPrinting?.scryfallId ?? this.detectedScryfallId;
@@ -529,7 +530,7 @@ export class CardScannerComponent implements OnDestroy {
     const storageLocationId = this.session.location();
     this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
     // A second press of this one would fall on the backdrop, which closes the scanner.
-    this.pressGuard.arm();
+    this.pressGuard.arm(press);
     // The session goes on: back to the camera for the next card, into the same location.
     this.session.sent(name, this.target);
     this.retry();

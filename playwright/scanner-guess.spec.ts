@@ -199,8 +199,7 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
   await expect(button('Add to Collection')).toBeVisible();
   await expect(dialog).toBeFocused();
   await expect(dialog).not.toContainText('Identified');
-  // By keyboard: a pointer press this soon after taking a card is ignored.
-  await button('Scan again').press('Enter');
+  await button('Scan again').click();
   await check(
     'nothing-found',
     miss,

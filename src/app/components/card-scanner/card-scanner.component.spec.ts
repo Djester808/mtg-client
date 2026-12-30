@@ -449,9 +449,15 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     }));
 
     /** A pointer press: `detail` is the click count the browser reports, 0 from the keyboard. */
-    const press = (target: Element, detail: number) => {
-      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+    const press = (target: Element, detail: number, clientX = 100, clientY = 100) => {
+      const init = { bubbles: true, cancelable: true, detail, clientX, clientY };
+      target.dispatchEvent(new MouseEvent('click', init));
       fixture.detectChanges();
+    };
+    /** Takes the guess with a pointer at (100, 100). */
+    const tap = () => {
+      press(button('Use this card'), 1);
+      render();
     };
     const use = () => {
       button('Use this card').click();
@@ -464,7 +470,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       let closed = 0;
       fixture.componentInstance.closed.subscribe(() => closed++);
       take();
-      use(); // 60 ms have passed
+      tap(); // 60 ms have passed
       const overlay = el.querySelector('.scanner-overlay')!;
       for (const detail of [1, 2]) {
         press(button('Add to'), detail);
@@ -472,7 +478,9 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
         press(button('Foil'), detail);
         press(overlay, detail);
       }
+      press(button('Add to'), 1, 124, 100);
       tick(400);
+      // A slow double press: the browser still counts it as one.
       press(button('Add to'), 2);
       press(overlay, 2);
       expect(found).toEqual([]);
@@ -496,7 +504,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     it('lets a later double press through again once a single press has been made', fakeAsync(() => {
       camera();
       take();
-      use();
+      tap();
       tick(400);
       press(button('Foil'), 1);
       press(button('Etched'), 2);
@@ -510,10 +518,11 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
         let closed = 0;
         fixture.componentInstance.closed.subscribe(() => closed++);
         take();
-        if (way === 'guess') use();
+        if (way === 'guess') tap();
         tick(400);
         const overlay = el.querySelector('.scanner-overlay')!;
         press(button('Add to'), 1);
+        press(overlay, 1);
         press(overlay, 2);
         expect(found.length).toBe(1);
         expect(closed).toBe(0);
@@ -522,6 +531,79 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
         expect(closed).toBe(1);
       }));
     }
+
+    for (const [where, x, y] of [
+      ['60 px to the side', 160, 100],
+      ['60 px below', 100, 160],
+      ['just past the reach of a double press', 118, 118],
+    ] as const) {
+      it(`takes a second press ${where} at once`, fakeAsync(() => {
+        camera();
+        take();
+        tap();
+        press(button('Foil'), 1, x, y);
+        expect(button('Foil').getAttribute('aria-checked')).toBe('true');
+      }));
+    }
+
+    it('closes on a press on Close straight after Add', fakeAsync(() => {
+      camera();
+      let closed = 0;
+      fixture.componentInstance.closed.subscribe(() => closed++);
+      take();
+      tap();
+      tick(400);
+      press(button('Add to'), 1);
+      press(el.querySelector('.scanner-close')!, 1, 600, 10);
+      tick(60); // the camera comes back
+      expect(found.length).toBe(1);
+      expect(closed).toBe(1);
+    }));
+
+    it('takes a pointer press where a keyboard press took the card, at once', fakeAsync(() => {
+      camera();
+      take();
+      use();
+      press(button('Foil'), 1, 0, 0);
+      expect(button('Foil').getAttribute('aria-checked')).toBe('true');
+    }));
+
+    it('ignores a second keyboard click on the control that took the card', fakeAsync(() => {
+      camera();
+      take();
+      let closed = 0;
+      fixture.componentInstance.closed.subscribe(() => closed++);
+      const taken = button('Use this card');
+      press(taken, 0, 0, 0);
+      // The same element, put back where the event can reach the scanner.
+      el.querySelector('.scanner-modal')!.appendChild(taken);
+      const reached = jasmine.createSpy('reached');
+      taken.addEventListener('click', reached);
+      press(taken, 0, 0, 0);
+      expect(reached).not.toHaveBeenCalled();
+      tick(400);
+      press(taken, 0, 0, 0);
+      expect(reached).toHaveBeenCalledTimes(1);
+    }));
+
+    it('does not let a held Enter press anything again, and leaves Escape alone', fakeAsync(() => {
+      camera();
+      take();
+      tap();
+      const key = (name: string, repeat: boolean) => {
+        const event = new KeyboardEvent('keydown', {
+          key: name,
+          repeat,
+          bubbles: true,
+          cancelable: true,
+        });
+        button('Add to').dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      expect(key('Enter', true)).toBeTrue();
+      expect(key('Enter', false)).toBeFalse();
+      expect(key('Escape', true)).toBeFalse();
+    }));
 
     const panel = () => el.querySelector('app-load-error');
     const printingsFail = () =>
