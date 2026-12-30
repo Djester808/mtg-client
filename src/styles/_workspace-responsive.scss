@@ -590,6 +590,21 @@ $board-full-names: 1100px;
     }
   }
 
+  // A deck that did not load keeps a scrolling shell, and its panel keeps its own height.
+  // The body under it has no board: left in, it is a screen of nothing to scroll past the
+  // panel's button.
+  @include upto($bp-phone) {
+    app-deck-detail > .detail-shell.has-load-error {
+      overflow-y: auto;
+      > app-load-error {
+        flex: 1 0 auto;
+      }
+      > .detail-body {
+        display: none;
+      }
+    }
+  }
+
   // Short (`$bp-short`) and under `$bp-phone` wide: an upright small phone, or 400% zoom. At
   // 200% text the deck's header took all but 24 px of the screen, so no board or drawer button
   // could be scrolled into it (MtgEngine#844). The header scrolls away with the page and the
