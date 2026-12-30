@@ -1,11 +1,12 @@
 import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { AuthActions } from '../auth/auth.actions';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { getEffectsMetadata } from '@ngrx/effects';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore } from '@ngrx/store/testing';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { CountWrites } from '../../services/count-writes.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideStore, Store } from '@ngrx/store';
 import { deckReducer, DeckState, withBuildSteps } from './deck.reducer';
@@ -60,6 +61,7 @@ describe('DeckEffects Build queue', () => {
       queue.removeCard$,
     ).subscribe((action) => store.dispatch(action));
     effects.add(queue.buildFailure$.subscribe());
+    effects.add(queue.notifyFailure$.subscribe());
     store.select('deck').subscribe((s) => (state = s));
     TestBed.inject(ToastService).toasts$.subscribe(
       (items) => (messages = items.map((t) => t.message)),
@@ -479,6 +481,71 @@ describe('DeckEffects Build queue', () => {
       );
       expect(undo.offer()?.label).toBe('Island: 3 copies');
     });
+
+    it('sends the second waiting press its own read as soon as the reload fails', () => {
+      const api = server(3);
+      step(-1);
+      api.minus();
+      api.undo();
+      api.restore();
+      press(1);
+      press(1);
+      for (const read of http.match(url))
+        read.flush(null, { status: 503, statusText: 'Unavailable' });
+      api.read();
+      const put = http.expectOne(cards + '/r');
+      expect(put.request.body.seen).toEqual(seen(3));
+      put.flush({ ...row, quantity: put.request.body.quantity });
+      http.match(url).forEach((r) => r.flush(deck));
+    });
+
+    it('says a press behind a move that folded its row away was not saved', () => {
+      const move = cards + '/r/move-to-maybe';
+      TestBed.inject(CountWrites)
+        .move(
+          'd',
+          'r',
+          'Island',
+          () => TestBed.inject(HttpClient).post<CollectionCardDto>(move, {}),
+          (reply) => reply,
+        )
+        .subscribe();
+      press(1);
+      http.expectOne(move).flush({ ...row, id: 'm', board: 'maybe' });
+      expect(messages).toEqual(['Card is no longer here. Change not saved.']);
+      http.match(url).forEach((r) => r.flush(deck));
+    });
+
+    it('rebases a board plus on a read of its own after Undo', () => {
+      const api = server(3);
+      step(-1);
+      api.minus();
+      api.undo();
+      api.restore();
+      press(1);
+      http.expectNone(cards + '/r');
+      const reads = http.match(url);
+      expect(reads.length).toBe(2);
+      reads.forEach((r) => r.flush({ ...deck, cards: [{ ...row, quantity: api.quantity() }] }));
+      const put = http.expectOne(cards + '/r');
+      expect(put.request.body).toEqual({ quantity: 4, quantityFoil: 0, seen: seen(3) });
+      put.flush({ ...row, quantity: 4 });
+      expect(shown()).toEqual([4]);
+      expect(messages).toEqual([]);
+    });
+
+    it('reloads the deck after twenty seconds without repeating the board write', fakeAsync(() => {
+      press(1);
+      const put = http.expectOne(cards + '/r');
+      tick(19999);
+      expect(put.cancelled).toBeFalse();
+      tick(1);
+      expect(put.cancelled).toBeTrue();
+      expect(messages).toEqual(['Island may have changed. The server did not reply.']);
+      http.expectOne(url).flush(deck);
+      expect(shown()).toEqual([1]);
+      tick(5000);
+    }));
 
     it('holds minus behind the restore read and leaves one of two copies', () => {
       const api = server(2);

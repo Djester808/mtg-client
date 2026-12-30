@@ -1,8 +1,22 @@
 import { type Page } from '@playwright/test';
-import { capture, expect, openRoute, resize, settle, test, textScale } from './support/kit';
+import {
+  capture,
+  tokenDump,
+  routeFixtures,
+  expect,
+  openRoute,
+  resize,
+  settle,
+  test,
+  textScale,
+} from './support/kit';
 import { join } from 'node:path';
 import { noUnansweredApi } from './support/open-route';
 import fixture from './fixtures/collection-detail.json';
+
+import collections from './fixtures/collections.json';
+import deck from './fixtures/deck-detail.json';
+import { DECK_READY, openRules } from './support/deck-page';
 
 const detail = structuredClone(fixture);
 const art = process.env['COUNT_ART_DIR'];
@@ -42,6 +56,7 @@ function binder(start: number) {
   let count = start;
   const writes: unknown[] = [];
   let conflicts = 0;
+  let queries = 0;
   let release: () => void;
   const delay = new Promise<void>((resolve) => (release = resolve));
   const row = () => ({ ...initial, ...snapshot(count) });
@@ -59,9 +74,12 @@ function binder(start: number) {
     await page.route('**/api/cards/sets', (r) => r.fulfill({ json: [] }));
     await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [] }));
     await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
-    await page.route('**' + path + '/query', (r) =>
-      r.fulfill({ json: { ...detail, cards: [row(), detail.cards[1]], pageData: summary() } }),
-    );
+    await page.route('**' + path + '/query', (r) => {
+      queries++;
+      return r.fulfill({
+        json: { ...detail, cards: [row(), detail.cards[1]], pageData: summary() },
+      });
+    });
     await page.route('**' + path + '/rows', (r) => {
       expect(r.request().method()).toBe('POST');
       expect(r.request().postDataJSON()).toEqual([initial.oracleId]);
@@ -111,7 +129,15 @@ function binder(start: number) {
     );
     return openRoute(page, page.context(), route);
   }
-  return { open, writes, count: () => count, conflicts: () => conflicts, release: () => release() };
+  return {
+    open,
+    writes,
+    queries: () => queries,
+    undo: () => (count = start),
+    count: () => count,
+    conflicts: () => conflicts,
+    release: () => release(),
+  };
 }
 
 async function controls(page: Page, side = false) {
@@ -219,4 +245,230 @@ test('quick presses write confirmed counts without a conflict', async ({ page })
     [1, 2, 3].map((n) => ({ quantity: n + 1, quantityFoil: 0, seen: snapshot(n) })),
   );
   expect(server.conflicts()).toBe(0);
+});
+
+test('binder move waits for three unanswered presses', async ({ page }) => {
+  await routeFixtures(page);
+  const server = binder(1);
+  await server.open(page, true);
+  const local = await controls(page);
+  const moves: unknown[] = [];
+  await page.route('**' + card + '/move', (r) => {
+    expect(r.request().method()).toBe('POST');
+    const body = r.request().postDataJSON();
+    moves.push(body);
+    if (Object.entries(snapshot(server.count())).some(([key, value]) => body.seen[key] !== value))
+      return r.fulfill({
+        status: 409,
+        json: { detail: 'This card changed. Reload and try again.' },
+      });
+    return r.fulfill({
+      json: {
+        target: { ...initial, ...snapshot(server.count()) },
+        sourceRemainder: null,
+        summary: {
+          ...detail.pageData,
+          totalRows: 1,
+          valuation: { ...detail.pageData.valuation, copies: 1 },
+          setOptions: [],
+        },
+      },
+    });
+  });
+  for (let i = 0; i < 3; i++) await local.plus.click();
+  if (await page.locator('.qty-sheet').isVisible())
+    await page.locator('.qty-sheet-details').click();
+  else await page.locator('.card-wrap .card-open').first().press('Enter');
+  await page.getByTitle('Move this card to another collection').click();
+  await page.getByRole('radio', { name: /Bulk/ }).click();
+  await page.getByRole('button', { name: 'Move', exact: true }).click();
+  await settle(page);
+  expect(moves).toEqual([]);
+  server.release();
+  await expect(page.locator('[data-card-id="' + initial.id + '"]')).toHaveCount(0);
+  expect(moves).toEqual([
+    {
+      targetCollectionId: collections[1].id,
+      quantity: 4,
+      quantityFoil: 0,
+      quantityEtched: 0,
+      seen: snapshot(4),
+    },
+  ]);
+  expect(server.count()).toBe(4);
+});
+
+test('Undo then plus uses the restored row before the page reload', async ({ page }) => {
+  const server = binder(1);
+  await server.open(page);
+  const local = await controls(page);
+  await local.plus.click();
+  if (await page.locator('.qty-sheet').isVisible()) await page.locator('.qty-sheet-close').click();
+  await page.route('**' + path + '/query', () => {});
+  await page.route('**/api/collections/undo/00000000-0000-4000-8000-000000000042', (r) => {
+    expect(r.request().method()).toBe('POST');
+    expect(r.request().postDataJSON()).toEqual({});
+    if (server.count() !== 2) return r.fulfill({ status: 409 });
+    server.undo();
+    return r.fulfill({ status: 204 });
+  });
+  await page.getByRole('button', { name: 'Undo', exact: true }).click();
+  await expect(page.getByText('Change undone.')).toBeVisible();
+  const again = await controls(page);
+  await again.plus.click();
+  await expect.poll(server.count).toBe(2);
+  await expect(again.count).toHaveText('2');
+  expect(server.conflicts()).toBe(0);
+  expect(server.writes).toEqual(Array(2).fill({ quantity: 2, quantityFoil: 0, seen: snapshot(1) }));
+  await expect(page.getByText(/another device/)).toHaveCount(0);
+});
+
+test('stalled press reloads once and the message clears the counter', async ({ page }, info) => {
+  const server = binder(1);
+  await page.clock.install();
+  await server.open(page, true);
+  const local = await controls(page);
+  const queries = server.queries();
+  await local.plus.click();
+  await expect.poll(() => server.writes.length).toBe(1);
+  await page.clock.fastForward(20001);
+  const toast = page.locator('.toast-stack .toast');
+  await expect(toast).toContainText(
+    initial.cardDetails.name + ' may have changed. The server did not reply.',
+    { timeout: 3500 },
+  );
+  await expect(local.count).toHaveText('1');
+  expect(server.queries()).toBe(queries + 1);
+  expect(server.writes).toEqual([{ quantity: 2, quantityFoil: 0, seen: snapshot(1) }]);
+  for (const [width, height] of info.project.name === 'se-375'
+    ? [
+        [375, 667],
+        [320, 568],
+      ]
+    : [[1280, 800]]) {
+    await resize(page, { width, height });
+    await textScale(page, 2);
+    await settle(page);
+    await capture(page, 'timeout-' + width);
+    await tokenDump(page.locator('.toast-stack .toast, .toast-stack .toast *'), 'timeout-' + width);
+    const box = (await toast.boundingBox())!;
+    const plus = (await local.plus.boundingBox())!;
+    await tokenDump(local.plus, 'counter-' + width);
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(
+      await toast.evaluate(
+        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+      ),
+    ).toBe(true);
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(width);
+    expect(box.y + box.height).toBeLessThanOrEqual(height);
+    expect(
+      box.y + box.height <= plus.y ||
+        box.y >= plus.y + plus.height ||
+        box.x >= plus.x + plus.width ||
+        box.x + box.width <= plus.x,
+    ).toBe(true);
+  }
+});
+
+test('deck moves all three new copies to Maybe as soon as the rules allow it', async ({
+  page,
+  context,
+}) => {
+  await routeFixtures(page);
+  await page.clock.install();
+  const first = deck.cards[0];
+  let count = first.quantity;
+  let moved = false;
+  const base = '/api/decks/' + deck.id;
+  const legality = () => ({
+    isLegal: count <= 4 || moved,
+    isComplete: !moved,
+    issues: moved ? ['DeckSize'] : [],
+    cardCount: 56 + (moved ? 0 : count),
+    minCards: 60,
+    maxCards: null,
+    cards:
+      count > 4 && !moved
+        ? [
+            {
+              oracleId: first.oracleId,
+              name: first.cardDetails.name,
+              copies: count,
+              issues: ['TooManyCopies'],
+              outsideColors: [],
+              limit: 4,
+            },
+          ]
+        : [],
+  });
+  const row = () => ({ ...first, ...snapshot(count), board: moved ? 'maybe' : 'main' });
+  const writes: unknown[] = [];
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**' + base, (r) =>
+    r.fulfill({
+      json: {
+        ...deck,
+        format: 'modern',
+        legality: legality(),
+        cards: [row(), { ...deck.cards[1], quantity: 56 }],
+      },
+    }),
+  );
+  await page.route('**' + base + '/legality', (r) => r.fulfill({ json: legality() }));
+  await page.route('**' + base + '/cards/' + first.id, async (r) => {
+    expect(r.request().method()).toBe('PUT');
+    const body = r.request().postDataJSON();
+    writes.push(body);
+    if (writes.length === 1) await held;
+    if (Object.entries(snapshot(count)).some(([k, v]) => body.seen[k] !== v))
+      return r.fulfill({
+        status: 409,
+        json: { detail: 'This card changed. Reload and try again.' },
+      });
+    count = body.quantity;
+    moved = body.board === 'maybe';
+    if (!moved) await r.fulfill({ json: row() });
+  });
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await page
+    .getByRole('button', { name: first.cardDetails.name, exact: true })
+    .first()
+    .press('Enter');
+  const plus = page.getByRole('button', { name: 'Add Another' });
+  for (let i = 0; i < 3; i++) await plus.click();
+  await page.keyboard.press('Escape');
+  const panel = await openRules(page);
+  const move = panel.locator('[data-fix="maybe"]');
+  await expect(move).toHaveCount(0);
+  expect(writes).toHaveLength(1);
+  release();
+  await move.click();
+  await expect.poll(() => moved).toBe(true);
+  await page.clock.fastForward(20001);
+  await expect(page.locator('.toast-stack .toast')).toContainText(
+    first.cardDetails.name + ' may have changed. The server did not reply.',
+    { timeout: 3500 },
+  );
+  await expect(move).toHaveCount(0);
+  await textScale(page, 2);
+  await settle(page);
+  await capture(page, 'timeout-deck');
+  if (page.viewportSize()?.width === 375) {
+    await resize(page, { width: 320, height: 568 });
+    await settle(page);
+    await capture(page, 'timeout-deck-320');
+    await expect(page.locator('.toast-stack .toast')).toBeInViewport({ ratio: 1 });
+  }
+  expect(writes).toEqual([
+    ...[4, 5, 6].map((n) => ({ quantity: n + 1, quantityFoil: 0, seen: snapshot(n) })),
+    { ...snapshot(7), board: 'maybe', seen: snapshot(7) },
+  ]);
 });

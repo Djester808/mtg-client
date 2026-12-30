@@ -1,3 +1,5 @@
+import { CountWrites } from '../../services/count-writes.service';
+import { seenCard } from '../../utils/seen-cards';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
 import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
@@ -66,10 +68,11 @@ import {
 import { HeightVarDirective } from '../../directives/height-var.directive';
 import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
-import { ActionsSubject, Store } from '@ngrx/store';
-import { sessionChanges } from '../../store/session-boundary';
+import { ScannedActionsSubject, Store } from '@ngrx/store';
 import { toObservable } from '@angular/core/rxjs-interop';
+import { sessionChanges } from '../../store/session-boundary';
 import {
+  NEVER,
   combineLatest,
   startWith,
   distinctUntilChanged,
@@ -503,22 +506,28 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** Moves every copy the rules count to Maybe. The server folds rows, so the deck is re-read. */
   private moveToMaybe(deck: DeckDetailDto, oracleId: string): void {
-    const moves = judgedRows(deck, oracleId).map((c) => {
-      const counts = {
-        quantity: c.quantity,
-        quantityFoil: c.quantityFoil,
-        quantityEtched: c.quantityEtched ?? 0,
-      };
-      return this.deckApi.updateCard(this.deckId, c.id, {
-        ...counts,
-        board: 'maybe',
-        seen: { board: this.boardOf(c), ...counts },
-      });
-    });
-    // Read again in place: a load would blank the page and lose the scroll.
-    const reload = () => this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+    const moves = judgedRows(deck, oracleId).map((c) =>
+      this.writes.move(
+        deck.id,
+        c.id,
+        c.cardDetails?.name ?? 'The card',
+        (seen = seenCard(c)) =>
+          this.deckApi.updateCard(deck.id, c.id, {
+            ...seen,
+            board: 'maybe',
+            seen,
+          }),
+        (row) => row,
+      ),
+    );
+    // Read again in place: a load would blank the page and lose the scroll. A page that was
+    // left loads afresh, and a refresh from it would cancel the next deck's.
+    const reload = () => {
+      if (!this.destroyed) this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+    };
+    // Not ended with the page: cancelling a turn in the queue drops the writes behind it.
     concat(...moves)
-      .pipe(takeUntil(this.destroy$))
+      .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         complete: reload,
         error: (err) => {
@@ -635,6 +644,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   showPublishModal = false;
   private readonly publicationDrafts = inject(OwnerDraftsService);
+  private readonly writes = inject(CountWrites);
+  private readonly sessionEnd = sessionChanges(
+    inject(ScannedActionsSubject, { optional: true }) ?? NEVER,
+  );
   private readonly toast = inject(ToastService);
   private readonly sendSave = injectSaveAnswer();
   readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
@@ -3217,6 +3230,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.showSidePanel = false;
       this.showSearchPanel = true;
     } else {
+      if (this.commanderSearchMode) this.commanderEntry.release();
       this.showSearchPanel = false;
       this.commanderSearchMode = false;
       // Build is opened from the View panel, so focus returns to View once the board and its
@@ -3536,8 +3550,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.addCommanderCard(deck, oracleId, { scryfallId });
   }
 
-  private readonly sessionEnded = sessionChanges(inject(ActionsSubject));
-
   /** Both slots add first. Keep the answer across navigation, never across accounts. */
   private addCommanderCard(
     deck: DeckDetailDto,
@@ -3550,7 +3562,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cpSlotDragOver = false;
     this.deckApi
       .addCard(deck.id, { oracleId, ...(!second && pick), quantity: 1, board: 'main' })
-      .pipe(takeUntil(this.sessionEnded))
+      .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         next: (row) => {
           this.addingCommander = this.addingPartner = false;

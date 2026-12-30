@@ -17,6 +17,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject } from 'rxjs';
+import { CountWrites } from '../../services/count-writes.service';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -6810,6 +6811,19 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(api.updateCard).toHaveBeenCalledTimes(2);
   });
 
+  it('leaving during To Maybe does not drop the deck write waiting behind it', async () => {
+    const { click, fixture, reply } = await fixPage();
+    click('.status-fix[data-fix="maybe"]');
+    let saved = 0;
+    TestBed.inject(CountWrites)
+      .add('deck-1', () => of(priced(3)), { oracleId: 'o', scryfallId: 'p', quantity: 1 })
+      .subscribe(() => saved++);
+    fixture.destroy();
+    reply.next(priced(3));
+    reply.complete();
+    expect(saved).toBe(1);
+  });
+
   for (const fix of ['keep', 'remove']) {
     it(`a second press of ${fix} sends nothing until the server judges again`, async () => {
       const { click, store } = await fixPage();
@@ -7266,7 +7280,11 @@ describe('DeckDetailComponent — a Free arrange drag held past an end column', 
 });
 
 describe('DeckDetailComponent — designating commanders', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    // Build is remembered on the device, so a later spec would start in it.
+    localStorage.removeItem('deck-swap-mode');
+  });
 
   const legend = (id: string) =>
     makeDeckCard({
@@ -7530,8 +7548,18 @@ describe('DeckDetailComponent — designating commanders', () => {
     expect(back).toHaveBeenCalledTimes(1);
     dispatchEvent(new PopStateEvent('popstate'));
     fixture.destroy();
-    // Build is remembered on the device, so the next spec would start in it.
-    localStorage.removeItem('deck-swap-mode');
+  });
+
+  it('gives the entry back when Build is left with Find commander open', async () => {
+    const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+    component.toggleSwapMode();
+    component.openSidePanel('commander');
+    component.openCommanderSearch();
+    const back = spyOn(history, 'back');
+    component.toggleSwapMode();
+    expect(back).toHaveBeenCalledTimes(1);
+    dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
   });
 
   it('gives back the drawer history entry when a format change closes it', async () => {

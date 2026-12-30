@@ -1,3 +1,4 @@
+import { CountWrites } from '../services/count-writes.service';
 import { Actions } from '@ngrx/effects';
 import { Action } from '@ngrx/store';
 import { Subject, of } from 'rxjs';
@@ -33,10 +34,17 @@ for (const kind of ['deck', 'collection'] as const) {
       const toast: any = { error: jasmine.createSpy(), show: jasmine.createSpy() };
       effects =
         kind === 'deck'
-          ? new DeckEffects(new Actions(actions), api, toast, store)
-          : new CollectionEffects(new Actions(actions), api, toast, store, {
-              url: '/collection',
-            } as never);
+          ? new DeckEffects(new Actions(actions), api, toast, store, new CountWrites())
+          : new CollectionEffects(
+              new Actions(actions),
+              api,
+              toast,
+              store,
+              {
+                url: '/collection',
+              } as never,
+              new CountWrites(),
+            );
     });
     const create = () =>
       kind === 'deck'
