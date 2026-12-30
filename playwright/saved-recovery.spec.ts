@@ -411,6 +411,13 @@ for (const screen of ['binder', 'deck'] as const)
       const panel = page.locator('.stale-rows').filter({ visible: true });
       const again = panel.getByRole('button', { name: 'Try again' });
       await expect(again).toBeEnabled();
+      await settleLayout(page);
+      await capture(page, `build-first-${screen}-${width}x${height}-${scale}`);
+      // At the reader's own text size the whole line is on screen as it comes.
+      if (scale === 1) {
+        const box = (await panel.boundingBox())!;
+        expect(box.y + box.height).toBeLessThanOrEqual(height);
+      }
       await again.evaluate((el) => el.scrollIntoView({ block: 'nearest' }));
       await settleLayout(page);
       await capture(page, `build-${screen}-${width}x${height}-${scale}`);

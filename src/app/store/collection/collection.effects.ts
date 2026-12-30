@@ -1,5 +1,5 @@
 import { CountWrites } from '../../services/count-writes.service';
-import { restartOnSessionChange } from '../session-boundary';
+import { restartOnSessionChange, sessionChanges } from '../session-boundary';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
@@ -75,6 +75,7 @@ export class CollectionEffects {
         return this.api.getCollection(id).pipe(
           withLatestFrom(this.store.select((latest) => latest.collection)),
           concatMap(([collection, latest]) => {
+            this.writes.reloaded(id, collection.cards);
             const success = CollectionActions.loadCollectionSuccess({ collection });
             const after = writesFor(latest, id);
             // A write pending now was pending at the start or has been numbered since; one
@@ -128,6 +129,7 @@ export class CollectionEffects {
           }),
           take(1),
           filter((collection) => collection.id === id),
+          tap((collection) => this.writes.reloaded(id, collection.cards)),
           map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
             of(
@@ -254,9 +256,15 @@ export class CollectionEffects {
   addCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.addCard),
-      mergeMap(({ collectionId, request }) =>
+      withLatestFrom(this.store.select((state) => state?.collection?.activeCollection)),
+      mergeMap(([{ collectionId, request }, active]) =>
         this.writes
-          .add(collectionId, () => this.api.addCard(collectionId, request))
+          .add(
+            collectionId,
+            () => this.api.addCard(collectionId, request),
+            request,
+            active?.id === collectionId ? active.cards : [],
+          )
           .pipe(
             map(({ summary, ...card }) =>
               CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
@@ -286,33 +294,46 @@ export class CollectionEffects {
     ),
   );
 
-  // concatMap for the same reason as updateCard: a move is relative arithmetic on both
-  // collections, so two in flight at once could interleave and double-count.
+  // Subscribe at dispatch so later presses cannot jump ahead of a waiting move.
   moveCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCard),
-      concatMap(({ collectionId, cardId, request, targetName, cardName }) =>
+      mergeMap(({ collectionId, cardId, request, targetName, cardName }) =>
         // The undo banner is the move's one confirmation, with Undo on it (MtgEngine#441).
-        this.api.moveCard(collectionId, cardId, request, `Moved ${cardName} to ${targetName}`).pipe(
-          map((result) =>
-            CollectionActions.moveCardSuccess({
-              collectionId,
-              cardId,
-              result,
-              targetCollectionId: request.targetCollectionId,
-              targetName,
-            }),
-          ),
-          catchError((err) =>
-            of(
-              CollectionActions.moveCardFailure({
+        this.writes
+          .move(
+            collectionId,
+            cardId,
+            cardName,
+            (seen) =>
+              this.api.moveCard(
                 collectionId,
+                cardId,
+                seen ? { ...request, seen } : request,
+                `Moved ${cardName} to ${targetName}`,
+              ),
+            (result) => result.sourceRemainder,
+          )
+          .pipe(
+            map((result) =>
+              CollectionActions.moveCardSuccess({
+                collectionId,
+                cardId,
+                result,
                 targetCollectionId: request.targetCollectionId,
-                error: describeHttpError(err),
+                targetName,
               }),
             ),
+            catchError((err) =>
+              of(
+                CollectionActions.moveCardFailure({
+                  collectionId,
+                  targetCollectionId: request.targetCollectionId,
+                  error: describeHttpError(err),
+                }),
+              ),
+            ),
           ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
@@ -321,12 +342,14 @@ export class CollectionEffects {
   moveCards$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCards),
-      concatMap(({ collectionId, cardIds, targetCollectionId, targetName, seen, what }) =>
-        this.api
-          .moveCards(
-            collectionId,
-            { targetCollectionId, cardIds, ...(seen && { seen }) },
-            `Moved ${what ?? `${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
+      mergeMap(({ collectionId, cardIds, targetCollectionId, targetName, seen, what }) =>
+        this.writes
+          .bulk(collectionId, () =>
+            this.api.moveCards(
+              collectionId,
+              { targetCollectionId, cardIds, ...(seen && { seen }) },
+              `Moved ${what ?? `${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
+            ),
           )
           .pipe(
             map((result) =>
@@ -417,7 +440,16 @@ export class CollectionEffects {
         CollectionActions.mergeCollectionsFailure,
       ),
       filter((action) => !('stale' in action && action.stale)),
-      map(({ collectionId }) => CollectionActions.refreshCollection({ id: collectionId })),
+      // A timeout is already past the page's 15 s fallback. Do not let that
+      // fallback publish stale counts while the next press is still saving.
+      mergeMap(({ collectionId }) =>
+        this.writes.busy(collectionId).pipe(
+          filter((busy) => !busy),
+          take(1),
+          takeUntil(sessionChanges(this.actions$)),
+          map(() => CollectionActions.refreshCollection({ id: collectionId })),
+        ),
+      ),
     ),
   );
 
@@ -444,6 +476,8 @@ export class CollectionEffects {
         if (action.type === CollectionActions.updateCardSuccess.type && action.removedIds?.length)
           // mutation-gate equivalent `active.fold.local`: the reducer sets fold for this active id before effects see the success.
           return active?.id === action.collectionId && !active.fold?.local;
+        // A move's totals are the source's, and the open target was not read after it landed.
+        if ('targetCollectionId' in action && active?.id === action.targetCollectionId) return true;
         // The mutation summary has no count for the active query.
         return (
           (action.type === CollectionActions.updateCardSuccess.type && action.restore) ||
@@ -530,7 +564,7 @@ export class CollectionEffects {
     private toast: ToastService,
     private store: Store<AppState>,
     private router: Router,
-    private writes: CountWrites = new CountWrites(),
+    private writes: CountWrites,
   ) {}
 
   private onListPage(): boolean {

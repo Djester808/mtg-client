@@ -1,3 +1,5 @@
+import { makeCard } from '../../testing/test-factories';
+import { CollectionMetadataApiService } from '../../services/collection-metadata-api.service';
 import { provideHttpClient } from '@angular/common/http';
 import {
   HttpTestingController,
@@ -7,9 +9,11 @@ import {
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { Store, provideStore } from '@ngrx/store';
-import { merge, Subscription } from 'rxjs';
+import { merge, of, Subscription } from 'rxjs';
+import { CountWrites } from '../../services/count-writes.service';
 import { CollectionCopiesService } from '../../collection/collection-detail/collection-copies.service';
 import { CollectionCardDto, CollectionDetailDto } from '../../models/card.models';
+import { MoveCardResultDto } from '../../models/collection.models';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { ToastService } from '../../services/toast.service';
 import { saveAuth, clearAuth } from '../../services/auth-storage';
@@ -22,7 +26,7 @@ describe('Two readers editing copies', () => {
   const url = '/api/collections/c';
   const card = url + '/cards/r';
   const seen = (quantity: number, quantityFoil = 0, quantityEtched = 0) => ({
-    board: 'main',
+    board: 'main' as const,
     quantity,
     quantityFoil,
     quantityEtched,
@@ -91,9 +95,12 @@ describe('Two readers editing copies', () => {
       effects.updateCard$,
       effects.removeCard$,
       effects.addCard$,
+      effects.moveCard$,
+      effects.moveCards$,
       effects.refreshCollection$,
       effects.resyncAfterCardFailure$,
       effects.loadCollection$,
+      effects.refreshPageAfterMutation$,
     ).subscribe((a) => store.dispatch(a));
     sub.add(effects.notifyFailure$.subscribe());
     sub.add(store.select('collection').subscribe((s) => (state = s)));
@@ -256,11 +263,512 @@ describe('Two readers editing copies', () => {
     http.expectOne(url + '/query').flush(page());
     expect(messages).toEqual([
       'Count changed on another device.',
-      'Card removed on another device. Change not saved.',
+      'Card is no longer here. Change not saved.',
     ]);
     expect(shown()).toBeUndefined();
     tick(10000);
   }));
+  it('moves a chosen split only after all three presses, using every confirmed finish', () => {
+    press();
+    press();
+    press();
+    store.dispatch(
+      actions.moveCard({
+        collectionId: 'c',
+        cardId: 'r',
+        cardName: 'Island',
+        targetName: 'Trades',
+        request: {
+          targetCollectionId: 't',
+          seen: seen(4),
+          quantity: 1,
+          quantityFoil: 0,
+          quantityEtched: 0,
+        },
+      }),
+    );
+    http.expectNone(card + '/move');
+    put(1, 2).flush(row(2, 1, 2));
+    put(2, 3, 1, 2).flush(row(3, 1, 2));
+    put(3, 4, 1, 2).flush(row(4, 1, 2));
+    const move = http.expectOne({ method: 'POST', url: card + '/move' });
+    expect(move.request.body).toEqual({
+      targetCollectionId: 't',
+      seen: seen(4, 1, 2),
+      quantity: 1,
+      quantityFoil: 0,
+      quantityEtched: 0,
+    });
+    press();
+    move.flush({ target: { ...row(1), id: 'target' }, sourceRemainder: row(3, 1, 2) });
+    put(3, 4, 1, 2).flush(row(4, 1, 2));
+    expect(shown()).toEqual(row(4, 1, 2));
+  });
+
+  for (const action of ['move', 'remove']) {
+    it(
+      'waits for a press before a checked bulk ' + action + ' without widening the selection',
+      () => {
+        press();
+        const cardIds = ['r'];
+        const snapshot = [seen(2)];
+        const targetCollectionId = 't';
+        if (action === 'move')
+          store.dispatch(
+            actions.moveCards({
+              collectionId: 'c',
+              cardIds,
+              targetCollectionId,
+              targetName: 'Trades',
+              seen: snapshot,
+            }),
+          );
+        else
+          TestBed.inject(CollectionMetadataApiService)
+            .bulk('c', cardIds, 'remove', null, null, null, snapshot)
+            .subscribe((result) =>
+              store.dispatch(
+                actions.bulkEditSuccess({ collectionId: 'c', result: result.changes! }),
+              ),
+            );
+        const endpoint = url + '/cards/' + (action === 'move' ? 'move' : 'bulk');
+        http.expectNone(endpoint);
+        put(1, 2).flush(row(2));
+        const bulk = http.expectOne({ method: 'POST', url: endpoint });
+        expect(bulk.request.body).toEqual(
+          action === 'move'
+            ? { cardIds, targetCollectionId, seen: snapshot }
+            : { cardIds, action, tag: null, condition: null, locationId: null, seen: snapshot },
+        );
+        bulk.flush(
+          action === 'move'
+            ? { cardsMoved: 1, cardsFolded: 0, copiesTransferred: 2, removedCardIds: cardIds }
+            : { affected: 1, changes: { rows: [], removedIds: cardIds } },
+        );
+        expect(shown()).toBeUndefined();
+      },
+    );
+  }
+
+  it('uses the restored count after Undo has drained but before the page returns', () => {
+    saveAuth('token', 'Owner');
+    const undo = TestBed.inject(CollectionUndoService);
+    press();
+    put(1, 2).flush(row(2), { headers: undoHeaders('one') });
+    undo.undo(undo.offer()!);
+    restored('one');
+    owned();
+    press();
+    http.expectNone(card);
+    read(row(1));
+    put(1, 2).flush(row(2));
+    owned();
+    expect(shown().quantity).toBe(2);
+    expect(messages).toEqual([]);
+  });
+
+  for (const count of [1, 2, 5]) {
+    it(
+      'compares a lost reply with the stored count of ' + count,
+      fakeAsync(() => {
+        press();
+        press();
+        put(1, 2).error(new ProgressEvent('error'));
+        http.expectNone(card);
+        read(row(count));
+        put(count, count + 1).flush(row(count + 1));
+        tick();
+        http.expectOne(url + '/query').flush(page(row(count + 1)));
+        expect(shown().quantity).toBe(count + 1);
+        expect(messages).toEqual([
+          'Cannot reach the server',
+          ...(count === 5 ? ['Count changed on another device.'] : []),
+        ]);
+        tick(10000);
+      }),
+    );
+  }
+
+  it('ends a stuck write at 20 seconds, lets a different row through and rebases only the waiting press', fakeAsync(() => {
+    const other = { ...row(3), id: 's', oracleId: 'os' };
+    load({ ...row(1), cardDetails: makeCard({ name: 'Island' }) }, other);
+    press();
+    const first = put(1, 2);
+    tick(19000);
+    press(1, other);
+    press();
+    tick(999);
+    expect(first.cancelled).toBeFalse();
+    http.expectNone(url + '/cards/s');
+    tick(1);
+    expect(first.cancelled).toBeTrue();
+    expect(messages).toEqual(['Island may have changed. The server did not reply.']);
+    const second = http.expectOne(url + '/cards/s');
+    expect(second.request.body).toEqual({ quantity: 4, quantityFoil: 0, seen: seen(3) });
+    second.flush({ ...other, quantity: 4 });
+    read(row(2));
+    put(2, 3).flush(row(3));
+    tick();
+    http.expectOne(url + '/query').flush(page(row(3), { ...other, quantity: 4 }));
+    expect(state.activeCollection!.cards.map((c) => c.quantity)).toEqual([3, 4]);
+    expect(state.pendingCardUpdates).toEqual({});
+    tick(5000);
+  }));
+
+  it('does not blame another reader when a lost add landed before a waiting plus', fakeAsync(() => {
+    load({ ...row(1), cardDetails: makeCard({ name: 'Island' }) });
+    const request = { oracleId: 'o', scryfallId: 'p', quantity: 1 };
+    store.dispatch(actions.addCard({ collectionId: 'c', request }));
+    press();
+    const add = http.expectOne(url + '/cards');
+    expect(add.request.body).toEqual(request);
+    tick(20000);
+    expect(add.cancelled).toBeTrue();
+    http.expectNone(url + '/query');
+    expect(messages).toEqual(['Island may have changed. The server did not reply.']);
+    read(row(2));
+    put(2, 3).flush(row(3));
+    tick();
+    http.expectOne(url + '/query').flush(page(row(3)));
+    expect(shown().quantity).toBe(3);
+    expect(messages.length).toBe(1);
+    tick(5000);
+  }));
+
+  it('checks the remainder after losing a move reply before changing that row', fakeAsync(() => {
+    load(row(3));
+    const request = {
+      targetCollectionId: 't',
+      seen: seen(3),
+      quantity: 1,
+      quantityFoil: 0,
+      quantityEtched: 0,
+    };
+    store.dispatch(
+      actions.moveCard({
+        collectionId: 'c',
+        cardId: 'r',
+        cardName: 'Island',
+        targetName: 'Trades',
+        request,
+      }),
+    );
+    press();
+    const move = http.expectOne(card + '/move');
+    expect(move.request.body).toEqual(request);
+    move.error(new ProgressEvent('error'));
+    read(row(2));
+    put(2, 3).flush(row(3));
+    tick();
+    http.expectOne(url + '/query').flush(page(row(3)));
+    expect(shown().quantity).toBe(3);
+    expect(messages).toEqual(['Cannot reach the server']);
+    tick(5000);
+  }));
+
+  it('does not attribute a change of board alone to someone changing the count', () => {
+    press();
+    conflict(put(1, 2));
+    const side = { ...row(1), board: 'side' };
+    read(side);
+    const retry = http.expectOne(card);
+    expect(retry.request.body).toEqual({
+      quantity: 2,
+      quantityFoil: 0,
+      seen: { ...seen(1), board: 'side' },
+    });
+    retry.flush({ ...side, quantity: 2 });
+    expect(shown().quantity).toBe(2);
+    expect(messages).toEqual([]);
+  });
+
+  it('names the card when Undo times out and releases the next press', fakeAsync(() => {
+    saveAuth('token', 'Owner');
+    const undo = TestBed.inject(CollectionUndoService);
+    const island = { ...row(2), cardDetails: makeCard({ name: 'Island' }) };
+    press();
+    put(1, 2).flush(island, { headers: undoHeaders('one') });
+    owned();
+    undo.undo(undo.offer()!);
+    const restore = http.expectOne('/api/collections/undo/one');
+    press();
+    tick(20000);
+    expect(restore.cancelled).toBeTrue();
+    expect(undo.busy()).toBeFalse();
+    expect(undo.error()).toBe('Island may have changed. The server did not reply.');
+    read(row(1));
+    put(1, 2).flush(island);
+    owned();
+    expect(shown().quantity).toBe(2);
+    expect(messages).toEqual([]);
+  }));
+
+  const refreshFails = () => {
+    tick();
+    http.expectOne(url + '/query').flush(null, { status: 503, statusText: 'Unavailable' });
+  };
+  const losePress = () => {
+    press();
+    put(1, 2).error(new ProgressEvent('error'));
+    refreshFails();
+  };
+
+  it('says nothing was saved when the read before a write times out, and keeps what was lost', fakeAsync(() => {
+    load({ ...row(1), cardDetails: makeCard({ name: 'Island' }) });
+    losePress();
+    press();
+    const check = http.expectOne(url + '/rows');
+    tick(20000);
+    expect(check.cancelled).toBeTrue();
+    expect(messages).toEqual(['The change to Island was not saved. The server did not reply.']);
+    refreshFails();
+    press();
+    read(row(5));
+    put(5, 6).flush(row(6));
+    expect(messages).toContain('Count changed on another device.');
+    tick(20000);
+  }));
+
+  it('gives each request of a slow but answering server its own twenty seconds', fakeAsync(() => {
+    press();
+    const first = put(1, 2);
+    tick(15000);
+    conflict(first);
+    const check = http.expectOne(url + '/rows');
+    tick(15000);
+    expect(check.cancelled).toBeFalse();
+    check.flush([row(4)]);
+    const again = put(4, 5);
+    tick(15000);
+    expect(again.cancelled).toBeFalse();
+    again.flush(row(5));
+    expect(shown().quantity).toBe(5);
+    tick(20000);
+  }));
+
+  it('does not blame another device when a lost write lands after the page was read again', fakeAsync(() => {
+    press();
+    put(1, 2).error(new ProgressEvent('error'));
+    tick();
+    http.expectOne(url + '/query').flush(page(row(1)));
+    press();
+    read(row(2));
+    put(2, 3).flush(row(3));
+    expect(messages).toEqual(['Cannot reach the server']);
+    tick(20000);
+  }));
+
+  it('forgets a lost write once a later add is answered', fakeAsync(() => {
+    losePress();
+    store.dispatch(
+      actions.addCard({
+        collectionId: 'c',
+        request: { oracleId: 'o', scryfallId: 'p', quantity: 1 },
+      }),
+    );
+    http.expectOne(url + '/cards').flush(row(5));
+    const before = shown().quantity;
+    press();
+    put(before, before + 1).flush(row(before + 1));
+    tick(20000);
+  }));
+
+  it('forgets a lost write once the binder is opened again with other counts', fakeAsync(() => {
+    losePress();
+    store.dispatch(actions.loadCollection({ id: 'c' }));
+    http.expectOne(url + '/query').flush(page(row(7)));
+    press();
+    put(7, 8).flush(row(8));
+    tick(20000);
+  }));
+
+  it('says a press behind a whole move was not saved, without naming another device', () => {
+    store.dispatch(
+      actions.moveCard({
+        collectionId: 'c',
+        cardId: 'r',
+        cardName: 'Island',
+        targetName: 'Trades',
+        request: { targetCollectionId: 't', seen: seen(1) },
+      }),
+    );
+    press();
+    http
+      .expectOne(card + '/move')
+      .flush({ target: { ...row(1), id: 'target' }, sourceRemainder: null });
+    expect(messages).toEqual(['Card is no longer here. Change not saved.']);
+    http.expectOne(url + '/query').flush(page());
+  });
+
+  it('sends no move for a card whose last copy the press ahead of it removed', () => {
+    load(row(1));
+    press(-1);
+    store.dispatch(
+      actions.moveCard({
+        collectionId: 'c',
+        cardId: 'r',
+        cardName: 'Island',
+        targetName: 'Trades',
+        request: { targetCollectionId: 't', seen: seen(1) },
+      }),
+    );
+    http.expectNone(card + '/move');
+    remove().flush({ removedIds: ['r'], rows: [] });
+    http.expectNone(card + '/move');
+    expect(messages).toEqual(['Island is no longer here. Nothing moved.']);
+    http.expectOne(url + '/query').flush(page());
+  });
+
+  const lostWrites = {
+    'its own removal': () => {
+      press(-1);
+      press(1, row(1));
+      remove().error(new ProgressEvent('error'));
+    },
+    'its own whole move': () => {
+      store.dispatch(
+        actions.moveCard({
+          collectionId: 'c',
+          cardId: 'r',
+          cardName: 'Island',
+          targetName: 'Trades',
+          request: { targetCollectionId: 't', seen: seen(1) },
+        }),
+      );
+      press();
+      http.expectOne(card + '/move').error(new ProgressEvent('error'));
+    },
+  };
+  for (const [what, lose] of Object.entries(lostWrites))
+    it(
+      'does not name another device for a press behind ' + what + ' that lost its reply',
+      fakeAsync(() => {
+        lose();
+        read();
+        tick();
+        http.expectOne(url + '/query').flush(page());
+        expect(messages).toEqual([
+          'Cannot reach the server',
+          'Card is no longer here. Change not saved.',
+        ]);
+        tick(20000);
+      }),
+    );
+
+  it('does not name another device for a press behind the Undo of an add', () => {
+    TestBed.inject(CountWrites)
+      .undo('c', () => of(undefined), 'r')
+      .subscribe();
+    press();
+    read();
+    http.expectOne(url + '/query').flush(page());
+    expect(messages).toEqual(['Card is no longer here. Change not saved.']);
+  });
+
+  it('forgets a lost write once a split move of that row is answered', fakeAsync(() => {
+    losePress();
+    store.dispatch(
+      actions.moveCard({
+        collectionId: 'c',
+        cardId: 'r',
+        cardName: 'Island',
+        targetName: 'Trades',
+        request: { targetCollectionId: 't', seen: seen(1) },
+      }),
+    );
+    http
+      .expectOne(card + '/move')
+      .flush({ target: { ...row(1), id: 'target' }, sourceRemainder: row(1) });
+    const before = shown().quantity;
+    press();
+    put(before, before + 1).flush(row(before + 1));
+    tick(20000);
+  }));
+
+  it('forgets a lost write when the session changes', fakeAsync(() => {
+    TestBed.inject(CollectionUndoService);
+    losePress();
+    store.dispatch(AuthActions.logout());
+    press();
+    put(1, 2).flush(row(2));
+    tick(20000);
+  }));
+
+  it('keeps a lost write when the page is read while another write is queued', fakeAsync(() => {
+    const other = { ...row(3), id: 's', oracleId: 'os' };
+    load(row(1), other);
+    losePress();
+    press(1, other);
+    store.dispatch(actions.loadCollection({ id: 'c' }));
+    http.expectOne(url + '/query').flush(page(row(7), other));
+    http.expectOne(url + '/cards/s').flush({ ...other, quantity: 4 });
+    press();
+    read(row(7));
+    put(7, 8).flush(row(8));
+    // A page opened during a write is read once more when the writes are done.
+    tick();
+    http
+      .match(url + '/query')
+      .filter((r) => !r.cancelled)
+      .forEach((r) => r.flush(page(row(8), { ...other, quantity: 4 })));
+    tick(20000);
+  }));
+
+  it('keeps a lost add of one language away from the row of another', fakeAsync(() => {
+    const french = { ...row(1), id: 'f', language: 'fr' };
+    load({ ...row(1), language: 'en' }, french);
+    store.dispatch(
+      actions.addCard({
+        collectionId: 'c',
+        request: { oracleId: 'o', scryfallId: 'p', quantity: 1, language: 'fr' },
+      }),
+    );
+    http.expectOne(url + '/cards').error(new ProgressEvent('error'));
+    refreshFails();
+    press(1, french);
+    read({ ...row(1), language: 'en' }, french);
+    http.expectOne(url + '/cards/f').flush({ ...french, quantity: 2 });
+    tick(20000);
+  }));
+
+  it('reads an open target page again when a move lands there late', () => {
+    store.dispatch(
+      actions.loadCollectionSuccess({
+        collection: {
+          id: 't',
+          cards: [],
+          pageData: { total: 0, totalRows: 0, page: 1, pageSize: 50 },
+        } as unknown as CollectionDetailDto,
+      }),
+    );
+    store.dispatch(
+      actions.moveCardSuccess({
+        collectionId: 'c',
+        cardId: 'r',
+        targetCollectionId: 't',
+        targetName: 'Trades',
+        // The totals are the source binder's, so only the target's page asks for a read.
+        result: {
+          target: { ...row(1), id: 'target' },
+          sourceRemainder: null,
+          summary: { totalRows: 0 },
+        } as unknown as MoveCardResultDto,
+      }),
+    );
+    http.expectOne('/api/collections/t/query').flush({ id: 't', cards: [] });
+  });
+
+  it('gives up on an unanswered bulk removal without repeating it', fakeAsync(() => {
+    let status = 0;
+    TestBed.inject(CollectionMetadataApiService)
+      .bulk('c', ['r'], 'remove', null, null, null, [seen(1)])
+      .subscribe({ error: (e) => (status = e.status) });
+    const removal = http.expectOne(url + '/cards/bulk');
+    tick(20000);
+    expect(removal.cancelled).toBeTrue();
+    expect(status).toBe(504);
+  }));
+
   it('reads the row again for a press queued behind an Undo', () => {
     saveAuth('token', 'Owner');
     const undo = TestBed.inject(CollectionUndoService);

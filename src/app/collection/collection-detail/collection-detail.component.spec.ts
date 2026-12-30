@@ -4885,11 +4885,24 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     page.toggleSwapMode();
     fixture.detectChanges();
     TestBed.inject(OfflineNoticeService).hold();
-    failRead();
+    actions.next(CollectionActions.refreshCollection({ id: 'col-1' }));
+    actions.next(
+      CollectionActions.refreshCollectionFailure({
+        id: 'col-1',
+        status: 500,
+        message: 'The server had a fault.',
+        queryNotice: null,
+      }),
+    );
+    fixture.detectChanges();
 
     expect(barSays()).toBeTrue();
     const again = document.querySelector<HTMLButtonElement>('.side-list-header .stale-rows button');
     expect(again).not.toBeNull();
+    // The short reason only: the side list has no room for the grid panel's two sentences.
+    expect(
+      document.querySelector('.side-list-header .stale-rows .empty-sub')!.textContent!.trim(),
+    ).toBe('Showing what was last loaded.');
     const retry = spyOn(page['paging'], 'retry');
     again?.click();
     expect(retry).toHaveBeenCalled();

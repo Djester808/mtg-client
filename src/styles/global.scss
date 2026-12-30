@@ -6645,11 +6645,31 @@ app-deck-build app-card-search-panel.workspace-panel {
   flex: none;
   width: 100%;
 
+  // From the left edge of what is under it, the button straight after the words: nothing floats.
+  justify-content: flex-start;
+  column-gap: 8px;
+
+  // The words take no more than they need. Without 190 px of room for them (one line) the
+  // button goes below, as in the binder's side list at desktop width.
   .le-text {
-    flex: 1 1 calc(130px * var(--text-scale, 1));
+    flex: 1 1 calc(190px * var(--text-scale, 1));
+    max-width: max-content;
     gap: 0;
     text-align: left;
+    text-wrap: wrap;
     line-height: 1.3;
+  }
+
+  // The meta size and 12 px sides leave the words one line beside the button on a 375px phone.
+  .empty-sub {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .le-action {
+    padding-inline: 12px;
+  }
+
+  @include from($bp-nav) {
+    column-gap: 16px;
   }
 
   // Large text on a small upright phone leaves some 120px under the header: the button comes

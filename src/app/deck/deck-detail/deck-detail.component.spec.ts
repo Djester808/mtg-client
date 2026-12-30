@@ -18,6 +18,7 @@ import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject } from 'rxjs';
+import { CountWrites } from '../../services/count-writes.service';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -1374,6 +1375,16 @@ describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
 
     expect(component.notesDraft).toBe('mine');
     expect(component.notesConflict).toBeFalse();
+  });
+
+  it('reads the deck again after a refused notes save', async () => {
+    const { component, store } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+
+    TestBed.inject(ActionsSubject).next(DeckActions.updateDeckMetaFailure({ error: 'No' }));
+
+    expect(writes(store)).toContain(DeckActions.refreshDeck({ id: 'deck-1' }) as never);
   });
 
   it('offers Try again in Build, outside the inert board, when a held deck’s reread fails', async () => {
@@ -7041,6 +7052,19 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(toast).toHaveBeenCalledTimes(1);
     click('.status-fix[data-fix="maybe"]');
     expect(api.updateCard).toHaveBeenCalledTimes(2);
+  });
+
+  it('leaving during To Maybe does not drop the deck write waiting behind it', async () => {
+    const { click, fixture, reply } = await fixPage();
+    click('.status-fix[data-fix="maybe"]');
+    let saved = 0;
+    TestBed.inject(CountWrites)
+      .add('deck-1', () => of(priced(3)), { oracleId: 'o', scryfallId: 'p', quantity: 1 })
+      .subscribe(() => saved++);
+    fixture.destroy();
+    reply.next(priced(3));
+    reply.complete();
+    expect(saved).toBe(1);
   });
 
   for (const fix of ['keep', 'remove']) {
