@@ -378,18 +378,21 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   toggleMore(button: HTMLElement): void {
     this.moreAnchor = this.moreAnchor ? null : button;
-    this.moreCompact = this.compactHeader;
+    this.moreOpenedRows = this.moreRows;
   }
 
-  /** The header More's menu was opened on; its rows change with it. */
-  private moreCompact = false;
+  /** What decides More's rows, and what it was when the menu opened. */
+  private get moreRows(): string {
+    return `${this.compactHeader}|${this.commanderInMore}`;
+  }
+  private moreOpenedRows = '';
 
   /**
    * A turned screen changes More's rows and takes the focused one with it. The menu is on
    * <body>, outside what `movedFocus` hears, so it closes and More takes the focus.
    */
   private closeMoreOnTurn(): void {
-    if (!this.moreAnchor || this.moreCompact === this.compactHeader) return;
+    if (!this.moreAnchor || this.moreOpenedRows === this.moreRows) return;
     this.moreAnchor = null;
     this.host.nativeElement.querySelector<HTMLElement>('.deck-more-btn')?.focus();
     this.cdr.markForCheck();
@@ -402,7 +405,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.openSidePanel(id, () => this.focusDrawerClose());
     else if (id === 'suggest')
       this.toggleSuggestionsPanel(() => this.focusDrawerClose('.sugg-close'));
-    else if (id === 'refine') this.toggleRefinePanel();
+    else if (id === 'refine') this.toggleRefinePanel(() => this.focusDrawerClose('.rf-close'));
     else if (id === 'export') this.openExport(deck);
     else if (id === 'cover') this.openDetailCoverPicker(deck);
     else if (id === 'publish') this.openPublishModal();
@@ -3159,7 +3162,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  toggleRefinePanel(): void {
+  /** `opened` runs once the drawer is drawn open. */
+  toggleRefinePanel(opened?: () => void): void {
     if (this.showRefinePanel) {
       this.showRefinePanel = false;
       this.cdr.markForCheck();
@@ -3168,6 +3172,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.switchRightPanel(() => {
       this.showRefinePanel = true;
       this.cdr.markForCheck();
+      if (opened) {
+        this.cdr.detectChanges();
+        opened();
+      }
     });
   }
 

@@ -558,8 +558,8 @@ $board-full-names: 1100px;
                 flex: none;
               }
             }
-            // Too narrow for one line: it breaks before the commander button, which takes the
-            // second line's free width.
+            // Too narrow for one line: it breaks before the commander button, which starts the
+            // second line at its own width, or in the free width where a long pair needs it.
             @include upto($deck-one-line) {
               &:has(.tool-btn--cmdr) {
                 &::after {
@@ -574,7 +574,6 @@ $board-full-names: 1100px;
                 }
                 .tool-btn--cmdr {
                   flex: 1 1 10em;
-                  max-width: none;
                 }
               }
             }

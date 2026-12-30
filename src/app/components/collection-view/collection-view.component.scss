@@ -317,15 +317,18 @@ app-select-menu.sort-select-menu {
 }
 // The binder's bar holds Select too: below a phone's width of bar its button drops the layout
 // word, which the icon says (MtgEngine#1113).
-// Neither rule is for a phone's side, whose rail halves the bar.
+// Neither rule is for a phone's side, whose rail halves the bar; a phone keeps the word.
 @include not-short-landscape {
-  @container cgf (width < #{$bp-phone}) {
-    .view-trigger > span:not(.full-words) > .layout-word {
-      display: none;
+  @include from($bp-phone) {
+    @container cgf (width < #{$bp-phone}) {
+      .view-trigger > span:not(.full-words) > .layout-word {
+        display: none;
+      }
     }
   }
-  // A drawer can leave room for the deck's View button but not its full summary.
-  @container cgf (width < calc(32em + 160px)) {
+  // A drawer can leave room for the deck's View button but not its full summary. Under 450 px
+  // the button has its own line beside Filters, with room for all of it.
+  @container cgf (450px <= width < calc(32em + 160px)) {
     .view-trigger > .full-words {
       display: none;
     }

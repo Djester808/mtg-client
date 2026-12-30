@@ -868,6 +868,7 @@ test('a drawer opened from More takes the focus, and Escape gives it back to Mor
     ['Tags', '.side-panel-close'],
     ['Notes', '.side-panel-close'],
     ['Suggest cards', '.sugg-close'],
+    ['Refine with AI', '.rf-close'],
   ]) {
     await more.focus();
     await page.keyboard.press('Enter');
@@ -942,4 +943,94 @@ test('the binder actions keep one width each, at the right, across 900 px', asyn
   }
   expect(widths[1]).toEqual(widths[0]);
   expect(widths[2]).toEqual(widths[0]);
+});
+
+test('below 744 px a short commander button keeps its own width, and Add cards ends the line', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 700, 1133);
+  await fonts(page, 'dejavu');
+  await settle(page);
+  const got = await page.locator('.tool-btn--cmdr').evaluate((button) => {
+    const words = document.createRange();
+    words.selectNodeContents(button);
+    const style = getComputedStyle(button);
+    const header = document.querySelector('.detail-header')!;
+    return {
+      spare:
+        button.getBoundingClientRect().width -
+        words.getBoundingClientRect().width -
+        parseFloat(style.paddingLeft) -
+        parseFloat(style.paddingRight),
+      end: document.querySelector('.header-add-btn')!.getBoundingClientRect().right,
+      right:
+        header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight),
+    };
+  });
+  expect(got.spare).toBeLessThanOrEqual(3);
+  expect(got.end).toBeCloseTo(got.right, 0);
+});
+
+test("a phone's binder View button names its layout and order", async ({ page, context }) => {
+  await resize(page, { width: 390, height: 844 });
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'collection-detail',
+    path: '/collection/c0000000-0000-4000-8000-000000000001',
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  const view = page.locator('.view-trigger');
+  // 500 px: a phone, with a bar wide enough for the word in every face.
+  await resize(page, { width: 500, height: 844 });
+  await fonts(page, 'dejavu');
+  await settle(page);
+  await expect(view).toHaveText('Grid · Name ↑', { useInnerText: true });
+  // At 390 px in the system face the word goes only where the bar is under 43ch.
+  await resize(page, { width: 390, height: 844 });
+  await fonts(page, 'system');
+  await settle(page);
+  const fits = await page
+    .locator('.filter-bar .cgf-row, .cgf-row')
+    .first()
+    .evaluate((row) => {
+      const probe = row.appendChild(document.createElement('div'));
+      probe.style.width = '43ch';
+      const fits = row.getBoundingClientRect().width > probe.getBoundingClientRect().width;
+      probe.remove();
+      return fits;
+    });
+  await expect(view).toHaveText(fits ? 'Grid · Name ↑' : 'Name ↑', { useInnerText: true });
+});
+
+test('turning a phone with More open on Commander leaves the focus on More', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 375, 667);
+  const more = page.locator('.deck-more-btn');
+  await more.click();
+  await page.getByRole('menuitem', { name: /commander/i }).focus();
+  await resize(page, { width: 667, height: 375 });
+  await settle(page);
+  await expect(page.locator('#deck-more-menu')).toHaveCount(0);
+  await expect(more).toBeFocused({ timeout: 2000 });
+});
+
+test('beside Add cards at 1280 px the View button says its whole summary', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 1280, 800);
+  await page.locator('.header-add-btn').click();
+  await expect(page.locator('app-card-search-panel.is-open')).toBeVisible();
+  await settle(page);
+  // The panel leaves the bar narrow: Filters and View stand under the search.
+  await expect
+    .poll(async () => (await page.locator('.filter-bar .cgf-row').boundingBox())!.width)
+    .toBeLessThan(450);
+  await settle(page);
+  await expect(page.locator('.view-trigger .full-words')).toBeVisible();
+  await expect(page.locator('.view-trigger .phone-word')).toBeHidden();
 });
