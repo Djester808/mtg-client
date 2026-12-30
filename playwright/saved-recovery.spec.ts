@@ -90,8 +90,9 @@ for (const screen of ['binder', 'deck', 'binders', 'decks'] as const) {
       if (screen === 'deck') await target.fill('is');
       await target.focus();
       await expect(target).toBeFocused();
+      // A deck's compact header (a sideways phone) draws no cover button.
       const control = detail
-        ? page.locator('.header-cover')
+        ? page.locator(screen === 'deck' ? '.header-add-btn' : '.header-cover')
         : page.getByRole('button', { name: /New (Deck|Collection)/ }).first();
       await expect(control).toBeDisabled();
       let probes = 0,
@@ -244,7 +245,7 @@ for (const screen of ['binder', 'deck', 'decks'] as const) {
     const control =
       screen === 'decks'
         ? page.getByRole('button', { name: /New Deck/i }).first()
-        : page.locator('.header-cover');
+        : page.locator(screen === 'deck' ? '.header-add-btn' : '.header-cover');
     await expect(control).toBeDisabled();
     await expect(control).toHaveAttribute('title', 'Needs the latest cards');
     await expect(page.locator('#needs-connection-reason')).toHaveText('Needs the latest cards');
