@@ -256,6 +256,25 @@ test('the chosen deck format row carries the check mark', async ({ page, context
   await checkMarks(page, rows, rows.and(page.locator('[aria-checked="true"]')), 'format');
 });
 
+// A late filter change can restart the debounce after openRoute froze Date.now (#1108).
+// Open once, then advance only the clock until the list has something to choose.
+async function openSetList(page: Page, scope: Locator) {
+  const trigger = scope.locator('.set-trigger');
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const rows = scope.locator('.set-option');
+  await expect
+    .poll(
+      async () => {
+        await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+        return rows.first().isVisible();
+      },
+      { message: 'the open set list shows a choice' },
+    )
+    .toBe(true);
+  return rows;
+}
+
 for (const host of ['home', 'card-search']) {
   test(`the chosen set row carries the check mark on ${host}`, async ({ page, context }) => {
     await routeFixtures(page);
@@ -285,10 +304,7 @@ for (const host of ['home', 'card-search']) {
     const scope = page.locator(host === 'home' ? 'app-home' : 'app-card-search-panel.is-open');
     const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
     if (await toggle.isVisible()) await toggle.click();
-    // The clock is frozen, so the set list's debounce needs it moved on.
-    await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-    const rows = scope.locator('.set-option');
-    await scope.locator('.set-trigger').click();
+    const rows = await openSetList(page, scope);
     await rows.first().click();
     await scope.locator('.set-trigger').click();
     await checkMarks(page, rows, rows.and(scope.locator('.is-active')), `set-${host}`);
@@ -349,13 +365,11 @@ for (const host of ['home', 'add-cards']) {
       }
       const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
       if (await toggle.isVisible()) await toggle.click();
-      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-      const row = scope.locator('.set-option').first();
+      const row = (await openSetList(page, scope)).first();
       const height = async () => {
         await settle(row);
         return (await row.boundingBox())!.height;
       };
-      await scope.locator('.set-trigger').click();
       const before = await height();
       await row.click();
       await scope.locator('.set-trigger').click();

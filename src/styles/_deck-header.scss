@@ -223,6 +223,24 @@
     }
   }
 
+  // A small tablet (MtgEngine#1113): a long commander pair takes two even lines inside its
+  // button.
+  @include from($bp-phone) {
+    @include upto($bp-nav) {
+      @include not-short-landscape {
+        // Room for two lines inside a --ctl-h button.
+        .detail-header.compact .tool-btn--cmdr {
+          padding-block: 0;
+        }
+        .detail-header.compact .deck-cmdr-name {
+          line-height: 1.25;
+          overflow-wrap: break-word;
+          text-wrap: balance;
+        }
+      }
+    }
+  }
+
   // Count and price, drawn as the binder draws its own (app-collection-tools' .tools-meta).
   .deck-totals {
     @include dotted-facts;

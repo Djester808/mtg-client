@@ -45,6 +45,7 @@ import { PreferencesApiService, UserPreferences } from '../../services/preferenc
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { DeckBuildComponent } from '../deck-build/deck-build.component';
+import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { answerSave } from '../../testing/answer-save';
@@ -1027,7 +1028,10 @@ describe('DeckDetailComponent — free column target', () => {
 // ── Rename ───────────────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — rename', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem('mtg-tag-history'); // a committed tag is remembered
+  });
 
   it('startRename sets renameDraft and isRenaming', async () => {
     const { component } = await setup();
@@ -2667,6 +2671,27 @@ describe('DeckDetailComponent — detail cover picker', () => {
     expect(component.showDetailCoverPicker).toBeFalse();
   });
 
+  it('removes a chosen cover from the window: the save sends exactly {"coverUri":null}', async () => {
+    const { component, fixture, store } = await setup();
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck(), coverUri: 'art.jpg' } },
+    });
+    component.openDetailCoverPicker(makeDeck());
+    fixture.detectChanges();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.cp-remove')!.click();
+
+    const sent = (store.dispatch as jasmine.Spy).calls
+      .allArgs()
+      .map(([action]) => action)
+      .filter((action) => action.type === DeckActions.updateDeckMeta.type);
+    expect(sent.length).toBe(1);
+    const { type, id, ...patch } = sent[0];
+    expect([type, id]).toEqual([DeckActions.updateDeckMeta.type, 'deck-1']);
+    expect(JSON.stringify(patch)).toBe('{"coverUri":null}');
+  });
+
   it('onDetailCoverSelected with null removes cover', async () => {
     const { component, store } = await setup();
     component.onDetailCoverSelected(null);
@@ -3671,6 +3696,18 @@ describe('DeckDetailComponent — where an added card lands', () => {
     expect(bumped(fixture, '.board-tab')).toEqual(['Mainboard']);
   });
 
+  it('gives Add cards the deck and the board its predictions are for', async () => {
+    const { component, fixture } = await setup();
+    component.activeBoard = 'maybe';
+    fixture.detectChanges();
+
+    const panel = fixture.debugElement.query(By.directive(CardSearchPanelComponent))
+      .componentInstance as CardSearchPanelComponent;
+
+    expect(panel.ruleBoard).toBe('maybe');
+    expect(panel.ruleDeck).toEqual(jasmine.objectContaining({ cards: jasmine.any(Array) }));
+  });
+
   it('bumps the active board tab in the board view', async () => {
     const { component, fixture } = await setup();
     component.activeBoard = 'side';
@@ -3856,9 +3893,9 @@ describe('DeckDetailComponent — gameChangerCards', () => {
   });
 });
 
-// ── cardViolationClass (is-game-changer) ──────────────────────────────────────
+// ── gameChangerClass (is-game-changer) ────────────────────────────────────────
 
-describe('DeckDetailComponent — cardViolationClass game changer', () => {
+describe('DeckDetailComponent — gameChangerClass', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('adds is-game-changer class for a commander game changer card', async () => {
@@ -3868,17 +3905,17 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
       cardDetails: makeCard({ gameChanger: true, legalities: { commander: 'legal' } }),
     });
     const deck = { ...makeDeck([card]), format: 'commander' };
-    expect(component.cardViolationClass(card, deck)).toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('is-game-changer');
   });
 
   it('does not add is-game-changer for non-commander format', async () => {
     const { component } = await setup();
     const card = makeDeckCard({ id: 'gc1', cardDetails: makeCard({ gameChanger: true }) });
     const deck = { ...makeDeck([card]), format: 'standard' };
-    expect(component.cardViolationClass(card, deck)).not.toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('');
   });
 
-  it('combines violation-banned and is-game-changer when both apply', async () => {
+  it('adds no frame or tint for a banned Game Changer, only the Game Changer mark', async () => {
     const { component } = await setup();
     const card = makeDeckCard({
       id: 'bc1',
@@ -3902,16 +3939,14 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
         ],
       },
     };
-    const cls = component.cardViolationClass(card, deck);
-    expect(cls).toContain('violation-banned');
-    expect(cls).toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('is-game-changer');
   });
 
   it('returns empty string for a clean card in a non-commander deck', async () => {
     const { component } = await setup();
     const card = makeDeckCard({ cardDetails: makeCard({ gameChanger: false }) });
     const deck = { ...makeDeck([card]), format: 'standard' };
-    expect(component.cardViolationClass(card, deck)).toBe('');
+    expect(component.gameChangerClass(card, deck)).toBe('');
   });
 });
 
@@ -4187,6 +4222,8 @@ describe('DeckDetailComponent — removing a suggested card', () => {
 });
 
 describe('DeckDetailComponent — tagHistory', () => {
+  // Tests run in random order: what another one left behind is not this group's history.
+  beforeEach(() => localStorage.removeItem('mtg-tag-history'));
   afterEach(() => {
     TestBed.resetTestingModule();
     localStorage.clear();
@@ -4308,6 +4345,32 @@ describe('DeckDetailComponent — the commander slot controls', () => {
       picture.click();
       expect(component.selectedCard).toBe(card);
     }
+  });
+
+  it('says on each commander the rule the server found it breaks', async () => {
+    const { fixture } = await setup();
+    openCommanderPanel(fixture, {
+      ...pair,
+      legality: {
+        isLegal: false,
+        cardCount: 2,
+        issues: [],
+        cards: pair.cards.map((c) => ({
+          oracleId: c.oracleId,
+          name: c.cardDetails!.name,
+          copies: 1,
+          issues: ['Banned'],
+          outsideColors: [],
+        })),
+      },
+    });
+    const root: HTMLElement = fixture.nativeElement;
+
+    const words = Array.from(root.querySelectorAll('app-chosen-commander'), (row) =>
+      row.querySelector('.rule-reason')?.textContent?.trim(),
+    );
+
+    expect(words).toEqual(['Banned', 'Banned']);
   });
 
   it('changes the partner in place and the primary through Find Commander', async () => {
@@ -6665,6 +6728,12 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
       i.textContent!.replace(/\s+/g, ' ').trim(),
     );
 
+  it('warns before publishing a broken deck and leaves Publish enabled', async () => {
+    const { click, text, el } = await page(broken());
+    click('.publish-btn');
+    expect(text('#publish-modal-hint')).toContain('2 rules to fix. You can still publish.');
+    expect(el.querySelector<HTMLButtonElement>('.publish-modal-submit')!.disabled).toBeFalse();
+  });
   it('draws no validation strip or tool row; the status button says Legal', async () => {
     const { el, text } = await page(legalDeck());
     expect(el.querySelector('.validation-bar')).toBeNull();
@@ -6818,6 +6887,27 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     ]);
   });
 
+  it('a tablet keeps the commander and primary actions and moves the rest into More', async () => {
+    const tablet = signal(true);
+    const { fixture, store } = await setup([breakpoints(signal(false), signal(false), tablet)]);
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: legalDeck() } });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const more = el.querySelector<HTMLElement>('.deck-more-btn')!;
+    expect(el.querySelector('.deck-line--facts .tool-btn--cmdr')).not.toBeNull();
+    expect(el.querySelector('.deck-insights-btn')).not.toBeNull();
+    expect(el.querySelector('.header-add-btn')).not.toBeNull();
+    expect(el.querySelector('.publish-btn')).toBeNull();
+    more.click();
+    fixture.detectChanges();
+    expect(menuRows().slice(0, 3)).toEqual(['Publish', 'Rename', 'Tags']);
+    expect(menuRows()).not.toContain('Commander');
+    tablet.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('.publish-btn')).not.toBeNull();
+    expect(menuRows()[0]).toBe('Notes');
+  });
+
   it('a phone moves Commander, Publish and Rename into More', async () => {
     const { el, click } = await page(legalDeck(), true);
     expect(el.querySelector('.tool-btn--cmdr')).toBeNull();
@@ -6883,7 +6973,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
           legality: {
             isLegal: false,
             cardCount: 2,
-            issues: [],
+            issues: over ? ['DeckSize'] : [],
             cards: [],
             minCards: 1,
             maxCards: max,
@@ -7026,7 +7116,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
 
   it('shows the count against the format size and the price of the main board', async () => {
     const { text } = await page(legalDeck());
-    expect(text('.deck-count')).toBe('2/100 cards, wrong deck size');
+    expect(text('.deck-count')).toBe('2/100 cards');
     expect(text('.deck-price')).toBe('$6.00');
   });
 

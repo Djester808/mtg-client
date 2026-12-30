@@ -27,6 +27,23 @@ describe('DeckBuildRowComponent', () => {
     return { fixture, host, button };
   }
 
+  it('says a reached limit neutrally, with no warning triangle', () => {
+    const { host } = render({ warnings: ['Limit reached'] });
+    const mark = host.querySelector('.warning')!;
+    expect(mark.classList).toContain('neutral');
+    expect(mark.querySelector('.bi-exclamation-triangle')).toBeNull();
+    expect(mark.getAttribute('aria-label')).toBe('Limit reached');
+    expect(mark.textContent?.trim()).toBe('Limit reached');
+  });
+
+  it('keeps the red mark when a fault stands beside a reached limit', () => {
+    const { host } = render({ warnings: ['Off color', 'Limit reached'] });
+    const mark = host.querySelector('.warning')!;
+    expect(mark.classList).not.toContain('neutral');
+    expect(mark.querySelector('.bi-exclamation-triangle')).not.toBeNull();
+    expect(mark.querySelector('.is-limit')?.textContent?.trim()).toBe('Limit reached');
+  });
+
   it('names the card, ownership and warning, and sends relative steps or preview', () => {
     const { host, fixture, button } = render({
       unowned: true,
@@ -70,6 +87,8 @@ describe('DeckBuildRowComponent', () => {
     expect(host.querySelector(':scope > .warning')?.textContent?.trim()).toBe(
       'Off color · Too many',
     );
+    // The tile's button already describes itself with the reasons: the label is for eyes.
+    expect(host.querySelector('.warning')?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('.warning + .steps .price')?.textContent).toBe('$1.25');
     expect(host.querySelectorAll('.steps button').length).toBe(2);
     expect(host.querySelector('.steps b')?.textContent).toBe('5');
@@ -80,7 +99,10 @@ describe('DeckBuildRowComponent', () => {
     expect(host.classList.contains('compact')).toBeTrue();
     expect(host.firstElementChild?.textContent).toBe('2');
     expect(host.querySelector('.warning')?.getAttribute('aria-label')).toBe('Too many');
-    expect(host.querySelector('.warning')?.getAttribute('title')).toBe('Too many');
+    // The tip is on the hidden icon, so the named image carries no description.
+    expect(host.querySelector('.warning')?.hasAttribute('title')).toBeFalse();
+    expect(host.querySelector('.warning i')?.getAttribute('title')).toBe('Too many');
+    expect(host.querySelector('.warning i')?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('.warning')?.textContent?.trim()).toBe('');
     expect(host.querySelector('img,.steps b,.price')).toBeNull();
   });

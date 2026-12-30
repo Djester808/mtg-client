@@ -151,12 +151,11 @@ async function checkRules(
   const panel = await openRules(page);
   await settle(page);
   await capture(page, 'rules-' + width + '-' + scale);
-  await expect(panel.locator('.status-legend li')).toHaveCount(4);
   await expect(panel.locator('.status-check')).not.toHaveCount(0);
-  await intact(panel.locator('.status-check, .status-legend li, .status-name'));
+  await intact(panel.locator('.status-check, .status-name'));
   await fits(page.locator('html, .side-panel.is-open .side-panel-body'));
   const small = await panel
-    .locator('.status-check, .status-legend li, .status-note, .status-name, .status-fix')
+    .locator('.status-check, .status-note, .status-name, .status-fix')
     .evaluateAll(
       (nodes, min) =>
         nodes.filter((n) => parseFloat(getComputedStyle(n).fontSize) < min).map((n) => n.className),

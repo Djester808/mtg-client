@@ -45,7 +45,23 @@ describe('DeckViewState', () => {
     legalities: { pauper: 'not_legal' },
   });
   const serpent = card('serpent', 'side', 2);
-  const deck = deckOf([sprite, bolt, serpent]);
+  const deck = {
+    ...deckOf([sprite, bolt, serpent]),
+    legality: {
+      isLegal: false,
+      cardCount: 5,
+      issues: [],
+      cards: [
+        {
+          oracleId: sprite.oracleId,
+          name: 'sprite',
+          copies: 4,
+          issues: ['NotLegal' as const],
+          outsideColors: [],
+        },
+      ],
+    },
+  };
   let view: DeckViewState;
 
   beforeEach(() => {
@@ -67,9 +83,28 @@ describe('DeckViewState', () => {
 
   it('shows only the cards that break a rule of the format', () => {
     view.filters.breaksRule = true;
-    expect(shown()).toEqual(['bolt']);
+    expect(shown()).toEqual(['sprite']);
+    expect(view.filtered({ ...deck, legality: null })).toEqual([]);
+    expect(view.filtered({ ...deck, legalityCheck: 'failed' })).toEqual([]);
     view.board = 'side';
     expect(shown()).toEqual([]);
+  });
+
+  it('reuses the sorted board when only the verdict changes, until either commander changes', () => {
+    const original = view.filtered(deck);
+    expect(view.filtered({ ...deck, legality: null })).toBe(original);
+    const leader = { ...deck, commanderOracleId: sprite.oracleId };
+    expect(view.filtered(leader)).toEqual([bolt]);
+    expect(view.filtered({ ...leader, secondaryCommanderOracleId: bolt.oracleId })).toEqual([]);
+    expect(
+      view
+        .filtered({
+          ...leader,
+          secondaryCommanderOracleId: bolt.oracleId,
+          cards: [card('third', 'main', 1)],
+        })
+        .map((c) => c.id),
+    ).toEqual(['third']);
   });
 
   it('keeps one array while nothing changes, so the sections memo holds', () => {

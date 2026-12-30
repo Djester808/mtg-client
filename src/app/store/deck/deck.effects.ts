@@ -36,7 +36,7 @@ import {
 import { HttpErrorResponse } from '@angular/common/http';
 import { AppState } from '..';
 import { DeckActions } from './deck.actions';
-import { changesVerdict } from './deck-check';
+import { pendingVerdict, readBlocked, verdictEdits } from './deck-check';
 import { selectActiveDeck } from './deck.selectors';
 import { DeckApiService, DeckDetailDto } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
@@ -91,7 +91,7 @@ export class DeckEffects {
   // the queue to drain, including writes started before leaving the page.
   private readDeck(id: string) {
     return combineLatest([
-      this.store.select((s) => !!s?.deck?.buildSteps?.some((step) => step.deckId === id)),
+      this.store.select((s) => readBlocked(s?.deck, id)),
       this.writes.busy(id),
     ]).pipe(
       map(([steps, busy]) => steps || busy),
@@ -265,6 +265,7 @@ export class DeckEffects {
       ofType(DeckActions.refreshDeck),
       switchMap(({ id }) =>
         this.readDeck(id).pipe(
+          takeUntil(verdictEdits(this.actions$, id)),
           withLatestFrom(this.store.select(selectActiveDeck)),
           filter(([deck, active]) => active?.id === deck.id),
           map(([deck]) => DeckActions.loadDeckSuccess({ deck })),
@@ -476,7 +477,7 @@ export class DeckEffects {
             take(1),
             // Not while a save that changes the verdict is still to be answered: the answer
             // would be about the format or commander before it. That save's answer asks.
-            filter((queue) => !queue?.some((i) => i.edit.id === deckId && changesVerdict(i.edit))),
+            filter((queue) => !pendingVerdict(queue, deckId)),
             map(() => deckId),
           ),
       ),
@@ -509,7 +510,7 @@ export class DeckEffects {
   private verdictReplaced$() {
     return merge(
       this.actions$.pipe(ofType(DeckActions.loadDeck, DeckActions.loadDeckSuccess)),
-      this.actions$.pipe(ofType(DeckActions.updateDeckMeta), filter(changesVerdict)),
+      verdictEdits(this.actions$),
     );
   }
 

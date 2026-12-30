@@ -1,7 +1,7 @@
 import { TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { collectionValuation } from '../../models/collection-valuation';
 import { DeckDetailDto } from '../../services/deck-api.service';
-import { hasCommanders } from '../deck-status/deck-status';
+import { hasCommanders } from '../card-rules';
 
 /**
  * The main board's price for the header, counted as the deck list's is. Null when no copy
@@ -14,14 +14,18 @@ export function deckPrice(deck: DeckDetailDto): { value: number; unpriced: numbe
 }
 
 /**
- * The More menu (MtgEngine#848). A phone has no room for Commander, Publish, Rename and the
- * tags.
+ * The More menu (MtgEngine#848). The compact header has no room for Publish, Rename and the
+ * tags; a phone and its rail have none for Commander either (MtgEngine#1113).
  */
-export function deckMoreItems(deck: DeckDetailDto, phone: boolean): TileMenuItem[] {
+export function deckMoreItems(
+  deck: DeckDetailDto,
+  compact: boolean,
+  commander: boolean,
+): TileMenuItem[] {
   const items: TileMenuItem[] = [];
-  if (phone) {
+  if (compact) {
     const tags = deck.tags?.length ?? 0;
-    if (hasCommanders(deck.format)) {
+    if (commander && hasCommanders(deck.format)) {
       items.push({ id: 'commander', label: 'Commander', icon: 'bi-person-badge', offlineOk: true });
     }
     items.push(
@@ -44,7 +48,7 @@ export function deckMoreItems(deck: DeckDetailDto, phone: boolean): TileMenuItem
       label: 'Notes',
       icon: 'bi-journal-text',
       offlineOk: true,
-      divider: phone,
+      divider: compact,
     },
     { id: 'suggest', label: 'Suggest cards', icon: 'bi-stars' },
     { id: 'refine', label: 'Refine with AI', icon: 'bi-wrench-adjustable' },
