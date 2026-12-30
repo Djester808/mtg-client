@@ -4,7 +4,9 @@ import {
   ctlHeight,
   expect,
   fonts,
+  noCutText,
   noHorizontalScroll,
+  tokenDump,
   openRoute,
   resize,
   routeFixtures,
@@ -15,6 +17,7 @@ import {
 import { ruleDeck } from './support/rule-deck';
 import { deck100 } from './support/deck-100';
 import { openAddCards, openCommander, DECK_READY } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 
 async function panel(
   page: Page,
@@ -22,6 +25,7 @@ async function panel(
   existing = false,
   add = false,
   owned = false,
+  draggable = false,
 ) {
   await routeFixtures(page);
   if (owned)
@@ -70,6 +74,14 @@ async function panel(
     subtypes: ['Background'],
     colorIdentity: ['G'],
   });
+  if (draggable)
+    await page.route('**/api/preferences', (r) => r.fulfill({ json: { deckLayout: 'visual' } }));
+  if (draggable)
+    Object.assign(deck.cards[1].cardDetails, legendary, {
+      name: 'Shorikai, Genesis Engine',
+      commanderFormats: [format],
+      cardTypes: ['Artifact'],
+    });
   if (existing) deck.cards.push(background);
   const data = {
     ...deck,
@@ -94,8 +106,11 @@ async function panel(
     if (body.oracleId !== background.oracleId || deck.cards.includes(background))
       return r.fulfill({ status: 409 });
     deck.cards.push(background);
-    data.legality = { isLegal: true, issues: [], cards: [], cardCount: 100 };
-    return r.fulfill({ json: background });
+    data.legality =
+      data.format === 'brawl'
+        ? { ...data.legality, cardCount: 100 }
+        : { isLegal: true, issues: [], cards: [], cardCount: 100 };
+    return r.fulfill({ status: 201, json: background });
   });
   await page.route('**/api/decks/*/legality', (r) => r.fulfill({ json: data.legality }));
   await page.route('**/api/commanders/' + first.oracleId + '/partners*', (r) => {
@@ -104,7 +119,7 @@ async function panel(
     const limit = Number(p.get('limit') ?? 20),
       offset = Number(p.get('offset'));
     if (
-      p.get('format') !== format ||
+      p.get('format') !== data.format ||
       limit < 1 ||
       limit > 60 ||
       offset < 0 ||
@@ -218,8 +233,126 @@ async function panel(
   if (add) await openAddCards(page);
   else await openCommander(page);
   if (!add) await expect(page.locator('.cp-search-btn')).toBeVisible();
-  return { writes, queries, id: background.oracleId };
+  return { writes, queries, id: background.oracleId, deck };
 }
+
+test('Commander reopens on reload and Forward, and one Back closes it each time', async ({
+  page,
+}) => {
+  await panel(page);
+  const open = page.locator('.side-panel.is-open .side-panel-close');
+  await settleLayout(page);
+  await capture(page, 'commander-open');
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator(DECK_READY).first()).toBeVisible();
+  await expect(open).toBeInViewport();
+  await expect(open).toBeFocused();
+  await settleLayout(page);
+  await capture(page, 'commander-restored');
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await page.goForward();
+  await expect(open).toBeFocused();
+  await page.goBack();
+  await expect(open).toHaveCount(0);
+  await expect(page.locator('.tool-btn--cmdr:focus,.deck-more-btn:focus')).toHaveCount(1);
+});
+
+test('a reload in Build leaves the drawer the build screen replaced shut', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'Build sits beside the drawer on a computer');
+  await panel(page);
+  await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!history.state?.deckCommander)).toBe(false);
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator(DECK_READY).first()).toBeVisible();
+  await settleLayout(page);
+  await capture(page, 'build-reloaded');
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
+});
+
+async function pendingPartner(page: Page) {
+  const result = await panel(page, 'commander', false, false, false, true);
+  let hold!: (route: import('@playwright/test').Route) => void;
+  const held = new Promise<import('@playwright/test').Route>((resolve) => (hold = resolve));
+  await page.route('**/api/decks/*/cards', hold);
+  const partners = page.locator('app-secondary-commander');
+  await partners.locator('input').fill('Giants');
+  await expect(partners.locator('.partner-row')).toHaveCount(1);
+  await partners.locator('.partner-row').click();
+  await expect(page.locator('.cp-search-btn')).toHaveAttribute('aria-disabled', 'true');
+  const route = await held;
+  expect(route.request().postDataJSON()).toEqual({
+    oracleId: result.id,
+    quantity: 1,
+    board: 'main',
+  });
+  return { ...result, route };
+}
+
+test('a pending partner leaves the commander slot unlit and refuses a deck drop', async ({
+  page,
+}) => {
+  const { writes, route, deck } = await pendingPartner(page);
+  const slot = page.locator('.cp-portrait-wrap');
+  await slot.scrollIntoViewIfNeeded();
+  const picture = slot.locator('.picture');
+  const outline = await picture.evaluate((el) => getComputedStyle(el).outline);
+  const tile = page.locator('.visual-card:has([aria-label*="Shorikai"])').first();
+  // On a phone the drawer covers the board. Deliver the same pointer sequence to its real tile.
+  const drag = async () => {
+    await tile.dispatchEvent('pointerdown', { clientX: 1, clientY: 1 });
+    const box = (await picture.boundingBox())!;
+    await tile.dispatchEvent('pointermove', { clientX: box.x + 10, clientY: box.y + 10 });
+    await expect(page.locator('.visual-card.is-stack-dragging')).toHaveCount(1);
+  };
+  await drag();
+  await capture(page, 'commander-busy');
+  expect.soft(await picture.evaluate((el) => getComputedStyle(el).outline)).toBe(outline);
+  await tile.dispatchEvent('pointerup');
+  await expect(page.locator('.visual-card.is-stack-dragging')).toHaveCount(0);
+  await route.fulfill({ status: 409, json: { detail: 'The deck changed.' } });
+  await expect(page.locator('.toast')).toContainText('The deck changed.');
+  expect(writes).toEqual([]);
+  await drag();
+  await expect(slot).toHaveClass(/is-cmdr-drop-target/);
+  await tile.dispatchEvent('pointerup');
+  await expect.poll(() => writes).toEqual([{ commanderOracleId: deck.cards[1].oracleId }]);
+});
+
+test('a partner added across a format change explains the result after the panel closes', async ({
+  page,
+}) => {
+  const { route, writes, id } = await pendingPartner(page);
+  await page.locator('.side-panel.is-open .side-panel-close').click();
+  await textScale(page, 2);
+  await page.locator('.format-btn').click();
+  await page.locator('.format-menu-item').filter({ hasText: 'Brawl' }).click();
+  await expect.poll(() => writes).toEqual([{ format: 'brawl' }]);
+  await route.fallback();
+  const toast = page.locator('.toast');
+  await expect(toast.locator('.toast-msg')).toHaveText(
+    'Raised by Giants was added to the deck, but not made commander.',
+  );
+  expect(writes).toEqual([{ format: 'brawl' }, { oracleId: id, quantity: 1, board: 'main' }]);
+  for (const size of [page.viewportSize()!, { width: 320, height: 568 }]) {
+    await resize(page, size);
+    await settleLayout(page);
+    await expect(toast).toBeInViewport({ ratio: 1 });
+    await noHorizontalScroll(page, 'partner result');
+    await noCutText(page, '.toast');
+    const [notice] = await tokenDump(
+      page.locator('.toast, .toast *'),
+      'partner-result-' + size.width,
+    );
+    expect(notice.box.height).toBeLessThan(size.height * 0.4);
+    await capture(page, 'partner-result-' + size.width);
+  }
+});
 
 /** The kit freezes Date.now, so the search's debounce ends only as the clock is moved on; moved
  * again on each try, because the panel may not have asked yet the first time. */

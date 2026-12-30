@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { DECK } from './support/deck-layout-dialogs';
 import { DECK_READY, openInsights } from './support/deck-page';
 import { pickDeckLayout } from './support/deck-view';
-import { expect, openRoute, routeFixtures, settle, test } from './support/kit';
+import { capture, expect, openRoute, routeFixtures, settle, test } from './support/kit';
 
 // MtgEngine#1086: a board that scrolls sideways pans its end column out from under a pointer
 // held at the edge, and the card went back to where it was.
@@ -59,6 +59,17 @@ const past = async (page: Page, side: 'start' | 'end') => {
 };
 
 const phones = (project: string) => ['se-375', 'phone-landscape'].includes(project);
+
+test('Free arrange shows rename and remove before a touch', async ({ page, context }, info) => {
+  test.skip(!info.project.use.hasTouch);
+  await open(page, context, 0);
+  await capture(page, 'free-controls');
+  for (const selector of ['.col-edit-hint', '.col-remove-btn']) {
+    const button = cols(page).first().locator(selector);
+    await expect(button).toBeInViewport();
+    expect.soft(await button.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  }
+});
 
 for (const width of [320, 375]) {
   test(`a card held at either edge lands in the end column, ${width} px`, async ({

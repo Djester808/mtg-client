@@ -1,3 +1,5 @@
+import { CountWrites } from '../../services/count-writes.service';
+import { seenCard } from '../../utils/seen-cards';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
 import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
@@ -17,6 +19,7 @@ import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
 import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
+import { IntroState } from '../../shared/intro-state';
 import { BackEntry } from '../../shared/back-entry';
 import { DeckCommanders } from '../deck-commanders';
 import { ChosenCommanderComponent } from '../secondary-commander/chosen-commander.component';
@@ -65,9 +68,14 @@ import {
 import { HeightVarDirective } from '../../directives/height-var.directive';
 import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Store } from '@ngrx/store';
+import { ActionsSubject, ScannedActionsSubject, Store } from '@ngrx/store';
+import { ofType } from '@ngrx/effects';
+import type { DeckState } from '../../store/deck/deck.reducer';
+import { libraryLimits } from '../../models/library-limits';
 import { toObservable } from '@angular/core/rxjs-interop';
+import { sessionChanges } from '../../store/session-boundary';
 import {
+  NEVER,
   combineLatest,
   startWith,
   distinctUntilChanged,
@@ -81,6 +89,7 @@ import {
   concat,
   map,
   take,
+  EMPTY,
 } from 'rxjs';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
@@ -90,7 +99,11 @@ import {
   selectFailedDeck,
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
-import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
+import {
+  NEEDS_CONNECTION_ID,
+  NeedsConnectionDirective,
+  needsReason,
+} from '../../shared/needs-connection.directive';
 import { SaveStatusComponent } from '../../components/save-status/save-status.component';
 import { PendingSave, toldRename } from '../../store/pending-save';
 import { injectSaveAnswer } from '../../store/save-answer';
@@ -502,22 +515,28 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** Moves every copy the rules count to Maybe. The server folds rows, so the deck is re-read. */
   private moveToMaybe(deck: DeckDetailDto, oracleId: string): void {
-    const moves = judgedRows(deck, oracleId).map((c) => {
-      const counts = {
-        quantity: c.quantity,
-        quantityFoil: c.quantityFoil,
-        quantityEtched: c.quantityEtched ?? 0,
-      };
-      return this.deckApi.updateCard(this.deckId, c.id, {
-        ...counts,
-        board: 'maybe',
-        seen: { board: this.boardOf(c), ...counts },
-      });
-    });
-    // Read again in place: a load would blank the page and lose the scroll.
-    const reload = () => this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+    const moves = judgedRows(deck, oracleId).map((c) =>
+      this.writes.move(
+        deck.id,
+        c.id,
+        c.cardDetails?.name ?? 'The card',
+        (seen = seenCard(c)) =>
+          this.deckApi.updateCard(deck.id, c.id, {
+            ...seen,
+            board: 'maybe',
+            seen,
+          }),
+        (row) => row,
+      ),
+    );
+    // Read again in place: a load would blank the page and lose the scroll. A page that was
+    // left loads afresh, and a refresh from it would cancel the next deck's.
+    const reload = () => {
+      if (!this.destroyed) this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+    };
+    // Not ended with the page: cancelling a turn in the queue drops the writes behind it.
     concat(...moves)
-      .pipe(takeUntil(this.destroy$))
+      .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         complete: reload,
         error: (err) => {
@@ -626,6 +645,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   dragColId: string | null = null;
   dragOverColInsertIdx: number | null = null;
 
+  readonly limits = libraryLimits;
   isRenaming = false;
   renameDraft = '';
   tagDraft = '';
@@ -634,6 +654,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   showPublishModal = false;
   private readonly publicationDrafts = inject(OwnerDraftsService);
+  private readonly writes = inject(CountWrites);
+  private readonly sessionEnd = sessionChanges(
+    inject(ScannedActionsSubject, { optional: true }) ?? NEVER,
+  );
   private readonly toast = inject(ToastService);
   private readonly sendSave = injectSaveAnswer();
   readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
@@ -806,7 +830,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   // surface further than the one binding needs.
   protected deckId = '';
   /** Server writes are off while the status line is up (MtgEngine#445). */
-  private readonly offline = inject(OfflineNoticeService).offline;
+  readonly notice = inject(OfflineNoticeService);
+  private readonly actions = inject(ActionsSubject);
+  readonly rereadFailed = signal(false);
+  readonly rereading = signal(false);
+
+  /** The stale panel's Try again, and what a returning server does. */
+  reread(): void {
+    this.rereading.set(true);
+    this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+  }
+  private readonly offline = this.notice.offline;
   private readonly deckLoading = inject(Store).selectSignal(selectDeckLoading);
   private readonly failedDeck = inject(Store).selectSignal(selectFailedDeck);
   // mutation-gate equivalent `signal("Stryker was here!")`: ngOnInit sets the id before the template reads it
@@ -823,6 +857,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
   private _rafPending = false;
   private destroy$ = new Subject<void>();
+  private destroyed = false;
 
   constructor(
     private store: Store<AppState>,
@@ -839,6 +874,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
+    sessionChanges(inject(ActionsSubject))
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.endRename();
+        this.rename.forget();
+      });
     this.deck$ = combineLatest([
       this.store.select(selectActiveDeck),
       toObservable(this.offline).pipe(startWith(this.offline()), distinctUntilChanged()),
@@ -871,6 +912,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       '.deck-status-btn',
       '.tool-btn--cmdr',
     ].map((selector) => new FocusFollowsMove(host.nativeElement, selector, zone));
+    // A reload keeps the drawer entry. Wait for its deck and for the shell to lose inert
+    // so the same focus directive as on a normal open can reach Close. A deck that does not
+    // load has no drawer, so the entry goes back.
+    if (this.commanderEntry.waiting) {
+      const intro = inject(IntroState).playing;
+      const arrival = afterRender(() => {
+        const failed = this.deckLoadFailure();
+        if (intro() || (!this.currentDeck && !failed)) return;
+        arrival.destroy();
+        if (failed) return this.commanderEntry.release();
+        // A dropdown left open over the drawer does not come back: step off its entry, and
+        // the popstate opens the drawer.
+        if (history.state.dropdown !== undefined) return history.back();
+        queueMicrotask(() => this.zone.run(() => this.restoreCommander()));
+      });
+    }
     afterRender(() => {
       this.closeMoreOnTurn();
       this.movedFocus.forEach((group) => group.restore());
@@ -884,6 +941,52 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.loadTagHistory();
     this.deckId = this.route.snapshot.paramMap.get('id')!;
     this.deckIdSignal.set(this.deckId);
+    this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      if (this.currentDeck?.id === this.deckId) this.reread();
+    });
+    // A saved copy is read-only until a real read, as a binder is (MtgEngine#1110).
+    this.actions
+      .pipe(ofType(DeckActions.loadDeckSuccess), takeUntil(this.destroy$))
+      .subscribe(({ deck }) => {
+        if (deck.id !== this.deckId) return;
+        this.rereading.set(false);
+        this.rereadFailed.set(false);
+        if (this.notice.cutOff()) return this.notice.hold();
+        this.notice.release();
+        // Newer notes a saved copy already brought change nothing in the store, so the
+        // select below says nothing: they are taken from the read itself.
+        if (!this.notesSaving) this.takeNotes(deck.notes ?? '');
+        const left = this.leftUnsaved;
+        this.leftUnsaved = false;
+        // Changed elsewhere meanwhile: the conflict line asks first.
+        if (left && !this.notesConflict) this.saveNotes();
+      });
+    // A refused notes save: newer notes that came while it waited are still to be read.
+    this.actions
+      .pipe(ofType(DeckActions.updateDeckMetaFailure), takeUntil(this.destroy$))
+      .subscribe(() => this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId })));
+    this.actions
+      .pipe(ofType(DeckActions.loadDeckFailure), takeUntil(this.destroy$))
+      .subscribe(({ id }) => {
+        if (id !== this.deckId) return;
+        this.rereading.set(false);
+        this.rereadFailed.set(true);
+      });
+    // Not while a save of the notes is out: a rollback is not a change made elsewhere.
+    this.store
+      .select((state: AppState) => {
+        const decks = state.deck as DeckState | undefined;
+        const deck = decks?.activeDeck;
+        const saving = decks?.pendingMeta?.some(
+          ({ edit }) => edit.id === this.deckId && edit.notes !== undefined,
+        );
+        this.notesSaving = !!saving;
+        return deck?.id === this.deckId && !saving ? (deck.notes ?? '') : null;
+      })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((notes) => {
+        if (notes !== null) this.takeNotes(notes);
+      });
     // The filters and the search of this deck, as they were before a reload (#1081).
     const owner = this.publicationDrafts.owner();
     let unjudgedSet = restoreFilters(owner, 'deck', this.deckId, this.filters);
@@ -907,17 +1010,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
     // Which of these cards you actually have. One call for the whole page: the answer is
     // a set of ids, not per-card lookups, and it does not change while you edit a deck.
-    this.collectionApi
-      .getOwnedOracleIds()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (ids) => {
-          this.ownedOracleIds = new Set(ids);
-          this.cdr.markForCheck();
-        },
-        // Ownership is decoration: if it cannot be fetched, every card simply reads as
-        // owned rather than the page failing.
-        error: () => undefined,
+    this.notice.restored
+      .pipe(
+        startWith(null),
+        // Ownership is decoration. A failed read keeps the last marks and the next
+        // recovery can still refresh them.
+        switchMap(() => this.collectionApi.getOwnedOracleIds().pipe(catchError(() => EMPTY))),
+        takeUntil(this.destroy$),
+      )
+      .subscribe((ids) => {
+        this.ownedOracleIds = new Set(ids);
+        this.cdr.markForCheck();
       });
 
     // Swap mode keeps the search browser as the board; the search panel must be open
@@ -946,10 +1049,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ) {
         this.focusCommanderId = null;
         afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
-      }
-      if (deck && !this.notesInitialized) {
-        this.notesDraft = deck.notes ?? '';
-        this.notesInitialized = true;
       }
       if (this.selectedCard && deck) {
         const updated = deck.cards.find((c) => c.id === this.selectedCard!.id);
@@ -997,9 +1096,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.notice.release();
     document.removeEventListener('mousemove', this.onDocMouseMove);
     this.activeDragCleanup?.();
     this.activeDragCleanup = null;
+    this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
     this.stopEdgeScroll();
@@ -2079,8 +2180,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** Lights the commander slot while a card it takes is held over it; over the slot, no column
    * is a target. */
   private markCommanderSlot(over: boolean, eligible: boolean): void {
-    if (this.cpSlotDragOver !== (over && eligible)) {
-      this.cpSlotDragOver = over && eligible;
+    const highlight = over && eligible && !this.commanderBusy;
+    if (this.cpSlotDragOver !== highlight) {
+      this.cpSlotDragOver = highlight;
       this.cdr.markForCheck();
     }
     if (!over) return;
@@ -2124,10 +2226,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ghost = null;
       this.stopEdgeScroll();
 
+      const lit = this.cpSlotDragOver;
       this.cpSlotDragOver = false;
       if (dragging && drop && overSlot) {
-        if (eligible) this.setCommander(card.oracleId);
-        else this.refuseCommander();
+        // An unlit slot takes no drop, even if the add that held it out has ended since.
+        if (lit || !eligible) this.dropCommander(card, eligible);
       } else if (dragging && drop && this.dragOverColId !== null && this.dragOverIndex !== null) {
         this.dropCards(this.dragOverColId, this.dragOverIndex);
       }
@@ -2765,6 +2868,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
 
+  private dropCommander(card: CollectionCardDto, eligible: boolean) {
+    if (this.commanderBusy) return;
+    if (eligible) this.setCommander(card.oracleId);
+    else this.refuseCommander();
+  }
+
   private refuseCommander() {
     this.toast.error('This card can’t be a commander in this format.');
   }
@@ -2779,6 +2888,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     event.preventDefault();
     const cardEl = event.currentTarget as HTMLElement;
     let overCommander = false;
+    let refused = false;
 
     const isCommanderEligible = DeckCommanders.eligible(
       card.cardDetails,
@@ -2794,11 +2904,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       onDragMove: (e) => {
         // A refused drop belongs to the slot too: never reorder the stack behind it.
         overCommander = this.overCommanderSlot(e);
-        const highlight = overCommander && isCommanderEligible;
-        if (this.cpSlotDragOver !== highlight) {
-          this.cpSlotDragOver = highlight;
-          this.cdr.markForCheck();
-        }
+        this.markCommanderSlot(overCommander, isCommanderEligible);
         if (overCommander) return;
         const listEl = document.querySelector<HTMLElement>(
           `.visual-stack[data-group-key="${groupKey}"]`,
@@ -2838,7 +2944,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       settlePoint: () => {
         // A commander drop uses the slot's own bump animation, so glide there — return
         // null to fall back to the shrink-out drop instead of a settle glide.
-        if (overCommander && isCommanderEligible) return null;
+        // The light decides at release: an add may end before the commit, or before the release.
+        refused = overCommander && isCommanderEligible && !this.cpSlotDragOver;
+        if (overCommander && this.cpSlotDragOver) return null;
         const springBack = (): { x: number; y: number } => {
           const r = (cardEl.querySelector('.ct-art') ?? cardEl).getBoundingClientRect();
           return { x: r.left, y: r.top };
@@ -2865,8 +2973,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       },
       commit: () => {
         if (overCommander) {
-          if (isCommanderEligible) this.setCommander(card.oracleId);
-          else this.refuseCommander();
+          if (!refused) this.dropCommander(card, isCommanderEligible);
           return;
         }
         const srcIdx = this.stackDragFromIdx;
@@ -2902,6 +3009,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   trackByIdx(index: number): number {
     return index;
+  }
+  /** A reread (the server came back) keeps each row: a new one would replay its arrival. */
+  trackByCardId(_index: number, card: CollectionCardDto): string {
+    return card.id;
   }
   trackByGroupKey(_index: number, group: CardSection): string {
     return group.key;
@@ -3197,9 +3308,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.boardScroll = board?.scrollTop ?? 0;
       this.showManaSuggestPanel = false;
       this.showSuggestionsPanel = false;
+      if (this.showSidePanel && this.sideTab === 'commander') this.commanderEntry.release();
       this.showSidePanel = false;
       this.showSearchPanel = true;
     } else {
+      if (this.commanderSearchMode) this.commanderEntry.release();
       this.showSearchPanel = false;
       this.commanderSearchMode = false;
       // Build is opened from the View panel, so focus returns to View once the board and its
@@ -3270,9 +3383,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   private readonly commanderEntry = new BackEntry('deckCommander');
 
+  /** Reload and Forward can land on the drawer's own entry, just as for Filters. */
+  private restoreCommander(): void {
+    if (
+      !this.commanderEntry.waiting ||
+      !this.currentDeck ||
+      this.commanderSearchMode ||
+      (this.sidePanelOpen && this.sideTab === 'commander')
+    )
+      return;
+    if (!this.hasCommander) return this.commanderEntry.release();
+    this.openSidePanel('commander');
+  }
+
   @HostListener('window:popstate')
   backFromCommander() {
-    if (this.commanderEntry.held) return;
+    if (this.commanderEntry.held) return this.restoreCommander();
     if (this.commanderSearchMode) this.closeCommanderSearch();
     else if (this.sidePanelOpen && this.sideTab === 'commander') this.closeDrawer('commander');
   }
@@ -3503,25 +3629,45 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.setCommander(oracleId);
       return;
     }
-    this.addingCommander = true;
+    this.addCommanderCard(deck, oracleId, { scryfallId });
+  }
+
+  /** Both slots add first. Keep the answer across navigation, never across accounts. */
+  private addCommanderCard(
+    deck: DeckDetailDto,
+    oracleId: string,
+    pick: { scryfallId: string } | { partner: string },
+  ): void {
+    const second = 'partner' in pick;
+    this.addingPartner = second;
+    this.addingCommander = !second;
+    this.cpSlotDragOver = false;
     this.deckApi
-      .addCard(deck.id, { oracleId, scryfallId, quantity: 1, board: 'main' })
-      .pipe(takeUntil(this.destroy$))
+      .addCard(deck.id, { oracleId, ...(!second && pick), quantity: 1, board: 'main' })
+      .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         next: (row) => {
-          this.addingCommander = false;
+          this.addingCommander = this.addingPartner = false;
           this.store.dispatch(DeckActions.addCardSuccess({ deckId: deck.id, card: row }));
-          const name = row.cardDetails?.name ?? 'The card';
+          const name = row.cardDetails?.name ?? (second ? pick.partner : 'The card');
+          // A page that was left can no longer confirm the choice the card was added for.
           if (
-            this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
-            this.currentDeck?.format === deck.format
-          )
-            this.designateAdded(name, this.commanderPatch(oracleId), 'commander');
-          else this.toast.error(name + ' was added to the deck, but not made commander.');
+            this.destroyed ||
+            this.currentDeck?.id !== deck.id ||
+            this.currentDeck.commanderOracleId !== deck.commanderOracleId ||
+            this.currentDeck.format !== deck.format
+          ) {
+            this.focusCommanderId = null;
+            // A reader who has left the page needs to know which deck got the card.
+            const where = this.destroyed ? deck.name : 'the deck';
+            this.toast.error(name + ' was added to ' + where + ', but not made commander.');
+          } else if (second) {
+            this.designateAdded(name, { secondaryCommanderOracleId: oracleId }, 'second commander');
+          } else this.designateAdded(name, this.commanderPatch(oracleId), 'commander');
           this.cdr.markForCheck();
         },
         error: (err) => {
-          this.addingCommander = false;
+          this.addingCommander = this.addingPartner = false;
           this.focusCommanderId = null;
           this.store.dispatch(
             DeckActions.addCardFailure({ deckId: deck.id, error: describeHttpError(err) }),
@@ -3951,7 +4097,42 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   aiBuildMaybeboard = false;
 
   notesDraft = '';
-  private notesInitialized = false;
+  /** The notes last taken from the server; a draft still equal to them was not typed in. */
+  private serverNotes: string | null = null;
+  /** The reader's notes and the server's both changed: the draft stays, and the page says so. */
+  notesConflict = false;
+  /** A saved copy is read-only: leaving the box sends nothing until the latest arrive. */
+  get notesConflictWords(): string {
+    const changed = 'These notes changed on another device. ';
+    return (
+      changed +
+      (this.notice.holding()
+        ? 'Yours are not saved yet.'
+        : 'Yours replace them when you leave this box.')
+    );
+  }
+  readonly needsReason = needsReason;
+  readonly needsReasonId = NEEDS_CONNECTION_ID;
+
+  /** The text last sent to be saved, until the server's notes show it. */
+  private sentNotes: string | null = null;
+  /** Typed text left in the box while the deck was held: saved once the real read is in. */
+  private leftUnsaved = false;
+  /** A save of the notes waits for its answer: a read may predate it. */
+  private notesSaving = false;
+
+  private takeNotes(next: string): void {
+    if (next === this.serverNotes) return;
+    // A saved copy may be older than the last save: it says nothing once notes are in.
+    if (this.notice.cutOff() && this.serverNotes !== null) return;
+    const own = next === this.sentNotes;
+    if (own) this.sentNotes = null;
+    if (this.serverNotes === null || (!own && this.notesDraft === this.serverNotes))
+      this.notesDraft = next;
+    this.notesConflict = !own && this.notesDraft !== next;
+    this.serverNotes = next;
+    this.cdr.markForCheck();
+  }
 
   toggleFormatMenu(): void {
     this.showFormatMenu = !this.showFormatMenu;
@@ -4053,38 +4234,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   choosePartner(card: CardDto): void {
     const deck = this.currentDeck;
-    if (!deck || this.addingPartner || card.oracleId === deck.secondaryCommanderOracleId) return;
+    if (!deck || this.commanderBusy || card.oracleId === deck.secondaryCommanderOracleId) return;
     if (this.inMain(deck, card.oracleId)) {
       this.setSecondaryCommander(card.oracleId);
       return;
     }
-    this.addingPartner = true;
-    this.deckApi
-      .addCard(deck.id, { oracleId: card.oracleId, quantity: 1, board: 'main' })
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (row) => {
-          this.addingPartner = false;
-          this.store.dispatch(DeckActions.addCardSuccess({ deckId: deck.id, card: row }));
-          if (
-            this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
-            this.currentDeck?.format === deck.format
-          )
-            this.designateAdded(
-              card.name,
-              { secondaryCommanderOracleId: card.oracleId },
-              'second commander',
-            );
-          this.cdr.markForCheck();
-        },
-        error: (err) => {
-          this.addingPartner = false;
-          this.store.dispatch(
-            DeckActions.addCardFailure({ deckId: deck.id, error: describeHttpError(err) }),
-          );
-          this.cdr.markForCheck();
-        },
-      });
+    this.addCommanderCard(deck, card.oracleId, { partner: card.name });
   }
 
   /** A refusal here leaves a card the reader did not add by hand, so it says so. */
@@ -4112,10 +4267,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
   saveNotes(): void {
+    // Leaving the box unedited writes nothing: stored text over the limit would be refused.
+    if (this.notesDraft === (this.currentDeck?.notes ?? '')) return;
+    if (this.sentNotes === null && this.notesDraft === this.serverNotes) return;
+    // A saved copy's newer notes are not in yet: the write waits for them.
+    if (this.notice.holding()) {
+      this.leftUnsaved = true;
+      return;
+    }
+    this.sentNotes = this.notesDraft;
+    this.notesConflict = false;
+    this.cdr.markForCheck();
     this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, notes: this.notesDraft }));
   }
 
   onCpSlotDragOver(event: DragEvent, deck: DeckDetailDto): void {
+    if (this.commanderBusy) return;
     const hasCommanderCard =
       event.dataTransfer?.types.includes('application/x-commander-card') ?? false;
     const search = event.dataTransfer?.types.includes('application/x-search-card');
@@ -4135,6 +4302,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   onCpSlotDrop(deck: DeckDetailDto, event: DragEvent): void {
     event.preventDefault();
     this.cpSlotDragOver = false;
+    if (this.commanderBusy) return this.onDragEnd();
 
     const searchCard = this.parseSearchDrag(event);
     if (searchCard) {

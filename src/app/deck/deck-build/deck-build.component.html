@@ -63,6 +63,9 @@
           <button (click)="done()" autofocus data-undo-focus>Done</button>
         </div>
       }
+      @if (notice) {
+        <ng-container [ngTemplateOutlet]="notice" />
+      }
       <app-build-search-tools
         [search]="search"
         [facets]="facets"

@@ -9,7 +9,7 @@ import { neverReachedApi } from '../utils/http-error.utils';
  * (MtgEngine#444). A request that never reached it (status 0, or a proxy's or gateway's 5xx
  * standing in for a stopped API: `neverReachedApi`) raises the status line, so the
  * controls that need the server turn off even when the device reports itself online; any
- * answer the server gave (2xx) takes the line down again.
+ * answer the server gave (including an error) takes the line down again.
  *
  * It sits inside the offline-read interceptor, so it sees the network's answer before a saved
  * copy stands in for it: a read served from the cache is not mistaken for the server being back.
@@ -23,8 +23,9 @@ export const serverReachInterceptor: HttpInterceptorFn = (request, next) => {
         if (event instanceof HttpResponse) notice.reachedServer();
       },
       error: (error: unknown) => {
-        if (error instanceof HttpErrorResponse && neverReachedApi(error))
-          notice.serverUnreachable();
+        if (!(error instanceof HttpErrorResponse)) return;
+        if (neverReachedApi(error)) notice.serverUnreachable();
+        else notice.reachedServer();
       },
     }),
   );

@@ -509,7 +509,7 @@ describe('LocationSelectComponent trigger', () => {
         provideHttpClient(),
         provideHttpClientTesting(),
         provideStore({ auth: authReducer }),
-        { provide: OfflineNoticeService, useValue: { offline } },
+        { provide: OfflineNoticeService, useValue: { offline, answered: () => false } },
       ],
     });
     fixture = TestBed.createComponent(LocationSelectComponent);

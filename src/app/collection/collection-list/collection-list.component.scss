@@ -278,6 +278,19 @@
   min-height: 72px;
 }
 
+.limit-note {
+  @include controls.ctl-limit-note;
+}
+
+// A short screen holds no lines free: at 200% text on 320x568 they pushed Create past the
+// window before anything was typed. The margin takes back the field's gap.
+@media (max-height: 599px) {
+  .limit-note:empty {
+    min-height: 0;
+    margin-top: -8px;
+  }
+}
+
 .modal-actions {
   @include dialog.dialog-actions-pair;
   // The form's own gap sits above the row.

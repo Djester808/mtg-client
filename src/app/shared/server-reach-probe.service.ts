@@ -1,38 +1,101 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpBackend, HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { DestroyRef, inject, Injectable } from '@angular/core';
 import { takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { catchError, EMPTY, exhaustMap, filter, switchMap, timer } from 'rxjs';
+import {
+  catchError,
+  defer,
+  EMPTY,
+  exhaustMap,
+  finalize,
+  fromEvent,
+  merge,
+  Observable,
+  of,
+  retry,
+  startWith,
+  switchMap,
+  take,
+  throwError,
+  timeout,
+  timer,
+} from 'rxjs';
+import { neverReachedApi } from '../utils/http-error.utils';
 import { OfflineNoticeService } from './offline-notice.service';
 
 /**
- * Brings the app back by itself when a server that could not be reached answers again
- * (MtgEngine#444). The status line comes down only on an answer from the server, and while it
- * is up every control that would ask the server is off, so a user left on a screen had no way
- * to send one: the line stayed up, and the screen read-only, after the server was back.
- *
- * While the line is up and the device says it is online (the server was the problem), it asks
- * the server for the account every {@link ServerReachProbe.EVERY_MS}. The answer goes through
- * the server-reach interceptor like any other, and a 2xx there takes the line down, which
- * stops the asking. A device that is offline is left to the browser's `online` event.
+ * One check for the shell (MtgEngine#444, #1110). A visibility change or a real API
+ * answer cancels both the wait and any pending request. Only the wait listens for a
+ * press or an online event: either interrupts it, and a running check serves both.
  */
 @Injectable({ providedIn: 'root' })
 export class ServerReachProbe {
-  static readonly EVERY_MS = 10_000;
-  private readonly http = inject(HttpClient);
-  private readonly offline = toObservable(inject(OfflineNoticeService).offline);
+  private readonly notice = inject(OfflineNoticeService);
+  private readonly away = toObservable(this.notice.lostTime);
   private readonly destroyRef = inject(DestroyRef);
+  // Anonymous, in-memory rules metadata. Skip auth (a 401 must never refresh the
+  // session), and revalidate even within the endpoint's one-hour cache lifetime.
+  private readonly http = new HttpClient(inject(HttpBackend));
 
   start(): void {
-    this.offline
+    this.away
       .pipe(
-        switchMap((off) =>
-          off ? timer(ServerReachProbe.EVERY_MS, ServerReachProbe.EVERY_MS) : EMPTY,
+        switchMap((away) =>
+          away
+            ? merge(fromEvent(document, 'visibilitychange'), fromEvent(window, 'offline')).pipe(
+                startWith(null),
+                switchMap((shown) => (document.hidden ? EMPTY : this.poll(!!shown))),
+              )
+            : EMPTY,
         ),
-        filter(() => navigator.onLine),
-        // One question at a time: a slow answer is not asked again over the top of itself.
-        exhaustMap(() => this.http.get('/api/account').pipe(catchError(() => EMPTY))),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe(() => this.notice.reachedServer(true));
+    this.notice.verify
+      .pipe(
+        exhaustMap(() =>
+          this.ask().pipe(
+            catchError(() => {
+              this.notice.confirmedLost();
+              return EMPTY;
+            }),
+          ),
+        ),
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe();
+  }
+
+  /** One request. Any answer from the API counts, so only no answer is an error. */
+  private ask(): Observable<unknown> {
+    return this.http.get('/api/rules/meta', { headers: { 'Cache-Control': 'no-cache' } }).pipe(
+      timeout(10000),
+      catchError((error) =>
+        error instanceof HttpErrorResponse && !neverReachedApi(error)
+          ? of(null)
+          : throwError(() => error),
+      ),
+    );
+  }
+
+  private wait(attempt: number) {
+    const delay = Math.min(5000 * 2 ** attempt, 30000);
+    return merge(
+      fromEvent(window, 'online'),
+      this.notice.retry,
+      navigator.onLine ? timer(Math.round(delay * (0.9 + Math.random() * 0.2))) : EMPTY,
+    ).pipe(take(1));
+  }
+
+  private poll(now: boolean) {
+    const check = defer(() => {
+      this.notice.checking.set(true);
+      return this.ask().pipe(finalize(() => this.notice.checking.set(false)));
+    });
+    // An unstable server is asked less often: the pauses go on from where they were.
+    const from = this.notice.relapses;
+    const start: Observable<unknown> = now && navigator.onLine ? of(null) : this.wait(from);
+    return start.pipe(
+      switchMap(() => check.pipe(retry({ delay: (_, attempt) => this.wait(from + attempt) }))),
+    );
   }
 }

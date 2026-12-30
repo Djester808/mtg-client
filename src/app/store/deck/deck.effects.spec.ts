@@ -1,11 +1,12 @@
 import { saveAuth, clearAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { AuthActions } from '../auth/auth.actions';
-import { TestBed } from '@angular/core/testing';
+import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { getEffectsMetadata } from '@ngrx/effects';
 import { provideMockActions } from '@ngrx/effects/testing';
 import { provideMockStore } from '@ngrx/store/testing';
-import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse, provideHttpClient } from '@angular/common/http';
+import { CountWrites } from '../../services/count-writes.service';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideStore, Store } from '@ngrx/store';
 import { deckReducer, DeckState, withBuildSteps } from './deck.reducer';
@@ -16,6 +17,7 @@ import { DeckActions } from './deck.actions';
 import { DeckApiService, DeckDetailDto, DeckLegalityDto } from '../../services/deck-api.service';
 import { CollectionCardDto } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 
 describe('DeckEffects Build queue', () => {
   const row: CollectionCardDto = {
@@ -60,6 +62,7 @@ describe('DeckEffects Build queue', () => {
       queue.removeCard$,
     ).subscribe((action) => store.dispatch(action));
     effects.add(queue.buildFailure$.subscribe());
+    effects.add(queue.notifyFailure$.subscribe());
     store.select('deck').subscribe((s) => (state = s));
     TestBed.inject(ToastService).toasts$.subscribe(
       (items) => (messages = items.map((t) => t.message)),
@@ -480,6 +483,71 @@ describe('DeckEffects Build queue', () => {
       expect(undo.offer()?.label).toBe('Island: 3 copies');
     });
 
+    it('sends the second waiting press its own read as soon as the reload fails', () => {
+      const api = server(3);
+      step(-1);
+      api.minus();
+      api.undo();
+      api.restore();
+      press(1);
+      press(1);
+      for (const read of http.match(url))
+        read.flush(null, { status: 503, statusText: 'Unavailable' });
+      api.read();
+      const put = http.expectOne(cards + '/r');
+      expect(put.request.body.seen).toEqual(seen(3));
+      put.flush({ ...row, quantity: put.request.body.quantity });
+      http.match(url).forEach((r) => r.flush(deck));
+    });
+
+    it('says a press behind a move that folded its row away was not saved', () => {
+      const move = cards + '/r/move-to-maybe';
+      TestBed.inject(CountWrites)
+        .move(
+          'd',
+          'r',
+          'Island',
+          () => TestBed.inject(HttpClient).post<CollectionCardDto>(move, {}),
+          (reply) => reply,
+        )
+        .subscribe();
+      press(1);
+      http.expectOne(move).flush({ ...row, id: 'm', board: 'maybe' });
+      expect(messages).toEqual(['Card is no longer here. Change not saved.']);
+      http.match(url).forEach((r) => r.flush(deck));
+    });
+
+    it('rebases a board plus on a read of its own after Undo', () => {
+      const api = server(3);
+      step(-1);
+      api.minus();
+      api.undo();
+      api.restore();
+      press(1);
+      http.expectNone(cards + '/r');
+      const reads = http.match(url);
+      expect(reads.length).toBe(2);
+      reads.forEach((r) => r.flush({ ...deck, cards: [{ ...row, quantity: api.quantity() }] }));
+      const put = http.expectOne(cards + '/r');
+      expect(put.request.body).toEqual({ quantity: 4, quantityFoil: 0, seen: seen(3) });
+      put.flush({ ...row, quantity: 4 });
+      expect(shown()).toEqual([4]);
+      expect(messages).toEqual([]);
+    });
+
+    it('reloads the deck after twenty seconds without repeating the board write', fakeAsync(() => {
+      press(1);
+      const put = http.expectOne(cards + '/r');
+      tick(19999);
+      expect(put.cancelled).toBeFalse();
+      tick(1);
+      expect(put.cancelled).toBeTrue();
+      expect(messages).toEqual(['Island may have changed. The server did not reply.']);
+      http.expectOne(url).flush(deck);
+      expect(shown()).toEqual([1]);
+      tick(5000);
+    }));
+
     it('holds minus behind the restore read and leaves one of two copies', () => {
       const api = server(2);
       step(-1);
@@ -627,6 +695,32 @@ describe('DeckEffects Build queue', () => {
     put.flush(row);
     expect(state.activeDeck?.cards).toEqual([row]);
   });
+
+  for (const which of ['recovery', 'reread'] as const)
+    it(`keeps the memory of a lost write when the ${which} read is a saved copy (#1110)`, () => {
+      const two = { ...row, ...counts(2) };
+      store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [two] } }));
+      step(-1, two);
+      http.expectOne(cards + '/r').error(new ProgressEvent('error'));
+      const notice = TestBed.inject(OfflineNoticeService);
+      const saved = { ...deck, cards: [{ ...two, ...counts(5) }] };
+      if (which === 'recovery') {
+        notice.showingSaved(1);
+        http.expectOne(url).flush(saved);
+      } else {
+        http.expectOne(url).flush({ ...deck, cards: [two] });
+        notice.showingSaved(1);
+        store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+        http.expectOne(url).flush(saved);
+      }
+
+      step(-1, { ...two, ...counts(5) });
+
+      // Still unsure of the row: it reads before it writes.
+      http.expectNone(cards + '/r');
+      http.expectOne(url).flush(saved);
+      http.expectOne(cards + '/r').flush({ ...two, ...counts(4) });
+    });
 
   function loseAdd() {
     step(1);
@@ -929,6 +1023,19 @@ describe('DeckEffects Build queue', () => {
     expect(put.request.body.quantity).toBe(2);
     put.flush({ ...row, quantity: 2 });
     http.expectNone(url);
+  });
+
+  // A reread on reconnect must not put the old name back over a save still out (#1110).
+  it('reads the deck again only after a save of its name or notes is answered', () => {
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    store.dispatch(DeckActions.updateDeckMeta({ id: 'd', notes: 'mine' }));
+    store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+    http.expectNone(url);
+
+    store.dispatch(DeckActions.updateDeckMetaSuccess({ deck: { ...deck, notes: 'mine' } }));
+
+    http.expectOne(url).flush({ ...deck, notes: 'mine' });
+    expect(state.activeDeck?.notes).toBe('mine');
   });
 
   for (const read of [DeckActions.loadDeck, DeckActions.refreshDeck]) {

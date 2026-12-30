@@ -29,6 +29,8 @@ function heads(document: Document): DOMRect[] {
 
 const ROWS = 'footer, [class*="-actions"], [class*="-footer"]';
 const FIELD_WEIGHT = 6;
+// Outweighs a sheet's whole head: a small button loses on area to a large title otherwise.
+const KEEP_WEIGHT = 100;
 // A list box's first lines (its first 96 visible px), where reading and typing start, weigh
 // more than the rest of it and less than a control. A place is ranked by covered area times
 // weight, so this is a preference, not a rule: a tall message can still lie on a field when
@@ -61,7 +63,9 @@ function drawn(el: Element): DOMRect {
  * A window's or sheet's action row, buttons and fields. A toast may lie on its plain text, not
  * on these (MtgEngine#1078). A row's padding weighs least, so it goes before a field does; its
  * buttons weigh most, as they finish the window. A box of half the screen or more is a
- * wrapper, not a row.
+ * wrapper, not a row. The buttons and the count inside a `data-toast-keep` box are what the
+ * window is open for (a counter): the toast takes the window's title before them
+ * (MtgEngine#1112). Their drawn boxes are measured, so no font or wrap moves them under it.
  */
 function controls(document: Document): [DOMRect, number][] {
   const dialog = openDialog(document);
@@ -72,7 +76,12 @@ function controls(document: Document): [DOMRect, number][] {
       .filter((el) => !el.closest('.toast-layer'))
       .map((el): [DOMRect, number] => [drawn(el), weight])
       .filter(([box]) => box.height > 0 && box.height < tallest);
-  return [...boxes(ROWS, 1), ...boxes(CONTROLS, FIELD_WEIGHT), ...boxes(ACTIONS, 6)];
+  return [
+    ...boxes(ROWS, 1),
+    ...boxes(CONTROLS, FIELD_WEIGHT),
+    ...boxes(ACTIONS, 6),
+    ...boxes('[data-toast-keep] :is(button, .fc-num)', KEEP_WEIGHT),
+  ];
 }
 
 /**

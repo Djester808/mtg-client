@@ -1,6 +1,6 @@
 import { HttpErrorResponse, HttpHeaders, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { ChangeDetectorRef, Component, signal } from '@angular/core';
+import { ChangeDetectorRef, Component, NgZone, signal } from '@angular/core';
 import { provideMockStore } from '@ngrx/store/testing';
 import { Action } from '@ngrx/store';
 import { Actions } from '@ngrx/effects';
@@ -210,6 +210,43 @@ function initComponent(fixture: ComponentFixture<CardSearchPanelComponent>): voi
   fixture.detectChanges(); // triggers ngOnInit inside fakeAsync zone
   tick(400); // flush the initial empty-query debounce (returns of(null))
 }
+
+describe('CardSearchPanelComponent — watching the page', () => {
+  beforeEach(async () => {
+    const { gameApi, printings } = makeSpies();
+    await buildModule(gameApi, printings);
+  });
+
+  afterEach(() => TestBed.resetTestingModule());
+
+  it('runs no change detection for a wheel, touch move or focus on the page', async () => {
+    const fixture = TestBed.createComponent(CardSearchPanelComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    const zone = TestBed.inject(NgZone);
+    let turns = 0;
+    const watching = zone.onUnstable.subscribe(() => turns++);
+    const act = () =>
+      zone.runOutsideAngular(() => {
+        for (const type of ['wheel', 'touchmove', 'focusin'])
+          document.body.dispatchEvent(new Event(type, { bubbles: true }));
+      });
+
+    act();
+    expect(turns).toBe(0);
+
+    // Nor while a typed search is waiting in binder Build.
+    zone.run(() => {
+      fixture.componentInstance.collectionId = 'col-1';
+      fixture.componentInstance.boardMode = true;
+      fixture.componentInstance.searchText.setValue('sol');
+    });
+    turns = 0;
+    act();
+    expect(turns).toBe(0);
+    watching.unsubscribe();
+  });
+});
 
 // ── Search flags (toggle state) ───────────────────────────────────────────────
 

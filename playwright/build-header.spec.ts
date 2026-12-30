@@ -39,16 +39,24 @@ for (const deck of [true, false]) {
           .getByRole('button', { name: 'Build' })
           .click();
       }
-      const header = deck && info.project.name === 'se-375' ? '.build-head' : '.side-list-header';
-      await expect(page.locator(header)).toBeVisible();
+      // The binder's list is measured as a whole, its rows apart: at large text on a phone the
+      // header's own box is dissolved (`display: contents`) so that "Build" can stick to the
+      // list, and a box of no size holds none of its text.
+      const header = !deck
+        ? 'app-card-side-list'
+        : info.project.name === 'se-375'
+          ? '.build-head'
+          : '.side-list-header';
+      const skip = deck ? [] : ['.side-list-rows'];
+      await expect(page.locator(deck ? header : '.side-list-title')).toBeVisible();
       for (const scale of [1, 1.6, 2] as const) {
         await textScale(page, scale);
         await settle(page);
         const where = (deck ? 'deck' : 'collection') + '-build-' + scale;
         await capture(page, where);
         await noHorizontalScroll(page, where);
-        await noClippedControls(page, header, { where });
-        await noCutText(page, header, { where });
+        await noClippedControls(page, header, { where, skip });
+        await noCutText(page, header, { where, skip });
       }
     },
   );
