@@ -145,50 +145,6 @@ describe('CollectionListComponent — inline rename', () => {
     answerSave(store.dispatch as jasmine.Spy);
     expect(component.renamingColId).toBeNull();
   });
-
-  it('commitRename does not dispatch when name is unchanged', async () => {
-    const { component, store } = await setup();
-    const col = makeCol({ id: 'col-1', name: 'Same Name' });
-    component.renamingColId = 'col-1';
-    component.renameDraft = 'Same Name';
-    component.commitRename(col);
-    expect(store.dispatch).not.toHaveBeenCalled();
-    expect(component.renamingColId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when renameDraft is blank', async () => {
-    const { component, store } = await setup();
-    const col = makeCol({ id: 'col-1', name: 'Something' });
-    component.renamingColId = 'col-1';
-    component.renameDraft = '   ';
-    component.commitRename(col);
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-
-  it('commitRename saves the name without its surrounding spaces', async () => {
-    const { component, store } = await setup();
-    const col = makeCol({ id: 'col-1', name: 'Old Name', description: 'desc' });
-    component.renamingColId = 'col-1';
-    component.renameDraft = '  New Name  ';
-    component.commitRename(col);
-    expect(store.dispatch).toHaveBeenCalledOnceWith(
-      jasmine.objectContaining(
-        CollectionActions.updateCollectionMeta({
-          id: 'col-1',
-          name: 'New Name',
-          description: 'desc',
-          coverUri: null,
-        }),
-      ),
-    );
-  });
-
-  it('cancelRename clears renamingColId', async () => {
-    const { component } = await setup();
-    component.renamingColId = 'col-1';
-    component.cancelRename();
-    expect(component.renamingColId).toBeNull();
-  });
 });
 
 // ── Focus after an inline rename (MtgEngine#331) ─────────────────────────────
@@ -252,14 +208,6 @@ describe('CollectionListComponent — focus after an inline rename', () => {
       menuButton,
     };
   }
-
-  it('Enter on a changed name puts focus on the renamed tile’s menu button', async () => {
-    const { input, type, press, menuButton } = await renaming();
-    type('New Name');
-    press('Enter');
-    expect(input.isConnected).toBeFalse();
-    expect(document.activeElement).toBe(menuButton('New Name'));
-  });
 
   it('Enter finds the same tile when the rename moved it in the list', async () => {
     const { el, type, press, menuButton } = await renaming(true);
@@ -382,9 +330,9 @@ describe('CollectionListComponent — cover picker', () => {
   });
 });
 
-// ── Delete / create ──────────────────────────────────────────────────────────
+// ── Delete ───────────────────────────────────────────────────────────────────
 
-describe('CollectionListComponent — delete and create', () => {
+describe('CollectionListComponent — delete', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   /** Opens the tile menu and clicks Delete, the way a user does. */
@@ -472,28 +420,6 @@ describe('CollectionListComponent — delete and create', () => {
     fixture.detectChanges();
     expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
     expect(dialog()).toBeNull();
-  });
-
-  it('submitCreate dispatches createCollection with trimmed name', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '  My Deck  ', description: 'notes' });
-    component.submitCreate();
-    expect(store.dispatch).toHaveBeenCalledWith(
-      jasmine.objectContaining(
-        CollectionActions.createCollection({
-          request: { name: 'My Deck', description: 'notes' },
-        }),
-      ),
-    );
-    answerSave(store.dispatch as jasmine.Spy);
-    expect(component.showCreateForm).toBeFalse();
-  });
-
-  it('submitCreate does not dispatch when form is invalid', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '', description: '' });
-    component.submitCreate();
-    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
 

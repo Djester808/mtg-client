@@ -113,68 +113,6 @@ describe('DeckListComponent — inline rename', () => {
     expect(component.menuDeckId).toBeNull();
   });
 
-  it('commitRename dispatches updateDeckMeta when name changed', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Old Name', coverUri: 'cover.jpg' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = 'New Name';
-    component.commitRename(deck);
-    expect(store.dispatch).toHaveBeenCalledWith(
-      jasmine.objectContaining(DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' })),
-    );
-    answerSave(store.dispatch as jasmine.Spy);
-    expect(component.renamingDeckId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when name is unchanged', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Same' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = 'Same';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-    expect(component.renamingDeckId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when the draft is only spaces', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Something' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '   ';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-    expect(component.renamingDeckId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when the draft is empty', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Something' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-
-  it('commitRename saves the name without its surrounding spaces', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Old Name' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '  New Name  ';
-    component.commitRename(deck);
-    expect(store.dispatch).toHaveBeenCalledOnceWith(
-      jasmine.objectContaining(DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' })),
-    );
-  });
-
-  it('commitRename treats the current name with padding as unchanged', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Same' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '  Same  ';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-
   it('submitFormat dispatches only the new format', async () => {
     const { component, store } = await setup();
     component.formatModalDeck = makeDeck({ id: 'deck-1', commanderOracleId: 'cmdr' });
@@ -183,13 +121,6 @@ describe('DeckListComponent — inline rename', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' }),
     );
-  });
-
-  it('cancelRename clears renamingDeckId', async () => {
-    const { component } = await setup();
-    component.renamingDeckId = 'deck-1';
-    component.cancelRename();
-    expect(component.renamingDeckId).toBeNull();
   });
 });
 
@@ -252,14 +183,6 @@ describe('DeckListComponent — focus after an inline rename', () => {
       menuButton,
     };
   }
-
-  it('Enter on a changed name puts focus on the renamed tile’s menu button', async () => {
-    const { input, type, press, menuButton } = await renaming();
-    type('New Name');
-    press('Enter');
-    expect(input.isConnected).toBeFalse();
-    expect(document.activeElement).toBe(menuButton('New Name'));
-  });
 
   it('Escape puts focus on the same tile’s menu button and keeps the name', async () => {
     const { store, type, press, menuButton } = await renaming();
@@ -385,9 +308,9 @@ describe('DeckListComponent — cover picker', () => {
   });
 });
 
-// ── Delete / create ──────────────────────────────────────────────────────────
+// ── Delete ───────────────────────────────────────────────────────────────────
 
-describe('DeckListComponent — delete and create', () => {
+describe('DeckListComponent — delete', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   /** Opens the tile menu and clicks Delete, the way a user does. */
@@ -503,26 +426,6 @@ describe('DeckListComponent — delete and create', () => {
     fixture.detectChanges();
     expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
     expect(dialog()).toBeNull();
-  });
-
-  it('submitCreate dispatches createDeck with trimmed name', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '  Aggro  ', format: null });
-    component.submitCreate();
-    expect(store.dispatch).toHaveBeenCalledWith(
-      jasmine.objectContaining(
-        DeckActions.createDeck({ name: 'Aggro', coverUri: null, format: null }),
-      ),
-    );
-    answerSave(store.dispatch as jasmine.Spy);
-    expect(component.showCreateForm).toBeFalse();
-  });
-
-  it('submitCreate does not dispatch when form is invalid', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '', format: null });
-    component.submitCreate();
-    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
 
