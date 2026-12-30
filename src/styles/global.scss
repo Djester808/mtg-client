@@ -4365,7 +4365,7 @@ app-deck-detail {
   // A marked name strip shows enough below the title bar to hold its triangle.
   .visual-card.density-name:has(.rule-mark),
   .free-card.density-name:has(.rule-mark) + .drop-line + .free-card.density-name {
-    --stack-overlap: calc(123% - 24px);
+    --stack-overlap: calc(123% - 8px - 16px * var(--text-scale, 1));
   }
 
   // Negative margin on the TOP of subsequent stacked cards so the last card's

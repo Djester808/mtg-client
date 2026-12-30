@@ -223,6 +223,9 @@ button:focus-visible {
   > .warning {
     grid-area: 2/1;
     align-self: start;
+    // Under the card, not on it: the whole column is its own.
+    margin: 0;
+    max-width: 100%;
   }
   .steps {
     grid-row: 3;

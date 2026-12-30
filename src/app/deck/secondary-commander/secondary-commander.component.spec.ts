@@ -216,6 +216,20 @@ describe('SecondaryCommanderComponent', () => {
     );
   });
 
+  it('says a card may not be a commander when the server reports it', () => {
+    const fixture = TestBed.createComponent(SecondaryCommanderComponent);
+    fixture.componentRef.setInput('deck', {
+      secondaryCommanderOracleId: 'second',
+      cards: [card('second')],
+      legality: { isLegal: false, cardCount: 100, issues: ['IneligibleCommander'], cards: [] },
+    });
+    fixture.detectChanges();
+
+    expect((fixture.nativeElement as HTMLElement).querySelector('p')?.textContent?.trim()).toBe(
+      'This card cannot be a commander.',
+    );
+  });
+
   it('shares commander membership across views and excludes sideboard matches', () => {
     const first = card('first'),
       second = card('second'),

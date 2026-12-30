@@ -4319,6 +4319,32 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     }
   });
 
+  it('says on each commander the rule the server found it breaks', async () => {
+    const { fixture } = await setup();
+    openCommanderPanel(fixture, {
+      ...pair,
+      legality: {
+        isLegal: false,
+        cardCount: 2,
+        issues: [],
+        cards: pair.cards.map((c) => ({
+          oracleId: c.oracleId,
+          name: c.cardDetails!.name,
+          copies: 1,
+          issues: ['Banned'],
+          outsideColors: [],
+        })),
+      },
+    });
+    const root: HTMLElement = fixture.nativeElement;
+
+    const words = Array.from(root.querySelectorAll('app-chosen-commander'), (row) =>
+      row.querySelector('.rule-reason')?.textContent?.trim(),
+    );
+
+    expect(words).toEqual(['Banned', 'Banned']);
+  });
+
   it('changes the partner in place and the primary through Find Commander', async () => {
     const { fixture, component } = await setup();
     openCommanderPanel(fixture, pair);

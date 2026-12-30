@@ -48,6 +48,9 @@ import { COMMANDER_PROBLEMS, DeckLegalityService } from '../deck-legality.servic
     @if (incompatible) {
       <p class="problem" role="status">{{ incompatibleText }}</p>
     }
+    @if (ineligible) {
+      <p class="problem" role="status">{{ ineligibleText }}</p>
+    }
     @if (card) {
       <app-chosen-commander
         [card]="card"
@@ -354,5 +357,10 @@ export class SecondaryCommanderComponent implements OnChanges, OnDestroy {
   /** The server's verdict on the pair (CR 702.124), not a client re-check. */
   get incompatible(): boolean {
     return this.deck.legality?.issues.includes('IncompatiblePair') ?? false;
+  }
+  readonly ineligibleText = COMMANDER_PROBLEMS.IneligibleCommander;
+  /** The verdict names no card, so the line stands for the commanders together. */
+  get ineligible(): boolean {
+    return this.deck.legality?.issues.includes('IneligibleCommander') ?? false;
   }
 }

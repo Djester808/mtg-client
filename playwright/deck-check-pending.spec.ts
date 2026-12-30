@@ -11,6 +11,7 @@ import {
   settleLayout,
   sweep,
   test,
+  textScale,
 } from './support/kit';
 import deckFixture from './fixtures/deck-detail.json';
 import { DECK_READY, openRules } from './support/deck-page';
@@ -579,6 +580,30 @@ for (const format of ['modern', 'commander'] as const) {
     expect(new Set(looks).size).toBe(1);
   });
 }
+
+test('857 marks sit on the card with no box, Stacks Name at 200% text', async ({
+  page,
+  context,
+}) => {
+  const deck = await ruleDeck(page);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await pickDeckLayout(page, 'Stacks');
+  const view = await openDeckView(page);
+  await view.getByRole('radio', { name: 'Name', exact: true }).click();
+  await closeDeckView(page);
+  await textScale(page, 2);
+  await expect(page.locator('app-card-tile .rule-mark')).toHaveCount(40);
+  await settleLayout(page);
+  await capture(page, 'marks-Stacks-Name-200');
+  // The next card in the stack starts below the whole sign.
+  for (const mark of await measureMarks(page)) expect(mark.covered).toBeLessThanOrEqual(0);
+});
 
 test('857 Free arrange marks the same cards', async ({ page, context }) => {
   const deck = await ruleDeck(page);

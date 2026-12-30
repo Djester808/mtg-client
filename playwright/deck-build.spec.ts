@@ -348,7 +348,9 @@ test('Build measures both panes with long names and all warnings', async ({
           (pane === 'Deck' ? '.deck-list' : '.results') + ' app-deck-build-row',
         );
         const warned = paneRows.filter({ hasText: 'Very Long' });
-        await expect(warned.locator('.warning')).toHaveAccessibleName(
+        // A search tile hides its label from readers, so read the words off it.
+        await expect(warned.locator('.warning')).toHaveAttribute(
+          'aria-label',
           pane === 'Deck' ? reason : nextCopy,
         );
         if (phone) await expect(warned.locator('.price')).toHaveText('$9.44');
@@ -1033,9 +1035,7 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
     .toBeLessThanOrEqual(5);
   // A warned tile with a stepper says why in words and keeps its price.
   await expect.soft(bad.locator('.price')).toHaveText('$9.44', { timeout: 500 });
-  await expect
-    .soft(bad.getByRole('img', { name: nextCopy }))
-    .toHaveText(nextCopy, { timeout: 500 });
+  await expect.soft(bad.locator('.warning')).toHaveText(nextCopy, { timeout: 500 });
   await expect.soft(tiles.nth(5).locator('.warning')).toHaveText('Off color', { timeout: 500 });
   await expect(tiles.nth(4).locator('.steps')).toContainText('$9.44');
   await bad.locator('.details').click();

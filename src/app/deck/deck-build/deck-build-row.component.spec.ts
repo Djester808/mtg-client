@@ -87,6 +87,8 @@ describe('DeckBuildRowComponent', () => {
     expect(host.querySelector(':scope > .warning')?.textContent?.trim()).toBe(
       'Off color · Too many',
     );
+    // The tile's button already describes itself with the reasons: the label is for eyes.
+    expect(host.querySelector('.warning')?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('.warning + .steps .price')?.textContent).toBe('$1.25');
     expect(host.querySelectorAll('.steps button').length).toBe(2);
     expect(host.querySelector('.steps b')?.textContent).toBe('5');
