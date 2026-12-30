@@ -417,8 +417,9 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
       expect(g.docOverflow, at).toBe(0);
       for (const b of g.buttons) {
         expect.soft(b.height, `${b.label} height at ${at}`).toBe(36);
-        // Below 900 px the way back is its arrow in a square, with no padding (MtgEngine#1113).
-        const pad = b.label === 'Collections' && width < 900 ? '0px' : '12px';
+        // Below 900 px the way back is its arrow in a square, with no padding, and the other
+        // controls have the deck header's 8 px sides up to 800 px (MtgEngine#1113).
+        const pad = b.label === 'Collections' && width < 900 ? '0px' : width < 800 ? '8px' : '12px';
         expect.soft(b.pad, `${b.label} padding at ${at}`).toEqual([pad, pad]);
       }
       const back = g.buttons.find((b) => b.label === 'Collections')!;

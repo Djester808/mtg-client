@@ -102,12 +102,12 @@
     .back-btn {
       grid-column: 1;
       grid-row: 1;
-      margin-right: 12px;
+      margin-right: var(--header-gap);
     }
     .header-cover {
       grid-column: 2;
       grid-row: 1;
-      margin-right: 12px;
+      margin-right: var(--header-gap);
     }
     // A phone keeps its own 8 px gap, so the line under the name fits at 375 px.
     @include upto($bp-phone) {
@@ -243,6 +243,8 @@ $binder-tools-min: $deck-tools-min + 90px;
 $deck-tools-min-large: $deck-tools-min + 120px;
 // From here (an iPad mini upright) a deck header's controls and actions fit one line.
 $deck-one-line: 744px;
+// From here a small tablet's header has room for the usual 12 px sides and gaps.
+$deck-tight: 800px;
 // From here the board switch has room for its full names beside the tools.
 $board-full-names: 1100px;
 
@@ -578,6 +580,21 @@ $board-full-names: 1100px;
               }
             }
           }
+        }
+      }
+      // Up to $deck-tight the deck header fits one line only with 8 px sides and gaps. The
+      // binder takes the same, so the two pages stay alike (MtgEngine#1113).
+      @include upto($deck-tight) {
+        app-deck-detail .detail-header.compact .deck-line--facts .deck-btn,
+        app-deck-detail .detail-header.compact .deck-line--actions > *,
+        app-collection-detail .detail-shell > .detail-header .header-actions > button {
+          padding-inline: var(--space-2);
+        }
+        app-deck-detail .detail-header.compact .deck-line--title {
+          gap: var(--space-2);
+        }
+        app-collection-detail .detail-shell > .detail-header {
+          --header-gap: var(--space-2);
         }
       }
       // The binder's actions keep their own widths, at the right, up to the wide layout. Large

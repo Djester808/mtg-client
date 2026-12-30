@@ -223,16 +223,11 @@
     }
   }
 
-  // A small tablet (MtgEngine#1113): tighter sides, so format, status, commander and the
-  // actions share one line at 744 px. A long commander pair takes two even lines inside its
+  // A small tablet (MtgEngine#1113): a long commander pair takes two even lines inside its
   // button.
   @include from($bp-phone) {
     @include upto($bp-nav) {
       @include not-short-landscape {
-        .detail-header.compact .deck-line--facts .deck-btn,
-        .detail-header.compact .deck-line--actions > * {
-          padding-inline: var(--space-2);
-        }
         // Room for two lines inside a --ctl-h button.
         .detail-header.compact .tool-btn--cmdr {
           padding-block: 0;

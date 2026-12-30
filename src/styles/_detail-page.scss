@@ -784,9 +784,6 @@ $text-body: 15px;
 }
 
 @mixin workspace-tools($select: false, $fit: false) {
-  // When the bar has room, give View its whole label and let search take up the slack.
-  $search: if($fit, minmax(240px, 480px), minmax(0, 480px));
-  $view: if($fit, max-content, minmax(0, max-content));
   @if $fit {
     align-items: start;
     // No track stretches to fill a wide bar.
@@ -796,35 +793,31 @@ $text-body: 15px;
     .cgf-center {
       display: flex;
     }
-    // Below $bp-nav the field takes the whole track, past its own 480 px cap.
+  }
+  @if $select {
+    // The empty final track absorbs spare room, even with a full-width chip row.
+    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto minmax(0, 1fr);
+    grid-template-areas: 'center facets view select .';
+  } @else {
+    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) minmax(0, 1fr);
+    grid-template-areas: 'center facets view .';
+  }
+  // Below $bp-nav search takes the spare room past its own 480 px cap, View keeps its whole
+  // label, and the row ends where the bar does: no empty last track with a gap before it.
+  // From $bp-nav that track stays, or a chip row across the bar widens the controls' tracks.
+  @if $fit {
     @include upto($bp-nav) {
+      @if $select {
+        grid-template-columns: minmax(240px, 1fr) auto max-content auto;
+        grid-template-areas: 'center facets view select';
+      } @else {
+        grid-template-columns: minmax(240px, 1fr) auto max-content;
+        grid-template-areas: 'center facets view';
+      }
       .filter-wrap {
         max-width: none;
       }
     }
-  }
-  @if $fit {
-    // The row ends where the bar does: no empty last track with a gap before it.
-    @if $select {
-      grid-template-columns: $search auto $view auto;
-      grid-template-areas: 'center facets view select';
-      @include upto($bp-nav) {
-        grid-template-columns: minmax(240px, 1fr) auto $view auto;
-      }
-    } @else {
-      grid-template-columns: $search auto $view;
-      grid-template-areas: 'center facets view';
-      @include upto($bp-nav) {
-        grid-template-columns: minmax(240px, 1fr) auto $view;
-      }
-    }
-  } @else if $select {
-    // The empty final track absorbs spare room, even with a full-width chip row.
-    grid-template-columns: $search auto $view auto minmax(0, 1fr);
-    grid-template-areas: 'center facets view select .';
-  } @else {
-    grid-template-columns: $search auto $view minmax(0, 1fr);
-    grid-template-areas: 'center facets view .';
   }
   gap: 8px;
 }
