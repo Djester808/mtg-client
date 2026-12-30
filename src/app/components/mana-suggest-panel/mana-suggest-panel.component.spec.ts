@@ -282,13 +282,33 @@ describe('ManaSuggestPanelComponent — landDeltaLabel & landDeltaClass', () => 
     expect(component.landDeltaClass).toBe('delta--ok');
   });
 
-  it('shows "+N more lands suggested" and delta--low when lands are insufficient', async () => {
+  for (const [lands, label] of [
+    [23, '1 more land suggested'],
+    [22, '2 more lands suggested'],
+    [25, '1 fewer land suggested'],
+    [26, '2 fewer lands suggested'],
+  ] as const) {
+    it('says "' + label + '"', async () => {
+      const { component } = await setup();
+      // standard format, avg CMC 3.0 → recommended 24
+      component.deck = makeDeck({
+        format: 'standard',
+        cards: [
+          makeSpell('Three Drop', '{2}{G}', 3),
+          ...Array.from({ length: lands }, (_, i) => makeLand(`Land${i}`)),
+        ],
+      });
+      expect(component.landDeltaLabel).toBe(label);
+    });
+  }
+
+  it('shows "N more lands suggested" and delta--low when lands are insufficient', async () => {
     const { component } = await setup();
     component.deck = makeDeck({
       format: 'standard',
       cards: [makeSpell('Three Drop', '{2}{G}', 3)], // 0 lands, recommended 24
     });
-    expect(component.landDeltaLabel).toMatch(/^\+\d+ more lands suggested$/);
+    expect(component.landDeltaLabel).toBe('24 more lands suggested');
     expect(component.landDeltaClass).toBe('delta--low');
   });
 

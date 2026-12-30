@@ -12,6 +12,9 @@ import {
 } from '@angular/core';
 import { BreakpointsService } from '../shared/breakpoints.service';
 
+/** A panel over rows that scroll away starts over them rather than have less than this. */
+const MIN_PANEL_HEIGHT = 320;
+
 /** Reserve scroll distance, never a column, for the drawer over either workspace. */
 @Directive({ selector: '[appBoardOverlay]', standalone: true })
 export class BoardOverlayDirective implements OnDestroy {
@@ -23,6 +26,9 @@ export class BoardOverlayDirective implements OnDestroy {
   private watched: HTMLElement[] = [];
   private returning?: AbortController;
   private scroller?: HTMLElement;
+  /** The widest panel since the board was covered: less room would move a board scrolled to it. */
+  private reserved = 0;
+  private named = false;
 
   constructor() {
     afterRender(() => {
@@ -40,7 +46,10 @@ export class BoardOverlayDirective implements OnDestroy {
       this.returning?.abort();
       this.resize.disconnect();
       this.watched = next;
-      this.zone.runOutsideAngular(() => next.forEach((el) => this.resize.observe(el)));
+      // The host too: the panel's top depends on the height left under the rows.
+      this.zone.runOutsideAngular(() =>
+        [this.host, ...next].forEach((el) => this.resize.observe(el)),
+      );
       this.measure();
     });
   }
@@ -57,13 +66,24 @@ export class BoardOverlayDirective implements OnDestroy {
       this.clear();
       this.scroller = scroller;
       scroller.tabIndex = 0;
+      this.named = !scroller.hasAttribute('role');
+      if (this.named) {
+        scroller.setAttribute('role', 'region');
+        scroller.setAttribute('aria-label', 'Cards');
+      }
     }
     const origin = this.host.getBoundingClientRect();
     const tools = this.watched.filter((el) => el !== panel);
-    // A pinned bar's offsetTop includes the distance already scrolled.
+    // A pinned row is measured where it stays. Any other row is measured where it is with the
+    // board at the top, or the panel would cover it once the board is scrolled back up.
     const bottom = Math.max(
       0,
-      ...tools.map((el) => el.getBoundingClientRect().bottom - origin.top),
+      ...tools.map(
+        (el) =>
+          el.getBoundingClientRect().bottom -
+          origin.top +
+          (getComputedStyle(el).position === 'sticky' ? 0 : area.scrollTop),
+      ),
     );
     const row = tools.find((el) => el.classList.contains('board-row'));
     const filter = tools.find((el) => el.matches('app-card-grid-filters'));
@@ -72,10 +92,13 @@ export class BoardOverlayDirective implements OnDestroy {
         ? row.getBoundingClientRect().width
         : 0;
     const width = panel.offsetWidth;
-    this.host.style.setProperty('--overlay-top', Math.min(bottom, origin.height) + 'px');
+    this.reserved = Math.max(this.reserved, width);
+    const top = Math.min(bottom, Math.max(0, origin.height - MIN_PANEL_HEIGHT));
+    this.host.style.setProperty('--overlay-top', top + 'px');
     this.host.style.setProperty('--filter-left', left + 'px');
     this.host.classList.add('board-covered');
     this.host.style.setProperty('--board-cover', width + 'px');
+    this.host.style.setProperty('--board-reserve', this.reserved + 'px');
   }
 
   @HostListener('focusin', ['$event.target'])
@@ -98,9 +121,8 @@ export class BoardOverlayDirective implements OnDestroy {
     this.watched = [];
     const board = this.scroller;
     if (!board) return this.clear();
-    const cover = parseFloat(this.host.style.getPropertyValue('--board-cover'));
     const end = board.classList.contains('is-free')
-      ? Math.max(0, board.scrollWidth - board.clientWidth - cover)
+      ? Math.max(0, board.scrollWidth - board.clientWidth - this.reserved)
       : 0;
     if (board.scrollLeft <= end || motionReduced(document)) return this.clear();
     this.returning = new AbortController();
@@ -119,9 +141,16 @@ export class BoardOverlayDirective implements OnDestroy {
     const board = this.scroller;
     if (board?.matches('.grid-area')) board.tabIndex = -1;
     else board?.removeAttribute('tabindex');
+    if (this.named) {
+      board?.removeAttribute('role');
+      board?.removeAttribute('aria-label');
+      this.named = false;
+    }
     this.scroller = undefined;
+    this.reserved = 0;
     this.host.classList.remove('board-covered');
     this.host.style.removeProperty('--board-cover');
+    this.host.style.removeProperty('--board-reserve');
   }
 
   ngOnDestroy() {

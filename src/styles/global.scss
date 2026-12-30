@@ -4804,6 +4804,21 @@ app-deck-detail {
       background: var(--border-subtle);
       border-radius: 2px;
     }
+
+    // The Insights switch is the first thing in its tab panel. Stats scroll the body under
+    // it; Mana takes the room left and scrolls inside, as it did beside the switch.
+    &:has(> app-deck-insights-tabs) {
+      display: flex;
+      flex-direction: column;
+      > * {
+        flex-shrink: 0;
+      }
+      > app-mana-suggest-panel {
+        flex: 1 1 0;
+        min-height: 0;
+        height: auto;
+      }
+    }
   }
 
   .side-panel-title {
@@ -6610,7 +6625,7 @@ app-deck-build app-card-search-panel.workspace-panel {
           content: '';
           display: block;
           flex: none;
-          width: calc(100% + var(--board-cover));
+          width: calc(100% + var(--board-reserve));
           height: 0;
         }
         > .board-row,
@@ -6628,7 +6643,7 @@ app-deck-build app-card-search-panel.workspace-panel {
           content: '';
           position: absolute;
           left: 100%;
-          width: var(--board-cover);
+          width: var(--board-reserve);
           height: 1px;
         }
       }

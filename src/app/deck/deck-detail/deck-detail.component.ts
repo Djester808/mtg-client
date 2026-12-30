@@ -472,7 +472,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   showInsights(tab: InsightsTab): void {
     this.showManaSuggestPanel = tab === 'mana';
     this.showSidePanel = tab === 'stats';
+    this.rememberPanelTab(tab);
     this.cdr.markForCheck();
+  }
+
+  /** One Back entry for the whole sheet, so a reload opens what was last shown. */
+  private rememberPanelTab(tab: SideTab | 'mana'): void {
+    if (this.commanderEntry.held && this.breakpoints.isNavCollapsed())
+      history.replaceState({ ...history.state, deckPanelTab: tab }, '');
   }
 
   /** One of the rules panel's fixes. */
@@ -3277,9 +3284,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (body) body.scrollTop = 0;
     if ((tab === 'commander' || this.breakpoints.isNavCollapsed()) && !this.commanderEntry.held)
       this.commanderEntry.push();
-    // One Back entry for the whole sheet. Old entries carry only deckCommander.
-    if (this.commanderEntry.held && this.breakpoints.isNavCollapsed())
-      history.replaceState({ ...history.state, deckPanelTab: tab }, '');
+    // Old entries carry only deckCommander.
+    this.rememberPanelTab(tab);
     this.showSidePanel = true;
     this.cdr.markForCheck();
     if (opened) {
@@ -3401,10 +3407,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.sidePanelOpen
     )
       return;
-    const tab: SideTab = history.state?.deckPanelTab ?? 'commander';
+    const saved = history.state?.deckPanelTab ?? 'commander';
+    // Mana is Insights' second view, not a tab of its own.
+    const tab: SideTab = saved === 'mana' ? 'stats' : saved;
     if (!isSideTab(tab) || (tab === 'commander' && !this.hasCommander))
       return this.commanderEntry.release();
     this.openSidePanel(tab);
+    if (saved === 'mana') this.showInsights('mana');
   }
 
   @HostListener('window:popstate')

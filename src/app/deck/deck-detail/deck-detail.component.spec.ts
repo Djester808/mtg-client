@@ -7950,6 +7950,66 @@ describe('DeckDetailComponent — designating commanders', () => {
     fixture.destroy();
   });
 
+  for (const [saved, open] of [
+    ['mana', { side: false, mana: true, tab: 'stats' }],
+    ['rules', { side: true, mana: false, tab: 'rules' }],
+    ['nonsense', null],
+  ] as const) {
+    it('reopens from a phone history entry that says ' + saved, async () => {
+      const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+      spyOnProperty(history, 'state').and.returnValue({
+        deckCommander: true,
+        deckPanelTab: saved,
+      });
+      const back = spyOn(history, 'back');
+      component.backFromCommander();
+      expect(component.sidePanelOpen).toBe(!!open);
+      expect(back).toHaveBeenCalledTimes(open ? 0 : 1);
+      if (open) {
+        expect({
+          side: component.showSidePanel,
+          mana: component.showManaSuggestPanel,
+          tab: component.sideTab,
+        }).toEqual(open);
+      }
+      dispatchEvent(new PopStateEvent('popstate'));
+      fixture.destroy();
+    });
+  }
+
+  it('records Mana in the phone history entry, and Stats again', async () => {
+    const ctx = await setup([breakpoints(signal(false), signal(true), signal(true))]);
+    spyOnProperty(history, 'state').and.returnValue({ deckCommander: true });
+    const replace = spyOn(history, 'replaceState');
+    ctx.component.currentDeck = makeDeck([legend('old')], 'commander');
+    ctx.component.openSidePanel('stats');
+    ctx.component.showInsights('mana');
+    ctx.component.showInsights('stats');
+    expect(replace.calls.allArgs().map(([state]) => state.deckPanelTab)).toEqual([
+      'stats',
+      'mana',
+      'stats',
+    ]);
+    ctx.fixture.destroy();
+  });
+
+  it('stops a drag target at the panel over the board, and at the board without one', async () => {
+    const { component, fixture } = await setup();
+    const body = document.createElement('div');
+    body.className = 'detail-body';
+    const card = body.appendChild(document.createElement('div'));
+    const edge = (right: number) =>
+      (component as unknown as { boardEdge(el: HTMLElement, right: number): number }).boardEdge(
+        card,
+        right,
+      );
+    expect(edge(innerWidth - 10)).toBe(innerWidth - 10);
+    body.style.setProperty('--board-cover', '300px');
+    expect(edge(innerWidth - 10)).toBe(innerWidth - 300);
+    expect(edge(100)).toBe(100);
+    fixture.destroy();
+  });
+
   it('gives back the drawer history entry when a format change closes it', async () => {
     const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
     component.openSidePanel('commander');

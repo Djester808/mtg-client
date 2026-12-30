@@ -1137,11 +1137,6 @@
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <app-deck-insights-tabs
-        *ngIf="sideTab === 'stats'"
-        [active]="showManaSuggestPanel ? 'mana' : 'stats'"
-        (pick)="showInsights($event)"
-      />
       <ng-container *ngIf="deck$ | async as deck">
         <!-- A press on a place a fix has just emptied stays in the Rules drawer. -->
         <div
@@ -1154,6 +1149,11 @@
           [class.commander-body]="sideTab === 'commander'"
           [attr.tabindex]="sideTab === 'rules' ? -1 : null"
         >
+          <app-deck-insights-tabs
+            *ngIf="sideTab === 'stats'"
+            [active]="showManaSuggestPanel ? 'mana' : 'stats'"
+            (pick)="showInsights($event)"
+          />
           <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
           <ng-container *ngIf="sideTab === 'rules'">
             <ng-container
