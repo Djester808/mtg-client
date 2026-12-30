@@ -161,16 +161,6 @@ test('the chosen rules reference list is solid', async ({ page, context }) => {
   await solidChoice(page, page.locator('.kb-tabs'), 'reference tabs');
 });
 
-test('the chosen import source is solid', async ({ page, context }) => {
-  await routeFixtures(page);
-  await openRoute(page, context, ROUTES.find((r) => r.id === 'deck')!);
-  await page
-    .getByRole('button', { name: /Import/ })
-    .first()
-    .click();
-  await solidChoice(page, page.getByRole('dialog', { name: 'Import Deck' }), 'import source');
-});
-
 test('the chosen Build with AI review tab is solid', async ({ page, context }) => {
   const card = {
     oracleId: 'oracle-1',

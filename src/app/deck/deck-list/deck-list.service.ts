@@ -1,3 +1,4 @@
+import { importedNotice } from './deck-import';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { ScannedActionsSubject, Store } from '@ngrx/store';
@@ -15,7 +16,8 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import { sessionChanges } from '../../store/session-boundary';
 import { ToastService } from '../../services/toast.service';
 import { selectDeckLoading, selectDecks } from '../../store/deck/deck.selectors';
-import { describeHttpError } from '../../utils/http-error.utils';
+import { IMPORT_TOO_LARGE } from '../../utils/collection-import';
+import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 
 const sorts = [
   { value: 'edited', label: 'Last edited' },
@@ -278,17 +280,21 @@ export class DeckListService {
   importDeck(
     request: ImportDeckRequest,
     done: (result: ImportDeckResult) => void,
-    failed: (message: string) => void,
+    failed: (message: string, unanswered: boolean) => void,
   ) {
+    // Offline from the start, nothing is sent, so there is no deck to look for.
+    const offline = !navigator.onLine;
     this.api
       .importDeck(request)
       .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         next: (result) => {
+          if (!result.deck.name?.trim())
+            result = { ...result, deck: { ...result.deck, name: request.name || 'Imported Deck' } };
           if (this.destroyed) {
             // Say so, or the reader imports the same list again.
             this.savedLate();
-            this.toast.show('Imported ' + result.deck.name + '.', 'success');
+            this.toast.show(importedNotice(result), 'success');
             return;
           }
           this.search('');
@@ -297,9 +303,20 @@ export class DeckListService {
           done(result);
         },
         error: (err) => {
-          const message = describeHttpError(err, 'Import failed.');
+          // No answer is not a refusal: the deck may be saved, so ask for the list again.
+          const unsure = !offline && [0, 408, 504].includes(err.status);
+          if (unsure) this.store.dispatch(DeckActions.loadDecks());
+          const message =
+            offline && err.status === 0
+              ? 'Cannot reach the server. Check your connection.'
+              : unsure
+                ? 'This deck may already be there. Check your decks first.'
+                : loadFailure(err).message ||
+                  (err.status === 413
+                    ? IMPORT_TOO_LARGE
+                    : describeHttpError(err, 'Check the deck list and try again.'));
           if (this.destroyed) this.toast.error(message);
-          else failed(message);
+          else failed(message, unsure);
         },
       });
   }
