@@ -3145,113 +3145,56 @@ app-deck-detail {
   // header has it (#848). Sized as its neighbours are.
 
   .publish-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.7);
-    // The dialog layer, so toasts and what opens over a dialog stay above it (it was 2000).
-    z-index: layers.$z-dialog;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    backdrop-filter: blur(4px);
+    @include dialog.dialog-overlay;
     // Above the bar and edge to edge, so the modal is centred in what the insets leave.
     @include safe-area-padding($gap: 16px);
     @include below-status-line(16px);
   }
 
   .publish-modal {
-    background: #111113;
-    border: 1px solid rgba(184, 0, 224, 0.3);
-    border-radius: 14px;
-    padding: 28px;
-    width: 440px;
-    max-width: calc(100vw - 40px);
-    // Inside the backdrop's padding, so a landscape phone scrolls it rather than clip it.
+    @include dialog.dialog-panel;
     max-height: 100%;
-    overflow-y: auto;
-    box-shadow: 0 16px 64px rgba(0, 0, 0, 0.7);
   }
 
-  .publish-modal-title {
-    font-family: var(--font-display);
-    font-size: calc(16px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--accent-text);
-    margin: 0 0 6px;
+  .publish-modal-header {
+    @include dialog.dialog-header;
+  }
+
+  .publish-modal-body {
+    @include dialog.dialog-form;
+
+    label {
+      @include ctl-caption;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      color: var(--text-secondary);
+    }
+
+    .publish-modal-textarea {
+      @include ctl-field;
+      height: auto;
+      min-width: 0;
+      padding-block: 8px;
+      resize: vertical;
+    }
   }
 
   .publish-modal-hint {
-    font-size: calc(12px * var(--text-scale, 1));
-    color: var(--text-dim);
-    margin: 0 0 16px;
-    line-height: 1.5;
-  }
-
-  .publish-modal-textarea {
-    width: 100%;
-    background: #1a1816;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: var(--text-primary);
-    font-size: calc(13px * var(--text-scale, 1));
-    font-family: inherit;
-    padding: 10px 12px;
-    resize: vertical;
-    line-height: 1.5;
-    box-sizing: border-box;
-    margin-bottom: 16px;
-    transition: border-color 0.15s;
-
-    &:focus {
-      outline: none;
-      border-color: rgba(184, 0, 224, 0.4);
-    }
-
-    &::placeholder {
-      color: #5a5048;
-    }
+    @include dialog.dialog-lead;
+    margin: 0;
   }
 
   .publish-modal-actions {
-    display: flex;
-    gap: 10px;
-  }
+    @include dialog.dialog-actions-pair;
+    margin-top: 0;
 
-  .publish-modal-submit {
-    padding: 9px 20px;
-    background: #b800e0;
-    border: none;
-    @include ctl-filled-forced(9px, 20px);
-    border-radius: 8px;
-    color: #ffffff;
-    font-size: calc(12px * var(--text-scale, 1));
-    font-weight: 700;
-    font-family: var(--font-display);
-    letter-spacing: 0.08em;
-    cursor: pointer;
-    transition: background 0.15s;
-    &:hover:not(:disabled) {
-      background: #ca33e9;
+    button {
+      @include ctl-button;
     }
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-  }
 
-  .publish-modal-cancel {
-    padding: 9px 16px;
-    background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: var(--text-dim);
-    font-size: calc(12px * var(--text-scale, 1));
-    cursor: pointer;
-    transition: all 0.15s;
-    &:hover {
-      border-color: rgba(255, 255, 255, 0.2);
-      color: var(--text-primary);
+    .publish-modal-submit {
+      @include ctl-button-variant(primary);
     }
   }
 

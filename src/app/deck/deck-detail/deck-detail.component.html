@@ -277,32 +277,47 @@
       (click)="$event.stopPropagation()"
       (keydown.escape)="closePublishModal()"
     >
-      <h2 class="publish-modal-title" id="publish-modal-title">Publish to Forum</h2>
-      <p class="publish-modal-hint" id="publish-modal-hint">
-        Share this deck with the community. Others can view and comment on it.
-      </p>
-      <textarea
-        class="publish-modal-textarea"
-        aria-label="Description"
-        [(ngModel)]="publishDescription"
-        placeholder="Optional description or notes for the community..."
-        rows="4"
-        autofocus
-      >
-      </textarea>
-      <div class="publish-modal-actions">
+      <div class="publish-modal-header">
+        <h2 id="publish-modal-title">Publish to Forum</h2>
         <button
           type="button"
-          class="publish-modal-submit"
-          [disabled]="publishLoading"
-          (click)="submitPublish()"
+          class="modal-close-btn"
+          aria-label="Close"
+          (click)="closePublishModal()"
         >
-          <ng-container *ngIf="!publishLoading">Publish</ng-container>
-          <ng-container *ngIf="publishLoading">Publishing...</ng-container>
+          <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
-        <button type="button" class="publish-modal-cancel" (click)="closePublishModal()">
-          Cancel
-        </button>
+      </div>
+      <div class="publish-modal-body">
+        <p class="publish-modal-hint" id="publish-modal-hint">
+          Others can view and comment on this deck.
+        </p>
+        <label>
+          Description (optional)
+          <textarea
+            class="publish-modal-textarea"
+            [(ngModel)]="publishDescription"
+            [readOnly]="publishLoading"
+            rows="4"
+            autofocus
+          ></textarea>
+        </label>
+        <!-- Heard, not drawn: a visible line would move the window, and the button says it. -->
+        <p class="sr-only" role="status">{{ publishLoading ? 'Publishing…' : '' }}</p>
+        <app-save-status [error]="publishError" />
+        <div class="publish-modal-actions">
+          <button type="button" class="publish-modal-cancel" (click)="closePublishModal()">
+            Cancel
+          </button>
+          <button
+            type="button"
+            class="publish-modal-submit"
+            [attr.aria-disabled]="publishLoading || null"
+            (click)="submitPublish()"
+          >
+            {{ publishLoading ? 'Publishing…' : 'Publish' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>

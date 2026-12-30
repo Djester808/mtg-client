@@ -2,6 +2,7 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 @use '../../../styles/detail-page' as *;
+@use '../../../styles/dialog';
 @use '../../../styles/layers';
 @use '../../../styles/safe-area' as *;
 
@@ -541,18 +542,7 @@
 }
 
 .sugg-more-header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  // The Close square is the tall item and sets the header's height, so the padding around it is
-  // small; the title keeps its 14 px left edge.
-  padding: 4px 4px 4px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--accent, var(--text-primary));
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  @include dialog.dialog-header;
 }
 
 // Indeterminate loading bar spanning the panel, shown while a reorder/filter fetch is in
@@ -586,26 +576,19 @@
   }
 }
 
-.sugg-more-total {
-  margin-left: auto;
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 500;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--text-secondary);
+// Let the count drop below the title before it squeezes the title into single words.
+.sugg-more-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: 8px;
+  min-width: 0;
 }
 
-// A whole control, 44 px with a finger and 36 with a mouse; it was a 21 x 19 px glyph.
-.sugg-more-close {
-  @include ctl-button(quiet);
-  @include ctl-square;
-  flex-shrink: 0;
+.sugg-more-total {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  font-weight: 500;
   color: var(--text-secondary);
-  font-size: calc(13px * var(--text-scale, 1));
-
-  &:hover {
-    color: var(--text-primary);
-  }
 }
 
 // Styling lives in app-search-input; this only positions it.
@@ -778,6 +761,26 @@
 .sugg-card-list {
   display: flex;
   flex-direction: column;
+}
+
+// Both lists of rows, the side panel's and Show more's. Large text on a phone: the column left
+// between the picture and the button broke card names inside a word, so the text takes a line
+// of its own under them.
+.sugg-card-list,
+.sugg-more-list {
+  container-type: inline-size;
+
+  @container (width < 14em) {
+    .sugg-card-body {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+
+    .sugg-add-btn {
+      grid-column: 3;
+      grid-row: 1;
+    }
+  }
 }
 
 // Three columns: the art, the text, and the add button in a column of its own, so nothing in

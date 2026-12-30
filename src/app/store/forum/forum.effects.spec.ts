@@ -8,6 +8,7 @@ import { ForumApiService } from '../../services/forum-api.service';
 import { ToastService } from '../../services/toast.service';
 import { ForumActions } from './forum.actions';
 import { ForumEffects } from './forum.effects';
+import { PublishWindow } from './publish-window';
 
 describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', () => {
   const cases: [number, unknown, string][] = [
@@ -49,7 +50,7 @@ describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', (
       const seen: Action[] = [];
       under.publishDeck$.subscribe((a) => seen.push(a));
       actions.next(ForumActions.publishDeck({ deckId: 'd1', description: '' }));
-      expect(seen).toEqual([ForumActions.publishDeckFailure({ error: said })]);
+      expect(seen).toEqual([ForumActions.publishDeckFailure({ error: said, deckId: 'd1' })]);
     });
 
     it(`says why a comment failed with ${status}, not the request's own text`, () => {
@@ -60,6 +61,43 @@ describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', (
       expect(seen).toEqual([ForumActions.addCommentFailure({ error: said })]);
     });
   }
+});
+
+describe('ForumEffects — a refusal is said once (MtgEngine#1128)', () => {
+  it("toasts a refused publication unless that deck's window is open, and other refusals always", () => {
+    const actions = new Subject<Action>();
+    const error = jasmine.createSpy('error');
+    TestBed.configureTestingModule({
+      providers: [
+        ForumEffects,
+        provideMockStore(),
+        provideMockActions(() => actions),
+        { provide: ForumApiService, useValue: {} },
+        { provide: ToastService, useValue: { error } },
+      ],
+    });
+    TestBed.inject(ForumEffects).notifyFailure$.subscribe();
+    const shown = TestBed.inject(PublishWindow);
+
+    const refused = ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: 'a' });
+
+    shown.deckId = 'a';
+    actions.next(refused);
+    expect(error).not.toHaveBeenCalled();
+    actions.next(ForumActions.addCommentFailure({ error: 'Comment refused' }));
+    expect(error.calls.allArgs()).toEqual([['Comment refused']]);
+
+    // Another deck's window is open: it must not swallow this one.
+    shown.deckId = 'b';
+    actions.next(refused);
+    shown.deckId = null;
+    actions.next(refused);
+    expect(error.calls.allArgs()).toEqual([
+      ['Comment refused'],
+      ['Deck not found'],
+      ['Deck not found'],
+    ]);
+  });
 });
 
 describe('ForumEffects — a post that did not load', () => {
