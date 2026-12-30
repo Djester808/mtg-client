@@ -45,7 +45,8 @@ test('a double press that takes a card adds nothing and leaves the scanner on it
   await page.route('**/api/cards/*/printings*', (r) => r.fulfill({ json: [] }));
   const adds: string[] = [];
   page.on('request', (r) => {
-    if (r.method() === 'POST' && /\/api\/collections?\//.test(r.url())) adds.push(r.url());
+    if (r.method() === 'POST' && /\/api\/collections\/[^/]+\/cards$/.test(r.url()))
+      adds.push(r.url());
   });
 
   await page.getByRole('button', { name: 'Scan', exact: true }).click();
@@ -53,17 +54,20 @@ test('a double press that takes a card adds nothing and leaves the scanner on it
   const button = (name: string) => dialog.getByRole('button', { name });
   await button('Open Camera').click();
 
-  const doublePress = async (target: Locator, name: string) => {
+  const press = async (target: Locator, times: number) => {
     await target.scrollIntoViewIfNeeded();
     const box = (await target.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    for (const clickCount of [1, 2]) {
+    for (let clickCount = 1; clickCount <= times; clickCount++) {
       await page.mouse.down({ clickCount });
       await page.mouse.up({ clickCount });
       // The gap a person leaves between the two presses of a double press.
       await page.waitForTimeout(120);
     }
     await page.waitForTimeout(400);
+  };
+  const doublePress = async (target: Locator, name: string) => {
+    await press(target, 2);
     await expect(dialog, name).toBeVisible();
     await expect(dialog.locator('.result-name'), name).toHaveText(name);
     await expect(button('Add to Collection'), name).toBeVisible();
@@ -76,4 +80,30 @@ test('a double press that takes a card adds nothing and leaves the scanner on it
   hits = cards.slice(0, 1);
   await doublePress(button('Use this card'), cards[0].name);
   expect(adds).toEqual([]);
+
+  // A double press on Add, after a guess and after a certain answer: one copy, the scanner
+  // stays, and a later press on the backdrop still closes it.
+  await page.route('**/api/collections/*/cards', (r) =>
+    r.request().method() === 'POST' ? r.fulfill({ status: 400, json: {} }) : r.fallback(),
+  );
+  const addTwice = async (name: string) => {
+    const sent = adds.length;
+    await expect(button('Add to Collection'), name).toBeEnabled();
+    // Past the pause that follows taking a card.
+    await page.waitForTimeout(500);
+    await press(button('Add to Collection'), 2);
+    await expect.poll(() => adds.length, { message: name }).toBe(sent + 1);
+    await expect(dialog, name).toBeVisible();
+  };
+  await button('Use this card').click();
+  // The answer of the scan that follows this add: a certain one.
+  await page.unroute('**/api/vision/identify-card');
+  await page.route('**/api/vision/identify-card', (r) =>
+    r.fulfill({ json: { cardName: cards[0].name, oracleId: cards[0].oracleId, error: null } }),
+  );
+  await page.route(`**/api/cards/${cards[0].oracleId}`, (r) => r.fulfill({ json: cards[0] }));
+  await addTwice('guess');
+  await addTwice('certain');
+  await page.mouse.click(2, 2);
+  await expect(dialog).toBeHidden();
 });

@@ -203,41 +203,57 @@
       </div>
 
       <!-- Printing picker -->
-      <div class="printing-section">
-        <p class="printing-label" id="scan-printing-label">
-          <i class="bi bi-layers" aria-hidden="true"></i> Select your printing:
-        </p>
-        <div class="printing-loading" *ngIf="printingsLoading">
-          <i class="bi bi-hourglass-split"></i> Loading printings…
-        </div>
-        <!-- One printing of N, so a radio group (MtgEngine#648). The Tab stop is the chosen
-             printing, or the first while none is; the choice is always one of this list. -->
-        <div
-          class="printing-strip"
-          role="radiogroup"
-          aria-labelledby="scan-printing-label"
-          appTabKeys
-          *ngIf="!printingsLoading && printings.length > 0"
-        >
-          <button
-            *ngFor="let p of printings; let i = index"
-            type="button"
-            role="radio"
-            class="printing-thumb"
-            [class.selected]="selectedPrinting === p"
-            [attr.aria-checked]="selectedPrinting === p"
-            [attr.tabindex]="selectedPrinting === p || (!selectedPrinting && i === 0) ? 0 : -1"
-            (click)="selectPrinting(p)"
-            [attr.aria-label]="p | printingLabel"
-            [title]="p | printingLabel"
+      <div class="printing-section" #printingSection>
+        @if (printingsFailed; as failure) {
+          <!-- Offline, the status line already says why, and that nothing will save. -->
+          <app-load-error
+            inline
+            heading="Printings didn't load"
+            [message]="offline() ? '' : failure.message"
+            [busy]="printingsLoading"
+            [focusTarget]="printingSection"
+            focusNew=".printing-thumb.selected"
+            (action)="retryPrintings()"
+          />
+          @if (!offline() && addsWithoutPrinting) {
+            <p class="scanner-hint">The card will be added without a printing.</p>
+          }
+        } @else {
+          <p class="printing-label" id="scan-printing-label">
+            <i class="bi bi-layers" aria-hidden="true"></i> Select your printing:
+          </p>
+          <div class="printing-loading" *ngIf="printingsLoading">
+            <i class="bi bi-hourglass-split"></i> Loading printings…
+          </div>
+          <!-- One printing of N, so a radio group (MtgEngine#648). The Tab stop is the chosen
+               printing, or the first while none is; the choice is always one of this list. -->
+          <div
+            class="printing-strip"
+            role="radiogroup"
+            aria-labelledby="scan-printing-label"
+            appTabKeys
+            *ngIf="!printingsLoading && printings.length > 0"
           >
-            <img *ngIf="p.imageUriSmall" [src]="p.imageUriSmall" alt="" />
-            <span class="printing-set">
-              <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
-              {{ p | printingCode }}
-            </span>
-          </button>
-        </div>
+            <button
+              *ngFor="let p of printings; let i = index"
+              type="button"
+              role="radio"
+              class="printing-thumb"
+              [class.selected]="selectedPrinting === p"
+              [attr.aria-checked]="selectedPrinting === p"
+              [attr.tabindex]="selectedPrinting === p || (!selectedPrinting && i === 0) ? 0 : -1"
+              (click)="selectPrinting(p)"
+              [attr.aria-label]="p | printingLabel"
+              [title]="p | printingLabel"
+            >
+              <img *ngIf="p.imageUriSmall" [src]="p.imageUriSmall" alt="" />
+              <span class="printing-set">
+                <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
+                {{ p | printingCode }}
+              </span>
+            </button>
+          </div>
+        }
       </div>
 
       <div class="finish-section">

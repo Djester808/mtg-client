@@ -55,7 +55,7 @@ describe('CardScannerComponent session location', () => {
             loadCard: () => of(card as unknown as CardDto),
           },
         },
-        { provide: PrintingsService, useValue: { get: () => of([]) } },
+        { provide: PrintingsService, useValue: { get: () => of([]), failure: () => null } },
         { provide: ScanFrameService, useValue: { capture: () => Promise.resolve('frame') } },
       ],
     });

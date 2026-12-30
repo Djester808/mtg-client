@@ -3,11 +3,12 @@ import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@an
 import { ChangeDetectorRef } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
+import { NEVER, Observable, defer, of, Subject, throwError } from 'rxjs';
 import { Actions } from '@ngrx/effects';
 import { CardScannerComponent, ScannedCard } from './card-scanner.component';
 import { CardApiService, CardVisionResult } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
 import { checkedAt, pressKey, radioGroup, radioStates, radios } from '../../testing/radio-group';
@@ -140,6 +141,8 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
 
   /** What reached the vision endpoint, one entry per upload. */
   let uploaded: string[];
+  /** Why the last printings load failed, as PrintingsService keeps it. */
+  let failed: { message: string } | null;
 
   function setup(
     printings: () => Observable<PrintingDto[]>,
@@ -147,6 +150,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     refusal?: HttpErrorResponse,
   ): void {
     uploaded = [];
+    failed = null;
     TestBed.configureTestingModule({
       imports: [CardScannerComponent],
       providers: [
@@ -160,7 +164,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
             loadCard: () => of(card),
           },
         },
-        { provide: PrintingsService, useValue: { get: printings } },
+        { provide: PrintingsService, useValue: { get: printings, failure: () => failed } },
         { provide: ScanFrameService, useValue: { capture } },
         provideHttpClient(), // the rules text's keyword links; nothing is answered
         provideHttpClientTesting(),
@@ -497,6 +501,74 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       press(button('Foil'), 1);
       press(button('Etched'), 2);
       expect(button('Etched').getAttribute('aria-checked')).toBe('true');
+    }));
+
+    for (const way of ['guess', 'certain'] as const) {
+      it(`keeps the scanner open on a double press on Add, after a ${way} answer`, fakeAsync(() => {
+        const { identify } = camera();
+        if (way === 'certain') identify.and.returnValue(of(IDENTIFIED));
+        let closed = 0;
+        fixture.componentInstance.closed.subscribe(() => closed++);
+        take();
+        if (way === 'guess') use();
+        tick(400);
+        const overlay = el.querySelector('.scanner-overlay')!;
+        press(button('Add to'), 1);
+        press(overlay, 2);
+        expect(found.length).toBe(1);
+        expect(closed).toBe(0);
+        tick(500);
+        press(overlay, 1);
+        expect(closed).toBe(1);
+      }));
+    }
+
+    const panel = () => el.querySelector('app-load-error');
+    const printingsFail = () =>
+      defer(() => {
+        failed = { message: 'Server said no.' };
+        return of([] as PrintingDto[]);
+      });
+
+    it('says that printings did not load, adds without one, and tries again', fakeAsync(() => {
+      const retried = new Subject<PrintingDto[]>();
+      const answers = [printingsFail(), retried];
+      camera(() => answers.shift()!);
+      take();
+      use();
+      expect(panel()!.textContent).toContain("Printings didn't load");
+      expect(panel()!.textContent).toContain('Server said no.');
+      expect(el.textContent).toContain('The card will be added without a printing.');
+      expect(el.textContent).not.toContain('Select your printing');
+      expect((button('Add to') as HTMLButtonElement).disabled).toBeFalse();
+      button('Try again').click();
+      render();
+      expect(panel()!.textContent).toContain('Trying again…');
+      failed = null;
+      retried.next(PRINTINGS);
+      retried.complete();
+      render();
+      expect(panel()).toBeNull();
+      expect(el.textContent).toContain('Select your printing');
+      expect(el.querySelectorAll('.printing-thumb').length).toBe(PRINTINGS.length);
+    }));
+
+    it('adds nothing to the offline line about printings that did not load', fakeAsync(() => {
+      camera(() => printingsFail());
+      TestBed.inject(OfflineNoticeService).serverUnreachable();
+      take();
+      use();
+      expect(panel()!.textContent).toContain("Printings didn't load");
+      expect(panel()!.textContent).not.toContain('Server said no.');
+      expect(el.textContent).not.toContain('without a printing');
+    }));
+
+    it('does not say "without a printing" when the API had named one', fakeAsync(() => {
+      const { identify } = camera(() => printingsFail());
+      identify.and.returnValue(of(IDENTIFIED));
+      take();
+      expect(panel()).not.toBeNull();
+      expect(el.textContent).not.toContain('without a printing');
     }));
 
     it('holds Add until the printings of a taken card are in', fakeAsync(() => {

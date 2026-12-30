@@ -15,6 +15,8 @@ import { Subject, firstValueFrom, takeUntil } from 'rxjs';
 import { PressGuard } from './press-guard';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -62,6 +64,7 @@ const ALPHA = 0.25; // smoothing factor for bounding box
   selector: 'app-card-scanner',
   standalone: true,
   imports: [
+    LoadErrorComponent,
     CommonModule,
     ManaCostComponent,
     OracleSymbolsPipe,
@@ -133,6 +136,7 @@ export class CardScannerComponent implements OnDestroy {
   private stopWatchingAccent: (() => void) | null = null;
   private stableCount = 0;
   private readonly pressGuard = new PressGuard();
+  readonly offline = inject(OfflineNoticeService).offline;
   /** The scan in flight was left: its upload is ended, not only ignored. */
   private readonly dropped = new Subject<void>();
 
@@ -150,6 +154,22 @@ export class CardScannerComponent implements OnDestroy {
   /** The printing is still unknown: an add now would file the card without one. */
   get addWaits(): boolean {
     return this.printingsLoading && !this.detectedScryfallId;
+  }
+
+  /** Why there is no printing to choose. It stays up while its own retry runs. */
+  get printingsFailed(): { message: string } | null {
+    return this.printings.length || !this.matchedCard
+      ? null
+      : this.printingsApi.failure(this.matchedCard.oracleId);
+  }
+
+  /** An add now would file the card with no printing: the API named none either. */
+  get addsWithoutPrinting(): boolean {
+    return !this.detectedScryfallId;
+  }
+
+  retryPrintings(): void {
+    this.loadPrintings(this.matchedCard!.oracleId);
   }
 
   // ---- display helpers --------------------------------
@@ -539,6 +559,8 @@ export class CardScannerComponent implements OnDestroy {
     const { oracleId, name } = this.matchedCard;
     const storageLocationId = this.session.location();
     this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
+    // A second press of this one would fall on the backdrop, which closes the scanner.
+    this.pressGuard.arm();
     // The session goes on: back to the camera for the next card, into the same location.
     this.session.sent(name, this.target);
     this.retry();
