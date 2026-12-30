@@ -602,9 +602,24 @@
   min-height: 0;
   overflow-y: auto;
   overscroll-behavior: contain;
+  container-type: inline-size;
 
   .sugg-card {
     cursor: pointer;
+  }
+
+  // Large text on a phone: the column left between the picture and the button broke card
+  // names inside a word, so the text takes a line of its own under them.
+  @container (width < 14em) {
+    .sugg-card-body {
+      grid-column: 1 / -1;
+      grid-row: 2;
+    }
+
+    .sugg-add-btn {
+      grid-column: 3;
+      grid-row: 1;
+    }
   }
 }
 

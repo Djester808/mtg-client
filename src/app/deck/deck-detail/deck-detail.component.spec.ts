@@ -86,7 +86,7 @@ const INITIAL_STATE = {
     activePost: null,
     loading: false,
     postLoading: false,
-    publishLoading: false,
+    publishing: [],
     error: null,
   },
 };
@@ -742,7 +742,7 @@ describe('DeckDetailComponent — quantity controls', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -1653,7 +1653,7 @@ describe('DeckDetailComponent — side panel', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -1673,7 +1673,7 @@ describe('DeckDetailComponent — side panel', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -1695,7 +1695,7 @@ describe('DeckDetailComponent — side panel', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2834,7 +2834,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2860,7 +2860,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2895,7 +2895,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2935,7 +2935,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -3000,7 +3000,7 @@ describe('DeckDetailComponent — Commander format', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -4523,10 +4523,10 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     const shown = TestBed.inject(PublishWindow);
     root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
     fixture.detectChanges();
-    expect(shown.open).withContext('the window says its own refusal').toBeTrue();
+    expect(shown.deckId).withContext('the window says its own refusal').toBe(deck.id);
     root.querySelector<HTMLButtonElement>('.publish-modal-cancel')!.click();
     fixture.detectChanges();
-    expect(shown.open).withContext('closed, so the toast says it').toBeFalse();
+    expect(shown.deckId).withContext('closed, so the toast says it').toBeNull();
     root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
     fixture.detectChanges();
     const field = root.querySelector<HTMLTextAreaElement>('.publish-modal textarea')!;
@@ -4543,13 +4543,16 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(root.contains(submit)).toBeTrue();
     expect(field.readOnly).toBeTrue();
     expect(submit.textContent!.trim()).toBe('Publishing…');
-    store.dispatch(ForumActions.publishDeckFailure({ error: 'Deck not found' }));
+    const said = () => root.querySelector('.publish-modal p[role=status]')!.textContent!.trim();
+    expect(said()).withContext('a screen reader hears it is being sent').toBe('Publishing…');
+    store.dispatch(ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: deck.id }));
     fixture.detectChanges();
     expect(root.querySelector('.publish-modal [role=alert]')?.textContent?.trim()).toBe(
       'Deck not found',
     );
     expect(field.readOnly).toBeFalse();
     expect(field.value).toBe('  Keep these notes  ');
+    expect(said()).toBe('');
     submit.click();
     fixture.detectChanges();
     expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
@@ -4564,10 +4567,57 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     );
     fixture.detectChanges();
     expect(root.querySelector('.publish-modal')).toBeNull();
-    expect(shown.open).toBeFalse();
+    expect(shown.deckId).toBeNull();
     root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
     fixture.destroy();
-    expect(shown.open).withContext('the page left with its window open').toBeFalse();
+    expect(shown.deckId).withContext('the page left with its window open').toBeNull();
+  });
+
+  /** The deck page with the real forum reducer, and its Publish button. */
+  async function publishPage() {
+    const deck = makeDeck([], 'commander');
+    const fixture = await configure([
+      provideStore({ deck: deckReducer, forum: forumReducer }),
+      breakpoints(signal(false)),
+    ]);
+    fixture.detectChanges();
+    const store = TestBed.inject(Store);
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const press = (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    return { deck, fixture, store, root, press };
+  }
+
+  it("leaves another deck's publication out of this window", async () => {
+    const { fixture, store, root, press } = await publishPage();
+    store.dispatch(ForumActions.publishDeck({ deckId: 'the-first-deck', description: null }));
+    press('button.publish-btn');
+    const field = root.querySelector<HTMLTextAreaElement>('.publish-modal textarea')!;
+    expect(field.readOnly).toBeFalse();
+    expect(root.querySelector('.publish-modal-submit')!.textContent!.trim()).toBe('Publish');
+
+    store.dispatch(
+      ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: 'the-first-deck' }),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal')).not.toBeNull();
+    expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
+  });
+
+  it('opens without the refusal of the last attempt', async () => {
+    const { deck, fixture, store, root, press } = await publishPage();
+    press('button.publish-btn');
+    press('.publish-modal-submit');
+    store.dispatch(ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: deck.id }));
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal [role=alert]')).not.toBeNull();
+    press('.publish-modal-cancel');
+    press('button.publish-btn');
+    expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
   });
 
   it('the format picker is a menu: focus goes in, arrows move, Escape closes it back to its button', async () => {

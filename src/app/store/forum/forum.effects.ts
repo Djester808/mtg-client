@@ -158,7 +158,7 @@ export class ForumEffects {
           ),
           map((post) => ForumActions.publishDeckSuccess({ post })),
           catchError((err) =>
-            of(ForumActions.publishDeckFailure({ error: describeHttpError(err) })),
+            of(ForumActions.publishDeckFailure({ error: describeHttpError(err), deckId })),
           ),
         ),
       ),
@@ -291,9 +291,9 @@ export class ForumEffects {
           ForumActions.deleteCommentFailure,
           ForumActions.loadMoreCommentsFailure,
         ),
-        tap(({ type, error }) => {
-          if (type === ForumActions.publishDeckFailure.type && this.publishWindow.open) return;
-          this.toast.error(error);
+        tap((failure) => {
+          if ('deckId' in failure && failure.deckId === this.publishWindow.deckId) return;
+          this.toast.error(failure.error);
         }),
       ),
     { dispatch: false },

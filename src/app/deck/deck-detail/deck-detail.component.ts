@@ -153,7 +153,7 @@ import {
 import { deckExportOptions } from '../deck-export-options';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { ForumActions } from '../../store/forum/forum.actions';
-import { selectForumError, selectForumPublishLoading } from '../../store/forum/forum.selectors';
+import { selectForumError, selectForumPublishing } from '../../store/forum/forum.selectors';
 import { PublishWindow } from '../../store/forum/publish-window';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
@@ -816,11 +816,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.store.dispatch(DeckActions.loadDeck({ id: this.deckId }));
 
     this.store
-      .select(selectForumPublishLoading)
+      .select(selectForumPublishing)
       .pipe(takeUntil(this.destroy$))
-      .subscribe((loading) => {
+      .subscribe((publishing) => {
+        const loading = publishing.includes(this.deckId);
         // The forum shares one error across actions. Read it only as this save finishes.
-        if (this.publishLoading) {
+        if (this.publishLoading && !loading) {
           this.publishError = this.forumError() ?? '';
           if (!this.publishError) this.closePublishModal();
         }
@@ -931,7 +932,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cardProbeSize?.disconnect();
     if (this.boardBumpTimer) clearTimeout(this.boardBumpTimer);
     if (this.commanderBumpTimer) clearTimeout(this.commanderBumpTimer);
-    this.publishWindow.open = false;
+    this.publishWindow.deckId = null;
   }
 
   goBack(): void {
@@ -941,7 +942,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   openPublishModal(): void {
     this.publishError = '';
     this.showPublishModal = true;
-    this.publishWindow.open = true;
+    this.publishWindow.deckId = this.deckId;
     this.publicationText =
       this.publicationDrafts.read(
         'publish',
@@ -952,7 +953,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   closePublishModal(): void {
     this.showPublishModal = false;
-    this.publishWindow.open = false;
+    this.publishWindow.deckId = null;
   }
 
   /** The export dialog's formats and fetch for the open deck; built once on open, not on every check. */

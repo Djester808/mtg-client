@@ -50,7 +50,7 @@ describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', (
       const seen: Action[] = [];
       under.publishDeck$.subscribe((a) => seen.push(a));
       actions.next(ForumActions.publishDeck({ deckId: 'd1', description: '' }));
-      expect(seen).toEqual([ForumActions.publishDeckFailure({ error: said })]);
+      expect(seen).toEqual([ForumActions.publishDeckFailure({ error: said, deckId: 'd1' })]);
     });
 
     it(`says why a comment failed with ${status}, not the request's own text`, () => {
@@ -64,7 +64,7 @@ describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', (
 });
 
 describe('ForumEffects — a refusal is said once (MtgEngine#1128)', () => {
-  it('toasts a refused publication only once its window is closed, and other refusals always', () => {
+  it("toasts a refused publication unless that deck's window is open, and other refusals always", () => {
     const actions = new Subject<Action>();
     const error = jasmine.createSpy('error');
     TestBed.configureTestingModule({
@@ -79,15 +79,24 @@ describe('ForumEffects — a refusal is said once (MtgEngine#1128)', () => {
     TestBed.inject(ForumEffects).notifyFailure$.subscribe();
     const shown = TestBed.inject(PublishWindow);
 
-    shown.open = true;
-    actions.next(ForumActions.publishDeckFailure({ error: 'Deck not found' }));
+    const refused = ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: 'a' });
+
+    shown.deckId = 'a';
+    actions.next(refused);
     expect(error).not.toHaveBeenCalled();
     actions.next(ForumActions.addCommentFailure({ error: 'Comment refused' }));
     expect(error.calls.allArgs()).toEqual([['Comment refused']]);
 
-    shown.open = false;
-    actions.next(ForumActions.publishDeckFailure({ error: 'Deck not found' }));
-    expect(error.calls.allArgs()).toEqual([['Comment refused'], ['Deck not found']]);
+    // Another deck's window is open: it must not swallow this one.
+    shown.deckId = 'b';
+    actions.next(refused);
+    shown.deckId = null;
+    actions.next(refused);
+    expect(error.calls.allArgs()).toEqual([
+      ['Comment refused'],
+      ['Deck not found'],
+      ['Deck not found'],
+    ]);
   });
 });
 

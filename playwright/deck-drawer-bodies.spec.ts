@@ -32,7 +32,6 @@ import {
 // has, one colour so a source row reads 100 %, and the land advice the Mana drawer asks for.
 
 const DECK = 'd0000000-0000-4000-8000-000000000604';
-
 const ART = 'https://cards.scryfall.io/art_crop/front';
 const COMMANDER = {
   name: 'Asmoranomardicadaistinaculdacar',
@@ -418,6 +417,20 @@ test('deck windows match New Deck with and without a count and return focus', as
             return wrapped && count.top < title.bottom - 1;
           });
           expect.soft(squeezed, 'The count squeezes the title ' + key).toBeFalsy();
+          const broken = await target.locator('.sugg-card-name').evaluateAll((names) =>
+            names.flatMap((name) => {
+              const text = name.firstChild!;
+              return Array.from(text.textContent!.matchAll(/\S+/g))
+                .filter((word) => {
+                  const range = document.createRange();
+                  range.setStart(text, word.index);
+                  range.setEnd(text, word.index + word[0].length);
+                  return range.getClientRects().length > 1;
+                })
+                .map((word) => word[0]);
+            }),
+          );
+          expect.soft(broken, 'Card names broken inside a word ' + key).toEqual([]);
         }
         if (label === 'publish') {
           const submit = target.locator('.publish-modal-submit');
@@ -470,14 +483,23 @@ test('deck windows match New Deck with and without a count and return focus', as
   await expect(publish.locator('.publish-modal-submit')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(publish.locator('.modal-close-btn')).toBeFocused();
-  await page.route('**/api/forum', (r) =>
-    r.fulfill({ status: 404, json: { detail: 'Deck not found' } }),
-  );
+  let answer!: () => void;
+  const held = new Promise<void>((done) => (answer = done));
+  await page.route('**/api/forum', async (r) => {
+    await held;
+    await r.fulfill({ status: 404, json: { detail: 'Deck not found' } });
+  });
   // Trailing spaces only: they prove the trim without indenting the captured text.
   await publish.locator('textarea').fill('My deck  ');
   const sent = page.waitForRequest('**/api/forum');
+  await settle(page);
+  const resting = await publish.boundingBox();
   await publish.locator('.publish-modal-submit').click();
   expect((await sent).postDataJSON()).toEqual({ deckId: DECK, description: 'My deck' });
+  await expect(publish.getByRole('status').filter({ hasText: 'Publishing…' })).toHaveCount(1);
+  expect(await publish.boundingBox(), 'Sending does not move the window').toEqual(resting);
+  await capture(page, 'sending');
+  answer();
   await expect(publish.getByRole('alert')).toHaveText('Deck not found');
   // The open window says it; no toast says it a second time.
   await expect(page.getByText('Deck not found')).toHaveCount(1);

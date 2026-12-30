@@ -302,6 +302,8 @@
             autofocus
           ></textarea>
         </label>
+        <!-- Heard, not drawn: a visible line would move the window, and the button says it. -->
+        <p class="sr-only" role="status">{{ publishLoading ? 'Publishing…' : '' }}</p>
         <app-save-status [error]="publishError" />
         <div class="publish-modal-actions">
           <button type="button" class="publish-modal-cancel" (click)="closePublishModal()">
