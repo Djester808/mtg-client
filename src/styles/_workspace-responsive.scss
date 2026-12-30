@@ -532,6 +532,10 @@ $board-full-names: 1100px;
         > app-card-grid-filters.filter-bar.has-owned {
           padding-top: 8px;
           @include deck-toolbar-line($deck-tools-min-large);
+          // Beside the Add cards panel the taken-back gap would cut View's focus ring.
+          .cgf-row .view-trigger {
+            margin-inline-end: 0;
+          }
         }
       }
       @include upto($bp-nav) {

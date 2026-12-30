@@ -1065,3 +1065,15 @@ for (const width of [900, 1000]) {
     await ends('with a type filter');
   });
 }
+
+test('at 200% text View stands clear of the Add cards panel', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'one project sets this size');
+  await openDeck(page, context, 1280, 800, 100);
+  await textScale(page, 2);
+  await page.locator('.header-add-btn').click();
+  const panel = page.locator('app-card-search-panel.is-open');
+  await expect(panel).toBeVisible();
+  await settle(page);
+  const view = (await page.locator('.filter-bar .view-trigger').boundingBox())!;
+  expect((await panel.boundingBox())!.x - (view.x + view.width)).toBeGreaterThanOrEqual(4);
+});
