@@ -17,6 +17,7 @@ import {
 import { ruleDeck } from './support/rule-deck';
 import { deck100 } from './support/deck-100';
 import { openAddCards, openCommander, DECK_READY } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 
 async function panel(
   page: Page,
@@ -256,6 +257,22 @@ test('Commander reopens on reload and Forward, and one Back closes it each time'
   await page.goBack();
   await expect(open).toHaveCount(0);
   await expect(page.locator('.tool-btn--cmdr:focus,.deck-more-btn:focus')).toHaveCount(1);
+});
+
+test('a reload in Build leaves the drawer the build screen replaced shut', async ({
+  page,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'Build sits beside the drawer on a computer');
+  await panel(page);
+  await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
+  await expect.poll(() => page.evaluate(() => !!history.state?.deckCommander)).toBe(false);
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await expect(page.locator(DECK_READY).first()).toBeVisible();
+  await settleLayout(page);
+  await capture(page, 'build-reloaded');
+  await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
 });
 
 async function pendingPartner(page: Page) {

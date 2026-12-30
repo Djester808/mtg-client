@@ -68,7 +68,34 @@ describe('Commander saves', () => {
     return post;
   }
   const noSave = () => http.expectNone((req) => req.method === 'PUT');
-  it('opens the waiting commander entry once and restores it on Forward', () => {
+  /** A reload: a new page for another deck on whatever entry history holds. */
+  async function reload() {
+    await harness.navigateByUrl('/deck/two', DeckDetailComponent);
+    http.expectOne('/api/decks/two').flush({ ...deck, id: 'two' });
+    harness.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    await Promise.resolve();
+    harness.detectChanges();
+  }
+  const drawer = () => harness.routeNativeElement!.querySelector('.side-panel.is-open .cp-panel');
+  it('opens the commander drawer again after a reload on its entry', async () => {
+    spyOnProperty(history, 'state').and.returnValue({ deckCommander: true });
+    await reload();
+    expect(drawer()).not.toBeNull();
+  });
+  it('steps off a dropdown entry left by a reload, then opens the drawer', async () => {
+    let state: object = { deckCommander: true, dropdown: 'sort' };
+    spyOnProperty(history, 'state').and.callFake(() => state);
+    const back = spyOn(history, 'back');
+    await reload();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(drawer()).toBeNull();
+    state = { deckCommander: true };
+    dispatchEvent(new PopStateEvent('popstate'));
+    harness.detectChanges();
+    expect(drawer()).not.toBeNull();
+  });
+  it('opens the drawer on a popstate onto its entry and closes it on one off it', () => {
     let state = { deckCommander: true };
     spyOnProperty(history, 'state').and.callFake(() => state);
     spyOn(history, 'pushState');
@@ -155,7 +182,12 @@ describe('Commander saves', () => {
         if (success) post.flush(added);
         else post.error(new ProgressEvent('error'));
         noSave();
-        expect(messages).toEqual([success ? message : 'Cannot reach the server']);
+        // Another deck is on screen, so the sentence names the one that got the card.
+        expect(messages).toEqual([
+          success
+            ? 'Raised by Giants was added to One, but not made commander.'
+            : 'Cannot reach the server',
+        ]);
         expect(next.commanderBusy).toBeTrue();
         expect(next.currentDeck?.cards.map((card) => card.oracleId)).toEqual(['other']);
         second.flush(added);

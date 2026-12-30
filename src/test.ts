@@ -18,6 +18,8 @@ jasmine.getEnv().addReporter({
     // Karma has one history for every spec. A mark left on it would open the drawer in the next.
     if (history.state?.deckCommander)
       history.replaceState({ ...history.state, deckCommander: undefined }, '');
+    // A spec that stubs history.back leaves BackEntry waiting for a popstate that never comes.
+    dispatchEvent(new PopStateEvent('popstate'));
     for (const copy of Array.from(document.querySelectorAll('[data-leaving]'))) {
       const panel = copy.matches('[data-panel]') ? copy : copy.querySelector('[data-panel]')!;
       const animationName = getComputedStyle(panel).animationName;

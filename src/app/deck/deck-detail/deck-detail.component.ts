@@ -824,6 +824,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
   private _rafPending = false;
   private destroy$ = new Subject<void>();
+  private destroyed = false;
 
   constructor(
     private store: Store<AppState>,
@@ -883,6 +884,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         if (intro() || (!this.currentDeck && !failed)) return;
         arrival.destroy();
         if (failed) return this.commanderEntry.release();
+        // A dropdown left open over the drawer does not come back: step off its entry, and
+        // the popstate opens the drawer.
+        if (history.state.dropdown !== undefined) return history.back();
         queueMicrotask(() => this.zone.run(() => this.restoreCommander()));
       });
     }
@@ -1015,6 +1019,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     document.removeEventListener('mousemove', this.onDocMouseMove);
     this.activeDragCleanup?.();
     this.activeDragCleanup = null;
+    this.destroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
     this.stopEdgeScroll();
@@ -2131,9 +2136,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ghost = null;
       this.stopEdgeScroll();
 
+      const lit = this.cpSlotDragOver;
       this.cpSlotDragOver = false;
       if (dragging && drop && overSlot) {
-        this.dropCommander(card, eligible);
+        // An unlit slot takes no drop, even if the add that held it out has ended since.
+        if (lit || !eligible) this.dropCommander(card, eligible);
       } else if (dragging && drop && this.dragOverColId !== null && this.dragOverIndex !== null) {
         this.dropCards(this.dragOverColId, this.dragOverIndex);
       }
@@ -2847,8 +2854,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       settlePoint: () => {
         // A commander drop uses the slot's own bump animation, so glide there — return
         // null to fall back to the shrink-out drop instead of a settle glide.
-        // The add may finish during the glide. A drop refused at release stays refused.
-        refused = overCommander && this.commanderBusy;
+        // The light decides at release: an add may end before the commit, or before the release.
+        refused = overCommander && isCommanderEligible && !this.cpSlotDragOver;
         if (overCommander && this.cpSlotDragOver) return null;
         const springBack = (): { x: number; y: number } => {
           const r = (cardEl.querySelector('.ct-art') ?? cardEl).getBoundingClientRect();
@@ -3206,6 +3213,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.boardScroll = board?.scrollTop ?? 0;
       this.showManaSuggestPanel = false;
       this.showSuggestionsPanel = false;
+      if (this.showSidePanel && this.sideTab === 'commander') this.commanderEntry.release();
       this.showSidePanel = false;
       this.showSearchPanel = true;
     } else {
@@ -3550,13 +3558,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           const name = row.cardDetails?.name ?? (second ? pick.partner : 'The card');
           // A page that was left can no longer confirm the choice the card was added for.
           if (
-            this.destroy$.isStopped ||
+            this.destroyed ||
             this.currentDeck?.id !== deck.id ||
             this.currentDeck.commanderOracleId !== deck.commanderOracleId ||
             this.currentDeck.format !== deck.format
           ) {
             this.focusCommanderId = null;
-            this.toast.error(name + ' was added to the deck, but not made commander.');
+            // A reader who has left the page needs to know which deck got the card.
+            const where = this.destroyed ? deck.name : 'the deck';
+            this.toast.error(name + ' was added to ' + where + ', but not made commander.');
           } else if (second) {
             this.designateAdded(name, { secondaryCommanderOracleId: oracleId }, 'second commander');
           } else this.designateAdded(name, this.commanderPatch(oracleId), 'commander');

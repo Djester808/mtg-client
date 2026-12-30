@@ -7456,12 +7456,91 @@ describe('DeckDetailComponent — designating commanders', () => {
     });
   }
 
+  /** A drag held over the lit or unlit commander slot, its release glide kept to be run by hand. */
+  async function slotDrag(view: 'stack' | 'free') {
+    const ctx = await deckOf({ commanderOracleId: null });
+    const internals = ctx.component as never;
+    let land = () => {};
+    spyOn(internals, 'overCommanderSlot' as never).and.returnValue(true as never);
+    spyOn(internals, 'glideGhostTo' as never).and.callFake(
+      ((...args: unknown[]) => (land = args[3] as () => void)) as never,
+    );
+    spyOn(internals, 'animateGhostDrop' as never).and.callFake(
+      ((...args: unknown[]) => (land = args[5] as () => void)) as never,
+    );
+    const set = spyOn(ctx.component, 'setCommander');
+    const el = document.createElement('div');
+    const down = {
+      target: el,
+      currentTarget: el,
+      clientX: 0,
+      clientY: 0,
+      preventDefault: () => {},
+    } as unknown as PointerEvent;
+    const pointer = (type: string) =>
+      window.dispatchEvent(new PointerEvent(type, { clientX: 40, clientY: 40 }));
+    ctx.component.addingPartner = true;
+    if (view === 'stack') ctx.component.onStackPointerDown('g', 0, legend('c0'), down);
+    else ctx.component.onFreeCardPointerDown(legend('c0'), 'col-1', 0, down);
+    pointer('pointermove');
+    return { ...ctx, set, release: () => pointer('pointerup'), land: () => land() };
+  }
+
+  it('keeps a stack drop refused when the add ends during the glide', async () => {
+    const { component, set, release, land } = await slotDrag('stack');
+    release();
+    component.addingPartner = false;
+    land();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  for (const view of ['stack', 'free'] as const) {
+    it('takes no ' + view + ' drop on a slot unlit since before its add ended', async () => {
+      const { component, set, release, land } = await slotDrag(view);
+      component.addingPartner = false;
+      release();
+      land();
+      expect(set).not.toHaveBeenCalled();
+    });
+  }
+
+  it('puts the lit commander slot out when an add starts', async () => {
+    const { component, pick } = await deckOf({ commanderOracleId: 'old' });
+    component.cpSlotDragOver = true;
+    pick('new');
+    expect(component.cpSlotDragOver).toBeFalse();
+  });
+
+  it('gives the entry back on Forward in a format without commanders', async () => {
+    const { component, fixture } = await deckOf({ format: 'modern' });
+    spyOnProperty(history, 'state').and.returnValue({ deckCommander: true });
+    const back = spyOn(history, 'back');
+    component.backFromCommander();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(component.showSidePanel).toBeFalse();
+    dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
+  });
+
+  it('gives back the drawer entry when Build takes the drawer', async () => {
+    const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+    component.openSidePanel('commander');
+    const back = spyOn(history, 'back');
+    component.toggleSwapMode();
+    expect(back).toHaveBeenCalledTimes(1);
+    dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
+    // Build is remembered on the device, so the next spec would start in it.
+    localStorage.removeItem('deck-swap-mode');
+  });
+
   it('gives back the drawer history entry when a format change closes it', async () => {
     const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
     component.openSidePanel('commander');
     const back = spyOn(history, 'back');
     component.setFormat('modern');
     expect(back).toHaveBeenCalled();
+    dispatchEvent(new PopStateEvent('popstate'));
     fixture.destroy();
   });
 
