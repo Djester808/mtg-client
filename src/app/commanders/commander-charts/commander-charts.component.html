@@ -196,14 +196,7 @@
           [routerLink]="['/commanders', cmd.oracleId]"
         >
           <div class="similar-img-wrap">
-            <img
-              *ngIf="cmd.imageUri"
-              [src]="cmd.imageUri"
-              alt=""
-              class="similar-img"
-              loading="lazy"
-            />
-            <div class="similar-img-placeholder" *ngIf="!cmd.imageUri">{{ cmd.name[0] }}</div>
+            <app-tile-art framed class="similar-img" [src]="cmd.imageUri" [lazy]="true" />
           </div>
           <div class="similar-info">
             <div class="similar-name">{{ cmd.name }}</div>

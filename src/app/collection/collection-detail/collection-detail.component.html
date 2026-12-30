@@ -380,23 +380,8 @@
               </div>
             </div>
           </div>
-
-          <!-- Touch: the tapped tile's controls, at thumb size. Looked up in the page that
-               is showing, so the counts stay live and a removed card closes its sheet. -->
-          <app-tile-qty-sheet
-            *ngIf="qtySheetCard(pageGroups) as card"
-            [heading]="card.cardDetails?.name ?? 'Card'"
-            [tileKey]="card.id"
-            (closed)="closeQtySheet()"
-            (details)="openCardFromSheet(card)"
-          >
-            <div class="qty-sheet-controls">
-              <ng-container
-                *ngTemplateOutlet="tileControls; context: { $implicit: card, density: 'full' }"
-              ></ng-container>
-            </div>
-          </app-tile-qty-sheet> </ng-container
-      ></ng-container>
+        </ng-container>
+      </ng-container>
     </div>
 
     <!-- Cover sidebar -->
@@ -416,16 +401,28 @@
     <!-- Swap mode: the collection itself as a compact side list -->
     <ng-container *ngIf="swapMode && collection() as col">
       <app-card-side-list
+        appBodyClass="binder-build"
         [cards]="filteredCards(col)"
         [foilMode]="true"
         emptyText="No cards yet"
         (rowOpen)="openCard($event)"
+        (rowCounts)="qtySheetId = $event.id"
         (rowInc)="incrementNormal($event)"
         (rowDec)="decrementNormal($event)"
         (rowIncFoil)="incrementFoil($event)"
         (rowDecFoil)="decrementFoil($event)"
       >
         <div side-list-header class="side-list-header">
+          <!-- Build draws no grid, so the failed reread's way on stands here (#1110): first, so
+               that it is on a 375 px phone's screen without a scroll. -->
+          <app-load-error
+            inline
+            *ngIf="savedRows && paging.hold === 'failed'"
+            class="stale-rows"
+            heading="Cards didn't load"
+            message="Showing what was last loaded."
+            (action)="paging.retry()"
+          />
           <div class="side-list-title-row">
             <span class="side-list-title">Collection</span>
             <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
@@ -438,6 +435,24 @@
       </app-card-side-list>
     </ng-container>
   </div>
+
+  <!-- Touch: the tapped tile or narrow Build row's controls, at thumb size. Looked up
+       in the current page so counts stay live and a removed card closes its sheet. -->
+  <ng-container *ngIf="qtySheetId && collection() as col">
+    <app-tile-qty-sheet
+      *ngIf="qtySheetCard(getGroups(col)) as card"
+      [heading]="card.cardDetails?.name ?? 'Card'"
+      [tileKey]="card.id"
+      (closed)="closeQtySheet()"
+      (details)="openCardFromSheet(card)"
+    >
+      <div class="qty-sheet-controls">
+        <ng-container
+          *ngTemplateOutlet="tileControls; context: { $implicit: card, density: 'full' }"
+        ></ng-container>
+      </div>
+    </app-tile-qty-sheet>
+  </ng-container>
 
   <!-- Detail cover picker modal -->
   <ng-container *ngIf="collection() as col">

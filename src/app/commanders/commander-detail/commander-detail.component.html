@@ -16,33 +16,27 @@
 
   <!-- ── Commander Header ─────────────────────────────────────────────────── -->
   <div class="cd-hero" *ngIf="!loading && profile">
-    <div
-      class="cd-hero-bg"
-      [style.background-image]="
-        profile.imageUriArtCrop ? 'url(' + profile.imageUriArtCrop + ')' : 'none'
-      "
-    ></div>
+    <div class="cd-hero-bg"><app-tile-art [src]="profile.imageUriArtCrop" /></div>
 
     <div class="cd-hero-content">
-      <div
+      <button
+        type="button"
+        [attr.aria-label]="profile.name"
         class="cd-card-wrap"
         (click)="openCommanderCard($event)"
         title="Click to view {{ profile.name }}"
         style="cursor: pointer"
       >
-        <img
-          *ngIf="profile.imageUri"
+        <app-tile-art
+          framed
+          class="cd-card-img fixed-face scan"
           [src]="profile.imageUri"
-          [alt]="profile.name"
-          class="cd-card-img"
+          [name]="profile.name"
         />
-        <div class="cd-card-placeholder" *ngIf="!profile.imageUri">
-          <span>{{ profile.name[0] }}</span>
-        </div>
-        <div class="cd-card-hover-hint">
+        <span class="cd-card-hover-hint">
           <i class="bi bi-search" aria-hidden="true"></i>
-        </div>
-      </div>
+        </span>
+      </button>
 
       <div class="cd-hero-info">
         <div class="cd-back">
@@ -132,15 +126,7 @@
             rel="noopener"
           >
             <div class="suggest-card-img-wrap">
-              <img
-                *ngIf="s.card?.imageUriNormal"
-                [src]="s.card!.imageUriNormal"
-                alt=""
-                class="suggest-card-img"
-              />
-              <div class="suggest-card-placeholder" *ngIf="!s.card?.imageUriNormal">
-                {{ s.name[0] }}
-              </div>
+              <app-tile-art framed class="suggest-card-img" [src]="s.card?.imageUriNormal" />
             </div>
             <div class="suggest-card-info">
               <div class="suggest-card-name">{{ s.name }}</div>
@@ -303,14 +289,12 @@
           (click)="openCardModal(entry.card, $event)"
         >
           <div class="cd-card-art-wrap">
-            <img
-              *ngIf="entry.card.imageUriArtCrop"
-              [src]="entry.card.imageUriArtCrop"
-              alt=""
+            <app-tile-art
+              framed
               class="cd-card-art"
-              loading="lazy"
+              [src]="entry.card.imageUriArtCrop"
+              [lazy]="true"
             />
-            <div class="cd-card-art-placeholder" *ngIf="!entry.card.imageUriArtCrop"></div>
           </div>
 
           <div class="cd-card-info">
@@ -507,16 +491,12 @@
           [routerLink]="['/forum', deck.forumPostId]"
         >
           <div class="cd-deck-img-wrap">
-            <img
-              *ngIf="profile?.imageUriArtCrop"
-              [src]="profile!.imageUriArtCrop"
-              alt=""
+            <app-tile-art
+              framed
               class="cd-deck-img"
-              loading="lazy"
+              [src]="profile.imageUriArtCrop"
+              [lazy]="true"
             />
-            <div class="cd-deck-img-placeholder" *ngIf="!profile?.imageUriArtCrop">
-              {{ deck.name[0] }}
-            </div>
           </div>
           <div class="cd-deck-info">
             <div class="cd-deck-name">{{ deck.name }}</div>

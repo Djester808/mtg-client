@@ -41,7 +41,8 @@ export interface SetSummaryDto {
 
 /** An AI fit assessment of a card for a commander deck: 0–100 plus the reasoning. */
 export interface SynergyScore {
-  score: number;
+  /** Null: the check failed, and `reason` says why. */
+  score: number | null;
   reason: string;
 }
 

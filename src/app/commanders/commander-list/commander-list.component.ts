@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -23,6 +24,7 @@ import { LoadErrorComponent } from '../../components/load-error/load-error.compo
   selector: 'app-commander-list',
   standalone: true,
   imports: [
+    TileArtComponent,
     CommonModule,
     RouterModule,
     FormsModule,

@@ -396,6 +396,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     // Counted now: the rows may have left the page by the time the answer comes.
     const what = this.selection;
     const take = action === 'remove' ? this.take : null;
+    // Read now: another account may be signed in by the time the answer comes.
+    const owner = storedAuth('auth_username') ?? '';
     this.api
       .bulk(
         this.collectionId,
@@ -417,7 +419,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
             expires: Date.parse(result.expiresAt),
             collections: [this.collectionId],
             kind: action === 'remove' ? 'remove' : 'edit',
-            owner: storedAuth('auth_username') ?? '',
+            owner,
             label: take
               ? removedFinish(result.copiesRemoved, take.finish, what)
               : this.describe(action, what),
@@ -432,6 +434,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
           this.working.set(null);
           this.error.set(describeHttpError(e, 'The bulk edit could not be applied.'));
           this.stale.set(isStaleSelection(e));
+          // No answer in time: it may have happened, so the page is read again.
+          if (e.status === 504 || e.status === 0) this.changed.emit(null);
         },
       });
   }

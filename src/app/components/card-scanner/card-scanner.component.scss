@@ -282,6 +282,17 @@
   width: 100%;
 }
 
+// At large text a phone has no room for a name beside the card's box, so the box goes above.
+@media (width <= 480px) {
+  :host-context(html[data-large-text]) .result-row {
+    flex-wrap: wrap;
+
+    .result-info {
+      flex-basis: 100%;
+    }
+  }
+}
+
 .result-img {
   width: 140px;
   border-radius: 8px;
@@ -424,10 +435,9 @@
     outline-offset: 2px;
   }
 
-  img {
+  app-tile-art {
     width: 46px;
     height: 64px;
-    object-fit: cover;
     border-radius: 3px;
     display: block;
   }
@@ -544,7 +554,9 @@
   align-items: center;
   gap: 16px;
 
-  img {
+  app-tile-art {
+    --tile-fit: fill;
+    height: auto;
     width: min(32%, 112px);
     min-width: min(20%, 112px);
     aspect-ratio: 5 / 7;
@@ -611,10 +623,10 @@
   border-radius: 2px;
   background: var(--border-dim);
 
-  img {
-    width: 100%;
-    height: 100%;
-    display: block;
+  app-tile-art {
+    --tile-fit: fill;
+    // The fallback glyph must fit the 22px thumbnail at every text size.
+    font-size: min(1em, 18px);
     border-radius: inherit;
   }
 }

@@ -306,7 +306,7 @@ test('Home’s search results', async ({ page, context }) => {
     page,
     page.locator('app-home .load-more-btn'),
     mend,
-    page.locator('app-home .card-tile').nth(60),
+    page.locator('app-home .card-tile .card-open').nth(60),
   );
 });
 

@@ -20,7 +20,8 @@ interface ProblemDetails {
 
 /**
  * True when an API request never got an answer from the API itself (MtgEngine#444): no
- * response at all (status 0: offline, Wi-Fi with no internet), or a server error that is not
+ * response at all (status 0: offline, Wi-Fi with no internet), a 2xx that is not the JSON
+ * asked for, or a server error that is not
  * the API's JSON. The API answers every failure, a crash included, with ProblemDetails JSON
  * (UseExceptionHandler + AddProblemDetails), so a 5xx without it came from whatever stands in
  * front of a stopped API: the dev server's proxy (500, empty text/plain) or a gateway (502-504
@@ -28,6 +29,8 @@ interface ProblemDetails {
  */
 export function neverReachedApi(err: HttpErrorResponse): boolean {
   if (err.status === 0) return true;
+  // A 2xx that failed did not parse: a captive portal's or a static host's page (#1110).
+  if (err.status >= 200 && err.status < 300) return true;
   if (err.status < 500) return false;
   // The stand-in says what it sent (text/plain, text/html); an answer with no type is left
   // to the caller as the API's.
@@ -38,14 +41,18 @@ export function neverReachedApi(err: HttpErrorResponse): boolean {
 /** The API writes a timed detail. Gateways may supply only Retry-After. */
 function rateLimitMessage(detail: string, headers: HttpHeaders): string {
   if (/\b(?:\d+|a|an|one)\s+(?:seconds?|minutes?|hours?)\b/i.test(detail)) return detail;
+  const seconds = retryAfterSeconds(headers);
+  if (!seconds) return 'Too many requests. Try again in a minute.';
+  return `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+}
+
+/** The header's exact wait, even when the displayed detail rounds up to minutes. */
+export function retryAfterSeconds(headers: HttpHeaders): number | null {
   const retry = headers.get('Retry-After')?.trim() ?? '';
   const seconds = /^\d+$/.test(retry)
     ? Number(retry)
     : Math.ceil((Date.parse(retry) - Date.now()) / 1000);
-  if (!Number.isSafeInteger(seconds) || seconds < 1) {
-    return 'Too many requests. Try again in a minute.';
-  }
-  return `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+  return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : null;
 }
 
 /**
@@ -266,6 +273,12 @@ export function waitMs(message: string): number {
   const ms = askedMs(message);
   const until = deadlines.get(message);
   return until === undefined ? ms : Math.max(0, Math.min(ms, until - Date.now()));
+}
+
+/** The message without its "Try again in N seconds", for a screen that counts the wait down. */
+export function withoutWait(message: string): string {
+  const said = message.replace(new RegExp('(please )?' + WAIT.source + '\\.?', 'i'), '').trim();
+  return said || 'Too many requests.';
 }
 
 /** The same message once its wait is over; other messages are unchanged. */

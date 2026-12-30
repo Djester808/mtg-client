@@ -2,9 +2,10 @@ import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { provideMockStore } from '@ngrx/store/testing';
+import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { ExploreComponent } from './explore.component';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
-import { DeckApiService, DeckDetailDto } from '../services/deck-api.service';
+import { DeckApiService, DeckDetailDto, DeckDto } from '../services/deck-api.service';
 import { CardDto, CollectionCardDto } from '../models/card.models';
 
 describe('Explore', () => {
@@ -135,6 +136,24 @@ describe('Explore', () => {
     c.changeVariant('budget');
     expect(router.navigate).toHaveBeenCalled();
   });
+  it('refreshes saved deck choices only while Add is open and keeps the draft', () => {
+    const c = TestBed.createComponent(ExploreComponent).componentInstance;
+    const notice = TestBed.inject(OfflineNoticeService);
+    c.openAdd(entry);
+    c.destination = 'deck';
+    c.quantity = 7;
+    notice.showingSaved(100);
+    decks.getDecks.and.returnValue(of([{ id: 'deck', name: 'Renamed' } as DeckDto]));
+    notice.reachedServer();
+    expect(c.decks().map((d) => d.name)).toEqual(['Renamed']);
+    expect(c.destination).toBe('deck');
+    expect(c.quantity).toBe(7);
+    c.pending.set(null);
+    notice.serverUnreachable();
+    notice.reachedServer();
+    expect(decks.getDecks).toHaveBeenCalledTimes(2);
+  });
+
   it('adds the selected quantity once and preserves the dialog on failure', () => {
     const c = TestBed.createComponent(ExploreComponent).componentInstance;
     c.openAdd(entry);

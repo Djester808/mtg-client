@@ -9,11 +9,13 @@
   [deckFormat]="state.deck().format"
   [commanderCard]="commander"
   [deckCards]="state.rows()"
+  [ruleBoard]="state.board()"
+  [deckId]="state.deck().id"
+  (boardChange)="state.board.set($event)"
   [ownedCards]="state.rows()"
   (fitRequested)="fit.emit($event)"
   (newSearch)="resultsToTop()"
   (cardAdd)="searchEdit(search.previewCard!, 1, $event.scryfallId)"
-  (cardRemove)="searchEdit(search.previewCard!, -1, search.previewScryfallId ?? undefined)"
 >
   <div buildWarning>
     @if (search.previewCard; as card) {
@@ -62,6 +64,9 @@
           <ng-container *ngTemplateOutlet="rules" />
           <button (click)="done()" autofocus data-undo-focus>Done</button>
         </div>
+      }
+      @if (notice) {
+        <ng-container [ngTemplateOutlet]="notice" />
       }
       <app-build-search-tools
         [search]="search"

@@ -84,6 +84,8 @@ async function answerApi(route: Route, url: URL, ledger: ApiLedger): Promise<voi
         : [];
     return route.fulfill({ json: { canPair, total: matches ? 1 : 0, cards } });
   }
+  if (method === 'GET' && url.pathname === '/api/rules/meta')
+    return route.fulfill({ json: JSON.parse(fixture('rules-index.json')).meta });
   const hit = API.find((a) => a.method === method && a.path.test(url.pathname));
   if (!hit) {
     ledger.unmatched.push(`${method} ${url.pathname}${url.search}`);

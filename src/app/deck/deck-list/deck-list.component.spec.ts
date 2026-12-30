@@ -11,7 +11,8 @@ import { DeckListComponent } from './deck-list.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { DeckDto } from '../../services/deck-api.service';
 import { EffectsRunner, provideEffects } from '@ngrx/effects';
-import { provideStore, Store } from '@ngrx/store';
+import { Action, ActionsSubject, provideStore, Store } from '@ngrx/store';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
 import { DeckEffects } from '../../store/deck/deck.effects';
@@ -734,6 +735,50 @@ describe('DeckListComponent — offline', () => {
     ctx.fixture.detectChanges();
     return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
   }
+
+  it('holds saved decks read-only until a real read, and says when one fails (#1110)', async () => {
+    const ctx = await setup();
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, decks: [makeDeck()] } });
+    ctx.fixture.detectChanges();
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const notice = TestBed.inject(OfflineNoticeService);
+    const answer = (action: Action) => {
+      TestBed.inject(ActionsSubject).next(action);
+      ctx.fixture.detectChanges();
+    };
+    notice.showingSaved(1);
+    answer(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
+    notice.reachedServer();
+    ctx.fixture.detectChanges();
+    expect(notice.holding()).toBeTrue();
+
+    answer(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    const panel = el.querySelector('app-load-error.stale-rows')!;
+    expect(panel.textContent).toContain('Showing what was last loaded.');
+    panel.querySelector('button')!.click();
+    expect(ctx.store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
+
+    answer(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
+    expect(el.querySelector('app-load-error.stale-rows')).toBeNull();
+    expect(notice.holding()).toBeFalse();
+    notice.showingSaved(1);
+    answer(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
+    ctx.fixture.destroy();
+    expect(notice.holding()).toBeFalse();
+  });
+
+  it('says it once when a saved list with no decks fails to reread (#1110)', async () => {
+    const ctx = await setup();
+    const notice = TestBed.inject(OfflineNoticeService);
+    notice.showingSaved(1);
+    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksSuccess({ decks: [] }));
+    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true } });
+    ctx.fixture.detectChanges();
+
+    expect(ctx.fixture.nativeElement.querySelectorAll('app-load-error').length).toBe(1);
+    ctx.fixture.destroy();
+  });
 
   it('says the decks did not load, never "No decks yet", when the list never arrived', async () => {
     const { el } = await failed();
@@ -2229,19 +2274,19 @@ describe('Deck list organisation', () => {
       [
         'printingUnavailable',
         'Added, but changed',
-        'Printings didn’t load. Added without this printing.',
+        "Printings didn't load. Added without this printing.",
         '4 Spellstutter Sprite (MM3) 50',
       ],
       [
         'finishUnchecked',
         'Not added',
-        'The finish couldn’t be checked. Add this card in the deck.',
+        "The finish couldn't be checked. Add this card in the deck.",
         '1 Island *E*',
       ],
       [
         'printingFallback',
         'Added, but changed',
-        'That printing doesn’t exist. The newest one was used.',
+        "That printing doesn't exist. The newest one was used.",
         '1 Sol Ring (ZZZ) 1',
       ],
       [
@@ -2267,7 +2312,7 @@ describe('Deck list organisation', () => {
       [
         'finish',
         'Not added',
-        'That finish isn’t available for this printing.',
+        "That finish isn't available for this printing.",
         '1 Black Lotus *F*',
       ],
       ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
@@ -2310,7 +2355,7 @@ describe('Deck list organisation', () => {
     const row = t.query('[data-line="14"]');
     expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
     expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
-      'That printing doesn’t exist, and no other comes in that finish.',
+      "That printing doesn't exist, and no other comes in that finish.",
     ]);
     const starts = (part: string) =>
       new Set(
@@ -2341,7 +2386,7 @@ describe('Deck list organisation', () => {
     expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
     expect(row.querySelector('strong')!.textContent).toBe('1 Forest, 1 Island');
     expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
-      'Printings didn’t load for some added cards.',
+      "Printings didn't load for some added cards.",
       'No card has this name.',
     ]);
   });

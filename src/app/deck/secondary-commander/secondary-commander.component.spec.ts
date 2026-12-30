@@ -125,6 +125,81 @@ describe('SecondaryCommanderComponent', () => {
     tick();
   }));
 
+  // The largest real partner list is 60, one full page.
+  for (const [query, name, position, total, expected] of [
+    ['gi', 'The One Ring', -1, 58, [0]],
+    [' GI ', 'Giant', 45, 58, [0]],
+    ['gi', 'Gíant', 149, 155, [0, 60, 120]],
+    ['e', 'The One Ring', -1, 400, [0, 60, 120]],
+  ] as const) {
+    it(
+      'reads a typed query for ' + name + ' at ' + position + ' of ' + total + ' in few pages',
+      fakeAsync(() => {
+        const { fixture, root } = open();
+        const first = fixture.componentInstance.deck.cards[0];
+        fixture.componentRef.setInput('deck', {
+          ...fixture.componentInstance.deck,
+          cards: [
+            first,
+            card(name),
+            ...Array.from({ length: 98 }, (_, i) => card('Land ' + i, false)),
+          ],
+        });
+        fixture.detectChanges();
+        const all = Array.from({ length: total }, (_, i) => {
+          const label =
+            i === position
+              ? name
+              : (i < position ? 'A' : 'Z') + ' giant ' + String(i).padStart(3, '0');
+          return makeCard({ name: label, oracleId: label, cardId: label });
+        });
+        const http = TestBed.inject(HttpTestingController);
+        const answer = (q: string) => {
+          const offsets: number[] = [];
+          for (;;) {
+            const pending = http.match((req) => req.url.endsWith('/partners'));
+            expect(pending.length).toBeLessThanOrEqual(1);
+            const [next] = pending;
+            if (!next) break;
+            const { params, url, method } = next.request;
+            expect([method, url, params.get('format'), params.get('q')]).toEqual([
+              'GET',
+              '/api/commanders/' + first.oracleId + '/partners',
+              'commander',
+              q,
+            ]);
+            const start = Number(params.get('offset'));
+            const limit = Number(params.get('limit'));
+            if (q) expect(limit).toBe(60);
+            offsets.push(start);
+            next.flush({
+              canPair: true,
+              total: all.length,
+              cards: all.slice(start, start + limit),
+            });
+          }
+          return offsets;
+        };
+        expect(answer('')).toEqual(total === 58 ? [0, 20] : [0, 20, 80]);
+        fixture.detectChanges();
+        tick();
+        const input = root.querySelector('input')!;
+        input.value = query;
+        input.dispatchEvent(new Event('input'));
+        tick(300);
+        const offsets = answer(query.trim());
+        fixture.detectChanges();
+        expect(offsets).toEqual([...expected]);
+        const top = root.querySelector('.partner-row')!;
+        expect(top.querySelector('.partner-name')!.textContent!.trim()).toBe(
+          position === -1 ? all[0].name : name,
+        );
+        expect(top.textContent!.includes('In deck')).toBe(position !== -1);
+        expect(root.querySelector('.load-more-btn')).not.toBeNull();
+      }),
+    );
+  }
+
   it('stops hunting for a deck match after two more reads and shows the list', () => {
     const { root, fixture, request } = open();
     fixture.componentRef.setInput('deck', {
@@ -275,7 +350,7 @@ describe('SecondaryCommanderComponent — states', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: OfflineNoticeService, useValue: { offline } },
+        { provide: OfflineNoticeService, useValue: { offline, answered: () => false } },
       ],
     });
   });

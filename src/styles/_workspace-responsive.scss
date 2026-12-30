@@ -257,7 +257,295 @@ $board-full-names: 1100px;
   }
 }
 
+// The binder can spend the entire workspace on Build, including the space
+// normally occupied by the landscape rail. Its header shrinks to one row, the way out, the
+// name and Insights, so opening Build adds no page scroll; the other actions wait outside Build.
+@mixin binder-build {
+  // Build's side list marks <body> (BodyClassDirective). No `:has()` here: it restyled every
+  // tile that a scroll of the binder drew (MtgEngine#552).
+  body.binder-build .app-shell {
+    display: flex;
+    flex-direction: column;
+    > app-collection-undo > :is(.collection-undo-banner, .collection-undo-error) {
+      position: static;
+      flex: none;
+      align-self: center;
+      margin-bottom: var(--safe-bottom);
+    }
+  }
+  body.binder-build app-collection-detail {
+    height: 100%;
+    overflow: hidden;
+    > .detail-shell.detail-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      height: 100%;
+      overflow-y: auto;
+      > .detail-body {
+        position: relative;
+        flex: 1 0 0;
+        min-height: 0;
+      }
+      // Insights stands under the header: the panes keep their height and follow it.
+      > app-collection-insights ~ .detail-body {
+        flex-basis: 100%;
+      }
+      > .detail-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px var(--page-x);
+        .header-cover,
+        .tools-meta,
+        .header-desc,
+        .header-actions > :not(.insights-btn),
+        app-name-clamp-toggle {
+          display: none;
+        }
+        // CLAUDE.md keeps an ellipsis for the last resort, and this is it: a name on two or
+        // three lines pushed "Build", the way out, off a short screen. The heading keeps the
+        // whole text, and the name shows in full outside Build.
+        // may-truncate: one header row keeps "Build" on screen; the full name is outside Build.
+        .header-name {
+          display: block;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+        .back-btn {
+          margin: 0;
+        }
+        .header-center {
+          display: block;
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .header-right {
+          flex: none;
+          margin: 0 0 0 auto;
+          container-type: normal;
+        }
+        .header-actions {
+          display: flex;
+        }
+        // Large text on a phone: Insights is its icon, its word kept for a screen reader, so
+        // the header stays one row.
+        @include upto($bp-phone) {
+          html[data-large-text] & .insights-btn {
+            min-width: var(--ctl-h);
+            padding-block: 0;
+            font-size: 0;
+            > i.bi {
+              font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+              &.action-caret {
+                display: none;
+              }
+            }
+          }
+        }
+      }
+    }
+    // A tall phone: the search is as high as its controls until it has something to show, and
+    // then the list keeps about four rows. The search is the sized pane either way, so Undo
+    // takes its room from the list and no button moves.
+    @media (min-height: 700px) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open:not(.has-answer) {
+        flex: 0 0 auto;
+        max-height: max(32dvh, 100% - min(45dvh, 356px * var(--text-scale, 1)));
+        > .panel-body {
+          flex: none;
+          min-height: 0;
+          // The one line takes a line, not an empty board.
+          > .search-hint {
+            padding-block: var(--space-2);
+          }
+        }
+      }
+    }
+    // The panel scrolls and the search field stays at its top.
+    app-card-search-panel.is-board.is-open {
+      // The one-row header above stands where this title row stood, and "Build" on the list
+      // closes the panel as its cross did: the panes keep their rows.
+      > .panel-header {
+        display: none;
+      }
+      overflow-y: auto;
+      // A control that takes focus must not land under the field.
+      scroll-padding-top: calc(var(--ctl-h) + 20px);
+      > .search-wrap {
+        position: sticky;
+        top: 0;
+        z-index: layers.local(2);
+        background: var(--bg-deep);
+        // At large text a fraction of the line scrolling under it showed.
+        box-shadow: 0 1px 0 var(--bg-deep);
+      }
+      > .panel-body {
+        min-height: calc(3 * var(--ctl-h));
+      }
+      // Open filters keep their button and count under the field, so a chip low in the
+      // list still shows its answer.
+      &:has(.fx-toggle:not(.is-collapsed)) {
+        scroll-padding-top: calc(2 * var(--ctl-h) + 28px);
+      }
+      .fx-toggle:not(.is-collapsed),
+      .fx-toggle:not(.is-collapsed) ~ .facet-count {
+        position: sticky;
+        top: calc(var(--ctl-h) + 20px);
+        // Over the Includes/Only/Exactly labels and the other chips that pass under.
+        z-index: layers.local(9);
+        background: var(--bg-deep);
+        box-shadow: 0 0 0 4px var(--bg-deep);
+      }
+      // Clear appears with the first filter: last, as in the DOM, so no chip moves down.
+      .panel-filters .clear-btn {
+        order: 8;
+      }
+      // One width, taken as soon as the filters open: the button does not move when the
+      // count arrives.
+      .facet-count.is-shown,
+      .fx-toggle:not(.is-collapsed) ~ .facet-count {
+        display: flex;
+        // A share at most: on a short wide screen at large text it must not wrap under
+        // the button, where the two stick on top of each other.
+        flex: 0 0 min(4.5em, 28%);
+        align-self: stretch;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        // Two lines stay inside the button's height, so the chips do not move: at 200% text
+        // two of 24 px are the button's 48.
+        line-height: 1;
+        font-size: calc(var(--type-min) * var(--text-scale, 1));
+      }
+      .fx-toggle:not(.is-collapsed),
+      .fx-toggle:has(~ .facet-count.is-shown) {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      // With an answer the body is as high as the room under the field, so it can be
+      // scrolled to stand just there.
+      &.has-answer > .panel-body {
+        flex: 1 0 calc(100% - var(--ctl-h) - 20px);
+        min-height: 0;
+        // At 320 px a result is two lines high: the count takes no padding.
+        .results-count {
+          padding-block: 0;
+        }
+        .results-list {
+          padding-top: 0;
+        }
+      }
+    }
+    // Upright, an answer takes the room down to the list's header and two rows. Large text
+    // takes all but one row. Very short (keyboard up), the field and the answer come first.
+    @media (orientation: portrait) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open.has-answer {
+        flex: 0 1 max(100% - 206px, min(100% - 60px, 290px * var(--text-scale, 1) - 57px));
+        min-height: 0;
+        @media (min-height: 700px) {
+          flex-basis: max(32dvh, 100% - min(45dvh, 356px * var(--text-scale, 1)));
+          html[data-large-text] & {
+            flex-basis: 100%;
+          }
+        }
+        & ~ app-card-side-list {
+          flex: 1 1 0;
+          @media (min-height: 500px) {
+            min-height: auto;
+            overflow: visible;
+            // Its own content sets no floor: the header, and one row.
+            .side-list-rows {
+              contain: size;
+              flex: 1 1 0;
+              min-height: calc(56px + 26px * var(--text-scale, 1));
+              overflow-y: auto;
+            }
+          }
+        }
+      }
+    }
+    .side-list-header {
+      padding-inline: var(--page-x-phone);
+      flex-flow: row wrap;
+      align-items: center;
+      padding-block: 0;
+    }
+    .side-list-title-row {
+      display: contents;
+    }
+    app-build-toggle {
+      order: 1;
+      margin-left: auto;
+    }
+    // At large text the whole side list scrolls (below), except upright on a tall enough
+    // screen with an answer, where only its rows do and the header stays as it is.
+    .detail-body > app-card-search-panel:not(.has-answer) ~ app-card-side-list {
+      @include way-out-row;
+    }
+    @media (orientation: landscape), (max-height: 499px) {
+      .detail-body > app-card-search-panel.has-answer ~ app-card-side-list {
+        @include way-out-row;
+      }
+    }
+    // Keyboard up, the Undo line can leave less room than the search asks for, at any text
+    // size. The search gives way, so the row with "Build" stays above that line.
+    @media (max-height: 499px) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
+        min-height: 0;
+      }
+      .detail-shell > .detail-body > app-card-search-panel.is-board ~ app-card-side-list {
+        min-height: calc(var(--ctl-h) + 9px);
+      }
+    }
+  }
+}
+
+// A side list that scrolls as a whole keeps the row with "Build": nothing else on screen
+// closes Build. The header's box is dissolved so that row can stick to the list, and the
+// other lines scroll away with the cards.
+@mixin way-out-row {
+  html[data-large-text] & {
+    // With the keyboard up the search gives up room for this row.
+    min-height: calc(var(--ctl-h) + 9px);
+    scroll-padding-top: calc(var(--ctl-h) + 8px);
+    .side-list-header {
+      display: contents;
+    }
+    app-build-toggle {
+      order: -1;
+      position: sticky;
+      top: 0;
+      z-index: layers.local(2);
+      display: flex;
+      flex: none;
+      justify-content: flex-end;
+      margin: 0;
+      padding: 4px var(--page-x-phone);
+      background: var(--bg-deep);
+    }
+    .side-list-title,
+    .side-list-count,
+    .side-saved,
+    .side-list-header app-load-error {
+      padding-inline: var(--page-x-phone);
+    }
+  }
+}
+
 @mixin workspace-layouts {
+  // Binder Build keeps its one-row header over the two work panes, with no page scroll,
+  // whatever the text size, orientation or Undo line.
+  @include upto($bp-nav) {
+    @include binder-build;
+  }
+  @include short-landscape {
+    @include from($bp-nav) {
+      @include binder-build;
+    }
+  }
   // A sideways phone has no room for the wide gutter: header, bar and cards all take the
   // phone's (MtgEngine#1098).
   @include short-landscape {
@@ -875,7 +1163,10 @@ $board-full-names: 1100px;
         inset: auto;
         width: 100%;
         min-width: 0;
-        flex: 1 1 0;
+        // Anchor both panes at the top when Undo arrives. Shrinking the list
+        // from the bottom keeps the same button under a repeating tap.
+        // Include the Sort line even on a short phone or with enlarged text.
+        flex: 0 1 max(32dvh, calc(4 * var(--ctl-h) + 12px + 24px * var(--text-scale, 1)));
         // Never shorter than its title row, the search box and Filters (three --ctl-h rows
         // and their padding), whatever the page header above takes at large text: there the
         // page scrolls rather than Filters sliding under the side list (MtgEngine#457).
@@ -896,9 +1187,8 @@ $board-full-names: 1100px;
         }
       }
       > app-card-side-list {
-        flex: 0 0 28%;
-        min-height: 130px;
-        max-height: 32dvh;
+        flex: 1 1 0;
+        min-height: 0;
         // At large text the board switch alone can fill the split. Scroll
         // the heading with the cards so the rows still have a viewport.
         html[data-large-text] & {
@@ -1074,11 +1364,15 @@ $board-full-names: 1100px;
         height: calc(100dvh - var(--nav-top));
         min-height: 0;
         > app-card-search-panel.is-board.is-open {
+          flex: 1 1 0;
           height: 100%;
         }
         > app-card-side-list {
-          flex: 0 0 280px;
-          width: 280px;
+          // The row's pair needs a phone's width beside it: the wider half, and less gutter.
+          flex: 0 0 54%;
+          .side-list-rows {
+            padding-inline: var(--space-2);
+          }
           min-height: 0;
           max-height: none;
           border-left: 1px solid var(--border-subtle);

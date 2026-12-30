@@ -222,7 +222,13 @@ export class CollectionFiltersComponent
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (this.expanded && (changes['binderId'] || changes['offline'])) this.close(true);
+    if (this.expanded) {
+      if (changes['binderId'] || (changes['offline'] && this.offline)) this.close(true);
+      else if (changes['offline']) {
+        this.loadChoices();
+        this.follow();
+      }
+    }
     this.refresh();
   }
 
@@ -339,6 +345,13 @@ export class CollectionFiltersComponent
     this.apply();
   }
 
+  private loadChoices(): void {
+    if (this.variant === 'binder' && !this.offline && this.binderId) {
+      this.choices.open(this.binderId);
+      this.locations?.load();
+    }
+  }
+
   toggle(): void {
     if (this.expanded) {
       this.close(true);
@@ -348,10 +361,7 @@ export class CollectionFiltersComponent
     this.left = this.fieldLeft();
     this.expanded = true;
     if (this.takesBack()) this.takeEntry();
-    if (this.variant === 'binder' && !this.offline && this.binderId) {
-      this.choices.open(this.binderId);
-      this.locations?.load();
-    }
+    this.loadChoices();
     this.firstOpen = this.choices.waiting();
     this.cdr.detectChanges();
     this.scrim?.nativeElement.showPopover();

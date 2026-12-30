@@ -398,6 +398,23 @@
   @include wrap-title-bar;
 }
 
+// Keep the full time available to assistive technology and in the tooltip.
+@mixin short-added {
+  .modal-drag .modal-added-full {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .modal-drag .modal-added-short {
+    display: inline;
+  }
+}
+
 // From 520 px, 100 % text has room for the chip before the actions, so it keeps the name's row:
 // a short screen (568 x 320) keeps the height, and the first Add moves nothing down.
 @include from(520px) {
@@ -421,19 +438,7 @@
         margin: 0 8px 0 0;
       }
 
-      .modal-drag .modal-added-full {
-        display: block;
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-
-      .modal-drag .modal-added-short {
-        display: inline;
-      }
+      @include short-added;
     }
   }
 }
@@ -697,7 +702,8 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   min-height: 0;
   position: relative;
   display: flex;
-  align-items: center;
+  // Keep the scan on the same line whether there are zero, one or several controls.
+  align-items: flex-start;
   justify-content: center;
   background: var(--bg-void);
   margin: 8px;
@@ -1292,6 +1298,11 @@ app-load-error.modal-printings-failed {
     &:empty {
       display: none;
     }
+
+    // The column already sets the edge the name and the controls start on.
+    ::ng-deep .fit-result.is-top {
+      padding-inline: 0;
+    }
   }
 }
 
@@ -1324,6 +1335,16 @@ html:not([data-large-text]) :host .card-modal.is-sideways {
 html[data-large-text] :host .card-modal.is-sideways {
   overflow-y: auto;
   scroll-padding-top: $compact-bar-h;
+
+  // Keep a centred control clear of the sticky Undo bar and the home indicator.
+  &:has(.collection-undo-banner) {
+    scroll-padding-bottom: calc(var(--ctl-h) + 16px + var(--safe-bottom));
+
+    // Bring the name and its board, stepper and primary action into view together.
+    .modal-name-row:has(+ .modal-side-actions .board-row) {
+      scroll-margin-bottom: calc(3 * var(--ctl-h) + 24px);
+    }
+  }
 
   .modal-compact {
     display: block;
@@ -1453,5 +1474,20 @@ html[data-large-text] :host .card-modal.is-sideways {
     flex: 0 0 auto;
     min-width: 0;
     overflow: visible;
+  }
+}
+
+// The title and controls grow with text. On short portrait sheets keep the date
+// on one line and leave room for the action under the held finishes.
+@include upto($bp-phone) {
+  html[data-large-text] :host .card-modal:not(.is-sideways) {
+    @include short-added;
+
+    .modal-art-col:has(.modal-counter) .modal-art {
+      width: min(56vw, 30dvh);
+    }
+    .modal-art-col:has(.fc-row) .modal-art {
+      width: min(56vw, 18dvh);
+    }
   }
 }

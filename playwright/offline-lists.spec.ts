@@ -7,7 +7,7 @@ import { openRoute } from './support/open-route';
 // is loaded again. The app shell itself still loads here: keeping it offline is the service
 // worker's job (MtgEngine#150), so this checks only what this change owns, the user's lists.
 const SIZES = ['se-375', 'desktop-1280'];
-const SAVED_NOTICE = /You’re offline\. Showing lists saved .+\. Changes won’t save\./;
+const SAVED_NOTICE = /You’re offline\. Lists from .+\. Changes won’t save\./;
 
 const CUT_OFF = /\/api\//;
 
@@ -97,7 +97,7 @@ test("a collection's cards open offline after one online visit", async ({
   const add = page.getByRole('button', { name: 'Add cards', exact: true });
   // A network without the server: the cards are still the saved copy, so changes stay off
   // until they are read again (MtgEngine#1081).
-  const reread = page.waitForEvent('requestfailed', (r) => /\/api\/collections\//.test(r.url()));
+  const reread = page.waitForEvent('requestfailed', (r) => r.url().endsWith('/api/rules/meta'));
   await online();
   await reread;
   await expect(add).toBeDisabled();
