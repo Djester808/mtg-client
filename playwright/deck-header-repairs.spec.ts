@@ -371,7 +371,9 @@ test('the commander fix leaves focus in the drawer it opens', async ({ page, con
   await openDeck(page, context, tooMany);
   const panel = await openRules(page);
   await panel.getByRole('button', { name: 'Choose commander' }).press('Enter');
-  await expect(page.locator('app-secondary-commander')).toBeVisible();
+  // Without a first commander there is one slot: no second-commander search yet.
+  await expect(page.getByRole('button', { name: 'Choose a commander' })).toBeVisible();
+  await expect(page.locator('app-secondary-commander')).toHaveCount(0);
   await expect.poll(() => focusInDrawer(page)).toBe(true);
 });
 

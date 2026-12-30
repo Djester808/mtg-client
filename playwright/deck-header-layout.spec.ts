@@ -170,9 +170,9 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
         } else {
           const view = page.locator('.view-trigger');
           await expect(view).toHaveAccessibleName('View: Stacks · by Type');
-          // Beside a drawer the short label is what is drawn.
-          await expect(view.locator('.phone-word')).toBeVisible();
-          await expect(view.locator('.full-words')).toBeHidden();
+          // A panel lies over the board and narrows nothing, so View keeps its words.
+          await expect(view.locator('.full-words')).toBeVisible();
+          await expect(view.locator('.phone-word')).toBeHidden();
         }
         expect(b.card!.top, where).toBeGreaterThanOrEqual(view.top + view.height);
         // A narrow heading is two lines since #1157 (the name, then its count): only there
@@ -911,20 +911,26 @@ test('a long View summary leaves the search its 240 px', async ({ page, context 
   expect((await toolbar(page)).search.width).toBeGreaterThanOrEqual(240);
 });
 
-test('beside a drawer the search stays pinned under the board switch', async ({
+test('with a drawer over the board the switch and search stay pinned where they were', async ({
   page,
   context,
 }) => {
   await openDeck(page, context, 1024, 768, 100);
+  const scrolled = async () => {
+    await page.locator('.groups-area').evaluate((el) => (el.scrollTop = 600));
+    await settle(page);
+    return page.evaluate(() =>
+      ['.board-row', '.filter-bar .filter-input'].map((selector) => {
+        const { x, y, width } = document.querySelector(selector)!.getBoundingClientRect();
+        return [x, y, width].map(Math.round);
+      }),
+    );
+  };
+  const alone = await scrolled();
   await openDeckDrawer(page, 'stats');
   await settle(page);
-  await page.locator('.groups-area').evaluate((el) => (el.scrollTop = 600));
-  await settle(page);
-  const got = await page.evaluate(() => ({
-    row: document.querySelector('.board-row')!.getBoundingClientRect().bottom,
-    search: document.querySelector('.filter-bar .filter-input')!.getBoundingClientRect().top,
-  }));
-  expect(got.search).toBeGreaterThanOrEqual(got.row);
+  expect(await scrolled()).toEqual(alone);
+  await page.locator('.filter-bar .filter-input').click({ trial: true, timeout: 3000 });
 });
 
 test('the binder actions keep one width each, at the right, across 900 px', async ({
@@ -1038,14 +1044,13 @@ test('beside Add cards at 1280 px the View button says its whole summary', async
   context,
 }) => {
   await openDeck(page, context, 1280, 800);
+  await settle(page);
+  const bar = await page.locator('.filter-bar .cgf-row').boundingBox();
   await page.locator('.header-add-btn').click();
   await expect(page.locator('app-card-search-panel.is-open')).toBeVisible();
   await settle(page);
-  // The panel leaves the bar narrow: Filters and View stand under the search.
-  await expect
-    .poll(async () => (await page.locator('.filter-bar .cgf-row').boundingBox())!.width)
-    .toBeLessThan(450);
-  await settle(page);
+  // The panel lies over the board, so the bar keeps its box.
+  expect(await page.locator('.filter-bar .cgf-row').boundingBox()).toEqual(bar);
   await expect(page.locator('.view-trigger .full-words')).toBeVisible();
   await expect(page.locator('.view-trigger .phone-word')).toBeHidden();
 });
@@ -1086,6 +1091,8 @@ test('at 200% text View stands clear of the Add cards panel', async ({ page, con
   const panel = page.locator('app-card-search-panel.is-open');
   await expect(panel).toBeVisible();
   await settle(page);
+  // The panel starts under the bar's row, not beside it.
   const view = (await page.locator('.filter-bar .view-trigger').boundingBox())!;
-  expect((await panel.boundingBox())!.x - (view.x + view.width)).toBeGreaterThanOrEqual(4);
+  expect((await panel.boundingBox())!.y).toBeGreaterThanOrEqual(view.y + view.height);
+  await page.locator('.filter-bar .view-trigger').click({ trial: true, timeout: 3000 });
 });
