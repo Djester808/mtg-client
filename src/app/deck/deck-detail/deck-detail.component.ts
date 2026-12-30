@@ -21,7 +21,9 @@ import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
 import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
+import { BackEntry } from '../../shared/back-entry';
 import { DeckCommanders } from '../deck-commanders';
+import { ChosenCommanderComponent } from '../secondary-commander/chosen-commander.component';
 import { SecondaryCommanderComponent } from '../secondary-commander/secondary-commander.component';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { FocusFollowsMove } from '../../shared/focus-follows-move';
@@ -82,7 +84,7 @@ import { SaveStatusComponent } from '../../components/save-status/save-status.co
 import { PendingSave, toldRename } from '../../store/pending-save';
 import { injectSaveAnswer } from '../../store/save-answer';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
-import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/card.models';
+import { CollectionCardDto, PrintingDto, CardDto } from '../../models/card.models';
 import { HttpResponse } from '@angular/common/http';
 import { DeckDetailDto, DeckApiService, DeckExportFormat } from '../../services/deck-api.service';
 import {
@@ -204,6 +206,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   standalone: true,
   imports: [
     SecondaryCommanderComponent,
+    ChosenCommanderComponent,
     ReorderMotionDirective,
     CommonModule,
     FormsModule,
@@ -612,7 +615,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
    * Drives the choices that are the breakpoint's to make and cannot be expressed in CSS:
    * the default group arrangement below, and which facet values the bar offers.
    */
-  private readonly breakpoints = inject(BreakpointsService);
+  readonly breakpoints = inject(BreakpointsService);
 
   get isPhone(): boolean {
     return this.breakpoints.isPhone();
@@ -843,6 +846,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
     this.deck$.pipe(takeUntil(this.destroy$)).subscribe((deck) => {
       this.currentDeck = deck;
+      // The new designation and its main-board row can arrive in either order.
+      if (
+        deck &&
+        this.focusCommanderId &&
+        this.commanderCard(deck)?.oracleId === this.focusCommanderId
+      ) {
+        this.focusCommanderId = null;
+        afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
+      }
       if (deck && !this.notesInitialized) {
         this.notesDraft = deck.notes ?? '';
         this.notesInitialized = true;
@@ -1922,6 +1934,54 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return;
   }
 
+  private pickUpSelectedCards(): void {
+    this.isDraggingMultiCards = true;
+    this.multiDragCards = Array.from(this.selectedCardSlots.entries()).map(([slot, cid]) => {
+      const slash = slot.lastIndexOf('/');
+      return {
+        colId: slot.slice(0, slash),
+        cardId: cid,
+        index: parseInt(slot.slice(slash + 1), 10),
+      };
+    });
+  }
+
+  private freeCardGhost(cardEl: HTMLElement, r: DOMRect): HTMLDivElement {
+    const ghost = document.createElement('div');
+    ghost.classList.add('drag-ghost');
+    Object.assign(ghost.style, {
+      position: 'fixed',
+      left: '0',
+      top: '0',
+      width: `${r.width || 120}px`,
+      height: `${r.height || 168}px`,
+      backgroundImage: cardEl.querySelector<HTMLElement>('.ct-art')?.style.backgroundImage || '',
+      backgroundSize: 'cover',
+      backgroundPosition: 'center',
+      backgroundColor: '#1a1728',
+      borderRadius: '6px',
+      opacity: '0.9',
+      pointerEvents: 'none',
+      boxShadow: '0 24px 48px rgba(0,0,0,0.6), 0 0 0 2px rgba(184,0,224,0.4)',
+      transform: `translate3d(${r.left}px,${r.top}px,0) rotate(2deg) scale(1.04)`,
+    });
+    document.body.appendChild(ghost);
+    return ghost;
+  }
+
+  /** Lights the commander slot while a card it takes is held over it; over the slot, no column
+   * is a target. */
+  private markCommanderSlot(over: boolean, eligible: boolean): void {
+    if (this.cpSlotDragOver !== (over && eligible)) {
+      this.cpSlotDragOver = over && eligible;
+      this.cdr.markForCheck();
+    }
+    if (!over) return;
+    this.stopEdgeScroll();
+    this.dragOverColId = null;
+    this.dragOverIndex = null;
+  }
+
   onFreeCardPointerDown(
     card: CollectionCardDto,
     colId: string,
@@ -1944,6 +2004,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
     const cardEl = event.currentTarget as HTMLElement;
     const scrollEl = cardEl.closest<HTMLElement>('.groups-list.is-free');
+    let overSlot = false;
+    const eligible = DeckCommanders.eligible(card.cardDetails, this.currentDeck?.format ?? null);
 
     const cleanup = (drop: boolean) => {
       this.activeDragCleanup = null;
@@ -1955,7 +2017,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ghost = null;
       this.stopEdgeScroll();
 
-      if (dragging && drop && this.dragOverColId !== null && this.dragOverIndex !== null) {
+      this.cpSlotDragOver = false;
+      if (dragging && drop && overSlot) {
+        if (eligible) this.setCommander(card.oracleId);
+        else this.refuseCommander();
+      } else if (dragging && drop && this.dragOverColId !== null && this.dragOverIndex !== null) {
         this.dropCards(this.dragOverColId, this.dragOverIndex);
       }
 
@@ -1970,42 +2036,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.dragCardId = card.id;
         this.dragSourceColId = colId;
         this.dragSourceIndex = index;
-        if (isMulti) {
-          this.isDraggingMultiCards = true;
-          this.multiDragCards = Array.from(this.selectedCardSlots.entries()).map(([slot, cid]) => {
-            const slash = slot.lastIndexOf('/');
-            return {
-              colId: slot.slice(0, slash),
-              cardId: cid,
-              index: parseInt(slot.slice(slash + 1), 10),
-            };
-          });
-        }
+        if (isMulti) this.pickUpSelectedCards();
         document.body.style.setProperty('cursor', 'grabbing', 'important');
 
-        // Build ghost element
         const r = cardEl.getBoundingClientRect();
         grabOffsetX = startX - r.left;
         grabOffsetY = startY - r.top;
-        const visualArt = cardEl.querySelector<HTMLElement>('.ct-art');
-        const bgImg = visualArt?.style.backgroundImage || '';
-        ghost = document.createElement('div');
-        ghost.style.position = 'fixed';
-        ghost.style.left = '0';
-        ghost.style.top = '0';
-        ghost.style.width = `${r.width || 120}px`;
-        ghost.style.height = `${r.height || 168}px`;
-        ghost.style.backgroundImage = bgImg;
-        ghost.style.backgroundSize = 'cover';
-        ghost.style.backgroundPosition = 'center';
-        ghost.style.backgroundColor = '#1a1728';
-        ghost.style.borderRadius = '6px';
-        ghost.style.opacity = '0.9';
-        ghost.classList.add('drag-ghost');
-        ghost.style.pointerEvents = 'none';
-        ghost.style.boxShadow = '0 24px 48px rgba(0,0,0,0.6), 0 0 0 2px rgba(184,0,224,0.4)';
-        ghost.style.transform = `translate3d(${startX - grabOffsetX}px,${startY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
-        document.body.appendChild(ghost);
+        ghost = this.freeCardGhost(cardEl, r);
 
         this.cdr.markForCheck();
       }
@@ -2017,6 +2054,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         ghost.style.transform = `translate3d(${e.clientX - grabOffsetX}px,${e.clientY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
       }
 
+      overSlot = !isMulti && this.overCommanderSlot(e);
+      this.markCommanderSlot(overSlot, eligible);
+      if (overSlot) return;
       // Edge scroll the free area
       if (scrollEl) this.updateEdgeScroll(e, scrollEl, () => onMove(e));
 
@@ -2606,6 +2646,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     };
   }
 
+  private overCommanderSlot(e: PointerEvent): boolean {
+    if (!this.sidePanelOpen || this.sideTab !== 'commander') return false;
+    const r = this.host.nativeElement.querySelector('.cp-portrait-wrap')?.getBoundingClientRect();
+    return (
+      !!r &&
+      e.clientX >= r.left &&
+      e.clientX <= r.right &&
+      e.clientY >= r.top &&
+      e.clientY <= r.bottom
+    );
+  }
+
+  private refuseCommander() {
+    this.toast.error('This card can’t be a commander in this format.');
+  }
+
   onStackPointerDown(
     groupKey: string,
     idx: number,
@@ -2617,12 +2673,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const cardEl = event.currentTarget as HTMLElement;
     let overCommander = false;
 
-    const d = card.cardDetails;
-    const isCommanderEligible =
-      !!d &&
-      (d.supertypes?.includes('Legendary') ?? false) &&
-      ((d.cardTypes?.includes(CardType.Creature) ?? false) ||
-        (d.cardTypes?.includes(CardType.Planeswalker) ?? false));
+    const isCommanderEligible = DeckCommanders.eligible(
+      card.cardDetails,
+      this.currentDeck?.format ?? null,
+    );
 
     this.startCardReorderDrag(cardEl, event, {
       threshold: 5,
@@ -2631,25 +2685,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.stackDragFromIdx = idx;
       },
       onDragMove: (e) => {
-        // Hovering the commander slot (only for eligible cards) overrides stack hover.
-        if (isCommanderEligible) {
-          const cpEl = document.querySelector<HTMLElement>('.cp-portrait-wrap');
-          if (cpEl) {
-            const r = cpEl.getBoundingClientRect();
-            const nowOver =
-              e.clientX >= r.left &&
-              e.clientX <= r.right &&
-              e.clientY >= r.top &&
-              e.clientY <= r.bottom;
-            if (nowOver !== overCommander) {
-              overCommander = nowOver;
-              this.cpSlotDragOver = nowOver;
-              this.cdr.markForCheck();
-            }
-            if (nowOver) return;
-          }
+        // A refused drop belongs to the slot too: never reorder the stack behind it.
+        overCommander = this.overCommanderSlot(e);
+        const highlight = overCommander && isCommanderEligible;
+        if (this.cpSlotDragOver !== highlight) {
+          this.cpSlotDragOver = highlight;
+          this.cdr.markForCheck();
         }
-
+        if (overCommander) return;
         const listEl = document.querySelector<HTMLElement>(
           `.visual-stack[data-group-key="${groupKey}"]`,
         );
@@ -2714,8 +2757,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         return { x: r.left, y: r.bottom + 4 };
       },
       commit: () => {
-        if (overCommander && isCommanderEligible) {
-          this.setCommander(card.oracleId);
+        if (overCommander) {
+          if (isCommanderEligible) this.setCommander(card.oracleId);
+          else this.refuseCommander();
           return;
         }
         const srcIdx = this.stackDragFromIdx;
@@ -2922,6 +2966,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   closeDrawer(drawer: DeckDrawer): void {
     const host = this.host.nativeElement;
     const hadFocus = focusIsInDrawer(host, drawer);
+    if (drawer === 'commander') this.commanderEntry.release();
     if (isSideTab(drawer)) this.showSidePanel = false;
     else if (drawer === 'mana') this.showManaSuggestPanel = false;
     else if (drawer === 'suggest') this.showSuggestionsPanel = false;
@@ -2935,13 +2980,24 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
    * the key used, so the board's own Escape (free view's selection) leaves it be.
    */
   onDrawerKeydown(event: Event, drawer: DeckDrawer): void {
-    if (!closesDrawer(event)) return;
+    if (drawer === 'search' && !this.commanderSearchMode) return;
+    const target = event.target as HTMLElement;
+    const field = target?.closest?.(
+      'app-secondary-commander input, app-card-search-panel .tools input',
+    );
+    if (event.defaultPrevented || (!field && !closesDrawer(event))) return;
+    if (drawer === 'search') {
+      event.preventDefault();
+      return this.closeCommanderSearch();
+    }
     event.preventDefault();
     this.closeDrawer(drawer);
   }
 
   /** `opened` runs once the drawer is drawn open. */
   openSidePanel(tab: SideTab, opened?: () => void): void {
+    if (this.commanderSearchMode) this.closeCommanderSearch();
+    if (this.sideTab === 'commander' && this.showSidePanel) this.commanderEntry.release();
     if (this.sideTab === tab && this.showSidePanel) {
       this.showSidePanel = false;
       this.cdr.markForCheck();
@@ -2962,6 +3018,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
     const open = () => {
       this.sideTab = tab;
+      this.focusCommanderId = null;
+      if (tab === 'commander') {
+        const body = this.host.nativeElement.querySelector('.side-panel-body');
+        if (body) body.scrollTop = 0;
+      }
+      if (tab === 'commander' && !this.commanderEntry.held) this.commanderEntry.push();
       this.showSidePanel = true;
       this.cdr.markForCheck();
       if (opened) {
@@ -2977,6 +3039,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   private switchRightPanel(openFn: () => void): void {
+    if (!this.commanderSearchMode && this.sideTab === 'commander' && this.showSidePanel)
+      this.commanderEntry.release();
     // In swap mode the search panel IS the board area — leave it alone.
     const hasOpen =
       (!this.swapMode && this.showSearchPanel) ||
@@ -2996,6 +3060,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   toggleSearchPanel(): void {
+    if (this.showSearchPanel && this.commanderSearchMode) return this.closeCommanderSearch();
     if (this.showSearchPanel) {
       const host: HTMLElement = this.host.nativeElement;
       const hadFocus = focusIsInDrawer(host, 'search');
@@ -3085,9 +3150,38 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     });
   }
 
+  private readonly commanderEntry = new BackEntry('deckCommander');
+
+  @HostListener('window:popstate')
+  backFromCommander() {
+    if (this.commanderEntry.held) return;
+    if (this.commanderSearchMode) this.closeCommanderSearch();
+    else if (this.sidePanelOpen && this.sideTab === 'commander') this.closeDrawer('commander');
+  }
+
+  private focusCommanderId: string | null = null;
+
+  private focusChosenCommander() {
+    const button = this.host.nativeElement.querySelector<HTMLElement>(
+      '.side-panel.is-open .cp-portrait-wrap .change',
+    );
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }
+
+  private closeCommanderSearch() {
+    this.showSearchPanel = this.swapMode;
+    this.commanderSearchMode = false;
+    this.commanderEntry.release();
+    this.cdr.markForCheck();
+    returnFocusFromDrawer(this.host.nativeElement, 'commander');
+  }
+
   openCommanderSearch(): void {
+    if (!this.commanderEntry.held) this.commanderEntry.push();
     this.commanderSearchMode = true;
     this.switchRightPanel(() => {
+      if (!this.commanderSearchMode) return;
       this.showSearchPanel = true;
       this.cdr.markForCheck();
     });
@@ -3242,28 +3336,92 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     isCommanderEligible?: boolean;
     flight?: FlightSource;
   }): void {
-    // A commander pick lands on the commander slot, not the board tab.
-    if (this.commanderSearchMode && event.isCommanderEligible) this.flyToCommander(event.flight);
-    else this.flyIntoBoard(event.flight, this.activeBoard);
-    this.store.dispatch(
-      DeckActions.addCard({
-        deckId: this.deckId,
-        request: {
-          oracleId: event.oracleId,
-          quantity: 1,
-          scryfallId: event.scryfallId,
-          board: this.activeBoard,
-        },
-      }),
-    );
-    if (this.commanderSearchMode) {
-      if (event.isCommanderEligible) {
-        this.setCommander(event.oracleId);
-      }
-      this.commanderSearchMode = false;
-      // In swap mode the panel is the board area; it stays open after a commander pick.
-      if (!this.swapMode) this.showSearchPanel = false;
+    if (this.commanderSearchMode && !event.isCommanderEligible) {
+      this.refuseCommander();
+      return;
     }
+    // A commander pick lands on the commander slot, not the board tab.
+    if (!this.commanderSearchMode) {
+      this.flyIntoBoard(event.flight, this.activeBoard);
+      this.store.dispatch(
+        DeckActions.addCard({
+          deckId: this.deckId,
+          request: {
+            oracleId: event.oracleId,
+            quantity: 1,
+            scryfallId: event.scryfallId,
+            board: this.activeBoard,
+          },
+        }),
+      );
+      return;
+    }
+    this.flyToCommander(event.flight);
+    // Keep the same Back entry while switching from Find to the chosen card.
+    this.commanderSearchMode = false;
+    this.showSearchPanel = this.swapMode;
+    this.openSidePanel('commander');
+    if (this.currentDeck?.commanderOracleId === event.oracleId)
+      afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
+    else this.focusCommanderId = event.oracleId;
+    this.designateCommander(event.oracleId, event.scryfallId);
+  }
+
+  addingCommander = false;
+
+  /** Either add is out: both slots wait, so no card is added twice. */
+  get commanderBusy(): boolean {
+    return this.addingCommander || this.addingPartner;
+  }
+
+  /**
+   * Adds the card first and names it only once it is in the deck: a refused add leaves the
+   * old commander in place, and no deck names a card it does not hold.
+   */
+  private designateCommander(oracleId: string, scryfallId: string): void {
+    const deck = this.currentDeck;
+    if (!deck || this.commanderBusy) return;
+    if (this.inMain(deck, oracleId)) {
+      this.setCommander(oracleId);
+      return;
+    }
+    this.addingCommander = true;
+    this.deckApi
+      .addCard(deck.id, { oracleId, scryfallId, quantity: 1, board: 'main' })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (row) => {
+          this.addingCommander = false;
+          this.store.dispatch(DeckActions.addCardSuccess({ deckId: deck.id, card: row }));
+          const name = row.cardDetails?.name ?? 'The card';
+          if (
+            this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
+            this.currentDeck?.format === deck.format
+          )
+            this.designateAdded(name, this.commanderPatch(oracleId), 'commander');
+          else this.toast.error(name + ' was added to the deck, but not made commander.');
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          this.addingCommander = false;
+          this.focusCommanderId = null;
+          this.store.dispatch(
+            DeckActions.addCardFailure({ deckId: deck.id, error: describeHttpError(err) }),
+          );
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  /** Naming the second card first swaps the two in one write, so no card holds both slots. */
+  private commanderPatch(oracleId: string | null) {
+    const deck = this.currentDeck;
+    return {
+      commanderOracleId: oracleId,
+      ...(oracleId && deck?.secondaryCommanderOracleId === oracleId
+        ? { secondaryCommanderOracleId: deck.commanderOracleId ?? null }
+        : {}),
+    };
   }
 
   onFitRequested(event: { card: CardDto; commanderCard: CardDto }): void {
@@ -3701,7 +3859,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const gone =
       (this.sideTab === 'commander' && this.hasCommander && !hasCommanders(format)) ||
       (this.sideTab === 'rules' && !format);
-    if (gone) this.showSidePanel = false;
+    if (gone) this.closeDrawer(this.sideTab);
     // Only the format travels: whether the commanders stay is one server rule, the same for
     // the deck list's format modal (Commander and Brawl keep them, every other format clears).
     this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, format }));
@@ -3711,7 +3869,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   setCommander(oracleId: string | null): void {
     this.showCommanderPicker = false;
     this.store.dispatch(
-      DeckActions.updateDeckMeta({ id: this.deckId, commanderOracleId: oracleId }),
+      DeckActions.updateDeckMeta({ id: this.deckId, ...this.commanderPatch(oracleId) }),
     );
     this.cdr.markForCheck();
   }
@@ -3720,16 +3878,96 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   // dialog's outputs), and Angular marks an OnPush view dirty for those: no markForCheck.
   /** Remove only opens the question: one tap must not take the commander off the deck. */
   askRemoveCommander(card: CollectionCardDto): void {
+    this.removingPartner = false;
     this.removeCommanderTarget = card;
+  }
+
+  removingPartner = false;
+
+  askRemovePartner(): void {
+    const id = this.currentDeck?.secondaryCommanderOracleId;
+    this.removeCommanderTarget = this.currentDeck?.cards.find((c) => c.oracleId === id) ?? null;
+    this.removingPartner = true;
   }
 
   confirmRemoveCommander(): void {
     this.removeCommanderTarget = null;
-    this.setCommander(null);
+    const partner = this.removingPartner;
+    if (partner) this.setSecondaryCommander(null);
+    else this.setCommander(null);
+    // The button that asked is gone with its card.
+    const next = partner
+      ? ['app-secondary-commander input', '.cp-portrait-wrap .change']
+      : ['.cp-portrait-wrap button.cp-portrait'];
+    afterNextRender(
+      () =>
+        next
+          .map((s) => this.host.nativeElement.querySelector<HTMLElement>('.side-panel ' + s))
+          .find((el) => el)
+          ?.focus(),
+      { injector: this.injector },
+    );
   }
 
   cancelRemoveCommander(): void {
     this.removeCommanderTarget = null;
+  }
+
+  addingPartner = false;
+
+  choosePartner(card: CardDto): void {
+    const deck = this.currentDeck;
+    if (!deck || this.addingPartner || card.oracleId === deck.secondaryCommanderOracleId) return;
+    if (this.inMain(deck, card.oracleId)) {
+      this.setSecondaryCommander(card.oracleId);
+      return;
+    }
+    this.addingPartner = true;
+    this.deckApi
+      .addCard(deck.id, { oracleId: card.oracleId, quantity: 1, board: 'main' })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe({
+        next: (row) => {
+          this.addingPartner = false;
+          this.store.dispatch(DeckActions.addCardSuccess({ deckId: deck.id, card: row }));
+          if (
+            this.currentDeck?.commanderOracleId === deck.commanderOracleId &&
+            this.currentDeck?.format === deck.format
+          )
+            this.designateAdded(
+              card.name,
+              { secondaryCommanderOracleId: card.oracleId },
+              'second commander',
+            );
+          this.cdr.markForCheck();
+        },
+        error: (err) => {
+          this.addingPartner = false;
+          this.store.dispatch(
+            DeckActions.addCardFailure({ deckId: deck.id, error: describeHttpError(err) }),
+          );
+          this.cdr.markForCheck();
+        },
+      });
+  }
+
+  /** A refusal here leaves a card the reader did not add by hand, so it says so. */
+  private designateAdded(
+    name: string,
+    patch: { commanderOracleId?: string | null; secondaryCommanderOracleId?: string | null },
+    role: string,
+  ): void {
+    this.sendSave(
+      (ticket) => DeckActions.updateDeckMeta({ id: this.deckId, ...patch, ticket }),
+      (error, gone) => {
+        if (error && !gone)
+          this.toast.error(name + ' was added to the deck, but not made ' + role + ': ' + error);
+      },
+    );
+  }
+
+  private inMain(deck: DeckDetailDto | null, oracleId: string) {
+    return deck?.cards.some((row) => row.oracleId === oracleId && (row.board ?? 'main') === 'main');
   }
 
   setSecondaryCommander(oracleId: string | null): void {
@@ -3744,15 +3982,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   onCpSlotDragOver(event: DragEvent, deck: DeckDetailDto): void {
     const hasCommanderCard =
       event.dataTransfer?.types.includes('application/x-commander-card') ?? false;
-    const draggedCard = this.dragCardId ? deck.cards.find((c) => c.id === this.dragCardId) : null;
-    const isEligible = draggedCard
-      ? this.eligibleCommanders(deck).some((c) => c.id === draggedCard.id)
-      : false;
-    if (!hasCommanderCard && !isEligible) return;
+    const search = event.dataTransfer?.types.includes('application/x-search-card');
+    const draggedCard = deck.cards.find((c) => c.id === this.dragCardId);
+    if (!search && !hasCommanderCard && !draggedCard) return;
+    const eligible =
+      hasCommanderCard || DeckCommanders.eligible(draggedCard?.cardDetails, deck.format);
     event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = hasCommanderCard ? 'copy' : 'move';
-    if (!this.cpSlotDragOver) {
-      this.cpSlotDragOver = true;
+    if (event.dataTransfer)
+      event.dataTransfer.dropEffect = search || hasCommanderCard ? 'copy' : 'move';
+    if (this.cpSlotDragOver !== eligible) {
+      this.cpSlotDragOver = eligible;
       this.cdr.markForCheck();
     }
   }
@@ -3764,22 +4003,13 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const searchCard = this.parseSearchDrag(event);
     if (searchCard) {
       if (!(event.dataTransfer?.types.includes('application/x-commander-card') ?? false)) {
+        this.refuseCommander();
         this.cdr.markForCheck();
         return;
       }
       // Dropped onto the commander slot — the drag was the motion, so just bump the slot.
       this.flyToCommander();
-      this.store.dispatch(
-        DeckActions.addCard({
-          deckId: this.deckId,
-          request: {
-            oracleId: searchCard.oracleId,
-            quantity: 1,
-            scryfallId: searchCard.scryfallId,
-          },
-        }),
-      );
-      this.setCommander(searchCard.oracleId);
+      this.designateCommander(searchCard.oracleId, searchCard.scryfallId);
       return;
     }
 
@@ -3787,7 +4017,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       const card = deck.cards.find((c) => c.id === this.dragCardId);
       if (card && this.eligibleCommanders(deck).some((c) => c.id === card.id)) {
         this.setCommander(card.oracleId);
-      }
+      } else if (card) this.refuseCommander();
       this.onDragEnd();
     }
     this.cdr.markForCheck();
@@ -3824,7 +4054,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       });
   }
 
-  /** Cards eligible to be commander: legendary creatures or planeswalkers. */
+  /** Cards the deck's format allows as primary commander. */
   // Legality / power-level derivations live in DeckLegalityService (pure, cached, tested);
   // these thin delegates keep the template bindings unchanged.
   eligibleCommanders(deck: DeckDetailDto): CollectionCardDto[] {

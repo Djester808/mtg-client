@@ -1,0 +1,234 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
+@use '../../../styles/safe-area' as *;
+@use '../../../styles/filter-bar' as filters;
+@use '../../../styles/filter-rows';
+
+:host {
+  display: contents;
+}
+button {
+  @include ctl-button;
+}
+button.filters {
+  @include ctl-open-states;
+}
+.tools,
+.sheet header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.tools {
+  flex: none;
+  // Controls that share a row share its height, also when large text grows one of them.
+  align-items: stretch;
+}
+.tools app-select-menu,
+.tools app-search-input {
+  display: flex;
+}
+.tools app-search-input {
+  flex: 1;
+  min-width: 0;
+}
+.tools app-select-menu {
+  flex: none;
+  max-width: 100%;
+}
+.filters,
+.sheet header .icon {
+  @include ctl-square;
+}
+.active-dot {
+  @include filters.filter-active-dot;
+  @media (forced-colors: active) {
+    background: ButtonText;
+  }
+}
+.tools .filters {
+  height: auto;
+  min-height: var(--ctl-h);
+}
+.shade {
+  border: 0;
+  padding: 0;
+  @include below-status-line;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  color: inherit;
+  &::backdrop {
+    background: transparent;
+  }
+  position: fixed;
+  inset: 0;
+  z-index: layers.$z-dialog;
+  display: grid;
+  align-items: end;
+  background: var(--scrim-90);
+}
+.sheet {
+  background: var(--bg-deep);
+  padding: 0 16px calc(16px + var(--safe-bottom));
+  max-height: calc(100dvh - max(var(--safe-top), var(--under-line, 0px)));
+  scroll-padding-top: calc(var(--ctl-h) + 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+}
+.sheet header {
+  position: sticky;
+  top: 0;
+  padding-block: 8px;
+  flex-wrap: wrap;
+  background: var(--bg-deep);
+  z-index: layers.$z-sticky-tabs;
+  b {
+    flex: 1;
+  }
+}
+// Filters wears the binder's panel: its surface, type, width, row gap and head.
+.filter-sheet {
+  background: var(--bg-surface);
+  font: 600 calc(13px * var(--text-scale, 1))/1.35 var(--font-body);
+  header {
+    background: var(--bg-surface);
+    padding-block: 12px 10px;
+    // One word, never broken: at large text the buttons wrap under it, to the right.
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    b {
+      font-size: 1.25em;
+      flex: 1 0 auto;
+    }
+  }
+  .search-facet {
+    margin-bottom: 10px;
+  }
+  .flag-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  // The binder's worded switches.
+  .ctl-switch {
+    @include ctl-switch;
+    white-space: normal;
+    min-width: 0;
+  }
+}
+:host-context(.sideways) .tools {
+  flex: 1 1 22em;
+  min-width: 0;
+  max-width: 100%;
+}
+:host-context(html[data-large-text]) {
+  .tools {
+    flex-wrap: wrap;
+  }
+  :host-context(.workspace:not(.sideways)) .tools app-search-input {
+    flex-basis: 100%;
+  }
+}
+:host-context(html[data-large-text]):host-context(.sideways) .tools {
+  flex: 1 1 100%;
+  min-width: 0;
+}
+@include from($bp-nav) {
+  .tools app-select-menu {
+    --asm-button-max: max(240px, 11em);
+  }
+  :host-context(html[data-large-text]) .tools {
+    @include upto($bp-wide) {
+      app-search-input {
+        flex-basis: 100%;
+      }
+    }
+    @include from($bp-wide) {
+      flex-wrap: nowrap;
+    }
+  }
+  .tools app-search-input {
+    max-width: 480px;
+  }
+  :host-context(.workspace:not(.sideways)) .tools app-search-input {
+    flex-basis: 0;
+  }
+  .tools .filters {
+    flex: none;
+    width: auto;
+    padding-inline: var(--ctl-pad-x);
+  }
+  // Find Commander keeps the switches in Filters; three do not fit its row, so none is left over.
+  :host-context(.find-commander) .filter-sheet .flag-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+@include from($bp-nav) {
+  .shade {
+    place-items: center;
+  }
+  .sheet {
+    width: min(740px, 95%);
+    max-height: 90dvh;
+    border-radius: var(--ctl-radius);
+  }
+  // Under its button and over lit cards, like the binder's panel: nothing is dimmed.
+  .shade:has(.filter-sheet) {
+    display: block;
+    background: transparent;
+  }
+  .filter-sheet {
+    position: fixed;
+    top: var(--top);
+    left: min(var(--anchor), 100vw - min(616px, 100vw - 16px) - 8px);
+    width: min(616px, 100vw - 16px);
+    max-height: var(--room);
+    border: 1px solid var(--ctl-border);
+    border-radius: var(--ctl-popover-radius);
+    box-shadow: var(--ctl-popover-shadow);
+  }
+}
+:host-context(.find-commander) .tools {
+  padding: 12px 16px 8px;
+  flex-wrap: wrap;
+  app-search-input {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+  .filters {
+    width: auto;
+    padding-inline: var(--ctl-pad-x);
+  }
+  @include from($bp-phone) {
+    app-search-input {
+      flex-basis: 10ch;
+    }
+  }
+}
+
+// At double text the two menus would squeeze the shared field down to a few letters.
+:host-context(html[data-large-text]) .tools.commander-tools {
+  flex-wrap: wrap;
+  .filters,
+  app-select-menu.sort {
+    flex: 1 1 auto;
+  }
+  app-search-input {
+    flex-basis: 100%;
+  }
+}
+
+@include upto($bp-phone) {
+  .tools.commander-tools {
+    .filters,
+    app-select-menu.sort {
+      flex: 1 1 auto;
+    }
+  }
+}

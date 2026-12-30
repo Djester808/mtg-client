@@ -39,6 +39,7 @@ export class DeckBuildRowComponent {
   readonly picture = viewChild(TileArtComponent);
   readonly failed = computed(() => this.picture()?.failed());
   readonly board = input('Main');
+  readonly choosing = input(false);
   readonly search = input(false);
   readonly tile = input(false);
   readonly compact = input(false);

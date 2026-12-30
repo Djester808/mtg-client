@@ -49,6 +49,8 @@ export interface SynergyScore {
 export const BRAWL_LEGALITY_KEY = 'standardbrawl';
 
 export interface CardDto {
+  /** Primary eligibility. Older answers and non-deck reads may omit the verdict. */
+  commanderFormats?: string[] | null;
   collectorNumber?: string | null;
   producedMana?: string[] | null;
   colors?: ManaColor[] | null;

@@ -167,25 +167,10 @@ test.describe('Escape in a layer over a drawer closes that layer, not the drawer
   const commander = DRAWERS[1];
   const drawerOpen = (page: Page) => expect(openRegion(page, commander)).toHaveCount(1);
 
-  test('an open select menu (Second commander)', async ({ page, context }) => {
-    await openDeck(page, context);
-    await open(page, commander);
-    const combo = page.locator('app-secondary-commander [role="combobox"]:visible');
-    await combo.focus();
-    await page.keyboard.press('ArrowDown');
-    // The list is lifted out to <body> while it is open; focus stays on the combobox.
-    const list = page.locator('[role="listbox"]');
-    await expect(list).toBeVisible();
-    await page.keyboard.press('Escape');
-    await expect(list).toBeHidden();
-    await drawerOpen(page);
-    await expect(combo).toBeFocused();
-  });
-
   test('the Remove commander confirm', async ({ page, context }) => {
     await openDeck(page, context);
     await open(page, commander);
-    await page.locator('button[title="Remove commander"]:visible').first().click();
+    await page.locator('.cp-portrait-wrap button.remove:visible').click();
     const confirm = page.locator('[role="alertdialog"]');
     await expect(confirm).toBeVisible();
     await expect.poll(() => confirm.evaluate((d) => d.contains(document.activeElement))).toBe(true);
@@ -199,7 +184,7 @@ test.describe('Escape in a layer over a drawer closes that layer, not the drawer
     await page.route('**/api/explore/commanders/**', (r) => r.fulfill({ status: 404, body: '' }));
     await openDeck(page, context);
     await open(page, commander);
-    await page.locator('.cp-detail-btn-overlay:visible').first().click();
+    await page.locator('.cp-portrait-wrap button:has(app-tile-art):visible').first().click();
     const modal = page.locator('app-card-modal [role="dialog"]');
     await expect(modal).toBeVisible();
     await expect.poll(() => modal.evaluate((d) => d.contains(document.activeElement))).toBe(true);

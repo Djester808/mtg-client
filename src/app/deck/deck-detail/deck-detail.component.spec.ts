@@ -3036,6 +3036,60 @@ describe('DeckDetailComponent — Commander format', () => {
 describe('DeckDetailComponent — eligibleCommanders', () => {
   afterEach(() => TestBed.resetTestingModule());
 
+  it('says the card stayed when the second commander was refused after the add', async () => {
+    const { component, store } = await setup();
+    component.currentDeck = { ...makeDeck(), commanderOracleId: 'first', format: 'commander' };
+    const row = makeDeckCard({ id: 'new', oracleId: 'partner' });
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(of(row));
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    component.choosePartner(makeCard({ oracleId: 'partner', name: 'Zed' }));
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+    expect(toast).toHaveBeenCalledOnceWith(
+      'Zed was added to the deck, but not made second commander: Server broke',
+    );
+  });
+
+  it('accepts a marked Vehicle drop and explains a refused planeswalker drop', async () => {
+    const fixture = await configure([provideStore({ deck: deckReducer, forum: forumReducer })]);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const store = TestBed.inject(Store);
+    const ship = makeDeckCard({
+      id: 'ship',
+      oracleId: 'ship',
+      cardDetails: {
+        ...makeCard({ cardTypes: [CardType.Artifact] }),
+        commanderFormats: ['commander'],
+      },
+    });
+    const walker = makeDeckCard({
+      id: 'walker',
+      oracleId: 'walker',
+      cardDetails: {
+        ...makeCard({ supertypes: ['Legendary'], cardTypes: [CardType.Planeswalker] }),
+        commanderFormats: ['brawl'],
+      },
+    });
+    const deck = makeDeck([ship, walker], 'commander');
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+    let message = '';
+    TestBed.inject(ToastService).toasts$.subscribe(
+      (list) => (message = list.at(-1)?.message ?? ''),
+    );
+    for (const id of ['walker', 'ship']) {
+      page.dragCardId = id;
+      const over = new DragEvent('dragover', { cancelable: true });
+      page.onCpSlotDragOver(over, deck);
+      expect(over.defaultPrevented).toBeTrue();
+      expect(page.cpSlotDragOver).toBe(id === 'ship');
+      page.onCpSlotDrop(deck, new DragEvent('drop'));
+      expect(page.currentDeck?.commanderOracleId).toBe(id === 'ship' ? 'ship' : null);
+    }
+    expect(message).toBe('This card can’t be a commander in this format.');
+    expect(page.eligibleCommanders({ ...deck, format: 'brawl' })).toEqual([walker]);
+  });
+
   it('includes legendary creatures', async () => {
     const { component } = await setup();
     const card = makeDeckCard({
@@ -3663,6 +3717,8 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.cp-portrait-wrap')).toBeNull();
 
+    // The add is still out when this is read.
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(new Subject());
     component.onPanelCardAdd({ ...drop, isCommanderEligible: true });
 
     expect(component.commanderBumped).toBeTrue();
@@ -4227,20 +4283,94 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     cardDetails: makeCard({ cardTypes: [CardType.Creature], supertypes: ['Legendary'] }),
   });
 
-  // Deliberately structural only. TestBed hosts the component in a plain <div>, so the
-  // "app-deck-detail .cp-portrait-actions" rules in global.scss never match here, and any
-  // getComputedStyle assertion would pass whatever the stylesheet says. That the controls
-  // are visible without a hover is measured in e2e, which renders the real host tag.
-  it('renders all three portrait controls when a commander is set', async () => {
-    const { fixture } = await setup();
-    openCommanderPanel(fixture, { ...makeDeck([CMDR], 'commander'), commanderOracleId: 'o-cmdr' });
+  const partner = makeDeckCard({
+    id: 'c-partner',
+    oracleId: 'o-partner',
+    cardDetails: makeCard({ name: 'Raised by Giants', subtypes: ['Background'] }),
+  });
+  const pair = {
+    ...makeDeck([CMDR, partner], 'commander'),
+    commanderOracleId: CMDR.oracleId,
+    secondaryCommanderOracleId: partner.oracleId,
+  };
 
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('.cp-portrait-actions')).toBeTruthy();
-    const labels = Array.from(el.querySelectorAll('.cp-portrait-actions > button')).map((b) =>
-      b.textContent!.trim(),
+  it('opens the corresponding card from each picture in the shared component', async () => {
+    const { fixture, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const rows = fixture.debugElement.queryAll(By.css('app-chosen-commander'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].componentInstance.constructor).toBe(rows[1].componentInstance.constructor);
+    for (const [index, card] of pair.cards.entries()) {
+      const picture = rows[index].query(By.css('button:has(app-tile-art)')).nativeElement;
+      expect(picture.getAttribute('aria-label')).toBe('View details of ' + card.cardDetails!.name);
+      picture.click();
+      expect(component.selectedCard).toBe(card);
+    }
+  });
+
+  it('changes the partner in place and the primary through Find Commander', async () => {
+    const { fixture, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const root: HTMLElement = fixture.nativeElement;
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/partners'))
+      .flush({ canPair: true, total: 0, cards: [] });
+    const change = root.querySelectorAll<HTMLButtonElement>('app-chosen-commander .change');
+    expect(change.length).toBe(2);
+    change[1].click();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(root.querySelector('app-secondary-commander input')).toBe(document.activeElement);
+    expect(component.commanderSearchMode).toBeFalse();
+    change[0].click();
+    expect(component.commanderSearchMode).toBeTrue();
+  });
+
+  it('clears only the second designation and asks before clearing the primary', async () => {
+    const { fixture, store, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const root: HTMLElement = fixture.nativeElement;
+    const remove = root.querySelectorAll<HTMLButtonElement>('app-chosen-commander .remove');
+    expect(remove.length).toBe(2);
+    (store.dispatch as jasmine.Spy).calls.reset();
+    remove[1].click();
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-ok')!.click();
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', secondaryCommanderOracleId: null }),
     );
-    expect(labels).toEqual(['View details', 'Change', 'Remove']);
+    expect(component.removeCommanderTarget).toBeNull();
+    remove[0].click();
+    expect(component.removeCommanderTarget).toBe(CMDR);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses primary Change when the chosen row arrives after the designation', async () => {
+    const { fixture, component, store } = await setup();
+    const deck = { ...makeDeck([CMDR], 'commander'), commanderOracleId: CMDR.oracleId };
+    const show = (activeDeck: DeckDetailDto) => {
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+      fixture.detectChanges();
+    };
+    show(deck);
+    // The add is still out when this is read.
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(new Subject());
+    component.commanderSearchMode = true;
+    component.showSearchPanel = true;
+    component.onPanelCardAdd({
+      oracleId: partner.oracleId,
+      scryfallId: partner.scryfallId!,
+      isCommanderEligible: true,
+    });
+    const picked = { ...deck, commanderOracleId: partner.oracleId };
+    show(picked);
+    show({ ...picked, cards: pair.cards });
+    TestBed.inject(ApplicationRef).tick();
+    expect(component.sidePanelOpen).toBeTrue();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.cp-portrait-wrap .change'),
+    );
   });
 
   // Remove is the danger button, and one tap must not take the commander off the deck: it
@@ -4256,7 +4386,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
       });
       (ctx.store.dispatch as jasmine.Spy).calls.reset();
       const el: HTMLElement = ctx.fixture.nativeElement;
-      el.querySelector<HTMLButtonElement>('.cp-clear-btn-overlay')!.click();
+      el.querySelector<HTMLButtonElement>('.cp-portrait-wrap .remove')!.click();
       ctx.fixture.detectChanges();
       // The dialog re-parents itself to <body>.
       const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
@@ -6929,5 +7059,225 @@ describe('DeckDetailComponent — a Free arrange drag held past an end column', 
     pointer('pointerup', 45, 70);
     component.onTileClick(makeDeckCard({ id: 'c1' }), 'col-1/0', new MouseEvent('click'), 'col-1');
     expect(component.tileInfoKey).toBeNull();
+  });
+});
+
+describe('DeckDetailComponent — designating commanders', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  const legend = (id: string) =>
+    makeDeckCard({
+      id,
+      oracleId: id,
+      cardDetails: makeCard({
+        name: id,
+        cardTypes: [CardType.Creature],
+        supertypes: ['Legendary'],
+      }),
+    });
+
+  async function deckOf(extra: Partial<DeckDetailDto>) {
+    const ctx = await setup();
+    const deck = { ...makeDeck([legend('old')], 'commander'), ...extra };
+    ctx.component.currentDeck = deck;
+    const added = new Subject<CollectionCardDto>();
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(added);
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    const metas = () =>
+      (ctx.store.dispatch as jasmine.Spy).calls
+        .allArgs()
+        .map(([a]) => a)
+        .filter((a) => a.type === DeckActions.updateDeckMeta.type)
+        .map(({ type: _t, ticket: _k, id: _i, ...patch }) => patch);
+    const pick = (oracleId: string) => {
+      ctx.component.commanderSearchMode = true;
+      ctx.component.onPanelCardAdd({ oracleId, scryfallId: 's', isCommanderEligible: true });
+    };
+    return { ...ctx, deck, added, toast, metas, pick };
+  }
+
+  it('designates a new first commander only after its card was added', async () => {
+    const { added, metas, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    expect(metas()).toEqual([]);
+    added.next(legend('new'));
+    expect(metas()).toEqual([{ commanderOracleId: 'new' }]);
+  });
+
+  it('keeps the old commander when the add is refused', async () => {
+    const { added, metas, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    added.error(new Error('no'));
+    expect(metas()).toEqual([]);
+  });
+
+  it('says the card stayed when the designation is refused', async () => {
+    const { added, toast, store, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    added.next(legend('new'));
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+    expect(toast).toHaveBeenCalledOnceWith(
+      'new was added to the deck, but not made commander: Server broke',
+    );
+  });
+
+  it('swaps the two in one write when the second is chosen as first', async () => {
+    const { component, metas } = await deckOf({
+      commanderOracleId: 'old',
+      secondaryCommanderOracleId: 'two',
+      cards: [legend('old'), legend('two')],
+    });
+    component.commanderSearchMode = true;
+    component.onPanelCardAdd({ oracleId: 'two', scryfallId: 's', isCommanderEligible: true });
+    expect(metas()).toEqual([{ commanderOracleId: 'two', secondaryCommanderOracleId: 'old' }]);
+  });
+
+  it('does not designate a partner when the first commander changed during its add', async () => {
+    const { component, deck, added, metas } = await deckOf({ commanderOracleId: 'old' });
+    component.choosePartner(makeCard({ oracleId: 'pal', name: 'Pal' }));
+    component.currentDeck = { ...deck, commanderOracleId: 'other' };
+    added.next(legend('pal'));
+    expect(metas()).toEqual([]);
+  });
+
+  it('shows the add as running and takes no second pick or press', async () => {
+    const { component, fixture, deck, added, pick } = await deckOf({ commanderOracleId: 'old' });
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: deck },
+    });
+    const addCard = TestBed.inject(DeckApiService).addCard as jasmine.Spy;
+    const slot = () => fixture.nativeElement.querySelector('.cp-portrait-wrap') as HTMLElement;
+    const status = () => slot().querySelector('[role=status]')?.textContent?.trim();
+    pick('new');
+    fixture.detectChanges();
+    expect(status()).toBe('Saving…');
+    for (const button of ['.change', '.remove']) {
+      const el = slot().querySelector<HTMLButtonElement>(button)!;
+      expect(el.getAttribute('aria-disabled')).toBe('true');
+      el.click();
+    }
+    expect(component.removeCommanderTarget).toBeNull();
+    expect(component.commanderSearchMode).toBeFalse();
+    pick('other');
+    expect(addCard).toHaveBeenCalledTimes(1);
+    added.next(legend('new'));
+    fixture.detectChanges();
+    expect(status()).toBeUndefined();
+    fixture.destroy();
+  });
+
+  for (const [what, change] of [
+    ['commander', { commanderOracleId: 'other' }],
+    ['format', { format: 'brawl' }],
+  ] as const) {
+    it('says the card stayed when the ' + what + ' changed during its add', async () => {
+      const { component, deck, added, metas, toast, pick } = await deckOf({
+        commanderOracleId: 'old',
+      });
+      pick('new');
+      component.currentDeck = { ...deck, ...change };
+      added.next(legend('new'));
+      expect(metas()).toEqual([]);
+      expect(toast).toHaveBeenCalledOnceWith('new was added to the deck, but not made commander.');
+    });
+  }
+
+  it('takes another pick after a refused add', async () => {
+    const { added, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    added.error(new Error('no'));
+    pick('other');
+    expect(TestBed.inject(DeckApiService).addCard).toHaveBeenCalledTimes(2);
+  });
+
+  async function panelOf(extra: Partial<DeckDetailDto>) {
+    const ctx = await deckOf(extra);
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: ctx.deck },
+    });
+    ctx.component.openSidePanel('commander');
+    const off = (selector: string) =>
+      ctx.fixture.nativeElement.querySelector(selector)?.getAttribute('aria-disabled');
+    return { ...ctx, off, addCard: TestBed.inject(DeckApiService).addCard as jasmine.Spy };
+  }
+
+  it('takes no first commander while a partner add runs', async () => {
+    const { component, fixture, pick, off, addCard } = await panelOf({ commanderOracleId: 'old' });
+    component.choosePartner(makeCard({ oracleId: 'pal', name: 'Pal' }));
+    fixture.detectChanges();
+    expect(off('.cp-portrait-wrap .change')).toBe('true');
+    pick('pal');
+    expect(addCard).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('holds the second slot while the first commander is added', async () => {
+    const { fixture, pick, off } = await panelOf({
+      commanderOracleId: 'old',
+      secondaryCommanderOracleId: 'two',
+      cards: [legend('old'), legend('two')],
+    });
+    pick('new');
+    fixture.detectChanges();
+    expect(off('app-secondary-commander .remove')).toBe('true');
+    fixture.destroy();
+  });
+
+  for (const [count, calls] of [
+    [1, 1],
+    [2, 0],
+  ] as const) {
+    it('makes ' + calls + ' commander from ' + count + ' cards dragged onto the slot', async () => {
+      const { component } = await deckOf({ commanderOracleId: null });
+      component.selectedCardSlots = new Map(
+        Array.from({ length: count }, (_, i) => ['col-1/' + i, 'c' + i]),
+      );
+      spyOn(component as never, 'overCommanderSlot' as never).and.returnValue(true as never);
+      // The release lands at once: the glide is a timer of its own.
+      spyOn(component as never, 'animateGhostDrop' as never).and.callFake(((...args: unknown[]) =>
+        (args[5] as () => void)()) as never);
+      const set = spyOn(component, 'setCommander');
+      const el = document.createElement('div');
+      component.onFreeCardPointerDown(legend('c0'), 'col-1', 0, {
+        target: el,
+        currentTarget: el,
+        clientX: 0,
+        clientY: 0,
+        preventDefault: () => {},
+      } as unknown as PointerEvent);
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 40 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: 40 }));
+      expect(set).toHaveBeenCalledTimes(calls);
+    });
+  }
+
+  it('gives back the drawer history entry when a format change closes it', async () => {
+    const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+    component.openSidePanel('commander');
+    const back = spyOn(history, 'back');
+    component.setFormat('modern');
+    expect(back).toHaveBeenCalled();
+    fixture.destroy();
+  });
+
+  it('focuses Choose a commander once the first is removed', async () => {
+    const { component, fixture, store } = await setup();
+    const deck = { ...makeDeck([legend('old')], 'commander'), commanderOracleId: 'old' };
+    const show = (activeDeck: DeckDetailDto) => {
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+      fixture.detectChanges();
+    };
+    show(deck);
+    component.openSidePanel('commander');
+    fixture.detectChanges();
+    component.askRemoveCommander(deck.cards[0]);
+    component.confirmRemoveCommander();
+    show({ ...deck, commanderOracleId: null });
+    TestBed.inject(ApplicationRef).tick();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.cp-portrait-wrap button.cp-portrait'),
+    );
   });
 });

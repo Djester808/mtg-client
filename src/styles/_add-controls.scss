@@ -377,3 +377,18 @@
     }
   }
 }
+
+// Build and the commander drawer size search tiles by the results pane's width.
+@mixin build-results-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(calc(91px + 4.6em), 100%), 1fr));
+  gap: 20px 12px;
+  align-content: start;
+  grid-auto-rows: max-content;
+  @include short-landscape {
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  }
+  > :not(app-deck-build-row) {
+    grid-column: 1/-1;
+  }
+}
