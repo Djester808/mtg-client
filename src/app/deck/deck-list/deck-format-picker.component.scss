@@ -1,0 +1,29 @@
+@use '../../../styles/breakpoints' as *;
+
+:host {
+  display: block;
+  container-type: inline-size;
+}
+
+app-select-menu {
+  display: flex;
+  --asm-button-max: calc(240px * var(--text-scale, 1));
+}
+
+// "Commander" and "Oathbreaker" must not break inside the word: the dropdown's 240 px cap grows
+// with the text, and in a dialog too narrow for them (320 px at 200%) the letters shrink to fit.
+// The ceiling is the text field's own size (ctl-field), so a narrow column never makes the
+// dropdown read larger than the field beside it.
+@container (max-width: 280px) {
+  // Doubled class: it must outweigh the dropdown's own field rule.
+  :host ::ng-deep app-select-menu button.asm-btn.asm-btn[aria-expanded] {
+    font-size: min(calc(13px * var(--text-scale, 1)), 10.5cqi);
+
+    @include touch {
+      font-size: min(max(16px, 16px * var(--text-scale, 1)), 10.5cqi);
+    }
+    @include upto($bp-phone) {
+      font-size: min(max(16px, 16px * var(--text-scale, 1)), 10.5cqi);
+    }
+  }
+}

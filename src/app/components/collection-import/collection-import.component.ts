@@ -38,6 +38,7 @@ import {
   candidateOptions,
   importAssumedNote,
   importFileError,
+  pickedImportFile,
   importLines,
   importMarkText,
   importNewLocations,
@@ -220,17 +221,16 @@ export class CollectionImportComponent {
 
   /** Takes the chosen file, and says at once when it is too large to send. */
   pickFile(input: HTMLInputElement) {
-    const file = input.files?.[0] ?? null;
+    const { file, error } = pickedImportFile(input.files);
     this.file.set(file);
-    this.error.set(file ? importFileError(file) : '');
+    this.error.set(error);
   }
 
   read() {
     const file = this.file();
     if (this.busy() || this.reading()) return;
-    const refused = importFileError(file);
-    this.error.set(refused);
-    if (refused || !file) return;
+    this.error.set(importFileError(file));
+    if (this.error() || !file) return;
     this.reading.set(true);
     this.readSub = this.api
       .previewImport(this.collectionId, file, this.source || null)
