@@ -243,7 +243,9 @@ describe('Collection import sheet', () => {
       expect(held().hasAttribute('aria-describedby')).toBeFalse();
       retry().flush(partial);
       fixture.detectChanges();
-      const note = fixture.nativeElement.querySelector('#' + held().getAttribute('aria-describedby'));
+      const note = fixture.nativeElement.querySelector(
+        '#' + held().getAttribute('aria-describedby'),
+      );
       expect(note?.textContent.trim()).toBe('in 15 s');
       tick(15000);
       fixture.detectChanges();

@@ -35,8 +35,14 @@ import { CollectionCardDto } from '../../models/collection.models';
 import {
   IMPORT_PREVIEW_TIMEOUT_MS,
   ImportRefusal,
-  candidateOptions,
+  ImportFix,
   importAssumedNote,
+  importBulkLabel,
+  importLeftOutNote,
+  importLookupErrorText,
+  importNoPrintingText,
+  importPageOptions,
+  importRowOptions,
   importFileError,
   pickedImportFile,
   importLines,
@@ -60,21 +66,11 @@ import {
 import { finishInfo } from '../../models/card-finishes';
 import { rereadImport } from '../../utils/import-reread';
 import { showRefusedRow } from '../../utils/import-row-focus';
-import { describeHttpError, retryAfterSeconds, waitMs } from '../../utils/http-error.utils';
+import { holdImportPlace, ImportRetry } from '../../utils/import-retry';
+import { describeHttpError } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
 export const READY_ROWS_SHOWN = 100;
-
-/** Added when the API counted more refused lines than it listed (MtgEngine#1048). */
-const MORE_MAY_FOLLOW = ' More may follow.';
-
-/** A not-found row the user is renaming: the name typed, and the printings it found. */
-interface ImportFix {
-  name: string;
-  busy: boolean;
-  error: string;
-  candidates: CollectionImportPrintingDto[];
-}
 
 /**
  * Imports a text list or a collection CSV (#371, #116):
@@ -115,10 +111,7 @@ export class CollectionImportComponent {
    * Escape stay live and drop the request, so a lost connection cannot trap the user.
    */
   readonly reading = signal(false);
-  readonly retrySeconds = signal(0);
-  readonly retryResult = signal('');
-  readonly retryError = signal('');
-  private retryTimer?: ReturnType<typeof setTimeout>;
+  readonly retry = new ImportRetry();
   private readSub: Subscription | null = null;
   private readonly cancelFixes = new Subject<void>();
   /** A commit is on its way. It locks the sheet: an import half-seen is worse than a wait. */
@@ -157,18 +150,11 @@ export class CollectionImportComponent {
   readonly footerNote = computed(() => {
     if (this.looking()) return 'Looking up a card name. Import waits for it.';
     const taken = this.leftOut();
-    if (!taken) return '';
-    const rows = taken.size === 1 ? 'row' : 'rows';
-    return `Left out ${taken.size} ${rows}.${this.refused()?.unlisted ? MORE_MAY_FOLLOW : ''}`;
+    return taken ? importLeftOutNote(taken.size, this.refused()?.unlisted) : '';
   });
-  /** The footer's one button for the marked rows: take them all, or give them back. */
-  readonly bulkLabel = computed(() => {
-    if (this.leftOut()) return 'Undo';
-    const marked = this.refused()?.lines.size ?? 0;
-    // One row too: a file must import with no row touched, and one can be left after a try.
-    if (!marked) return '';
-    return marked === 1 ? 'Leave out 1 row' : `Leave out ${marked}`;
-  });
+  readonly bulkLabel = computed(() =>
+    importBulkLabel(!!this.leftOut(), this.refused()?.lines.size ?? 0),
+  );
   private readonly rows = computed(() =>
     (this.preview()?.rows ?? []).filter((row) => !this.dropped().has(row.line)),
   );
@@ -179,13 +165,9 @@ export class CollectionImportComponent {
   /** The done step's before and after: the rows and choices stay as they were committed. */
   readonly totals = computed(() => copyTotals(this.comparisons()));
   readonly countPage = signal(0);
-  readonly pageOptions = computed(() => {
-    const length = this.comparisons().length;
-    return Array.from({ length: Math.ceil(length / READY_ROWS_SHOWN) }, (_, index) => ({
-      value: String(index),
-      label: index * READY_ROWS_SHOWN + 1 + '–' + Math.min((index + 1) * READY_ROWS_SHOWN, length),
-    }));
-  });
+  readonly pageOptions = computed(() =>
+    importPageOptions(this.comparisons().length, READY_ROWS_SHOWN),
+  );
   readonly countRows = computed(() => {
     const start = this.countPage() * READY_ROWS_SHOWN;
     return this.comparisons().slice(start, start + READY_ROWS_SHOWN);
@@ -217,22 +199,17 @@ export class CollectionImportComponent {
   );
   readonly readyHidden = computed(() => this.matched().length - this.readyShown().length);
   /** Options per row line, built once per preview or fix rather than on every check. */
-  readonly options = computed(() => {
-    const options = new Map<number, ReturnType<typeof candidateOptions>>();
-    for (const row of this.toChoose()) options.set(row.line, candidateOptions(row.candidates));
-    for (const [line, fix] of this.fixes()) options.set(line, candidateOptions(fix.candidates));
-    return options;
-  });
+  readonly options = computed(() => importRowOptions(this.toChoose(), this.fixes()));
 
   setSource(value: string) {
-    if (this.source !== value) this.resetRetry();
+    if (this.source !== value) this.retry.reset();
     this.source = value as CollectionImportSource | '';
   }
 
   /** Takes the chosen file, and says at once when it is too large to send. */
   pickFile(input: HTMLInputElement) {
     const { file, error } = pickedImportFile(input.files);
-    this.resetRetry();
+    this.retry.reset();
     this.file.set(file);
     this.error.set(error);
   }
@@ -267,7 +244,7 @@ export class CollectionImportComponent {
 
   /** Drops a preview in flight: the request is aborted, and nothing it returns is shown. */
   private endRead() {
-    this.resetRetry();
+    this.retry.reset();
     this.cancelFixes.next();
     this.countPage.set(0);
     this.readSub?.unsubscribe();
@@ -432,11 +409,7 @@ export class CollectionImportComponent {
           this.setFix(row.line, {
             ...current,
             busy: false,
-            error: candidates.length
-              ? ''
-              : total
-                ? `No printing of this card comes in ${finishInfo(row.finish).short}. Change the finish in the file and import it again.`
-                : emptyReason,
+            error: candidates.length ? '' : importNoPrintingText(row.finish, total, emptyReason),
             candidates,
           });
           // A lone printing is picked only when the catalogue holds one: after others were left
@@ -448,11 +421,7 @@ export class CollectionImportComponent {
           this.setFix(row.line, {
             ...fix,
             busy: false,
-            error:
-              // The API's own 404 carries no detail, and the shared words for it name nothing.
-              e.status === 404 && !e.error?.detail
-                ? 'No card has this name. Check the spelling.'
-                : describeHttpError(e, "Couldn't look up that name. Try again."),
+            error: importLookupErrorText(e),
             candidates: [],
           }),
       });
@@ -482,7 +451,7 @@ export class CollectionImportComponent {
           }
           // Nothing is left to give back once the rows are saved.
           this.leftOut.set(null);
-          this.resetRetry();
+          this.retry.reset();
           this.result.set(result);
           this.imported.emit();
           this.focusStep();
@@ -520,10 +489,10 @@ export class CollectionImportComponent {
    */
   previewAgain(retry = false) {
     const file = this.file();
-    if (!file || this.busy() || this.reading() || this.looking() || this.retrySeconds()) return;
+    if (!file || this.busy() || this.reading() || this.looking() || this.retry.seconds()) return;
     const missing = this.unavailable();
     if (retry && !missing.length) return;
-    this.resetRetry();
+    this.retry.reset();
     if (retry) this.quietSummary.set(true);
     this.reading.set(true);
     this.error.set('');
@@ -540,30 +509,10 @@ export class CollectionImportComponent {
         this.readSub = null;
         this.reading.set(false);
         const message = previewErrorText(e);
-        if (retry) this.retryError.set(message);
-        else this.error.set(message);
-        if (e.status === 429)
-          this.holdRetry(retryAfterSeconds(e.headers) ?? Math.ceil(waitMs(message) / 1000));
+        (retry ? this.retry.error : this.error).set(message);
+        this.retry.refused(e, message);
       },
     });
-  }
-
-  private resetRetry() {
-    clearTimeout(this.retryTimer);
-    this.retrySeconds.set(0);
-    this.retryResult.set('');
-    this.retryError.set('');
-  }
-
-  private holdRetry(seconds: number) {
-    const until = Date.now() + seconds * 1000;
-    const update = () => {
-      const left = Math.max(0, Math.ceil((until - Date.now()) / 1000));
-      this.retrySeconds.set(left);
-      if (left) this.retryTimer = setTimeout(update, 1000);
-      else this.retryError.set('');
-    };
-    update();
   }
 
   private recount(
@@ -571,13 +520,7 @@ export class CollectionImportComponent {
     cards: CollectionCardDto[],
     missing: CollectionImportRowDto[] | null,
   ) {
-    const host = this.host.nativeElement;
-    const button = host.querySelector<HTMLElement>('.import-retry button');
-    const top = button?.getBoundingClientRect().top;
-    const sections = Array.from(host.querySelectorAll('details'), (section) => ({
-      section,
-      open: section.open,
-    }));
+    const restorePlace = holdImportPlace(this.host.nativeElement);
     const { fixes, choices } = recountChoices(preview.rows, this.fixes(), this.choices(), cards);
     this.fixes.set(fixes);
     this.choices.set(choices);
@@ -585,35 +528,9 @@ export class CollectionImportComponent {
     this.stale.set(false);
     this.error.set('');
     this.recounted.set(!missing);
-    if (missing) {
-      const left = new Set(this.unavailable().map((row) => row.line));
-      const loaded = missing.filter((row) => !left.has(row.line)).length;
-      this.retryResult.set(
-        `${loaded} ${loaded === 1 ? 'card' : 'cards'} loaded, ${left.size} still missing`,
-      );
-      if (left.size) this.holdRetry(15);
-    }
+    if (missing) this.retry.answered(missing, this.unavailable());
     this.cdr.detectChanges();
-    // A count crossing eight changes the default disclosure state. Keep the reader's choice.
-    for (const { section, open } of sections) section.open = open;
-    if (missing) {
-      const target = this.unavailable().length
-        ? button
-        : (host.querySelector<HTMLElement>('#import-missing, #import-bad, .import-ready h3') ??
-          host.querySelector<HTMLElement>('#import-choose, .import-counts h3') ??
-          host.querySelector<HTMLElement>('[data-step-focus]'));
-      if (target && top !== undefined) {
-        const body = host.querySelector<HTMLElement>('.import-body')!;
-        body.scrollTop += target.getBoundingClientRect().top - top;
-        target.focus({ preventScroll: true });
-      }
-      return;
-    }
-    // Without moving the list: the reader goes on from where they were.
-    (
-      host.querySelector<HTMLElement>('.import-actions .import-primary:not(:disabled)') ??
-      host.querySelector<HTMLElement>('[data-step-focus]')
-    )?.focus({ preventScroll: true });
+    restorePlace(missing && { rowsLeft: !!this.unavailable().length });
   }
 
   undo() {

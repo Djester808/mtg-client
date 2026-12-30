@@ -184,9 +184,9 @@
                   type="button"
                   class="import-secondary"
                   aria-label="Try again"
-                  [attr.aria-describedby]="retrySeconds() ? 'import-retry-wait' : null"
+                  [attr.aria-describedby]="retry.seconds() ? 'import-retry-wait' : null"
                   [attr.aria-disabled]="
-                    reading() || busy() || looking() || !!retrySeconds() || null
+                    reading() || busy() || looking() || !!retry.seconds() || null
                   "
                   [attr.aria-busy]="reading() || null"
                   (click)="previewAgain(true)"
@@ -194,15 +194,12 @@
                   <span>Try again</span>
                   <span *ngIf="reading()">Trying…</span>
                 </button>
-                <span
-                  id="import-retry-wait"
-                  *ngIf="retrySeconds() as seconds"
-                  aria-live="off"
-                  >{{ ' in ' + seconds + ' s' }}</span
-                >
+                <span id="import-retry-wait" *ngIf="retry.seconds() as seconds" aria-live="off">{{
+                  ' in ' + seconds + ' s'
+                }}</span>
               </span>
             </div>
-            <p class="import-row-error" role="alert" *ngIf="retryError() as message">
+            <p class="import-row-error" role="alert" *ngIf="retry.error() as message">
               {{ message }}
             </p>
             <ul>
@@ -438,7 +435,6 @@
         </button>
       </div>
       <p class="sr-only" role="status">{{ footerNote() }}</p>
-      <p class="sr-only" role="status">{{ retryResult() }}</p>
       <ng-container *ngSwitchCase="'choose'">
         <button type="button" class="import-secondary" (click)="close()" [disabled]="busy()">
           Cancel
@@ -493,7 +489,7 @@
             type="button"
             class="import-primary"
             (click)="previewAgain()"
-            [attr.aria-disabled]="reading() || looking() || !!retrySeconds() || null"
+            [attr.aria-disabled]="reading() || looking() || !!retry.seconds() || null"
           >
             {{ reading() ? 'Reading file…' : 'Preview again' }}
           </button>
@@ -512,5 +508,7 @@
         <button type="button" class="import-primary" (click)="close()">Done</button>
       </ng-container>
     </footer>
+    <!-- Outside the actions row, which has a status of its own for what a press took. -->
+    <p class="sr-only" role="status">{{ retry.result() }}</p>
   </section>
 </div>
