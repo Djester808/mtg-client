@@ -622,6 +622,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
 // ---- Body layout -------------------------------------------
 
 .modal-body {
+  --info-inset: 22px;
   // The scrollers are the positioned parents of what they hold: a screen-reader word far down
   // one must not stretch, and so scroll, the window that clips it.
   position: relative;
@@ -844,7 +845,7 @@ div.modal-art-placeholder {
   min-width: 160px;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 22px;
+  padding: 18px var(--info-inset);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1168,6 +1169,20 @@ div.modal-art-placeholder {
   padding-top: 12px;
 }
 
+// Each retry starts under its message. Only the rulings already sit inside the panel inset.
+.modal-rulings > app-load-error,
+app-load-error.modal-printings-failed {
+  flex-flow: column;
+  flex-shrink: 0;
+  align-items: flex-start;
+  text-align: start;
+  padding-inline: 0;
+}
+
+app-load-error.modal-printings-failed {
+  padding-inline: var(--info-inset);
+}
+
 .modal-rulings-empty {
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));
@@ -1230,6 +1245,7 @@ div.modal-art-placeholder {
   }
 
   .modal-body {
+    --info-inset: 16px;
     flex-direction: row;
     overflow: hidden;
   }
@@ -1255,12 +1271,8 @@ div.modal-art-placeholder {
     min-width: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 8px 16px 18px;
+    padding: 8px var(--info-inset) 18px;
     gap: 8px;
-  }
-
-  .modal-info-col > .modal-printings-section {
-    margin-inline: -16px;
   }
 
   // The two padded edges leave 12px between words, even with Rulings (12).
@@ -1429,7 +1441,7 @@ html[data-large-text] :host .card-modal.is-sideways {
 // In the window it closes the information column (MtgEngine#462), at the foot of a short
 // panel and out to the column's edges, as the band does across the sheet.
 .modal-info-col > .modal-printings-section {
-  margin: auto -22px -18px;
+  margin: auto calc(-1 * var(--info-inset)) -18px;
 }
 
 // Owned metadata can be taller than the card art. Keep it in the phone sheet's body scroll.
