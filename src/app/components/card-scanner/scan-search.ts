@@ -36,7 +36,10 @@ export class ScanSearch implements OnDestroy {
       ? cards.slice(0, SHOWN).map((card) => ({ card, type: buildTypeLine(card) }))
       : [];
   });
-  readonly guess = computed(() => (this.own() ? undefined : this.rows()[0]));
+  /** Only a single hit is a guess: the first of several is wrong more often than not. */
+  readonly guess = computed(() =>
+    this.own() || this.rows().length !== 1 ? undefined : this.rows()[0],
+  );
   /** The rows under the field: all of them, or those behind the guess. */
   readonly others = computed(() => this.rows().slice(this.guess() ? 1 : 0));
   readonly message = computed(() => {

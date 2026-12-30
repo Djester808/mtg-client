@@ -11,7 +11,8 @@ import {
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { firstValueFrom } from 'rxjs';
+import { Subject, firstValueFrom, takeUntil } from 'rxjs';
+import { PressGuard } from './press-guard';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { ScanFrameService } from '../../services/scan-frame.service';
@@ -21,7 +22,8 @@ import { CARD_FINISHES } from '../../models/card-finishes';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils';
+import { buildTypeLine } from '../../utils/card.utils';
+import { matchPrinting } from './printing-match';
 import { describeAiError } from '../../utils/http-error.utils';
 import { freezeFrame } from '../../shared/layer-motion';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -95,7 +97,7 @@ export class CardScannerComponent implements OnDestroy {
     CardFinish,
     number
   >;
-  /** Finish of the copy in hand. Kept across Scan Again: it is usually the same card. */
+  /** Finish of the copy in hand. Kept across Scan again: it is usually the same card. */
   finish: CardFinish = 'nonfoil';
 
   @ViewChild('videoEl') videoEl!: ElementRef<HTMLVideoElement>;
@@ -130,6 +132,9 @@ export class CardScannerComponent implements OnDestroy {
   private accent = '';
   private stopWatchingAccent: (() => void) | null = null;
   private stableCount = 0;
+  private readonly pressGuard = new PressGuard();
+  /** The scan in flight was left: its upload is ended, not only ignored. */
+  private readonly dropped = new Subject<void>();
 
   constructor(
     private gameApi: CardApiService,
@@ -137,7 +142,15 @@ export class CardScannerComponent implements OnDestroy {
     private frames: ScanFrameService,
     private cdr: ChangeDetectorRef,
     private host: ElementRef<HTMLElement>,
-  ) {}
+  ) {
+    // Capture phase, over the backdrop and every control of the dialog.
+    host.nativeElement.addEventListener('click', this.pressGuard.swallow, true);
+  }
+
+  /** The printing is still unknown: an add now would file the card without one. */
+  get addWaits(): boolean {
+    return this.printingsLoading && !this.detectedScryfallId;
+  }
 
   // ---- display helpers --------------------------------
 
@@ -376,15 +389,23 @@ export class CardScannerComponent implements OnDestroy {
       // refuses a frame past them.
       const imageBase64 = await this.frames.capture(this.videoEl.nativeElement);
       if (scan !== this.generation) return;
-      const result = await firstValueFrom(this.gameApi.identifyCard(imageBase64));
+      const result = await firstValueFrom(
+        this.gameApi.identifyCard(imageBase64).pipe(takeUntil(this.dropped)),
+        { defaultValue: null },
+      );
 
       if (scan !== this.generation) return;
 
       if (result?.cardName) {
         if (result.verified === false) {
           this.state = 'guess';
+          // The number read off the card picks the printing of the card taken.
+          this.detectedCollectorNumber = result.collectorNumber ?? null;
           this.lookup.start(result.cardName);
-          this.focusReview();
+          // Drawn first, to see whether the control with focus went with the camera step. A
+          // control that stays ("Filing into", perhaps open) keeps it.
+          this.cdr.detectChanges();
+          if (this.holdFocus()) this.modalEl.nativeElement.scrollTop = 0;
           return;
         }
         // The API resolves the name against Scryfall and returns the oracleId, so the
@@ -433,14 +454,21 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   choose(card: CardDto): void {
+    this.pressGuard.arm();
     this.review(card);
-    this.focusReview();
-  }
-
-  private focusReview(): void {
     const modal = this.modalEl.nativeElement;
     modal.scrollTop = 0;
     modal.focus({ preventScroll: true });
+  }
+
+  /** Keep focus in the dialog, where Escape and Tab work, when its control went away. */
+  private holdFocus(): boolean {
+    const modal = this.modalEl.nativeElement;
+    if (modal.contains(document.activeElement)) return false;
+    // mutation-gate equivalent `{}`: the dialog is on screen whenever it is focused, so nothing scrolls
+    // mutation-gate equivalent `false`: the dialog is on screen whenever it is focused, so nothing scrolls
+    modal.focus({ preventScroll: true });
+    return true;
   }
 
   private review(card: CardDto): void {
@@ -465,40 +493,11 @@ export class CardScannerComponent implements OnDestroy {
 
     // Auto-select the best matching printing
     if (this.printings.length > 0) {
-      const col = normalizeCollectorNumber(this.detectedCollectorNumber);
-      const setLower = this.detectedSetName?.toLowerCase();
-
-      const nameMatch = (p: PrintingDto) => {
-        if (!setLower || !p.setName) return false;
-        const pn = p.setName.toLowerCase();
-        return pn === setLower || pn.includes(setLower) || setLower.includes(pn);
-      };
-
-      // Best: the API already resolved the exact printing, so trust it outright.
-      const byId = this.detectedScryfallId
-        ? this.printings.find((p) => p.scryfallId === this.detectedScryfallId)
-        : null;
-
-      // Then: set name and collector number agree
-      const exact =
-        !byId && col && setLower
-          ? this.printings.find(
-              (p) => nameMatch(p) && normalizeCollectorNumber(p.collectorNumber) === col,
-            )
-          : null;
-
-      // Fallback: set name alone
-      const bySet = !byId && !exact && setLower ? this.printings.find((p) => nameMatch(p)) : null;
-
-      // Fallback: collector number alone. Normalised on both sides -- the reading off
-      // the card is often zero-padded ("0082") where Scryfall stores "82".
-      const byNum =
-        !byId && !exact && !bySet && col
-          ? this.printings.find((p) => normalizeCollectorNumber(p.collectorNumber) === col)
-          : null;
-
-      // Use best match, fall back to first printing so something is always selected
-      this.selectedPrinting = byId ?? exact ?? bySet ?? byNum ?? this.printings[0];
+      this.selectedPrinting = matchPrinting(this.printings, {
+        scryfallId: this.detectedScryfallId,
+        setName: this.detectedSetName,
+        collectorNumber: this.detectedCollectorNumber,
+      });
       this.revealPrinting();
     }
   }
@@ -534,7 +533,7 @@ export class CardScannerComponent implements OnDestroy {
   // ---- confirm / retry / close -------------------------
 
   confirm(): void {
-    if (!this.matchedCard) return;
+    if (!this.matchedCard || this.addWaits) return;
     // The picked printing wins; without a printing list, the one the API identified.
     const scryfallId = this.selectedPrinting?.scryfallId ?? this.detectedScryfallId;
     const { oracleId, name } = this.matchedCard;
@@ -547,6 +546,7 @@ export class CardScannerComponent implements OnDestroy {
 
   retry(): void {
     this.generation++;
+    this.dropped.next();
     this.lookup.reset();
     this.printingsLoading = false;
     if (this.rafId !== null) cancelAnimationFrame(this.rafId);
@@ -565,12 +565,8 @@ export class CardScannerComponent implements OnDestroy {
     this.state = 'previewing';
     this.cdr.markForCheck();
     setTimeout(() => {
-      // The button pressed went with the review: keep focus in the dialog, where Escape and
-      // Tab still work, rather than on the page under it.
-      const modal = this.modalEl.nativeElement;
-      // mutation-gate equivalent `{}`: the dialog is on screen whenever it is focused, so nothing scrolls
-      // mutation-gate equivalent `false`: the dialog is on screen whenever it is focused, so nothing scrolls
-      if (!modal.contains(document.activeElement)) modal.focus({ preventScroll: true });
+      // The button pressed went with the review.
+      this.holdFocus();
       if (this.stream && this.videoEl?.nativeElement) {
         this.videoEl.nativeElement.srcObject = this.stream;
         this.videoEl.nativeElement.play().then(() => {
@@ -593,6 +589,7 @@ export class CardScannerComponent implements OnDestroy {
 
   private stopCamera(): void {
     this.generation++;
+    this.dropped.next();
     this.lookup.reset();
     this.active = false;
     this.stopWatchingAccent?.();

@@ -223,8 +223,13 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       tick(60);
       fixture.detectChanges();
     };
-    function camera() {
-      setup(() => of(PRINTINGS));
+    function camera(
+      printings: () => Observable<PrintingDto[]> = () => of(PRINTINGS),
+      capture?: () => Promise<string>,
+    ) {
+      setup(printings, capture);
+      // The press guard's clock follows tick().
+      spyOn(performance, 'now').and.callFake(() => Date.now());
       const api = TestBed.inject(CardApiService);
       const identify = spyOn(api, 'identifyCard').and.returnValue(of(read));
       const search = jasmine.createSpy('searchCards').and.returnValue(of([]));
@@ -437,6 +442,205 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       expect(status()).toEqual(['1 card found']);
       expect(rows()).toEqual(['Lightning Strike']);
       expect(found).toEqual([]);
+    }));
+
+    /** A pointer press: `detail` is the click count the browser reports, 0 from the keyboard. */
+    const press = (target: Element, detail: number) => {
+      target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail }));
+      fixture.detectChanges();
+    };
+    const use = () => {
+      button('Use this card').click();
+      render();
+    };
+    const review = () => el.querySelector('.result-info');
+
+    it('ignores the rest of a double press on the review and the backdrop, not the keyboard', fakeAsync(() => {
+      camera();
+      let closed = 0;
+      fixture.componentInstance.closed.subscribe(() => closed++);
+      take();
+      use(); // 60 ms have passed
+      const overlay = el.querySelector('.scanner-overlay')!;
+      for (const detail of [1, 2]) {
+        press(button('Add to'), detail);
+        press(button('Scan again'), detail);
+        press(button('Foil'), detail);
+        press(overlay, detail);
+      }
+      tick(400);
+      press(button('Add to'), 2);
+      press(overlay, 2);
+      expect(found).toEqual([]);
+      expect(closed).toBe(0);
+      expect(review()).not.toBeNull();
+      expect(button('Regular').getAttribute('aria-checked')).toBe('true');
+      press(button('Add to'), 1);
+      tick(60);
+      expect(found.map((s) => [s.oracleId, s.finish])).toEqual([[card.oracleId, 'nonfoil']]);
+    }));
+
+    it('takes a keyboard press at once after a card is taken', fakeAsync(() => {
+      camera();
+      take();
+      use();
+      press(button('Add to'), 0);
+      tick(60);
+      expect(found.length).toBe(1);
+    }));
+
+    it('lets a later double press through again once a single press has been made', fakeAsync(() => {
+      camera();
+      take();
+      use();
+      tick(400);
+      press(button('Foil'), 1);
+      press(button('Etched'), 2);
+      expect(button('Etched').getAttribute('aria-checked')).toBe('true');
+    }));
+
+    it('holds Add until the printings of a taken card are in', fakeAsync(() => {
+      const printings = new Subject<PrintingDto[]>();
+      camera(() => printings);
+      take();
+      use();
+      const addButton = button('Add to') as HTMLButtonElement;
+      expect(addButton.disabled).toBeTrue();
+      fixture.componentInstance.confirm();
+      expect(found).toEqual([]);
+      printings.next(PRINTINGS);
+      printings.complete();
+      render();
+      expect(addButton.disabled).toBeFalse();
+      add();
+      expect(found.map((s) => s.scryfallId)).toEqual(['scry-msc']);
+    }));
+
+    it('picks the printing with the collector number that was read', fakeAsync(() => {
+      const numbered = (scryfallId: string, collectorNumber: string) =>
+        ({ ...printing(scryfallId, scryfallId), collectorNumber }) as PrintingDto;
+      const { identify } = camera(() => of([numbered('p777', '777'), numbered('p149', '149')]));
+      identify.and.returnValue(of({ ...read, collectorNumber: '0149' }));
+      take();
+      use();
+      add();
+      expect(found.map((s) => s.scryfallId)).toEqual(['p149']);
+    }));
+
+    it('leaves focus where it is when a guess arrives, and holds it in the dialog when lost', fakeAsync(() => {
+      const { identify } = camera();
+      const answer = new Subject<CardVisionResult>();
+      identify.and.returnValue(answer);
+      take();
+      const close = el.querySelector<HTMLButtonElement>('.scanner-close')!;
+      close.focus();
+      answer.next(read);
+      render();
+      expect(document.activeElement).toBe(close);
+      button('Scan again').click();
+      render();
+      take();
+      const scanning = button('Scan again');
+      scanning.focus();
+      answer.next(read);
+      render();
+      expect(document.activeElement).toBe(el.querySelector('.scanner-modal'));
+    }));
+
+    it('lists several hits for the read text with their count and no best guess', fakeAsync(() => {
+      const { search } = camera();
+      search.and.returnValue(of([card, other]));
+      take();
+      expect(status()).toEqual(['Read as “Lightnig Bolt”. 2 cards found']);
+      expect(el.textContent).not.toContain('Best guess');
+      expect(button('Use this card')).toBeUndefined();
+      expect(rows()).toEqual(['Lightning Bolt', 'Lightning Strike']);
+    }));
+
+    it('drops the printings of a card left behind', fakeAsync(() => {
+      const old = new Subject<PrintingDto[]>();
+      const next = new Subject<PrintingDto[]>();
+      const answers = [old, next];
+      camera(() => answers.shift()!);
+      take();
+      use();
+      tick(400);
+      button('Scan again').click();
+      render();
+      take();
+      use();
+      old.next(PRINTINGS);
+      render();
+      expect(el.querySelectorAll('.printing-thumb').length).toBe(0);
+      expect((button('Add to') as HTMLButtonElement).disabled).toBeTrue();
+    }));
+
+    it('starts no search for an answer that arrives after the scanner was closed', fakeAsync(() => {
+      let answer!: (frame: string) => void;
+      const { identify, search } = camera(undefined, () => new Promise((r) => (answer = r)));
+      take();
+      fixture.componentInstance.close();
+      answer('late-frame');
+      render();
+      expect(identify).not.toHaveBeenCalled();
+      expect(search).not.toHaveBeenCalled();
+    }));
+
+    it('says nothing about a scan that failed after it was left', fakeAsync(() => {
+      let fail!: (err: Error) => void;
+      camera(undefined, () => new Promise((_, reject) => (fail = reject)));
+      take();
+      button('Scan again').click();
+      render();
+      const logged = spyOn(console, 'error');
+      fail(new Error('late'));
+      flushMicrotasks();
+      // The camera's next change (a card found) redraws the step.
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      render();
+      expect(el.querySelector('.scan-status')).toBeNull();
+      expect(logged).not.toHaveBeenCalled();
+    }));
+
+    for (const how of ['Scan again', 'close'] as const) {
+      it(`says it is reading the card, and ends the upload on ${how}`, fakeAsync(() => {
+        const { identify } = camera();
+        let ended = false;
+        identify.and.returnValue(new Observable(() => () => (ended = true)));
+        take();
+        expect(el.querySelector('.preview-actions')!.textContent).toContain('Reading the card…');
+        expect(ended).toBeFalse();
+        if (how === 'close') fixture.componentInstance.close();
+        else button(how).click();
+        render();
+        expect(ended).toBeTrue();
+      }));
+    }
+
+    it('does not start a second search while one is running', fakeAsync(() => {
+      const { search } = camera();
+      search.and.returnValue(new Subject<CardDto[]>());
+      take();
+      button('Search').click();
+      button('Search').click();
+      render();
+      expect(search).toHaveBeenCalledTimes(1);
+    }));
+
+    it('keeps a card-shaped place for art that is not there yet', fakeAsync(() => {
+      const { search } = camera();
+      search.and.returnValue(of([card, other]));
+      take();
+      const thumb = el.querySelector<HTMLElement>('.guess-thumb')!;
+      const box = thumb.getBoundingClientRect();
+      expect(box.height / box.width).toBeCloseTo(1.4, 1);
+      expect(getComputedStyle(thumb).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+      search.and.returnValue(of([{ ...card, imageUriNormal: '/no-such-art.jpg' }]));
+      button('Scan again').click();
+      render();
+      take();
+      const art = el.querySelector<HTMLElement>('.guess-card img')!;
+      expect(getComputedStyle(art).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
     }));
   });
 

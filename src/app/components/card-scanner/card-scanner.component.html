@@ -1,5 +1,5 @@
 <div class="scanner-overlay" (click)="close()">
-  <!-- tabindex -1: where focus goes when the step it was on goes (an add, Scan Again). -->
+  <!-- tabindex -1: where focus goes when the step it was on goes (an add, Scan again). -->
   <div
     #modal
     class="scanner-modal"
@@ -79,7 +79,11 @@
       <div class="preview-actions">
         <p class="scanner-hint scan-status" *ngIf="scanHint">{{ scanHint }}</p>
         <p class="scanner-hint" *ngIf="!scanHint">
-          Hold card up to the camera — border appears when detected
+          {{
+            analyzing
+              ? 'Reading the card…'
+              : 'Hold card up to the camera — border appears when detected'
+          }}
         </p>
         <button *ngIf="analyzing" type="button" class="scan-btn" (click)="retry()">
           Scan again
@@ -263,7 +267,7 @@
         <button class="scan-btn secondary" (click)="retry()">
           <i class="bi bi-arrow-repeat"></i> Scan again
         </button>
-        <button class="scan-btn primary" (click)="confirm()">
+        <button class="scan-btn primary" [disabled]="addWaits" (click)="confirm()">
           <i class="bi bi-plus-circle"></i> Add to
           {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>

@@ -1,0 +1,79 @@
+import { Locator } from '@playwright/test';
+import { fakeCamera } from './support/fake-camera';
+import { expect, fonts, openScreen, test } from './support/kit';
+
+const cards = Array.from({ length: 12 }, (_, i) => {
+  const id = `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+  return {
+    oracleId: id,
+    cardId: id,
+    name: `Lightning ${String.fromCharCode(65 + i)}`,
+    cardTypes: ['Instant'],
+    manaCost: '{R}',
+    imageUriSmall: null,
+    imageUriNormal: null,
+  };
+});
+
+test('a double press that takes a card adds nothing and leaves the scanner on it', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  // Thirteen scans, each waiting on the camera: 23 s on an idle machine, over 90 s on a full one.
+  test.setTimeout(180_000);
+  await page.addInitScript(fakeCamera);
+  await fonts(page, 'dejavu');
+  await page.route('**/api/storage-locations', (r) => r.fulfill({ json: [] }));
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/vision/identify-card', (r) =>
+    r.fulfill({
+      json: {
+        cardName: 'Lightnig',
+        verified: false,
+        collectorNumber: null,
+        setName: null,
+        setCode: null,
+        oracleId: null,
+        scryfallId: null,
+        error: null,
+      },
+    }),
+  );
+  let hits = cards;
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: hits }));
+  await page.route('**/api/cards/*/printings*', (r) => r.fulfill({ json: [] }));
+  const adds: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/api\/collections?\//.test(r.url())) adds.push(r.url());
+  });
+
+  await page.getByRole('button', { name: 'Scan', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: 'Scan Card' });
+  const button = (name: string) => dialog.getByRole('button', { name });
+  await button('Open Camera').click();
+
+  const doublePress = async (target: Locator, name: string) => {
+    await target.scrollIntoViewIfNeeded();
+    const box = (await target.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (const clickCount of [1, 2]) {
+      await page.mouse.down({ clickCount });
+      await page.mouse.up({ clickCount });
+      // The gap a person leaves between the two presses of a double press.
+      await page.waitForTimeout(120);
+    }
+    await page.waitForTimeout(400);
+    await expect(dialog, name).toBeVisible();
+    await expect(dialog.locator('.result-name'), name).toHaveText(name);
+    await expect(button('Add to Collection'), name).toBeVisible();
+    await expect(dialog.getByRole('status'), name).not.toContainText(/Add(ed|ing)/);
+    await button('Scan again').click();
+  };
+
+  for (const card of cards)
+    await doublePress(dialog.locator('.guess-options button', { hasText: card.name }), card.name);
+  hits = cards.slice(0, 1);
+  await doublePress(button('Use this card'), cards[0].name);
+  expect(adds).toEqual([]);
+});
