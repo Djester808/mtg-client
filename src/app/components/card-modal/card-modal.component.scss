@@ -1298,6 +1298,11 @@ app-load-error.modal-printings-failed {
     &:empty {
       display: none;
     }
+
+    // The column already sets the edge the name and the controls start on.
+    ::ng-deep .fit-result.is-top {
+      padding-inline: 0;
+    }
   }
 }
 

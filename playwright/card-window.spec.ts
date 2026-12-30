@@ -92,14 +92,16 @@ const edges = (block: Locator) =>
 
 type Scenario = 'fit' | 'fit-fails' | 'main' | 'side' | 'foil';
 
-async function open(page: Page, host: string, scenario?: Scenario) {
+async function open(page: Page, host: string, scenario?: Scenario, noPicture = false) {
   const context = page.context();
   // A colourless result can be asked about; a red one is off this commander's colours.
   const found = scenario === 'fit-fails' ? { ...card, colorIdentity: [] } : card;
   const held = scenario === 'foil' ? { ...copy, quantityFoil: 1 } : copy;
   await routeFixtures(page);
   await page.route('**/fixture/bolt.jpg', (r) =>
-    r.fulfill({ path: process.env['BOLT'] ?? 'playwright/fixtures/placeholder.png' }),
+    noPicture
+      ? r.abort()
+      : r.fulfill({ path: process.env['BOLT'] ?? 'playwright/fixtures/placeholder.png' }),
   );
   await page.route('**/api/cards/' + oracleId + '/printings', (r) =>
     r.fulfill({ json: [printing] }),
@@ -420,8 +422,38 @@ for (const [scenario, words] of [
       await expect(button).toBeFocused();
       await seen(button);
       await seen(answer);
+      // Sideways, the answer shares the left edge of the name beside it.
+      if (width === 667) await expect(answer).toHaveCSS('padding-left', '0px');
     }
   });
+
+test('a failed picture on the smallest face cuts no word', async ({ page }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await fonts(page, 'dejavu');
+  await open(page, 'add', 'main', true);
+  await resize(page, { width: 320, height: 568 });
+  await textScale(page, 2);
+  await settle(page);
+  const face = page.locator('.card-modal .modal-scan');
+  await expect(face.locator('.message')).toBeVisible();
+  await capture(page, 'failed-face');
+  expect((await face.boundingBox())!.width).toBeLessThan(110);
+  // Every line of text that is drawn lies whole inside the face.
+  const cut = await face.evaluate((host) => {
+    const box = host.getBoundingClientRect();
+    const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+    const bad: string[] = [];
+    while (walker.nextNode()) {
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      for (const r of range.getClientRects())
+        if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)
+          bad.push(walker.currentNode.textContent!);
+    }
+    return bad;
+  });
+  expect(cut).toEqual([]);
+});
 
 /** Two taps at one point, faster than a person can read what the first one did. */
 for (const host of ['add', 'build'])
