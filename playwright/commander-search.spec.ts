@@ -342,6 +342,37 @@ test('Brawl offers the pair the server allows', async ({ page }) => {
   await capture(page, 'brawl-pair');
 });
 
+// The global sheet is scoped to the page's host, which only a browser has.
+test('a running commander add is said as the other status lines are', async ({ page }) => {
+  await panel(page);
+  await page.route('**/api/decks/*/cards', () => {});
+  await page.evaluate(() => {
+    // The dev build's debug handle: how the pick was made is not what is measured.
+    const ng = (window as never as { ng: Record<string, (x: unknown) => never> }).ng;
+    const deck = ng['getComponent'](document.querySelector('app-deck-detail')) as {
+      openCommanderSearch(): void;
+      onPanelCardAdd(pick: object): void;
+    };
+    deck.openCommanderSearch();
+    ng['applyChanges'](deck);
+    deck.onPanelCardAdd({ oracleId: 'new', scryfallId: 's', isCommanderEligible: true });
+    ng['applyChanges'](deck);
+  });
+  const status = page.locator('.cp-saving');
+  await expect(status).toHaveText('Saving…');
+  await expect(status).toHaveCSS('font-size', '12px');
+  await expect(status).toHaveCSS(
+    'color',
+    await status.evaluate((el) => {
+      const probe = el.appendChild(document.createElement('span'));
+      probe.style.color = 'var(--text-secondary)';
+      const color = getComputedStyle(probe).color;
+      probe.remove();
+      return color;
+    }),
+  );
+});
+
 test('ordinary Add cards retains its original field and facets', async ({ page }) => {
   await panel(page, 'commander', false, true);
   const search = page.locator('app-card-search-panel.is-open');

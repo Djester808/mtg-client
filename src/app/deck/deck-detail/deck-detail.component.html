@@ -1072,7 +1072,7 @@
                 <ng-container *ngIf="commanderCard(deck) as cmdr; else noCommander">
                   <app-chosen-commander
                     [card]="cmdr"
-                    [busy]="addingCommander"
+                    [busy]="commanderBusy"
                     (details)="openCard($event)"
                     (changeRequested)="openCommanderSearch()"
                     (remove)="askRemoveCommander(cmdr)"
@@ -1083,8 +1083,8 @@
                     type="button"
                     class="cp-portrait no-art"
                     appNeedsConnection
-                    [offButFocusable]="addingCommander"
-                    (click)="addingCommander || openCommanderSearch(); $event.stopPropagation()"
+                    [offButFocusable]="commanderBusy"
+                    (click)="commanderBusy || openCommanderSearch(); $event.stopPropagation()"
                     title="Choose a commander, or drop a card here"
                     aria-label="Choose a commander"
                   >
@@ -1121,7 +1121,7 @@
               <app-secondary-commander
                 [active]="sidePanelOpen"
                 [saving]="addingPartner"
-                [busy]="addingCommander"
+                [busy]="commanderBusy"
                 (picked)="choosePartner($event)"
                 [deck]="deck"
                 (removeRequested)="askRemovePartner()"

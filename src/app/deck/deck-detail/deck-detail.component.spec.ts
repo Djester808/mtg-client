@@ -7191,6 +7191,40 @@ describe('DeckDetailComponent — designating commanders', () => {
     expect(TestBed.inject(DeckApiService).addCard).toHaveBeenCalledTimes(2);
   });
 
+  async function panelOf(extra: Partial<DeckDetailDto>) {
+    const ctx = await deckOf(extra);
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: ctx.deck },
+    });
+    ctx.component.openSidePanel('commander');
+    const off = (selector: string) =>
+      ctx.fixture.nativeElement.querySelector(selector)?.getAttribute('aria-disabled');
+    return { ...ctx, off, addCard: TestBed.inject(DeckApiService).addCard as jasmine.Spy };
+  }
+
+  it('takes no first commander while a partner add runs', async () => {
+    const { component, fixture, pick, off, addCard } = await panelOf({ commanderOracleId: 'old' });
+    component.choosePartner(makeCard({ oracleId: 'pal', name: 'Pal' }));
+    fixture.detectChanges();
+    expect(off('.cp-portrait-wrap .change')).toBe('true');
+    pick('pal');
+    expect(addCard).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('holds the second slot while the first commander is added', async () => {
+    const { fixture, pick, off } = await panelOf({
+      commanderOracleId: 'old',
+      secondaryCommanderOracleId: 'two',
+      cards: [legend('old'), legend('two')],
+    });
+    pick('new');
+    fixture.detectChanges();
+    expect(off('app-secondary-commander .remove')).toBe('true');
+    fixture.destroy();
+  });
+
   for (const [count, calls] of [
     [1, 1],
     [2, 0],

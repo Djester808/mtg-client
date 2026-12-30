@@ -5373,6 +5373,12 @@ app-deck-detail {
     }
   }
 
+  .cp-saving {
+    margin: 8px 0 0;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-secondary);
+  }
+
   .cp-portrait {
     width: 100%;
     @include card-surface;

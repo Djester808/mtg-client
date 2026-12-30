@@ -345,6 +345,31 @@ describe('SecondaryCommanderComponent — one reason, and a busy slot', () => {
     ]);
   });
 
+  it('picks no partner while a commander is being added', () => {
+    const fixture = TestBed.createComponent(SecondaryCommanderComponent);
+    fixture.componentRef.setInput('deck', {
+      commanderOracleId: 'first',
+      format: 'commander',
+      cards: [card('first')],
+    });
+    fixture.componentRef.setInput('busy', true);
+    fixture.detectChanges();
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/partners'))
+      .flush({ canPair: true, total: 1, cards: [card('pal').cardDetails] });
+    fixture.detectChanges();
+    const picked = spyOn(fixture.componentInstance.picked, 'emit');
+    const row = (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      '.partner-row',
+    )!;
+    row.click();
+    expect(picked).not.toHaveBeenCalled();
+    fixture.componentRef.setInput('busy', false);
+    fixture.detectChanges();
+    row.click();
+    expect(picked).toHaveBeenCalledTimes(1);
+  });
+
   it('takes no Remove while a commander is being added', () => {
     const { fixture, root } = open([]);
     const removed = spyOn(fixture.componentInstance.removeRequested, 'emit');

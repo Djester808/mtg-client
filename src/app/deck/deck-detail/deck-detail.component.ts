@@ -3369,13 +3369,18 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   addingCommander = false;
 
+  /** Either add is out: both slots wait, so no card is added twice. */
+  get commanderBusy(): boolean {
+    return this.addingCommander || this.addingPartner;
+  }
+
   /**
    * Adds the card first and names it only once it is in the deck: a refused add leaves the
    * old commander in place, and no deck names a card it does not hold.
    */
   private designateCommander(oracleId: string, scryfallId: string): void {
     const deck = this.currentDeck;
-    if (!deck || this.addingCommander) return;
+    if (!deck || this.commanderBusy) return;
     if (this.inMain(deck, oracleId)) {
       this.setCommander(oracleId);
       return;
