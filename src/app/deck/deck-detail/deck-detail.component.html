@@ -1,6 +1,7 @@
 <div
   class="detail-shell"
   [class.deck-building]="swapMode"
+  [class.has-load-error]="deckLoadFailure()"
   (click)="showFormatMenu = false; showCommanderPicker = false"
 >
   <div class="detail-bg">
@@ -925,11 +926,13 @@
                   *ngIf="editingColumnId === col.id"
                   class="col-label-input"
                   [(ngModel)]="columnLabelDraft"
+                  aria-label="Column name"
                   autocomplete="off"
-                  (keydown.enter)="commitColumnLabel()"
-                  (keydown.escape)="cancelColumnLabel()"
+                  (keydown.enter)="
+                    $event.preventDefault(); commitColumnLabel(); focusColumnPencil(col.id)
+                  "
+                  (keydown.escape)="cancelColumnLabel(); focusColumnPencil(col.id)"
                   (blur)="commitColumnLabel()"
-                  autofocus
                 />
               </div>
 
@@ -1468,6 +1471,8 @@
       [deckCards]="(deck$ | async)?.cards ?? []"
       [ruleDeck]="deck$ | async"
       [ruleBoard]="activeBoard"
+      [deckId]="(deck$ | async)?.id ?? ''"
+      (boardChange)="changeBoard($event)"
       [isDeckContext]="true"
       [deckFormat]="(deck$ | async)?.format ?? null"
       [class.find-commander]="commanderSearchMode"
@@ -1601,26 +1606,13 @@
         [unpinnedIsDefault]="true"
         (closed)="closeCard()"
       >
-        <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
-          @if (legality.rowWarnings(card, modalDeck).join(' · '); as problems) {
-            <strong class="rule-reason">{{ problems }}</strong>
-          }
-          <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i
-            ><span class="modal-btn-label"> Add Another</span>
-          </button>
-        </div>
-        <div extra class="modal-extra-wrap">
-          <button
-            class="modal-action-btn modal-action-btn--remove"
-            [appNeedsConnection]="cardCount(card) <= 0"
-            (click)="decrement(card)"
-            title="Remove one from deck"
-          >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i
-            ><span class="modal-btn-label"> Remove</span>
-          </button>
-        </div>
+        <strong
+          extra-top
+          *ngIf="legality.rowWarnings(card, modalDeck).join(' · ') as problems"
+          class="rule-reason"
+          >{{ problems }}</strong
+        >
+        <app-card-actions extra [board]="boardOf(card)" [deckId]="modalDeck.id" [row]="card" />
       </app-card-modal>
     </ng-container>
   </ng-container>

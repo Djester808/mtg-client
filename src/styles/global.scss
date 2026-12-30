@@ -2973,12 +2973,6 @@ app-card-search-panel {
       color: var(--accent-text);
     }
   }
-
-  // ---- Preview modal extra ------------------------------------------
-
-  // Actions flanking the art in both contexts: adds above (green), removes below (red),
-  // counts beside the card name via card-modal's badges.
-  @include modal-extra-chrome;
 }
 
 @keyframes panel-pulse {
@@ -5015,14 +5009,6 @@ app-deck-detail {
     color: #fff;
   }
 
-  // ============================================================
-  // Modal quantity controls
-  // ============================================================
-
-  // Deck actions flanking the art: Add Another rides above the image (extra-top slot),
-  // Remove sits below it. The in-deck count lives beside the card name (countRow).
-  @include modal-extra-chrome;
-
   // ---- Format selector (Rules) ----------------------------
 
   .format-wrap {
@@ -6119,24 +6105,11 @@ app-collection-detail .card-tile {
   pointer-events: none;
 }
 
-// ---- Deck's card-modal controls -------------------------------
-//
-// Projected into <app-card-modal>, which ToBodyDirective re-parents to <body> — so these
-// nodes are NOT descendants of app-deck-detail and must not be nested under it.
-
-// ---- Deck's card-modal controls (top level, deliberately) -----
-//
-// These are projected into <app-card-modal>, which ToBodyDirective re-parents to <body>.
-// The projected nodes are therefore NOT descendants of app-deck-detail, so nesting them
-// under it — as the rest of that component's styles are — silently drops them.
-
-// ---- Card-modal projected chrome ------------------------------
-//
-// The add/remove controls the deck and search panels project into <app-card-modal> land
-// inside a modal that ToBodyDirective re-parents to <body> — so they are not descendants
-// of the projecting component, and a host-scoped @include never matches them. Emitted
-// once at top level, where the projected nodes actually live.
-@include modal-extra-chrome;
+.card-modal .modal-side-actions > .modal-counter {
+  padding: 0;
+  border: none;
+  background: none;
+}
 
 // ============================================================
 // Filter bars on a phone — the light touch

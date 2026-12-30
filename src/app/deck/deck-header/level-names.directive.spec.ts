@@ -38,4 +38,28 @@ describe('Level column names', () => {
     fixture.destroy();
     fixture.nativeElement.remove();
   });
+
+  it('takes the tallest of the names, also when a column gets narrower', async () => {
+    const fixture = TestBed.createComponent(HostComponent);
+    document.body.appendChild(fixture.nativeElement);
+    fixture.detectChanges();
+    const board: HTMLElement = fixture.nativeElement.firstChild;
+    // A fixed height: only the name itself changes size when its column narrows.
+    board.style.cssText = 'width:300px;height:200px;font:16px/20px monospace';
+    const first = board.firstElementChild as HTMLElement;
+    first.style.width = '300px';
+    const second = first.cloneNode() as HTMLElement;
+    second.textContent = 'Late game answers';
+    board.appendChild(second);
+    await frames();
+    const lines = () => board.style.getPropertyValue('--col-name-lines');
+    expect(lines()).toBe('1');
+
+    second.style.width = '10ch';
+    await frames();
+    expect(lines()).toBe('2');
+
+    fixture.destroy();
+    fixture.nativeElement.remove();
+  });
 });

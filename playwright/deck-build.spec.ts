@@ -1325,7 +1325,7 @@ for (const [width, height, project] of [
     const preview = page.locator('.card-modal');
     await row(page).locator('.details').click();
     await settle(preview);
-    const remove = preview.getByRole('button', { name: 'Remove', exact: true });
+    const remove = preview.getByRole('button', { name: 'Remove a regular copy', exact: true });
     const banner = preview.locator('.collection-undo-banner');
     await expect(remove).toBeEnabled();
     await page.route('**/api/decks/' + data.id + '/cards', (route) => {
@@ -1349,7 +1349,7 @@ for (const [width, height, project] of [
         },
       });
     });
-    await preview.getByRole('button', { name: 'Add Another' }).click();
+    await preview.getByRole('button', { name: 'Add to Main' }).click();
     await expect(banner).toBeVisible();
     await expect
       .soft(preview.locator('.collection-undo-banner[role=status] span'))
@@ -1367,9 +1367,9 @@ for (const [width, height, project] of [
       expect.soft(bar.width).toBe(width);
       expect.soft(bar.y + bar.height).toBeCloseTo(height, 0);
       expect.soft(target.y + target.height).toBeLessThanOrEqual(bar.y);
-      // Sideways, the two copy actions share one row: a wrapped Remove is pushed down (#1012).
+      // Sideways, the two steps must share a row above Undo (#1012).
       if (width > height) {
-        const add = preview.getByRole('button', { name: 'Add Another' });
+        const add = preview.getByRole('button', { name: 'Add a regular copy' });
         expect.soft(target.y, 'one row').toBe((await add.boundingBox())!.y);
       }
       // At large text on the smallest phone the name is taller than half the room above the

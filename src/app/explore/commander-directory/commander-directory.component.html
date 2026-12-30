@@ -90,12 +90,7 @@
     <div class="directory-rows">
       @for (entry of rows(); track entry.card?.oracleId) {
         <a [routerLink]="['/explore/commanders', entry.card?.oracleId]"
-          ><img
-            *ngIf="entry.card?.imageUriSmall"
-            [src]="entry.card!.imageUriSmall"
-            alt=""
-            loading="lazy"
-          /><span
+          ><app-tile-art framed [src]="entry.card?.imageUriSmall" [lazy]="true" /><span
             >{{ entry.name
             }}<small
               >{{ entry.decks == null ? 'Deck count unknown' : (entry.decks | number) + ' decks' }}

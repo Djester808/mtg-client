@@ -41,14 +41,18 @@ export function neverReachedApi(err: HttpErrorResponse): boolean {
 /** The API writes a timed detail. Gateways may supply only Retry-After. */
 function rateLimitMessage(detail: string, headers: HttpHeaders): string {
   if (/\b(?:\d+|a|an|one)\s+(?:seconds?|minutes?|hours?)\b/i.test(detail)) return detail;
+  const seconds = retryAfterSeconds(headers);
+  if (!seconds) return 'Too many requests. Try again in a minute.';
+  return `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+}
+
+/** The header's exact wait, even when the displayed detail rounds up to minutes. */
+export function retryAfterSeconds(headers: HttpHeaders): number | null {
   const retry = headers.get('Retry-After')?.trim() ?? '';
   const seconds = /^\d+$/.test(retry)
     ? Number(retry)
     : Math.ceil((Date.parse(retry) - Date.now()) / 1000);
-  if (!Number.isSafeInteger(seconds) || seconds < 1) {
-    return 'Too many requests. Try again in a minute.';
-  }
-  return `Too many requests. Try again in ${seconds} ${seconds === 1 ? 'second' : 'seconds'}.`;
+  return Number.isSafeInteger(seconds) && seconds >= 1 ? seconds : null;
 }
 
 /**
@@ -269,6 +273,12 @@ export function waitMs(message: string): number {
   const ms = askedMs(message);
   const until = deadlines.get(message);
   return until === undefined ? ms : Math.max(0, Math.min(ms, until - Date.now()));
+}
+
+/** The message without its "Try again in N seconds", for a screen that counts the wait down. */
+export function withoutWait(message: string): string {
+  const said = message.replace(new RegExp('(please )?' + WAIT.source + '\\.?', 'i'), '').trim();
+  return said || 'Too many requests.';
 }
 
 /** The same message once its wait is over; other messages are unchanged. */

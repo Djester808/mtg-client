@@ -6,29 +6,29 @@
 
   <div class="detail-content" *ngIf="post$ | async as post; else loadingTpl">
     <!-- Header -->
-    <header
-      class="detail-header"
-      [style.backgroundImage]="post.deckCoverUri ? 'url(' + post.deckCoverUri + ')' : null"
-    >
+    <header class="detail-header">
+      <app-tile-art class="header-art" [src]="post.deckCoverUri" />
       <div class="header-overlay"></div>
       <div class="header-inner">
         <a class="back-btn" routerLink="/community/forum">← Community Decks</a>
 
         <div class="header-flex">
           <!-- Commander card image (shown when deck has a commander) -->
-          <div
+          <button
+            type="button"
             class="fd-commander-wrap"
-            *ngIf="post.commanderImageUri"
+            *ngIf="post.commanderName || post.commanderImageUri"
+            [attr.aria-label]="post.commanderName ?? 'Commander'"
             [title]="'View ' + (post.commanderName ?? 'Commander')"
             (click)="openCommanderCard(post)"
           >
-            <img
-              class="fd-commander-img"
+            <app-tile-art
+              framed
+              class="fd-commander-img scan fixed-face"
               [src]="post.commanderImageUri"
-              [alt]="post.commanderName ?? 'Commander'"
-            />
-            <div class="fd-commander-hint"><i class="bi bi-search"></i></div>
-          </div>
+              [name]="post.commanderName ?? 'Commander'"
+            /><span class="fd-commander-hint"><i class="bi bi-search" aria-hidden="true"></i></span>
+          </button>
 
           <!-- Main header info -->
           <div class="header-text">
@@ -231,15 +231,17 @@
                 *ngFor="let card of group.cards"
                 [title]="card.cardDetails?.name ?? ''"
               >
-                <div
-                  class="visual-card-img"
-                  [style.backgroundImage]="
-                    cardImage(card) ? 'url(' + cardImage(card) + ')' : 'none'
-                  "
-                  [class.no-image]="!cardImage(card)"
-                  (click)="openCard(card)"
-                >
-                  <span class="visual-placeholder" *ngIf="!cardImage(card)">◈</span>
+                <div class="visual-card-img" (click)="openCard(card)">
+                  <app-tile-art
+                    framed
+                    class="fixed-face"
+                    [name]="card.cardDetails?.name ?? ''"
+                    [src]="cardImage(card)"
+                  />
+                  <button
+                    [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+                    (keyOpen)="openCard(card)"
+                  ></button>
                 </div>
                 <div class="visual-qty-badge" *ngIf="cardCount(card) > 1">
                   ×{{ cardCount(card) }}

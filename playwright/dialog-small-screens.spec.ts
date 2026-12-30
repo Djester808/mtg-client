@@ -469,9 +469,15 @@ test('secondary actions match New Collection across ten dialogs', async ({
   }
 });
 
-async function checkError(page: Page, scope: string, name: string, action?: Locator) {
+async function checkError(
+  page: Page,
+  scope: string,
+  name: string,
+  action?: Locator,
+  phones = SIZES.slice(0, 2),
+) {
   await sweep(page, {
-    widths: test.info().project.use.hasTouch ? SIZES.slice(0, 2) : [SIZES[3]],
+    widths: test.info().project.use.hasTouch ? phones : [SIZES[3]],
     scales: [1, 2],
     each: async ({ where }) => {
       await page.locator(scope).first().scrollIntoViewIfNeeded();
@@ -548,6 +554,9 @@ for (const size of [1, 2] as const) {
   );
 }
 
+// The deck's failures also on a short phone (320 x 308: half the screen, or large zoom).
+const DECK_FAILURE_PHONES = [SIZES[0], SIZES[1], SIZES[4]];
+
 test('a deleted deck leads back to the deck list', async ({ page, context }) => {
   await routeFixtures(page);
   const id = 'd0000000-0000-4000-8000-000000000101';
@@ -563,7 +572,7 @@ test('a deleted deck leads back to the deck list', async ({ page, context }) => 
   const panel = page.locator('app-load-error');
   await expect(panel).toContainText('Deck not found');
   const back = panel.getByRole('button', { name: 'Back to decks' });
-  await checkError(page, 'app-load-error', 'deck-missing', back);
+  await checkError(page, 'app-load-error', 'deck-missing', back, DECK_FAILURE_PHONES);
   await back.press('Enter');
   await expect(page.locator('.deck-card').first()).toBeVisible();
   // The panel is gone with the page; focus lands on the list's heading, not on <body>.
@@ -590,6 +599,7 @@ test('a deck that did not load keeps Try again in reach', async ({ page, context
     'app-load-error',
     'deck-failed',
     panel.getByRole('button', { name: 'Try again' }),
+    DECK_FAILURE_PHONES,
   );
   // The header without a deck draws the same way back as with one: no word spilling out of
   // the phone's square button.

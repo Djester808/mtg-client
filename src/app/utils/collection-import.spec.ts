@@ -156,6 +156,7 @@ describe('collection import rows', () => {
       assumed,
       copies: 4,
       open: 1,
+      unavailable: 0,
       notFound: 1,
       invalid: 2,
     });
@@ -164,6 +165,7 @@ describe('collection import rows', () => {
       assumed,
       copies: 6,
       open: 0,
+      unavailable: 0,
       notFound: 1,
       invalid: 2,
     });
@@ -172,6 +174,7 @@ describe('collection import rows', () => {
       assumed,
       copies: 7,
       open: 1,
+      unavailable: 0,
       notFound: 0,
       invalid: 2,
     });
@@ -192,7 +195,15 @@ describe('collection import rows', () => {
 
   it('words each unresolved count in the words of its own section', () => {
     const assumed = { nonfoil: 0, foil: 0, etched: 0 };
-    const tally = { ready: 0, assumed, copies: 0, open: 0, notFound: 0, invalid: 0 };
+    const tally = {
+      ready: 0,
+      assumed,
+      copies: 0,
+      open: 0,
+      unavailable: 0,
+      notFound: 0,
+      invalid: 0,
+    };
     expect(importSkipNote(tally)).toBe('');
     expect(importSkipNote({ ...tally, open: 1, notFound: 1, invalid: 1 }, 1)).toBe(
       'Skipped: 1 needs a printing, 1 not found, 1 bad, 1 left out.',

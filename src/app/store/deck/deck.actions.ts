@@ -1,3 +1,4 @@
+import { CardFinish } from '../../models/collection.models';
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
 import {
   CollectionCardDto,
@@ -62,7 +63,12 @@ export const DeckActions = createActionGroup({
     'Recheck Legality': props<{ deckId: string }>(),
 
     // Build sends relative edits, ordered across adds, decrements and removals.
-    'Build Step': props<{ deckId: string; row: CollectionCardDto; delta: 1 | -1 }>(),
+    'Build Step': props<{
+      deckId: string;
+      row: CollectionCardDto;
+      delta: 1 | -1;
+      finish?: CardFinish;
+    }>(),
     'Build Settled': props<{ deckId: string; card: CollectionCardDto | null; error?: string }>(),
 
     'Build Recovery Failed': props<{ deckId: string; error: string }>(),

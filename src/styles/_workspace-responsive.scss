@@ -576,7 +576,7 @@ $board-full-names: 1100px;
     // up and it does not scroll inside a sliver.
     // Not when the deck did not load: there is no board, and its height would squeeze the
     // failure panel and its button out of reach.
-    app-deck-detail > .detail-shell:not(.deck-building):not(:has(> app-load-error)) {
+    app-deck-detail > .detail-shell:not(.deck-building):not(.has-load-error) {
       overflow-y: auto;
       > .detail-body {
         min-height: 320px;
@@ -596,7 +596,7 @@ $board-full-names: 1100px;
   // board then has the whole screen. Short and wider is the rail above.
   @include short {
     @include upto($bp-phone) {
-      app-deck-detail > .detail-shell:has(> .detail-header) {
+      app-deck-detail > .detail-shell:has(> .detail-header):not(.has-load-error) {
         overflow-y: auto;
         > .detail-body {
           flex: 0 0 100%;

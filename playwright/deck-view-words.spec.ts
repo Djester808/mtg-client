@@ -781,11 +781,20 @@ test('Free arrange columns stay level under names of one, two and three lines', 
       .evaluateAll((all) => Array.from(all, (c) => Math.round(c.getBoundingClientRect().top)));
   const still = await cards();
   await page.locator('.col-edit-hint').nth(2).click();
-  await expect(page.locator('.col-label-input')).toBeVisible();
+  await expect(page.locator('.col-label-input')).toBeFocused();
   await settle(page);
   expect(await cards()).toEqual(still);
-  await page.locator('.col-label-input').press('Escape');
+  await page.keyboard.press('Escape');
   await expect(page.locator('.col-label-input')).toHaveCount(0);
+  await expect(page.locator('.col-edit-hint').nth(2)).toBeFocused();
   await settle(page);
   expect(await cards()).toEqual(still);
+
+  // The field takes focus as it opens: the keys alone rename the column.
+  await page.locator('.col-edit-hint').first().focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.col-label-input')).toBeFocused();
+  await page.keyboard.type('Draw');
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.free-col-label').first()).toHaveText('Draw');
 });

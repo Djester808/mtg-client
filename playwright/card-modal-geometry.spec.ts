@@ -359,7 +359,7 @@ test('a card without a picture keeps its place beside the deck buttons', async (
   const area = (await page.locator('.modal-art').boundingBox())!;
   expect.soft(art.y).toBeGreaterThanOrEqual(area.y);
   expect.soft(art.y + art.height).toBeLessThanOrEqual(area.y + area.height);
-  for (const name of ['Add Another', 'Remove']) {
+  for (const name of ['Add to Main', 'Remove a regular copy']) {
     const button = page.locator('.card-modal').getByRole('button', { name });
     expect
       .soft(

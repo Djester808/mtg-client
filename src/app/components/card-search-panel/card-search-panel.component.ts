@@ -1,3 +1,5 @@
+import { BoardKey } from '../board-switch/board-switch.component';
+import { CardActionsComponent } from '../card-actions/card-actions.component';
 import { BuildSearchToolsComponent } from './build-search-tools.component';
 import { DeckBuildRowComponent } from '../../deck/deck-build/deck-build-row.component';
 import { DeckCommanders } from '../../deck/deck-commanders';
@@ -32,6 +34,7 @@ import {
   afterNextRender,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { largeText } from '../../shared/large-text';
 import { isTouchTap } from '../../shared/touch-tap';
 import { CardOpenDirective } from '../../shared/card-open.directive';
 import { TileQtySheetComponent } from '../tile-qty-sheet/tile-qty-sheet.component';
@@ -160,6 +163,7 @@ export function setMenuPlacement(
     FormsModule,
     ManaCostComponent,
     CardModalComponent,
+    CardActionsComponent,
     SelectMenuComponent,
     SetIconComponent,
     FilterChipsComponent,
@@ -291,9 +295,28 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.fitRequested.emit({ card, commanderCard: this.commanderCard });
   }
 
+  @ViewChild('fitResult') private fitResult?: ElementRef<HTMLElement>;
+
   setSynergyScore(oracleId: string, result: SynergyScore): void {
     this.synergyScores.set(oracleId, result);
     this.cdr.markForCheck();
+    // Keep the title action focused. A short phone can put the answer below the fold.
+    const answer = this.fitResult?.nativeElement;
+    if (answer && this.previewCard?.oracleId === oracleId)
+      requestAnimationFrame(() => {
+        if (answer.isConnected && this.previewCard?.oracleId === oracleId)
+          answer.scrollIntoView({ block: 'nearest' });
+      });
+  }
+
+  /** A score to draw, or null when there is none: not asked, loading or failed. */
+  scoredFit(oracleId: string): (SynergyScore & { score: number }) | null {
+    const fit = this.getSynergyScore(oracleId);
+    return fit && fit.score !== null ? { ...fit, score: fit.score } : null;
+  }
+
+  fitFailed(oracleId: string): boolean {
+    return this.getSynergyScore(oracleId)?.score === null;
   }
 
   isSynergyLoading(oracleId: string): boolean {
@@ -347,9 +370,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this._isOpen;
   }
 
-  /** A search is running or answered: the panel makes room for it (MtgEngine#1111). */
+  /** A search is running or answered: the panel makes room for it (MtgEngine#1111), and keeps
+   * the room while the field holds words, so no pane jumps at the key after a refusal. */
   @HostBinding('class.has-answer') get hasAnswer() {
-    return this.searched;
+    return this.searched || (this.hadAnswer && !!this.searchText.value?.trim());
   }
 
   /** The last answer is not the typed one being brought into view: its count shows beside Filters. */
@@ -608,6 +632,13 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private destroy$ = new Subject<void>();
 
   readonly breakpoints = inject(BreakpointsService);
+  private readonly largeText = largeText();
+
+  /** A collapsed-navbar screen at large text: the fit answer would lie below the picture and
+   * the controls, too far down to see beside its button, so it goes under the title bar. */
+  get fitOnTop(): boolean {
+    return this.largeText() && this.breakpoints.isNavCollapsed();
+  }
 
   constructor(
     private api: CardApiService,
@@ -1186,7 +1217,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
 
   @Input() ruleDeck: SearchDeck | null = null;
-  @Input() ruleBoard = 'main';
+  @Input() ruleBoard: BoardKey = 'main';
+  @Input() deckId = '';
+  @Output() boardChange = new EventEmitter<BoardKey>();
   private prediction?: {
     deck: SearchDeck;
     board: string;
@@ -1335,18 +1368,17 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.trackAdd(this.previewCard.oracleId, scryfallId, finish);
   }
 
-  hasPreviewPrinting(): boolean {
-    return this.deckCards.some(
-      (row) =>
-        // mutation-gate equivalent `this.previewCard.oracleId`: Only the Remove binding calls this, inside the previewCard ngIf.
-        row.oracleId === this.previewCard?.oracleId &&
-        (!row.scryfallId || row.scryfallId === this.previewScryfallId),
+  /** Only a row on the viewed board and printing may supply editable counts.
+   * As in Build, an unpinned row is a fallback after an exact printing. */
+  previewRow(card: CardDto): CollectionCardDto | null {
+    if (this.commanderFilter) return null;
+    const matches = (row: CollectionCardDto) =>
+      row.oracleId === card.oracleId && (row.board ?? 'main') === this.ruleBoard;
+    return (
+      this.deckCards.find((row) => matches(row) && row.scryfallId === this.previewScryfallId) ??
+      this.deckCards.find((row) => matches(row) && !row.scryfallId) ??
+      null
     );
-  }
-
-  removePreviewCard(): void {
-    if (!this.previewCard) return;
-    this.cardRemove.emit(this.previewCard.oracleId);
   }
 
   close(): void {

@@ -77,6 +77,46 @@ describe('DeckEffects Build queue', () => {
     store.dispatch(DeckActions.buildStep({ deckId: 'd', row: target, delta }));
   }
 
+  for (const finish of ['foil', 'etched'] as const) {
+    it('queues a ' + finish + ' step against the same finish on screen and on the wire', () => {
+      const extra = finish === 'foil' ? { quantityFoil: 1 } : { quantityEtched: 1 };
+      const add = { deckId: 'd', row, delta: 1 as const, finish };
+      store.dispatch(DeckActions.buildStep(add));
+      expect(withBuildSteps(state)!.cards).toEqual([{ ...row, ...extra }]);
+      const post = http.expectOne({ method: 'POST', url: cards });
+      expect(post.request.body).toEqual({
+        oracleId: 'o',
+        scryfallId: 'p',
+        language: 'fr',
+        board: 'main',
+        quantity: 0,
+        ...extra,
+      });
+      store.dispatch(DeckActions.buildStep({ ...add, delta: -1 }));
+      post.flush({ ...row, ...extra });
+      const put = http.expectOne({ method: 'PUT', url: cards + '/r' });
+      expect(put.request.body).toEqual({
+        quantity: 1,
+        quantityFoil: 0,
+        quantityEtched: 0,
+        seen: { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0, ...extra },
+      });
+      put.flush(row);
+      expect(withBuildSteps(state)!.cards).toEqual([row]);
+    });
+  }
+
+  it('keeps a queued foil addition foil if the previous write removed the row', () => {
+    const foil = { ...row, quantity: 0, quantityFoil: 1 };
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: { ...deck, cards: [foil] } }));
+    const target = { deckId: 'd', row: foil, finish: 'foil' as const };
+    store.dispatch(DeckActions.buildStep({ ...target, delta: -1 }));
+    store.dispatch(DeckActions.buildStep({ ...target, delta: 1 }));
+    expect(withBuildSteps(state)!.cards).toEqual([foil]);
+    http.expectOne((r) => r.method === 'DELETE').flush(null);
+    http.expectOne({ method: 'POST', url: cards }).flush(foil);
+  });
+
   const shown = () => withBuildSteps(state)!.cards.map((c) => c.quantity);
   const conflict = { status: 409, statusText: 'Conflict' };
   const changed = { detail: 'This card changed. Reload and try again.' };
