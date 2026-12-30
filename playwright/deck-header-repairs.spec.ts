@@ -164,7 +164,7 @@ const fieldKeepsClear = async (page: Page, where: string) => {
 };
 
 for (const width of [375, 320])
-  for (const scale of [1, 2])
+  for (const scale of [1, 2] as const)
     for (const [lines, name] of [
       ['one-line', 'Elf'],
       ['two-line', 'Goblin warband of the east'],
