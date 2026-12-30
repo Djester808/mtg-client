@@ -97,15 +97,9 @@ async function signOffset(page: Page, button: Locator) {
 
 /** Every button `buttons` finds draws its sign on its centre, at 100% and 200% text. The font's own
  * rounding on Linux moves a sign by up to 1.06 px, so a quarter pixel is allowed on top of one. */
-async function centred(
-  page: Page,
-  buttons: Locator,
-  where: string,
-  count: number,
-  scales: readonly (1 | 2)[] = [1, 2],
-) {
+async function centred(page: Page, buttons: Locator, where: string, count: number) {
   await expect(buttons.nth(count - 1), where).toBeAttached();
-  for (const scale of scales) {
+  for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await settleLayout(page);
     for (let i = 0; i < count; i++) {
@@ -210,13 +204,7 @@ async function binderSideList(page: Page, context: BrowserContext) {
   await page.getByRole('button', { name: /^View:/ }).click();
   const view = page.getByRole('dialog', { name: 'View', exact: true });
   await view.getByRole('button', { name: 'Build', exact: true }).click();
-  // A phone at 200% text has no room for the pair beside the name: only the sheet is left.
-  const fingers = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
-  const buttons = page.locator('app-card-side-list .row-btn');
-  await centred(page, buttons, 'side list', 2, fingers ? [1] : [1, 2]);
-  if (!fingers) return;
-  await textScale(page, 2);
-  await expect(buttons.first()).toBeHidden();
+  await centred(page, page.locator('app-card-side-list .row-btn'), 'side list', 2);
 }
 
 async function binderViewZoom(page: Page, context: BrowserContext) {

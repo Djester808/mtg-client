@@ -51,8 +51,9 @@
     border-color 0.15s,
     transform 0.15s;
 
+  // Keys only: a click leaves focus on its button, and the pair would stay drawn.
   &:hover,
-  &:focus-within {
+  &:has(:focus-visible) {
     border-color: rgba(184, 0, 224, 0.45);
     transform: translateX(-2px);
 
@@ -228,7 +229,8 @@
   width: 20px;
   height: 20px;
 
-  &:disabled {
+  &:disabled,
+  &[aria-disabled='true'] {
     opacity: 0.4;
     cursor: default;
   }
@@ -258,7 +260,7 @@
   display: contents;
 }
 
-@include touch-capable {
+@include touch {
   // Room for the pair beside a name where the panes stand side by side. Narrower
   // layouts set their own width (_workspace-responsive).
   :host {
@@ -279,8 +281,10 @@
     flex-wrap: nowrap;
     gap: 8px;
     animation: none;
+    // The last button stands at the row's edge: its focus ring must not be cut.
+    overflow: visible;
     &:hover,
-    &:focus-within {
+    &:has(:focus-visible) {
       transform: none;
       border-color: var(--border-dim);
       .row-mana {
@@ -328,8 +332,10 @@
     line-height: 1.25;
     text-shadow: none;
   }
+  // The deck row's mana size.
   .row-mana {
     margin: 0;
+    font-size: calc(1.05 * 12px * var(--text-scale, 1));
   }
   .row-chevron {
     display: block;
@@ -358,7 +364,6 @@
     --ctl-h: #{$tap-min};
     @include ctl-button;
     @include ctl-square;
-    font-size: calc(16px * var(--text-scale, 1));
     &:active:not([aria-disabled='true']) {
       background: var(--ctl-hover);
     }
@@ -384,6 +389,10 @@
     }
     .row-count {
       flex: 1;
+    }
+    // The count's line has room for the pair, as the deck's row does.
+    .row-ctrls {
+      display: flex;
     }
   }
 }

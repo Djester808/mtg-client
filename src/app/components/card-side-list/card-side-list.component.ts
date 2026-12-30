@@ -15,6 +15,8 @@ import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { FinishPipe } from '../../pipes/finish.pipe';
 import { finishTotal } from '../../models/card-finishes';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
+import { BreakpointsService } from '../../shared/breakpoints.service';
+import { isTouchTap } from '../../shared/touch-tap';
 
 /**
  * Compact Arena-style list of the cards a deck or collection holds, used as the
@@ -67,7 +69,10 @@ export class CardSideListComponent implements OnDestroy {
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private lastRowClick: { id: string; time: number } | null = null;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(
+    private cdr: ChangeDetectorRef,
+    private breakpoints: BreakpointsService,
+  ) {}
 
   /** Plays the preview's exit animation, then removes it — the mirror of the entrance. */
   private beginCollapse(id: string): void {
@@ -85,7 +90,11 @@ export class CardSideListComponent implements OnDestroy {
    * Single click toggles the row's card preview; a second click within the window
    * opens the modal instead (same click-stream detection the grid tiles use).
    */
-  onRowClick(card: CollectionCardDto): void {
+  onRowClick(card: CollectionCardDto, event?: MouseEvent): void {
+    if (event && this.fingerOnMouseRow(event)) {
+      this.rowCounts.emit(card);
+      return;
+    }
     const now = performance.now();
     if (this.lastRowClick?.id === card.id && now - this.lastRowClick.time < 350) {
       this.lastRowClick = null;
@@ -111,6 +120,19 @@ export class CardSideListComponent implements OnDestroy {
       }
     }
     this.cdr.markForCheck();
+  }
+
+  /** A press of a row's count button. */
+  press(event: MouseEvent, card: CollectionCardDto, step: EventEmitter<CollectionCardDto>): void {
+    (this.fingerOnMouseRow(event) ? this.rowCounts : step).emit(card);
+  }
+
+  /**
+   * A finger on a device that hovers (a laptop with a touchscreen) meets the mouse row, whose
+   * buttons are not drawn until the pointer is over it: it gets the quantity sheet instead.
+   */
+  private fingerOnMouseRow(event: MouseEvent): boolean {
+    return !this.breakpoints.isTouch() && isTouchTap(event, this.breakpoints.isTouch);
   }
 
   /**

@@ -12,7 +12,7 @@
       [attr.data-oracle-id]="card.oracleId"
       [class.is-pulsed]="pulsedOracleId === card.oracleId"
       [class.is-expanded]="expandedId === card.id"
-      (click)="onRowClick(card)"
+      (click)="onRowClick(card, $event)"
     >
       <app-tile-art class="row-art" [src]="art(card)" />
       <div class="row-scrim"></div>
@@ -57,18 +57,18 @@
           <button
             class="row-btn row-dec"
             appNeedsConnection
-            (click)="rowDec.emit(card)"
+            (click)="press($event, card, rowDec)"
             title="Remove one"
-            aria-label="Remove one"
+            [attr.aria-label]="'Remove one ' + name(card)"
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <button
             class="row-btn row-inc"
             appNeedsConnection
-            (click)="rowInc.emit(card)"
+            (click)="press($event, card, rowInc)"
             title="Add one"
-            aria-label="Add one"
+            [attr.aria-label]="'Add one ' + name(card)"
           >
             <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
@@ -76,19 +76,22 @@
         <ng-container *ngIf="foilMode">
           <button
             class="row-btn row-dec"
-            [appNeedsConnection]="card.quantity === 0"
-            (click)="rowDec.emit(card)"
+            appNeedsConnection
+            [offButFocusable]="card.quantity === 0"
+            (click)="card.quantity && press($event, card, rowDec)"
             title="Remove regular"
-            [attr.aria-label]="card.quantity ? 'Remove regular' : 'Remove regular: none owned'"
+            [attr.aria-label]="
+              'Remove one regular ' + name(card) + (card.quantity ? '' : ': none owned')
+            "
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <button
             class="row-btn row-inc"
             appNeedsConnection
-            (click)="rowInc.emit(card)"
+            (click)="press($event, card, rowInc)"
             title="Add regular"
-            aria-label="Add regular"
+            [attr.aria-label]="'Add one regular ' + name(card)"
           >
             <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
@@ -97,18 +100,18 @@
           <button
             class="row-btn row-dec row-foil"
             appNeedsConnection
-            (click)="rowDecFoil.emit(card)"
+            (click)="press($event, card, rowDecFoil)"
             title="Remove foil"
-            aria-label="Remove foil"
+            [attr.aria-label]="'Remove one foil ' + name(card)"
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <button
             class="row-btn row-inc row-foil"
             appNeedsConnection
-            (click)="rowIncFoil.emit(card)"
+            (click)="press($event, card, rowIncFoil)"
             title="Add foil"
-            aria-label="Add foil"
+            [attr.aria-label]="'Add one foil ' + name(card)"
           >
             <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>

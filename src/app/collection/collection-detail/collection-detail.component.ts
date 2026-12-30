@@ -1285,7 +1285,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   decrementNormal(card: CollectionCardDto): void {
-    this.adjustCurrent(card, 'normal', -1);
+    this.removeOne(card, 'normal');
   }
 
   incrementFoil(card: CollectionCardDto): void {
@@ -1293,7 +1293,13 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   decrementFoil(card: CollectionCardDto): void {
-    this.adjustCurrent(card, 'foil', -1);
+    this.removeOne(card, 'foil');
+  }
+
+  private removeOne(card: CollectionCardDto, finish: CopyFinish): void {
+    const current = this.collection()?.cards.find((c) => c.id === card.id) ?? card;
+    if (finishTotal(current) <= 1) this.focusPastTile(card);
+    this.adjustCurrent(current, finish, -1);
   }
 
   /** A press of a tile's finish counter (MtgEngine#637): the tile is a row the binder holds. */
@@ -1304,14 +1310,16 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The card's last copy takes its tile away, and with it the strip or sheet control that was
-   * pressed. Focus goes to the next tile's open button (the one before it at the grid's end),
-   * else to Add cards: never to the page.
+   * The card's last copy takes its tile or Build row away, and with it the control that was
+   * pressed. Focus goes to the next one (the one before it at the end), else to Add cards, or
+   * to the search field in Build: never to the page.
    */
   private focusPastTile(card: CollectionCardDto): void {
     const root = this.host.nativeElement;
-    const wraps = Array.from(root.querySelectorAll<HTMLElement>('.card-wrap[data-card-id]'));
-    const at = wraps.findIndex((w) => w.dataset['cardId'] === card.id);
+    const wraps = Array.from(
+      root.querySelectorAll<HTMLElement>('.card-wrap[data-card-id], .side-list-row[data-tile-key]'),
+    );
+    const at = wraps.findIndex((w) => (w.dataset['cardId'] ?? w.dataset['tileKey']) === card.id);
     const focused = document.activeElement;
     if (at < 0) return;
     // The touch sheet and the tile's open menu both sit on <body>.
@@ -1319,8 +1327,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     // mutation-gate equivalent `focused.closest`: a document always has an active element (<body> at least).
     if (!onTile && !focused?.closest('.qty-sheet')) return;
     const next = wraps[at + 1] ?? wraps[at - 1];
+    // A mouse row draws no open button: its plus takes the focus.
     const target =
-      next?.querySelector<HTMLElement>('.card-open') ?? root.querySelector<HTMLElement>('.add-btn');
+      Array.from(next?.querySelectorAll<HTMLElement>('.card-open, .row-inc') ?? []).find(
+        (el) => el.getClientRects().length > 0,
+      ) ??
+      root.querySelector<HTMLElement>(
+        this.swapMode ? 'app-card-search-panel .search-input' : '.add-btn',
+      );
     // mutation-gate equivalent `target.focus`: the header's Add cards is always there.
     target?.focus();
     // The sheet keeps focus inside itself until it closes, then lets it fall: catch it there.

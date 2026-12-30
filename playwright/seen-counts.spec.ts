@@ -13,6 +13,7 @@ import { join } from 'node:path';
 import { noUnansweredApi } from './support/open-route';
 import fixture from './fixtures/collection-detail.json';
 import { deck100 } from './support/deck-100';
+import { signetCard } from './support/arcane-signet';
 
 const detail = structuredClone(fixture);
 const art = process.env['COUNT_ART_DIR'];
@@ -191,6 +192,10 @@ test('Build rows only change counts on visible buttons and clear Undo', async ({
     await settle(row);
     await capture(page, 'hover');
     await expect(group).toHaveCSS('opacity', '1');
+    // A click leaves focus on the button: the pair must still go with the pointer.
+    await plus.click();
+    await page.mouse.move(0, 0);
+    await expect(group).toHaveCSS('opacity', '0');
     return;
   }
   const visible = () =>
@@ -208,6 +213,10 @@ test('Build rows only change counts on visible buttons and clear Undo', async ({
 
   expect.soft(await visible()).toBeGreaterThanOrEqual(4);
   // One pair, regular copies, on the name's line; foil is in the sheet.
+  const card = (await row.locator('.row-name').textContent())!.trim();
+  await expect.soft(row.getByRole('button', { name: 'Add one regular ' + card })).toBeVisible();
+  // The focus ring stands outside the button, at the row's edge: the row must not cut it.
+  await expect.soft(row).toHaveCSS('overflow', 'visible');
   const sizes = await row.locator('.row-btn:visible').evaluateAll((bs) =>
     bs.map((b) => {
       const r = b.getBoundingClientRect();
@@ -317,7 +326,7 @@ test('Build rows keep a foil-only card to its foils', async ({ page }, info) => 
   await expect(row.getByRole('img', { name: '2 foil' }).locator('.count-tab-face')).toHaveText(
     '2✦',
   );
-  const minus = row.getByRole('button', { name: 'Remove regular: none owned' });
+  const minus = row.getByRole('button', { name: /^Remove one regular .+: none owned$/ });
   await expect(minus).toBeDisabled();
   const box = (await minus.boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
@@ -407,4 +416,77 @@ test('quick presses write confirmed counts without a conflict', async ({ page })
     [1, 2, 3].map((n) => ({ quantity: n + 1, quantityFoil: 0, seen: snapshot(n) })),
   );
   expect(server.conflicts()).toBe(0);
+});
+
+test('Build rows open Insights under the header, above the panes', async ({ page }, info) => {
+  test.skip(!info.project.use.hasTouch);
+  const server = binder(4);
+  await server.open(page);
+  await controls(page, true);
+  await settle(page);
+  const header = page.locator('app-collection-detail .detail-header');
+  const bottom = async () => {
+    const box = (await header.boundingBox())!;
+    return box.y + box.height;
+  };
+  // Build opens on the panes: the header is above them, out of view.
+  await expect(header).not.toBeInViewport();
+  const panes = (await page.locator('app-collection-detail .detail-body').boundingBox())!;
+  expect(await bottom()).toBeLessThanOrEqual(panes.y + 1);
+
+  await page.route('**/api/collections/*/value-history*', (r) => r.fulfill({ json: [] }));
+  await header.getByRole('button', { name: 'Insights' }).focus();
+  await page.keyboard.press('Enter');
+  const insights = page.locator('app-collection-insights');
+  await expect(insights).toBeAttached();
+  await settle(page);
+  await expect(insights).toBeInViewport();
+  expect((await insights.boundingBox())!.y).toBeGreaterThanOrEqual((await bottom()) - 1);
+});
+
+for (const [via, rest] of [
+  ['row', 'another card'],
+  ['sheet', 'another card'],
+  ['row', 'no card'],
+] as const)
+  test(`Build rows keep focus when the ${via} removes a last copy, ${rest} left`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    const server = binder(1, rest === 'no card' ? [] : undefined);
+    await server.open(page);
+    await controls(page, true);
+    await settle(page);
+    const rows = page.locator('app-card-side-list .side-list-row');
+    if (via === 'row') await rows.first().locator('.row-dec').first().tap();
+    else {
+      await rows.first().locator('.card-open').tap();
+      await page.locator('.qty-sheet .fc-dec').first().tap();
+    }
+    await expect.poll(() => server.count()).toBe(0);
+    await settle(page);
+    await expect(
+      rest === 'no card'
+        ? page.locator('app-card-search-panel .search-input')
+        : page.locator('app-card-side-list .card-open').first(),
+    ).toBeFocused();
+  });
+
+test('Build rows leave a whole search result in view on a tall phone', async ({ page }, info) => {
+  test.skip(!info.project.use.hasTouch);
+  await resize(page, { width: 414, height: 896 });
+  const server = binder(4);
+  await server.open(page);
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [signetCard()] }));
+  // The results ask which of them the binder holds: none.
+  await page.route('**' + path + '/rows', (r) => r.fulfill({ json: [] }));
+  await controls(page, true);
+  await page.locator('app-card-search-panel .search-input').fill('Arcane Signet');
+  // The search debounce runs on Date.now, which openRoute fixed: move the clock past it.
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now + 5000);
+  const result = page.locator('app-card-search-panel .results-list > *').first();
+  await expect(result).toBeAttached();
+  await settle(page);
+  await expect(result).toBeInViewport({ ratio: 1 });
 });

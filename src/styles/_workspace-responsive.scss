@@ -261,6 +261,17 @@
         flex: 0 0 100%;
         min-height: 0;
       }
+      // Reversed: the header comes last, so it stands over Insights and the panes.
+      > .detail-header {
+        order: 1;
+      }
+    }
+    // A tall phone: the list keeps about four rows and the search gets the rest. The search
+    // is the sized pane, so Undo takes its room from the list and no button moves.
+    @media (min-height: 700px) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
+        flex-basis: max(32dvh, 100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1)));
+      }
     }
     app-card-search-panel.is-board.is-open {
       overflow-y: auto;

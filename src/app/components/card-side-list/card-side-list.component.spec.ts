@@ -1,3 +1,4 @@
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { CardSideListComponent } from './card-side-list.component';
 import { CollectionCardDto } from '../../models/card.models';
@@ -73,13 +74,45 @@ describe('CardSideListComponent', () => {
       const row = fixture.nativeElement.querySelector('.side-list-row');
       const minus: HTMLButtonElement = row.querySelector('.row-dec');
       return [
-        minus.disabled,
+        minus.getAttribute('aria-disabled'),
         minus.getAttribute('aria-label'),
         row.querySelector('app-count-tab').getAttribute('aria-label'),
       ];
     };
-    expect(show(0, 2)).toEqual([true, 'Remove regular: none owned', '2 foil']);
-    expect(show(1, 2)).toEqual([false, 'Remove regular', '1 regular · 2 foil']);
+    expect(show(1, 2)).toEqual([null, 'Remove one regular Krenko, Mob Boss', '1 regular · 2 foil']);
+    expect(show(0, 2)).toEqual([
+      'true',
+      'Remove one regular Krenko, Mob Boss: none owned',
+      '2 foil',
+    ]);
+    // Off, but still focusable: a minus that reaches zero keeps focus, and a press does nothing.
+    const minus: HTMLButtonElement = fixture.nativeElement.querySelector('.row-dec');
+    const removed = jasmine.createSpy();
+    component.rowDec.subscribe(removed);
+    expect(minus.disabled).toBeFalse();
+    minus.click();
+    expect(removed).not.toHaveBeenCalled();
+  });
+
+  it('gives a finger on a hover device the sheet instead of a count or a preview', () => {
+    const cards = [makeEntry()];
+    fixture.componentRef.setInput('cards', cards);
+    fixture.detectChanges();
+    spyOn(TestBed.inject(BreakpointsService), 'isTouch').and.returnValue(false);
+    const counts = jasmine.createSpy('counts');
+    const added = jasmine.createSpy('added');
+    component.rowCounts.subscribe(counts);
+    component.rowInc.subscribe(added);
+    const row: HTMLElement = fixture.nativeElement.querySelector('.side-list-row');
+    const tap = (el: Element, pointerType: string) =>
+      el.dispatchEvent(new PointerEvent('click', { bubbles: true, pointerType }));
+    tap(row, 'touch');
+    tap(row.querySelector('.row-inc')!, 'touch');
+    expect(counts.calls.allArgs()).toEqual([[cards[0]], [cards[0]]]);
+    expect(added).not.toHaveBeenCalled();
+    expect(component.expandedId).toBeNull();
+    tap(row.querySelector('.row-inc')!, 'mouse');
+    expect(added).toHaveBeenCalledOnceWith(cards[0]);
   });
 
   it('requests counts for the chosen narrow row without expanding a preview', () => {
