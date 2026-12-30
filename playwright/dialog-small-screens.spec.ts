@@ -104,11 +104,15 @@ const HOSTS: Host[] = [
     actions: ['Cancel', 'Import'],
   },
   {
-    name: 'Import Deck, from a URL',
+    name: 'Import Deck, with a file',
     open: async (page, context) => {
       await openScreen(page, context, 'decks');
       const dialog = await openDialog(page, 'Import Deck');
-      await dialog.getByRole('tab', { name: 'From URL' }).click();
+      await dialog.locator('input[type=file]').setInputFiles({
+        name: 'blue.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('1 Island'),
+      });
       return dialog;
     },
     actions: ['Cancel', 'Import'],
@@ -119,17 +123,17 @@ const HOSTS: Host[] = [
       await page.route('**/api/decks/import*', (r) =>
         r.fulfill({
           status: 400,
-          json: { title: 'Bad request', detail: 'No cards were found in that list.' },
+          json: { title: 'Bad request', detail: 'The list has no card lines.' },
         }),
       );
       await openScreen(page, context, 'decks');
       const dialog = await openDialog(page, 'Import Deck');
-      await dialog.locator('textarea').fill('1 Sol Ring');
+      await dialog.locator('textarea').fill('// comment');
       await dialog.getByRole('button', { name: 'Import', exact: true }).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
       return dialog;
     },
-    actions: ['← Back', 'Close'],
+    actions: ['Cancel', 'Try again'],
   },
   {
     name: 'Set Format',
@@ -242,7 +246,8 @@ for (const { screen, name, width, height, scale, action } of [
     // Enable the action without scrolling it into view as a locator click would.
     if (name === 'New Collection') await dialog.getByLabel('Name').fill('Modern');
     else await dialog.getByLabel('Deck List').fill('1 Sol Ring');
-    const button = body.getByRole('button', { name: action, exact: true });
+    // New Collection keeps its action in the body, the import window in the footer.
+    const button = dialog.getByRole('button', { name: action, exact: true });
     await expect(button).toBeEnabled();
     expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
     expect(await pressable(button)).toBe(true);

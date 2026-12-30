@@ -137,6 +137,10 @@ const WINDOWS_UNDER_LINE: Record<
     (await BAR_WINDOWS['Import cards'](page, context)).dialog,
   'the card window': async (page, context) =>
     (await BAR_WINDOWS['the card window'](page, context)).dialog,
+  'Import Deck': async (page, context) => {
+    await openScreen(page, context, 'decks');
+    return openDialog(page, 'Import Deck');
+  },
   'Build’s filters': async (page, context) =>
     (await BAR_WINDOWS['Build’s filters'](page, context)).dialog,
   'the keyword sheet': async (page, context) => {
@@ -235,8 +239,14 @@ for (const [name, openWindow] of Object.entries(WINDOWS_UNDER_LINE)) {
       );
       expect(squeezed).toEqual([]);
       // Where the window takes the whole screen, navbar included, no band is left over the line.
-      const top = await window.evaluate((el) => el.getBoundingClientRect().top);
-      if (top <= 0.5) expect((await line.boundingBox())!.y, 'the line is at the top').toBe(0);
+      // A window whose backdrop covers the navbar starts lower, so its own top does not tell.
+      const whole = await window.evaluate((el) => {
+        const box = el.getBoundingClientRect();
+        if (box.top <= 0.5) return true;
+        const navbar = document.elementFromPoint(10, 10)?.closest('app-navbar');
+        return box.width >= innerWidth - 0.5 && box.bottom >= innerHeight - 0.5 && !navbar;
+      });
+      if (whole) expect((await line.boundingBox())!.y, 'the line is at the top').toBe(0);
     });
   }
 }

@@ -5,7 +5,7 @@ import { provideMockStore } from '@ngrx/store/testing';
 import { DeckApiService, SuggestionStreamEvent } from './deck-api.service';
 import { CollectionUndoService } from './collection-undo.service';
 
-describe('DeckApiService updateDeck', () => {
+describe('DeckApiService writes', () => {
   let api: DeckApiService;
   let http: HttpTestingController;
   beforeEach(() => {
@@ -21,6 +21,25 @@ describe('DeckApiService updateDeck', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());
+
+  for (const options of [{}, { name: 'A & B', format: 'brawl' }]) {
+    it('posts a single file part with only the chosen overrides ' + JSON.stringify(options), () => {
+      const file = new File(['1 Island'], 'blue.txt');
+      const request = { file, ...options };
+      api.importDeck(request).subscribe();
+      const req = http.expectOne(
+        '/api/decks/import/file' + (options.name ? '?name=A%20%26%20B&format=brawl' : ''),
+      );
+      expect(req.request.method).toBe('POST');
+      const parts: string[] = [];
+      req.request.body.forEach((value: File, key: string) => {
+        parts.push(key);
+        expect(value).toBe(file);
+      });
+      expect(parts).toEqual(['file']);
+      req.flush({});
+    });
+  }
 
   // PUT /api/decks/{id} is a merge patch on the server, so the client sends exactly what the
   // caller set, in one request: no read-before-write, no fields filled in from elsewhere.

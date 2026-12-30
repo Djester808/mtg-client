@@ -1,3 +1,4 @@
+import { DeckImportDialogComponent } from './deck-import-dialog.component';
 import { DeckListService } from './deck-list.service';
 import { SearchInputComponent } from '../../components/search-input/search-input.component';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
@@ -42,7 +43,7 @@ import {
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import { DeckDto, ImportDeckResult } from '../../services/deck-api.service';
+import { DeckDto } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
@@ -85,6 +86,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     LoadErrorComponent,
     NeedsConnectionDirective,
     SaveStatusComponent,
+    DeckImportDialogComponent,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
@@ -128,17 +130,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
   private readonly sendSave = injectSaveAnswer();
   readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
   readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
-
-  // ---- Import modal state --------------------------------
-  showImportModal = false;
-  importTab: 'text' | 'url' = 'text';
-  importName = '';
-  importText = '';
-  importUrl = '';
-  importFormat: string | null = null;
-  importState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
-  importResult: ImportDeckResult | null = null;
-  importError = '';
 
   constructor(
     private store: Store<AppState>,
@@ -563,76 +554,6 @@ export class DeckListComponent implements OnInit, OnDestroy {
     // replaced was the focused element.
     this.cdr.detectChanges();
     focusTileMenuButton(this.host.nativeElement, 'data-deck-id', id);
-  }
-
-  // ---- Import deck ----------------------------------------
-
-  openImportModal(): void {
-    this.importName = '';
-    this.importText = '';
-    this.importUrl = '';
-    this.importFormat = null;
-    this.importTab = 'text';
-    this.importState = 'idle';
-    this.importResult = null;
-    this.importError = '';
-    this.showImportModal = true;
-    this.cdr.markForCheck();
-  }
-
-  closeImportModal(): void {
-    this.showImportModal = false;
-    this.cdr.markForCheck();
-  }
-
-  submitImport(): void {
-    const hasText = this.importTab === 'text' && this.importText.trim().length > 0;
-    const hasUrl = this.importTab === 'url' && this.importUrl.trim().length > 0;
-    if (!hasText && !hasUrl) return;
-
-    this.importState = 'loading';
-    this.cdr.markForCheck();
-
-    this.list.importDeck(
-      {
-        name: this.importName.trim() || 'Imported Deck',
-        text: this.importTab === 'text' ? this.importText : undefined,
-        url: this.importTab === 'url' ? this.importUrl.trim() : undefined,
-        format: this.importFormat,
-      },
-      (result) => {
-        this.importResult = result;
-        this.showImportStep('done', '[data-import-outcome-focus]');
-      },
-      (message) => {
-        this.importError = message;
-        this.showImportStep('error', '[data-import-outcome-focus]');
-      },
-    );
-  }
-
-  /** From the error back to the form, at the field that holds the list or link. */
-  backToImportForm(): void {
-    this.showImportStep('idle', '.import-textarea, .import-modal input[type=url]');
-  }
-
-  /**
-   * Swaps the import dialog's body. The control that had focus goes with the old body, so
-   * focus moves to `focusSelector` in the new one rather than dropping out of the dialog.
-   */
-  private showImportStep(state: 'idle' | 'done' | 'error', focusSelector: string): void {
-    this.importState = state;
-    this.cdr.detectChanges();
-    this.host.nativeElement
-      .querySelector<HTMLElement>(`.import-modal :is(${focusSelector})`)
-      ?.focus();
-  }
-
-  goToImportedDeck(): void {
-    if (this.importResult) {
-      this.closeImportModal();
-      this.router.navigate(['/deck', this.importResult.deck.id]);
-    }
   }
 
   // ---- Cover picker ---------------------------------------

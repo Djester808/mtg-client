@@ -398,6 +398,15 @@ export const IMPORT_TOO_LARGE = 'The file is larger than 2 MB. Split it and impo
  */
 export const IMPORT_PREVIEW_TIMEOUT_MS = 60_000;
 
+/** Native file inputs handle both the picker and drops. A deck can also be dropped on its list. */
+export function pickedImportFile(files: FileList | null, deck = false) {
+  const file = files?.[0] ?? null;
+  const error = file ? importFileError(file) : '';
+  if (deck && file && !error && file.name.includes('.') && !/\.(txt|csv|dek)$/i.test(file.name))
+    return { file, error: 'Choose a TXT, CSV or DEK file.' };
+  return { file, error };
+}
+
 /** Why this file cannot be previewed before it is sent, or '' when it can. */
 export function importFileError(file: File | null): string {
   if (!file) return 'Choose a CSV or TXT file to import.';
