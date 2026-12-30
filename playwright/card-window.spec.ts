@@ -446,7 +446,7 @@ test('a failed picture on the smallest face cuts no word', async ({ page }, info
     while (walker.nextNode()) {
       const range = document.createRange();
       range.selectNodeContents(walker.currentNode);
-      for (const r of range.getClientRects())
+      for (const r of Array.from(range.getClientRects()))
         if (r.left < box.left || r.right > box.right || r.top < box.top || r.bottom > box.bottom)
           bad.push(walker.currentNode.textContent!);
     }
