@@ -1,3 +1,4 @@
+import { fakeAsync, flush, tick } from '@angular/core/testing';
 import { PlaceKeeper } from './card-modal-place';
 
 describe('PlaceKeeper', () => {
@@ -309,35 +310,27 @@ describe('PlaceKeeper', () => {
   });
 
   for (const type of ['scroll', 'click', 'keyup']) {
-    it(`notes the place on a ${type} inside the window`, async () => {
+    it(`notes the place on a ${type} inside the window`, fakeAsync(() => {
       const keeper = new PlaceKeeper(host);
-      const look = keeper.look.bind(keeper);
-      let noted: () => void = () => {};
-      spyOn(keeper, 'look').and.callFake(() => {
-        look();
-        noted();
-      });
-      /** The next note of the place, however long the machine takes over it. */
-      const note = () => new Promise<void>((done) => (noted = done));
-      // A click or a key has to note the place itself: no scroll report may do it for them.
-      const hush = (e: Event) => e.stopImmediatePropagation();
       keeper.watch();
-      const first = note();
       column().scrollTop = 260;
-      await first;
-      if (type !== 'scroll') window.addEventListener('scroll', hush, true);
-      try {
+      column().dispatchEvent(new Event('scroll'));
+      // Stay in one browser turn. A real scroll report cannot stand in for a click or key,
+      // and a delayed frame cannot leave a window-wide scroll blocker behind (#1108).
+      if (type === 'scroll') {
         column().scrollTop = 180;
-        const second = note();
-        if (type !== 'scroll') column().dispatchEvent(new Event(type, { bubbles: true }));
-        await second;
-      } finally {
-        window.removeEventListener('scroll', hush, true);
+        column().dispatchEvent(new Event('scroll'));
+        flush(); // the trailing note and its throttle
+      } else {
+        column().dispatchEvent(new Event(type, { bubbles: true }));
+        column().scrollTop = 180; // the click or key changes the layout before the next frame
+        tick(16);
+        flush(); // the initial scroll throttle
       }
       const restore = keeper.turn();
       column().scrollTop = 0;
       restore(false);
       expect(column().scrollTop).toBe(180);
-    });
+    }));
   }
 });
