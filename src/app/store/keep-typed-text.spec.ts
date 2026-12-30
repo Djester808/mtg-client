@@ -298,6 +298,15 @@ for (const list of lists) {
         expect(messages()).toEqual([['error', 'Server broke']]);
       });
 
+      it('toasts a refusal once when the window was closed before the page was left', () => {
+        const write = submitted();
+        advance(5000);
+        click(cancel);
+        f.destroy();
+        refuse(write);
+        expect(messages()).toEqual([['error', 'Server broke']]);
+      });
+
       it('says what was created when the answer arrives after the page is left', () => {
         const write = submitted();
         f.destroy();
@@ -345,8 +354,12 @@ for (const list of lists) {
         ['Escape', () => press('.modal', 'Escape')],
         ['the backdrop', () => click('.modal-overlay')],
       ] as const) {
-        it(`lets ${way} close the window after 5 seconds`, () => {
-          const write = unanswered();
+        it(`keeps ${way} shut until 5 seconds, then lets it close the window`, () => {
+          const write = submitted();
+          advance(4999);
+          leave();
+          expect(el('.modal')).not.toBeNull();
+          advance(1);
           leave();
           expect(el('.modal')).toBeNull();
           expect(write.cancelled).toBeFalse();
@@ -600,6 +613,20 @@ for (const list of lists) {
           expect(el('app-save-status [role=alert]').textContent!.trim()).toBe('Server broke');
         });
       }
+
+      it('holds the next save for 5 seconds again after a slow one was left', () => {
+        const write = renaming();
+        advance(5000);
+        edit(second);
+        type(input, 'Second draft');
+        press(input, 'Enter');
+        press(input, 'Escape');
+        expect(el(input)?.value).toBe('Second draft');
+        expect(el(input)?.readOnly).toBeTrue();
+        // Writes go one at a time: the second is sent once the first is answered.
+        refuse(write);
+        refuse(put(second, 'Second draft'));
+      });
 
       it('keeps a rename pending when New finishes first', () => {
         const rename = renaming();
