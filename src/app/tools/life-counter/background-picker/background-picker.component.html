@@ -40,12 +40,14 @@
       <ng-container *ngIf="canSearchCards(); else signedOut">
         <app-search-input
           placeholder="Search cards for art…"
+          (valueChange)="editing()"
           (debouncedChange)="onQuery($event)"
         ></app-search-input>
 
         <app-load-error
           inline
           *ngIf="searchFailed as failure"
+          [reasonOnly]="!!failure.refused"
           heading="Search didn't work"
           [message]="failure.message"
           [busy]="searching"
