@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { ExploreScrollDirective } from '../shared/explore-scroll.directive';
 import { ExploreInsightsComponent } from './explore-insights/explore-insights.component';
 import { CommanderDirectoryComponent } from './commander-directory/commander-directory.component';
@@ -33,6 +34,7 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
   selector: 'app-explore',
   standalone: true,
   imports: [
+    TileArtComponent,
     ExploreScrollDirective,
     ExploreInsightsComponent,
     CommanderDirectoryComponent,

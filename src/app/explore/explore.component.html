@@ -8,9 +8,7 @@
   <a routerLink="/community/explore" class="back-link">← Explore</a>
   @if (page(); as p) {
     <header class="explore-hero">
-      @if (p.subject.imageUriArtCrop) {
-        <img [src]="p.subject.imageUriArtCrop" alt="" />
-      }
+      <app-tile-art framed [src]="p.subject.imageUriArtCrop" />
       <div>
         <p class="eyebrow">
           EDHREC ·
@@ -145,7 +143,7 @@
     }
     @if (daily(); as featured) {
       <section class="explore-hero">
-        <img *ngIf="featured.card?.imageUriArtCrop" [src]="featured.card!.imageUriArtCrop" alt="" />
+        <app-tile-art framed [src]="featured.card?.imageUriArtCrop" />
         <div>
           <h2>Commander of the day</h2>
           <a [routerLink]="link(featured)">{{ featured.name }}</a>
@@ -307,11 +305,13 @@
                   (click)="viewedCard.set(card)"
                   [attr.aria-label]="'View ' + entry.name"
                 >
-                  @if (card.imageUriNormal) {
-                    <img [src]="card.imageUriNormal" [alt]="entry.name" loading="lazy" />
-                  } @else {
-                    <span>{{ entry.name }}</span>
-                  }
+                  <app-tile-art
+                    framed
+                    class="scan fixed-face"
+                    [src]="card.imageUriNormal"
+                    [name]="entry.name"
+                    [lazy]="true"
+                  />
                 </button>
               }
               <div class="entry-info">

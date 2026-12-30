@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { loadFailure } from '../utils/http-error.utils';
 import {
   Component,
@@ -41,6 +42,7 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
   selector: 'app-home',
   standalone: true,
   imports: [
+    TileArtComponent,
     LoadErrorComponent,
     LoadMoreDirective,
     CommonModule,

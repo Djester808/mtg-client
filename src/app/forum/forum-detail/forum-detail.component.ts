@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   Component,
   OnInit,
@@ -66,6 +67,7 @@ import {
   selector: 'app-forum-detail',
   standalone: true,
   imports: [
+    TileArtComponent,
     LoadErrorComponent,
     CommonModule,
     FormsModule,

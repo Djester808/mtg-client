@@ -233,23 +233,23 @@
         (click)="openCard(card)"
         (keydown.enter)="openCard(card)"
         (keydown.space)="openCard(card); $event.preventDefault()"
+        [attr.role]="card.imageUriNormalBack ? 'group' : 'button'"
+        [attr.aria-label]="card.name"
         [title]="card.name"
       >
-        <img
-          *ngIf="card.imageUriNormal; else textCard"
-          class="card-img"
+        <app-tile-art
+          framed
+          class="card-img fixed-face"
           [src]="cardImage(card)"
-          [alt]="card.name"
-          loading="lazy"
+          [name]="card.name"
+          [lazy]="true"
         />
-        <ng-template #textCard>
-          <div class="card-text-face">
-            <div class="ctf-name">{{ card.name }}</div>
-            <app-mana-cost [cost]="card.manaCost" class="ctf-cost"></app-mana-cost>
-            <div class="ctf-type">{{ card.cardTypes.join(' ') }}</div>
-            <div class="ctf-oracle">{{ card.oracleText }}</div>
-          </div>
-        </ng-template>
+        <div *ngIf="!card.imageUriNormal" class="card-text-face">
+          <div class="ctf-name">{{ card.name }}</div>
+          <app-mana-cost [cost]="card.manaCost" class="ctf-cost"></app-mana-cost>
+          <div class="ctf-type">{{ card.cardTypes.join(' ') }}</div>
+          <div class="ctf-oracle">{{ card.oracleText }}</div>
+        </div>
         <button
           *ngIf="card.imageUriNormalBack"
           class="card-flip-btn"

@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { loadFailure, describeAiError } from '../../utils/http-error.utils';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import {
@@ -46,6 +47,7 @@ interface SuggestionSection {
   selector: 'app-commander-detail',
   standalone: true,
   imports: [
+    TileArtComponent,
     LoadErrorComponent,
     CommonModule,
     TabKeysDirective,
