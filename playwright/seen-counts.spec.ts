@@ -4,6 +4,7 @@ import {
   tokenDump,
   routeFixtures,
   expect,
+  fonts,
   openRoute,
   resize,
   settle,
@@ -52,14 +53,15 @@ const route = {
 };
 
 // Both pages use one server. Omitting seen still replaces the counts, just as on the API.
-function binder(start: number) {
+function binder(start: number, name = initial.cardDetails.name) {
   let count = start;
   const writes: unknown[] = [];
   let conflicts = 0;
   let queries = 0;
   let release: () => void;
   const delay = new Promise<void>((resolve) => (release = resolve));
-  const row = () => ({ ...initial, ...snapshot(count) });
+  const card1 = { ...initial, cardDetails: { ...initial.cardDetails, name } };
+  const row = () => ({ ...card1, ...snapshot(count) });
   const summary = () => ({
     ...detail.pageData,
     valuation: { ...detail.pageData.valuation, copies: count + 1 },
@@ -323,54 +325,68 @@ test('Undo then plus uses the restored row before the page reload', async ({ pag
   await expect(page.getByText(/another device/)).toHaveCount(0);
 });
 
-test('stalled press reloads once and the message clears the counter', async ({ page }, info) => {
-  const server = binder(1);
-  await page.clock.install();
-  await server.open(page, true);
-  const local = await controls(page);
-  const queries = server.queries();
-  await local.plus.click();
-  await expect.poll(() => server.writes.length).toBe(1);
-  await page.clock.fastForward(20001);
-  const toast = page.locator('.toast-stack .toast');
-  await expect(toast).toContainText(
-    initial.cardDetails.name + ' may have changed. The server did not reply.',
-    { timeout: 3500 },
-  );
-  await expect(local.count).toHaveText('1');
-  expect(server.queries()).toBe(queries + 1);
-  expect(server.writes).toEqual([{ quantity: 2, quantityFoil: 0, seen: snapshot(1) }]);
-  for (const [width, height] of info.project.name === 'se-375'
-    ? [
-        [375, 667],
-        [320, 568],
-      ]
-    : [[1280, 800]]) {
-    await resize(page, { width, height });
-    await textScale(page, 2);
-    await settle(page);
-    await capture(page, 'timeout-' + width);
-    await tokenDump(page.locator('.toast-stack .toast, .toast-stack .toast *'), 'timeout-' + width);
-    const box = (await toast.boundingBox())!;
-    const plus = (await local.plus.boundingBox())!;
-    await tokenDump(local.plus, 'counter-' + width);
-    expect(box.y).toBeGreaterThanOrEqual(0);
-    expect(
-      await toast.evaluate(
-        (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
-      ),
-    ).toBe(true);
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(width);
-    expect(box.y + box.height).toBeLessThanOrEqual(height);
-    expect(
-      box.y + box.height <= plus.y ||
-        box.y >= plus.y + plus.height ||
-        box.x >= plus.x + plus.width ||
-        box.x + box.width <= plus.x,
-    ).toBe(true);
-  }
-});
+// The long name makes the sheet's title and the message taller: no edge is left free.
+for (const name of [initial.cardDetails.name, 'Acornelia, Fashionable Filcher']) {
+  test(`stalled press reloads once and the message clears the counter: ${name}`, async ({
+    page,
+  }, info) => {
+    const server = binder(1, name);
+    await page.clock.install();
+    // The wider face a Linux runner draws: the message wraps to more lines in it.
+    await fonts(page, 'dejavu');
+    await server.open(page, true);
+    const local = await controls(page);
+    const queries = server.queries();
+    await local.plus.click();
+    await expect.poll(() => server.writes.length).toBe(1);
+    await page.clock.fastForward(20001);
+    const toast = page.locator('.toast-stack .toast');
+    await expect(toast).toContainText(name + ' may have changed. The server did not reply.', {
+      timeout: 3500,
+    });
+    await expect(local.count).toHaveText('1');
+    expect(server.queries()).toBe(queries + 1);
+    expect(server.writes).toEqual([{ quantity: 2, quantityFoil: 0, seen: snapshot(1) }]);
+    for (const [width, height] of info.project.name === 'se-375'
+      ? [
+          [375, 667],
+          [320, 568],
+        ]
+      : [[1280, 800]]) {
+      await resize(page, { width, height });
+      await textScale(page, 2);
+      await settle(page);
+      await capture(page, `timeout-${width}-${name.length}`);
+      await tokenDump(
+        page.locator('.toast-stack .toast, .toast-stack .toast *'),
+        `timeout-${width}-${name.length}`,
+      );
+      const box = (await toast.boundingBox())!;
+      await tokenDump(local.plus, `counter-${width}-${name.length}`);
+      expect(box.y).toBeGreaterThanOrEqual(0);
+      expect(
+        await toast.evaluate(
+          (el) => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight,
+        ),
+      ).toBe(true);
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+      expect(box.y + box.height).toBeLessThanOrEqual(height);
+      // The counter, and on touch every other button of its sheet, stays in sight.
+      const sheet = await page.locator('.qty-sheet-body').locator('button, .fc-num').all();
+      for (const control of [local.plus, ...sheet]) {
+        const at = (await control.boundingBox())!;
+        expect(
+          box.y + box.height <= at.y ||
+            box.y >= at.y + at.height ||
+            box.x >= at.x + at.width ||
+            box.x + box.width <= at.x,
+          await control.evaluate((el) => `the message covers ${el.className} "${el.textContent}"`),
+        ).toBe(true);
+      }
+    }
+  });
+}
 
 test('deck moves all three new copies to Maybe as soon as the rules allow it', async ({
   page,
