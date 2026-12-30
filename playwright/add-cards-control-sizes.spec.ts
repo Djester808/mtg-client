@@ -273,7 +273,7 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
       if (host === 'modal') {
         await page.locator('.result-art').first().click();
         scope = 'app-card-modal';
-        button = '.modal-action-btn';
+        button = '.fc-add';
       }
       if (host === 'commander') button += '.is-labeled';
     }
@@ -392,7 +392,7 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
           }),
         );
         expect(sizes.length).toBeGreaterThanOrEqual(['fit', 'rows', 'tile'].includes(host) ? 2 : 1);
-        const h = host === 'modal' ? 44 : target(width);
+        const h = target(width);
         for (const [w, height] of sizes) {
           expect.soft(height, where).toBe(h);
           if (!['modal', 'commander'].includes(host)) expect.soft(w, where).toBe(h);

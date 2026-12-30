@@ -1,0 +1,41 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/form-controls' as *;
+
+// The language or board row and the finish counter, under the art (MtgEngine#636).
+:host {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  flex-shrink: 0;
+  padding: 4px 16px 12px;
+  border-top: 1px solid var(--border-dim);
+  background: var(--bg-raised);
+}
+
+.board-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: var(--ctl-h);
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border-dim);
+  @include ctl-label;
+  color: var(--text-primary);
+  > span + span {
+    color: var(--text-secondary);
+  }
+  app-select-menu {
+    @include form-select;
+    min-width: 0;
+  }
+}
+.fc-add {
+  @include ctl-button(primary);
+  // Centre both the glyph and the label, even when the words take two lines.
+  white-space: normal;
+  line-height: 1.2;
+  width: 100%;
+  margin-top: 8px;
+}

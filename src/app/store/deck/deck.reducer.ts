@@ -1,5 +1,5 @@
 import { CollectionCardDto } from '../../models/card.models';
-import { finishTotal } from '../../models/card-finishes';
+import { finishQuantity, withFinishQuantity, finishTotal } from '../../models/card-finishes';
 import { createReducer, on } from '@ngrx/store';
 import { DeckDto, DeckDetailDto } from '../../services/deck-api.service';
 import { DeckActions } from './deck.actions';
@@ -220,7 +220,19 @@ export function buildTarget(cards: CollectionCardDto[], row: CollectionCardDto) 
   );
 }
 
-export function changeCopy(row: CollectionCardDto, delta: 1 | -1) {
+/** The counts that add one copy of `finish`. A step without a finish adds a regular copy. */
+export function oneCopy(finish?: BuildStep['finish']) {
+  return {
+    quantity: !finish || finish === 'nonfoil' ? 1 : 0,
+    ...(finish === 'foil' ? { quantityFoil: 1 } : {}),
+    ...(finish === 'etched' ? { quantityEtched: 1 } : {}),
+  };
+}
+
+export function changeCopy(row: CollectionCardDto, delta: 1 | -1, finish?: BuildStep['finish']) {
+  // A modal press names the finish. Never borrow from another finish after a failed add.
+  if (finish)
+    return withFinishQuantity(row, finish, Math.max(0, finishQuantity(row, finish) + delta));
   if (delta === 1 || row.quantity) return { ...row, quantity: row.quantity + delta };
   if (row.quantityFoil) return { ...row, quantityFoil: row.quantityFoil - 1 };
   return { ...row, quantityEtched: (row.quantityEtched ?? 0) - 1 };
@@ -254,14 +266,16 @@ export function withBuildSteps(state: DeckState) {
   const deck = state.activeDeck;
   if (!deck || !state.buildSteps?.length) return deck;
   let cards = deck.cards;
-  for (const { deckId, row, delta } of state.buildSteps) {
+  for (const { deckId, row, delta, finish } of state.buildSteps) {
     if (deckId !== deck.id) continue;
     const current = buildTarget(cards, row);
     // mutation-gate equivalent `delta <= 0`: Build steps come only from row and preview buttons that send 1 or -1.
     if (!current && delta < 0) continue;
-    const next = current
-      ? changeCopy(current, delta)
-      : { ...row, quantity: 1, quantityFoil: 0, quantityEtched: 0 };
+    const next = changeCopy(
+      current ?? { ...row, quantity: 0, quantityFoil: 0, quantityEtched: 0 },
+      delta,
+      finish,
+    );
     cards = replaceRow(cards, current, finishTotal(next) ? next : null);
   }
   return { ...deck, cards };

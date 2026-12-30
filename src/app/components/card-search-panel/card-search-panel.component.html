@@ -658,16 +658,28 @@
   @if (workspace && breakpoints.isNavCollapsed()) {
     <app-collection-undo modal-footer [localBanner]="true" />
   }
-  <div extra class="modal-extra-wrap" *ngIf="workspace && commanderCard">
-    <button
-      class="modal-action-btn"
-      [disabled]="isSynergyLoading(previewCard.oracleId)"
-      (click)="requestFit(previewCard, $event)"
-    >
-      Fit?
-    </button>
+  <button
+    *ngIf="isDeckContext && commanderCard"
+    title-action
+    type="button"
+    class="modal-title-btn"
+    [attr.aria-disabled]="isSynergyLoading(previewCard.oracleId) || null"
+    (click)="!isSynergyLoading(previewCard.oracleId) && requestFit(previewCard, $event)"
+  >
+    Does it fit?
+  </button>
+  <div
+    #fitResult
+    *ngIf="isDeckContext && commanderCard"
+    action-result
+    class="fit-result"
+    role="status"
+  >
+    @if (isSynergyLoading(previewCard.oracleId)) {
+      Checking fit…
+    }
     @if (getSynergyScore(previewCard.oracleId); as score) {
-      <span>{{ score.score }}% {{ score.reason }}</span>
+      {{ score.score }}% {{ score.reason }}
     }
   </div>
   <ng-content select="[buildWarning]" ngProjectAs="[extra-top]" />
@@ -675,37 +687,21 @@
   <div extra-top class="rule-reason" *ngIf="!workspace && resultWarnings(previewCard).length">
     <app-rule-words [words]="resultWarnings(previewCard)" />
   </div>
-  <!-- Deck: the add rides above the art and the remove below it. -->
-  <div extra-top class="modal-extra-wrap modal-extra-wrap--top" *ngIf="isDeckContext">
-    <button
-      type="button"
-      class="modal-action-btn"
-      [disabled]="!previewScryfallId"
-      (click)="addPreviewCard()"
-    >
-      <i class="bi bi-plus-lg" aria-hidden="true"></i>
-      {{
-        commanderFilter
-          ? 'Make commander'
-          : deckCount(previewCard!.oracleId)
-            ? 'Add Another'
-            : 'Add to Deck'
-      }}
-    </button>
-  </div>
-  <div extra class="modal-extra-wrap" *ngIf="isDeckContext && isInDeck(previewCard!)">
-    <button
-      type="button"
-      class="modal-action-btn modal-action-btn--remove"
-      [disabled]="!!workspace && !hasPreviewPrinting()"
-      (click)="removePreviewCard()"
-    >
-      <i class="bi bi-dash-lg" aria-hidden="true"></i> Remove
-    </button>
-  </div>
+  <app-card-actions
+    *ngIf="isDeckContext"
+    extra
+    [board]="commanderFilter ? 'main' : ruleBoard"
+    [deckId]="deckId"
+    [row]="previewRow(previewCard)"
+    [chooseBoard]="!commanderFilter"
+    (boardChange)="boardChange.emit($event)"
+    [blocked]="!previewScryfallId && !previewRow(previewCard)"
+    [label]="commanderFilter ? 'Make commander' : ''"
+    (action)="addPreviewCard()"
+  />
   <!-- Collection: the copy's language, then the collection card modal's finish counter under
        the art (MtgEngine#636, #637), for the printing on view. -->
-  <div extra class="modal-extra-wrap" *ngIf="collectionId">
+  <app-card-actions extra *ngIf="collectionId">
     <app-copy-language-picker label="Language" [row]="true" [(value)]="addLanguage" />
     <app-finish-counter
       *ngIf="previewScryfallId"
@@ -714,7 +710,7 @@
       [busy]="counterBusy(previewCard!.oracleId, previewScryfallId)"
       (countChange)="changePreviewFinish($event)"
     ></app-finish-counter>
-  </div>
+  </app-card-actions>
 </app-card-modal>
 
 <!-- Touch: the tapped result's controls at thumb size (MtgEngine#244) -->

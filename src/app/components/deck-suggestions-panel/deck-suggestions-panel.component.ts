@@ -1,3 +1,4 @@
+import { CardActionsComponent } from '../card-actions/card-actions.component';
 import { TileArtComponent } from '../tile-art/tile-art.component';
 import { loadFailure } from '../../utils/http-error.utils';
 import { RetryHold } from '../load-error/retry-hold';
@@ -65,6 +66,7 @@ export interface SuggestionCategory {
     FormsModule,
     ManaCostComponent,
     CardModalComponent,
+    CardActionsComponent,
     SearchInputComponent,
     SetIconComponent,
     ToBodyDirective,
@@ -875,9 +877,16 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     this.cdr.markForCheck();
   }
 
+  // Removal targets the first matching row, even when it lives outside Main.
+  suggestionBoard(s: SuggestedCardDto): 'main' | 'side' | 'maybe' | null {
+    const id = s.card?.oracleId;
+    const row = id && this.deck?.cards.find((c) => c.cardDetails?.oracleId === id);
+    if (!row) return null;
+    return row.board === 'side' || row.board === 'maybe' ? row.board : 'main';
+  }
+
   isInDeck(s: SuggestedCardDto): boolean {
-    if (!s.card?.oracleId) return false;
-    return (this.deck?.cards ?? []).some((c) => c.cardDetails?.oracleId === s.card!.oracleId);
+    return this.suggestionBoard(s) !== null;
   }
 
   addCard(s: SuggestedCardDto, flight?: FlightSource): void {

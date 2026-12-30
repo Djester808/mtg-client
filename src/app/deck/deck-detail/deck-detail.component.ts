@@ -1,3 +1,4 @@
+import { CardActionsComponent } from '../../components/card-actions/card-actions.component';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
 import { deckStatus, DeckStatus, formatName, keepCopies } from '../deck-status/deck-status';
@@ -231,6 +232,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     FormsModule,
     ManaCostComponent,
     CardModalComponent,
+    CardActionsComponent,
     CardSearchPanelComponent,
     DeckBuildComponent,
     CoverPickerModalComponent,
@@ -3398,7 +3400,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /** The board a deck card lives on, normalized for tab lookups. */
-  private boardOf(card: CollectionCardDto): 'main' | 'side' | 'maybe' {
+  boardOf(card: CollectionCardDto): 'main' | 'side' | 'maybe' {
     return card.board === 'side' || card.board === 'maybe' ? card.board : 'main';
   }
 

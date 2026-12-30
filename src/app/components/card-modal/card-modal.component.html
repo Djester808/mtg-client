@@ -163,7 +163,7 @@
           ⟲
         </button>
       </div>
-      <!-- Collection-specific controls (quantity badge) projected here -->
+      <!-- The same block under the scan for each editable host. -->
       <ng-container *ngIf="!sideways()">
         <ng-container *ngTemplateOutlet="below"></ng-container>
       </ng-container>
@@ -199,6 +199,7 @@
         <ng-container *ngTemplateOutlet="above"></ng-container>
         <ng-container *ngTemplateOutlet="below"></ng-container>
       </div>
+      <ng-content select="[action-result]" />
       <app-owned-card-badge *ngIf="card" [oracleId]="card.oracleId" />
       <!-- Info tabs: Details, Rulings, Prices and History always; a host may add one more
            (Owned details). The WAI-ARIA tabs pattern: the shared appTabKeys keyboard model,

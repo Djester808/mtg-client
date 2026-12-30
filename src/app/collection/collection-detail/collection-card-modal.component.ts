@@ -1,3 +1,4 @@
+import { CardActionsComponent } from '../../components/card-actions/card-actions.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -59,6 +60,7 @@ export type GroupedTotals = (oracleId: string) => FinishCounts | null;
   imports: [
     CommonModule,
     CardModalComponent,
+    CardActionsComponent,
     CopyLanguagePickerComponent,
     CollectionMetadataComponent,
     FinishCounterComponent,

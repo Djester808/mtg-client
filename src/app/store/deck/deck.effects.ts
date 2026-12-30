@@ -1,8 +1,7 @@
 import { CountWrites } from '../../services/count-writes.service';
-import { UpdateCollectionCardRequest } from '../../models/card.models';
-import { buildTarget, changeCopy, DeckState, isPending } from './deck.reducer';
-
-import { CollectionCardDto } from '../../models/card.models';
+import { CollectionCardDto, UpdateCollectionCardRequest } from '../../models/card.models';
+import { finishQuantity } from '../../models/card-finishes';
+import { buildTarget, changeCopy, DeckState, isPending, oneCopy } from './deck.reducer';
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
 import { Store } from '@ngrx/store';
@@ -195,7 +194,7 @@ export class DeckEffects {
   }
 
   private writeStep(
-    { deckId, row, delta }: BuildStep,
+    { deckId, row, delta, finish }: BuildStep,
     deck: DeckDetailDto | null,
   ): Observable<ReturnType<typeof DeckActions.buildSettled>> {
     const current = deck?.id === deckId ? buildTarget(deck.cards, row) : undefined;
@@ -208,11 +207,11 @@ export class DeckEffects {
           scryfallId,
           board: board ?? 'main',
           language,
-          quantity: 1,
+          ...oneCopy(finish),
         }),
       );
-    } else if (current) {
-      const { quantity, quantityFoil, quantityEtched } = changeCopy(current, -1);
+    } else if (current && (!finish || finishQuantity(current, finish))) {
+      const { quantity, quantityFoil, quantityEtched } = changeCopy(current, -1, finish);
       write = this.change(deckId, current, { quantity, quantityFoil, quantityEtched });
     } else
       return of(

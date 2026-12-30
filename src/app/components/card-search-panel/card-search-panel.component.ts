@@ -1,3 +1,5 @@
+import { BoardKey } from '../board-switch/board-switch.component';
+import { CardActionsComponent } from '../card-actions/card-actions.component';
 import { BuildSearchToolsComponent } from './build-search-tools.component';
 import { DeckBuildRowComponent } from '../../deck/deck-build/deck-build-row.component';
 import { DeckCommanders } from '../../deck/deck-commanders';
@@ -161,6 +163,7 @@ export function setMenuPlacement(
     FormsModule,
     ManaCostComponent,
     CardModalComponent,
+    CardActionsComponent,
     SelectMenuComponent,
     SetIconComponent,
     FilterChipsComponent,
@@ -292,9 +295,18 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.fitRequested.emit({ card, commanderCard: this.commanderCard });
   }
 
+  @ViewChild('fitResult') private fitResult?: ElementRef<HTMLElement>;
+
   setSynergyScore(oracleId: string, result: SynergyScore): void {
     this.synergyScores.set(oracleId, result);
     this.cdr.markForCheck();
+    // Keep the title action focused. A short sheet can put the answer below the fold.
+    const answer = this.fitResult?.nativeElement;
+    if (answer && this.previewCard?.oracleId === oracleId)
+      requestAnimationFrame(() => {
+        if (answer.isConnected && this.previewCard?.oracleId === oracleId)
+          answer.scrollIntoView({ block: 'nearest' });
+      });
   }
 
   isSynergyLoading(oracleId: string): boolean {
@@ -1116,7 +1128,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
 
   @Input() ruleDeck: SearchDeck | null = null;
-  @Input() ruleBoard = 'main';
+  @Input() ruleBoard: BoardKey = 'main';
+  @Input() deckId = '';
+  @Output() boardChange = new EventEmitter<BoardKey>();
   private prediction?: {
     deck: SearchDeck;
     board: string;
@@ -1265,18 +1279,17 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.trackAdd(this.previewCard.oracleId, scryfallId, finish);
   }
 
-  hasPreviewPrinting(): boolean {
-    return this.deckCards.some(
-      (row) =>
-        // mutation-gate equivalent `this.previewCard.oracleId`: Only the Remove binding calls this, inside the previewCard ngIf.
-        row.oracleId === this.previewCard?.oracleId &&
-        (!row.scryfallId || row.scryfallId === this.previewScryfallId),
+  /** Only a row on the viewed board and printing may supply editable counts.
+   * As in Build, an unpinned row is a fallback after an exact printing. */
+  previewRow(card: CardDto): CollectionCardDto | null {
+    if (this.commanderFilter) return null;
+    const matches = (row: CollectionCardDto) =>
+      row.oracleId === card.oracleId && (row.board ?? 'main') === this.ruleBoard;
+    return (
+      this.deckCards.find((row) => matches(row) && row.scryfallId === this.previewScryfallId) ??
+      this.deckCards.find((row) => matches(row) && !row.scryfallId) ??
+      null
     );
-  }
-
-  removePreviewCard(): void {
-    if (!this.previewCard) return;
-    this.cardRemove.emit(this.previewCard.oracleId);
   }
 
   close(): void {
