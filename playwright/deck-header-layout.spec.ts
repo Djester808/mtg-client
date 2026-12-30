@@ -128,28 +128,48 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
         if (scale === 1) {
           for (const box of Object.values(row))
             expect(box.height, where).toBeCloseTo(ctlHeight(info.project.use.hasTouch, width), 0);
-          // At 640 px, and beside a long commander pair, the actions take the next line.
-          if (!panel && state === 'normal' && width >= 744)
-            expect(middle(b.actions!), where).toBeCloseTo(middle(b.format), 0);
         }
+        // The board switch's thumb has the frame's 3 px on every side of its option.
+        const thumb = await page.evaluate(() => {
+          const tabs = document.querySelector('.board-row .board-tabs')!.getBoundingClientRect();
+          const t = document.querySelector('.board-row .ctl-seg-thumb')!.getBoundingClientRect();
+          const gaps = [t.left - tabs.left, t.top - tabs.top, tabs.bottom - t.bottom];
+          // At large text the options stack, and only the chosen one is under the thumb.
+          return tabs.height > 2 * t.height ? gaps.slice(0, 2) : gaps;
+        });
+        for (const gap of thumb) expect(gap, `thumb, ${where}`).toBeCloseTo(3, 0);
         if (!panel) {
           // The commander stays named on the page, on the format's line.
           const commander = page.locator('.deck-line--facts .tool-btn--cmdr');
           await expect(commander).toContainText(
             state === 'pair' ? 'Tymna the Weaver + Thrasios, Triton Hero' : 'Choose commander',
           );
-          const box = (await commander.boundingBox())!;
+          // At any text size the actions end the row they are on.
+          const last = (await page.locator('.header-add-btn').boundingBox())!;
+          expect(last.x + last.width, where).toBeCloseTo(width - b.pad, 0);
           if (scale === 1) {
-            expect(box.y + box.height / 2, where).toBeCloseTo(middle(b.format), 0);
-            // Never a tall column of one word a line.
+            const box = (await commander.boundingBox())!;
+            const insights = (await page.locator('.deck-insights-btn').boundingBox())!;
+            const add = (await page.locator('.header-add-btn').boundingBox())!;
+            const mid = box.y + box.height / 2;
+            // Two even lines of a long pair at most, never a column of one word a line.
             expect(box.height, where).toBeLessThanOrEqual(
-              ctlHeight(info.project.use.hasTouch, width) + 0.5,
+              ctlHeight(info.project.use.hasTouch, width) + 4,
             );
+            // One line from 744 px. Below, the line breaks before the commander.
+            if (width >= 744) expect(mid, where).toBeCloseTo(middle(b.format), 0);
+            else expect(box.y, where).toBeGreaterThan(b.format.top + b.format.height);
+            expect(insights.y + insights.height / 2, where).toBeCloseTo(mid, 0);
+            // The row ends where Add cards does, and so does the toolbar under it.
+            expect(add.x + add.width, where).toBeCloseTo(width - b.pad, 0);
+            expect(view.left + view.width, where).toBeCloseTo(add.x + add.width, 0);
           }
         } else {
-          await expect(page.locator('.view-trigger')).toHaveAccessibleName(
-            'View: Stacks · by Type',
-          );
+          const view = page.locator('.view-trigger');
+          await expect(view).toHaveAccessibleName('View: Stacks · by Type');
+          // Beside a drawer the short label is what is drawn.
+          await expect(view.locator('.phone-word')).toBeVisible();
+          await expect(view.locator('.full-words')).toBeHidden();
         }
         expect(b.card!.top, where).toBeGreaterThanOrEqual(view.top + view.height);
         expect(b.card!.top, where).toBeLessThanOrEqual(view.top + (scale === 1 ? 110 : 150));
@@ -210,7 +230,7 @@ test('workspace rows keep the binder search beside Filters, View and Select', as
       expect(g.tools, where).toHaveLength(4);
       expect(new Set(g.tools.map((t) => t.top)).size, where).toBe(1);
       expect(g.search, where).toBeGreaterThanOrEqual(240);
-      expect(g.tools[3].right, where).toBeLessThanOrEqual(g.right + 0.5);
+      expect(g.tools[3].right, where).toBeCloseTo(g.right, 0);
       // One row of five at their own widths, ending on the right edge.
       expect(g.actions, where).toHaveLength(5);
       expect(new Set(g.actions.map((a) => a.top)).size, where).toBe(1);
@@ -241,10 +261,23 @@ function boxes(page: Page) {
       const r = document.querySelector(selector)?.getBoundingClientRect();
       return r && r.height ? { top: r.top, bottom: r.bottom, height: r.height } : null;
     };
+    // A line's box is its controls': on a small tablet the two lines draw no box of their own.
+    const line = (selector: string) => {
+      const rects = Array.from(document.querySelector(selector)?.children ?? [], (child) =>
+        child.getBoundingClientRect(),
+      ).filter((r) => r.width && r.height);
+      if (!rects.length) return null;
+      const top = Math.min(...rects.map((r) => r.top));
+      const bottom = Math.max(...rects.map((r) => r.bottom));
+      return { top, bottom, height: bottom - top };
+    };
     return {
+      pad: parseFloat(
+        getComputedStyle(document.querySelector('.detail-header')!).paddingRight || '0',
+      ),
       title: box('.deck-line--title')!,
-      facts: box('.deck-line--facts')!,
-      actions: box('.deck-line--actions'),
+      facts: line('.deck-line--facts')!,
+      actions: line('.deck-line--actions'),
       format: box('.format-btn')!,
       count: box('.deck-count')!,
       seg: box('.deck-board .board-tabs')!,
@@ -738,4 +771,175 @@ test('a phone board switch keeps the chosen board inside its frame', async ({ pa
   expect(thumb.x).toBeCloseTo(tab.x, 0);
   expect(thumb.width).toBeCloseTo(tab.width, 0);
   expect(tab.height).toBeGreaterThanOrEqual(ctlHeight(true, 375));
+});
+
+for (const [width, height] of [
+  [844, 390],
+  [932, 430],
+]) {
+  test(`a phone held sideways at ${width} x ${height} draws every tool as wide as its words`, async ({
+    page,
+    context,
+  }) => {
+    await openDeck(page, context, width, height);
+    await fonts(page, 'dejavu');
+    await settle(page);
+    const tools = await page.evaluate(() =>
+      Array.from(
+        document.querySelectorAll<HTMLElement>(
+          '.filter-bar .filter-input, .filter-bar .filters-trigger, .filter-bar .view-trigger',
+        ),
+        (el) => {
+          const r = el.getBoundingClientRect();
+          return {
+            cut: el.tagName === 'INPUT' ? 0 : el.scrollWidth - el.clientWidth,
+            left: r.left,
+            right: r.right,
+            top: r.top,
+            bottom: r.bottom,
+          };
+        },
+      ),
+    );
+    expect(tools).toHaveLength(3);
+    for (const [i, tool] of tools.entries()) {
+      expect(tool.cut, `tool ${i} cuts its words`).toBeLessThanOrEqual(0);
+      expect(tool.right - tool.left, `tool ${i}`).toBeGreaterThanOrEqual(44);
+      for (const other of tools.slice(i + 1)) {
+        const apart =
+          other.left >= tool.right - 0.5 ||
+          other.right <= tool.left + 0.5 ||
+          other.top >= tool.bottom - 0.5 ||
+          other.bottom <= tool.top + 0.5;
+        expect(apart, `tool ${i} lies over a neighbour`).toBe(true);
+      }
+    }
+  });
+}
+
+test('turning a small tablet keeps keyboard focus on its control, or on More', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 744, 1133);
+  const turn = async (width: number) => {
+    await resize(page, { width, height: width === 744 ? 1133 : 744 });
+    await settle(page);
+  };
+  for (const selector of ['.deck-status-btn', '.tool-btn--cmdr']) {
+    for (const [from, to] of [
+      [744, 1133],
+      [1133, 744],
+    ]) {
+      await turn(from);
+      await page.locator(selector).focus();
+      await turn(to);
+      await expect(page.locator(selector), `${selector} to ${to}`).toBeFocused({
+        timeout: 2000,
+      });
+    }
+  }
+  await turn(1133);
+  await page.locator('.publish-btn').focus();
+  await turn(744);
+  await expect(page.locator('.deck-more-btn')).toBeFocused({ timeout: 2000 });
+  for (const [from, to] of [
+    [744, 1133],
+    [1133, 744],
+  ]) {
+    await turn(from);
+    await page.locator('.deck-more-btn').click();
+    await expect(page.locator('#deck-more-menu [role=menuitem]').first()).toBeFocused();
+    await turn(to);
+    await expect(page.locator('.deck-more-btn'), `menu item to ${to}`).toBeFocused({
+      timeout: 2000,
+    });
+    await page.keyboard.press('Escape');
+  }
+});
+
+test('a drawer opened from More takes the focus, and Escape gives it back to More', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 744, 1133);
+  const more = page.locator('.deck-more-btn');
+  for (const [item, close] of [
+    ['Tags', '.side-panel-close'],
+    ['Notes', '.side-panel-close'],
+    ['Suggest cards', '.sugg-close'],
+  ]) {
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await page.getByRole('menuitem', { name: item }).press('Enter');
+    await expect(page.locator(close), item).toBeFocused({ timeout: 2000 });
+    await page.keyboard.press('Escape');
+    await expect(page.locator(close), item).toBeHidden();
+    await expect(more, item).toBeFocused({ timeout: 2000 });
+  }
+});
+
+test('a long View summary leaves the search its 240 px', async ({ page, context }) => {
+  await openDeck(page, context, 744, 1133);
+  await page
+    .locator('.view-trigger .full-words')
+    .evaluate((el) => (el.textContent = 'View: Free arrange by colour identity and mana value'));
+  await page.addStyleTag({
+    content:
+      '.view-trigger > .full-words { display: inline !important } .view-trigger > .phone-word { display: none !important }',
+  });
+  await settle(page);
+  expect((await toolbar(page)).search.width).toBeGreaterThanOrEqual(240);
+});
+
+test('beside a drawer the search stays pinned under the board switch', async ({
+  page,
+  context,
+}) => {
+  await openDeck(page, context, 1024, 768, 100);
+  await openDeckDrawer(page, 'stats');
+  await settle(page);
+  await page.locator('.groups-area').evaluate((el) => (el.scrollTop = 600));
+  await settle(page);
+  const got = await page.evaluate(() => ({
+    row: document.querySelector('.board-row')!.getBoundingClientRect().bottom,
+    search: document.querySelector('.filter-bar .filter-input')!.getBoundingClientRect().top,
+  }));
+  expect(got.search).toBeGreaterThanOrEqual(got.row);
+});
+
+test('the binder actions keep one width each, at the right, across 900 px', async ({
+  page,
+  context,
+}) => {
+  await resize(page, { width: 899, height: 800 });
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'collection-detail',
+    path: '/collection/c0000000-0000-4000-8000-000000000001',
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  await fonts(page, 'dejavu');
+  const widths: number[][] = [];
+  for (const width of [899, 900, 1024]) {
+    await resize(page, { width, height: 800 });
+    await settle(page);
+    const g = await page.evaluate(() => {
+      const header = document.querySelector('app-collection-detail .detail-header')!;
+      const boxes = Array.from(header.querySelectorAll('.header-actions > button'), (el) =>
+        el.getBoundingClientRect(),
+      );
+      return {
+        widths: boxes.map((r) => Math.round(r.width)),
+        end: boxes[boxes.length - 1].right,
+        right:
+          header.getBoundingClientRect().right - parseFloat(getComputedStyle(header).paddingRight),
+      };
+    });
+    expect(g.end, `${width}`).toBeCloseTo(g.right, 0);
+    widths.push(g.widths);
+  }
+  expect(widths[1]).toEqual(widths[0]);
+  expect(widths[2]).toEqual(widths[0]);
 });

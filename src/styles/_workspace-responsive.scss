@@ -241,6 +241,8 @@ $deck-tools-min: 450px;
 $binder-tools-min: $deck-tools-min + 90px;
 // Large text widens Filters and View.
 $deck-tools-min-large: $deck-tools-min + 120px;
+// From here (an iPad mini upright) a deck header's controls and actions fit one line.
+$deck-one-line: 744px;
 // From here the board switch has room for its full names beside the tools.
 $board-full-names: 1100px;
 
@@ -504,59 +506,92 @@ $board-full-names: 1100px;
     }
   }
 
+  // Not on a phone's side: its rail keeps the two halves (MtgEngine#1113).
   @include from($bp-phone) {
-    // Keep a usable search beside the controls. Only the binder needs room for Select.
-    html:not([data-large-text]) {
-      app-collection-detail app-card-grid-filters.grid-filters.has-owned {
-        @container cgf (min-width: #{$binder-tools-min}) {
-          .cgf-row {
-            @include workspace-tools($select: true, $fit: true);
+    @include not-short-landscape {
+      // Keep a usable search beside the controls. Only the binder needs room for Select.
+      html:not([data-large-text]) {
+        app-collection-detail app-card-grid-filters.grid-filters.has-owned {
+          @container cgf (min-width: #{$binder-tools-min}) {
+            .cgf-row {
+              @include workspace-tools($select: true, $fit: true);
+            }
           }
         }
+        app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
+          @include deck-toolbar-line;
+        }
       }
-      app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
-        @include deck-toolbar-line;
+      // With enlarged text keep the search modes and the short View label on one line.
+      html[data-large-text] app-deck-detail .groups-area {
+        > .board-row {
+          padding-bottom: 0;
+        }
+        > app-card-grid-filters.filter-bar.has-owned {
+          padding-top: 8px;
+          @include deck-toolbar-line($deck-tools-min-large);
+        }
       }
-    }
-    // With enlarged text keep the search modes and the short View label on one line.
-    html[data-large-text] app-deck-detail .groups-area {
-      > .board-row {
-        padding-bottom: 0;
-      }
-      > app-card-grid-filters.filter-bar.has-owned {
-        padding-top: 8px;
-        @include deck-toolbar-line($deck-tools-min-large);
-      }
-    }
-    @include upto($bp-nav) {
-      app-deck-detail {
-        .detail-header.compact:not(:has(> .deck-board)) {
-          flex-flow: row wrap;
-          align-items: center;
+      @include upto($bp-nav) {
+        app-deck-detail {
+          .detail-header.compact:not(:has(> .deck-board)) {
+            flex-flow: row wrap;
+            align-items: center;
 
-          .deck-line--title {
-            flex-basis: 100%;
-          }
-          .deck-line--facts {
-            margin-top: 0;
-          }
-          .deck-line--actions {
-            margin-inline-start: auto;
-            > * {
-              flex: none;
+            .deck-line--title {
+              flex-basis: 100%;
+            }
+            // Format, status and commander join the header's own row beside the actions, so the
+            // commander button can give up width to the rest (MtgEngine#1113).
+            .deck-line--facts {
+              display: contents;
+            }
+            .tool-btn--cmdr {
+              flex: 1 1 12rem;
+              max-width: max-content;
+              // Never narrower than its longest word.
+              min-width: min-content;
+            }
+            .deck-line--actions {
+              margin-inline-start: auto;
+              > * {
+                flex: none;
+              }
+            }
+            // Too narrow for one line: it breaks before the commander button, which takes the
+            // second line's free width.
+            @include upto($deck-one-line) {
+              &:has(.tool-btn--cmdr) {
+                &::after {
+                  content: '';
+                  flex-basis: 100%;
+                  order: 1;
+                  margin-top: -8px;
+                }
+                .tool-btn--cmdr,
+                .deck-line--actions {
+                  order: 2;
+                }
+                .tool-btn--cmdr {
+                  flex: 1 1 10em;
+                  max-width: none;
+                }
+              }
             }
           }
         }
       }
-      // The binder's actions as the deck's: their own widths, at the right. Large text and a
-      // short screen's rail keep the grid the compact header gives them.
-      @media (min-height: #{$bp-short + 1px}) {
-        html:not([data-large-text])
-          app-collection-detail
-          .detail-shell
-          > .detail-header
-          .header-actions {
-          @include actions-natural-width;
+      // The binder's actions keep their own widths, at the right, up to the wide layout. Large
+      // text and a short screen keep the grid the compact header gives them.
+      @include upto($bp-wide) {
+        @media (min-height: #{$bp-short + 1px}) {
+          html:not([data-large-text])
+            app-collection-detail
+            .detail-shell
+            > .detail-header
+            .header-actions {
+            @include actions-natural-width;
+          }
         }
       }
     }
@@ -658,18 +693,13 @@ $board-full-names: 1100px;
         }
       }
     }
-    // The switch is as tall as the controls beside it. On a tablet the thumb
-    // keeps the full height of the option as the frame moves inside its target.
+    // The switch is as tall as the controls beside it; each option's target reaches over
+    // the frame, and the thumb keeps the frame's inset on all four sides.
     html:not([data-large-text]) app-deck-detail .board-row app-board-switch .board-tabs {
       > .board-tab {
         margin-block: -3px;
         min-height: var(--ctl-h);
         padding-block: 0;
-      }
-      @include upto($bp-wide) {
-        > .ctl-seg-thumb {
-          margin-block: -3px;
-        }
       }
     }
   }

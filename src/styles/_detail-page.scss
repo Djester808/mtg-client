@@ -789,14 +789,37 @@ $text-body: 15px;
   $view: if($fit, max-content, minmax(0, max-content));
   @if $fit {
     align-items: start;
+    // No track stretches to fill a wide bar.
+    justify-content: start;
 
     // Blockify the inline field so its baseline adds no space above it at 200%.
     .cgf-center {
       display: flex;
     }
+    // Below $bp-nav the field takes the whole track, past its own 480 px cap.
+    @include upto($bp-nav) {
+      .filter-wrap {
+        max-width: none;
+      }
+    }
   }
-  // The empty final track absorbs spare room, even with a full-width chip row.
-  @if $select {
+  @if $fit {
+    // The row ends where the bar does: no empty last track with a gap before it.
+    @if $select {
+      grid-template-columns: $search auto $view auto;
+      grid-template-areas: 'center facets view select';
+      @include upto($bp-nav) {
+        grid-template-columns: minmax(240px, 1fr) auto $view auto;
+      }
+    } @else {
+      grid-template-columns: $search auto $view;
+      grid-template-areas: 'center facets view';
+      @include upto($bp-nav) {
+        grid-template-columns: minmax(240px, 1fr) auto $view;
+      }
+    }
+  } @else if $select {
+    // The empty final track absorbs spare room, even with a full-width chip row.
     grid-template-columns: $search auto $view auto minmax(0, 1fr);
     grid-template-areas: 'center facets view select .';
   } @else {

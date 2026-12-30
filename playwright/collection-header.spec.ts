@@ -441,10 +441,16 @@ test.describe('collection header across widths (MtgEngine#429)', () => {
           .toBe(g.header.right - (back.left - g.header.left));
       } else {
         // One row: back, cover, title and the five actions; or, where a wide face cannot fit
-        // them, the five together on a row of their own from the back button's edge.
+        // them, the five together on a row of their own: below 1200 at their own widths on the
+        // right (MtgEngine#1113), from there from the back button's edge.
         expect.soft(rowsOf(actions).length, `actions in one row at ${at}`).toBe(1);
-        if (actions[0].top !== back.top)
-          expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+        if (actions[0].top !== back.top) {
+          if (width < 1200)
+            expect
+              .soft(actions[4].right, `one right edge at ${at}`)
+              .toBe(g.header.right - (back.left - g.header.left));
+          else expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+        }
         expect.soft(back.left).toBeLessThan(g.title.left);
       }
     }
@@ -666,7 +672,12 @@ test.describe('binder header from 900 to 1280 (MtgEngine#487)', () => {
               .soft(offLine(row.actions), `actions on the first line at ${at}`)
               .toBeLessThanOrEqual(1);
           } else {
-            expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
+            // Below 1200 at normal text the row ends on the right (MtgEngine#1113).
+            if (width < 1200 && scale === 1)
+              expect
+                .soft(actions[4].right, `one right edge at ${at}`)
+                .toBeCloseTo(g.header.right - (back.left - g.header.left), 0);
+            else expect.soft(actions[0].left, `one left edge at ${at}`).toBe(back.left);
             // A row of their own keeps the header's gap above it, or at large text the step
             // down to the block's middle where that is more.
             expect
