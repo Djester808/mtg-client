@@ -29,9 +29,11 @@ import { LocationSelectComponent } from '../location-select/location-select.comp
 import { ScanTarget, ScannerSession } from './scanner-session';
 import { CardRegion, drawScanFrame, readAccent, watchAccent } from './scan-overlay';
 import { PrintingCodePipe, PrintingLabelPipe } from './printing-label.pipe';
+import { SearchInputComponent } from '../search-input/search-input.component';
+import { ScanSearch } from './scan-search';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
-type ScanState = 'idle' | 'previewing' | 'result' | 'error';
+type ScanState = 'idle' | 'previewing' | 'guess' | 'result' | 'error';
 
 /**
  * What the scanner hands back when the user adds the card: the card, the printing to
@@ -67,8 +69,9 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     PrintingLabelPipe,
     PrintingCodePipe,
     TabKeysDirective,
+    SearchInputComponent,
   ],
-  providers: [ScannerSession],
+  providers: [ScannerSession, ScanSearch],
   templateUrl: './card-scanner.component.html',
   styleUrls: ['./card-scanner.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -81,6 +84,10 @@ export class CardScannerComponent implements OnDestroy {
   /** What the page's list is called: names the add button and the session's "added" line. */
   @Input() target: ScanTarget = 'collection';
   readonly session = inject(ScannerSession);
+
+  readonly lookup = inject(ScanSearch);
+  // A retry can return to preview while the previous frame is still in flight.
+  private generation = 0;
 
   readonly finishes = CARD_FINISHES;
   /** Where the segmented control's thumb sits for each finish: its place in `CARD_FINISHES`. */
@@ -123,7 +130,6 @@ export class CardScannerComponent implements OnDestroy {
   private accent = '';
   private stopWatchingAccent: (() => void) | null = null;
   private stableCount = 0;
-  private scanInFlight = false;
 
   constructor(
     private gameApi: CardApiService,
@@ -344,12 +350,7 @@ export class CardScannerComponent implements OnDestroy {
       this.cdr.markForCheck();
     }
 
-    if (
-      this.cardDetected &&
-      this.stableCount >= STABLE_FRAMES &&
-      !this.scanInFlight &&
-      !this.analyzing
-    ) {
+    if (this.cardDetected && this.stableCount >= STABLE_FRAMES && !this.analyzing) {
       this.stableCount = 0;
       this.triggerScan();
     }
@@ -362,9 +363,9 @@ export class CardScannerComponent implements OnDestroy {
   // ---- scan ------------------------------------------------
 
   private async triggerScan(): Promise<void> {
-    if (!this.active || this.state !== 'previewing' || this.scanInFlight) return;
+    if (!this.active || this.state !== 'previewing' || this.analyzing) return;
 
-    this.scanInFlight = true;
+    const scan = this.generation;
     this.scanCount++;
     this.analyzing = true;
     this.scanHint = '';
@@ -374,33 +375,34 @@ export class CardScannerComponent implements OnDestroy {
       // Shrunk to the scanner's caps first: the model bills by the pixel, and the API
       // refuses a frame past them.
       const imageBase64 = await this.frames.capture(this.videoEl.nativeElement);
+      if (scan !== this.generation) return;
       const result = await firstValueFrom(this.gameApi.identifyCard(imageBase64));
 
-      if (!this.active || this.state !== 'previewing') return;
+      if (scan !== this.generation) return;
 
       if (result?.cardName) {
+        if (result.verified === false) {
+          this.state = 'guess';
+          this.lookup.start(result.cardName);
+          this.focusReview();
+          return;
+        }
         // The API resolves the name against Scryfall and returns the oracleId, so the
         // card can be loaded directly instead of looking it up by name a second time.
         const card = result.oracleId
           ? await firstValueFrom(this.gameApi.loadCard(result.oracleId)).catch(() => null)
           : await firstValueFrom(this.gameApi.getCardByName(result.cardName)).catch(() => null);
 
-        if (!this.active || this.state !== 'previewing') return;
+        if (scan !== this.generation) return;
 
         if (card) {
-          this.detectedName = card.name;
-          this.matchedCard = card;
-          this.selectedPrinting = null;
-          this.printings = [];
           this.detectedCollectorNumber = result.collectorNumber ?? null;
           // Null when the API could not pin down the printing. Previously this carried
           // the model's set guess, which was frequently wrong and mis-selected the
           // printing below; no value is better than a wrong one.
           this.detectedSetName = result.setName ?? null;
           this.detectedScryfallId = result.scryfallId ?? null;
-          this.state = 'result';
-          this.cdr.markForCheck();
-          this.loadPrintings(card.oracleId);
+          this.review(card);
           return;
         }
         this.scanHint = `"${result.cardName}" — not found`;
@@ -411,86 +413,107 @@ export class CardScannerComponent implements OnDestroy {
         this.scanHint = 'No card detected';
       }
     } catch (err) {
+      if (scan !== this.generation) return;
       // Provider failures now surface as HTTP errors carrying ProblemDetails rather
       // than a 200 with an `error` field, so read the reason off the response.
       this.scanHint = describeAiError(err, 'Scan failed');
       console.error('[CardScanner] scan failed', err);
     } finally {
-      this.analyzing = false;
-      this.scanInFlight = false;
-      this.stableCount = 0;
-      this.cdr.markForCheck();
+      if (scan === this.generation) {
+        this.analyzing = false;
+        this.stableCount = 0;
+        this.cdr.markForCheck();
+      }
     }
   }
 
   scanNow(): void {
-    if (!this.cardDetected || this.analyzing || this.scanInFlight) return;
+    if (!this.cardDetected || this.analyzing) return;
     this.triggerScan();
+  }
+
+  choose(card: CardDto): void {
+    this.review(card);
+    this.focusReview();
+  }
+
+  private focusReview(): void {
+    const modal = this.modalEl.nativeElement;
+    modal.scrollTop = 0;
+    modal.focus({ preventScroll: true });
+  }
+
+  private review(card: CardDto): void {
+    this.detectedName = card.name;
+    this.matchedCard = card;
+    this.state = 'result';
+    this.cdr.markForCheck();
+    this.loadPrintings(card.oracleId);
   }
 
   // ---- printings ----------------------------------------
 
   private async loadPrintings(oracleId: string): Promise<void> {
+    const scan = this.generation;
     this.printingsLoading = true;
     this.cdr.markForCheck();
-    try {
-      const printings = await firstValueFrom(this.printingsApi.get(oracleId));
-      this.printings = printings ?? [];
+    const printings = await firstValueFrom(this.printingsApi.get(oracleId)).catch(() => []);
+    if (scan !== this.generation) return;
+    this.printings = printings ?? [];
+    this.printingsLoading = false;
+    this.cdr.markForCheck();
 
-      // Auto-select the best matching printing
-      if (this.printings.length > 0) {
-        const col = normalizeCollectorNumber(this.detectedCollectorNumber);
-        const setLower = this.detectedSetName?.toLowerCase();
+    // Auto-select the best matching printing
+    if (this.printings.length > 0) {
+      const col = normalizeCollectorNumber(this.detectedCollectorNumber);
+      const setLower = this.detectedSetName?.toLowerCase();
 
-        const nameMatch = (p: PrintingDto) => {
-          if (!setLower || !p.setName) return false;
-          const pn = p.setName.toLowerCase();
-          return pn === setLower || pn.includes(setLower) || setLower.includes(pn);
-        };
+      const nameMatch = (p: PrintingDto) => {
+        if (!setLower || !p.setName) return false;
+        const pn = p.setName.toLowerCase();
+        return pn === setLower || pn.includes(setLower) || setLower.includes(pn);
+      };
 
-        // Best: the API already resolved the exact printing, so trust it outright.
-        const byId = this.detectedScryfallId
-          ? this.printings.find((p) => p.scryfallId === this.detectedScryfallId)
+      // Best: the API already resolved the exact printing, so trust it outright.
+      const byId = this.detectedScryfallId
+        ? this.printings.find((p) => p.scryfallId === this.detectedScryfallId)
+        : null;
+
+      // Then: set name and collector number agree
+      const exact =
+        !byId && col && setLower
+          ? this.printings.find(
+              (p) => nameMatch(p) && normalizeCollectorNumber(p.collectorNumber) === col,
+            )
           : null;
 
-        // Then: set name and collector number agree
-        const exact =
-          !byId && col && setLower
-            ? this.printings.find(
-                (p) => nameMatch(p) && normalizeCollectorNumber(p.collectorNumber) === col,
-              )
-            : null;
+      // Fallback: set name alone
+      const bySet = !byId && !exact && setLower ? this.printings.find((p) => nameMatch(p)) : null;
 
-        // Fallback: set name alone
-        const bySet = !byId && !exact && setLower ? this.printings.find((p) => nameMatch(p)) : null;
+      // Fallback: collector number alone. Normalised on both sides -- the reading off
+      // the card is often zero-padded ("0082") where Scryfall stores "82".
+      const byNum =
+        !byId && !exact && !bySet && col
+          ? this.printings.find((p) => normalizeCollectorNumber(p.collectorNumber) === col)
+          : null;
 
-        // Fallback: collector number alone. Normalised on both sides -- the reading off
-        // the card is often zero-padded ("0082") where Scryfall stores "82".
-        const byNum =
-          !byId && !exact && !bySet && col
-            ? this.printings.find((p) => normalizeCollectorNumber(p.collectorNumber) === col)
-            : null;
-
-        // Use best match, fall back to first printing so something is always selected
-        this.selectedPrinting = byId ?? exact ?? bySet ?? byNum ?? this.printings[0];
-      }
-    } catch {
-      this.printings = [];
-    } finally {
-      this.printingsLoading = false;
-      this.cdr.markForCheck();
-      // Let Angular render the strip, then scroll the selected thumb into view
-      setTimeout(() => {
-        this.cdr.detectChanges();
-        this.scrollSelectedIntoView();
-      }, 50);
+      // Use best match, fall back to first printing so something is always selected
+      this.selectedPrinting = byId ?? exact ?? bySet ?? byNum ?? this.printings[0];
+      this.revealPrinting();
     }
   }
 
   selectPrinting(p: PrintingDto): void {
     this.selectedPrinting = p;
     this.cdr.markForCheck();
+    this.revealPrinting();
+  }
+
+  // Let Angular render the strip, then scroll the selected thumb into view.
+  private revealPrinting(): void {
+    const scan = this.generation;
     setTimeout(() => {
+      if (scan !== this.generation) return;
       this.cdr.detectChanges();
       this.scrollSelectedIntoView();
     }, 50);
@@ -523,6 +546,10 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   retry(): void {
+    this.generation++;
+    this.lookup.reset();
+    this.printingsLoading = false;
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.matchedCard = null;
     this.selectedPrinting = null;
     this.printings = [];
@@ -532,7 +559,6 @@ export class CardScannerComponent implements OnDestroy {
     this.detectedName = '';
     this.scanHint = '';
     this.analyzing = false;
-    this.scanInFlight = false;
     this.stableCount = 0;
     this.smoothed = null;
     this.cardDetected = false;
@@ -566,6 +592,8 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   private stopCamera(): void {
+    this.generation++;
+    this.lookup.reset();
     this.active = false;
     this.stopWatchingAccent?.();
     this.stopWatchingAccent = null;

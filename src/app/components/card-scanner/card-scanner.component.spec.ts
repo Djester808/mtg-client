@@ -1,9 +1,9 @@
-import { HttpErrorResponse } from '@angular/common/http';
+import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
 import { ComponentFixture, TestBed, fakeAsync, flushMicrotasks, tick } from '@angular/core/testing';
 import { ChangeDetectorRef } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
-import { NEVER, Observable, of, throwError } from 'rxjs';
+import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { Actions } from '@ngrx/effects';
 import { CardScannerComponent, ScannedCard } from './card-scanner.component';
 import { CardApiService, CardVisionResult } from '../../services/card-api.service';
@@ -196,6 +196,249 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
   };
 
   afterEach(() => fixture.destroy());
+
+  describe('checking an uncertain scan', () => {
+    const read = {
+      cardName: 'Lightnig Bolt',
+      verified: false,
+      collectorNumber: '149',
+      setCode: null,
+      setName: null,
+      oracleId: null,
+      scryfallId: null,
+      error: null,
+    };
+    const other = { ...card, name: 'Lightning Strike', oracleId: 'strike' };
+    const failure = (status: number) => throwError(() => new HttpErrorResponse({ status }));
+    const button = (text: string) =>
+      Array.from(el.querySelectorAll('button')).find((b) => b.textContent!.trim().includes(text))!;
+    const field = () => el.querySelector<HTMLInputElement | HTMLTextAreaElement>('.si-input')!;
+    const status = () =>
+      Array.from(el.querySelectorAll('[role=status]'))
+        .map((n) => n.textContent!.trim())
+        .filter(Boolean);
+    const render = () => {
+      flushMicrotasks();
+      fixture.detectChanges();
+      tick(60);
+      fixture.detectChanges();
+    };
+    function camera() {
+      setup(() => of(PRINTINGS));
+      const api = TestBed.inject(CardApiService);
+      const identify = spyOn(api, 'identifyCard').and.returnValue(of(read));
+      const search = jasmine.createSpy('searchCards').and.returnValue(of([]));
+      const fuzzy = jasmine.createSpy('getCardByName').and.returnValue(of(card));
+      Object.assign(api, { searchCards: search, getCardByName: fuzzy });
+      spyOn(navigator.mediaDevices, 'getUserMedia').and.resolveTo(new MediaStream());
+      spyOn(HTMLVideoElement.prototype, 'play').and.resolveTo();
+      spyOn(window, 'requestAnimationFrame').and.returnValue(0);
+      button('Open Camera').click();
+      fixture.detectChanges();
+      render();
+      return { identify, search, fuzzy };
+    }
+    function take() {
+      fixture.componentInstance.cardDetected = true;
+      fixture.componentInstance.scanNow();
+      render();
+    }
+    function edit(value: string) {
+      field().focus();
+      field().value = value;
+      field().dispatchEvent(new Event('input'));
+      render();
+    }
+
+    it('keeps the fuzzy hit out of review until confirmed, then adds only on Add', fakeAsync(() => {
+      const { search, fuzzy } = camera();
+      take();
+      expect(status()).toEqual(['Read as “Lightnig Bolt”. Best guess: Lightning Bolt']);
+      expect(el.textContent).not.toContain('Identified');
+      expect(search).toHaveBeenCalledOnceWith('Lightnig Bolt', 13);
+      expect(fuzzy).toHaveBeenCalledOnceWith('Lightnig Bolt');
+      expect(field().value).toBe('Lightnig Bolt');
+      expect(button('Add to')).toBeUndefined();
+      fixture.componentInstance.confirm();
+      pressKey('Enter');
+      tick(10000);
+      expect(found).toEqual([]);
+      button('Use this card').click();
+      render();
+      expect(document.activeElement).toBe(el.querySelector('.scanner-modal'));
+      expect(el.textContent).not.toContain('Identified');
+      expect(el.querySelector('.result-name')!.textContent).toBe(card.name);
+      expect(found).toEqual([]);
+      add();
+      expect(found.map((s) => s.oracleId)).toEqual([card.oracleId]);
+    }));
+
+    const rows = () =>
+      Array.from(el.querySelectorAll('.guess-options .guess-name')).map((n) =>
+        n.firstChild!.textContent!.trim(),
+      );
+    const searchFor = (name: string) => {
+      edit(name);
+      button('Search').click();
+      render();
+    };
+
+    it('says a miss by the name searched, and lists what the person searched without a best guess', fakeAsync(() => {
+      const { search, fuzzy } = camera();
+      fuzzy.and.returnValue(failure(404));
+      take();
+      expect(status()).toEqual([
+        'Read as “Lightnig Bolt”. No card is called “Lightnig Bolt”. Correct the name and search.',
+      ]);
+      expect(el.textContent).toContain('Correct the name and search.');
+      expect(field().value).toBe('Lightnig Bolt');
+      edit('  ');
+      expect(button('Search').disabled).toBeTrue();
+      search.and.returnValue(of([other, card]));
+      searchFor(' Lightning ');
+      expect(search.calls.mostRecent().args).toEqual(['Lightning', 13]);
+      expect(fuzzy).toHaveBeenCalledTimes(1);
+      expect(status()).toEqual(['2 cards found']);
+      expect(el.textContent).not.toContain('Best guess');
+      expect(button('Use this card')).toBeUndefined();
+      expect(rows()).toEqual(['Lightning Strike', 'Lightning Bolt']);
+      pressKey('Enter');
+      tick(10000);
+      expect(el.querySelector('.result-info')).toBeNull();
+      button(other.name).click();
+      render();
+      expect(document.activeElement).toBe(el.querySelector('.scanner-modal'));
+      expect(el.querySelector('.result-name')!.textContent).toBe(other.name);
+      expect(found).toEqual([]);
+      add();
+      expect(found.map((s) => s.oracleId)).toEqual(['strike']);
+    }));
+
+    it('counts one card and takes a press on Search with the read text as the person’s own search', fakeAsync(() => {
+      const { fuzzy } = camera();
+      take();
+      button('Search').click();
+      render();
+      expect(status()).toEqual(['1 card found']);
+      expect(button('Use this card')).toBeUndefined();
+      expect(rows()).toEqual(['Lightning Bolt']);
+      fuzzy.and.returnValue(failure(404));
+      searchFor('Lghtnig Bxxlt');
+      expect(status()).toEqual(['No card is called “Lghtnig Bxxlt”. Correct the name and search.']);
+      expect(rows()).toEqual([]);
+    }));
+
+    it('shows twelve rows and asks for more of the name when there are more', fakeAsync(() => {
+      const { search } = camera();
+      take();
+      const many = (n: number) =>
+        Array.from({ length: n }, (_, i) => ({ ...card, name: 'Card ' + i, oracleId: 'o' + i }));
+      search.and.returnValue(of(many(12)));
+      searchFor('Card');
+      expect(status()).toEqual(['12 cards found']);
+      expect(rows().length).toBe(12);
+      search.and.returnValue(of(many(13)));
+      searchFor('Car');
+      expect(status()).toEqual(['First 12 cards shown. Type more of the name.']);
+      expect(rows().length).toBe(12);
+    }));
+
+    for (const [why, online, code, message] of [
+      ['a server fault', true, 503, 'The search failed.'],
+      ['no answer', true, 0, 'Can’t reach the server.'],
+      ['no network', false, 0, 'You’re offline.'],
+    ] as const) {
+      it(`says “${message}” for ${why} and retries the text without another upload`, fakeAsync(() => {
+        const { identify, search } = camera();
+        spyOnProperty(navigator, 'onLine').and.returnValue(online);
+        const headers = new HttpHeaders({ 'Content-Type': 'application/problem+json' });
+        search.and.returnValue(throwError(() => new HttpErrorResponse({ status: code, headers })));
+        take();
+        expect(status()).toEqual(['Read as “Lightnig Bolt”. ' + message]);
+        expect(field().value).toBe('Lightnig Bolt');
+        expect(button('Use this card')).toBeUndefined();
+        search.and.returnValue(of([card]));
+        button('Try again').click();
+        render();
+        expect(status()).toEqual(['Read as “Lightnig Bolt”. Best guess: Lightning Bolt']);
+        expect(button('Use this card')).toBeDefined();
+        expect(identify).toHaveBeenCalledOnceWith('shrunk-frame');
+      }));
+    }
+
+    it('keeps the list form when the person’s own search is tried again', fakeAsync(() => {
+      const { search } = camera();
+      take();
+      search.and.returnValue(failure(503));
+      searchFor('Lightning');
+      expect(status()).toEqual(['The search failed.']);
+      search.and.returnValue(of([other]));
+      button('Try again').click();
+      render();
+      expect(status()).toEqual(['1 card found']);
+      expect(button('Use this card')).toBeUndefined();
+    }));
+
+    for (const verified of [true, undefined]) {
+      it(`replaces a pending search with the next identified review (verified ${verified})`, fakeAsync(() => {
+        const { identify, search } = camera();
+        const old = new Subject<CardDto[]>();
+        search.and.returnValue(old);
+        take();
+        expect(status()).toEqual(['Read as “Lightnig Bolt”. Searching…']);
+        button('Scan again').click();
+        render();
+        const next = { ...IDENTIFIED };
+        if (verified === undefined) delete next.verified;
+        identify.and.returnValue(of(next));
+        take();
+        old.next([other]);
+        render();
+        expect(status()).toEqual([]);
+        expect(el.querySelector('.result-detected')!.textContent!.trim()).toBe(
+          'Identified: "Lightning Bolt"',
+        );
+        expect(el.querySelector('.result-name')!.textContent).toBe(card.name);
+        expect(search).toHaveBeenCalledTimes(1);
+        add();
+        expect(found.map((s) => s.scryfallId)).toEqual(['scry-m11']);
+      }));
+    }
+
+    it('ignores an older identification even while the new one is still pending', fakeAsync(() => {
+      const { identify } = camera();
+      const old = new Subject<CardVisionResult>();
+      const next = new Subject<CardVisionResult>();
+      identify.and.returnValues(old, next);
+      take();
+      button('Scan again').click();
+      render();
+      take();
+      old.next(IDENTIFIED);
+      render();
+      expect(el.textContent).toContain('Analyzing');
+      expect(el.textContent).not.toContain('Identified');
+      next.next(read);
+      render();
+      expect(status()).toEqual(['Read as “Lightnig Bolt”. Best guess: Lightning Bolt']);
+    }));
+
+    it('discards an old search when editing, including a late failure after the new hit', fakeAsync(() => {
+      const { search } = camera();
+      const old = new Subject<CardDto[]>();
+      search.and.returnValues(old, of([other]));
+      take();
+      expect(status()).toEqual(['Read as “Lightnig Bolt”. Searching…']);
+      edit(other.name);
+      button('Search').click();
+      render();
+      old.error(new HttpErrorResponse({ status: 503 }));
+      render();
+      expect(status()).toEqual(['1 card found']);
+      expect(rows()).toEqual(['Lightning Strike']);
+      expect(found).toEqual([]);
+    }));
+  });
 
   it('adds the printing the scanner identified, as a nonfoil, not the default printing', fakeAsync(() => {
     setup(() => of(PRINTINGS));

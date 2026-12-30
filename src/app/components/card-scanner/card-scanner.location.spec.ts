@@ -239,7 +239,7 @@ describe('CardScannerComponent session location', () => {
     expect(noteLine().classList).not.toContain('is-error');
   }));
 
-  for (const step of ['Add to Collection', 'Scan Again'])
+  for (const step of ['Add to Collection', 'Scan again'])
     it(`keeps focus in the dialog when ${step} takes its review away`, fakeAsync(() => {
       openScanner();
       scanAndAdd(step, true);
