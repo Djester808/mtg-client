@@ -201,6 +201,21 @@ for (const width of [375, 320])
       });
     }
 
+test("the cover under a phone's open rename field is out of Tab's reach", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await openDeck(page, context);
+  const menu = await openMore(page);
+  await menu.getByRole('menuitem', { name: 'Rename' }).click();
+  await expect(page.locator('.rename-input')).toBeFocused();
+  await expect(page.locator('.header-cover')).toBeHidden();
+  // The cover stands before the name, so the way back is the way onto it.
+  await page.keyboard.press('Shift+Tab');
+  await expect(page.locator('.header-cover')).not.toBeFocused();
+});
+
 test('Enter on a computer returns focus to the pencil, and Escape saves nothing', async ({
   page,
   context,

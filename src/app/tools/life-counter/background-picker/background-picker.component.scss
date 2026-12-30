@@ -16,6 +16,7 @@
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
   @include safe-area-padding;
+  @include below-status-line;
 }
 
 .picker-scrim {
@@ -50,6 +51,7 @@
     border-radius: 0;
     border: none;
     @include safe-area-padding;
+    @include below-status-line;
   }
 }
 

@@ -4,6 +4,7 @@ import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ToastService } from '../../services/toast.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { ToastContainerComponent } from './toast-container.component';
+import { raiseLine } from './toast-layer';
 import { covered, toastObstacles } from './toast-placement';
 
 /** MtgEngine#1078: a toast over every sheet, seen and pressable, and clear of its head. */
@@ -388,6 +389,49 @@ describe('ToastContainerComponent over sheets', () => {
       window.dispatchEvent(new PointerEvent('pointerup'));
       await landed(toast);
       expect(fromFoot(toast)).toBe(130);
+    });
+  });
+
+  // MtgEngine#1098: the standing status line goes into a modal dialog, or it is under its backdrop.
+  describe('the status line and a modal dialog', () => {
+    const modal = () => {
+      const dialog = make('dialog', '');
+      dialog.showModal();
+      return dialog;
+    };
+
+    it('raiseLine moves it into the last open modal, and home again when there is none', () => {
+      const home = make('div', '');
+      const line = make('div', '', home);
+      const first = modal();
+      const last = modal();
+      raiseLine(line, home);
+      expect(line.parentElement).toBe(last);
+      last.close();
+      raiseLine(line, home);
+      expect(line.parentElement).toBe(first);
+      first.close();
+      raiseLine(line, home);
+      expect(line.parentElement).toBe(home);
+    });
+
+    it('raiseLine leaves it where it is for a dialog that is not modal', () => {
+      const home = make('div', '');
+      const line = make('div', '', home);
+      make('dialog', '').show();
+      raiseLine(line, home);
+      expect(line.parentElement).toBe(home);
+    });
+
+    it('takes the line out of the dialog when it is destroyed', async () => {
+      const fixture = mount();
+      const line = fixture.nativeElement.querySelector('.status-line') as HTMLElement;
+      const dialog = modal();
+      await settled();
+      expect(line.parentElement).toBe(dialog);
+      fixture.destroy();
+      expect(dialog.querySelector('.status-line')).toBeNull();
+      expect(line.isConnected).toBeFalse();
     });
   });
 });

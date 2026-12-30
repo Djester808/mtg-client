@@ -85,7 +85,7 @@
     // The whole screen, above the bar, so .modal-close-btn would sit under the island, or
     // under the status line while that is up.
     @include safe-area-padding;
-    padding-top: max(var(--safe-top), var(--under-line, 0px));
+    @include below-status-line;
   }
   // The floating window stays below the status line, wherever it was dragged.
   &:not(.is-sheet) {

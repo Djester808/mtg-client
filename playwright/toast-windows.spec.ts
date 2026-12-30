@@ -1,6 +1,7 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK_READY } from './support/deck-page';
+import { openDeckDrawer } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 import {
   capture,
@@ -89,6 +90,147 @@ for (const [name, openWindow] of Object.entries(BAR_WINDOWS)) {
     const title = dialog.locator('h2, header b').first();
     if (await title.count()) expect.soft(await onTop(title), 'the title is on top').toBe(true);
   });
+}
+
+/** Sets fields on a component and draws it: for a window the fixtures give no short way to. */
+const poke = (page: Page, selector: string, fields: Record<string, unknown>) =>
+  page.evaluate(
+    ([at, values]) => {
+      const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+      const host = ng['getComponent'](document.querySelector(at as string)) as Record<
+        string,
+        unknown
+      >;
+      for (const [key, value] of Object.entries(values as object)) {
+        const field = host[key] as { set?: (v: unknown) => void } | undefined;
+        if (typeof field?.set === 'function') field.set(value);
+        else host[key] = value;
+      }
+      ng['applyChanges'](host);
+    },
+    [selector, fields] as const,
+  );
+
+async function openDeckPage(page: Page, context: BrowserContext) {
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'deck',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+}
+
+async function openSeatSheet(page: Page, context: BrowserContext) {
+  await openRoute(page, context, { id: 'life', path: '/tools/life-counter', ready: '.setup' });
+  await page.locator('.setup .primary-btn').click();
+  await page.locator('.seat-menu').first().click();
+  return page.locator('app-seat-sheet .sheet');
+}
+
+/** Every window with a backdrop that the bar windows above do not cover. */
+const WINDOWS_UNDER_LINE: Record<
+  string,
+  (page: Page, context: BrowserContext) => Promise<Locator>
+> = {
+  'Import cards': async (page, context) =>
+    (await BAR_WINDOWS['Import cards'](page, context)).dialog,
+  'the card window': async (page, context) =>
+    (await BAR_WINDOWS['the card window'](page, context)).dialog,
+  'Build’s filters': async (page, context) =>
+    (await BAR_WINDOWS['Build’s filters'](page, context)).dialog,
+  'the keyword sheet': async (page, context) => {
+    await openScreen(page, context, 'binder');
+    await poke(page, 'app-keyword-sheet', { loadingName: 'Flying' });
+    return page.locator('.kws-panel');
+  },
+  'the seat sheet': openSeatSheet,
+  'the background picker': async (page, context) => {
+    await openSeatSheet(page, context);
+    await poke(page, 'app-seat-sheet', { pickingArt: true });
+    return page.locator('app-background-picker .picker');
+  },
+  'Publish to Forum': async (page, context) => {
+    await openDeckPage(page, context);
+    await poke(page, 'app-deck-detail', { showPublishModal: true });
+    return page.locator('.publish-modal');
+  },
+  'more suggestions': async (page, context) => {
+    await openDeckPage(page, context);
+    await openDeckDrawer(page, 'suggest');
+    await poke(page, 'app-deck-suggestions-panel', {
+      moreCategory: { key: 'latestSet', label: 'Latest set', icon: 'bi-star', accent: '#fff' },
+    });
+    return page.locator('.sugg-more-modal');
+  },
+  'Explore’s Add to a deck': async (page, context) => {
+    await routeFixtures(page);
+    await page.route('**/api/explore/commanders*', (r) => r.fulfill({ json: { commanders: [] } }));
+    await openRoute(page, context, {
+      id: 'explore',
+      path: '/community/explore',
+      ready: '.explore-page',
+      signedIn: true,
+    });
+    await poke(page, 'app-explore', { pending: { name: 'Arcane Signet' } });
+    return page.locator('.explore-dialog');
+  },
+};
+
+const SIZES = [
+  [375, 667, 1],
+  [667, 375, 1],
+  [320, 568, 2],
+  [1280, 800, 1],
+] as const;
+
+// MtgEngine#1098: the line lies over every window, so each window starts under it.
+for (const [name, openWindow] of Object.entries(WINDOWS_UNDER_LINE)) {
+  for (const [width, height, scale] of SIZES) {
+    test(`${name} at ${width}x${height}, ${scale}x: title, Close and tabs are below the offline line`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'se-375', 'the sizes are set here');
+      await resize(page, { width, height });
+      const window = await openWindow(page, context);
+      await expect(window).toBeVisible();
+      await textScale(page, scale);
+      await goOffline(page);
+      const line = page.locator('.status-line');
+      await expect(line).toHaveText(OFFLINE);
+      // The line's height reaches the windows once its ResizeObserver has run.
+      await page.waitForFunction(
+        () =>
+          parseFloat(document.documentElement.style.getPropertyValue('--status-h')) ===
+          document.querySelector('.status-line')!.getBoundingClientRect().height,
+      );
+      await settle(page);
+      await capture(page, `under-line-${name.split(' ').pop()}-${width}-${scale}x`);
+      const found = await window.evaluate((el) => {
+        const bar = document.querySelector('.status-line')!.getBoundingClientRect();
+        const parts = Array.from(
+          el.querySelectorAll(
+            'h2, header b, .sugg-more-header > span, [role=tab], button[aria-label^="Close"], .close-btn, .modal-close-btn',
+          ),
+        ).filter((part) => part.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
+        return {
+          parts: parts.length,
+          under: parts
+            .filter((part) => {
+              const box = part.getBoundingClientRect();
+              return box.top < bar.bottom - 0.5 && box.bottom > bar.top + 0.5;
+            })
+            .map((part) => part.getAttribute('aria-label') ?? part.textContent!.trim()),
+        };
+      });
+      expect(found.parts, 'a title, Close or tab is measured').toBeGreaterThan(0);
+      expect(found.under).toEqual([]);
+      // Where the window takes the whole screen, navbar included, no band is left over the line.
+      const top = await window.evaluate((el) => el.getBoundingClientRect().top);
+      if (top <= 0.5) expect((await line.boundingBox())!.y, 'the line is at the top').toBe(0);
+    });
+  }
 }
 
 test('the bar’s menu drops over the offline line', async ({ page, context }, info) => {

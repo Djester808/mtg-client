@@ -3143,6 +3143,7 @@ app-deck-detail {
     backdrop-filter: blur(4px);
     // Above the bar and edge to edge, so the modal is centred in what the insets leave.
     @include safe-area-padding($gap: 16px);
+    @include below-status-line(16px);
   }
 
   .publish-modal {
@@ -6589,6 +6590,21 @@ app-deck-detail .deck-building .detail-body {
     }
   }
 }
+// The windows that hide the navbar take the offline line to the top of the screen.
+:root:has(.card-modal.is-sheet, app-keyword-sheet .kws-panel, app-seat-sheet) {
+  @include line-at-top;
+}
+@include upto($bp-phone) {
+  :root:has(app-background-picker) {
+    @include line-at-top;
+  }
+}
+@include short {
+  :root:has(app-collection-import .import-backdrop) {
+    @include line-at-top;
+  }
+}
+
 @include upto($bp-nav) {
   app-deck-detail .deck-building > .detail-body {
     z-index: layers.$z-sheet-host;
@@ -6606,11 +6622,7 @@ app-deck-detail .deck-building .detail-body {
       bottom: calc(var(--safe-bottom) + 156px);
     }
     // Not under its container: an open dialog takes the line in (toast-layer.ts).
-    .status-line {
-      top: var(--safe-top);
-    }
-    // The line stands at the top edge here, so a window starts that much higher.
-    --under-line: min(var(--status-h) * 1000, var(--safe-top) + var(--status-h));
+    @include line-at-top;
     app-navbar {
       visibility: hidden;
     }

@@ -521,6 +521,7 @@
   padding: 24px;
   // Edge to edge: the pool is held 24px off the island, the corners and the indicator.
   @include safe-area-padding($gap: 24px);
+  @include below-status-line(24px);
   background: rgba(0, 0, 0, 0.6);
 }
 

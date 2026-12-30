@@ -146,6 +146,12 @@
         background: var(--bg-void);
       }
     }
+    // Under the field it is not to be reached by Tab either; its place is kept.
+    .detail-header.compact:has(.header-rename-field) .header-cover {
+      html:not([data-large-text]) & {
+        visibility: hidden;
+      }
+    }
   }
 
   // The line under the name, on every width.
