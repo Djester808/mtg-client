@@ -10,7 +10,7 @@ function initialState(): ForumState {
     activePost: null,
     loading: false,
     postLoading: false,
-    publishLoading: false,
+    publishing: [],
     error: null,
     postsOffset: 0,
     morePosts: false,
@@ -145,13 +145,30 @@ describe('forumReducer', () => {
 
   // ── publishDeck ───────────────────────────────────────────────────────────
 
-  it('sets publishLoading on publishDeck', () => {
-    const s = forumReducer(
-      initialState(),
-      ForumActions.publishDeck({ deckId: 'deck-1', description: null }),
+  it('holds each deck being published, oldest first, and ends one per answer', () => {
+    const two = [
+      ForumActions.publishDeck({ deckId: 'a', description: null }),
+      ForumActions.publishDeck({ deckId: 'b', description: null }),
+    ].reduce(forumReducer, { ...initialState(), error: 'old' });
+    expect(two.publishing).toEqual(['a', 'b']);
+    expect(two.error).toBeNull();
+
+    const refused = forumReducer(
+      two,
+      ForumActions.publishDeckFailure({ error: 'no', deckId: 'a' }),
     );
-    expect(s.publishLoading).toBeTrue();
-    expect(s.error).toBeNull();
+    expect(refused.publishing).toEqual(['b']);
+    const published = forumReducer(
+      refused,
+      ForumActions.publishDeckSuccess({ post: makePost({ deckId: 'b' }) }),
+    );
+    expect(published.publishing).toEqual([]);
+    expect(published.error).withContext("a's refusal is not b's").toBeNull();
+  });
+
+  it('forgets what was being published when the session changes', () => {
+    const s = forumReducer({ ...initialState(), publishing: ['a'] }, AuthActions.logout());
+    expect(s.publishing).toEqual([]);
   });
 
   it('prepends new post on publishDeckSuccess when not already in list', () => {
@@ -161,7 +178,7 @@ describe('forumReducer', () => {
       { ...initialState(), posts: [existing] },
       ForumActions.publishDeckSuccess({ post: newPost }),
     );
-    expect(s.publishLoading).toBeFalse();
+    expect(s.publishing).toEqual([]);
     expect(s.posts[0].id).toBe('new-post');
     expect(s.posts).toHaveSize(2);
   });
@@ -177,12 +194,12 @@ describe('forumReducer', () => {
     expect(s.posts[0].cardCount).toBe(100);
   });
 
-  it('stores error and clears publishLoading on publishDeckFailure', () => {
+  it('stores the error and ends the request on publishDeckFailure', () => {
     const s = forumReducer(
-      { ...initialState(), publishLoading: true },
-      ForumActions.publishDeckFailure({ error: 'unauthorized' }),
+      { ...initialState(), publishing: ['deck-1'] },
+      ForumActions.publishDeckFailure({ error: 'unauthorized', deckId: 'deck-1' }),
     );
-    expect(s.publishLoading).toBeFalse();
+    expect(s.publishing).toEqual([]);
     expect(s.error).toBe('unauthorized');
   });
 

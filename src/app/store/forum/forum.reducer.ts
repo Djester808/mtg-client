@@ -10,7 +10,8 @@ export interface ForumState {
   postLoading: boolean;
   postFailure?: { id?: string; missing: boolean; message: string };
   postsFailure?: { message: string; offset: number };
-  publishLoading: boolean;
+  /** Decks being published, one entry per request, oldest first. */
+  publishing: string[];
   error: string | null;
   postsOffset: number;
   morePosts: boolean;
@@ -28,7 +29,7 @@ const initialState: ForumState = {
   activePost: null,
   loading: false,
   postLoading: false,
-  publishLoading: false,
+  publishing: [],
   error: null,
   postsOffset: 0,
   morePosts: false,
@@ -63,6 +64,7 @@ export const forumReducer = createReducer(
   // A change of session cancels the requests (ForumEffects), so no answer is coming.
   on(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess, (state) => ({
     ...state,
+    publishing: [],
     commentsSending: [],
     editsSending: [],
   })),
@@ -141,17 +143,23 @@ export const forumReducer = createReducer(
   on(ForumActions.loadMoreCommentsFailure, (state, { id, error }) =>
     state.activePost?.id !== id ? state : { ...state, commentsLoading: false, error },
   ),
-  on(ForumActions.publishDeck, (state) => ({ ...state, publishLoading: true, error: null })),
+  on(ForumActions.publishDeck, (state, { deckId }) => ({
+    ...state,
+    publishing: [...state.publishing, deckId],
+    error: null,
+  })),
   on(ForumActions.publishDeckSuccess, (state, { post }) => ({
     ...state,
-    publishLoading: false,
+    publishing: state.publishing.slice(1),
+    // An earlier deck's refusal must not read as this one's.
+    error: null,
     posts: state.posts.some((p) => p.id === post.id)
       ? state.posts.map((p) => (p.id === post.id ? post : p))
       : [post, ...state.posts],
   })),
   on(ForumActions.publishDeckFailure, (state, { error }) => ({
     ...state,
-    publishLoading: false,
+    publishing: state.publishing.slice(1),
     error,
   })),
 
