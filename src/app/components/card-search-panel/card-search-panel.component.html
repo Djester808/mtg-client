@@ -673,26 +673,29 @@
     *ngIf="isDeckContext && commanderCard"
     title-action
     type="button"
-    class="modal-title-btn"
+    class="modal-title-btn fit-title"
     [attr.aria-disabled]="isSynergyLoading(previewCard.oracleId) || null"
     (click)="!isSynergyLoading(previewCard.oracleId) && requestFit(previewCard, $event)"
   >
-    Does it fit?
+    <span>{{ isSynergyLoading(previewCard.oracleId) ? 'Checking…' : 'Does it fit?' }}</span>
   </button>
-  <div
-    #fitResult
-    *ngIf="isDeckContext && commanderCard"
-    action-result
-    class="fit-result"
-    role="status"
-  >
-    @if (isSynergyLoading(previewCard.oracleId)) {
-      Checking fit…
-    }
-    @if (getSynergyScore(previewCard.oracleId); as score) {
-      {{ score.score === null ? '' : score.score + '%' }} {{ score.reason }}
-    }
-  </div>
+  <ng-template #fitAnswer>
+    <div #fitResult class="fit-result" [class.is-top]="fitOnTop" role="status">
+      @if (isSynergyLoading(previewCard!.oracleId)) {
+        Checking fit…
+      }
+      @if (getSynergyScore(previewCard!.oracleId); as score) {
+        {{ score.score === null ? '' : score.score + '%' }} {{ score.reason }}
+      }
+    </div>
+  </ng-template>
+  <!-- One answer, in one of two places (see fitOnTop). -->
+  <ng-container *ngIf="isDeckContext && commanderCard && fitOnTop" ngProjectAs="[extra-top]">
+    <ng-container *ngTemplateOutlet="fitAnswer" />
+  </ng-container>
+  <ng-container *ngIf="isDeckContext && commanderCard && !fitOnTop" ngProjectAs="[action-result]">
+    <ng-container *ngTemplateOutlet="fitAnswer" />
+  </ng-container>
   <ng-content select="[buildWarning]" ngProjectAs="[extra-top]" />
   <!-- Build words its own warning above; Add cards says the same as the result did. -->
   <div extra-top class="rule-reason" *ngIf="!workspace && resultWarnings(previewCard).length">

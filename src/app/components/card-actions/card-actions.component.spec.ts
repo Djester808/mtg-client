@@ -105,6 +105,22 @@ describe('CardActionsComponent', () => {
     expect([press(minus()), press(plus)]).toEqual(['auto', 'auto']);
   }));
 
+  it('ignores a pointer on the main button for 400 ms after a finish row goes', fakeAsync(() => {
+    set({ board: 'main', row: row({ quantityFoil: 1 }) });
+
+    // One of two rows goes, and later the last.
+    for (const next of [row(), null]) {
+      set({ row: next });
+      expect(press(main())).toBe('none');
+      tick(399);
+      fixture.detectChanges();
+      expect(press(main())).toBe('none');
+      tick(1);
+      fixture.detectChanges();
+      expect(press(main())).toBe('auto');
+    }
+  }));
+
   it('lets the keyboard step at once after a row appears', fakeAsync(() => {
     set({ board: 'main', deckId: 'deck-1', row: null });
     const held = row();

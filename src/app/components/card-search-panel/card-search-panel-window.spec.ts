@@ -1,6 +1,8 @@
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { BreakpointsService } from '../../shared/breakpoints.service';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { provideRouter } from '@angular/router';
 import { Actions } from '@ngrx/effects';
@@ -135,6 +137,58 @@ describe('CardSearchPanelComponent — the card window in a deck', () => {
     expect(q('app-card-actions .fc-dec')).not.toBeNull();
     expect(main().getAttribute('aria-disabled')).toBeNull();
     expect(main().textContent!.trim()).toBe('Add to Main');
+  });
+
+  it('says Checking on the fit button while it runs, without changing its width', () => {
+    show({ commanderCard: makeCard({ oracleId: 'oracle-c', name: 'Chief' }) });
+    const fit = () => q<HTMLButtonElement>('.modal-title-actions .modal-title-btn');
+    const width = fit().getBoundingClientRect().width;
+
+    fit().click();
+    fixture.detectChanges();
+
+    expect(fit().textContent!.trim()).toBe('Checking…');
+    expect(fit().getBoundingClientRect().width).toBe(width);
+  });
+
+  describe('the fit answer’s place', () => {
+    const answers = () => Array.from(document.querySelectorAll('.card-modal .fit-result'));
+    const column = () => answers()[0].closest('.modal-art-col, .modal-info-col')!.className;
+    const largeText = async (on: boolean) => {
+      document.documentElement.toggleAttribute('data-large-text', on);
+      // The attribute is watched: its change arrives after this task.
+      await new Promise((done) => setTimeout(done));
+      fixture.detectChanges();
+    };
+
+    beforeEach(() => {
+      Object.assign(TestBed.inject(BreakpointsService), {
+        isPhone: signal(true),
+        isShortLandscape: signal(false),
+      });
+      fixture = TestBed.createComponent(CardSearchPanelComponent);
+      component = fixture.componentInstance;
+      document.body.appendChild(fixture.nativeElement);
+      show({ commanderCard: makeCard({ oracleId: 'oracle-c', name: 'Chief' }) });
+    });
+
+    afterEach(() => {
+      document.documentElement.removeAttribute('data-large-text');
+      fixture.nativeElement.remove();
+    });
+
+    it('is above the picture on a phone at large text, and moves back at normal text', async () => {
+      expect([answers().length, column()]).toEqual([1, 'modal-info-col']);
+
+      await largeText(true);
+      expect([answers().length, column()]).toEqual([1, 'modal-art-col']);
+      expect(answers()[0].compareDocumentPosition(q('.modal-art'))).toBe(
+        Node.DOCUMENT_POSITION_FOLLOWING,
+      );
+
+      await largeText(false);
+      expect([answers().length, column()]).toEqual([1, 'modal-info-col']);
+    });
   });
 
   it('gives a failed fit check its reason with no score, and offers the check again', () => {

@@ -105,7 +105,7 @@ for (const host of ['binder', 'deck']) {
         await expect(rows).toHaveCount(single ? 1 : cards.length);
         await expect(rows.first().locator('.set-static')).toBeVisible();
         await expect(rows.first().locator('app-owned-card-badge')).toContainText(
-          'Owned across collections',
+          'Not in your collections',
         );
         await settleLayout(page);
         await panel.evaluate((el) => (el.scrollTop = 0));

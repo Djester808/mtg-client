@@ -44,7 +44,8 @@
     @include ctl-button-variant(danger);
   }
 }
-// For a moment after the counter's first row appears under a finger.
+// For a moment after a finish row comes or goes under a finger.
+.fc-add.settling,
 app-finish-counter.settling {
   pointer-events: none;
 }

@@ -40,4 +40,30 @@
   &:empty {
     display: none;
   }
+  // Directly under the title bar, on the sheet's own margins.
+  &.is-top {
+    box-sizing: border-box;
+    width: 100%;
+    padding: 8px 16px;
+  }
+}
+// The label is "Checking…" while the check runs. Both are laid under it unseen, so the wider
+// one holds the width in any font and the title bar never moves.
+.modal-title-btn.fit-title {
+  display: inline-grid;
+  &::before {
+    content: 'Does it fit?';
+  }
+  &::after {
+    content: 'Checking…';
+  }
+  &::before,
+  &::after {
+    visibility: hidden;
+  }
+  &::before,
+  &::after,
+  > span {
+    grid-area: 1 / 1;
+  }
 }

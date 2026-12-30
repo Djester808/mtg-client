@@ -90,8 +90,12 @@ const edges = (block: Locator) =>
     return starts.map(Math.round);
   });
 
-async function open(page: Page, host: string, scenario?: 'fit' | 'side' | 'foil') {
+type Scenario = 'fit' | 'fit-fails' | 'main' | 'side' | 'foil';
+
+async function open(page: Page, host: string, scenario?: Scenario) {
   const context = page.context();
+  // A colourless result can be asked about; a red one is off this commander's colours.
+  const found = scenario === 'fit-fails' ? { ...card, colorIdentity: [] } : card;
   const held = scenario === 'foil' ? { ...copy, quantityFoil: 1 } : copy;
   await routeFixtures(page);
   await page.route('**/fixture/bolt.jpg', (r) =>
@@ -103,7 +107,7 @@ async function open(page: Page, host: string, scenario?: 'fit' | 'side' | 'foil'
   await page.route('**/api/cards/' + oracleId, (r) => r.fulfill({ json: card }));
   await page.route('**/api/cards/search*', (r) => {
     const q = new URL(r.request().url()).searchParams.get('q') ?? '';
-    return r.fulfill({ json: q.includes(card.name) || q === 'cmc>=0 f:pauper' ? [card] : [] });
+    return r.fulfill({ json: q.includes(card.name) || q === 'cmc>=0 f:pauper' ? [found] : [] });
   });
   const visit = (path: string, ready: string) =>
     openRoute(page, context, { id: host, path, ready, signedIn: true });
@@ -183,10 +187,10 @@ async function open(page: Page, host: string, scenario?: 'fit' | 'side' | 'foil'
     await page.locator('.card-preview').first().press('Enter');
   } else {
     const commanderOracleId = deck.cards[0].oracleId;
-    // 'side': Lightning Bolt is already held, on the sideboard only.
-    const held = { ...deck.cards[1], ...copy, board: 'side' };
-    const cards = scenario === 'side' ? [...deck.cards, held] : deck.cards;
-    const commanded = host === 'suggestions' || scenario === 'fit';
+    // 'main' and 'side': Lightning Bolt is already held, on that board only.
+    const held = { ...deck.cards[1], ...copy, id: 'bolt', board: scenario };
+    const cards = scenario === 'side' || scenario === 'main' ? [...deck.cards, held] : deck.cards;
+    const commanded = host === 'suggestions' || !!scenario?.startsWith('fit');
     await page.route('**/api/decks/' + deck.id, (r) =>
       r.fulfill({
         json: { ...deck, cards, ...(commanded ? { format: 'commander', commanderOracleId } : {}) },
@@ -353,29 +357,115 @@ for (const host of ['add', 'build'])
     },
   );
 
-test('Does it fit keeps its pressed button on screen at double text', async ({ page }, info) => {
-  test.skip(info.project.name !== 'se-375');
-  await fonts(page, 'dejavu');
-  await open(page, 'add', 'fit');
-  await resize(page, { width: 320, height: 568 });
-  await textScale(page, 2);
-  const modal = page.locator('.card-modal');
-  const fit = modal.getByRole('button', { name: 'Does it fit?' });
-  await fit.press('Enter');
-  await expect(fit).toBeFocused();
-  await settle(page);
-  await capture(page, 'fit-answer');
-  const answer = modal.locator('.modal-info-col .fit-result');
-  await expect(answer).toContainText('0% Color identity violation');
-  // The answer lies further down than the sheet may scroll without losing the pressed
-  // button, so the button stays on screen and in front.
-  await expect(fit).toBeInViewport({ ratio: 1 });
+/** Whole on screen, with nothing over its top or bottom edge. */
+async function seen(target: Locator) {
+  await expect(target).toBeInViewport({ ratio: 1, timeout: 3000 });
   expect(
-    await fit.evaluate((el) => {
+    await target.evaluate((el) => {
       const r = el.getBoundingClientRect();
       return [r.top + 1, r.bottom - 1].every((y) =>
         el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
       );
     }),
   ).toBe(true);
-});
+}
+
+for (const [scenario, words] of [
+  ['fit', '0% Color identity violation'],
+  ['fit-fails', 'The AI service did not answer.'],
+] as const)
+  test('Does it fit shows its button and answer together, ' + scenario, async ({ page }, info) => {
+    test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+    await fonts(page, 'dejavu');
+    let answerNow = () => {};
+    await page.context().route('**/api/decks/synergy', async (r) => {
+      await new Promise<void>((done) => (answerNow = done));
+      await r.fulfill({ status: 502, json: { detail: words } });
+    });
+    await open(page, 'add', scenario);
+    const sizes: [number, number, 1 | 2][] = info.project.use.hasTouch
+      ? [
+          [320, 568, 2],
+          [320, 667, 2],
+          [320, 568, 1],
+          [375, 667, 1],
+        ]
+      : [[1280, 800, 1]];
+    const modal = page.locator('.card-modal');
+    const button = modal.locator('.modal-title-actions .fit-title');
+    const answer = modal.locator('.fit-result');
+    for (const [width, height, scale] of sizes) {
+      await resize(page, { width, height });
+      await textScale(page, scale);
+      await settle(page);
+      const at = `${scenario}-${width}x${height}-${scale}`;
+      const before = (await button.boundingBox())!;
+      await button.press('Enter');
+      if (scenario === 'fit-fails') {
+        await expect(button).toHaveText('Checking…');
+        // The label changes without moving the title bar.
+        expect(await button.boundingBox(), at).toEqual(before);
+        answerNow();
+      }
+      await expect(button).toHaveText('Does it fit?');
+      await expect(answer).toHaveCount(1);
+      await expect(answer).toContainText(words);
+      if (scenario === 'fit-fails') await expect(answer).not.toContainText('%');
+      await settle(page);
+      await capture(page, at);
+      await expect(button).toBeFocused();
+      await seen(button);
+      await seen(answer);
+    }
+  });
+
+/** Two taps at one point, faster than a person can read what the first one did. */
+for (const host of ['add', 'build'])
+  test('a quick second tap does not undo the first on ' + host, async ({ page }, info) => {
+    test.skip(info.project.name !== 'se-375');
+    await fonts(page, 'dejavu');
+    const writes: string[] = [];
+    await page.context().route('**/api/decks/*/cards**', (r) => {
+      writes.push(r.request().method());
+      const json = { ...deck.cards[1], ...copy, id: 'bolt', board: 'main' };
+      return r.request().method() === 'DELETE' ? r.fulfill({ status: 204 }) : r.fulfill({ json });
+    });
+    await page
+      .context()
+      .route('**/api/decks/*/legality', (r) =>
+        r.fulfill({ json: { isLegal: true, issues: [], cards: [] } }),
+      );
+    const block = page.locator('.card-modal app-card-actions');
+    const main = block.locator('.fc-add');
+    const rows = block.locator('.fc-row');
+    const centre = async (target: Locator) => {
+      const box = (await target.boundingBox())!;
+      return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+    };
+    const twice = async ({ x, y }: { x: number; y: number }) => {
+      await page.touchscreen.tap(x, y);
+      await page.touchscreen.tap(x, y);
+    };
+
+    // Held: minus takes the last copy, and the main button moves up under the finger.
+    await open(page, host, 'main');
+    await expect(rows).toHaveCount(1);
+    await twice(await centre(block.locator('.fc-dec')));
+    await page.waitForTimeout(600);
+    await expect(rows).toHaveCount(0);
+    expect(writes).toEqual(['DELETE']);
+
+    // Not held: the main button adds, and the row's minus arrives under the finger.
+    const minusX = (await centre(main)).x + 70;
+    const tap = { x: minusX, y: (await centre(main)).y };
+    await twice(tap);
+    await page.waitForTimeout(600);
+    await expect(rows).toHaveCount(1);
+    expect(writes).toEqual(['DELETE', 'POST']);
+    // The second tap did aim at minus.
+    const minus = (await block.locator('.fc-dec').boundingBox())!;
+    expect(tap.x).toBeGreaterThan(minus.x);
+    expect(tap.x).toBeLessThan(minus.x + minus.width);
+    expect(tap.y).toBeGreaterThan(minus.y);
+    expect(tap.y).toBeLessThan(minus.y + minus.height);
+  });

@@ -48,7 +48,7 @@ const boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
       </div>
       @if (row) {
         <app-finish-counter
-          [class.settling]="settling"
+          [class.settling]="settling === 'counter'"
           [row]="row"
           [finishes]="[]"
           (countChange)="step(row, $event, main)"
@@ -59,6 +59,7 @@ const boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
         type="button"
         class="fc-add"
         [class.is-remove]="remove"
+        [class.settling]="settling === 'main'"
         [appNeedsConnection]="blocked"
         (click)="activate()"
       >
@@ -77,9 +78,10 @@ const boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
 export class CardActionsComponent implements OnChanges, OnDestroy {
   private readonly store = inject(Store);
   private readonly cdr = inject(ChangeDetectorRef);
-  /** A counter row has just pushed the main button down: a second tap aimed at that button
-   * must not land on the minus now under it. The keyboard is not held back. */
-  settling = false;
+  /** A finish row has just come or gone, moving the controls under the finger: a second tap
+   * aimed at one must not land on the other. A new row holds the counter (the main button
+   * moved down), a lost one holds the main button (it moved up). Not the keyboard. */
+  settling: 'counter' | 'main' | null = null;
   private settle?: ReturnType<typeof setTimeout>;
   @HostBinding('class.modal-counter') readonly counter = true;
   readonly boards = boards;
@@ -97,11 +99,14 @@ export class CardActionsComponent implements OnChanges, OnDestroy {
   @Output() action = new EventEmitter<void>();
 
   ngOnChanges({ row }: SimpleChanges): void {
-    if (!row || row.firstChange || row.previousValue || !row.currentValue) return;
-    this.settling = true;
+    if (!row || row.firstChange) return;
+    const rows = (value: CollectionCardDto | null) => (value ? ownedFinishes(value).length : 0);
+    const gained = rows(row.currentValue) - rows(row.previousValue);
+    if (!gained) return;
+    this.settling = gained > 0 ? 'counter' : 'main';
     clearTimeout(this.settle);
     this.settle = setTimeout(() => {
-      this.settling = false;
+      this.settling = null;
       this.cdr.markForCheck();
     }, 400);
   }

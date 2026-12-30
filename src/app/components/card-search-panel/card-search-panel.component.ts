@@ -34,6 +34,7 @@ import {
   afterNextRender,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { largeText } from '../../shared/large-text';
 import { isTouchTap } from '../../shared/touch-tap';
 import { CardOpenDirective } from '../../shared/card-open.directive';
 import { TileQtySheetComponent } from '../tile-qty-sheet/tile-qty-sheet.component';
@@ -299,18 +300,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   setSynergyScore(oracleId: string, result: SynergyScore): void {
     this.synergyScores.set(oracleId, result);
     this.cdr.markForCheck();
-    // Keep the title action focused. A short sheet can put the answer below the fold.
+    // Keep the title action focused. A short phone can put the answer below the fold.
     const answer = this.fitResult?.nativeElement;
     if (answer && this.previewCard?.oracleId === oracleId)
       requestAnimationFrame(() => {
-        if (!answer.isConnected || this.previewCard?.oracleId !== oracleId) return;
-        answer.scrollIntoView({ block: 'nearest' });
-        // Only as far as the pressed button stays in view: at double text on a small phone
-        // the two do not both fit, and the button keeps the focus.
-        answer
-          .closest('.card-modal')
-          ?.querySelector(':focus')
-          ?.scrollIntoView({ block: 'nearest' });
+        if (answer.isConnected && this.previewCard?.oracleId === oracleId)
+          answer.scrollIntoView({ block: 'nearest' });
       });
   }
 
@@ -636,6 +631,13 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private destroy$ = new Subject<void>();
 
   readonly breakpoints = inject(BreakpointsService);
+  private readonly largeText = largeText();
+
+  /** The portrait phone sheet at large text: the fit answer would lie below the picture and
+   * the controls, too far down to see beside its button, so it goes under the title bar. */
+  get fitOnTop(): boolean {
+    return this.largeText() && this.breakpoints.isPhone() && !this.breakpoints.isShortLandscape();
+  }
 
   constructor(
     private api: CardApiService,
