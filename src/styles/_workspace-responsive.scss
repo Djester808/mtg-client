@@ -234,6 +234,20 @@
 }
 
 @mixin workspace-layouts {
+  // A sideways phone has no room for the wide gutter: header, bar and cards all take the
+  // phone's (MtgEngine#1098).
+  @include short-landscape {
+    @include upto($bp-nav) {
+      app-collection-detail > .detail-shell,
+      app-deck-detail > .detail-shell {
+        --page-x: var(--page-x-phone);
+      }
+      app-collection-detail > .detail-shell > .detail-body .grid-area {
+        padding-inline: var(--page-x);
+      }
+    }
+  }
+
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
   app-collection-detail > .detail-shell:has(> .detail-header) {
@@ -477,12 +491,13 @@
       @include deck-toolbar-line(640px);
     }
     // Large text makes Filters and View wider. Where one line would cut the field's words,
-    // the field takes a row and the two keep its right end.
+    // the field takes a row and the two start under it, so Filters' left edge and its panel
+    // hold when the count widens the button (MtgEngine#1098).
     html[data-large-text] app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
       @container cgf (min-width: 640px) {
         .cgf-row {
-          grid-template-areas: 'center center center' '. facets view';
-          grid-template-columns: minmax(0, 1fr) max-content max-content;
+          grid-template-areas: 'center center center' 'facets view .';
+          grid-template-columns: max-content max-content minmax(0, 1fr);
         }
       }
       @include deck-toolbar-line(1000px);

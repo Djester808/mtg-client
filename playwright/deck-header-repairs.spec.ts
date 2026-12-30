@@ -2,7 +2,16 @@ import type { BrowserContext, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
 import { DECK_READY, openCommander, openMore, openRules } from './support/deck-page';
-import { capture, expect, openRoute, routeFixtures, settle, test, textScale } from './support/kit';
+import {
+  capture,
+  expect,
+  fonts,
+  openRoute,
+  routeFixtures,
+  settle,
+  test,
+  textScale,
+} from './support/kit';
 
 // Renaming, the menus and the header's edges on the new deck page (MtgEngine#848).
 
@@ -88,6 +97,33 @@ for (const name of ['Elf', 'Goblin warband']) {
   });
 }
 
+for (const width of [1280, 900, 375]) {
+  test(`a short name's rename field has room for a long one at ${width}px`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== (width === 375 ? 'se-375' : 'desktop-1280'));
+    if (width !== 375) await page.setViewportSize({ width, height: 800 });
+    await openDeck(page, context, { name: 'Elf', tags: [] });
+    if (width === 375) {
+      await openMore(page);
+      await page.getByRole('menuitem', { name: 'Rename' }).click();
+    } else await page.getByRole('button', { name: 'Rename deck' }).click();
+    const input = page.locator('.rename-input');
+    await input.fill('Goblins and friends of the Elf');
+    await settle(page);
+    await capture(page, `rename-long-${width}`);
+    const field = (await input.boundingBox())!;
+    const format = await page.locator('.format-btn:visible').first().boundingBox();
+    // At 900 Format and the actions fill the row: no room, so only the clear check applies.
+    // A phone's field takes the row up to More (16 px edges, a 44 px button, 8 px).
+    if (width !== 900)
+      expect(field.width).toBeGreaterThanOrEqual(width === 375 ? 375 - 2 * 16 - 44 - 8 : 320);
+    if (format && format.y < field.y + field.height && format.y + format.height > field.y)
+      expect(field.x + field.width, 'clear of Format').toBeLessThanOrEqual(format.x);
+  });
+}
+
 test('Enter on a computer returns focus to the pencil, and Escape saves nothing', async ({
   page,
   context,
@@ -143,6 +179,8 @@ test('the facts and tags start on the line of the rows above at 200% text', asyn
 }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
   await openDeck(page, context);
+  // A Linux runner's face: with it the six tags do not fit on one line.
+  await fonts(page, 'dejavu');
   await textScale(page, 2);
   await settle(page);
   await capture(page, 'tags-x2');
