@@ -192,13 +192,16 @@
       <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">&#10005; Clear</button>
     </div>
 
-    <p class="search-hint">Type at least 2 characters · filters combine automatically</p>
+    <p *ngIf="!refused" class="search-hint">
+      Type at least 2 characters · filters combine automatically
+    </p>
   </div>
 
   <!-- Loading -->
   <app-load-error
     inline
     *ngIf="searchFailed as failure"
+    [reasonOnly]="refused"
     [message]="failure.message"
     heading="Search didn't work"
     [busy]="loading"
@@ -266,6 +269,7 @@
     <app-load-error
       inline
       *ngIf="pageFailed as failure"
+      [reasonOnly]="!!failure.refused"
       [message]="failure.message"
       heading="More cards didn't load"
       [busy]="loadingMore"

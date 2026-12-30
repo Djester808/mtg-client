@@ -14,6 +14,7 @@
   (boardChange)="state.board.set($event)"
   [ownedCards]="state.rows()"
   (fitRequested)="fit.emit($event)"
+  (newSearch)="resultsToTop()"
   (cardAdd)="searchEdit(search.previewCard!, 1, $event.scryfallId)"
 >
   <div buildWarning>
@@ -132,8 +133,11 @@
       </span>
       @if (!search.searched || (search.loading && !search.searchError)) {
         <p role="status">Searching…</p>
-      } @else if (search.searchError) {
+      }
+      <!-- The last rows stay under it: a reader part way through a pattern keeps them. -->
+      @if (search.searchError) {
         <app-load-error
+          [reasonOnly]="search.refused"
           [heading]="search.searchError.heading"
           [message]="search.searchError.message"
           [busy]="search.loading"
@@ -141,7 +145,7 @@
           focusNew="app-deck-build-row"
           (action)="search.retrySearch$.next()"
         />
-      } @else {
+      } @else if (search.results.length || (search.searched && !search.loading)) {
         @for (card of search.results; track card.oracleId) {
           <app-deck-build-row
             [board]="boards[state.board()]"
@@ -168,6 +172,7 @@
         }
         @if (search.pageFailed; as failure) {
           <app-load-error
+            [reasonOnly]="!!failure.refused"
             inline
             [message]="failure.message"
             heading="More cards didn't load"
@@ -176,7 +181,7 @@
             focusNew="app-deck-build-row"
             (action)="search.loadMore()"
           />
-        } @else if (search.hasMore || search.loadingMore) {
+        } @else if ((!search.loading && search.hasMore) || search.loadingMore) {
           <button
             [appLoadMore]="search.loadingMore"
             entries="app-deck-build-row"
