@@ -854,6 +854,7 @@ test.describe('mouse including folded layouts', () => {
       });
       if (name === 'Grid') await phone(page);
       if (name === 'Build') await openDeckView(page);
+      if (name === 'Format') await page.locator('.deck-status-btn').click();
       if (name === 'Bracket') await openCommander(page);
       if (name === 'Keep') {
         await page.route('**/api/decks/*/ai-refine', (r) =>

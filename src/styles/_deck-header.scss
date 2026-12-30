@@ -6,6 +6,9 @@
 /// its side rail, title and More, then format, status, count and price, then Insights and Add
 /// cards. Spacing is the approved mock-up's. Included under `app-deck-detail` in global.scss.
 @mixin deck-header {
+  // From here the wide header has room to name the commander beside its icon.
+  $deck-cmdr-named: 1600px;
+
   // The shared page chrome (rule, fill, stacking over the board), laid out as lines.
   .detail-header {
     @include workspace-header;
@@ -30,15 +33,18 @@
     .deck-line--title {
       display: contents;
     }
-    // Format, status, Commander and the actions wrap together (MtgEngine#1098): on a line of
-    // their own they use both its ends, and never leave the actions alone beside a hole.
+    // Format with status, Commander and the actions are one group at the right, as wide as its
+    // buttons: the title block and its tags take all the rest, so there is one gap only.
     .deck-controls {
       display: flex;
-      flex: 1 1 auto;
+      flex: 0 1 auto;
       flex-wrap: wrap;
+      justify-content: flex-end;
       align-items: center;
       gap: 8px;
+      margin-inline-start: auto;
       min-width: 0;
+      max-width: 100%;
     }
     .deck-actions {
       display: flex;
@@ -51,8 +57,12 @@
     .deck-identity {
       display: block;
       margin-top: 0;
+      flex: 1 1 21rem;
       min-width: 0;
       max-width: 100%;
+      html[data-large-text] & {
+        flex-basis: 100%;
+      }
     }
     .header-name-wrap {
       gap: 4px;
@@ -60,42 +70,78 @@
     .rename-btn {
       margin-block: calc((var(--title-line) - var(--ctl-h)) / 2);
     }
-    .deck-tags-row {
-      overflow-wrap: anywhere;
-      &::before {
-        content: '·' / '';
-        flex: none;
-      }
-    }
-    .deck-tag-input {
-      font-family: var(--font-body);
-      margin-block: calc((var(--meta-line) - var(--ctl-h)) / 2);
-    }
-    .deck-tag {
-      margin-block: -2px;
-    }
-    // As high as the facts line it stands on; the field keeps the full target around it.
-    .tag-input-wrap::before {
-      height: calc(20px * var(--text-scale, 1));
-      border-color: var(--border-dim);
-    }
-    // With no tags the field starts right under the name, so its target grows downwards only.
-    .deck-tags-row:not(:has(.deck-tag)) {
-      .deck-tag-input {
-        margin-block: 0 calc(var(--meta-line) - var(--ctl-h));
-        padding-bottom: max(0px, calc(var(--ctl-h) - var(--meta-line)));
-      }
-      .tag-input-wrap::before {
-        bottom: auto;
-      }
-    }
-    .tag-input-wrap:focus-within::before {
-      border-color: var(--focus);
-      @media (forced-colors: active) {
-        border-color: Highlight;
+  }
+
+  // The commander is its icon where the name has no room: a phone, its rail, and a wide header
+  // below $deck-cmdr-named, whose title block and tags need the width.
+  .detail-header.compact .tool-btn--cmdr.is-icon {
+    @include ctl-square;
+    flex: none;
+  }
+  .detail-header.compact .tool-btn--cmdr.is-icon .deck-cmdr-name,
+  .detail-header:not(.compact) .deck-cmdr-name {
+    display: none;
+  }
+  .detail-header:not(.compact) .tool-btn--cmdr {
+    @include from($deck-cmdr-named) {
+      padding-block: 0;
+      .deck-cmdr-name {
+        display: block;
+        max-width: 16em;
+        line-height: 1.25;
       }
     }
   }
+  // A phone or its rail: the status takes what the commander's icon leaves of the row.
+  .detail-header.compact .deck-line--facts.is-filled .deck-status-btn {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  // Hidden tags add nothing to the width of the header.
+  .deck-tag-summary {
+    position: relative;
+    white-space: nowrap;
+    .is-spare {
+      visibility: hidden;
+      position: absolute;
+      right: 0;
+      width: max-content;
+    }
+  }
+
+  .detail-header .deck-tag-summary {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex: 1 1 7em;
+    min-width: 7em;
+    height: max(24px, var(--meta-line));
+    margin-block: min(0px, calc((var(--meta-line) - 24px) / 2));
+    padding: 0;
+    background: transparent;
+    border: none;
+    font: inherit;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-secondary);
+    cursor: pointer;
+    .deck-tag,
+    .tag-more {
+      flex: none;
+      min-height: 0;
+      line-height: 1.25;
+      padding: 1px 6px;
+    }
+    .tag-more {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--ctl-radius);
+    }
+    &:hover .tag-more {
+      background: var(--ctl-hover);
+      color: var(--text-primary);
+    }
+  }
+
   .detail-header.compact .back-btn {
     @include ctl-square;
     > i {
@@ -159,20 +205,8 @@
     @include facts-type;
     display: flex;
     flex-wrap: wrap;
-    // At large text the tags share the count's line and wrap within themselves: a row moved
-    // down whole started the next line with its dot (MtgEngine#1098).
-    html[data-large-text] & .deck-tags-row:has(.deck-tag) {
-      flex: 1 1 0;
-      min-width: min(12rem, 100%);
-    }
-    // The count stays with the first line of tags.
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
-
-    // As high as a tag's line (its box less its margins), so both centre alike.
-    &:has(.deck-tag) .deck-totals {
-      min-height: calc(26px * var(--text-scale, 1) - 4px);
-    }
   }
 
   // The More menu floats over the page: its host takes no line, and so no gap, of the column.
@@ -223,24 +257,6 @@
     }
   }
 
-  // A small tablet (MtgEngine#1113): a long commander pair takes two even lines inside its
-  // button.
-  @include from($bp-phone) {
-    @include upto($bp-nav) {
-      @include not-short-landscape {
-        // Room for two lines inside a --ctl-h button.
-        .detail-header.compact .tool-btn--cmdr {
-          padding-block: 0;
-        }
-        .detail-header.compact .deck-cmdr-name {
-          line-height: 1.25;
-          overflow-wrap: break-word;
-          text-wrap: balance;
-        }
-      }
-    }
-  }
-
   // Count and price, drawn as the binder draws its own (app-collection-tools' .tools-meta).
   .deck-totals {
     @include dotted-facts;
@@ -275,26 +291,24 @@
   }
 
   .deck-status-btn {
-    // Room for the longest verdict, so a check does not move what follows it (#1024). Not on a
-    // phone, whose line has no width to spare: there the reserve put the card count on two lines.
-    @include from($bp-phone) {
-      // In em, not ch: a ch is wider in some faces (DejaVu), and 16ch then put the header's
-      // actions on a second line at 1280 (MtgEngine#1098, as #780 did for the tag field).
-      min-width: 9.7em;
+    overflow-wrap: anywhere;
+    @include from($bp-nav) {
+      // No percentage: it counts as nothing when the group is sized, which then wraps.
+      min-width: 17em;
     }
-    &.is-failed {
-      border-color: var(--warning-yellow);
-      // "Check failed" is the longest verdict: tighter sides keep it at the reserved width.
-      padding-inline: 7px;
+    &.is-failed i {
+      color: var(--warning-yellow);
     }
-    &.is-fix {
+    &.is-fix i {
       color: var(--danger-text);
-      border-color: var(--danger-text);
     }
-    &.is-legal {
+    &.is-legal i {
       color: var(--value-up);
-      border-color: var(--value-up);
     }
+  }
+
+  .tool-btn--cmdr {
+    min-width: var(--ctl-h);
   }
 
   .deck-cmdr-name {
@@ -303,8 +317,22 @@
     text-align: start;
   }
 
-  .publish-btn.is-published {
-    color: var(--value-up);
+  // A small tablet (MtgEngine#1113): a long commander pair takes two even lines inside its
+  // button.
+  @include from($bp-phone) {
+    @include upto($bp-nav) {
+      @include not-short-landscape {
+        // Room for two lines inside a --ctl-h button.
+        .detail-header.compact .tool-btn--cmdr {
+          padding-block: 0;
+        }
+        .detail-header.compact .deck-cmdr-name {
+          line-height: 1.25;
+          overflow-wrap: break-word;
+          text-wrap: balance;
+        }
+      }
+    }
   }
 
   // The way out and the main action are the binder header's controls (collection-detail):
@@ -397,9 +425,9 @@
     gap: 16px;
   }
 
-  // In the header the chips start on the lines' own edge.
-  .detail-header .deck-tags-row {
-    padding-left: 0;
+  .deck-tags-row .deck-tag {
+    overflow-wrap: anywhere;
+    max-width: 100%;
   }
 
   .deck-tag-remove {

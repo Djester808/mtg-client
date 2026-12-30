@@ -97,7 +97,7 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
       await expect(page.locator('.tool-btn--cmdr')).toContainText(
         'Tymna the Weaver + Thrasios, Triton Hero',
       );
-    await expect(page.locator('.deck-status-btn')).toHaveText('1 to fix');
+    await expect(page.locator('.deck-status-btn')).toHaveText('Commander · 1 to fix');
     await byType(page, 'Stacks');
     if (panel) {
       await openDeckDrawer(page, state);
@@ -281,7 +281,7 @@ function boxes(page: Page) {
       title: box('.deck-line--title')!,
       facts: line('.deck-line--facts')!,
       actions: line('.deck-line--actions'),
-      format: box('.format-btn')!,
+      format: box('.deck-status-btn')!,
       count: box('.deck-count')!,
       seg: box('.deck-board .board-tabs')!,
       search: box('app-card-grid-filters.filter-bar input')!,
@@ -529,7 +529,7 @@ test('at 1280 x 800 the first card starts near the mock-up and Format stays with
   expect(b.card!.top).toBeLessThan(310);
   const at = await page.evaluate(() => {
     const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-    const format = box('.format-btn');
+    const format = box('.deck-status-btn');
     const back = box('.detail-header .back-btn');
     return {
       // Format, status, Commander and the actions share one line.
@@ -843,7 +843,7 @@ test('turning a small tablet keeps keyboard focus on its control, or on More', a
     }
   }
   await turn(1133);
-  await page.locator('.publish-btn').focus();
+  await page.locator('.deck-tag-summary').focus();
   await turn(744);
   await expect(page.locator('.deck-more-btn')).toBeFocused({ timeout: 2000 });
   for (const [from, to] of [

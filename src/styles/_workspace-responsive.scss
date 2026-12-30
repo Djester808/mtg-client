@@ -552,7 +552,7 @@ $board-full-names: 1100px;
             .deck-line--facts {
               display: contents;
             }
-            .tool-btn--cmdr {
+            .tool-btn--cmdr:not(.is-icon) {
               flex: 1 1 12rem;
               max-width: max-content;
               // Never narrower than its longest word.
@@ -567,7 +567,7 @@ $board-full-names: 1100px;
             // Too narrow for one line: it breaks before the commander button, which starts the
             // second line at its own width, or in the free width where a long pair needs it.
             @include upto($deck-one-line) {
-              &:has(.tool-btn--cmdr) {
+              &:has(.tool-btn--cmdr:not(.is-icon)) {
                 &::after {
                   content: '';
                   flex-basis: 100%;
@@ -1263,6 +1263,10 @@ $board-full-names: 1100px;
 
         > * {
           flex-shrink: 0;
+        }
+        // One wide column at large text needs no reserve for a two-line neighbour.
+        .free-col-header .free-col-label {
+          min-height: 0;
         }
         // An empty board has no card to make room for: the tools stay above its Add cards.
         &:not(:has(> .empty-state)) > .free-bar {

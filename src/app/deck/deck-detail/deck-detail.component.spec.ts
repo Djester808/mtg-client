@@ -1222,15 +1222,15 @@ describe('DeckDetailComponent — offline', () => {
   const control = (el: HTMLElement, selector: string) => el.querySelector<HTMLElement>(selector)!;
 
   it('turns off every server write in the header, each saying why', async () => {
-    const { el } = await offline();
-    const writes = [
-      '.rename-btn',
-      '.deck-tag-input',
-      '.format-btn',
-      '.publish-btn',
-      '.deck-cover',
-      '.header-add-btn',
-    ];
+    const { el, fixture } = await offline();
+    control(el, '.deck-status-btn').click();
+    fixture.detectChanges();
+    expect(control(el, '.format-btn').getAttribute('aria-disabled')).toBe('true');
+    control(el, '.side-panel-close').click();
+    fixture.detectChanges();
+    control(el, '.deck-tag-summary').click();
+    fixture.detectChanges();
+    const writes = ['.rename-btn', '.deck-tag-input', '.deck-cover', '.header-add-btn'];
 
     for (const selector of writes) {
       const c = control(el, selector);
@@ -1247,7 +1247,7 @@ describe('DeckDetailComponent — offline', () => {
     const off = Array.from(document.querySelectorAll('.tile-menu .menu-item'))
       .filter((i) => i.getAttribute('aria-disabled') === 'true')
       .map((i) => i.getAttribute('data-id'));
-    expect(off).toEqual(['suggest', 'refine', 'export', 'cover']);
+    expect(off).toEqual(['publish', 'suggest', 'refine', 'export', 'cover']);
   });
 
   it('turns off the card steppers', async () => {
@@ -1613,6 +1613,7 @@ describe('DeckDetailComponent — side panel', () => {
     const { component, fixture } = await setup();
     component.showSidePanel = true;
     component.showSearchPanel = false;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
     expect(panel).toBeTruthy();
@@ -1642,6 +1643,7 @@ describe('DeckDetailComponent — side panel', () => {
       component.showSidePanel = side;
       component.showSearchPanel = search;
       component.swapMode = swap;
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
       fixture.detectChanges();
       const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
       expect(panel.classList.contains('is-open')).toBe(open);
@@ -3054,7 +3056,7 @@ describe('DeckDetailComponent — Commander format', () => {
       .toBeTruthy();
 
     expect(el.querySelector('.deck-status-btn')).not.toBeNull();
-    expect(el.querySelector('.format-btn')!.textContent!.trim()).toBe('Commander');
+    expect(el.querySelector('.deck-status-btn')!.textContent!).toContain('Commander');
   }, 10000); // extend Jasmine timeout to allow the 2-second wait
 });
 
@@ -3539,15 +3541,40 @@ describe('DeckDetailComponent — View panel', () => {
     expect(trigger(el)).toBe('View: Free arrange');
   });
 
-  it('shows each group its number of cards and its price', async () => {
-    const { el } = await page({ deckGroup: 'type' });
+  it('keeps group prices off until requested, without hiding the deck total', async () => {
+    const { el, fixture } = await page({ deckGroup: 'type' });
+    const toggle = el.querySelector<HTMLButtonElement>('app-collection-view [role=switch]')!;
+    expect(el.querySelector('.group-price')).toBeNull();
+    expect(el.querySelector('app-deck-price')!.textContent).toContain('$2.00');
+    expect(toggle.textContent!.trim()).toBe('Show prices');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(localStorage.getItem('deck-show-prices')).toBe('true');
     const header = el.querySelector('.group-header')!.textContent!.replace(/\s+/g, ' ');
     expect(el.querySelector('.group-count')!.textContent).toBe('3');
     expect(el.querySelector('.group-price')!.textContent).toBe('$2.00+');
-    expect(header).toContain('3 · $2.00+');
+    expect(header).toContain('$2.00+');
     expect(el.querySelector<HTMLElement>('.group-line')!.title).toBe('1 without price');
     expect(el.querySelector('.group-line .sr-only')!.textContent!.trim()).toBe('1 without price');
     expect(header).toContain('Creatures');
+    toggle.click();
+    fixture.detectChanges();
+    expect(localStorage.getItem('deck-show-prices')).toBe('false');
+    expect(el.querySelector('.group-price')).toBeNull();
+  });
+
+  it('restores the device price choice on Free arrange and clears it on Reset view', async () => {
+    localStorage.setItem('deck-show-prices', 'true');
+    const { el, fixture, component, deck } = await page();
+    component.setLayout('free', deck);
+    fixture.detectChanges();
+    expect(el.querySelector('.free-col-header .group-price')).not.toBeNull();
+    component.resetView(deck);
+    fixture.detectChanges();
+    expect(el.querySelector('.group-price')).toBeNull();
+    expect(localStorage.getItem('deck-show-prices')).toBe('false');
   });
 
   it('calls mana value by its name in the button, Group by and the headings', async () => {
@@ -3557,6 +3584,7 @@ describe('DeckDetailComponent — View panel', () => {
   });
 
   it('never shows an unknown price as $0', async () => {
+    localStorage.setItem('deck-show-prices', 'true');
     const { el } = await page({ deckGroup: 'type' }, [creature('c', 'Cat', 1, null)]);
     const header = el.querySelector('.group-header')!.textContent!;
     expect(el.querySelector('.group-price')).toBeNull();
@@ -3699,6 +3727,7 @@ describe('DeckDetailComponent — where an added card lands', () => {
   it('gives Add cards the deck and the board its predictions are for', async () => {
     const { component, fixture } = await setup();
     component.activeBoard = 'maybe';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
 
     const panel = fixture.debugElement.query(By.directive(CardSearchPanelComponent))
@@ -4537,6 +4566,18 @@ describe('Publication draft restoration', () => {
 
 // ── Keyboard and screen readers (MtgEngine#92) ───────────────────────────────
 
+function openPublication(fixture: ComponentFixture<DeckDetailComponent>) {
+  const opener = fixture.nativeElement.querySelector('.deck-more-btn') as HTMLButtonElement;
+  opener.focus();
+  opener.click();
+  fixture.detectChanges();
+  Array.from(document.querySelectorAll<HTMLElement>('#deck-more-menu .menu-item'))
+    .find((i) => i.textContent!.trim() === 'Publish')!
+    .click();
+  fixture.detectChanges();
+  return opener;
+}
+
 describe('DeckDetailComponent — keyboard and screen readers', () => {
   afterEach(() => TestBed.resetTestingModule());
 
@@ -4549,12 +4590,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   const press = (target: Element, key: string) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
-  it('Publish opens a labelled dialog at the description; Escape closes it back to Publish', async () => {
+  it('Publish opens a labelled dialog at the description; Escape closes it back to More', async () => {
     const { el, fixture, component } = await page();
-    const opener = el.querySelector<HTMLButtonElement>('button.publish-btn')!;
-    opener.focus();
-    opener.click();
-    fixture.detectChanges();
+    const opener = openPublication(fixture);
 
     const dialog = el.querySelector<HTMLElement>('.publish-modal')!;
     expect(dialog.getAttribute('role')).toBe('dialog');
@@ -4584,13 +4622,13 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     fixture.detectChanges();
     const root: HTMLElement = fixture.nativeElement;
     const shown = TestBed.inject(PublishWindow);
-    root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
+    openPublication(fixture);
     fixture.detectChanges();
     expect(shown.deckId).withContext('the window says its own refusal').toBe(deck.id);
     root.querySelector<HTMLButtonElement>('.publish-modal-cancel')!.click();
     fixture.detectChanges();
     expect(shown.deckId).withContext('closed, so the toast says it').toBeNull();
-    root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
+    openPublication(fixture);
     fixture.detectChanges();
     const field = root.querySelector<HTMLTextAreaElement>('.publish-modal textarea')!;
     field.value = '  Keep these notes  ';
@@ -4631,7 +4669,7 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     fixture.detectChanges();
     expect(root.querySelector('.publish-modal')).toBeNull();
     expect(shown.deckId).toBeNull();
-    root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
+    openPublication(fixture);
     fixture.destroy();
     expect(shown.deckId).withContext('the page left with its window open').toBeNull();
   });
@@ -4656,9 +4694,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   }
 
   it("leaves another deck's publication out of this window", async () => {
-    const { fixture, store, root, press } = await publishPage();
+    const { fixture, store, root } = await publishPage();
     store.dispatch(ForumActions.publishDeck({ deckId: 'the-first-deck', description: null }));
-    press('button.publish-btn');
+    openPublication(fixture);
     const field = root.querySelector<HTMLTextAreaElement>('.publish-modal textarea')!;
     expect(field.readOnly).toBeFalse();
     expect(root.querySelector('.publish-modal-submit')!.textContent!.trim()).toBe('Publish');
@@ -4673,18 +4711,20 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
 
   it('opens without the refusal of the last attempt', async () => {
     const { deck, fixture, store, root, press } = await publishPage();
-    press('button.publish-btn');
+    openPublication(fixture);
     press('.publish-modal-submit');
     store.dispatch(ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: deck.id }));
     fixture.detectChanges();
     expect(root.querySelector('.publish-modal [role=alert]')).not.toBeNull();
     press('.publish-modal-cancel');
-    press('button.publish-btn');
+    openPublication(fixture);
     expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
   });
 
   it('the format picker is a menu: focus goes in, arrows move, Escape closes it back to its button', async () => {
     const { el, fixture, component } = await page();
+    el.querySelector<HTMLButtonElement>('.deck-status-btn')!.click();
+    fixture.detectChanges();
     const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     // Starts with the label it shows, so voice control can say "CMDR" (WCAG 2.5.3).
@@ -4734,7 +4774,11 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   });
 
   it('names the format button in words, also when the deck has no format', async () => {
-    const { el } = await page(makeDeck([], null));
+    const { el, fixture } = await page(makeDeck([], null));
+    const status = el.querySelector<HTMLButtonElement>('.deck-status-btn')!;
+    expect(status.textContent!.trim()).toBe('No format');
+    status.click();
+    fixture.detectChanges();
     const button = el.querySelector('.format-btn')!;
     expect(button.textContent!.trim()).toBe('No format');
     expect(button.getAttribute('aria-label')).toBe('No format: none chosen');
@@ -4742,6 +4786,8 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
 
   it('choosing a format closes the menu, sends that format, and leaves focus on the button', async () => {
     const { el, fixture, component, store } = await page();
+    el.querySelector<HTMLButtonElement>('.deck-status-btn')!.click();
+    fixture.detectChanges();
     const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
     trigger.click();
     fixture.detectChanges();
@@ -4759,7 +4805,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   });
 
   it('gives every icon-only control in the header a name', async () => {
-    const { el } = await page({ ...makeDeck([], 'commander'), tags: ['tokens'] });
+    const { el, fixture } = await page({ ...makeDeck([], 'commander'), tags: ['tokens'] });
+    el.querySelector<HTMLButtonElement>('.deck-tag-summary')!.click();
+    fixture.detectChanges();
     expect(el.querySelector('.rename-btn')!.getAttribute('aria-label')).toBe('Rename deck');
     expect(el.querySelector('.deck-tag-remove')!.getAttribute('aria-label')).toBe(
       'Remove tag tokens',
@@ -5320,10 +5368,10 @@ describe('DeckDetailComponent — the phone header', () => {
     const order = () =>
       Array.from(
         el.querySelectorAll<HTMLElement>(
-          '.detail-header :is(.back-btn, .deck-insights-btn, .header-add-btn, .format-btn)',
+          '.detail-header :is(.back-btn, .deck-insights-btn, .header-add-btn, .deck-status-btn)',
         ),
       ).map((b) =>
-        ['back-btn', 'deck-insights-btn', 'header-add-btn', 'format-btn'].find((c) =>
+        ['back-btn', 'deck-insights-btn', 'header-add-btn', 'deck-status-btn'].find((c) =>
           b.classList.contains(c),
         ),
       );
@@ -5332,13 +5380,13 @@ describe('DeckDetailComponent — the phone header', () => {
 
   it('on a phone, Format leads and Insights and Add Cards take the last line', async () => {
     const { el, order } = await render(true);
-    expect(order()).toEqual(['back-btn', 'format-btn', 'deck-insights-btn', 'header-add-btn']);
+    expect(order()).toEqual(['back-btn', 'deck-status-btn', 'deck-insights-btn', 'header-add-btn']);
     expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add cards');
   });
 
   it('on a wider screen Format precedes the actions in the shared row', async () => {
     const { el, order } = await render(false);
-    expect(order()).toEqual(['back-btn', 'format-btn', 'deck-insights-btn', 'header-add-btn']);
+    expect(order()).toEqual(['back-btn', 'deck-status-btn', 'deck-insights-btn', 'header-add-btn']);
     expect(el.querySelector('.deck-line--actions')).toBeNull();
   });
 
@@ -5347,7 +5395,7 @@ describe('DeckDetailComponent — the phone header', () => {
     expect(el.querySelectorAll('.header-add-btn').length).toBe(1);
   });
 
-  for (const control of ['.format-btn', '.header-add-btn']) {
+  for (const control of ['.deck-status-btn', '.header-add-btn']) {
     it(`keeps focus on ${control} when the screen crosses the phone width`, async () => {
       const { fixture, el, isPhone } = await render(true);
       document.body.appendChild(el);
@@ -6729,8 +6777,8 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     );
 
   it('warns before publishing a broken deck and leaves Publish enabled', async () => {
-    const { click, text, el } = await page(broken());
-    click('.publish-btn');
+    const { fixture, text, el } = await page(broken());
+    openPublication(fixture);
     expect(text('#publish-modal-hint')).toContain('2 rules to fix. You can still publish.');
     expect(el.querySelector<HTMLButtonElement>('.publish-modal-submit')!.disabled).toBeFalse();
   });
@@ -6738,14 +6786,16 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     const { el, text } = await page(legalDeck());
     expect(el.querySelector('.validation-bar')).toBeNull();
     expect(el.querySelector('.tool-row')).toBeNull();
-    expect(text('.deck-status-btn')).toBe('Legal');
+    expect(text('.deck-status-btn')).toBe('Commander · Legal');
   });
 
   it('the status button counts the server verdict and its panel lists checks and cards', async () => {
     const { text, click, el } = await page(broken());
-    expect(text('.deck-status-btn')).toBe('2 to fix');
+    expect(text('.deck-status-btn')).toBe('Commander · 2 to fix');
+    expect(el.querySelector('.detail-header .format-btn')).toBeNull();
     click('.deck-status-btn');
     expect(el.querySelector('.side-panel')!.classList).toContain('is-open');
+    expect(el.querySelector('.side-panel .format-btn')!.textContent!.trim()).toBe('Commander');
     expect(text('app-deck-status-panel')).toContain('2 copies. The limit is 1.');
     expect(text('app-deck-status-panel')).toContain('2 cards. Commander needs exactly 100.');
     expect(el.querySelectorAll('.status-check.is-bad').length).toBe(2);
@@ -6875,10 +6925,23 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(find).toHaveBeenCalled();
   });
 
+  it('opens all tags from the summary and returns keyboard focus to it', async () => {
+    const { el, click } = await page(legalDeck({ tags: ['Budget', 'New'] }));
+    const summary = el.querySelector<HTMLButtonElement>('.deck-tag-summary')!;
+    summary.focus();
+    click('.deck-tag-summary');
+    expect(summary.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelectorAll('.side-panel .deck-tag').length).toBe(2);
+    expect(document.activeElement).toBe(el.querySelector('.side-panel-close'));
+    click('.side-panel-close');
+    expect(document.activeElement).toBe(summary);
+  });
+
   it('More holds Notes, Suggest, Refine, Export and the cover', async () => {
     const { click } = await page(legalDeck());
     click('.deck-more-btn');
     expect(menuRows()).toEqual([
+      'Publish',
       'Notes',
       'Suggest cards',
       'Refine with AI',
@@ -6904,16 +6967,19 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(menuRows()).not.toContain('Commander');
     tablet.set(false);
     fixture.detectChanges();
-    expect(el.querySelector('.publish-btn')).not.toBeNull();
-    expect(menuRows()[0]).toBe('Notes');
+    expect(el.querySelector('.publish-btn')).toBeNull();
+    expect(menuRows()[0]).toBe('Publish');
   });
 
-  it('a phone moves Commander, Publish and Rename into More', async () => {
+  it('a phone keeps Commander as an icon beside the status and moves Publish into More', async () => {
     const { el, click } = await page(legalDeck(), true);
-    expect(el.querySelector('.tool-btn--cmdr')).toBeNull();
+    const commander = el.querySelector('.deck-line--facts .deck-status-btn ~ .tool-btn--cmdr')!;
+    expect(commander.classList).toContain('is-icon');
+    expect(commander.getAttribute('aria-label')).toMatch(/^Commander: \S/);
     expect(el.querySelector('.publish-btn')).toBeNull();
     click('.deck-more-btn');
-    expect(menuRows().slice(0, 3)).toEqual(['Commander', 'Publish', 'Rename']);
+    expect(menuRows().slice(0, 2)).toEqual(['Publish', 'Rename']);
+    expect(menuRows()).not.toContain('Commander');
   });
 
   it('More opens the notes of a Commander deck on their own', async () => {
@@ -6942,7 +7008,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
         legalDeck({ tags: ['graveyard', 'sacrifice'] }),
         phone,
       );
-      expect(el.querySelectorAll('.detail-header .deck-tag').length).toBe(phone ? 0 : 2);
+      expect(el.querySelectorAll('.detail-header .deck-tag-summary').length).toBe(phone ? 0 : 1);
       click('.deck-more-btn');
       const rows = Array.from(document.querySelectorAll<HTMLElement>('.tile-menu .menu-item'));
       const tags = rows.find((r) => r.textContent!.includes('Tags'));

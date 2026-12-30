@@ -69,9 +69,22 @@
           <div class="deck-meta-line">
             <ng-container *ngTemplateOutlet="totals"></ng-container>
             <ng-container *ngIf="!compactHeader">
-              <ng-container
-                *ngTemplateOutlet="deckTags; context: { $implicit: deck }"
-              ></ng-container>
+              <button
+                type="button"
+                class="deck-tag-summary"
+                appHeaderFit
+                [attr.aria-expanded]="sidePanelOpen && sideTab === 'tags'"
+                (click)="pickMore('tags', deck)"
+                title="Edit tags"
+              >
+                @for (tag of deck.tags; track tag) {
+                  <span #fitPart class="tag-more"
+                    >+{{ $count - $index }} {{ $last ? 'tag' : 'tags' }}</span
+                  >
+                  <span #fitPart class="deck-tag">{{ tag }}</span>
+                }
+                <span #fitPart class="tag-more">+ tag</span>
+              </button>
             </ng-container>
           </div>
         </div>
@@ -114,24 +127,6 @@
               ></ng-template>
             </button>
             <ng-container *ngIf="!compactHeader">
-              <button
-                type="button"
-                class="deck-btn publish-btn"
-                appNeedsConnection
-                *ngIf="!deck.isPublished"
-                (click)="openPublishModal()"
-                title="Share this deck on the community forum"
-              >
-                <i class="bi bi-share" aria-hidden="true"></i> Publish
-              </button>
-              <a
-                class="deck-btn publish-btn is-published"
-                *ngIf="deck.isPublished"
-                routerLink="/community/forum"
-                title="This deck is already published to the community forum"
-              >
-                <i class="bi bi-check2-circle" aria-hidden="true"></i> Published
-              </a>
               <ng-container
                 *ngTemplateOutlet="headerAdd; context: { $implicit: deck }"
               ></ng-container>
@@ -140,20 +135,17 @@
         </div>
       </div>
       <ng-template #rules>
-        <ng-container
-          *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
-        ></ng-container>
         <button
           type="button"
           class="deck-btn deck-status-btn"
-          *ngIf="status(deck) as s"
-          [class.is-fix]="s.state === 'fix'"
-          [class.is-legal]="s.state === 'legal'"
-          [class.is-failed]="s.state === 'failed'"
+          [class.is-fix]="status(deck)?.state === 'fix'"
+          [class.is-legal]="status(deck)?.state === 'legal'"
+          [class.is-failed]="status(deck)?.state === 'failed'"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'rules'"
           (click)="openSidePanel('rules')"
         >
           <i
+            *ngIf="status(deck) as s"
             class="bi"
             aria-hidden="true"
             [class.bi-check-circle-fill]="s.state === 'legal'"
@@ -161,7 +153,10 @@
             [class.bi-question-circle]="s.state === 'unchecked'"
             [class.bi-hourglass-split]="s.state === 'checking'"
           ></i>
-          {{ s.label }}
+          <span
+            >{{ formatName(deck.format)
+            }}<ng-container *ngIf="status(deck) as s"> · {{ s.label }}</ng-container></span
+          >
         </button>
         @if (!buildSpeaks) {
           <app-deck-check-announcer
@@ -172,14 +167,18 @@
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
-          *ngIf="!commanderInMore && hasCommanders(deck.format)"
+          *ngIf="hasCommanders(deck.format)"
+          [title]="commanderName(deck) ?? 'Choose commander'"
+          [class.is-icon]="commanderIconOnly"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
           [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
           (click)="openSidePanel('commander')"
         >
           <i class="bi bi-person-badge" aria-hidden="true"></i>
-          <span class="deck-cmdr-name">{{ commanderName(deck, true) ?? 'Choose commander' }}</span>
+          <span class="deck-cmdr-name">{{
+            commanderName(deck, true) ?? 'Choose commander'
+          }}</span>
         </button>
       </ng-template>
       <ng-template #totals>
@@ -198,7 +197,11 @@
           ></app-deck-price>
         </span>
       </ng-template>
-      <div class="deck-line deck-line--facts" *ngIf="compactHeader">
+      <div
+        class="deck-line deck-line--facts"
+        [class.is-filled]="commanderIconOnly"
+        *ngIf="compactHeader"
+      >
         <ng-container *ngTemplateOutlet="rules"></ng-container>
       </div>
 
@@ -338,6 +341,7 @@
       [class.is-text]="textStyle"
       [class.is-visual]="viewMode === 'visual'"
       [class.is-free]="viewMode === 'free'"
+      [class.has-prices]="showPrices"
       [class.is-search-drop]="isSearchDragOver && viewMode !== 'free'"
       *ngIf="deck$ | async as deck"
       [attr.inert]="swapMode ? '' : null"
@@ -396,6 +400,8 @@
           [zoom]="zoomLevel"
           [merged]="false"
           [showMerge]="false"
+          [showPrices]="showPrices"
+          (pricesChange)="setShowPrices($event)"
           [building]="swapMode"
           [footer]="
             viewMode === 'free'
@@ -531,13 +537,16 @@
             [style.--g]="gi"
           >
             <div class="group-header">
-              <span class="group-label">{{ group.label }}</span>
-              <ng-container
-                *ngTemplateOutlet="
-                  groupLine;
-                  context: { count: group.totalCount, worth: groupPrice(group) }
-                "
-              ></ng-container>
+              <div class="group-heading">
+                <span class="group-label">{{ group.label }}</span>
+                <span class="group-count">{{ group.totalCount }}</span>
+                <ng-container
+                  *ngTemplateOutlet="
+                    groupLine;
+                    context: { worth: showPrices ? groupPrice(group) : null }
+                  "
+                ></ng-container>
+              </div>
             </div>
 
             <!-- ── List thumbnail view ── -->
@@ -838,50 +847,52 @@
             >
               <!-- Column header -->
               <div class="group-header free-col-header">
-                <ng-container *ngIf="editingColumnId !== col.id">
-                  <span
-                    class="col-drag-handle"
-                    draggable="true"
-                    (dragstart)="onColHeaderDragStart(col, $event)"
-                    (dragend)="onColDragEnd()"
-                    title="Drag to reorder"
-                    ><i class="bi bi-grip-vertical"></i
-                  ></span>
+                <div class="group-heading" *ngIf="editingColumnId !== col.id">
                   <span
                     class="group-label free-col-label"
                     (dblclick)="startEditColumnLabel(col)"
                     title="Double-click to rename"
                     >{{ col.label }}</span
                   >
-                  <button
-                    type="button"
-                    class="col-edit-hint"
-                    (click)="$event.stopPropagation(); startEditColumnLabel(col)"
-                    title="Rename column"
-                    [attr.aria-label]="'Rename column ' + col.label"
-                  >
-                    <i class="bi bi-pencil" aria-hidden="true"></i>
-                  </button>
+                  <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
+                  <span class="col-tools">
+                    <span
+                      class="col-drag-handle"
+                      draggable="true"
+                      (dragstart)="onColHeaderDragStart(col, $event)"
+                      (dragend)="onColDragEnd()"
+                      title="Drag to reorder"
+                      ><i class="bi bi-grip-vertical"></i
+                    ></span>
+                    <button
+                      type="button"
+                      class="col-edit-hint"
+                      (click)="$event.stopPropagation(); startEditColumnLabel(col)"
+                      title="Rename column"
+                      [attr.aria-label]="'Rename column ' + col.label"
+                    >
+                      <i class="bi bi-pencil" aria-hidden="true"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="col-remove-btn"
+                      *ngIf="freeColumns.length > 1"
+                      (click)="$event.stopPropagation(); removeColumn(col.id)"
+                      title="Remove column"
+                      [attr.aria-label]="'Remove column ' + col.label"
+                    >
+                      <i class="bi bi-x" aria-hidden="true"></i>
+                    </button>
+                  </span>
                   <ng-container
                     *ngTemplateOutlet="
                       groupLine;
                       context: {
-                        count: getCardsForColumn(col, deck).length,
-                        worth: columnPrice(col, deck),
+                        worth: showPrices ? columnPrice(col, deck) : null,
                       }
                     "
                   ></ng-container>
-                  <button
-                    type="button"
-                    class="col-remove-btn"
-                    *ngIf="freeColumns.length > 1"
-                    (click)="$event.stopPropagation(); removeColumn(col.id)"
-                    title="Remove column"
-                    [attr.aria-label]="'Remove column ' + col.label"
-                  >
-                    <i class="bi bi-x" aria-hidden="true"></i>
-                  </button>
-                </ng-container>
+                </div>
                 <input
                   *ngIf="editingColumnId === col.id"
                   class="col-label-input"
@@ -1075,6 +1086,9 @@
         <div class="side-panel-body" [attr.tabindex]="sideTab === 'rules' ? -1 : null">
           <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
           <ng-container *ngIf="sideTab === 'rules'">
+            <ng-container
+              *ngTemplateOutlet="formatSelector; context: { $implicit: deck }"
+            ></ng-container>
             <app-deck-status-panel
               *ngIf="status(deck) as s"
               [status]="s"
@@ -1703,6 +1717,8 @@
 <ng-template #formatSelector let-deck>
   <div class="header-labeled-group" (click)="$event.stopPropagation()">
     <div class="format-wrap">
+      <!-- The button's own name says "Format" to a screen reader. -->
+      <span class="format-label" aria-hidden="true">Format</span>
       <button
         #formatBtn
         type="button"
@@ -1760,7 +1776,7 @@
   </div>
 </ng-template>
 
-<!-- Tags under the deck name, or in More on a phone. -->
+<!-- The full tag editor, opened from the summary or from More. -->
 <ng-template #deckTags let-deck>
   <div class="deck-tags-row" role="group" aria-label="Tags">
     <span class="deck-tag" *ngFor="let t of deck.tags ?? []">
@@ -1835,13 +1851,12 @@
   ></app-board-switch>
 </ng-template>
 
-<!-- The muted line under a group's name: its number of cards and their price. -->
-<ng-template #groupLine let-count="count" let-worth="worth">
-  <span class="group-line" [title]="worth.note">
-    <span class="group-count">{{ count }}</span>
-    <ng-container *ngIf="worth.price">
-      · <span class="group-price">{{ worth.price }}</span>
-    </ng-container>
-    <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
-  </span>
+<!-- Shared by all four layouts. The price moves as one amount when the name needs the row. -->
+<ng-template #groupLine let-worth="worth">
+  @if (worth) {
+    <span class="group-line" [title]="worth.note">
+      <span class="group-price" *ngIf="worth.price">{{ worth.price }}</span>
+      <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
+    </span>
+  }
 </ng-template>

@@ -3463,29 +3463,101 @@ app-deck-detail {
     min-width: unset;
   }
 
-  // A group's name with one muted line under it, on the left (MtgEngine#847).
+  // Every heading of a board takes one arrangement, by the width of its column alone: the
+  // name over the count and price, or all three on one line where the column is wide.
   .group-header {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
+    container: group-head / inline-size;
+    // The em of the queries below, so they grow with the text.
+    font-size: calc(16px * var(--text-scale, 1));
+    border-bottom: 1px solid var(--ctl-border);
+    padding-bottom: 6px;
     margin-bottom: 8px;
   }
 
+  .group-heading {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'name name'
+      'count price'
+      'tools tools';
+    align-items: baseline;
+    column-gap: 6px;
+    row-gap: 4px;
+  }
+
   .group-label {
-    font-size: calc(14px * var(--text-scale, 1));
+    grid-area: name;
+    min-width: 0;
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 700;
-    // Whole pixels, here and on the line, so the rows below them are not drawn between two.
-    line-height: calc(18px * var(--text-scale, 1));
+    line-height: 1.25;
     overflow-wrap: anywhere;
     color: var(--text-primary);
   }
 
+  .group-count,
   .group-line {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    line-height: calc(16px * var(--text-scale, 1));
+    line-height: 1.35;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     color: var(--text-secondary);
-    overflow-wrap: anywhere;
+  }
+  .group-count {
+    grid-area: count;
+    justify-self: start;
+    padding: 0 0.32em;
+    border-radius: 999px;
+    background: var(--bg-raised);
+    font-weight: 600;
+  }
+  .group-line {
+    grid-area: price;
+    justify-self: end;
+  }
+  @mixin one-line-heading {
+    // The name gives way first: the count and the price keep their whole width.
+    grid-template-columns: minmax(0, max-content) auto 1fr;
+    grid-template-areas:
+      'name count price'
+      'tools tools tools';
+    .free-col-label {
+      min-height: 0;
+    }
+  }
+  // 11em holds "Mana value 7+" and its count, 16em a price of $1,234.56+ too.
+  @container group-head (min-width: 11em) {
+    .groups-area:not(.has-prices) .group-heading {
+      @include one-line-heading;
+    }
+  }
+  @container group-head (min-width: 16em) {
+    .groups-area.has-prices .group-heading {
+      @include one-line-heading;
+    }
+  }
+  @media (forced-colors: active) {
+    .group-count {
+      outline: 1px solid CanvasText;
+    }
+    app-collection-view .ctl-switch-knob {
+      outline: 2px solid ButtonText;
+      outline-offset: -2px;
+    }
+  }
+  @supports (grid-template-rows: subgrid) {
+    .groups-list.is-visual:not(.is-vert) .cmc-group {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+      align-self: stretch;
+      align-items: start;
+      .group-header {
+        align-self: stretch;
+      }
+    }
   }
 
   .card-list {
@@ -3910,31 +3982,6 @@ app-deck-detail {
     @include free-bar-compact;
   }
 
-  // A Free arrange column's name shares its row with the column's buttons; the line takes
-  // the row under them.
-  .free-col-header .group-line {
-    order: 1;
-    flex: 1 0 60%;
-  }
-
-  // The name has the row beside its drag handle to itself, so a narrow column does not
-  // break it; rename sits with the line under it.
-  .free-col-header .free-col-label {
-    flex: 1 1 calc(100% - 3em);
-    min-width: 0;
-  }
-  .free-col-header .col-edit-hint {
-    order: 2;
-  }
-  // Remove sits on the second row, so the name also gets the room it kept at the top.
-  .free-col-header .free-col-label {
-    margin-inline-end: -14px;
-  }
-  .free-col-header .col-remove-btn {
-    top: auto;
-    bottom: 0;
-  }
-
   .groups-list.is-free {
     overflow-x: auto;
     overflow-y: hidden;
@@ -4083,91 +4130,53 @@ app-deck-detail {
   }
 
   .free-col-header {
-    flex-direction: row;
-    align-items: center;
-    column-gap: 4px;
-    padding-inline: 0 14px;
-    position: relative;
     flex-shrink: 0;
-    flex-wrap: wrap;
-  }
-
-  .free-col-label {
-    cursor: default;
-    border-bottom: 1px dotted rgba(255, 255, 255, 0.15);
-    padding-bottom: 1px;
-    flex: 1 1 max-content;
-    min-width: 0;
-  }
-
-  .col-edit-hint {
-    font-size: calc(10px * var(--text-scale, 1));
-    color: var(--text-dim);
-    opacity: 0;
-    cursor: pointer;
-    transition:
-      opacity 0.15s,
-      color 0.15s;
-    flex-shrink: 0;
-    padding: 0 1px;
-    line-height: 1;
-    // A <button> (MtgEngine#92): no button chrome, and shown whenever it has keyboard focus.
-    background: none;
-    border: 0;
-    margin: 0;
-
-    .free-col-header:hover &,
-    &:focus-visible {
-      opacity: 1;
+    // Room for a two-line name in every column, so the pills and prices stay level.
+    .free-col-label {
+      min-height: 2.5em;
     }
+  }
+
+  .col-tools {
+    grid-area: tools;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .col-edit-hint,
+  .col-remove-btn,
+  .col-drag-handle {
+    color: var(--text-dim);
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    flex-shrink: 0;
+    transition: color 0.15s;
+
     &:hover {
       color: var(--accent-text);
     }
+  }
+
+  // Real buttons with no chrome (MtgEngine#92), reachable by touch and keyboard.
+  .col-edit-hint,
+  .col-remove-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    line-height: 1;
+    cursor: pointer;
+    min-width: var(--ctl-h);
+    min-height: var(--ctl-h);
   }
 
   .col-drag-handle {
     cursor: grab;
-    color: var(--text-dim);
-    font-size: calc(11px * var(--text-scale, 1));
-    padding: 0 2px;
-    margin-right: 2px;
-    opacity: 0.3;
-    transition:
-      opacity 0.15s,
-      color 0.15s;
-    flex-shrink: 0;
+    padding-inline: 2px;
     user-select: none;
-
-    .free-col-header:hover & {
-      opacity: 1;
-    }
-    &:hover {
-      color: var(--accent-text);
-    }
   }
 
-  .col-remove-btn {
-    position: absolute;
-    right: 0;
-    top: 0;
-    background: none;
-    border: none;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: calc(11px * var(--text-scale, 1));
-    padding: 0 2px;
-    line-height: 1;
-    opacity: 0;
-    transition:
-      opacity 0.15s,
-      color 0.15s;
-
-    .free-col-header:hover & {
-      opacity: 1;
-    }
-    &:hover {
-      color: #f87171;
-    }
+  .col-remove-btn:hover {
+    color: var(--danger-text);
   }
 
   .col-label-input {
@@ -4983,12 +4992,19 @@ app-deck-detail {
   // Remove sits below it. The in-deck count lives beside the card name (countRow).
   @include modal-extra-chrome;
 
-  // ---- Format selector (header) ----------------------------
+  // ---- Format selector (Rules) ----------------------------
 
   .format-wrap {
+    margin: 16px 16px 0;
     position: relative;
     display: flex;
     align-items: center;
+    gap: 8px;
+  }
+
+  .format-label {
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-secondary);
   }
 
   .format-caret {

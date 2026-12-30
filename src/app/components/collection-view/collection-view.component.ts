@@ -80,6 +80,9 @@ export class CollectionViewComponent implements OnChanges {
   /** Why the sort is off on this layout, or null while it works. */
   @Input() sortOff: string | null = null;
   @Input() showMerge = true;
+  /** Deck group totals only. Binders have no per-group prices. */
+  @Input() showPrices: boolean | null = null;
+  @Output() pricesChange = new EventEmitter<boolean>();
   @Input() footer = 'Your account remembers layout, grouping, card size and Build mode';
   @Input() buildHint = 'Build opens card search beside the binder.';
   @Output() layoutChange = new EventEmitter<string>();
