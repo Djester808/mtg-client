@@ -1,7 +1,7 @@
 import type { BrowserContext, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
-import { DECK_READY, openCommander, openMore, openRules } from './support/deck-page';
+import { DECK_READY, openMore, openRules } from './support/deck-page';
 import {
   capture,
   expect,
