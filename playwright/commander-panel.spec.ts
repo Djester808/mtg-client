@@ -225,12 +225,15 @@ const DEJAVU = "'DejaVu Sans'";
 
 // MtgEngine#547: the whole drawer scrolled, header included, so once the body ran past the fold
 // the title and the close button went with it. At 200% text in DejaVu Sans every project's drawer
-// is taller than its screen, so both tabs have to scroll here.
+// is taller than a low window, so both tabs have to scroll here. The height is capped: a tall
+// tablet fits the whole drawer, and then nothing would be proved.
 for (const tab of ['Commander', 'Stats'] as const)
   test(`${tab}: the header and its close button stay on screen while the body scrolls`, async ({
     page,
     context,
   }) => {
+    const { width, height } = page.viewportSize()!;
+    await resize(page, { width, height: Math.min(height, 667) });
     const api = await openPanel(page, context);
     if (tab === 'Stats') {
       await page.locator('.side-panel.is-open .side-panel-close').click();

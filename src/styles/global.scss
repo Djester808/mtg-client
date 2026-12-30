@@ -6590,14 +6590,15 @@ app-deck-detail .deck-building .detail-body {
     @include line-at-top;
   }
 }
-// Import deck fills the screen on a phone, upright or on its side.
+// Import deck, and the card search's filters sheet, fill the screen on a phone, upright or on
+// its side.
 @include upto($bp-phone) {
-  :root:has(app-deck-import-dialog .modal-overlay) {
+  :root:has(app-deck-import-dialog .modal-overlay, app-build-search-tools .filter-sheet) {
     @include line-at-top;
   }
 }
 @include short-landscape {
-  :root:has(app-deck-import-dialog .modal-overlay) {
+  :root:has(app-deck-import-dialog .modal-overlay, app-build-search-tools .filter-sheet) {
     @include line-at-top;
   }
 }
