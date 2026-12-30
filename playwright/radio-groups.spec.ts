@@ -247,7 +247,7 @@ async function expectDropdownKeyboard(page: Page, dialog: Locator, chosen: strin
   await expect(after).toBeFocused();
 }
 
-test('New Deck and Import Deck name their Format choice and enter it on No format', async ({
+test('New Deck and Import Deck start on No format and From the list respectively', async ({
   page,
   context,
 }) => {
@@ -258,7 +258,7 @@ test('New Deck and Import Deck name their Format choice and enter it on No forma
   await expect(create).toBeHidden();
 
   const importer = await openDialog(page, 'Import Deck');
-  await expectDropdownKeyboard(page, importer, 'No format', 'Commander');
+  await expectDropdownKeyboard(page, importer, 'From the list', 'Commander');
 });
 
 test('Set Format opens on the deck format, Commander', async ({ page, context }) => {

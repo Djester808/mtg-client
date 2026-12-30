@@ -43,31 +43,9 @@ describe('Deck Detail — sideboard and maybeboard tabs', () => {
       return modals.length > 0;
     }, 5000, 'Import modal did not open');
 
-    await driver.executeScript(`
-      const el  = document.querySelector('app-deck-list');
-      const comp = ng.getComponent(el);
-      comp.importName = arguments[0];
-      comp.importText = arguments[1];
-      comp.importTab  = 'text';
-      ng.applyChanges(comp);
-      comp.submitImport();
-    `, TEST_DECK_NAME, TEST_DECK_TEXT);
+    await deckListPage.submitImport(TEST_DECK_NAME, TEST_DECK_TEXT);
 
-    await driver.wait(async () => {
-      return driver.executeScript(`
-        const el = document.querySelector('app-deck-list');
-        const comp = ng.getComponent(el);
-        return comp && (comp.importState === 'done' || comp.importState === 'error');
-      `);
-    }, 30000, 'Import did not complete');
-
-    const state = await driver.executeScript(`
-      const el = document.querySelector('app-deck-list');
-      const comp = ng.getComponent(el);
-      return { state: comp.importState, id: comp.importResult && comp.importResult.deck && comp.importResult.deck.id };
-    `);
-    if (state.state !== 'done') throw new Error('Import failed');
-    testDeckId = state.id;
+    testDeckId = await deckListPage.importedDeckId();
 
     // Navigate to deck detail
     await driver.get(`http://localhost:4200/deck/${testDeckId}`);

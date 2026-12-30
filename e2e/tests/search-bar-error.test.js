@@ -11,6 +11,7 @@
  * so the output shows exactly which popup closes and how quickly.
  */
 const { By } = require('selenium-webdriver');
+const config = require('../config');
 const { buildDriver } = require('../helpers/driver');
 const { loginAs } = require('../helpers/auth');
 const DeckListPage = require('../pages/DeckListPage');
@@ -82,44 +83,12 @@ describe('Search-bar error popup — diagnostic', () => {
       'import modal did not open',
     );
 
-    await driver.executeScript(
-      `
-      const comp = ng.getComponent(document.querySelector('app-deck-list'));
-      comp.importName   = arguments[0];
-      comp.importText   = arguments[1];
-      comp.importTab    = 'text';
-      comp.importFormat = 'commander';
-      ng.applyChanges(comp);
-      comp.submitImport();
-    `,
-      DECK_NAME,
-      DECK_TEXT,
-    );
+    await deckListPage.submitImport(DECK_NAME, DECK_TEXT, 'commander');
 
-    await driver.wait(
-      () =>
-        driver.executeScript(`
-      try {
-        const comp = ng.getComponent(document.querySelector('app-deck-list'));
-        return comp && (comp.importState === 'done' || comp.importState === 'error');
-      } catch(e) { return false; }
-    `),
-      30_000,
-      'import did not complete',
-    );
-
-    testDeckId = await driver.executeScript(`
-      try {
-        const comp = ng.getComponent(document.querySelector('app-deck-list'));
-        return comp && comp.importResult && comp.importResult.deck
-          ? comp.importResult.deck.id : null;
-      } catch(e) { return null; }
-    `);
-    console.log('[setup] testDeckId:', testDeckId);
-    if (!testDeckId) throw new Error('Import failed — no deck id');
+    testDeckId = await deckListPage.importedDeckId();
 
     // ── Navigate to deck ─────────────────────────────────────────────────
-    await driver.get(`http://localhost:4200/deck/${testDeckId}`);
+    await driver.get(`${config.baseUrl}/deck/${testDeckId}`);
     await page.waitForVisible(page.backBtn, 10_000);
     await driver.sleep(1500); // let store settle + async pipe bind
 

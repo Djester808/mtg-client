@@ -6590,6 +6590,17 @@ app-deck-detail .deck-building .detail-body {
     @include line-at-top;
   }
 }
+// Import deck fills the screen on a phone, upright or on its side.
+@include upto($bp-phone) {
+  :root:has(app-deck-import-dialog .modal-overlay) {
+    @include line-at-top;
+  }
+}
+@include short-landscape {
+  :root:has(app-deck-import-dialog .modal-overlay) {
+    @include line-at-top;
+  }
+}
 
 @include upto($bp-nav) {
   app-deck-detail .deck-building > .detail-body {
