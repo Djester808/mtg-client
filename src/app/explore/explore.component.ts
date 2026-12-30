@@ -35,7 +35,12 @@ import { CardDto } from '../models/card.models';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';
-import { afterSearchPause, loadFailure, refusedQuery, searchPause } from '../utils/http-error.utils';
+import {
+  afterSearchPause,
+  loadFailure,
+  refusedQuery,
+  searchPause,
+} from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 @Component({

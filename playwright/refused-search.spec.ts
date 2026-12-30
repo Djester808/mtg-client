@@ -106,7 +106,11 @@ for (const screen of ['home', 'add', 'explore', 'backdrop']) {
         if (explore && i % 2 === 0) await field.press('Enter');
         await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
         await check(screen + '-' + i, detail);
-        expect(calls).toEqual(cases.slice(0, i + 1).map(([t]) => query(t)));
+        // Explore asks twice when Enter comes after the suggestion pause: once for the
+        // list, once for the submit. Karma holds the request count with a faked clock.
+        expect(explore ? [...new Set(calls)] : calls).toEqual(
+          cases.slice(0, i + 1).map(([t]) => query(t)),
+        );
       }
       if (info.project.use.hasTouch) {
         await field.fill('');

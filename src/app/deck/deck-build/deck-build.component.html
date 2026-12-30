@@ -128,11 +128,11 @@
           }}
         }
       </span>
-      @if (
-        !search.results.length && (!search.searched || (search.loading && !search.searchError))
-      ) {
+      @if (!search.searched || (search.loading && !search.searchError)) {
         <p role="status">Searching…</p>
-      } @else if (search.searchError) {
+      }
+      <!-- The last rows stay under it: a reader part way through a pattern keeps them. -->
+      @if (search.searchError) {
         <app-load-error
           [reasonOnly]="search.refused"
           [heading]="search.searchError.heading"
@@ -142,7 +142,7 @@
           focusNew="app-deck-build-row"
           (action)="search.retrySearch$.next()"
         />
-      } @else {
+      } @else if (search.results.length || (search.searched && !search.loading)) {
         @for (card of search.results; track card.oracleId) {
           <app-deck-build-row
             [board]="boards[state.board()]"

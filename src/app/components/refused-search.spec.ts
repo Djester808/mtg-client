@@ -152,7 +152,8 @@ describe('Refused card searches', () => {
   ] as const) {
     it(`${component.name} keeps shown cards without the start state when typing over a held refusal`, fakeAsync(() => {
       const f = TestBed.createComponent<HomeComponent | CardSearchPanelComponent>(component);
-      if (f.componentInstance instanceof CardSearchPanelComponent) f.componentInstance.isOpen = true;
+      if (f.componentInstance instanceof CardSearchPanelComponent)
+        f.componentInstance.isOpen = true;
       f.detectChanges();
       const host: HTMLElement = f.nativeElement;
       const type = (q: string) => {

@@ -757,6 +757,8 @@ describe('DeckBuildComponent', () => {
       fixture.detectChanges();
       expect(rows().length).toBe(1);
       expect(host.querySelector('.results app-load-error')).toBeNull();
+      // The wait is still said, above the rows that stay.
+      expect(host.querySelector('.results [role=status]')?.textContent?.trim()).toBe('Searching…');
       build.panel.searchText.setValue('[abc]');
       searchPage().flush(
         Array.from({ length: 20 }, (_, i) => ({ ...card, cardId: String(i), oracleId: String(i) })),
