@@ -4851,6 +4851,15 @@ describe('CollectionDetailComponent — selecting a merged tile', () => {
     fixture.detectChanges();
   }
 
+  it('leaves no toast over a held binder’s failed panel (MtgEngine#1110)', async () => {
+    await open([first]);
+    click('.select-done');
+    page.toggleSwapMode();
+    TestBed.inject(OfflineNoticeService).hold();
+
+    expect(barSays()).toBeTrue();
+  });
+
   it('holds the toast only while the selection bar says the failure, and drops the line', async () => {
     await open([first]);
     failRead();
@@ -5258,7 +5267,8 @@ describe('CollectionDetailComponent — kept filters', () => {
     expect(notice().offline()).toBeFalse();
 
     const second = failedOpen(0);
-    notice().reachedServer();
+    // Lost again straight after a return: only the server check lowers the line now.
+    notice().reachedServer(true);
     second.fixture.destroy();
     expect(notice().offline()).toBeFalse();
   });

@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { firstValueFrom } from 'rxjs';
 import { ToastService } from '../services/toast.service';
+import { answerUnparsable } from '../../testing/unparsable-answer';
 import { serverReachInterceptor } from './server-reach.interceptor';
 
 const UNREACHABLE = 'Can’t reach the server. Changes won’t save until it’s back.';
@@ -65,6 +66,16 @@ describe('serverReachInterceptor', () => {
     expect(await firstValueFrom(toasts.toasts$)).toEqual([
       jasmine.objectContaining({ message: 'Back online.', kind: 'success' }),
     ]);
+  });
+
+  it('does not take a 200 that is not the API’s for an answer (MtgEngine#1110)', async () => {
+    await send('PUT', '/api/collections/c1/cards/k1', { status: 0 });
+    const result = firstValueFrom(http.get('/api/decks')).catch(() => undefined);
+    // A captive portal's page: the body does not parse as the JSON that was asked for.
+    answerUnparsable(backend.expectOne('/api/decks'));
+    await result;
+
+    expect(toasts.status()).toBe(UNREACHABLE);
   });
 
   it('does not read a server error as the server being unreachable', async () => {

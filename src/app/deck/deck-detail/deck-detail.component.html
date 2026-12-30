@@ -307,6 +307,16 @@
     </div>
   </div>
 
+  <!-- A saved copy whose reread failed stays up, read-only, with a way on (#1110). -->
+  <app-load-error
+    *ngIf="rereadFailed() && notice.holding()"
+    class="stale-rows"
+    heading="This deck didn't load"
+    message="Showing what was last loaded."
+    [busy]="rereading()"
+    (action)="reread()"
+  />
+
   <!-- Body -->
   <div class="detail-body">
     <!-- Left: card groups -->
@@ -1769,8 +1779,14 @@
       [(ngModel)]="notesDraft"
       placeholder="Add deck notes, strategy, combos…"
       [rows]="captioned ? 5 : 12"
+      [readonly]="notice.holding()"
+      [attr.title]="notice.holding() ? needsReason(notice) : null"
+      [attr.aria-describedby]="notice.holding() ? needsReasonId : null"
       (blur)="saveNotes()"
     ></textarea>
+    <p class="cp-notes-conflict" role="status" *ngIf="notesConflict">
+      These notes changed elsewhere. Leaving the box saves yours over them.
+    </p>
   </div>
 </ng-template>
 

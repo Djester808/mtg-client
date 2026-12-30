@@ -8,6 +8,7 @@ import {
   HostListener,
   inject,
   OnInit,
+  signal,
   ViewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -44,14 +45,16 @@ import { needsReason, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.
             }}<span *ngIf="words.stamp" class="status-stamp">{{ words.stamp }}</span
             >{{ words.after }}</span
           >&ngsp;<button
-            *ngIf="notice.canRetry()"
+            *ngIf="notice.canRetry() || retryFocused()"
             type="button"
             class="status-retry"
             aria-label="Try again"
             [attr.aria-busy]="notice.checking()"
+            [attr.aria-disabled]="notice.canRetry() ? null : 'true'"
             [class.is-loading]="notice.checking()"
             (focus)="rememberRetry($event)"
-            (click)="notice.retry.next()"
+            (blur)="retryFocused.set(false)"
+            (click)="notice.canRetry() && notice.retry.next()"
           >
             <span aria-hidden="true">Try again</span>
           </button>
@@ -179,8 +182,11 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
   });
   readonly notice = inject(OfflineNoticeService);
   private beforeRetry: HTMLElement | null = null;
+  /** A focused Try again stays, off, when the network drops under it: focus has a place. */
+  readonly retryFocused = signal(false);
 
   rememberRetry(event: FocusEvent): void {
+    this.retryFocused.set(true);
     this.beforeRetry = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
   }
 

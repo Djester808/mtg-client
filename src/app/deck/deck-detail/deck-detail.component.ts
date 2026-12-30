@@ -70,7 +70,9 @@ import {
 import { HeightVarDirective } from '../../directives/height-var.directive';
 import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
-import { Store } from '@ngrx/store';
+import { ActionsSubject, Store } from '@ngrx/store';
+import { ofType } from '@ngrx/effects';
+import type { DeckState } from '../../store/deck/deck.reducer';
 import {
   Observable,
   Subject,
@@ -92,7 +94,11 @@ import {
   selectFailedDeck,
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
-import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
+import {
+  NEEDS_CONNECTION_ID,
+  NeedsConnectionDirective,
+  needsReason,
+} from '../../shared/needs-connection.directive';
 import { SaveStatusComponent } from '../../components/save-status/save-status.component';
 import { PendingSave, toldRename } from '../../store/pending-save';
 import { injectSaveAnswer } from '../../store/save-answer';
@@ -759,7 +765,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   // surface further than the one binding needs.
   protected deckId = '';
   /** Server writes are off while the status line is up (MtgEngine#445). */
-  private readonly notice = inject(OfflineNoticeService);
+  readonly notice = inject(OfflineNoticeService);
+  private readonly actions = inject(ActionsSubject);
+  readonly rereadFailed = signal(false);
+  readonly rereading = signal(false);
+
+  /** The stale panel's Try again, and what a returning server does. */
+  reread(): void {
+    this.rereading.set(true);
+    this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+  }
   private readonly offline = this.notice.offline;
   private readonly deckLoading = inject(Store).selectSignal(selectDeckLoading);
   private readonly failedDeck = inject(Store).selectSignal(selectFailedDeck);
@@ -820,9 +835,39 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.deckId = this.route.snapshot.paramMap.get('id')!;
     this.deckIdSignal.set(this.deckId);
     this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => {
-      if (this.currentDeck?.id === this.deckId)
-        this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+      if (this.currentDeck?.id === this.deckId) this.reread();
     });
+    // A saved copy is read-only until a real read, as a binder is (MtgEngine#1110).
+    this.actions
+      .pipe(ofType(DeckActions.loadDeckSuccess), takeUntil(this.destroy$))
+      .subscribe(({ deck }) => {
+        if (deck.id !== this.deckId) return;
+        this.rereading.set(false);
+        this.rereadFailed.set(false);
+        if (this.notice.cutOff()) this.notice.hold();
+        else this.notice.release();
+      });
+    this.actions
+      .pipe(ofType(DeckActions.loadDeckFailure), takeUntil(this.destroy$))
+      .subscribe(({ id }) => {
+        if (id !== this.deckId) return;
+        this.rereading.set(false);
+        this.rereadFailed.set(true);
+      });
+    // Not while a save of the notes is out: a rollback is not a change made elsewhere.
+    this.store
+      .select((state: AppState) => {
+        const decks = state.deck as DeckState | undefined;
+        const deck = decks?.activeDeck;
+        const saving = decks?.pendingMeta?.some(
+          ({ edit }) => edit.id === this.deckId && edit.notes !== undefined,
+        );
+        return deck?.id === this.deckId && !saving ? (deck.notes ?? '') : null;
+      })
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((notes) => {
+        if (notes !== null) this.takeNotes(notes);
+      });
     // The filters and the search of this deck, as they were before a reload (#1081).
     const owner = this.publicationDrafts.owner();
     let unjudgedSet = restoreFilters(owner, 'deck', this.deckId, this.filters);
@@ -880,10 +925,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.focusCommanderId = null;
         afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
       }
-      if (deck && !this.notesInitialized) {
-        this.notesDraft = deck.notes ?? '';
-        this.notesInitialized = true;
-      }
       if (this.selectedCard && deck) {
         const updated = deck.cards.find((c) => c.id === this.selectedCard!.id);
         if (updated) {
@@ -930,6 +971,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.notice.release();
     document.removeEventListener('mousemove', this.onDocMouseMove);
     this.activeDragCleanup?.();
     this.activeDragCleanup = null;
@@ -3848,7 +3890,20 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   aiBuildMaybeboard = false;
 
   notesDraft = '';
-  private notesInitialized = false;
+  /** The notes last taken from the server; a draft still equal to them was not typed in. */
+  private serverNotes: string | null = null;
+  /** The reader's notes and the server's both changed: the draft stays, and the page says so. */
+  notesConflict = false;
+  readonly needsReason = needsReason;
+  readonly needsReasonId = NEEDS_CONNECTION_ID;
+
+  private takeNotes(next: string): void {
+    if (next === this.serverNotes) return;
+    if (this.serverNotes === null || this.notesDraft === this.serverNotes) this.notesDraft = next;
+    this.notesConflict = this.notesDraft !== next;
+    this.serverNotes = next;
+    this.cdr.markForCheck();
+  }
 
   toggleFormatMenu(): void {
     this.showFormatMenu = !this.showFormatMenu;
@@ -4003,6 +4058,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
   saveNotes(): void {
+    // Nothing typed, or a saved copy whose newer notes are not in yet: nothing to write.
+    if (this.notice.holding() || this.notesDraft === (this.currentDeck?.notes ?? '')) return;
+    this.notesConflict = false;
+    this.cdr.markForCheck();
     this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, notes: this.notesDraft }));
   }
 

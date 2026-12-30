@@ -11,6 +11,7 @@ import {
   OfflineReadCache,
 } from '../services/offline-read-cache.service';
 import { ToastService } from '../services/toast.service';
+import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { selectUsername } from '../store/auth/auth.selectors';
 import { offlineReadInterceptor } from './offline-read.interceptor';
 import { serverReachInterceptor } from './server-reach.interceptor';
@@ -189,6 +190,13 @@ describe('offlineReadInterceptor', () => {
       expect(await loadOffline(url))
         .withContext(url)
         .toEqual({ status: 0 });
+  });
+
+  it('fails a read that alone stays broken instead of serving its saved copy (#1110)', async () => {
+    await loadOnline('/api/decks/d1', { id: 'd1' });
+    spyOn(TestBed.inject(OfflineNoticeService), 'answeringElsewhere').and.returnValue(true);
+
+    expect(await loadOffline('/api/decks/d1')).toEqual({ status: 0 });
   });
 
   it('says the lists on screen are a saved copy, and that the device is offline', async () => {

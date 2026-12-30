@@ -1,9 +1,11 @@
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
 import { ToastContainerComponent } from '../components/toast/toast-container.component';
 import { serverReachInterceptor } from '../interceptors/server-reach.interceptor';
+import { ToastService } from '../services/toast.service';
+import { answerUnparsable } from '../../testing/unparsable-answer';
 import { OfflineNoticeService } from './offline-notice.service';
 import { ServerReachProbe } from './server-reach-probe.service';
 
@@ -123,6 +125,8 @@ describe('ServerReachProbe (MtgEngine#1110)', () => {
     none();
     notice.release();
     expect(notice.offline()).toBeFalse();
+    // The "Back online." the rows were waited for, and its time on screen.
+    tick(60000);
   }));
 
   it('lets a keyboard retry interrupt the wait, join one slow check and return focus', fakeAsync(() => {
@@ -170,6 +174,131 @@ describe('ServerReachProbe (MtgEngine#1110)', () => {
     expect(pending.cancelled).toBeTrue();
     tick(60000);
     none();
+  }));
+
+  const gateway = () =>
+    [
+      'gateway',
+      { status: 502, statusText: 'Bad gateway', headers: { 'Content-Type': 'text/html' } },
+    ] as const;
+  /** A page's two reads: one broken, one well. Returns how many pairs went out. */
+  function pageWithOneBrokenRead(brokenFirst: boolean) {
+    const http = TestBed.inject(HttpClient);
+    let pairs = 0;
+    const read = () => {
+      pairs++;
+      for (const path of brokenFirst ? ['/api/broken', '/api/well'] : ['/api/well', '/api/broken'])
+        http.get(path).subscribe({ error: () => undefined });
+      for (const request of backend.match((r) => r.url !== url)) {
+        if (request.request.url === '/api/broken') request.flush(...gateway());
+        else request.flush({});
+      }
+    };
+    const sub = notice.restored.subscribe(read);
+    return { read, sub, pairs: () => pairs };
+  }
+  /** Fake time in seconds, the server answering every probe. */
+  function answerProbes(seconds: number): number[] {
+    const at: number[] = [];
+    for (let second = 1; second <= seconds; second++) {
+      tick(1000);
+      TestBed.flushEffects();
+      for (const probe of backend.match(url)) {
+        at.push(second);
+        probe.flush({});
+        TestBed.flushEffects();
+      }
+    }
+    return at;
+  }
+
+  for (const brokenFirst of [true, false])
+    it(
+      'does not loop when one of two reads stays broken, broken one first: ' + brokenFirst,
+      fakeAsync(() => {
+        const toast = spyOn(TestBed.inject(ToastService), 'show');
+        const page = pageWithOneBrokenRead(brokenFirst);
+        page.read();
+        TestBed.flushEffects();
+        const at = answerProbes(300);
+        // Each return waits longer. Then the line stops coming back for the one read, and the
+        // server is asked once. A broken read that lands first is raised straight after its
+        // companion's answer, so its first pause is already the second one.
+        const pauses = at.map((s, i) => s - (at[i - 1] ?? 0));
+        expect(pauses).toEqual(brokenFirst ? [10, 20, 30, 1] : [5, 10, 20, 30, 1]);
+        expect(page.pairs()).toBeLessThanOrEqual(6);
+        expect(toast.calls.count()).toBeLessThanOrEqual(1);
+        expect(notice.offline()).toBeFalse();
+        page.sub.unsubscribe();
+      }),
+    );
+
+  it('still raises the line for a real outage after giving up on one broken read', fakeAsync(() => {
+    const page = pageWithOneBrokenRead(true);
+    page.read();
+    TestBed.flushEffects();
+    answerProbes(80);
+    expect(notice.answeringElsewhere()).toBeTrue();
+    TestBed.inject(HttpClient)
+      .get('/api/broken')
+      .subscribe({ error: () => undefined });
+    backend.expectOne('/api/broken').error(new ProgressEvent('error'));
+    ask().error(new ProgressEvent('error'));
+    TestBed.flushEffects();
+    expect(notice.offline()).toBeTrue();
+    page.sub.unsubscribe();
+    notice.release();
+    TestBed.resetTestingModule();
+  }));
+
+  it('takes a 200 that is not the API’s answer as no server at all', fakeAsync(() => {
+    away();
+    tick(5000);
+    answerUnparsable(ask());
+    TestBed.flushEffects();
+    expect(notice.offline()).toBeTrue();
+    tick(10000);
+    ask().flush({});
+    TestBed.flushEffects();
+    expect(notice.offline()).toBeFalse();
+    tick(60000);
+  }));
+
+  it('starts asking again when the line returns before anything saw it go', fakeAsync(() => {
+    away();
+    notice.reachedServer();
+    away();
+    tick(5000);
+    ask().flush({});
+    TestBed.flushEffects();
+    tick(60000);
+    none();
+  }));
+
+  it('keeps a focused Try again when the network drops under it', fakeAsync(() => {
+    const fixture = TestBed.createComponent(ToastContainerComponent);
+    document.body.append(fixture.nativeElement);
+    away();
+    fixture.detectChanges();
+    const button: HTMLButtonElement = fixture.nativeElement.querySelector('.status-line button');
+    button.focus();
+    online = false;
+    window.dispatchEvent(new Event('offline'));
+    TestBed.flushEffects();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(button);
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    const retried = jasmine.createSpy('retry');
+    const sub = notice.retry.subscribe(retried);
+    button.click();
+    expect(retried).not.toHaveBeenCalled();
+    button.blur();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.status-line button')).toBeNull();
+    sub.unsubscribe();
+    fixture.nativeElement.remove();
+    fixture.destroy();
+    TestBed.resetTestingModule();
   }));
 
   it('starts nothing while healthy and cancels a scheduled retry on teardown', fakeAsync(() => {

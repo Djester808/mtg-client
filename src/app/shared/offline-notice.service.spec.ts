@@ -210,6 +210,18 @@ describe('OfflineNoticeService', () => {
     expect(await toastsUp(toasts)).toEqual([['Back online.', 'success']]);
   });
 
+  it('says "Back online." for a held page only when its rows have arrived', async () => {
+    const notice = start();
+    notice.showingSaved(1);
+    notice.hold();
+
+    notice.reachedServer();
+    expect(await toastsUp(toasts)).toEqual([]);
+
+    notice.release();
+    expect(await toastsUp(toasts)).toEqual([['Back online.', 'success']]);
+  });
+
   it('says nothing when the server answers and no notice was up', async () => {
     start().reachedServer();
 

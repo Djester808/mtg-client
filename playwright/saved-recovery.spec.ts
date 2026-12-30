@@ -56,6 +56,21 @@ async function saved(page: Page, screen: Screen) {
   await settleLayout(page);
 }
 
+/** Counts the "Back online." toasts drawn from now on, those already gone included. */
+async function countBackToasts(page: Page): Promise<() => number> {
+  let toasts = 0;
+  await page.exposeFunction('countBack', () => toasts++);
+  await page.evaluate(() =>
+    new MutationObserver((changes) => {
+      for (const change of changes)
+        for (const node of Array.from(change.addedNodes))
+          if (node instanceof HTMLElement && node.textContent!.includes('Back online.'))
+            (window as unknown as { countBack(): void }).countBack();
+    }).observe(document.body, { childList: true, subtree: true }),
+  );
+  return () => toasts;
+}
+
 test.beforeEach(({}, info) =>
   test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name)),
 );
@@ -191,25 +206,99 @@ test('a missing binder keeps the last rows read-only with the normal refresh err
   await expect(page.locator('.header-cover')).toBeDisabled();
 });
 
-test('a failed reread leaves a reason and a way on', async ({ page }) => {
-  await saved(page, 'binder');
-  await page.unroute('**/api/**');
-  await page.route('**' + routes.binder, (r) => r.fulfill({ status: 500 }));
-  await expect(retry(page)).toBeVisible();
-  await retry(page).click();
-  const failed = page.locator('.stale-rows');
-  await expect(failed).toContainText('Showing what was last loaded.');
-  await expect(failed.getByRole('button', { name: 'Try again' })).toBeEnabled();
-  await expect(line(page)).toBeHidden();
-  const cover = page.locator('.header-cover');
-  await expect(cover).toBeDisabled();
-  await expect(cover).toHaveAttribute('title', 'Needs the latest cards');
-  await expect(page.locator('#needs-connection-reason')).toHaveText('Needs the latest cards');
-  await capture(page, 'binder-failed-reread');
-  await page.unroute('**' + routes.binder);
-  await failed.getByRole('button', { name: 'Try again' }).click();
-  await expect(cover).toBeEnabled();
-});
+for (const screen of ['binder', 'deck', 'decks'] as const) {
+  test(screen + ': a failed reread leaves a reason and a way on', async ({ page }, info) => {
+    const full = deck100();
+    for (const c of full.cards) c.cardDetails['cardId'] = c.oracleId;
+    if (process.env['CAPTURE_DIR'])
+      await page.route('https://cards.scryfall.io/**', (r) => r.continue());
+    const json =
+      screen === 'deck'
+        ? full
+        : screen === 'decks'
+          ? // Real art on the tiles, for the pictures.
+            decks.map((d, i) => ({
+              ...d,
+              coverUri: String(full.cards[i + 3].cardDetails['imageUriNormal']).replace(
+                '/normal/',
+                '/art_crop/',
+              ),
+            }))
+          : { ...binder, cards: full.cards.map((c) => ({ ...binder.cards[0], ...c })) };
+    await page.route('**' + routes[screen], (r) => r.fulfill({ json }));
+    await saved(page, screen);
+    await page.unroute('**/api/**');
+    let broken = true;
+    await page.route('**' + routes[screen], (r) =>
+      broken ? r.fulfill({ status: 500 }) : r.fulfill({ json }),
+    );
+    const toasts = await countBackToasts(page);
+    await retry(page).click();
+    const failed = page.locator('app-load-error').filter({ hasText: 'last loaded' });
+    const again = failed.getByRole('button', { name: 'Try again' });
+    await expect(again).toBeEnabled();
+    await expect(line(page)).toBeHidden();
+    const control =
+      screen === 'decks'
+        ? page.getByRole('button', { name: /New Deck/i }).first()
+        : page.locator('.header-cover');
+    await expect(control).toBeDisabled();
+    await expect(control).toHaveAttribute('title', 'Needs the latest cards');
+    await expect(page.locator('#needs-connection-reason')).toHaveText('Needs the latest cards');
+    // Not "back" while what is shown is still the old copy.
+    expect(toasts()).toBe(0);
+    const touch = !!info.project.use.hasTouch;
+    await sweep(page, {
+      widths: [touch ? { width: 375, height: 667 } : { width: 1280, height: 800 }],
+      scales: [1, 2],
+      each: async ({ width, scale, where }) => {
+        // At the foot of its scroller, under a pinned toolbar: that is where a reader brings it.
+        await again.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+        await settleLayout(page);
+        const covered = await again.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [
+            [r.left + 4, r.top + 4],
+            [r.right - 4, r.bottom - 4],
+            [r.left + r.width / 2, r.top + r.height / 2],
+          ]
+            .map(([x, y]) => document.elementFromPoint(x, y))
+            .filter((hit) => !el.contains(hit))
+            .map((hit) => hit?.outerHTML.slice(0, 160) ?? 'outside the screen');
+        });
+        await capture(page, 'failed-' + screen + '-' + width + '-' + scale);
+        expect(covered, where).toEqual([]);
+        await noHorizontalScroll(page, where);
+      },
+    });
+    broken = false;
+    await again.click();
+    await expect(control).toBeEnabled();
+    await expect(failed).toHaveCount(0);
+    await expect.poll(toasts).toBe(1);
+  });
+
+  test(screen + ': one read that stays broken does not loop', async ({ page }) => {
+    test.skip(test.info().project.name !== 'se-375');
+    await saved(page, screen);
+    await page.unroute('**/api/**');
+    const other = {
+      binder: '/api/collections',
+      deck: '/api/collections/owned-oracle-ids',
+      decks: '/api/decks/folders',
+    }[screen];
+    let reads = 0;
+    await page.route('**' + other, (r) => {
+      reads++;
+      return r.fulfill({ status: 502, contentType: 'text/html', body: '<p>gateway</p>' });
+    });
+    const toasts = await countBackToasts(page);
+    await retry(page).click();
+    await page.waitForTimeout(20000);
+    expect(reads).toBeLessThanOrEqual(3);
+    expect(toasts()).toBeLessThanOrEqual(1);
+  });
+}
 
 test('idle recovery leaves the open Filters window and its focus alone', async ({ page }) => {
   await saved(page, 'binder');

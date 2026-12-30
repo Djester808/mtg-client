@@ -5629,6 +5629,18 @@ app-deck-detail {
     &::placeholder {
       color: var(--text-dim);
     }
+
+    // A saved copy's notes, until the latest arrive (MtgEngine#1110): readable, not writable.
+    &:read-only {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .cp-notes-conflict {
+    margin: 8px 0 0;
+    font-size: calc(13px * var(--text-scale, 1));
+    color: var(--text-primary);
   }
 
   .cp-bracket-wrapper {

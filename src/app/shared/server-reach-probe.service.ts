@@ -5,6 +5,7 @@ import {
   catchError,
   defer,
   EMPTY,
+  exhaustMap,
   finalize,
   fromEvent,
   merge,
@@ -29,7 +30,7 @@ import { OfflineNoticeService } from './offline-notice.service';
 @Injectable({ providedIn: 'root' })
 export class ServerReachProbe {
   private readonly notice = inject(OfflineNoticeService);
-  private readonly away = toObservable(this.notice.unreachable);
+  private readonly away = toObservable(this.notice.lostTime);
   private readonly destroyRef = inject(DestroyRef);
   // Anonymous, in-memory rules metadata. Skip auth (a 401 must never refresh the
   // session), and revalidate even within the endpoint's one-hour cache lifetime.
@@ -48,7 +49,32 @@ export class ServerReachProbe {
         ),
         takeUntilDestroyed(this.destroyRef),
       )
-      .subscribe(() => this.notice.reachedServer());
+      .subscribe(() => this.notice.reachedServer(true));
+    this.notice.verify
+      .pipe(
+        exhaustMap(() =>
+          this.ask().pipe(
+            catchError(() => {
+              this.notice.confirmedLost();
+              return EMPTY;
+            }),
+          ),
+        ),
+        takeUntilDestroyed(this.destroyRef),
+      )
+      .subscribe();
+  }
+
+  /** One request. Any answer from the API counts, so only no answer is an error. */
+  private ask(): Observable<unknown> {
+    return this.http.get('/api/rules/meta', { headers: { 'Cache-Control': 'no-cache' } }).pipe(
+      timeout(10000),
+      catchError((error) =>
+        error instanceof HttpErrorResponse && !neverReachedApi(error)
+          ? of(null)
+          : throwError(() => error),
+      ),
+    );
   }
 
   private wait(attempt: number) {
@@ -63,19 +89,13 @@ export class ServerReachProbe {
   private poll(now: boolean) {
     const check = defer(() => {
       this.notice.checking.set(true);
-      return this.http.get('/api/rules/meta', { headers: { 'Cache-Control': 'no-cache' } }).pipe(
-        timeout(10000),
-        catchError((error) =>
-          error instanceof HttpErrorResponse && !neverReachedApi(error)
-            ? of(null)
-            : throwError(() => error),
-        ),
-        finalize(() => this.notice.checking.set(false)),
-      );
+      return this.ask().pipe(finalize(() => this.notice.checking.set(false)));
     });
-    const start: Observable<unknown> = now && navigator.onLine ? of(null) : this.wait(0);
+    // An unstable server is asked less often: the pauses go on from where they were.
+    const from = this.notice.relapses;
+    const start: Observable<unknown> = now && navigator.onLine ? of(null) : this.wait(from);
     return start.pipe(
-      switchMap(() => check.pipe(retry({ delay: (_, attempt) => this.wait(attempt) }))),
+      switchMap(() => check.pipe(retry({ delay: (_, attempt) => this.wait(from + attempt) }))),
     );
   }
 }
