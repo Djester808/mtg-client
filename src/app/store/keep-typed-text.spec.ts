@@ -217,6 +217,7 @@ for (const list of lists) {
         press('.modal', 'Escape');
         expect(el('.modal')).not.toBeNull();
         click('.modal-overlay');
+        expect(el('.modal')).not.toBeNull();
 
         expect(el(submit).textContent!.trim()).toBe('Creating…');
         expect(el(submit).getAttribute('aria-disabled')).toBe('true');
@@ -590,7 +591,7 @@ for (const list of lists) {
         });
 
         it(`keeps the next tile busy when the first tile's ${outcome} arrives`, () => {
-          const write = renaming();
+          const write = renaming('  Typed Name  ');
           advance(5000);
           edit(second);
           type(input, 'Second draft');
