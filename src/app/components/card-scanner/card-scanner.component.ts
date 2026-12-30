@@ -444,7 +444,7 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   choose(card: CardDto, press?: MouseEvent): void {
-    this.pressGuard.arm(press);
+    this.pressGuard.arm('choose', press);
     this.review(card);
     const modal = this.modalEl.nativeElement;
     modal.scrollTop = 0;
@@ -530,7 +530,8 @@ export class CardScannerComponent implements OnDestroy {
     const storageLocationId = this.session.location();
     this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
     // A second press of this one would fall on the backdrop, which closes the scanner.
-    this.pressGuard.arm(press);
+    // mutation-gate equivalent `""`: the guard only asks whether the action is 'choose'
+    this.pressGuard.arm('add', press);
     // The session goes on: back to the camera for the next card, into the same location.
     this.session.sent(name, this.target);
     this.retry();

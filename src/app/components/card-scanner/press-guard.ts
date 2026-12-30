@@ -1,9 +1,14 @@
-/** A second press this soon after a card was taken, at the same place, is the same double press. */
+/** A choice replaces the whole step. Even a second tap that misses the first can hit a control. */
+const CHOICE_MS = 300;
+/** A second press this soon at the same place is part of the double press. */
 const SETTLE_MS = 400;
+/** Add can land right under the chosen row. Protect just that spot from a slow second tap. */
+const ADD_MS = 750;
 /** How far the second press of a double press may land from the first, in CSS px. */
 const SLOP_PX = 24;
 
 interface Armed {
+  action: 'choose' | 'add';
   press: MouseEvent;
   target: EventTarget | null;
   at: number;
@@ -11,16 +16,15 @@ interface Armed {
 
 /**
  * Taking or adding a card swaps what is under the finger, so the rest of a double press would
- * land on a review control or on the backdrop. Only that is ignored: a press somewhere else
- * acts at once.
+ * land on a review control or on the backdrop. After Add, a press elsewhere acts at once.
  */
 export class PressGuard {
   private armed: Armed | null = null;
 
   /** `press` is the click that took or added the card; a call without one guards nothing. */
-  arm(press?: MouseEvent): void {
+  arm(action: Armed['action'], press?: MouseEvent): void {
     // The monotonic clock: a change of the wall clock must not stretch the guard.
-    this.armed = press ? { press, target: press.target, at: performance.now() } : null;
+    this.armed = press ? { action, press, target: press.target, at: performance.now() } : null;
   }
 
   /** A capture listener: it runs before the control's own. */
@@ -39,16 +43,23 @@ export class PressGuard {
     if (event.repeat && event.key === 'Enter') event.preventDefault();
   };
 
-  private repeats(event: MouseEvent, { press, target, at }: Armed): boolean {
-    const soon = performance.now() - at < SETTLE_MS;
+  private repeats(event: MouseEvent, { action, press, target, at }: Armed): boolean {
+    const elapsed = performance.now() - at;
+    const soon = elapsed < SETTLE_MS;
     // A click from the keyboard or a screen reader has no place (detail 0): only the control
     // itself tells.
     if (event.detail === 0) return soon && event.target === target;
+    if (press.detail === 0) return false;
+    if (action === 'choose' && elapsed < CHOICE_MS) return true;
+    if (Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) > SLOP_PX)
+      return false;
     // The browser counts a slow double press as one (detail above 1) after the time is up.
+    if (soon || event.detail > 1) return true;
     return (
-      press.detail > 0 &&
-      (soon || event.detail > 1) &&
-      Math.hypot(event.clientX - press.clientX, event.clientY - press.clientY) <= SLOP_PX
+      action === 'choose' &&
+      elapsed < ADD_MS &&
+      event.target instanceof Element &&
+      event.target.closest('[data-scan-add]') !== null
     );
   }
 }

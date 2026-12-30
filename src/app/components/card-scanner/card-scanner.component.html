@@ -283,7 +283,12 @@
         <button class="scan-btn secondary" (click)="retry()">
           <i class="bi bi-arrow-repeat"></i> Scan again
         </button>
-        <button class="scan-btn primary" [disabled]="addWaits" (click)="confirm($event)">
+        <button
+          class="scan-btn primary"
+          data-scan-add
+          [disabled]="addWaits"
+          (click)="confirm($event)"
+        >
           <i class="bi bi-plus-circle"></i> Add to
           {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>

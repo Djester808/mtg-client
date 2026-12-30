@@ -451,8 +451,10 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
     /** A pointer press: `detail` is the click count the browser reports, 0 from the keyboard. */
     const press = (target: Element, detail: number, clientX = 100, clientY = 100) => {
       const init = { bubbles: true, cancelable: true, detail, clientX, clientY };
-      target.dispatchEvent(new MouseEvent('click', init));
+      const event = new MouseEvent('click', init);
+      target.dispatchEvent(event);
       fixture.detectChanges();
+      return event.defaultPrevented;
     };
     /** Takes the guess with a pointer at (100, 100). */
     const tap = () => {
@@ -478,8 +480,9 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
         press(button('Foil'), detail);
         press(overlay, detail);
       }
-      press(button('Add to'), 1, 124, 100);
-      tick(400);
+      tick(339); // 399 ms: only the original 24 px rule still protects the backdrop.
+      expect(press(overlay, 1, 124)).toBeTrue();
+      tick(351);
       // A slow double press: the browser still counts it as one.
       press(button('Add to'), 2);
       press(overlay, 2);
@@ -492,10 +495,39 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       expect(found.map((s) => [s.oracleId, s.finish])).toEqual([[card.oracleId, 'nonfoil']]);
     }));
 
+    it('guards only Add at the same place for a slow second tap, including its icon', fakeAsync(() => {
+      camera();
+      take();
+      tap();
+      const add = button('Add to');
+      tick(540);
+      expect(press(add.querySelector('i')!, 1)).toBeTrue();
+      tick(149);
+      expect(press(add, 1, 124)).toBeTrue();
+      expect(found).toEqual([]);
+      tick(1);
+      expect(press(add, 1)).toBeFalse();
+      expect(found.length).toBe(1);
+      tick(60);
+    }));
+
+    it('does not hold the next Add past the double press when no choice came between', fakeAsync(() => {
+      const { identify } = camera();
+      identify.and.returnValue(of(IDENTIFIED));
+      take();
+      press(button('Add to'), 1);
+      tick(60); // the camera comes back
+      take(); // a certain answer: Add is there again, with no result to choose
+      tick(280); // 400 ms after the first Add
+      expect(press(button('Add to'), 1)).toBeFalse();
+      expect(found.length).toBe(2);
+      tick(60);
+    }));
+
     it('takes a keyboard press at once after a card is taken', fakeAsync(() => {
       camera();
       take();
-      use();
+      tap();
       press(button('Add to'), 0);
       tick(60);
       expect(found.length).toBe(1);
@@ -505,7 +537,7 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       camera();
       take();
       tap();
-      tick(400);
+      tick(340); // At 400 ms only Add still waits here.
       press(button('Foil'), 1);
       press(button('Etched'), 2);
       expect(button('Etched').getAttribute('aria-checked')).toBe('true');
@@ -519,14 +551,14 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
         fixture.componentInstance.closed.subscribe(() => closed++);
         take();
         if (way === 'guess') tap();
-        tick(400);
+        tick(690);
         const overlay = el.querySelector('.scanner-overlay')!;
         press(button('Add to'), 1);
         press(overlay, 1);
         press(overlay, 2);
         expect(found.length).toBe(1);
         expect(closed).toBe(0);
-        tick(500);
+        tick(400);
         press(overlay, 1);
         expect(closed).toBe(1);
       }));
@@ -537,10 +569,14 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       ['60 px below', 100, 160],
       ['just past the reach of a double press', 118, 118],
     ] as const) {
-      it(`takes a second press ${where} at once`, fakeAsync(() => {
+      it(`ignores a second press ${where} only for the first 300 ms after a choice`, fakeAsync(() => {
         camera();
         take();
         tap();
+        tick(239);
+        expect(press(button('Foil'), 1, x, y)).toBeTrue();
+        expect(button('Regular').getAttribute('aria-checked')).toBe('true');
+        tick(1);
         press(button('Foil'), 1, x, y);
         expect(button('Foil').getAttribute('aria-checked')).toBe('true');
       }));
@@ -552,9 +588,9 @@ describe('CardScannerComponent — what Add to Collection hands back', () => {
       fixture.componentInstance.closed.subscribe(() => closed++);
       take();
       tap();
-      tick(400);
-      press(button('Add to'), 1);
-      press(el.querySelector('.scanner-close')!, 1, 600, 10);
+      tick(240);
+      press(button('Add to'), 1, 125);
+      press(el.querySelector('.scanner-close')!, 1, 150);
       tick(60); // the camera comes back
       expect(found.length).toBe(1);
       expect(closed).toBe(1);
