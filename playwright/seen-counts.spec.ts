@@ -477,10 +477,19 @@ test('Build rows open Insights under the header, above the panes', async ({ page
     const box = (await header.boundingBox())!;
     return box.y + box.height;
   };
-  // Build opens on the panes: the header is above them, out of view.
-  await expect(header).not.toBeInViewport();
+  // Build adds no page scroll: the header is one row above the panes, the way out, the
+  // name and Insights.
+  await expect(header).toBeInViewport({ ratio: 1 });
+  expect((await header.boundingBox())!.height).toBeLessThanOrEqual(60);
+  await expect(header.locator('.header-name')).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Import' })).toBeHidden();
   const panes = (await page.locator('app-collection-detail .detail-body').boundingBox())!;
   expect(await bottom()).toBeLessThanOrEqual(panes.y + 1);
+  expect(
+    await page
+      .locator('app-collection-detail .detail-shell')
+      .evaluate((e) => e.scrollHeight - e.clientHeight),
+  ).toBe(0);
 
   await page.route('**/api/collections/*/value-history*', (r) => r.fulfill({ json: [] }));
   await header.getByRole('button', { name: 'Insights' }).focus();

@@ -258,7 +258,8 @@ $board-full-names: 1100px;
 }
 
 // The binder can spend the entire workspace on Build, including the space
-// normally occupied by the landscape rail. Keep the original header reachable.
+// normally occupied by the landscape rail. Its header shrinks to one row, the way out, the
+// name and Insights, so opening Build adds no page scroll; the other actions wait outside Build.
 @mixin binder-build {
   .app-shell:has(.detail-body > app-card-side-list) {
     display: flex;
@@ -275,19 +276,62 @@ $board-full-names: 1100px;
     overflow: hidden;
     > .detail-shell:has(> .detail-body) {
       display: flex;
-      flex-direction: column-reverse;
+      flex-direction: column;
       align-items: stretch;
       height: 100%;
       overflow-y: auto;
       > .detail-body {
-        order: -1;
         position: relative;
-        flex: 0 0 100%;
+        flex: 1 0 0;
         min-height: 0;
       }
-      // Reversed: the header comes last, so it stands over Insights and the panes.
+      // Insights stands under the header: the panes keep their height and follow it.
+      > app-collection-insights ~ .detail-body {
+        flex-basis: 100%;
+      }
       > .detail-header {
-        order: 1;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px var(--page-x);
+        .header-cover,
+        .tools-meta,
+        .header-desc,
+        .header-actions > :not(.insights-btn) {
+          display: none;
+        }
+        .back-btn {
+          margin: 0;
+        }
+        .header-center {
+          display: block;
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .header-right {
+          flex: none;
+          margin: 0 0 0 auto;
+          container-type: normal;
+        }
+        .header-actions {
+          display: flex;
+        }
+        // Large text on a phone: Insights is its icon, its word kept for a screen reader, so
+        // the header stays one row.
+        @include upto($bp-phone) {
+          html[data-large-text] & .insights-btn {
+            min-width: var(--ctl-h);
+            padding-block: 0;
+            font-size: 0;
+            > i.bi {
+              font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+              &.action-caret {
+                display: none;
+              }
+            }
+          }
+        }
       }
     }
     // A tall phone: the search is as high as its controls until it has something to show, and
@@ -296,7 +340,7 @@ $board-full-names: 1100px;
     @media (min-height: 700px) {
       .detail-shell > .detail-body > app-card-search-panel.is-board.is-open:not(.has-answer) {
         flex: 0 0 auto;
-        max-height: max(32dvh, 100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1)));
+        max-height: max(32dvh, 100% - min(45dvh, 356px * var(--text-scale, 1)));
         > .panel-body {
           flex: none;
           min-height: 0;
@@ -309,6 +353,11 @@ $board-full-names: 1100px;
     }
     // The panel scrolls and the search field stays at its top.
     app-card-search-panel.is-board.is-open {
+      // The one-row header above stands where this title row stood, and "Build" on the list
+      // closes the panel as its cross did: the panes keep their rows.
+      > .panel-header {
+        display: none;
+      }
       overflow-y: auto;
       // A control that takes focus must not land under the field.
       scroll-padding-top: calc(var(--ctl-h) + 20px);
@@ -353,8 +402,9 @@ $board-full-names: 1100px;
         align-items: center;
         justify-content: center;
         text-align: center;
-        // Two lines stay inside the button's height, so the chips do not move.
-        line-height: 1.05;
+        // Two lines stay inside the button's height, so the chips do not move: at 200% text
+        // two of 24 px are the button's 48.
+        line-height: 1;
         font-size: calc(var(--type-min) * var(--text-scale, 1));
       }
       .fx-toggle:not(.is-collapsed),
@@ -380,17 +430,10 @@ $board-full-names: 1100px;
     // takes all but one row. Very short (keyboard up), the field and the answer come first.
     @media (orientation: portrait) {
       .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open.has-answer {
-        flex: 0 1
-          max(
-            100dvh - var(--nav-top) - 206px,
-            min(100dvh - var(--nav-top) - 60px, 290px * var(--text-scale, 1))
-          );
+        flex: 0 1 max(100% - 206px, min(100% - 60px, 290px * var(--text-scale, 1) - 57px));
         min-height: 0;
         @media (min-height: 700px) {
-          flex-basis: max(
-            32dvh,
-            100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1))
-          );
+          flex-basis: max(32dvh, 100% - min(45dvh, 356px * var(--text-scale, 1)));
           html[data-large-text] & {
             flex-basis: 100%;
           }
