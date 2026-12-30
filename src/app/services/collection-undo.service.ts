@@ -1,13 +1,14 @@
-import { CountWrites } from './count-writes.service';
+import { countDeadline, CountWrites } from './count-writes.service';
 import { injectCollectionWrite } from '../store/collection/collection-write';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { HttpClient, HttpHeaders } from '@angular/common/http';
-import { catchError, defer, finalize, Observable, of, Subject, tap } from 'rxjs';
+import { catchError, defer, finalize, Observable, of, Subject, switchMap, take, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
 import { CollectionOwnershipService } from './collection-ownership.service';
 import { describeHttpError } from '../utils/http-error.utils';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ScannedActionsSubject } from '@ngrx/store';
+import type { AppState } from '../store';
+import { ScannedActionsSubject, Store } from '@ngrx/store';
 import { sessionChanges } from '../store/session-boundary';
 export interface CollectionUndoOffer {
   token: string;
@@ -25,6 +26,7 @@ export interface CollectionUndoOffer {
 @Injectable({ providedIn: 'root' })
 export class CollectionUndoService {
   private readonly trackWrite = injectCollectionWrite();
+  private readonly store = inject(Store<AppState>, { optional: true });
   private readonly writes = inject(CountWrites);
   private readonly http = inject(HttpClient);
   private readonly ownership = inject(CollectionOwnershipService);
@@ -34,7 +36,11 @@ export class CollectionUndoService {
   /** What the banner says for a moment after an undo lands, e.g. "Bulk edit undone." */
   readonly notice = signal('');
   /** DeckEffects subscribes to the cold restore in the same lane as the row writes. */
-  readonly deckUndos = new Subject<{ deckId: string; restore: Observable<void> }>();
+  readonly deckUndos = new Subject<{
+    deckId: string;
+    restore: Observable<void>;
+    rowId?: string;
+  }>();
   readonly completed = new Subject<string[]>();
   private readonly additions = signal<CollectionUndoOffer[]>([]);
   private waiting = false;
@@ -52,6 +58,7 @@ export class CollectionUndoService {
       sessionChanges(actions)
         .pipe(takeUntilDestroyed())
         .subscribe(() => {
+          this.writes.resetSession();
           if (!this.waiting) return;
           this.waiting = false;
           this.busy.set(false);
@@ -149,37 +156,53 @@ export class CollectionUndoService {
         return this.restore(target, settled);
       });
       this.waiting = true;
-      if (offer.rowId) this.writes.undo(offer.collections[0], () => restore).subscribe();
-      else this.deckUndos.next({ deckId: offer.collections[0], restore });
+      if (offer.rowId)
+        this.writes.undo(offer.collections[0], () => restore, offer.rowId).subscribe();
+      else this.deckUndos.next({ deckId: offer.collections[0], restore, rowId: offer.deckRowId });
       return;
     }
     this.restore(offer, settled).subscribe();
   }
 
   private restore(offer: CollectionUndoOffer, settled?: (undone: boolean) => void) {
-    return this.http
-      .post<void>('/api/collections/undo/' + encodeURIComponent(offer.token), {})
-      .pipe(
-        this.trackWrite(...offer.collections),
-        finalize(() => this.busy.set(false)),
-        tap({
-          next: () => {
-            this.offer.set(null);
-            this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
-            this.ownership.invalidate();
-            this.announce(offer);
-            this.completed.next(offer.collections);
-            settled?.(true);
-          },
-          error: (e) => {
-            this.offer.set(null);
-            this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
-            this.error.set(describeHttpError(e, 'Undo could not be completed safely.'));
-            settled?.(false);
-          },
-        }),
-        // The banner reports the error. Read again even after a lost response.
-        catchError(() => of(undefined)),
-      );
+    const rowId = offer.rowId ?? offer.deckRowId;
+    const request = this.http.post<void>(
+      '/api/collections/undo/' + encodeURIComponent(offer.token),
+      {},
+    );
+    const name =
+      rowId && this.store
+        ? this.store.select((state: AppState) => {
+            const page = offer.deckRowId
+              ? state.deck?.activeDeck
+              : state.collection?.activeCollection;
+            return page?.cards?.find((row) => row.id === rowId)?.cardDetails?.name;
+          })
+        : of(undefined);
+    return name.pipe(
+      take(1),
+      switchMap((cardName) => (rowId ? request.pipe(countDeadline<void>(cardName)) : request)),
+      this.trackWrite(...offer.collections),
+      finalize(() => this.busy.set(false)),
+      tap({
+        next: () => {
+          this.offer.set(null);
+          this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
+          this.ownership.invalidate();
+          this.announce(offer);
+          this.completed.next(offer.collections);
+          settled?.(true);
+        },
+        error: (e) => {
+          this.offer.set(null);
+          this.additions.update((rows) => rows.filter((r) => r.token !== offer.token));
+          this.error.set(describeHttpError(e, 'Undo could not be completed safely.'));
+          if (rowId && (e.status === 504 || e.status === 0)) this.completed.next(offer.collections);
+          settled?.(false);
+        },
+      }),
+      // The banner reports the error. Read again even after a lost response.
+      catchError(() => of(undefined)),
+    );
   }
 }

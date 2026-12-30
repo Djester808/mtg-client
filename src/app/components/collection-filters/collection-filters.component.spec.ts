@@ -345,8 +345,14 @@ describe('Collection filters in the binder', () => {
     click('.filters-trigger');
     http.expectNone(endpoint);
     expect(query('.binder-panel').textContent).toContain('need a connection');
+    const done = query('.done');
+    done.focus();
     input('offline', false);
-    expand();
+    expect(query('.binder-panel').matches(':popover-open')).toBeTrue();
+    http.expectOne(endpoint).flush({ types: ['Enchantment', 'Creature'], tags: ['Trade'] });
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(done);
+    expect(query('[title=Enchantment]')).not.toBeNull();
     input('binderId', 'another');
     expect(query('.filters-trigger').getAttribute('aria-expanded')).toBe('false');
     expect(query('.same')).toBeNull();

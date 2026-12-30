@@ -2,11 +2,13 @@ import {
   AfterViewChecked,
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   ElementRef,
   HostListener,
   inject,
   OnInit,
+  signal,
   ViewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,7 +20,8 @@ import { motionReduced } from '../../shared/reorder-motion.directive';
 import { animate, style, transition, trigger } from '@angular/animations';
 import { ToastService, Toast } from '../../services/toast.service';
 import { BreakpointsService } from '../../shared/breakpoints.service';
-import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { needsReason, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 
 @Component({
   selector: 'app-toast-container',
@@ -34,14 +37,33 @@ import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connec
       aria-live="polite"
       aria-atomic="true"
     >
-      <ng-container *ngIf="toastService.status() as text">
+      <ng-container *ngIf="statusParts() as words">
         <i class="status-icon bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
-        <span class="status-msg">{{ text }}</span>
+        <span class="status-msg">
+          <span class="status-words"
+            >{{ words.before
+            }}<span *ngIf="words.stamp" class="status-stamp">{{ words.stamp }}</span
+            >{{ words.after }}</span
+          >&ngsp;<button
+            *ngIf="notice.canRetry() || retryFocused()"
+            type="button"
+            class="status-retry"
+            aria-label="Try again"
+            [attr.aria-busy]="notice.checking()"
+            [attr.aria-disabled]="notice.canRetry() ? null : 'true'"
+            [class.is-loading]="notice.checking()"
+            (focus)="rememberRetry($event)"
+            (blur)="retryFocused.set(false)"
+            (click)="notice.canRetry() && notice.retry.next()"
+          >
+            <span aria-hidden="true">Try again</span>
+          </button>
+        </span>
       </ng-container>
     </div>
     <!-- What every control that needs the server points its aria-describedby at while it is
          off (NeedsConnectionDirective). Hidden: a description is read from a hidden node. -->
-    <span [id]="needsConnectionId" hidden>{{ needsConnection }}</span>
+    <span [id]="needsConnectionId" hidden>{{ reason() }}</span>
     <!-- The stack is the live region, present before any toast: a region inserted together
          with its text, as each toast used to be, is not announced. role="status" is atomic by
          default, which would re-read every toast still up (a persistent offline notice, say)
@@ -143,15 +165,41 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
   /** The Undo banner the toast sits above, and whether a finger is on a toast. */
   private parkedOn: Element | null = null;
   private pressed = false;
+  private pointerDown = false;
 
   private readonly destroyRef = inject(DestroyRef);
 
-  readonly needsConnection = NEEDS_CONNECTION;
+  readonly reason = computed(() => needsReason(this.notice));
   readonly needsConnectionId = NEEDS_CONNECTION_ID;
+
+  // Keep the saved timestamp together if it fits. On a very narrow screen let
+  // the date and clock wrap as two units, never through the middle of a number.
+  readonly statusParts = computed(() => {
+    const text = this.toastService.status();
+    if (!text) return null;
+    const [before, stamp, after] = text.split(/([^ ]+\u00a0[^ ]+)/);
+    return { before, stamp: stamp?.replace(/\u00a0(?=\d+:)/, ' '), after };
+  });
+  readonly notice = inject(OfflineNoticeService);
+  private beforeRetry: HTMLElement | null = null;
+  /** A focused Try again stays, off, when the network drops under it: focus has a place. */
+  readonly retryFocused = signal(false);
+
+  rememberRetry(event: FocusEvent): void {
+    this.retryFocused.set(true);
+    this.beforeRetry = event.relatedTarget instanceof HTMLElement ? event.relatedTarget : null;
+  }
 
   constructor(public toastService: ToastService) {}
 
   ngOnInit(): void {
+    this.notice.restored.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      if (!this.statusLine.nativeElement.contains(this.document.activeElement)) return;
+      const target = this.beforeRetry?.isConnected
+        ? this.beforeRetry
+        : this.document.getElementById('main');
+      target?.focus({ preventScroll: true });
+    });
     this.toastService.toasts$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe((toasts) => {
       this.newest = toasts.at(-1)?.id ?? 0;
       // Before the text is drawn, so the live region is in its place when it changes.
@@ -170,9 +218,11 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     // The status line's height is how far the page starts below the bar. Measured rather
     // than fixed: the text wraps on a narrow phone and grows with the text-size setting.
     const root = this.document.documentElement;
-    const observer = new ResizeObserver(([entry]) =>
-      root.style.setProperty('--status-h', `${entry.borderBoxSize[0].blockSize}px`),
-    );
+    const observer = new ResizeObserver(([entry]) => {
+      const height = entry.borderBoxSize[0].blockSize;
+      // Reclaim the line's space only after the finger leaves its target.
+      if (height || !this.pointerDown) root.style.setProperty('--status-h', `${height}px`);
+    });
     observer.observe(this.statusLine.nativeElement);
     this.destroyRef.onDestroy(() => {
       // mutation-gate equivalent `;`: a removed element is not reported, so this only frees memory
@@ -213,7 +263,14 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
   private listen(): () => void {
     const view = this.document.defaultView!;
     const own = (event: Event) => {
+      if (event.type === 'pointerdown') this.pointerDown = !!this.toastService.status();
       const target = event.target as Element;
+      // As with a toast, a pointer retry must not blur a field or dismiss an open window.
+      if (this.statusLine.nativeElement.contains(target) && target.closest('button')) {
+        if (event.type === 'mousedown') event.preventDefault();
+        if (event.type === 'pointerdown' || event.type === 'mousedown') event.stopPropagation();
+        return;
+      }
       if (!this.layer.contains(target)) return;
       event.stopPropagation();
       if (event.type === 'pointerdown') this.pressed = true;
@@ -226,6 +283,9 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
       }
     };
     const release = () => {
+      if (this.pointerDown && !this.toastService.status())
+        this.document.documentElement.style.removeProperty('--status-h');
+      this.pointerDown = false;
       this.pressed = false;
       // After the click, which may take the toast away.
       setTimeout(() => this.leaveBanner());

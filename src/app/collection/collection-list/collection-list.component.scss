@@ -278,6 +278,10 @@
   min-height: 72px;
 }
 
+.limit-note {
+  @include controls.ctl-limit-note;
+}
+
 .modal-actions {
   @include dialog.dialog-actions-pair;
   // The form's own gap sits above the row.

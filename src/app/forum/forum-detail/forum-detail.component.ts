@@ -50,6 +50,7 @@ import {
   SelectMenuOption,
 } from '../../components/select-menu/select-menu.component';
 import { CardFilters } from '../../models/card-filters';
+import { libraryLimits } from '../../models/library-limits';
 import {
   BoardKey,
   BoardSwitchComponent,
@@ -402,7 +403,8 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
 
     this.deckApi
       .createDeck({
-        name: `${post.deckName} (Copy)`,
+        // Room for the suffix, and no half of a two-unit character left at the cut.
+        name: `${post.deckName.slice(0, libraryLimits.name - 7).replace(/[\uD800-\uDBFF]$/, '')} (Copy)`,
         format: post.deckFormat,
         commanderOracleId: post.commanderOracleId,
         secondaryCommanderOracleId: post.secondaryCommanderOracleId ?? null,

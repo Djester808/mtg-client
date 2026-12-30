@@ -1,3 +1,4 @@
+import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { ExploreScrollDirective } from '../shared/explore-scroll.directive';
 import { ExploreInsightsComponent } from './explore-insights/explore-insights.component';
 import { CommanderDirectoryComponent } from './commander-directory/commander-directory.component';
@@ -129,6 +130,11 @@ export class ExploreComponent {
 
   constructor() {
     this.visit.restore();
+    inject(OfflineNoticeService)
+      .restored.pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (this.pending()) this.readDestinations();
+      });
     this.typedSearch
       .pipe(
         switchMap((q) =>
@@ -355,6 +361,10 @@ export class ExploreComponent {
     this.quantity = entry.quantity;
     this.destination = this.visit.deck();
     this.notice.set('');
+    this.readDestinations();
+  }
+
+  private readDestinations(): void {
     this.deckApi
       .getDecks()
       .pipe(takeUntilDestroyed(this.destroy))

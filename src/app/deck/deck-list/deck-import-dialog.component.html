@@ -144,7 +144,7 @@
                 type="text"
                 [(ngModel)]="importName"
                 aria-describedby="import-name-hint"
-                maxlength="200"
+                [maxlength]="limits.name"
                 [disabled]="importState === 'loading'"
               />
               <span class="form-hint" id="import-name-hint"

@@ -31,6 +31,17 @@
   font-size: calc(var(--type-min) * var(--text-scale, 1));
 }
 
+/// The line under a long text field that says it is full. Two lines stay free while it is empty,
+/// so filling it moves nothing below.
+@mixin ctl-limit-note {
+  margin: 0;
+  min-height: 3em;
+  font-family: var(--font-body);
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
 /// The frame every control shares: height, border, surface, radius, label, motion.
 @mixin ctl-frame {
   box-sizing: border-box;
