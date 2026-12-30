@@ -133,18 +133,17 @@
     min-width: fit-content;
     max-width: 20rem;
   }
-  // A phone has no free room beside the name: the field takes the row, up to More.
+  // A phone has no free room beside the name: the field grows left over the cover, never
+  // over Back or More. Large text hides the cover, so there it stays on the name.
   @include upto($bp-phone) {
-    .detail-header.compact:has(.header-rename-field) {
-      position: relative;
-
-      .deck-identity {
-        position: static;
-      }
-      .header-rename-field {
-        inset: 12px calc(var(--page-x) + var(--ctl-h) + 8px) auto var(--page-x);
-        height: var(--cover-size);
-        background: var(--bg-deep);
+    .detail-header.compact:has(.header-cover) .deck-identity .header-rename-field {
+      html:not([data-large-text]) & {
+        // At least as high as the cover, centred on the name block as the cover is.
+        top: min(0px, calc((100% - var(--cover-size)) / 2));
+        bottom: min(0px, calc((100% - var(--cover-size)) / 2));
+        left: calc(-1 * (var(--cover-size) + var(--space-2)));
+        // The header's own colour, so only the cover goes.
+        background: var(--bg-void);
       }
     }
   }
