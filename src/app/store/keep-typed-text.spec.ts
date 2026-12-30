@@ -1,486 +1,681 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { NO_ERRORS_SCHEMA, Type } from '@angular/core';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpErrorResponse } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+  TestRequest,
+} from '@angular/common/http/testing';
+import { Type } from '@angular/core';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { provideRouter } from '@angular/router';
-import { provideEffects } from '@ngrx/effects';
+import { EffectsRunner, provideEffects } from '@ngrx/effects';
 import { provideStore, Store } from '@ngrx/store';
-import { AuthActions } from './auth/auth.actions';
-import { NEVER, Observable, Subject } from 'rxjs';
 import { CollectionListComponent } from '../collection/collection-list/collection-list.component';
 import { DeckListComponent } from '../deck/deck-list/deck-list.component';
-import { CollectionApiService } from '../services/collection-api.service';
-import { DeckApiService } from '../services/deck-api.service';
-import { ToastService } from '../services/toast.service';
+import { Toast, ToastService } from '../services/toast.service';
+import { appMetaReducers, appReducers, AuthActions } from './index';
 import { CollectionEffects } from './collection/collection.effects';
-import { collectionReducer } from './collection/collection.reducer';
 import { DeckEffects } from './deck/deck.effects';
-import { deckReducer } from './deck/deck.reducer';
 
-// The real store and effects under the real lists; only the API is faked (MtgEngine#1091).
-
-const BINDER = {
-  id: 'col-1',
-  name: 'Old Binder',
-  description: null,
-  coverUri: null,
-  cardCount: 0,
-  createdAt: '2026-01-01',
-  updatedAt: '2026-01-01',
-};
-const DECK = { ...BINDER, id: 'deck-1', name: 'Old Deck', format: null, folderId: null };
-
-const refusal = () => new HttpErrorResponse({ status: 500, error: { detail: 'Server broke' } });
-
-/** Each call to a write, so the test answers it when it likes. */
-let writes: { args: unknown[]; answer: Subject<unknown> }[] = [];
-const write = (...args: unknown[]): Observable<unknown> => {
-  const answer = new Subject<unknown>();
-  writes.push({ args, answer });
-  return answer;
-};
-const refuse = () => writes.at(-1)!.answer.error(refusal());
-const accept = (value: unknown) => {
-  writes.at(-1)!.answer.next(value);
-  writes.at(-1)!.answer.complete();
-};
-
-const read = (value: unknown) =>
-  new Observable((s) => {
-    s.next(value);
-    s.complete();
-  });
-
-let toasts: jasmine.Spy;
-
-async function open<T>(component: Type<T>): Promise<ComponentFixture<T>> {
-  writes = [];
-  await TestBed.configureTestingModule({
-    imports: [component],
-    schemas: [NO_ERRORS_SCHEMA],
-    providers: [
-      provideHttpClient(),
-      provideRouter([]),
-      provideStore({ collection: collectionReducer, deck: deckReducer }),
-      provideEffects(CollectionEffects, DeckEffects),
-      {
-        provide: CollectionApiService,
-        useValue: {
-          getCollections: () => read([BINDER]),
-          createCollection: write,
-          updateCollection: write,
-        },
-      },
-      {
-        provide: DeckApiService,
-        useValue: {
-          // A rename makes the list read again; the server then has the new name.
-          getDecks: () => read([writes.length ? { ...DECK, name: 'Typed Name' } : DECK]),
-          deckFolders: () => read([]),
-          createDeck: write,
-          updateDeck: write,
-          cardUndos: NEVER,
-        },
-      },
-    ],
-  }).compileComponents();
-  toasts = spyOn(TestBed.inject(ToastService), 'error');
-  const fixture = TestBed.createComponent(component);
-  document.body.appendChild(fixture.nativeElement);
-  fixture.detectChanges();
-  return fixture;
-}
-
-const el = <E extends HTMLElement = HTMLInputElement>(f: ComponentFixture<unknown>, css: string) =>
-  (f.nativeElement as HTMLElement).querySelector<E>(css)!;
-
-function type(f: ComponentFixture<unknown>, css: string, value: string) {
-  const field = el(f, css);
-  field.value = value;
-  field.dispatchEvent(new Event('input'));
-  f.detectChanges();
-}
-
-function press(f: ComponentFixture<unknown>, css: string, key: string) {
-  el(f, css).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
-  f.detectChanges();
-}
-
-function click(f: ComponentFixture<unknown>, css: string) {
-  el(f, css).click();
-  f.detectChanges();
-}
-
-afterEach(() => {
-  document.querySelectorAll('app-collection-list, app-deck-list').forEach((e) => e.remove());
-});
-
+// Drive the two lists through their menus. Only HTTP is held for the test to answer.
+const first = '00000000-0000-4000-8000-000000000001';
+const second = '00000000-0000-4000-8000-000000000002';
+const created = '00000000-0000-4000-8000-000000000003';
+const dates = { createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' };
 const lists = [
   {
     what: 'binder',
     component: CollectionListComponent,
+    url: '/api/collections',
     name: '#create-collection-name',
-    create: 'createForm',
-    sent: () => (writes.at(-1)!.args[0] as { name: string }).name,
-    made: { ...BINDER, id: 'col-2', name: 'Typed Name' },
-    renamed: { ...BINDER, name: 'Typed Name' },
     title: '.col-name',
+    tile: 'data-col-id',
     old: 'Old Binder',
   },
   {
     what: 'deck',
     component: DeckListComponent,
+    url: '/api/decks',
     name: '#create-deck-name',
-    sent: () => (writes.at(-1)!.args[0] as { name: string }).name,
-    made: { ...DECK, id: 'deck-2', name: 'Typed Name', cards: [], legality: null },
-    renamed: { ...DECK, name: 'Typed Name', cards: [], legality: null },
     title: '.deck-name',
+    tile: 'data-deck-id',
     old: 'Old Deck',
   },
 ] as const;
 
 for (const list of lists) {
-  const opened = () => open(list.component as Type<unknown>);
+  describe(`${list.what} names (MtgEngine#1091, #1115)`, () => {
+    const deck = list.what === 'deck';
+    const opener = '.list-header .create-btn';
+    const input = '.rename-input';
+    const submit = '.modal .submit-btn';
+    const cancel = '.modal .cancel-btn';
+    const tile = (id: string) => `[${list.tile}="${id}"]`;
+    const menu = (id: string) => tile(id) + ' .menu-btn';
+    const row = (id: string, name: string) => ({
+      id,
+      name,
+      ...dates,
+      cardCount: 0,
+      coverUri: null,
+      ...(deck
+        ? { format: null, folderId: null, commanderOracleId: null, isPublished: false }
+        : { description: 'Notes', kind: 'collection' }),
+    });
+    const original = row(first, list.old);
+    const other = row(second, 'Other');
 
-  describe(`New ${list.what} keeps what was typed (MtgEngine#1091)`, () => {
-    async function submitted() {
-      const f = await opened();
-      click(f, '.list-header .create-btn');
-      type(f, list.name, 'Typed Name');
-      click(f, '.modal .submit-btn');
-      return f;
+    let f: ComponentFixture<unknown>;
+    let http: HttpTestingController;
+    let toasts: () => Toast[];
+    const el = <E extends HTMLElement = HTMLInputElement>(css: string) =>
+      (f.nativeElement as HTMLElement).querySelector<E>(css)!;
+    const title = (id: string) => el(tile(id) + ' ' + list.title)?.textContent?.trim();
+    const messages = () => toasts().map(({ kind, message }) => [kind, message]);
+    const draw = () => f.detectChanges();
+
+    function loadList() {
+      f = TestBed.createComponent(list.component as Type<unknown>);
+      draw();
+      http.expectOne({ method: 'GET', url: list.url }).flush([original, other]);
+      if (deck) http.expectOne({ method: 'GET', url: '/api/decks/folders' }).flush([]);
+      draw();
     }
 
-    it('stays open and busy until the answer, and sends once', async () => {
-      const f = await submitted();
-      click(f, '.modal .submit-btn');
-      click(f, '.modal .cancel-btn');
-      press(f, '.modal', 'Escape');
-      click(f, '.modal-overlay');
-
-      expect(writes.length).toBe(1);
-      expect(el(f, '.modal')).not.toBeNull();
-      expect(el(f, '.modal .submit-btn').textContent).toContain('Creating…');
-      expect(el(f, '.modal .submit-btn').getAttribute('aria-disabled')).toBe('true');
-      expect(el(f, list.name).readOnly).toBeTrue();
-    });
-
-    it('closes once the server accepts it', async () => {
-      const f = await submitted();
-      accept(list.made);
-      f.detectChanges();
-
-      expect(el(f, '.modal')).toBeNull();
-    });
-
-    it('keeps the name on a failure and says the reason once, in the window', async () => {
-      const f = await submitted();
-      refuse();
-      f.detectChanges();
-
-      expect(el(f, list.name).value).toBe('Typed Name');
-      expect(el(f, '.modal [role=alert]').textContent!.trim()).toBe('Server broke');
-      expect(toasts).not.toHaveBeenCalled();
-      expect(el(f, '.modal .cancel-btn').hasAttribute('disabled')).toBeFalse();
-
-      click(f, '.modal .submit-btn');
-      expect(list.sent()).toBe('Typed Name');
-      expect(el(f, '.modal [role=alert]')).toBeNull();
-    });
-
-    it('toasts a refusal that arrives after the page is left', async () => {
-      const f = await submitted();
-      f.destroy();
-      refuse();
-
-      expect(toasts).toHaveBeenCalledOnceWith('Server broke');
-    });
-
-    it('says what was created when the answer arrives after the page is left', async () => {
-      const f = await submitted();
-      const shown = spyOn(TestBed.inject(ToastService), 'show');
-      f.destroy();
-      accept(list.made);
-
-      expect(shown).toHaveBeenCalledOnceWith('Created “Typed Name”.', 'success');
-    });
-
-    for (const [where, offline, target] of [
-      ['New', false, '.list-header .create-btn'],
-      ['the heading while New is off', true, '.list-header h1'],
-    ] as const) {
-      it(`Cancel after a failure gives focus to ${where}`, async () => {
-        const f = await opened();
-        click(f, '.list-header .create-btn');
-        type(f, list.name, 'Typed Name');
-        click(f, '.modal .submit-btn');
-        refuse();
-        if (offline) TestBed.inject(ToastService).setStatus('Can’t reach the server.');
-        f.detectChanges();
-        click(f, '.modal .cancel-btn');
-
-        expect(document.activeElement).toBe(el(f, target));
-        TestBed.inject(ToastService).setStatus(null);
+    beforeEach(() => {
+      jasmine.clock().install();
+      if (deck) localStorage.removeItem('deck-folder');
+      TestBed.configureTestingModule({
+        imports: [list.component],
+        providers: [
+          provideHttpClient(),
+          provideHttpClientTesting(),
+          provideRouter([]),
+          provideStore(appReducers, { metaReducers: appMetaReducers }),
+          provideEffects(CollectionEffects, DeckEffects),
+        ],
       });
-    }
-
-    it('gives focus to the opener when the connection returns with the answer', async () => {
-      const f = await opened();
-      const status = TestBed.inject(ToastService);
-      el<HTMLButtonElement>(f, '.list-header .create-btn').focus();
-      click(f, '.list-header .create-btn');
-      type(f, list.name, 'Typed Name');
-      click(f, '.modal .submit-btn');
-      status.setStatus('Can’t reach the server.');
-      f.detectChanges();
-
-      // The answer clears the status line before the list has been drawn again.
-      status.setStatus(null);
-      accept(list.made);
-      f.detectChanges();
-
-      expect(document.activeElement).toBe(el(f, '.list-header .create-btn'));
+      http = TestBed.inject(HttpTestingController);
+      toasts = TestBed.runInInjectionContext(() =>
+        toSignal(TestBed.inject(ToastService).toasts$, { requireSync: true }),
+      );
+      loadList();
     });
 
-    describe('when no answer comes', () => {
-      afterEach(() => jasmine.clock().uninstall());
+    afterEach(() => {
+      // Stop repeat() before TestBed completes the session-bound effects' action stream.
+      TestBed.inject(EffectsRunner).ngOnDestroy();
+      if (deck) localStorage.removeItem('deck-folder');
+      jasmine.clock().uninstall();
+      http.verify();
+    });
 
-      async function unanswered() {
-        const f = await opened();
-        jasmine.clock().install();
-        click(f, '.list-header .create-btn');
-        type(f, list.name, 'Typed Name');
-        click(f, '.modal .submit-btn');
-        jasmine.clock().tick(4999);
-        click(f, '.modal .cancel-btn');
-        expect(el(f, '.modal')).not.toBeNull();
-        jasmine.clock().tick(1);
-        f.detectChanges();
-        return f;
-      }
+    function type(css: string, value: string) {
+      const field = el(css);
+      field.value = value;
+      field.dispatchEvent(new Event('input'));
+      draw();
+    }
 
-      for (const [way, leave] of [
-        ['Cancel', (f: ComponentFixture<unknown>) => click(f, '.modal .cancel-btn')],
-        ['Close', (f: ComponentFixture<unknown>) => click(f, '.modal .modal-close-btn')],
-        ['Escape', (f: ComponentFixture<unknown>) => press(f, '.modal', 'Escape')],
-        ['the backdrop', (f: ComponentFixture<unknown>) => click(f, '.modal-overlay')],
-      ] as const) {
-        it(`lets ${way} close the window after 5 seconds`, async () => {
-          const f = await unanswered();
-          leave(f);
+    function press(css: string, key: string) {
+      el(css).dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      draw();
+    }
 
-          expect(el(f, '.modal')).toBeNull();
-          expect(writes.length).toBe(1);
+    function click(css: string) {
+      el(css).click();
+      draw();
+    }
+
+    function advance(ms: number) {
+      jasmine.clock().tick(ms);
+      draw();
+    }
+
+    function refuse(write: TestRequest) {
+      write.flush({ detail: 'Server broke' }, { status: 500, statusText: 'Server Error' });
+    }
+
+    function post(name = 'Typed Name', description: string | null = null) {
+      const req = http.expectOne({ method: 'POST', url: list.url });
+      expect(req.request.body).toEqual(
+        deck ? { name, format: null, coverUri: null } : { name, description },
+      );
+      return req;
+    }
+
+    function acceptCreate(req: TestRequest) {
+      req.flush(
+        {
+          ...dates,
+          id: created,
+          ...req.request.body,
+          cards: [],
+          ...(deck
+            ? { folderId: null, commanderOracleId: null, legality: null }
+            : { coverUri: null, kind: 'collection' }),
+        },
+        { status: 201, statusText: 'Created' },
+      );
+    }
+
+    function submitted(draft = 'Typed Name') {
+      click(opener);
+      type(list.name, draft);
+      click(submit);
+      return post();
+    }
+
+    function edit(id = first) {
+      click(menu(id));
+      document.querySelector<HTMLElement>('.tile-menu [data-id="rename"]')!.click();
+      draw();
+    }
+
+    function put(id = first, name = 'Typed Name') {
+      const req = http.expectOne({ method: 'PUT', url: list.url + '/' + id });
+      expect(req.request.body).toEqual(
+        deck ? { name } : { name, description: 'Notes', coverUri: null },
+      );
+      return req;
+    }
+
+    function renaming(draft = 'Typed Name') {
+      edit();
+      type(input, draft);
+      press(input, 'Enter');
+      return put();
+    }
+
+    function acceptRename(req: TestRequest) {
+      const renamed = row(first, req.request.body.name);
+      req.flush({
+        ...renamed,
+        cards: [],
+        ...(deck ? { legality: null, tags: [], notes: null } : {}),
+      });
+      // The deck list reads the server's new order after an edit.
+      if (deck) http.expectOne({ method: 'GET', url: list.url }).flush([renamed, other]);
+      draw();
+    }
+
+    describe('New', () => {
+      it('leaves an empty form open with Create disabled and sends nothing on submit', () => {
+        click(opener);
+        expect(el(submit).disabled).toBeTrue();
+        el('.modal form').dispatchEvent(new Event('submit', { cancelable: true }));
+        draw();
+        expect(document.activeElement).toBe(el(list.name));
+        expect(el(list.name).value).toBe('');
+        http.expectNone(list.url);
+      });
+
+      it('stays open and busy until the answer, and sends once', () => {
+        const write = submitted();
+        click(submit);
+        click(cancel);
+        press('.modal', 'Escape');
+        expect(el('.modal')).not.toBeNull();
+        click('.modal-overlay');
+        expect(el('.modal')).not.toBeNull();
+
+        expect(el(submit).textContent!.trim()).toBe('Creating…');
+        expect(el(submit).getAttribute('aria-disabled')).toBe('true');
+        expect(el(list.name).readOnly).toBeTrue();
+        if (deck)
+          expect(el<HTMLButtonElement>('app-deck-format-picker .asm-btn').disabled).toBeTrue();
+        else expect(el<HTMLTextAreaElement>('#create-collection-desc').readOnly).toBeTrue();
+        acceptCreate(write);
+        http.expectNone(list.url);
+      });
+
+      it('closes on acceptance and adds the trimmed name beside the existing items', () => {
+        const write = submitted('  Typed Name  ');
+        expect(el(tile(created))).toBeNull();
+        acceptCreate(write);
+        draw();
+
+        expect(el('.modal')).toBeNull();
+        expect(title(created)).toBe('Typed Name');
+        expect(title(first)).toBe(list.old);
+        expect(messages()).toEqual([]);
+      });
+
+      it('keeps the exact draft and shows a refusal only in the window until retry', () => {
+        refuse(submitted('  Typed Name  '));
+        draw();
+        expect(el(list.name).value).toBe('  Typed Name  ');
+        expect(el(list.name).readOnly).toBeFalse();
+        expect(el('.modal [role=alert]')?.textContent!.trim()).toBe('Server broke');
+        expect(messages()).toEqual([]);
+        expect(el(cancel).disabled).toBeFalse();
+
+        click(submit);
+        expect(el('.modal [role=alert]')).toBeNull();
+        acceptCreate(post());
+        draw();
+        expect(title(created)).toBe('Typed Name');
+      });
+
+      if (deck) {
+        it('keeps the chosen format on refusal and clears it after Cancel', () => {
+          click(opener);
+          type(list.name, 'Test');
+          const picker = 'app-deck-format-picker .asm-btn';
+          click(picker);
+          document.querySelector<HTMLElement>('[role=option][title="Commander"]')!.click();
+          advance(500);
+          click(submit);
+          const write = http.expectOne({ method: 'POST', url: list.url });
+          expect(write.request.body).toEqual({ name: 'Test', format: 'commander', coverUri: null });
+          refuse(write);
+          draw();
+          expect(el(picker).textContent!.trim()).toBe('Commander');
+          click(cancel);
+          click(opener);
+          expect(el(picker).textContent!.trim()).toBe('No format');
+        });
+      } else {
+        it('keeps the description after a refusal and sends the trimmed correction', () => {
+          click(opener);
+          type(list.name, 'Binder');
+          type('#create-collection-desc', '  Notes  ');
+          click(submit);
+          refuse(post('Binder', 'Notes'));
+          draw();
+          expect(el('#create-collection-desc').value).toBe('  Notes  ');
+          type('#create-collection-desc', '  Corrected  ');
+          click(submit);
+          acceptCreate(post('Binder', 'Corrected'));
+          draw();
+          expect(title(created)).toBe('Binder');
         });
       }
 
-      it('toasts how the save ended once the window is closed', async () => {
-        const f = await unanswered();
-        const shown = spyOn(TestBed.inject(ToastService), 'show');
-        click(f, '.modal .cancel-btn');
-        accept(list.made);
-
-        expect(shown).toHaveBeenCalledOnceWith('Created “Typed Name”.', 'success');
+      it('toasts a refusal that arrives after the page is left', () => {
+        const write = submitted();
+        f.destroy();
+        refuse(write);
+        expect(messages()).toEqual([['error', 'Server broke']]);
       });
 
-      it('toasts a refusal once the window is closed', async () => {
-        const f = await unanswered();
-        click(f, '.modal .cancel-btn');
-        refuse();
-
-        expect(toasts).toHaveBeenCalledOnceWith('“Typed Name” wasn’t created. Server broke');
+      it('toasts a refusal once when the window was closed before the page was left', () => {
+        const write = submitted();
+        advance(5000);
+        click(cancel);
+        f.destroy();
+        refuse(write);
+        expect(messages()).toEqual([['error', 'Server broke']]);
       });
 
-      it('says it is still saving and that the window can be closed', async () => {
-        const f = await unanswered();
+      it('says what was created when the answer arrives after the page is left', () => {
+        const write = submitted();
+        f.destroy();
+        acceptCreate(write);
+        expect(messages()).toEqual([['success', 'Created “Typed Name”.']]);
+      });
 
-        expect(el(f, '.modal app-save-status [role=status]').textContent).toBe(
+      for (const [where, offline, target] of [
+        ['New', false, opener],
+        ['the heading while New is off', true, '.list-header h1'],
+      ] as const) {
+        it(`Cancel after a failure gives focus to ${where}`, () => {
+          refuse(submitted());
+          if (offline) TestBed.inject(ToastService).setStatus('Can’t reach the server.');
+          draw();
+          click(cancel);
+          expect(document.activeElement).toBe(el(target));
+        });
+      }
+
+      it('gives focus to the opener when the connection returns with the answer', () => {
+        const status = TestBed.inject(ToastService);
+        el(opener).focus();
+        const write = submitted();
+        status.setStatus('Can’t reach the server.');
+        draw();
+        status.setStatus(null);
+        acceptCreate(write);
+        draw();
+        expect(document.activeElement).toBe(el(opener));
+      });
+
+      function unanswered() {
+        const write = submitted();
+        advance(4999);
+        click(cancel);
+        expect(el('.modal')).not.toBeNull();
+        advance(1);
+        return write;
+      }
+
+      for (const [way, leave] of [
+        ['Cancel', () => click(cancel)],
+        ['Close', () => click('.modal .modal-close-btn')],
+        ['Escape', () => press('.modal', 'Escape')],
+        ['the backdrop', () => click('.modal-overlay')],
+      ] as const) {
+        it(`keeps ${way} shut until 5 seconds, then lets it close the window`, () => {
+          const write = submitted();
+          advance(4999);
+          leave();
+          expect(el('.modal')).not.toBeNull();
+          advance(1);
+          leave();
+          expect(el('.modal')).toBeNull();
+          expect(write.cancelled).toBeFalse();
+        });
+      }
+
+      it('toasts how the save ended once the window is closed', () => {
+        const write = unanswered();
+        click(cancel);
+        acceptCreate(write);
+        draw();
+        expect(messages()).toEqual([['success', 'Created “Typed Name”.']]);
+        expect(title(created)).toBe('Typed Name');
+      });
+
+      it('says it is still saving and that the window can be closed', () => {
+        unanswered();
+        expect(el('.modal app-save-status [role=status]').textContent).toBe(
           'Still saving. You can close this window.',
         );
       });
 
-      it('has the text and the reason again after a failure nobody saw, and names it', async () => {
-        const f = await unanswered();
-        click(f, '.modal .cancel-btn');
-        refuse();
-        click(f, '.list-header .create-btn');
+      it('restores a missed refusal once and clears it on the next fresh start', () => {
+        const write = unanswered();
+        click(cancel);
+        refuse(write);
+        click(opener);
 
-        expect(toasts).toHaveBeenCalledOnceWith('“Typed Name” wasn’t created. Server broke');
-        expect(el(f, list.name).value).toBe('Typed Name');
-        expect(el(f, '.modal [role=alert]').textContent!.trim()).toBe('Server broke');
+        expect(messages()).toEqual([['error', '“Typed Name” wasn’t created. Server broke']]);
+        expect(el(list.name).value).toBe('Typed Name');
+        expect(el('.modal [role=alert]').textContent!.trim()).toBe('Server broke');
 
-        click(f, '.modal .cancel-btn');
-        click(f, '.list-header .create-btn');
-        expect(el(f, list.name).value).toBe('');
-        expect(el(f, '.modal [role=alert]')).toBeNull();
+        click(cancel);
+        click(opener);
+        expect(el(list.name).value).toBe('');
+        expect(el('.modal [role=alert]')).toBeNull();
       });
 
-      it('forgets the failed text on sign-out', async () => {
-        const f = await unanswered();
-        click(f, '.modal .cancel-btn');
-        refuse();
+      it('forgets the failed text on sign-out', () => {
+        const write = unanswered();
+        click(cancel);
+        refuse(write);
         TestBed.inject(Store).dispatch(AuthActions.logout());
-        click(f, '.list-header .create-btn');
-
-        expect(el(f, list.name).value).toBe('');
-        expect(el(f, '.modal [role=alert]')).toBeNull();
+        click(opener);
+        expect(el(list.name).value).toBe('');
+        expect(el('.modal [role=alert]')).toBeNull();
       });
 
-      it('holds the window again for the next save', async () => {
-        const f = await unanswered();
-        refuse();
-        f.detectChanges();
-        click(f, '.modal .submit-btn');
-        click(f, '.modal .cancel-btn');
-
-        expect(el(f, '.modal')).not.toBeNull();
+      it('retires an unanswered creation on sign-out and starts with an editable blank form', () => {
+        const write = unanswered();
+        click(cancel);
+        TestBed.inject(Store).dispatch(AuthActions.logout());
+        click(opener);
+        expect(write.cancelled).toBeTrue();
+        expect(el(list.name).value).toBe('');
+        expect(el(list.name).readOnly).toBeFalse();
+        expect(messages()).toEqual([]);
       });
 
-      it('shows the same save again when reopened, and never writes twice', async () => {
-        const f = await unanswered();
-        click(f, '.modal .cancel-btn');
-        click(f, '.list-header .create-btn');
-        click(f, '.modal .submit-btn');
+      it('holds the window again for the next save', () => {
+        refuse(unanswered());
+        draw();
+        click(submit);
+        post();
+        click(cancel);
+        expect(el('.modal')).not.toBeNull();
+      });
 
-        expect(el(f, list.name).value).toBe('Typed Name');
-        expect(el(f, '.modal .submit-btn').textContent).toContain('Creating…');
-        expect(writes.length).toBe(1);
+      it('does not unlock a retry when the first attempt would have timed out', () => {
+        const write = submitted();
+        advance(4000);
+        refuse(write);
+        draw();
+        click(submit);
+        post();
+        advance(1000);
+        press('.modal', 'Escape');
+        expect(el('.modal')).not.toBeNull();
+        expect(el(cancel).disabled).toBeTrue();
+      });
+
+      it('shows the same save again when reopened, and never writes twice', () => {
+        const write = unanswered();
+        click(cancel);
+        click(opener);
+        click(submit);
+        expect(el(list.name).value).toBe('Typed Name');
+        expect(el(submit).textContent!.trim()).toBe('Creating…');
+        acceptCreate(write);
+        draw();
+        expect(el('.modal')).toBeNull();
+        http.expectNone(list.url);
       });
     });
-  });
 
-  describe(`Renaming a ${list.what} keeps what was typed (MtgEngine#1091)`, () => {
-    async function renaming() {
-      const f = await opened();
-      const c = f.componentInstance as {
-        startRename(x: unknown): void;
-      };
-      c.startRename(list.what === 'binder' ? BINDER : DECK);
-      f.detectChanges();
-      await f.whenStable();
-      type(f, '.rename-input', 'Typed Name');
-      press(f, '.rename-input', 'Enter');
-      return f;
-    }
-
-    it('holds the field, read-only, while saving, and Escape does not drop it', async () => {
-      const f = await renaming();
-      press(f, '.rename-input', 'Enter');
-      press(f, '.rename-input', 'Escape');
-
-      expect(writes.length).toBe(1);
-      expect(el(f, '.rename-input').readOnly).toBeTrue();
-      expect(el(f, 'app-save-status').textContent).toContain('Saving…');
-    });
-
-    it('says to wait only once while the message is up', async () => {
-      const f = await renaming();
-      const shown = spyOn(TestBed.inject(ToastService), 'show').and.callThrough();
-      const c = f.componentInstance as { startRename(x: unknown): void };
-      c.startRename({ ...(list.what === 'binder' ? BINDER : DECK), id: 'other' });
-      c.startRename({ ...(list.what === 'binder' ? BINDER : DECK), id: 'other' });
-
-      expect(shown).toHaveBeenCalledTimes(1);
-    });
-
-    for (const [answer, said] of [
-      ['accept', ['Renamed to “Typed Name”.', 'success']],
-      ['refuse', ['“Typed Name” wasn’t saved. Server broke', 'error']],
-    ] as const) {
-      it(`lets Escape free a field 5 seconds unanswered, and tells of the ${answer}`, async () => {
-        jasmine.clock().install();
-        try {
-          const f = await opened();
-          const c = f.componentInstance as { startRename(x: unknown): void };
-          c.startRename(list.what === 'binder' ? BINDER : DECK);
-          f.detectChanges();
-          type(f, '.rename-input', 'Typed Name');
-          press(f, '.rename-input', 'Enter');
-          jasmine.clock().tick(5000);
-          press(f, '.rename-input', 'Escape');
-          expect(el(f, '.rename-input')).toBeNull();
-
-          const shown = spyOn(TestBed.inject(ToastService), 'show');
-          toasts.and.callThrough();
-          if (answer === 'accept') accept(list.renamed);
-          else refuse();
-
-          if (answer === 'accept') expect(shown).toHaveBeenCalledOnceWith(...said);
-          else expect(toasts).toHaveBeenCalledOnceWith(said[0]);
-        } finally {
-          jasmine.clock().uninstall();
-        }
-      });
-    }
-
-    it('lets another tile be renamed once the save is 5 seconds unanswered', async () => {
-      jasmine.clock().install();
-      try {
-        const f = await opened();
-        const c = f.componentInstance as {
-          startRename(x: unknown): void;
-          renamingColId?: string;
-          renamingDeckId?: string;
-        };
-        c.startRename(list.what === 'binder' ? BINDER : DECK);
-        f.detectChanges();
-        type(f, '.rename-input', 'Typed Name');
-        press(f, '.rename-input', 'Enter');
-        jasmine.clock().tick(5000);
-        c.startRename({ ...(list.what === 'binder' ? BINDER : DECK), id: 'other' });
-
-        expect(c.renamingColId ?? c.renamingDeckId).toBe('other');
-      } finally {
-        jasmine.clock().uninstall();
+    describe('Rename', () => {
+      for (const [what, draft] of [
+        ['empty', ''],
+        ['only spaces', '   '],
+        ['unchanged', list.old],
+        ['unchanged after trimming', '  ' + list.old + '  '],
+      ]) {
+        it(`ends a draft that is ${what} at the original tile without a write`, () => {
+          edit();
+          type(input, draft);
+          press(input, 'Enter');
+          expect(el(input)).toBeNull();
+          expect(title(first)).toBe(list.old);
+          expect(document.activeElement).toBe(el(menu(first)));
+          http.expectNone((req) => req.method === 'PUT');
+        });
       }
-    });
 
-    it('says why another tile cannot be renamed during the save', async () => {
-      const f = await renaming();
-      const shown = spyOn(TestBed.inject(ToastService), 'show');
-      const c = f.componentInstance as { startRename(x: unknown): void };
-      c.startRename({ ...(list.what === 'binder' ? BINDER : DECK), id: 'other' });
-      f.detectChanges();
+      it('holds the field read-only through a second Enter and Escape and writes once', () => {
+        const write = renaming();
+        press(input, 'Enter');
+        expect(el(input)?.value).toBe('Typed Name');
+        press(input, 'Escape');
+        expect(el(input)?.readOnly).toBeTrue();
+        expect(el('app-save-status [role=status]').textContent).toBe('Saving…');
+        acceptRename(write);
+        http.expectNone((req) => req.method === 'PUT');
+      });
 
-      expect(shown).toHaveBeenCalledOnceWith('Wait until the other name is saved.', 'info');
-      expect(el(f, '.rename-input').value).toBe('Typed Name');
-    });
+      it('ignores Rename on the same busy tile without a warning or lost draft', () => {
+        renaming();
+        edit();
+        expect(messages()).toEqual([]);
+        expect(el(input).value).toBe('Typed Name');
+        expect(el(input).readOnly).toBeTrue();
+      });
 
-    it('ends the rename once the server accepts it', async () => {
-      const f = await renaming();
-      accept(list.renamed);
-      f.detectChanges();
+      it('asks once to wait when another tile is picked twice before five seconds', () => {
+        renaming();
+        advance(4999);
+        edit(second);
+        edit(second);
+        expect(messages()).toEqual([['info', 'Wait until the other name is saved.']]);
+        expect(el(tile(first) + ' ' + input).value).toBe('Typed Name');
+      });
 
-      expect(el(f, '.rename-input')).toBeNull();
-      expect(el(f, list.title).textContent!.trim()).toBe('Typed Name');
-    });
+      it('returns focus to the renamed tile only after the trimmed name is accepted', () => {
+        const write = renaming('  Typed Name  ');
+        expect(document.activeElement).toBe(el(input));
+        acceptRename(write);
+        expect(el(input)).toBeNull();
+        expect(title(first)).toBe('Typed Name');
+        expect(document.activeElement).toBe(el(menu(first)));
+        expect(messages()).toEqual([]);
+      });
 
-    it('keeps the typed name and gives the reason, not resending on blur', async () => {
-      const f = await renaming();
-      refuse();
-      f.detectChanges();
-      el(f, '.rename-input').dispatchEvent(new FocusEvent('blur'));
-      f.detectChanges();
+      it('leaves focus on the control chosen after Enter while the answer was pending', () => {
+        const write = renaming();
+        el(menu(second)).focus();
+        acceptRename(write);
+        expect(document.activeElement).toBe(el(menu(second)));
+        expect(el(input)).toBeNull();
+        expect(title(first)).toBe('Typed Name');
+      });
 
-      expect(writes.length).toBe(1);
-      expect(el(f, '.rename-input').value).toBe('Typed Name');
-      expect(el(f, '.rename-input').readOnly).toBeFalse();
-      expect(el(f, '.rename-input').getAttribute('aria-invalid')).toBe('true');
-      expect(el(f, 'app-save-status [role=alert]').textContent!.trim()).toBe('Server broke');
-      expect(toasts).not.toHaveBeenCalled();
+      it('keeps the draft and the reason on blur after refusal until Enter retries', () => {
+        refuse(renaming('  Typed Name  '));
+        draw();
+        el(input).blur();
+        draw();
+        http.expectNone((req) => req.method === 'PUT');
+        expect(el(input).value).toBe('  Typed Name  ');
+        expect(el(input).readOnly).toBeFalse();
+        expect(el(input).getAttribute('aria-invalid')).toBe('true');
+        expect(el('app-save-status [role=alert]')?.textContent!.trim()).toBe('Server broke');
+        expect(messages()).toEqual([]);
 
-      press(f, '.rename-input', 'Enter');
-      expect(writes.length).toBe(2);
-    });
+        press(input, 'Enter');
+        expect(el('[role=alert]')).toBeNull();
+        acceptRename(put());
+        expect(title(first)).toBe('Typed Name');
+      });
 
-    it('gives the old name back only when the reader presses Escape', async () => {
-      const f = await renaming();
-      refuse();
-      f.detectChanges();
-      press(f, '.rename-input', 'Escape');
+      it('saves a correction on blur even after the previous name was refused', () => {
+        refuse(renaming());
+        draw();
+        type(input, 'Corrected');
+        el(input).blur();
+        draw();
+        expect(el(input).readOnly).toBeTrue();
+        acceptRename(put(first, 'Corrected'));
+        expect(title(first)).toBe('Corrected');
+        expect(document.activeElement).toBe(el(menu(first)));
+      });
 
-      expect(el(f, '.rename-input')).toBeNull();
-      expect(el(f, list.title).textContent!.trim()).toBe(list.old);
+      it('gives the old name back on Escape after a refusal', () => {
+        refuse(renaming());
+        draw();
+        press(input, 'Escape');
+        expect(el(input)).toBeNull();
+        expect(title(first)).toBe(list.old);
+        expect(document.activeElement).toBe(el(menu(first)));
+      });
+
+      it('opens the next tile without the last error and permits the refused text there', () => {
+        refuse(renaming());
+        draw();
+        press(input, 'Escape');
+        edit(second);
+        expect(el('[role=alert]')).toBeNull();
+        expect(el(input).getAttribute('aria-invalid')).toBeNull();
+        type(input, 'Typed Name');
+        el(input).blur();
+        draw();
+        expect(el(input).readOnly).toBeTrue();
+        put(second);
+      });
+
+      for (const ok of [true, false]) {
+        const outcome = ok ? 'acceptance' : 'refusal';
+        it(`reports a late ${outcome} once after Escape and leaving the page`, () => {
+          const write = renaming();
+          advance(5000);
+          press(input, 'Escape');
+          expect(el(input)).toBeNull();
+          expect(document.activeElement).toBe(el(menu(first)));
+          f.destroy();
+          if (ok) write.flush({ ...row(first, 'Typed Name'), cards: [], legality: null });
+          else refuse(write);
+          expect(messages()).toEqual(
+            ok ? [['success', 'Renamed to “Typed Name”.']] : [['error', 'Server broke']],
+          );
+        });
+
+        it(`keeps the next tile busy when the first tile's ${outcome} arrives`, () => {
+          const write = renaming('  Typed Name  ');
+          advance(5000);
+          edit(second);
+          type(input, 'Second draft');
+          press(input, 'Enter');
+          if (ok) acceptRename(write);
+          else refuse(write);
+          draw();
+          expect(title(first)).toBe(ok ? 'Typed Name' : list.old);
+          expect(messages()).toEqual(
+            ok
+              ? [['success', 'Renamed to “Typed Name”.']]
+              : [['error', '“Typed Name” wasn’t saved. Server broke']],
+          );
+          expect(el(tile(second) + ' ' + input)?.value).toBe('Second draft');
+          expect(el(input)?.readOnly).toBeTrue();
+          expect(el('app-save-status [role=alert]')).toBeNull();
+          refuse(put(second, 'Second draft'));
+          draw();
+          expect(el(input).readOnly).toBeFalse();
+          expect(el('app-save-status [role=alert]').textContent!.trim()).toBe('Server broke');
+        });
+      }
+
+      it('holds the next save for 5 seconds again after a slow one was left', () => {
+        const write = renaming();
+        advance(5000);
+        edit(second);
+        type(input, 'Second draft');
+        press(input, 'Enter');
+        press(input, 'Escape');
+        expect(el(input)?.value).toBe('Second draft');
+        expect(el(input)?.readOnly).toBeTrue();
+        // Writes go one at a time: the second is sent once the first is answered.
+        refuse(write);
+        refuse(put(second, 'Second draft'));
+      });
+
+      it('keeps a rename pending when New finishes first', () => {
+        const rename = renaming();
+        click(opener);
+        type(list.name, 'New item');
+        click(submit);
+        acceptCreate(post('New item'));
+        draw();
+        expect(title(created)).toBe('New item');
+        expect(el(input)?.value).toBe('Typed Name');
+        expect(el(input)?.readOnly).toBeTrue();
+        refuse(rename);
+        draw();
+        expect(el('app-save-status [role=alert]')?.textContent!.trim()).toBe('Server broke');
+      });
+
+      it('ignores the first answer when the same tile has a later save waiting', () => {
+        const write = renaming();
+        advance(5000);
+        press(input, 'Escape');
+        edit();
+        type(input, 'Later');
+        press(input, 'Enter');
+        refuse(write);
+        draw();
+        expect(el(input).value).toBe('Later');
+        expect(el(input).readOnly).toBeTrue();
+        expect(el('[role=alert]')).toBeNull();
+        expect(messages()).toEqual([['error', '“Typed Name” wasn’t saved. Server broke']]);
+        acceptRename(put(first, 'Later'));
+        expect(title(first)).toBe('Later');
+      });
+
+      it('cancels a blurred rename on logout and lets a reopened list edit again', () => {
+        const write = renaming();
+        el(menu(second)).focus();
+        expect(document.activeElement).toBe(el(menu(second)));
+        TestBed.inject(Store).dispatch(AuthActions.logout());
+        draw();
+        expect(write.cancelled).toBeTrue();
+        expect(el(input)).toBeNull();
+        expect(messages()).toEqual([]);
+        f.destroy();
+        loadList();
+        edit(second);
+        expect(el(tile(second) + ' ' + input)?.readOnly).toBeFalse();
+        expect(document.activeElement).toBe(el(input));
+      });
     });
   });
 }
