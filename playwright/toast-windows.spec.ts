@@ -226,6 +226,14 @@ for (const [name, openWindow] of Object.entries(WINDOWS_UNDER_LINE)) {
       });
       expect(found.parts, 'a title, Close or tab is measured').toBeGreaterThan(0);
       expect(found.under).toEqual([]);
+      // Nor is a button squeezed until its own text is cut to make that room.
+      const squeezed = await window.evaluate((el) =>
+        Array.from(el.querySelectorAll<HTMLElement>('button, label.upload'))
+          .filter((b) => b.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }))
+          .filter((b) => b.clientHeight > 0 && b.scrollHeight > b.clientHeight + 1)
+          .map((b) => b.textContent!.replace(/\s+/g, ' ').trim()),
+      );
+      expect(squeezed).toEqual([]);
       // Where the window takes the whole screen, navbar included, no band is left over the line.
       const top = await window.evaluate((el) => el.getBoundingClientRect().top);
       if (top <= 0.5) expect((await line.boundingBox())!.y, 'the line is at the top').toBe(0);
