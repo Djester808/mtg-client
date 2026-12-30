@@ -8,3 +8,28 @@
 @mixin row-type($zoom) {
   font-size: calc(var(--type-min) * var(--text-scale, 1) * max(1, var(#{$zoom}, 1)));
 }
+
+// The phone card row of a Build list, shared by the deck's and the binder's (MtgEngine#1111).
+
+@mixin phone-card-row {
+  min-height: 74px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--border-dim);
+}
+
+@mixin phone-row-thumb {
+  width: 44px;
+  height: 60px;
+  border-radius: 4px;
+  position: relative;
+  background: var(--bg-raised);
+
+  &.no-cover {
+    display: grid;
+    place-items: center;
+  }
+}
+
+@mixin phone-row-type {
+  font-size: calc(14px * var(--text-scale, 1));
+}

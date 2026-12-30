@@ -2007,6 +2007,11 @@ app-card-search-panel {
 // The result tile's strip controls also render in the touch quantity sheet, which sits on
 // <body>, outside this panel (MtgEngine#244). The rules they need answer to the sheet's
 // wrapper there as well; for the panel itself they compile exactly as before.
+// Shown only where the panel scrolls (binder Build on a phone).
+app-card-search-panel .facet-count {
+  display: none;
+}
+
 app-card-search-panel,
 .result-sheet-controls {
   .tile-actions-row {
@@ -3622,7 +3627,7 @@ app-deck-detail {
 
     // A touch screen has no hover, so the buttons are drawn at rest there; a mouse shows them on
     // hover, and a key shows them while focus is in the row (.list-row:focus-within, below).
-    @include touch {
+    @include touch-capable {
       opacity: 1;
     }
   }
@@ -4162,11 +4167,19 @@ app-deck-detail {
       opacity 0.15s,
       color 0.15s;
 
-    .free-col-header:hover & {
+    .free-col-header:hover &,
+    &:focus-visible {
       opacity: 1;
     }
     &:hover {
       color: #f87171;
+    }
+  }
+
+  @include touch-capable {
+    .col-edit-hint,
+    .col-remove-btn {
+      opacity: 1;
     }
   }
 

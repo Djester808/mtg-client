@@ -147,6 +147,14 @@ $finish-step-width: 30px;
   }
 }
 
+/// A mouse makes any-hover: hover true even when the next press can be a finger.
+/// Keep actions visible for either primary no-hover or a secondary touchscreen.
+@mixin touch-capable {
+  @media (hover: none), (any-pointer: coarse) {
+    @content;
+  }
+}
+
 /// Keep the binder's inline controls and their replacements in Filters mutually exclusive.
 @mixin binder-modes-in-filters {
   @include upto($bp-phone) {

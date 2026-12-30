@@ -26,8 +26,10 @@ import {
   HostListener,
   ElementRef,
   Injector,
+  NgZone,
   ViewChild,
   TemplateRef,
+  afterNextRender,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { isTouchTap } from '../../shared/touch-tap';
@@ -345,6 +347,78 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @HostBinding('class.is-open') get openClass() {
     return this._isOpen;
+  }
+
+  /** A search is running or answered: the panel makes room for it (MtgEngine#1111). */
+  @HostBinding('class.has-answer') get hasAnswer() {
+    return this.searched;
+  }
+
+  /** The last answer is not the typed one being brought into view: its count shows beside Filters. */
+  answeredByFilter = false;
+
+  get filterCount(): string {
+    if (!this.answeredByFilter || !this.searched || this.loading) return '';
+    if (this.searchError) return 'Search failed';
+    const noun = this.results.length === 1 ? ' result' : ' results';
+    return this.results.length + (this.hasMore ? '+' : '') + noun;
+  }
+
+  /** The pending search was typed, and the reader has not turned to anything else since. */
+  private typedAsk = false;
+  private turnWatch?: AbortController;
+  private readonly zone = inject(NgZone);
+
+  /**
+   * Notes a typed search as pending, and listens for the reader turning away until it is
+   * answered. Outside Angular: a wheel or a touch move must not run change detection.
+   */
+  private awaitTyped(typed: boolean): void {
+    this.turnWatch?.abort();
+    this.typedAsk = typed;
+    if (!typed) return;
+    const watch = (this.turnWatch = new AbortController());
+    const field = this.elRef.nativeElement.querySelector('.search-input');
+    const turned = (e: Event) => {
+      if (e.target === field) return;
+      this.typedAsk = false;
+      watch.abort();
+    };
+    this.zone.runOutsideAngular(() => {
+      for (const type of ['focusin', 'wheel', 'touchmove'])
+        document.addEventListener(type, turned, { passive: true, signal: watch.signal });
+    });
+  }
+
+  /**
+   * Brings a typed search's answer up under the field, in binder Build where the panel
+   * scrolls. A filter's answer moves nothing: the filter stays under the finger.
+   */
+  private showAnswer(): void {
+    if (!this.collectionId || !this.boardMode) return;
+    const host: HTMLElement = this.elRef.nativeElement;
+    this.answeredByFilter = !this.typedAsk;
+    this.awaitTyped(false);
+    if (this.answeredByFilter) return;
+    afterNextRender(
+      () => {
+        const wrap = host.querySelector<HTMLElement>('.search-wrap');
+        const body = host.querySelector('.panel-body');
+        const answer = host.querySelector('.results-count, .search-empty, app-load-error');
+        if (!wrap || !body || !answer) return;
+        const end = host.querySelector('.results-list .result-row') ?? answer;
+        const pane = host.getBoundingClientRect();
+        const start = answer.getBoundingClientRect().top;
+        const floor = Math.min(pane.bottom, body.getBoundingClientRect().bottom);
+        if (
+          start >= wrap.getBoundingClientRect().bottom &&
+          end.getBoundingClientRect().bottom <= floor
+        )
+          return;
+        host.scrollTop += start - pane.top - wrap.offsetHeight;
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -673,6 +747,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         this.cdr.markForCheck();
       });
 
+    this.searchText.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((text) => this.awaitTyped(!!text && !!this.collectionId && this.boardMode));
+    this.filterChange$.pipe(takeUntil(this.destroy$)).subscribe(() => this.awaitTyped(false));
+
     // Main search pipeline
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
       .pipe(
@@ -759,6 +838,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.searchSelectedScryfallId.clear();
           this.addErrors.clear();
           res.forEach((c) => this.loadPrintings(c.oracleId));
+          this.showAnswer();
         }
         this.cdr.markForCheck();
       });
@@ -774,6 +854,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
 
   ngOnDestroy(): void {
+    this.turnWatch?.abort();
     this.destroy$.next();
     this.destroy$.complete();
   }
