@@ -40,6 +40,15 @@ describe('covered (MtgEngine#1066)', () => {
     expect(covered(box, [[new DOMRect(60, 50, 100, 100), 3]])).toBe(40 * 50 * 3);
   });
 
+  // Spot against spot: two more pixels of a title cost less by area than a sliver of a count.
+  it('prefers more of a title to a sliver of a control kept in sight', () => {
+    // A head and the title in it: two boxes over the same pixels.
+    const title: [DOMRect, number] = [new DOMRect(0, -50, 100, 50), 12];
+    const count: [DOMRect, number] = [new DOMRect(30, 99.7, 44, 44), 100];
+    const both = [title, count];
+    expect(covered(box, both, -2)).toBeLessThan(covered(box, both));
+  });
+
   it('counts nothing for an obstacle beside the box, level with it or above it', () => {
     expect(covered(box, [[new DOMRect(200, 0, 50, 100), 3]])).toBe(0);
     expect(covered(box, [[new DOMRect(0, 200, 100, 50), 3]])).toBe(0);
