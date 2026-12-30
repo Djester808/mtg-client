@@ -93,7 +93,7 @@ footer {
     flex: 1 1 14em;
   }
 }
-// A deck's four layouts, two to a row, so no label breaks and none is cut.
+// Three choices above Free arrange and the independent Build toggle.
 .layout-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -112,10 +112,37 @@ footer {
     }
   }
 }
-// Four layouts take their own two rows, and Build the one under them.
-.layout-line .layout-grid {
-  flex: 1 1 100%;
-  margin-top: 0;
+.layout-line:has(.layout-grid) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  .layout-grid {
+    margin-top: 0;
+    grid-area: 1 / 1 / 3 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    button:last-child {
+      grid-column: span 2;
+    }
+  }
+  app-build-toggle {
+    grid-area: 2 / 3;
+  }
+  @include upto($bp-phone) {
+    .layout-grid > button i {
+      display: none;
+    }
+  }
+}
+// At double text the longer words need half the panel each.
+:host-context([data-large-text]) .layout-line:has(.layout-grid) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  .layout-grid button:last-child {
+    grid-column: auto;
+  }
+  app-build-toggle {
+    grid-area: 3 / 2;
+  }
 }
 // The Layout segment and the shared Build toggle on one line (`.layout-line`, global.scss),
 // the same height: the toggle stretches to the segment's box. The segment takes the spare

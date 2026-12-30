@@ -47,6 +47,10 @@ class PrintingsStub {
     return this.cache.has(oracleId);
   }
 
+  failure(): { message: string } | null {
+    return null;
+  }
+
   get(oracleId: string): Observable<PrintingDto[]> {
     const hit = this.cache.get(oracleId);
     if (hit) return of(hit);

@@ -58,6 +58,11 @@ export class ToastService {
     return toast.id;
   }
 
+  /** Shows `message` unless it is already up: a second press says nothing new. */
+  showOnce(message: string): void {
+    if (!this._toasts$.value.some((t) => t.message === message)) this.show(message, 'info');
+  }
+
   /** Puts `message` on the status line, or takes the line down with null. */
   setStatus(message: string | null): void {
     this._status.set(message);

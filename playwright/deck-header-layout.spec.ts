@@ -15,8 +15,8 @@ import {
 } from './support/kit';
 import { ctlHeight } from './support/look';
 
-// The deck header as the approved mock-up draws it (MtgEngine#848): 10 px between its two
-// lines, sentence-case buttons, quiet tags, a short phone header, the board switch on the first
+// The deck header (MtgEngine#848, #1098): one wrapping desktop row,
+// 10 px between a phone's first two lines, quiet tags, the switch on the first
 // screen of a phone held sideways, and a page that scrolls when a window is narrow and short.
 
 const TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land'];
@@ -101,8 +101,10 @@ for (const [width, height] of [
       await textScale(page, scale);
       await settle(page);
       const b = await boxes(page);
-      // The mock-up's gaps: 10 px between the first two lines, 8 px above the phone's actions.
-      expect(b.facts.top - b.title.bottom, `lines 1 and 2 at ${scale}x`).toBeCloseTo(10, 0);
+      // Only the phone has a second line with a fixed gap.
+      if (width < 640)
+        expect(b.facts.top - b.title.bottom, `lines 1 and 2 at ${scale}x`).toBeCloseTo(10, 0);
+      else expect(b.count.top).toBeGreaterThan(b.facts.top);
       if (width < 640)
         expect(b.actions!.top - b.facts.bottom, `actions at ${scale}x`).toBeCloseTo(8, 0);
       // Wide at normal text they are one row, which has its own test.
@@ -143,22 +145,24 @@ test('the header buttons read in sentence case, and tags and a short count stay 
   expect(look.back).toBe('none');
   expect(look.add).toBe('none');
   expect(look.addText).toBe('Add cards');
-  // The fixture deck is short of cards: red is the status button's alone.
-  expect(look.count).toBe(look.ink);
+  // The fixture deck is short of cards: red is the status button's alone. The count reads in
+  // the binder's quiet ink (MtgEngine#1098).
+  expect(look.count).toBe(look.quiet);
   expect(look.tag).toBe(look.quiet);
   // No fill: clear, whatever the colour (forced colours report a clear white).
   expect(look.tagFill).toMatch(/^rgba\(\d+, \d+, \d+, 0\)$/);
   expect(look.tagEdge).toBe(look.edge);
 });
 
-test('a phone header is short: count beside Format, tags in More, a card above the fold', async ({
+test('a phone header is short: count under the name, tags in More, a card above the fold', async ({
   page,
   context,
 }) => {
   await openDeck(page, context, 375, 667);
   const b = await boxes(page);
-  expect(b.count.top).toBeGreaterThan(b.format.top);
-  expect(b.count.bottom).toBeLessThan(b.format.bottom);
+  // In the title line with the name, over Format and status (MtgEngine#1098).
+  expect(b.count.bottom).toBeLessThanOrEqual(b.title.bottom);
+  expect(b.format.top).toBeGreaterThanOrEqual(b.title.bottom);
   await expect(page.locator('.detail-header .deck-tags-row')).toHaveCount(0);
   // The mock-up's first card is at 534 px; ours has no column price line above it.
   expect(b.card!.top).toBeLessThan(480);
@@ -313,20 +317,30 @@ function toolbar(page: Page) {
   });
 }
 
-test('at 1280 x 800 the first card starts near the mock-up and the header lines sit 10 px apart', async ({
+test('at 1280 x 800 the first card starts near the mock-up and Format stays with the actions', async ({
   page,
   context,
 }) => {
   await openDeck(page, context, 1280, 800, 100);
   await byType(page, 'Stacks');
   const b = await boxes(page);
-  expect(b.card!.top).toBeLessThan(300);
-  const gap = await page.evaluate(
-    () =>
-      document.querySelector('.format-btn')!.getBoundingClientRect().top -
-      document.querySelector('.detail-header .back-btn')!.getBoundingClientRect().bottom,
-  );
-  expect(gap).toBeCloseTo(10, 0);
+  // The mock-up's place and the 8 px more the headings stand under the tools (MtgEngine#1098).
+  expect(b.card!.top).toBeLessThan(310);
+  const at = await page.evaluate(() => {
+    const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
+    const format = box('.format-btn');
+    const back = box('.detail-header .back-btn');
+    return {
+      // Format, status, Commander and the actions share one line.
+      line: format.top - box('.header-add-btn').top,
+      // On the title's line, or on a line of their own from the header's left edge.
+      own: format.top > back.bottom,
+      top: format.top - back.top,
+      left: format.left - back.left,
+    };
+  });
+  expect(at.line).toBeCloseTo(0, 0);
+  expect(at.own ? at.left : at.top).toBeCloseTo(0, 0);
 });
 
 for (const layout of ['Stacks', 'Grid'] as const) {
@@ -338,13 +352,16 @@ for (const layout of ['Stacks', 'Grid'] as const) {
       await openDeck(page, context, 1280, 800, cards);
       await byType(page, layout);
       const got = await columns(page);
-      for (const column of got) expect(column.width).toBeCloseTo(160, 0);
+      const tracks = layout === 'Grid' ? (cards === 3 ? 1 : 8) : Math.min(cards, TYPES.length);
+      const expected = Math.min(260, (1280 - 64 - 12 * (tracks - 1)) / tracks);
+      expect(got).toHaveLength(Math.min(cards, TYPES.length));
+      for (const column of got) expect(column.width).toBeCloseTo(expected, 0);
       if (layout === 'Stacks') {
         const row = got.filter((column) => column.top === got[0].top);
         // Seven type groups fit one row at 1280.
         expect(row).toHaveLength(Math.min(cards, TYPES.length));
         for (let i = 1; i < row.length; i++)
-          expect(row[i].left - row[i - 1].left).toBeCloseTo(172, 0);
+          expect(row[i].left - row[i - 1].left).toBeCloseTo(expected + 12, 0);
       }
     });
   }
@@ -432,7 +449,10 @@ const SHOTS = [
 for (const { width, height, scale } of SHOTS) {
   const at = `${width} px, ${scale * 100}%`;
 
-  test(`the toolbar ends where Add cards ends at ${at}`, async ({ page, context }) => {
+  test(`the toolbar stays inside the gutter with capped search at ${at}`, async ({
+    page,
+    context,
+  }) => {
     await openDeck(page, context, width, height, 28);
     await textScale(page, scale);
     for (const layout of ['Stacks', 'List', 'Free arrange'] as const) {
@@ -468,9 +488,11 @@ for (const { width, height, scale } of SHOTS) {
             right(document.querySelector('app-deck-detail .filter-bar input')!),
         };
       });
-      expect.soft(Math.abs(edge.bar - edge.add), `${layout}: row end`).toBeLessThanOrEqual(1);
-      // The field takes all the line's spare room: no cap, no hole (MtgEngine#1083).
-      if (width > 375) expect.soft(edge.hole, `${layout}: hole`).toBeLessThanOrEqual(16);
+      expect.soft(edge.bar - edge.add, `${layout}: row end`).toBeLessThanOrEqual(1);
+      if (width > 375) {
+        expect.soft(edge.hole, `${layout}: gap`).toBeCloseTo(8, 0);
+        expect.soft(edge.search).toBeLessThanOrEqual(480);
+      }
     }
   });
 

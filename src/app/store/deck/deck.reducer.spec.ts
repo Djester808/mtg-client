@@ -73,6 +73,18 @@ describe('deckReducer', () => {
       expect(state.decks[0].secondaryCommanderOracleId).toBe(secondaryCommanderOracleId);
     }
   });
+  it('does not copy the save ticket into the deck (MtgEngine#1091)', () => {
+    const base: DeckState = { ...initialState(), activeDeck: makeDeckDetail() };
+
+    const state = deckReducer(
+      base,
+      DeckActions.updateDeckMeta({ id: base.activeDeck!.id, name: 'Renamed', ticket: 7 }),
+    );
+
+    expect(state.activeDeck!.name).toBe('Renamed');
+    expect('ticket' in state.activeDeck!).toBeFalse();
+  });
+
   // ---- legality (#129) ----------------------------------------------
 
   const ILLEGAL = { isLegal: false, cardCount: 1, issues: ['DeckSize' as const], cards: [] };
@@ -582,6 +594,23 @@ describe('Build pending copies', () => {
       { ...card, quantity: 3 },
     ]);
   });
+
+  for (const finish of ['quantityFoil', 'quantityEtched'] as const)
+    it(`adds only a board press’s ${finish} difference under a waiting Build minus`, () => {
+      const held = { ...card, quantity: 0, quantityFoil: 0, quantityEtched: 0, [finish]: 3 };
+      const before = { ...start, activeDeck: makeDeckDetail({ cards: [held] }) };
+      const waiting = press(before, -1, held);
+      const pressed = deckReducer(
+        waiting,
+        DeckActions.updateCard({
+          deckId,
+          cardId: held.id,
+          request: { quantity: 0, quantityFoil: 0, quantityEtched: 0, [finish]: 3 },
+        }),
+      );
+      expect(cards(pressed)).toEqual([{ ...held, [finish]: 3 }]);
+      expect(pressed.activeDeck!.cards).toEqual([{ ...held, [finish]: 4 }]);
+    });
 
   it('drops only the failed deck’s presses and leaves other decks ready to settle', () => {
     const other = DeckActions.buildStep({ deckId: 'other', row: card, delta: 1 });

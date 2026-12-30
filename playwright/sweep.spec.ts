@@ -157,11 +157,13 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     players: [24, 9],
     tools: [5, 1],
     'life-counter': [18, 12],
-    collection: [8, 5],
+    // A phone's back button is an icon with no text (MtgEngine#1098).
+    collection: phone ? [7, 5] : [8, 5],
     deck: [10, 7],
     // A phone header keeps Publish, tags and the other tools behind More (MtgEngine#848).
     'deck-detail': phone ? [16, 13] : [22, 16],
-    'deck-violations': phone ? [15, 13] : [27, 19],
+    // The header draws "17 cards" as one run of text, not two (MtgEngine#1098).
+    'deck-violations': phone ? [15, 13] : [26, 19],
     'commander-detail': [160, 38],
     'forum-post': [40, 10],
     explore: [28, 19],

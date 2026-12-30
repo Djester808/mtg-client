@@ -13,6 +13,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, from, of, switchMap, concatMap, toArray, takeUntil } from 'rxjs';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { AppState } from '../../store';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { CommentBoxes } from './comment-boxes';
@@ -80,6 +81,7 @@ import {
     ConfirmDialogComponent,
     CardOpenDirective,
     TabKeysDirective,
+    LoadMoreDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
@@ -101,7 +103,10 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
   @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
-  loadMoreComments(id: string, offset: number): void {
+  /** `appLoadMore` holds a second press and places the focus after the last page. */
+  loadMoreComments(id: string, offset: number, press: MouseEvent): void {
+    // A click made by a key has no click count.
+    this.pressedByKey = press.detail === 0;
     this.store.dispatch(ForumActions.loadMoreComments({ id, offset }));
   }
 

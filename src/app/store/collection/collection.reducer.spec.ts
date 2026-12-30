@@ -366,6 +366,7 @@ describe('collectionReducer', () => {
     state = collectionReducer(
       state,
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'cc-1' }),
         collectionId: 'col-1',
         cardId: 'cc-1',
         request: { quantity: 2, quantityFoil: 0 },
@@ -374,6 +375,7 @@ describe('collectionReducer', () => {
     state = collectionReducer(
       state,
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'cc-1' }),
         collectionId: 'col-1',
         cardId: 'cc-1',
         request: { quantity: 3, quantityFoil: 0 },
@@ -402,6 +404,7 @@ describe('collectionReducer', () => {
     state = collectionReducer(
       state,
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'cc-1' }),
         collectionId: 'col-1',
         cardId: 'cc-1',
         request: { quantity: 10000, quantityFoil: 0 },
@@ -424,6 +427,7 @@ describe('collectionReducer', () => {
   describe('an update the server never took', () => {
     const plus = (quantity: number, quantityFoil = 0) =>
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'cc-1' }),
         collectionId: 'col-1',
         cardId: 'cc-1',
         request: { quantity, quantityFoil },
@@ -523,6 +527,7 @@ describe('collectionReducer', () => {
       let state = collectionReducer(
         two,
         CollectionActions.updateCard({
+          row: makeCollectionCard({ id: 'cc-0' }),
           collectionId: 'col-1',
           cardId: 'cc-0',
           request: { quantity: 8, quantityFoil: 0 },
@@ -570,6 +575,7 @@ describe('collectionReducer', () => {
       const state = collectionReducer(
         start(),
         CollectionActions.updateCard({
+          row: makeCollectionCard({ id: 'cc-1' }),
           collectionId: 'col-2',
           cardId: 'cc-1',
           request: { quantity: 9, quantityFoil: 0 },
@@ -616,6 +622,7 @@ describe('collectionReducer', () => {
     const state = collectionReducer(
       base,
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'cc-1' }),
         collectionId: 'col-1',
         cardId: 'cc-1',
         request: { quantity: 2, quantityFoil: 1 },
@@ -1140,6 +1147,7 @@ describe('collection card changes apply the returned totals', () => {
     let state = viewing('a');
     const edit = (quantity: number) =>
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'a' }),
         collectionId: 'col-1',
         cardId: 'a',
         request: { quantity, quantityFoil: 0 },
@@ -1181,7 +1189,11 @@ describe('collection card changes apply the returned totals', () => {
     // The optimistic remove already took the row off the page before the answer came.
     state = collectionReducer(
       state,
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+      CollectionActions.removeCard({
+        row: makeCollectionCard({ id: 'a' }),
+        collectionId: 'col-1',
+        cardId: 'a',
+      }),
     );
     state = collectionReducer(
       state,
@@ -1299,7 +1311,11 @@ describe('collection card changes apply the returned totals', () => {
   it('takes a removed row off the page at once and drops the page count by one', () => {
     const state = collectionReducer(
       viewing('a', 'b'),
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+      CollectionActions.removeCard({
+        row: makeCollectionCard({ id: 'a' }),
+        collectionId: 'col-1',
+        cardId: 'a',
+      }),
     );
     expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b']);
     expect(state.activeCollection!.pageData).toEqual(pageData({ total: 29 }));
@@ -1314,7 +1330,11 @@ describe('collection card changes apply the returned totals', () => {
     };
     const state = collectionReducer(
       base,
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'a' }),
+      CollectionActions.removeCard({
+        row: makeCollectionCard({ id: 'a' }),
+        collectionId: 'col-1',
+        cardId: 'a',
+      }),
     );
     expect(state.activeCollection!.cards.map((c) => c.id)).toEqual(['b']);
     expect(state.activeCollection!.name).toBe('My Collection');
@@ -1357,7 +1377,11 @@ describe('collection card changes apply the returned totals', () => {
       for (const base of [viewing('a'), initialState()]) {
         const next = collectionReducer(
           base,
-          CollectionActions.removeCard({ collectionId: 'other', cardId: 'a' }),
+          CollectionActions.removeCard({
+            row: makeCollectionCard({ id: 'a' }),
+            collectionId: 'other',
+            cardId: 'a',
+          }),
         );
         const expected = { ...base, pendingWrites: { other: 1 }, writeNumbers: { other: 1 } };
         expect(next).toEqual(expected);

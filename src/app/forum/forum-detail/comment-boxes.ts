@@ -15,6 +15,11 @@ import {
   readComment,
   settleSent,
   postedByOtherTab,
+  answeredInOtherTab,
+  ownSend,
+  forgetOwnSend,
+  rememberStored,
+  adoptStored,
 } from '../../utils/draft-after-send';
 
 type AddedComment = ReturnType<typeof ForumActions.addCommentSuccess>;
@@ -41,9 +46,16 @@ export abstract class CommentBoxes {
   /** What the comment being edited said when its editor opened. */
   private editOriginal = '';
   /** An edit draft older than the comment as it now is: shown, not put in the editor. */
-  olderEdit: string | null = null;
+  private olderDraft: TypedComment | null = null;
+  get olderEdit(): string | null {
+    return this.olderDraft?.text || null;
+  }
   /** A new comment that was sent from this box and never answered. */
   private unanswered: TypedComment['sent'];
+  /** The box holds words another tab left in the shared draft, put back here. */
+  private borrowed = false;
+  /** Whether the last "Load more" of comments was pressed with a key. */
+  protected pressedByKey = false;
   private account: string | null = null;
   private shown: ForumPostDetail | null = null;
   /** What is on its way to the server, from the store: it outlives this page. */
@@ -54,11 +66,15 @@ export abstract class CommentBoxes {
   }
   set commentDraft(text: string) {
     this.commentText = text;
+    this.borrowed = false;
     // While it is on its way the mark stays; typing after that means the reader has seen it.
     const onItsWay = this.sending.comments.includes(this.postId);
-    const sent = onItsWay ? readComment(this.drafts, 'comment', this.postId)?.sent : undefined;
-    if (!onItsWay) this.unanswered = undefined;
+    const mark = onItsWay ? ownSend(this.drafts, this.postId) : undefined;
+    // What is stored from here on is this box's own text.
+    const sent = mark && { text: mark.text, at: mark.at };
+    if (!onItsWay) this.forgetSend();
     keepComment(this.drafts, 'comment', this.postId, { text, sent });
+    rememberStored(this.drafts, this.postId, text);
   }
 
   get editDraft(): string {
@@ -72,16 +88,37 @@ export abstract class CommentBoxes {
     const unchanged = text === this.editOriginal && !sent;
     keepComment(this.drafts, 'comment-edit', id, {
       text: unchanged ? '' : text,
+      postId: this.postId,
       began: this.editOriginal,
       sent,
     });
   }
 
-  /** Whether the box holds text that was sent and may have arrived. */
+  /**
+   * Whether the box may hold what was sent and may have arrived. This box's own words warn
+   * however they were changed meanwhile; another tab's only when they are, or begin with,
+   * what was sent.
+   */
   maybePosted(): boolean {
+    const sent = this.unanswered;
     return (
-      !!this.unanswered && !!this.commentText.trim() && !this.sending.comments.includes(this.postId)
+      !!sent &&
+      !!this.commentText.trim() &&
+      (!this.borrowed || draftAfterSend(this.commentText, sent.text) !== this.commentText) &&
+      !this.sending.comments.includes(this.postId)
     );
+  }
+
+  /** The send this post's box is waiting on: this tab's own, or else what the draft says. */
+  private lastSend(): TypedComment['sent'] {
+    return (
+      ownSend(this.drafts, this.postId) ?? readComment(this.drafts, 'comment', this.postId)?.sent
+    );
+  }
+
+  private forgetSend(): void {
+    this.unanswered = undefined;
+    forgetOwnSend(this.drafts, this.postId);
   }
 
   protected followSends(until: Observable<unknown>): void {
@@ -91,7 +128,7 @@ export abstract class CommentBoxes {
       .subscribe((sending) => {
         this.sending = sending;
         // A send that ended has had its mark cleared, unless nothing answered it.
-        this.unanswered = readComment(this.drafts, 'comment', this.postId)?.sent;
+        this.unanswered = this.lastSend();
         this.view.markForCheck();
       });
     this.sends
@@ -127,7 +164,12 @@ export abstract class CommentBoxes {
   protected restoreTyped(): void {
     const draft = readComment(this.drafts, 'comment', this.postId);
     this.commentText = draft?.text ?? '';
-    this.unanswered = draft?.sent;
+    const sent = this.lastSend();
+    this.unanswered = sent;
+    // Without this send's mark, or marked over other words, the draft is another tab's.
+    this.borrowed = !!sent && (draft?.sent?.at !== sent.at || !!draft.sent.apart);
+    // The words put back are this box's from here on.
+    if (draft && !this.borrowed) adoptStored(this.drafts, this.postId, draft.text);
     this.lookForIt();
   }
 
@@ -140,27 +182,36 @@ export abstract class CommentBoxes {
     const sent = this.unanswered;
     if (!sent || post?.id !== this.postId || this.sending.comments.includes(post.id)) return;
     if (!hasArrived(post.comments, this.account ?? '', sent)) return;
+    const warned = this.maybePosted();
     settleSent(this.drafts, 'comment', post.id, sent.text);
-    this.commentText = draftAfterSend(this.commentText, sent.text);
+    // Another tab's words are kept whole.
+    if (!this.borrowed || this.commentText.trim() === sent.text)
+      this.commentText = draftAfterSend(this.commentText, sent.text);
     this.unanswered = undefined;
     this.view.markForCheck();
+    // The warning goes because the send was found: a keyboard reader who pressed the button
+    // under it goes on to write. Not after a tap, which would open a phone's keyboard.
+    if (warned && this.pressedByKey && document.activeElement?.matches('.load-more-comments'))
+      this.element.nativeElement
+        .querySelector<HTMLElement>('.comment-form textarea')
+        ?.focus({ preventScroll: true });
   }
 
-  /** Another tab of this account posted the text this box still holds. */
+  /** Another tab of this account heard back about a send this box still holds. */
   @HostListener('window:storage', ['$event'])
   otherTabChanged(event: StorageEvent): void {
-    if (event.key !== this.drafts.key('comment', this.postId)) return;
+    if (!event.key || event.key !== this.drafts.key('comment', this.postId)) return;
     const posted = postedByOtherTab(event.newValue);
-    if (posted === null || this.commentText.trim() !== posted) return;
-    this.commentText = '';
-    this.unanswered = undefined;
+    if (posted !== null && this.commentText.trim() === posted) this.commentText = '';
+    else if (!this.unanswered || !answeredInOtherTab(event, this.unanswered)) return;
+    this.forgetSend();
     this.view.markForCheck();
   }
 
   submitComment(postId: string): void {
     const content = this.commentDraft.trim();
     if (!content || this.sending.comments.includes(postId)) return;
-    this.unanswered = undefined;
+    this.forgetSend();
     this.sends.dispatch(ForumActions.addComment({ postId, content }));
   }
 
@@ -170,13 +221,13 @@ export abstract class CommentBoxes {
     this.editOriginal = comment.content;
     this.editingCommentId = comment.id;
     this.editText = comment.content;
-    this.olderEdit = null;
+    this.olderDraft = null;
     const draft = readComment(this.drafts, 'comment-edit', comment.id);
     if (!draft) return;
     // Saved after all, though nothing said so.
     if (draft.text.trim() === comment.content) this.drafts.remove('comment-edit', comment.id);
     else if ([draft.began, draft.sent?.text].includes(comment.content)) this.editText = draft.text;
-    else this.olderEdit = draft.text || null;
+    else this.olderDraft = draft;
   }
 
   savingEdit(): boolean {
@@ -186,13 +237,17 @@ export abstract class CommentBoxes {
   cancelEdit(): void {
     this.editingCommentId = null;
     this.editText = '';
-    this.olderEdit = null;
+    this.olderDraft = null;
   }
 
-  /** The reader's own Cancel: the text is not wanted any more. */
+  /** Cancel discards this edit only. Typing may have replaced the older draft in storage. */
   discardEdit(): void {
-    if (this.editingCommentId) this.drafts.remove('comment-edit', this.editingCommentId);
+    const id = this.editingCommentId;
+    if (!id) return;
+    if (this.olderDraft) keepComment(this.drafts, 'comment-edit', id, this.olderDraft);
+    else this.drafts.remove('comment-edit', id);
     this.cancelEdit();
+    this.focusEdit(id);
   }
 
   submitEdit(postId: string, commentId: string): void {
@@ -201,16 +256,20 @@ export abstract class CommentBoxes {
     // From here the draft is what is being sent; an older one shown beneath is let go.
     keepComment(this.drafts, 'comment-edit', commentId, {
       text: content,
+      postId: this.postId,
       began: this.editOriginal,
     });
-    this.olderEdit = null;
+    this.olderDraft = null;
     this.sends.dispatch(ForumActions.updateComment({ postId, commentId, content }));
   }
 
   /** The server took a comment: its text leaves the box, if it is this post's. */
   private commentAccepted({ postId, comment }: AddedComment): void {
     if (postId !== this.postId) return;
-    this.commentDraft = draftAfterSend(this.commentDraft, comment.content);
+    // The effect has already settled storage, which may now hold another tab's words. A box
+    // that shows another tab's words keeps them whole.
+    if (!this.borrowed || this.commentText.trim() === comment.content)
+      this.commentText = draftAfterSend(this.commentText, comment.content);
     this.view.markForCheck();
   }
 
@@ -229,11 +288,12 @@ export abstract class CommentBoxes {
     const inEditor = !!host.querySelector('.comment-edit')?.contains(document.activeElement);
     this.cancelEdit();
     this.view.markForCheck();
-    if (inEditor)
-      setTimeout(() =>
-        host
-          .querySelector<HTMLElement>(`[data-comment="${comment.id}"] .comment-action-btn`)
-          ?.focus(),
-      );
+    if (inEditor) this.focusEdit(comment.id);
+  }
+
+  private focusEdit(id: string): void {
+    this.element.nativeElement
+      .querySelector<HTMLElement>(`[data-comment="${id}"] .comment-action-btn`)
+      ?.focus({ preventScroll: true });
   }
 }

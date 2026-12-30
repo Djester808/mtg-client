@@ -88,6 +88,7 @@ import {
   CardSection,
 } from '../../services/card-grid-filter.service';
 import { BinderGroup, BinderLocations } from '../../services/binder-locations';
+import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
 import { PreferencesApiService } from '../../services/preferences-api.service';
 import { CardFilters } from '../../models/card-filters';
 import { CardLanguagesService } from '../../services/card-languages.service';
@@ -172,6 +173,7 @@ function copyFinish(finish: CardFinish): CopyFinish {
     NeedsConnectionDirective,
     NameClampDirective,
     NameClampToggleComponent,
+    HeaderCoverArtComponent,
   ],
   templateUrl: './collection-detail.component.html',
   styleUrls: ['./collection-detail.component.scss'],
@@ -899,7 +901,11 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       const card = col.cards.find((c) => c.oracleId === oracleId);
       if (!card) return;
       this.store.dispatch(
-        CollectionActions.removeCard({ collectionId: this.collectionId, cardId: card.id }),
+        CollectionActions.removeCard({
+          row: card,
+          collectionId: this.collectionId,
+          cardId: card.id,
+        }),
       );
     });
   }
@@ -1062,6 +1068,7 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
     if (card.scryfallId === printing.scryfallId) return;
     this.store.dispatch(
       CollectionActions.updateCard({
+        row: card,
         collectionId: this.collectionId,
         cardId: card.id,
         request: {

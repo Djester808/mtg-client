@@ -202,6 +202,91 @@ describe('DialogFocusDirective', () => {
       expect(key('Tab').defaultPrevented).toBeFalse();
     });
 
+    // MtgEngine#1094: Build's filters sheet focuses its `<dialog>`, inside the Build window.
+    it('takes Tab and Escape from a box that holds it inside another window', () => {
+      const fixture = TestBed.createComponent(NestedDialogHostComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      made.push(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+      const holder = el.querySelector<HTMLElement>('.holder')!;
+      const [out, one, two] = Array.from(el.querySelectorAll('button'));
+      const inner = el.querySelector<HTMLElement>('.inner')!;
+      const from = (name: string, shiftKey = false) => {
+        press(inner.querySelector('p')!);
+        holder.focus();
+        const event = new KeyboardEvent('keydown', {
+          key: name,
+          shiftKey,
+          bubbles: true,
+          cancelable: true,
+        });
+        holder.dispatchEvent(event);
+        return event;
+      };
+      expect(from('Tab', true).defaultPrevented).toBeTrue();
+      expect(document.activeElement).toBe(one);
+      from('Tab');
+      expect(document.activeElement).toBe(two);
+      let heard = 0;
+      inner.addEventListener('keydown', () => heard++);
+      from('Escape');
+      expect(heard).withContext('the inner window hears Escape').toBe(1);
+      // A control of the outer window keeps its own keys.
+      out.focus();
+      const tab = key('Tab');
+      expect(tab.defaultPrevented).toBeFalse();
+      expect(document.activeElement).toBe(out);
+    });
+
+    // A list's title inside Filters: the click focuses the Filters popover around the list.
+    it('takes Tab from a popover that holds it', () => {
+      const fixture = TestBed.createComponent(NestedDialogHostComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      made.push(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+      const holder = el.querySelector<HTMLElement>('.holder')!;
+      holder.setAttribute('popover', 'manual');
+      holder.showPopover();
+      holder.focus();
+      let heard = 0;
+      holder.addEventListener('keydown', () => heard++);
+      const event = new KeyboardEvent('keydown', {
+        key: 'Tab',
+        shiftKey: true,
+        bubbles: true,
+        cancelable: true,
+      });
+      holder.dispatchEvent(event);
+      expect(event.defaultPrevented).toBeTrue();
+      expect(document.activeElement!.textContent).toBe('Two');
+      expect(heard).withContext('the popover does not move it again').toBe(0);
+    });
+
+    it('leaves a radio that Tab skips out of the loop', () => {
+      const fixture = TestBed.createComponent(WordsDialogHostComponent);
+      document.body.appendChild(fixture.nativeElement);
+      fixture.detectChanges();
+      made.push(fixture);
+      const el: HTMLElement = fixture.nativeElement;
+      const buttons = Array.from(el.querySelectorAll('button'));
+      const last = buttons[buttons.length - 1];
+      last.setAttribute('tabindex', '-1');
+      const box = el.querySelector('div')!;
+      box.setAttribute('tabindex', '-1');
+      box.focus();
+      box.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Tab',
+          shiftKey: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      expect(document.activeElement).toBe(buttons[buttons.length - 2]);
+    });
+
     it('sends Escape to the window once, and leaves it to a control outside', () => {
       const { root } = openWindow();
       let heard = 0;
@@ -355,6 +440,17 @@ describe('DialogFocusDirective', () => {
     '<button style="display:block">Three</button></div>',
 })
 class WordsDialogHostComponent {}
+
+@Component({
+  standalone: true,
+  imports: [DialogFocusDirective],
+  template:
+    '<div appDialogFocus="inline" [trapFocus]="false"><button>Out</button>' +
+    '<div class="holder" tabindex="-1"><div class="inner" appDialogFocus>' +
+    '<button style="display:block">One</button><p>words</p>' +
+    '<button style="display:block">Two</button></div></div></div>',
+})
+class NestedDialogHostComponent {}
 
 @Component({
   standalone: true,

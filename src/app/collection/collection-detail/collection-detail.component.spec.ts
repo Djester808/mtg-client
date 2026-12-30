@@ -322,7 +322,7 @@ describe('CollectionDetailComponent — header', () => {
       (b) => !b.closest('.tools-meta'),
     );
     expect(buttons.map((b) => label(b) || b.getAttribute('aria-label'))).toEqual([
-      '← Collections',
+      'Collections',
       'Change cover image',
       'Insights',
       'Import',
@@ -1114,7 +1114,10 @@ describe('CollectionDetailComponent — move into a new collection', () => {
         CollectionActions.moveCard({
           collectionId: 'col-1',
           cardId: 'c1',
-          request: { targetCollectionId: 'col-new' },
+          request: {
+            targetCollectionId: 'col-new',
+            seen: { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+          },
           targetName: 'Trades',
           cardName: 'Card',
         }),
@@ -1594,7 +1597,11 @@ describe('CollectionDetailComponent — active binder reads', () => {
     page.onPanelCardRemove('wanted');
     expect(collectionApi.lookupRows).toHaveBeenCalledOnceWith('col-1', ['wanted']);
     expect(dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'other-page' }),
+      CollectionActions.removeCard({
+        row: card,
+        collectionId: 'col-1',
+        cardId: 'other-page',
+      }),
     );
     dispatch.calls.reset();
     collectionApi.lookupRows.and.returnValue(throwError(() => new Error('offline')));
@@ -1623,6 +1630,7 @@ describe('CollectionDetailComponent — active binder reads', () => {
     page.changeTileFinish(stale, { finish: 'nonfoil', delta: 1 });
     expect(dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: { ...stale, quantity: 4 },
         collectionId: 'col-1',
         cardId: 'bolt',
         request: { quantity: 5, quantityFoil: 0 },
@@ -1632,6 +1640,7 @@ describe('CollectionDetailComponent — active binder reads', () => {
     page.changeTileFinish(stale, { finish: 'nonfoil', delta: 1 });
     expect(dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: stale,
         collectionId: 'col-1',
         cardId: 'bolt',
         request: { quantity: 2, quantityFoil: 0 },
@@ -1663,6 +1672,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     component.incrementNormal(card);
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: card,
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 3, quantityFoil: 0 },
@@ -1675,6 +1685,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     component.decrementNormal(card);
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: card,
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 2, quantityFoil: 0 },
@@ -1693,6 +1704,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     component.incrementFoil(card);
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: card,
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 1, quantityFoil: 1 },
@@ -1704,7 +1716,11 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     const card = makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 });
     component.decrementFoil(card);
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+      CollectionActions.removeCard({
+        row: card,
+        collectionId: 'col-1',
+        cardId: 'c1',
+      }),
     );
   });
 
@@ -1715,6 +1731,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     component.changeTileFinish(card, { finish: 'nonfoil', delta: 1 });
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: card,
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 3, quantityFoil: 0 },
@@ -1727,6 +1744,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     component.changeTileFinish(card, { finish: 'nonfoil', delta: -1 });
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: card,
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 2, quantityFoil: 0 },
@@ -1738,7 +1756,11 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
     component.changeTileFinish(card, { finish: 'nonfoil', delta: -1 });
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+      CollectionActions.removeCard({
+        row: card,
+        collectionId: 'col-1',
+        cardId: 'c1',
+      }),
     );
   });
 
@@ -1747,6 +1769,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     component.changeTileFinish(card, { finish: 'foil', delta: 1 });
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: card,
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 1, quantityFoil: 1 },
@@ -1761,6 +1784,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
       [
         CollectionActions.updateCard({
+          row: card,
           collectionId: 'col-1',
           cardId: 'c1',
           request: { quantity: 2, quantityFoil: 0, quantityEtched: 2 },
@@ -1768,6 +1792,7 @@ describe('CollectionDetailComponent — quantity mutations', () => {
       ],
       [
         CollectionActions.updateCard({
+          row: card,
           collectionId: 'col-1',
           cardId: 'c1',
           request: { quantity: 2, quantityFoil: 0, quantityEtched: 0 },
@@ -2106,6 +2131,7 @@ describe('CollectionDetailComponent — a panel − on a regular copy', () => {
     component.onPanelDecrement(panelCopy('nonfoil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 3, quantityFoil: 1 }),
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 2, quantityFoil: 1 },
@@ -2119,7 +2145,11 @@ describe('CollectionDetailComponent — a panel − on a regular copy', () => {
     ]);
     component.onPanelDecrement(panelCopy('nonfoil'));
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+      CollectionActions.removeCard({
+        row: makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 1, quantityFoil: 0 }),
+        collectionId: 'col-1',
+        cardId: 'c1',
+      }),
     );
   });
 
@@ -2130,6 +2160,7 @@ describe('CollectionDetailComponent — a panel − on a regular copy', () => {
     component.onPanelDecrement(panelCopy('nonfoil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 1, quantityFoil: 2 }),
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 0, quantityFoil: 2 },
@@ -2177,6 +2208,7 @@ describe('CollectionDetailComponent — a panel − on a foil or etched copy', (
     component.onPanelDecrement(panelCopy('foil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 2, quantityFoil: 3 }),
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 2, quantityFoil: 2 },
@@ -2190,7 +2222,11 @@ describe('CollectionDetailComponent — a panel − on a foil or etched copy', (
     ]);
     component.onPanelDecrement(panelCopy('foil'));
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+      CollectionActions.removeCard({
+        row: makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 0, quantityFoil: 1 }),
+        collectionId: 'col-1',
+        cardId: 'c1',
+      }),
     );
   });
 
@@ -2201,6 +2237,7 @@ describe('CollectionDetailComponent — a panel − on a foil or etched copy', (
     component.onPanelDecrement(panelCopy('foil'));
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 2, quantityFoil: 1 }),
         collectionId: 'col-1',
         cardId: 'c1',
         request: { quantity: 2, quantityFoil: 0 },
@@ -2239,7 +2276,11 @@ describe('CollectionDetailComponent — onPanelCardRemove', () => {
     ]);
     component.onPanelCardRemove('oracle-1');
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+      CollectionActions.removeCard({
+        row: makeCollectionCard({ id: 'c1', oracleId: 'oracle-1', quantity: 2, quantityFoil: 1 }),
+        collectionId: 'col-1',
+        cardId: 'c1',
+      }),
     );
   });
 
@@ -2365,6 +2406,7 @@ describe('CollectionDetailComponent — grouping the same card across sets', () 
     component.onSetChange(card, 'alternate');
     expect(store.dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: card,
         collectionId: 'col-1',
         cardId: 'r1',
         request: { quantity: 2, quantityFoil: 3, scryfallId: 'alternate' },
@@ -3265,6 +3307,7 @@ describe('CollectionDetailComponent — touch quantity sheet', () => {
       .click();
     expect(dispatch).toHaveBeenCalledWith(
       CollectionActions.updateCard({
+        row: bolt(),
         collectionId: 'col-1',
         cardId: 'bolt',
         request: { quantity: 3, quantityFoil: 1 },

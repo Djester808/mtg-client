@@ -142,6 +142,8 @@ export class CollectionCardModalComponent {
           this.removedIds = new Set([...this.removedIds].filter((id) => id !== action.cardId));
         } else if (action.type === CollectionActions.updateCardSuccess.type) {
           const { card, removedIds } = action;
+          if (action.restore)
+            this.removedIds = new Set([...this.removedIds].filter((id) => id !== card.id));
           if (removedIds?.length && this.selectedCard?.oracleId === card.oracleId) {
             this.modalRows = [
               ...this.modalRows.filter((r) => !removedIds.includes(r.id) && r.id !== card.id),
@@ -388,6 +390,7 @@ export class CollectionCardModalComponent {
     }
     this.store.dispatch(
       CollectionActions.updateCard({
+        row: entry,
         collectionId: col.id,
         cardId: entry.id,
         request: {

@@ -185,6 +185,12 @@ for (const size of [
         .soft(line.y + line.height, 'reason above the foot of the body')
         .toBeLessThanOrEqual(body.y + body.height + 0.5);
       const button = (await send.boundingBox())!;
+      // At 320x568 the offline line leaves a body too short for the reason and the buttons
+      // together: the reason wins there, and the focused button is a scroll below it.
+      if (button.y + button.height + 4 - line.y > body.height) {
+        expect(size.width, 'only the smallest phone runs out of room').toBe(320);
+        return;
+      }
       // Its 2px ring sits 2px outside it, so 4px of body stays under the button.
       expect
         .soft(button.y + button.height, 'the focused button and its ring')

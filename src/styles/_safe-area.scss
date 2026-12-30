@@ -27,3 +27,20 @@
     padding-#{$edge}: calc(#{$gap} + var(--safe-#{$edge}));
   }
 }
+
+// The one rule for a window with a backdrop (MtgEngine#1098): the standing status line lies
+// over every window, so each starts under it, with its own gap. Line down, this is the
+// safe-area top plus the gap.
+@mixin below-status-line($gap: 0px) {
+  padding-top: calc(#{$gap} + max(var(--safe-top), var(--under-line, 0px)));
+}
+
+// For a full-screen window that hides the navbar: the line stands at the top of the screen
+// and the window under it, so no band is left where the navbar was.
+@mixin line-at-top {
+  --under-line: min(var(--status-h) * 1000, var(--safe-top) + var(--status-h));
+
+  .status-line {
+    top: var(--safe-top);
+  }
+}

@@ -819,6 +819,7 @@ describe('CollectionCardModalComponent', () => {
       expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
         [
           CollectionActions.updateCard({
+            row,
             collectionId: 'col-1',
             cardId: 'c1',
             request: { quantity: 2, quantityFoil: 1 },
@@ -826,6 +827,7 @@ describe('CollectionCardModalComponent', () => {
         ],
         [
           CollectionActions.updateCard({
+            row,
             collectionId: 'col-1',
             cardId: 'c1',
             request: { quantity: 3, quantityFoil: 1, quantityEtched: 3 },
@@ -843,7 +845,11 @@ describe('CollectionCardModalComponent', () => {
       press('Remove a foil copy');
 
       expect(store.dispatch).toHaveBeenCalledWith(
-        CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+        CollectionActions.removeCard({
+          row,
+          collectionId: 'col-1',
+          cardId: 'c1',
+        }),
       );
       // A lookup read before the remove landed still lists it: the counter does not.
       show(pagedCollection([]));
@@ -1173,6 +1179,7 @@ describe('CollectionCardModalComponent', () => {
       const col = makeCollection([]);
       const save = (notes: string | null) =>
         CollectionActions.updateCard({
+          row: makeCollectionCard({ id: 'r1', notes: 'old', quantity: 2, quantityFoil: 1 }),
           collectionId: 'col-1',
           cardId: 'r1',
           request: { quantity: 2, quantityFoil: 1, notes, updateNotes: true },
@@ -1241,7 +1248,12 @@ describe('CollectionCardModalComponent', () => {
     });
     const col = makeCollection([owned]);
     const update = (request: { quantity: number; quantityFoil: number; quantityEtched?: number }) =>
-      CollectionActions.updateCard({ collectionId: 'col-1', cardId: 'c1', request });
+      CollectionActions.updateCard({
+        row: owned,
+        collectionId: 'col-1',
+        cardId: 'c1',
+        request,
+      });
 
     beforeEach(() => {
       create();

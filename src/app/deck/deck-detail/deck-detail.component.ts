@@ -18,6 +18,7 @@ import {
   InsightsTab,
 } from '../deck-insights-tabs/deck-insights-tabs.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
+import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
 import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { DeckCommanders } from '../deck-commanders';
@@ -77,6 +78,9 @@ import {
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
+import { SaveStatusComponent } from '../../components/save-status/save-status.component';
+import { PendingSave, toldRename } from '../../store/pending-save';
+import { injectSaveAnswer } from '../../store/save-answer';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionCardDto, PrintingDto, CardType, CardDto } from '../../models/card.models';
 import { HttpResponse } from '@angular/common/http';
@@ -230,10 +234,12 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
     CardOpenDirective,
     LoadErrorComponent,
     NeedsConnectionDirective,
+    SaveStatusComponent,
     DeckStatusPanelComponent,
     DeckCheckAnnouncerComponent,
     DeckInsightsTabsComponent,
     DeckPriceComponent,
+    HeaderCoverArtComponent,
     TileMenuComponent,
   ],
   templateUrl: './deck-detail.component.html',
@@ -325,8 +331,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return names;
   }
 
-  commanderName(deck: DeckDetailDto): string | null {
-    return this.commanderCard(deck)?.cardDetails?.name ?? null;
+  commanderName(deck: DeckDetailDto, frontOnly = false): string | null {
+    const primary = this.commanderCard(deck)?.cardDetails?.name;
+    const partner = deck.secondaryCommanderOracleId
+      ? deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId)?.cardDetails?.name
+      : null;
+    return (
+      [primary, partner]
+        .filter((name): name is string => !!name)
+        .map((name) => (frontOnly ? name.split(' // ')[0] : name))
+        .join(' + ') || null
+    );
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
@@ -557,6 +572,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   showPublishModal = false;
   private readonly publicationDrafts = inject(OwnerDraftsService);
   private readonly toast = inject(ToastService);
+  private readonly sendSave = injectSaveAnswer();
+  readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
   private publicationText = '';
   get publishDescription(): string {
     return this.publicationText;
@@ -692,6 +709,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   @ViewChild(CardSearchPanelComponent) searchPanel?: CardSearchPanelComponent;
   @ViewChild(DeckBuildComponent) build?: DeckBuildComponent;
   private readonly injector = inject(Injector);
+
+  /** One card's own width in Free arrange, at the board's zoom and text size as CSS resolves
+   * it. A hidden probe carries it, so its resize is every change of either (MtgEngine#1098). */
+  private freeCardWidth = Infinity;
+  private cardProbeSize?: ResizeObserver;
+
+  @ViewChild('cardProbe') set cardProbe(probe: ElementRef<HTMLElement> | undefined) {
+    this.cardProbeSize?.disconnect();
+    if (!probe) return;
+    this.cardProbeSize = new ResizeObserver(() => {
+      this.freeCardWidth = probe.nativeElement.offsetWidth || Infinity;
+      this.cdr.markForCheck();
+    });
+    this.cardProbeSize.observe(probe.nativeElement);
+  }
+
+  /** A widened column is a grid only when two cards fit side by side; else it stays a stack. */
+  wrapsColumn(col: FreeColumn): boolean {
+    // Two cards, the 8 px between them, the column's padding and border.
+    return !this.textStyle && !!col.width && col.width >= 2 * this.freeCardWidth + 8 + 18;
+  }
 
   // Protected rather than private: the refine panel binds it. Angular templates can reach
   // protected members, and the alternative — a public field or a getter — would widen the
@@ -861,6 +899,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.destroy$.next();
     this.destroy$.complete();
     this.stopEdgeScroll();
+    this.cardProbeSize?.disconnect();
     if (this.boardBumpTimer) clearTimeout(this.boardBumpTimer);
     if (this.commanderBumpTimer) clearTimeout(this.commanderBumpTimer);
   }
@@ -1849,15 +1888,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** Insert before the next shown copy, or immediately after the last. A column with
    * no visible destination tiles accepts the drop after all its stored cards. */
-  private freeDropIndex(column: HTMLElement, y: number, sourceKey: string): number {
+  private freeDropIndex(column: HTMLElement, x: number, y: number, sourceKey: string): number {
+    const wrapped = column.classList.contains('is-wrapped');
     let gap = this.freeColumns.find((c) => c.id === column.dataset['colId'])!.cardIds.length;
     for (const tile of Array.from(column.querySelectorAll<HTMLElement>('.free-card'))) {
       const key = tile.dataset['slotKey']!;
       // The drag class may not have painted yet on the first pointer move.
       if (this.isDraggingMultiCards ? this.selectedCardSlots.has(key) : key === sourceKey) continue;
       const index = Number(key.slice(key.lastIndexOf('/') + 1));
-      const { top, height } = tile.getBoundingClientRect();
-      if (y < top + height / 2) return index;
+      const { top, height, left, width } = tile.getBoundingClientRect();
+      if (wrapped ? y < top || (y < top + height && x < left + width / 2) : y < top + height / 2)
+        return index;
       gap = index + 1;
     }
     return gap;
@@ -1998,7 +2039,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
       if (target) {
         const newColId = target.dataset['colId']!;
-        const idx = this.freeDropIndex(target, e.clientY, slotKey);
+        const idx = this.freeDropIndex(target, e.clientX, e.clientY, slotKey);
         if (this.dragOverColId !== newColId || this.dragOverIndex !== idx) {
           this.dragOverColId = newColId;
           this.dragOverIndex = idx;
@@ -3477,7 +3518,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   startRename(deck: DeckDetailDto): void {
     // The name's double-click reaches here too, past the disabled pencil (MtgEngine#445).
-    if (this.offline()) return;
+    if (this.offline() || this.rename.busy) return;
+    this.rename.reset();
     this.renameDraft = deck.name;
     this.isRenaming = true;
     // Drawn now, inside the tap, so a phone raises its keyboard for the field.
@@ -3492,16 +3534,41 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     field.scrollLeft = 0;
   }
 
-  commitRename(deck: DeckDetailDto): void {
+  /**
+   * Saves the draft. The field stays, with what was typed, until the server accepts it
+   * (MtgEngine#1091). `left` is a save by blur.
+   */
+  commitRename(deck: DeckDetailDto, left = false): void {
+    if (this.rename.busy) return;
     const name = this.renameDraft.trim();
-    if (name && name !== deck.name) {
-      this.store.dispatch(DeckActions.updateDeckMeta({ id: this.deckId, name }));
+    if (!name || name === deck.name) {
+      this.endRename();
+      if (!left) this.focusRenameOpener();
+      return;
     }
-    this.isRenaming = false;
-    this.cdr.markForCheck();
+    this.rename.run(
+      name,
+      (ticket) => DeckActions.updateDeckMeta({ id: this.deckId, name, ticket }),
+      (gone) => {
+        if (gone) return;
+        const field = this.host.nativeElement.querySelector('.rename-input');
+        const here = document.activeElement === field;
+        this.endRename();
+        if (here) this.focusRenameOpener();
+      },
+      left,
+    );
   }
 
+  /** Not while saving: the answer is on its way, and the typed name must outlive a failure. */
   cancelRename(): void {
+    const name = this.renameDraft.trim();
+    if (this.rename.busy && !this.rename.release(toldRename(this.toast, name))) return;
+    this.endRename();
+    this.focusRenameOpener();
+  }
+
+  private endRename(): void {
     this.isRenaming = false;
     this.cdr.markForCheck();
   }
@@ -3514,25 +3581,49 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
-  addTag(deck: DeckDetailDto, tag: string): void {
-    const t = tag.trim().toLowerCase();
-    if (!t || (deck.tags ?? []).includes(t)) return;
-    const tags = [...(deck.tags ?? []), t];
-    this.saveTagToHistory(t);
-    this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
-  }
-
   removeTag(deck: DeckDetailDto, tag: string): void {
     const tags = (deck.tags ?? []).filter((t) => t !== tag);
     this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
   }
 
+  /** Tags refused since the field was last sent, and what of them the field was given back. */
+  private readonly refusedTags = new Set<string>();
+  private restoredTags = '';
+
+  /** A comma ends a tag, so several given back go out again as several. */
   commitTagInput(deck: DeckDetailDto): void {
-    const tag = this.tagDraft.trim();
-    if (tag) {
-      this.addTag(deck, tag);
-      this.tagDraft = '';
-    }
+    const typed = this.tagDraft.split(',').map((t) => t.trim().toLowerCase());
+    const added = [...new Set(typed)].filter((t) => t && !(deck.tags ?? []).includes(t));
+    this.tagDraft = this.restoredTags = '';
+    this.refusedTags.clear();
+    if (!added.length) return;
+    added.forEach((t) => this.saveTagToHistory(t));
+    const tags = [...(deck.tags ?? []), ...added];
+    this.sendSave(
+      (ticket) => DeckActions.updateDeckMeta({ id: deck.id, tags, ticket }),
+      (error, gone) => {
+        if (gone) return;
+        if (error) {
+          this.toast.error(error);
+          added.forEach((t) => this.refusedTags.add(t));
+        }
+        this.giveBackRefusedTags();
+      },
+    );
+  }
+
+  /**
+   * Refused tags go back into the field (MtgEngine#1091), except those the deck has by now and
+   * unless the reader is typing something else there.
+   */
+  private giveBackRefusedTags(): void {
+    if (this.tagDraft !== this.restoredTags) return;
+    this.deck$.pipe(take(1)).subscribe((deck) => {
+      const has = deck?.tags ?? [];
+      this.restoredTags = [...this.refusedTags].filter((t) => !has.includes(t)).join(', ');
+      this.tagDraft = this.restoredTags;
+      this.cdr.markForCheck();
+    });
   }
 
   // ---- Detail cover picker ----------------------------------

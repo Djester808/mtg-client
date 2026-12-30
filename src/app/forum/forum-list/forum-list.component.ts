@@ -1,5 +1,6 @@
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
 import { FormsModule } from '@angular/forms';
@@ -29,6 +30,7 @@ type SortOption = 'newest' | 'comments' | 'cards';
   standalone: true,
   imports: [
     LoadErrorComponent,
+    LoadMoreDirective,
     CommonModule,
     RouterModule,
     FormsModule,

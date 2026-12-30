@@ -1,6 +1,6 @@
+import { CountWrites } from '../../services/count-writes.service';
 import { restartOnSessionChange } from '../session-boundary';
 import { Injectable } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
@@ -26,7 +26,9 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
+import { failureOf, queryNoticeOf } from './collection-failures';
 import { collectionWriteClock, writesFor } from './collection-write';
+import { editCollectionCard } from './collection-count-edit';
 import {
   selectActiveCollection,
   selectCollectionError,
@@ -35,53 +37,11 @@ import {
 import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
 import { CollectionSummary } from '../../models/card.models';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError } from '../../utils/http-error.utils';
 import { moveFailure } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
-
-/** The HTTP status of a failed load; 0 when the request never got a response. */
-const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
-
-function failureOf(err: unknown) {
-  const status = statusOf(err);
-  const { message } = loadFailure(err);
-  return message ? { status, message } : { status };
-}
-
-/** What each query field is called on screen, for a 400 that names the field. */
-const FIELD_NAMES: Record<string, string> = {
-  Query: 'The search',
-  Language: 'The language code',
-  Tag: 'The tag',
-};
-
-/**
- * Why the server refused a collection query — a 400 past a request limit or a 429 — in a
- * sentence for the filter bar; null for any other failure.
- *
- * Only a ProblemDetails object is read, and a non-JSON body (a proxy's HTML page, plain
- * text) is never shown. A `detail` comes from the API's own handler, which writes it for
- * people ("Too many searches. Wait 3 seconds and try again."), so it is shown as sent. A
- * 400 from model validation has no detail, and its field messages are written for
- * developers ("The field Query must be a string with a maximum length of 200."), so a length
- * limit is reworded from the field and the number, and anything else gets a fixed sentence.
- */
-const queryNoticeOf = (err: unknown): string | null => {
-  if (!(err instanceof HttpErrorResponse)) return null;
-  if (err.status === 429) return describeHttpError(err);
-  if (err.status !== 400) return null;
-  const body = (err.error ?? {}) as { detail?: unknown; errors?: Record<string, unknown> };
-  if (typeof body.detail === 'string' && body.detail) return body.detail;
-  for (const [field, messages] of Object.entries(body.errors ?? {})) {
-    const limit = /maximum length of (\d+)/.exec(
-      String(Array.isArray(messages) ? messages[0] : ''),
-    );
-    if (limit) return `${FIELD_NAMES[field] ?? 'A filter'} can be at most ${limit[1]} characters.`;
-  }
-  return 'The server could not run this search. Check the filters and try again.';
-};
 
 /** The collection totals an action carries, if its answer had them. */
 const summaryOf = (action: object): CollectionSummary | null | undefined =>
@@ -220,11 +180,16 @@ export class CollectionEffects {
   createCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.createCollection),
-      concatMap(({ request }) =>
+      concatMap(({ request, ticket: answers }) =>
         this.api.createCollection(request).pipe(
-          map((collection) => CollectionActions.createCollectionSuccess({ collection })),
+          map((collection) => CollectionActions.createCollectionSuccess({ collection, answers })),
           catchError((err) =>
-            of(CollectionActions.createCollectionFailure({ error: describeHttpError(err) })),
+            of(
+              CollectionActions.createCollectionFailure({
+                error: describeHttpError(err),
+                answers,
+              }),
+            ),
           ),
         ),
       ),
@@ -248,11 +213,18 @@ export class CollectionEffects {
   updateCollectionMeta$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.updateCollectionMeta),
-      concatMap(({ id, name, description, coverUri }) =>
+      concatMap(({ id, name, description, coverUri, ticket: answers }) =>
         this.api.updateCollection(id, { name, description, coverUri }).pipe(
-          map((collection) => CollectionActions.updateCollectionMetaSuccess({ collection })),
+          map((collection) =>
+            CollectionActions.updateCollectionMetaSuccess({ collection, answers }),
+          ),
           catchError((err) =>
-            of(CollectionActions.updateCollectionMetaFailure({ error: describeHttpError(err) })),
+            of(
+              CollectionActions.updateCollectionMetaFailure({
+                error: describeHttpError(err),
+                answers,
+              }),
+            ),
           ),
         ),
       ),
@@ -275,72 +247,41 @@ export class CollectionEffects {
     ),
   );
 
-  // concatMap, as updateCard and removeCard: each answer carries the row and the totals, and
+  // CountWrites orders adds, edits and removals: each answer carries the row and the totals, and
   // the page and the owned counts apply the last one to land. Two adds of one card in flight
   // at once could answer newest first and leave the older row on screen. This effect is the
   // only caller of CollectionApiService.addCard, so the owned counts also see rows in order.
   addCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.addCard),
-      concatMap(({ collectionId, request }) =>
-        this.api.addCard(collectionId, request).pipe(
-          map(({ summary, ...card }) =>
-            CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+      mergeMap(({ collectionId, request }) =>
+        this.writes
+          .add(collectionId, () => this.api.addCard(collectionId, request))
+          .pipe(
+            map(({ summary, ...card }) =>
+              CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+            ),
+            catchError((err) =>
+              of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
+            ),
           ),
-          catchError((err) =>
-            of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
-          ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  // concatMap, not mergeMap: quantity updates are absolute writes and must land
-  // in dispatch order, or rapid +/- clicks race last-write-wins.
+  // Capture each press immediately. CountWrites orders updates and deletes together.
   updateCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.updateCard),
-      concatMap(({ collectionId, cardId, request }) =>
-        this.store.select(selectActiveCollection).pipe(
-          take(1),
-          switchMap((active) => {
-            // concatMap can still have a second absolute edit queued for a row just absorbed.
-            // Retire its write without sending the old quantity to either row.
-            if (active?.id === collectionId && active.fold?.removedIds.includes(cardId))
-              return of(CollectionActions.writeFinished({ ids: [collectionId] }));
-            const update = this.api.updateCard(collectionId, cardId, request);
-            return update.pipe(map(CollectionActions.updateCardSuccess));
-          }),
-          catchError((err) => {
-            const error = describeHttpError(err);
-            return of(CollectionActions.updateCardFailure({ collectionId, cardId, error }));
-          }),
-        ),
-      ),
+      mergeMap((action) => editCollectionCard(this.writes, this.api, this.toast, action)),
       restartOnSessionChange(this.actions$),
     ),
   );
-
   removeCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.removeCard),
-      concatMap(({ collectionId, cardId }) =>
-        this.api.removeCard(collectionId, cardId).pipe(
-          map((changes) =>
-            CollectionActions.removeCardSuccess({
-              collectionId,
-              cardId,
-              summary: changes?.summary ?? null,
-            }),
-          ),
-          catchError((err) =>
-            of(
-              CollectionActions.removeCardFailure({ collectionId, error: describeHttpError(err) }),
-            ),
-          ),
-        ),
-      ),
+      mergeMap((action) => editCollectionCard(this.writes, this.api, this.toast, action)),
       restartOnSessionChange(this.actions$),
     ),
   );
@@ -505,6 +446,7 @@ export class CollectionEffects {
           return active?.id === action.collectionId && !active.fold?.local;
         // The mutation summary has no count for the active query.
         return (
+          (action.type === CollectionActions.updateCardSuccess.type && action.restore) ||
           !summaryOf(action) ||
           (active?.pageData && this.api.hasActiveFilters(active.id)) ||
           (!active?.cards.length && (active?.pageData?.total ?? 0) > 0)
@@ -528,6 +470,8 @@ export class CollectionEffects {
           CollectionActions.moveCardFailure,
           CollectionActions.mergeCollectionsFailure,
         ),
+        // Whoever waits for this write says the reason where the reader is (save-answer.ts).
+        filter((failure) => !('answers' in failure && failure.answers)),
         tap(({ error }) => this.toast.error(error)),
       ),
     { dispatch: false },
@@ -586,6 +530,7 @@ export class CollectionEffects {
     private toast: ToastService,
     private store: Store<AppState>,
     private router: Router,
+    private writes: CountWrites = new CountWrites(),
   ) {}
 
   private onListPage(): boolean {

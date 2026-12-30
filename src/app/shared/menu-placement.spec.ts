@@ -167,6 +167,32 @@ describe('placeMenu', () => {
     });
   });
 
+  it('lies over its anchor, inside the safe area, when `cover` and neither side holds it', () => {
+    const tall = { width: 100, height: 500 };
+    const anchor = at(100, 400);
+    expect(placeMenu(anchor, tall, safe, { prefer: 'above' }).maxHeight).toBe(338);
+    expect(placeMenu(anchor, tall, safe, { prefer: 'above', cover: true })).toEqual({
+      left: 100,
+      top: 58,
+      maxHeight: 500,
+      maxWidth: 272,
+      bottom: 558,
+    });
+  });
+
+  it('stays beside its anchor with `cover` when one side holds it', () => {
+    const anchor = at(100, 400);
+    expect(placeMenu(anchor, size, safe, { prefer: 'above', cover: true })).toEqual(
+      placeMenu(anchor, size, safe, { prefer: 'above' }),
+    );
+  });
+
+  it('scrolls in the safe area with `cover` when even that cannot hold it', () => {
+    const huge = { width: 100, height: 900 };
+    const place = placeMenu(at(100, 400), huge, safe, { cover: true });
+    expect([place.top, place.maxHeight]).toEqual([58, 704]);
+  });
+
   it('uses the gap and edge it is given', () => {
     const point = { left: 390, top: 100, right: 390, bottom: 100 };
     expect(placeMenu(point, size, safe, { gap: 0, edge: 4 })).toEqual({

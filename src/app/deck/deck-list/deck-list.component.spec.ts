@@ -20,6 +20,7 @@ import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { pressKey } from '../../testing/radio-group';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { answerSave } from '../../testing/answer-save';
 
 function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
   return {
@@ -111,8 +112,9 @@ describe('DeckListComponent — inline rename', () => {
     component.renameDraft = 'New Name';
     component.commitRename(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' }),
+      jasmine.objectContaining(DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' })),
     );
+    answerSave(store.dispatch as jasmine.Spy);
     expect(component.renamingDeckId).toBeNull();
   });
 
@@ -152,7 +154,7 @@ describe('DeckListComponent — inline rename', () => {
     component.renameDraft = '  New Name  ';
     component.commitRename(deck);
     expect(store.dispatch).toHaveBeenCalledOnceWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' }),
+      jasmine.objectContaining(DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' })),
     );
   });
 
@@ -206,6 +208,8 @@ describe('DeckListComponent — focus after an inline rename', () => {
         if (action.type !== DeckActions.updateDeckMeta.type) return;
         decks = decks.map((d) => (d.id === action.id ? { ...d, name: action.name } : d));
         show();
+        // The server accepts it at once.
+        answerSave(store.dispatch as jasmine.Spy);
       },
     );
     const menuButton = (name: string): HTMLButtonElement =>
@@ -289,16 +293,21 @@ describe('DeckListComponent — focus after an inline rename', () => {
   });
 
   it('removes the rename field at once when the rename ends, without waiting for the next change detection', async () => {
-    const { el, component, type } = await renaming();
+    const { el, component, type, store } = await renaming();
     type('New Name');
     component.commitRename(makeDeck({ id: 'deck-1', name: 'Old Name' }));
+    answerSave(store.dispatch as jasmine.Spy);
     expect(el.querySelector('.rename-input')).toBeNull();
   });
 
   it('removes the rename field on the next change detection when focus is sent elsewhere', async () => {
-    const { el, fixture, component, type } = await renaming();
+    const { el, fixture, component, type, store } = await renaming();
     type('New Name');
+    // Focus is on another control when the answer comes.
+    el.querySelector<HTMLElement>('.rename-input')!.blur();
+    el.querySelector<HTMLElement>('.create-btn')!.focus();
     component.commitRename(makeDeck({ id: 'deck-1', name: 'Old Name' }), false);
+    answerSave(store.dispatch as jasmine.Spy);
     fixture.detectChanges();
     expect(el.querySelector('.rename-input')).toBeNull();
   });
@@ -493,8 +502,11 @@ describe('DeckListComponent — delete and create', () => {
     component.createForm.setValue({ name: '  Aggro  ', format: null });
     component.submitCreate();
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.createDeck({ name: 'Aggro', coverUri: null, format: null }),
+      jasmine.objectContaining(
+        DeckActions.createDeck({ name: 'Aggro', coverUri: null, format: null }),
+      ),
     );
+    answerSave(store.dispatch as jasmine.Spy);
     expect(component.showCreateForm).toBeFalse();
   });
 
@@ -1060,7 +1072,9 @@ for (const phone of [false, true]) {
       ctx.component.createForm.patchValue({ name: 'Atraxa' });
       ctx.component.submitCreate();
       expect(ctx.store.dispatch).toHaveBeenCalledOnceWith(
-        DeckActions.createDeck({ name: 'Atraxa', coverUri: null, format: 'commander' }),
+        jasmine.objectContaining(
+          DeckActions.createDeck({ name: 'Atraxa', coverUri: null, format: 'commander' }),
+        ),
       );
     });
 

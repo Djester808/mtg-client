@@ -12,7 +12,7 @@
   <header class="detail-header">
     <!-- Below $bp-phone the arrow stands alone, 44 px square; the word stays in the name. -->
     <button type="button" class="back-btn" (click)="goBack()">
-      ← <span class="back-word">Collections</span>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> <span class="back-word">Collections</span>
     </button>
 
     <ng-container *ngIf="collection() as col; else loadingHeader">
@@ -24,16 +24,7 @@
         [attr.aria-label]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
         [title]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
       >
-        <div
-          class="header-cover-art"
-          [style.backgroundImage]="col.coverUri ? 'url(' + col.coverUri + ')' : 'none'"
-          [class.no-cover]="!col.coverUri"
-        >
-          <span class="header-cover-placeholder" *ngIf="!col.coverUri"
-            ><i class="bi bi-pencil" aria-hidden="true"></i
-          ></span>
-          <div class="header-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></div>
-        </div>
+        <app-header-cover-art [uri]="col.coverUri" />
       </button>
 
       <app-collection-tools

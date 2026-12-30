@@ -43,6 +43,11 @@
   }
 }
 
+// After both forms: the header starts under the line, which is at the top of the screen here.
+.sheet {
+  @include below-status-line;
+}
+
 .sheet-header {
   @include drawer-header;
 }

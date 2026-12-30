@@ -274,7 +274,12 @@
       (action)="loadMore()"
     />
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
-      <button class="load-more-btn" (click)="loadMore()" [disabled]="loadingMore">
+      <button
+        [appLoadMore]="loadingMore"
+        entries=".card-tile"
+        class="load-more-btn"
+        (click)="loadMore()"
+      >
         <span *ngIf="!loadingMore">Load More</span>
         <span *ngIf="loadingMore">Loading…</span>
       </button>

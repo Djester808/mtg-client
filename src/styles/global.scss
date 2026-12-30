@@ -313,6 +313,9 @@ details[open] > summary.disclosure-row {
   // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
   // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
+  // Where a window has to start so that the status line, which lies over every window, takes
+  // nothing from it: --nav-top while the line is up, 0 while it is empty.
+  --under-line: min(var(--status-h) * 1000, var(--nav-top));
   // A detail page's header rail on a short landscape screen (styles/_detail-page
   // `detail-rail-grid`, MtgEngine#534): a back button and a two-word title on one row, and
   // two actions side by side under them.
@@ -841,6 +844,11 @@ app-filter-chips .text-chip[role='radio'].is-active {
 // app.component.ts's plain-CSS `styles`, and the two ghosts are made in TypeScript.
 .skip-link {
   z-index: layers.$z-skip-link;
+}
+
+// The standing status line lies over every window; the bar's own menus still drop over it.
+:root:has(.mobile-nav, .account-dropdown) .status-line {
+  z-index: layers.$z-status-line;
 }
 
 // An add-to-deck flight (shared/fly-card.ts): over a dialog and a card modal raised over it.
@@ -2887,11 +2895,11 @@ app-card-search-panel,
       color 0.15s,
       border-color 0.15s;
 
-    &:hover:not(:disabled) {
+    &:hover:not([aria-disabled='true']) {
       color: var(--accent-text);
       border-color: var(--gold-dim);
     }
-    &:disabled {
+    &[aria-disabled='true'] {
       opacity: 0.4;
       cursor: default;
     }
@@ -3031,20 +3039,18 @@ app-deck-detail {
   }
 
   .rename-input {
+    @include ctl-field;
+    // The shared height is the least here: large text is taller, and must not be cut.
+    height: auto;
+    min-height: var(--ctl-h);
     flex: 1;
     // A field's own width would run it under More on a phone.
     min-width: 0;
     width: 100%;
-    background: var(--bg-raised);
-    border: 1px solid rgba(167, 139, 250, 0.5);
-    border-radius: 6px;
-    color: var(--text-primary);
     font-family: var(--font-display);
     font-size: calc(17px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.07em;
-    padding: 6px 12px;
-    outline: none;
   }
 
   .header-center {
@@ -3137,6 +3143,7 @@ app-deck-detail {
     backdrop-filter: blur(4px);
     // Above the bar and edge to edge, so the modal is centred in what the insets leave.
     @include safe-area-padding($gap: 16px);
+    @include below-status-line(16px);
   }
 
   .publish-modal {
@@ -4015,6 +4022,14 @@ app-deck-detail {
     }
   }
 
+  // One card's width, for the component to read; it draws nothing and takes no room.
+  .free-card-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    width: var(--deck-card-w);
+  }
+
   .free-col {
     flex: 0 0 calc(260px * var(--card-zoom, 1));
     min-width: calc(80px * var(--card-zoom, 1));
@@ -4025,6 +4040,34 @@ app-deck-detail {
 
     &.has-fixed-width {
       flex: 0 0 auto;
+      min-width: 0;
+      // A column widened to hold two cards side by side is a grid; a narrower one stays a
+      // stack. Drop markers sit on the insertion edge of a card and never consume a track
+      // (including the final marker).
+      &.is-wrapped:has(.free-card) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--deck-card-w)), 1fr));
+        // No row gap: it would start this column's first card lower than its neighbours'.
+        column-gap: 8px;
+        align-content: start;
+        .free-col-header {
+          grid-column: 1 / -1;
+        }
+        .free-card {
+          min-width: 0;
+          margin-bottom: 8px;
+          --stack-overlap: 0px;
+        }
+        .drop-line {
+          display: none;
+        }
+        .drop-line.active + .free-card {
+          box-shadow: -3px 0 var(--accent-text);
+        }
+        .free-card:has(+ .drop-line.active + .col-resize-handle) {
+          box-shadow: 3px 0 var(--accent-text);
+        }
+      }
     }
     &.is-text-style {
       flex: 0 0 auto;
@@ -4462,23 +4505,10 @@ app-deck-detail {
   .groups-list.is-visual {
     flex-direction: row;
     align-items: flex-start;
-    // Never centre this row. It is the content of a horizontal scroller, and centring an
-    // overflowing flex line pushes the overflow out of *both* ends — the left one being
-    // unreachable, because scrollLeft cannot go below zero. The columns grow instead
-    // (see .cmc-group below), which fills the width without moving the start of the row.
+    // Derived groups reflow, authored Free arrange columns pan.
     justify-content: flex-start;
     gap: 12px;
     padding-bottom: 24px;
-
-    // Grow, never shrink. Growing shares out whatever width is left so the columns meet
-    // the right-hand edge instead of stopping short of it — the strip of empty board
-    // beside an open search panel was that leftover. Shrinking is off so a deck with more
-    // columns than fit still scrolls at full card size rather than squeezing them.
-    // The cap keeps a two-column board from stretching cards to absurd widths.
-    .cmc-group {
-      flex: 1 0 calc(140px * var(--card-zoom, 1));
-      max-width: calc(260px * var(--card-zoom, 1));
-    }
 
     .group-header {
       margin-bottom: 8px;
@@ -4493,55 +4523,11 @@ app-deck-detail {
       flex: none;
       min-width: unset;
       width: 100%;
-      // The 260px cap on .groups-list.is-visual .cmc-group is a COLUMN cap: it stops a
-      // two-column board stretching its cards absurdly wide. Once the groups are stacked
-      // there are no columns for it to cap, and it leaves every full-width row ending far
-      // short of the board's right edge — measured at 260px inside a 1,210px list, so four
-      // fifths of a desktop screen sat empty.
-      //
-      // This used to be lifted only under $bp-phone, which was the same reasoning stopping
-      // one breakpoint too early: a phone reaches this arrangement because it defaults to
-      // vertical groups, not because it is narrow, and asking for vertical groups on a wide
-      // screen asks for exactly the same thing.
-      max-width: none;
-    }
-
-    .visual-stack {
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: 6px;
     }
 
     .visual-card {
-      flex: 0 0 auto;
-      width: calc(140px * var(--card-zoom, 1));
       --stack-overlap: 0px;
       margin-bottom: 0;
-    }
-
-    // Phone only, and deliberately so. The grid below fills a row exactly, but it only
-    // works because of how the stack is built at this size: tried on a wide board it
-    // produced eight tracks and collapsed seven of them, giving one card the full 1,210px.
-    // The wrapping row above already reaches both edges now that the cap is gone.
-    @include upto($bp-phone) {
-      // A grid, not a wrapping flex row: at a fixed 140px a card left 213px of the 353px
-      // group empty beside it, and wrapping only ever fills the width by accident. The
-      // track is the zoom size as a MINIMUM — as many cards as fit, then they share out
-      // what is left, so a row always reaches both edges.
-      //
-      // auto-FIT, not auto-fill: fit collapses the tracks a group has no card for, so a
-      // group holding one card gives that card the whole section instead of parking it in
-      // a 174px cell beside 174px of nothing. Groups with more cards than tracks are
-      // unaffected — a short last row keeps its cell size rather than stretching.
-      .visual-stack {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(calc(140px * var(--card-zoom, 1)), 1fr));
-        gap: 6px;
-      }
-
-      .visual-card {
-        width: auto;
-      }
     }
   }
 
@@ -6604,6 +6590,21 @@ app-deck-detail .deck-building .detail-body {
     }
   }
 }
+// The windows that hide the navbar take the offline line to the top of the screen.
+:root:has(.card-modal.is-sheet, app-keyword-sheet .kws-panel, app-seat-sheet) {
+  @include line-at-top;
+}
+@include upto($bp-phone) {
+  :root:has(app-background-picker) {
+    @include line-at-top;
+  }
+}
+@include short {
+  :root:has(app-collection-import .import-backdrop) {
+    @include line-at-top;
+  }
+}
+
 @include upto($bp-nav) {
   app-deck-detail .deck-building > .detail-body {
     z-index: layers.$z-sheet-host;
@@ -6613,16 +6614,15 @@ app-deck-detail .deck-building .detail-body {
     > app-collection-undo {
       display: none;
     }
-    app-toast-container.at-top {
+    app-toast-container .toast-layer.at-top {
       top: auto;
       bottom: calc(var(--safe-bottom) + 74px);
     }
-    &:has(app-deck-build .collection-undo-banner) app-toast-container {
+    &:has(app-deck-build .collection-undo-banner) app-toast-container .toast-layer {
       bottom: calc(var(--safe-bottom) + 156px);
     }
-    app-toast-container .status-line {
-      top: var(--safe-top);
-    }
+    // Not under its container: an open dialog takes the line in (toast-layer.ts).
+    @include line-at-top;
     app-navbar {
       visibility: hidden;
     }

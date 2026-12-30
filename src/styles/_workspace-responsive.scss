@@ -80,7 +80,7 @@
     // A binder without a cover leaves its column empty, so the gaps are the items' own margins.
     grid-template-columns: max-content max-content minmax(0, 1fr);
     align-items: center;
-    padding: 12px 16px;
+    padding: 12px var(--page-x);
     // 12 px keeps the eye's hit area, under the line, clear of the actions.
     gap: 12px 0;
     .header-center {
@@ -222,23 +222,32 @@
   }
 }
 
-/// The deck's one toolbar line: the search field fills the row up to Filters, and Filters and
-/// View end where the header's Add cards ends (MtgEngine#1083).
+/// Use the binder toolbar without its Select slot when the board tabs leave room. Narrower than
+/// the binder's cap, the search gives way first, so View never breaks its label.
 @mixin deck-toolbar-line($room: 520px) {
   @container cgf (min-width: #{$room}) {
     .cgf-row {
-      grid-template-areas: 'center facets view';
-      grid-template-columns: minmax(180px, 1fr) max-content max-content;
-      gap: 8px;
-    }
-    // The column sets the field's width here, not the shared search's own 480 px cap.
-    .cgf-row .filter-wrap {
-      max-width: none;
+      @include workspace-tools;
+      grid-template-columns: minmax(180px, 480px) auto max-content minmax(0, 1fr);
     }
   }
 }
 
 @mixin workspace-layouts {
+  // A sideways phone has no room for the wide gutter: header, bar and cards all take the
+  // phone's (MtgEngine#1098).
+  @include short-landscape {
+    @include upto($bp-nav) {
+      app-collection-detail > .detail-shell,
+      app-deck-detail > .detail-shell {
+        --page-x: var(--page-x-phone);
+      }
+      app-collection-detail > .detail-shell > .detail-body .grid-area {
+        padding-inline: var(--page-x);
+      }
+    }
+  }
+
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
   app-collection-detail > .detail-shell:has(> .detail-header) {
@@ -392,53 +401,75 @@
     .detail-body {
       min-width: 0;
     }
-    // One steady card width, 160 px times the size slider, from the left: three cards are as
-    // wide as three hundred, and seven type columns fit at 1280 (MtgEngine#847).
-    --deck-card-w: calc(160px * var(--card-zoom, 1));
-
-    .groups-list.is-visual:not(.is-vert) {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, min(100%, var(--deck-card-w)));
-      .cmc-group {
-        min-width: 0;
-        max-width: none;
-        width: auto;
+    // Resolve zoom on the board that owns it. A sparse row stops at the card cap;
+    // a full row shares every remaining pixel including fractional track widths.
+    .groups-area {
+      --deck-card-w: calc(140px * var(--card-zoom, 1));
+      --deck-card-max: calc(260px * var(--card-zoom, 1));
+      @include upto($bp-phone) {
+        --deck-card-w: calc(132px * var(--card-zoom, 1));
       }
-      .visual-card {
-        width: 100%;
-      }
-    }
-    .groups-list.is-visual.is-vert .visual-stack {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, min(100%, var(--deck-card-w)));
-      gap: 12px;
-      .visual-card {
-        width: 100%;
-      }
-    }
-
-    // Large text widens the column, so a heading's word stays whole over its cards.
-    @include from($bp-phone) {
       html[data-large-text] & {
         --deck-card-w: calc(216px * var(--card-zoom, 1));
       }
+      // At 2560 px eight columns need a little more than 300 px each to fill the row.
+      @media (min-width: 2200px) {
+        --deck-card-max: calc(320px * var(--card-zoom, 1));
+      }
     }
-
-    // A phone shares the row out instead: two columns at the least, down to 320 px. The text
-    // style is rows of names and keeps its wide columns everywhere.
-    @include upto($bp-phone) {
-      --deck-card-w: calc(132px * var(--card-zoom, 1));
-
-      .groups-list.is-visual:not(.is-vert),
-      .groups-list.is-visual.is-vert .visual-stack {
+    // The headings stand as far under the tools as a binder's cards do: 20 px. A phone has
+    // no height to give.
+    @include from($bp-phone) {
+      .groups-list.is-visual {
+        padding-top: 8px;
+      }
+    }
+    .groups-list.is-visual:not(.is-vert),
+    .groups-list.is-visual.is-vert .visual-stack {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, var(--track, var(--deck-card-w))), 1fr)
+      );
+      .visual-card {
+        width: 100%;
+        max-width: var(--deck-card-max);
+      }
+      // At larger settings reduce the number that can share the first row even
+      // while every group would still fit at the minimum card width.
+      --stack-min: calc(140px * (1 + (var(--card-zoom, 1) - 1) * 0.65));
+      @include upto($bp-phone) {
+        --stack-min: var(--deck-card-w);
+      }
+      html[data-large-text] & {
+        --stack-min: var(--deck-card-w);
+      }
+      --columns: max(1, var(--group-count) * (1 - (var(--card-zoom, 1) - 1) * 0.5));
+      --track: max(
+        var(--stack-min),
+        min(var(--deck-card-max), (100% + 12px) / var(--columns) - 12px)
+      );
+      // Keep the board on a full line even with one or two groups. Capping
+      // the flex item instead lets it move up beside the search field.
+      padding-inline-end: max(
+        0px,
+        100% + 12px - var(--group-count) * (var(--deck-card-max) + 12px)
+      );
+      // Zooming out keeps the extra tracks, otherwise auto-fit collapses them
+      // and the remaining cards grow back to their original size.
+      &.zoomed-out {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--deck-card-w)), 1fr));
+      }
+      > .cmc-group {
+        min-width: 0;
+        width: auto;
+        max-width: var(--deck-card-max);
       }
     }
     .groups-area.is-text .groups-list.is-visual:not(.is-vert) {
-      grid-template-columns: repeat(
-        auto-fill,
-        minmax(min(100%, calc(200px * var(--card-zoom, 1))), 1fr)
-      );
+      --stack-min: var(--deck-card-w);
+      --deck-card-w: calc(200px * var(--card-zoom, 1));
     }
 
     // A heading breaks into even lines, so a number is never left alone on one.
@@ -453,29 +484,25 @@
     }
   }
 
-  // From $bp-nav the search line ends where the header does, also below $bp-wide and with
-  // large text, and Filters opens its panel under its own button, right edges in line
-  // (MtgEngine#1083). A browser without CSS anchors keeps the panel under the search field.
+  // Filters opens against its button. Browsers without anchors use the search field.
   @include from($bp-nav) {
-    // Through .groups-area, to outweigh the bar's own 480 px search column.
+    // The deck does not reserve a track for Select.
     app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
       @include deck-toolbar-line(640px);
     }
     // Large text makes Filters and View wider. Where one line would cut the field's words,
-    // the field takes a row and the two keep its right end.
+    // the field takes a row and the two start under it, so Filters' left edge and its panel
+    // hold when the count widens the button (MtgEngine#1098).
     html[data-large-text] app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
       @container cgf (min-width: 640px) {
         .cgf-row {
-          grid-template-areas: 'center center center' '. facets view';
-          grid-template-columns: minmax(0, 1fr) max-content max-content;
-        }
-        .cgf-row .filter-wrap {
-          max-width: none;
+          grid-template-areas: 'center center center' 'facets view .';
+          grid-template-columns: max-content max-content minmax(0, 1fr);
         }
       }
       @include deck-toolbar-line(1000px);
     }
-    // Only where the lines above hold the button at the right end.
+    // Only where the lines above hold the button's left edge still.
     @supports (anchor-name: --deck-filters) {
       app-deck-detail app-card-grid-filters .filters-trigger {
         anchor-name: --deck-filters;
@@ -487,17 +514,19 @@
         section.binder-panel[role='dialog']:not([hidden]) {
         @container cgf (min-width: 640px) {
           position-anchor: --deck-filters;
-          // Against the button. Where it stands too near the left edge for the whole width,
-          // the panel keeps the width and reaches past the button: narrower, "Missing" broke
-          // across two lines at 900 px and 200% text.
-          left: 8px;
-          right: min(anchor(right), 100% - 624px);
-          margin-left: auto;
+          // Against the button's left edge, which holds when the button gains its count and
+          // grows (MtgEngine#1098): against the right edge the chips moved under the pointer.
+          // Too near the right edge for the whole width, the panel keeps the width and reaches
+          // back past the button: narrower, "Missing" broke across two lines at 900 px and
+          // 200% text.
+          left: min(anchor(left), 100% - 624px);
+          right: 8px;
+          margin-right: auto;
           // `auto` fills that room; a percentage width would measure the window.
           width: auto;
           max-width: 616px;
           min-width: 0;
-          transform-origin: top right;
+          transform-origin: top left;
         }
       }
     }
@@ -521,13 +550,13 @@
         align-content: flex-start;
         align-items: flex-start;
         margin-right: 0;
-        padding: 12px 12px 12px var(--page-x);
+        padding: 10px 12px 12px var(--page-x);
       }
       > app-card-grid-filters.filter-bar {
         --cgf-sticky-top: 0px;
         flex: 1 1 0;
         margin-inline: 0 calc(-1 * var(--page-x));
-        padding: 12px var(--page-x) 12px 0;
+        padding: 10px var(--page-x) 12px 0;
 
         // The search field gives way first. Too narrow even so (the Add cards panel), it
         // takes the line beside the switch, and Filters and View the next.
@@ -1030,17 +1059,11 @@
     .filter-bar {
       padding-block: 8px 12px;
     }
+    // Saved widths are inflexible. The rest share what remains, then pan together.
     .free-col:not(.has-fixed-width):not(.is-text-style) {
-      flex-basis: clamp(
-        calc(140px * var(--card-zoom, 1)),
-        calc(
-          (100cqi - var(--free-column-count) * 26px - 110px) / var(--free-column-count) *
-            var(--card-zoom, 1)
-        ),
-        calc(260px * var(--card-zoom, 1))
-      );
+      flex: 1 0 calc(var(--deck-card-w) + 10px);
+      max-width: calc(var(--deck-card-max) + 10px);
     }
-    // From a tablet up, a column is the one card width the other layouts draw.
     @include from($bp-phone) {
       // Columns stand as far apart as Stacks: the card, 4 px of the column's own padding and
       // its 1 px edge on each side, and the 2 px drop line. No gap besides.
@@ -1053,9 +1076,6 @@
       .free-col {
         padding-inline: 4px;
       }
-      .free-col:not(.has-fixed-width):not(.is-text-style) {
-        flex-basis: calc(var(--deck-card-w) + 10px);
-      }
     }
   }
 
@@ -1063,7 +1083,7 @@
   @include upto($bp-phone) {
     app-deck-detail .groups-area.is-free .free-col:not(.has-fixed-width):not(.is-text-style) {
       // 48 px is the drop lines and gaps around the two.
-      flex-basis: calc((100cqi - 48px) / 2);
+      flex-basis: calc((100cqi - 48px) / 2 * var(--card-zoom, 1));
     }
   }
 
@@ -1077,7 +1097,7 @@
 
         // Stack overlap is a percentage of the group: cap the group, not the stack.
         .cmc-group {
-          max-width: 260px;
+          max-width: var(--deck-card-max);
         }
       }
       .groups-area.is-free {
@@ -1123,7 +1143,7 @@
           position: relative;
           top: auto;
           margin: 0;
-          padding: 12px 0;
+          padding: 10px 0 12px;
         }
         > app-card-grid-filters.filter-bar {
           grid-column: 2;
@@ -1131,7 +1151,7 @@
           position: relative !important;
           top: auto !important;
           margin: 0;
-          padding: 12px 0;
+          padding: 10px 0 12px;
           @include deck-toolbar-line;
         }
         > .free-bar {

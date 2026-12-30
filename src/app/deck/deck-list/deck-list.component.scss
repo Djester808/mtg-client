@@ -17,65 +17,24 @@
   @include detail-shell;
 }
 
-.list-header,
+@include library-list;
 .deck-tools,
 .folder-bar,
-.header-title,
-.folder-actions,
-.deck-facts {
+.folder-actions {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.list-header,
 .deck-tools,
-.folder-actions,
-.deck-facts {
+.folder-actions {
   flex-wrap: wrap;
-}
-.list-header {
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border-dim);
-}
-.header-title {
-  color: var(--text-secondary);
-  font-size: calc(13px * var(--text-scale, 1));
-  margin-right: auto;
-  h1 {
-    font-size: calc(20px * var(--text-scale, 1));
-    color: var(--text-primary);
-    font-weight: 700;
-    margin: 0;
-  }
-}
-.list-content {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-  padding: 12px 16px 24px;
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-subtle);
-    border-radius: 3px;
-  }
 }
 @include from($bp-phone) {
   .header-title .no-decks {
     display: none;
   }
-  .list-header,
-  .list-content {
-    padding-inline: clamp(16px, 2.5%, 32px);
-  }
-  .header-actions,
-  .folder-bar,
-  app-search-input + .sort-select-menu {
+  .header-actions {
     margin-inline-start: auto;
-  }
-  .folder-bar {
-    justify-content: flex-end;
   }
 }
 .deck-tools {
@@ -91,6 +50,10 @@
     app-search-input {
       flex: 1 1 25ch;
       max-width: 480px;
+    }
+    // The folder button, once collapsed, stays beside the sort and not across its spare room.
+    .folder-bar {
+      justify-content: flex-end;
     }
   }
 }
@@ -179,9 +142,6 @@
     app-select-menu.sort-select-menu.ctl-select-menu {
       order: 1;
     }
-  }
-  .list-header .back-btn {
-    display: none;
   }
 }
 .folder-dialog {
@@ -307,34 +267,11 @@
   }
 }
 .deck-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  @include from($bp-phone) {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr));
-    gap: 16px;
-  }
+  @include library-grid;
 }
 
 .deck-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-dim);
-  border-radius: var(--ctl-radius);
-  overflow: hidden;
-  display: flex;
-  align-items: stretch;
-  @include from($bp-phone) {
-    flex-direction: column;
-  }
-  &.is-pending {
-    opacity: 0.55;
-    pointer-events: none;
-  }
-  @include can-hover {
-    &:hover {
-      border-color: var(--border-subtle);
-    }
-  }
+  @include library-tile;
   &.is-dragging {
     opacity: 0.55;
   }
@@ -343,37 +280,16 @@
   }
 }
 .deck-cover {
-  flex: none;
-  width: clamp(min(20%, 56px), calc(28% - (var(--text-scale, 1) - 1) * 36px), 112px);
-  position: relative;
-  // The text sets a row's height, so rows with and without a picture match (MtgEngine#1017).
-  contain: size;
-  &.no-cover {
-    background: var(--bg-raised);
-    display: grid;
-    place-items: center;
-    color: var(--text-dim);
-  }
-  @include from($bp-phone) {
-    width: 100%;
-    height: 120px;
-  }
+  @include library-cover;
 }
 .deck-info {
-  min-width: 0;
+  @include library-info;
   flex: 1;
-  padding: 10px 12px;
-  overflow-wrap: anywhere;
-  font-size: calc(13px * var(--text-scale, 1));
-  color: var(--text-secondary);
 }
 .deck-name {
   @include tile-name;
   --name-lines: 2;
-  font-family: var(--font-body);
-  letter-spacing: normal;
-  font-size: calc(15px * var(--text-scale, 1));
-  line-height: 1.3;
+  @include library-name;
   @include upto($bp-phone) {
     @include tile-name-expanded;
     --name-lines: none;
@@ -382,42 +298,25 @@
 .deck-card.is-name-expanded .deck-name {
   @include tile-name-expanded;
 }
+// Its own box beside the floated menu: a flex line next to a float ignores its negative margin,
+// which left every facts line 24 px right of the name (MtgEngine#1098).
+.deck-meta {
+  display: flow-root;
+}
 .deck-facts {
+  @include dotted-facts;
   margin-top: 4px;
-  row-gap: 8px;
 }
 .card-count,
 .deck-price {
   white-space: nowrap;
 }
-.verdict,
-.unpriced {
-  display: inline-block;
-  margin-top: 2px;
-}
 @include upto($bp-phone) {
   // The menu's 44px target ends at the facts, so only the name flows beside it.
-  .deck-info {
-    padding-top: 16px;
-  }
   .deck-info .deck-actions {
     flex-direction: row;
     margin-top: -16px;
   }
-  .deck-name {
-    line-height: max(24px, 1.3em);
-  }
-  .deck-facts {
-    row-gap: 4px;
-  }
-  .verdict,
-  .unpriced {
-    margin-top: 4px;
-  }
-}
-// The gap trails the verdict, so a wrapped count starts at the text's edge.
-.verdict {
-  margin-inline-end: 8px;
 }
 .legal {
   color: var(--found-ink);
@@ -426,17 +325,10 @@
   color: var(--text-secondary);
 }
 .deck-actions {
-  float: right;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  margin: -6px -8px 0 4px;
+  @include library-tile-actions;
 }
 .menu-btn {
-  background: transparent;
-  border-color: transparent;
-  color: var(--text-secondary);
-  font-size: calc(18px * var(--text-scale, 1));
+  @include library-menu-button;
 }
 .drag-handle {
   @include ctl-square;
@@ -455,6 +347,11 @@
 #folder-name {
   @include ctl-field;
   width: 100%;
+}
+// The shared height is the least for a rename: large text is taller, and must not be cut.
+.rename-input {
+  height: auto;
+  min-height: var(--ctl-h);
 }
 // ---- Create modal ----------------------------------------
 
@@ -561,11 +458,7 @@ a.import-btn {
       @include ctl-square;
       flex: none;
     }
-    .create-btn {
-      padding-inline: 6px;
-    }
-    .import-btn span,
-    .create-btn span span {
+    .import-btn span {
       display: none;
     }
   }

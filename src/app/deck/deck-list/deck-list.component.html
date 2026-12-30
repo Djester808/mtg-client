@@ -1,9 +1,11 @@
 <div class="list-shell" (click)="closeMenu()">
   <!-- Header -->
   <header class="list-header">
-    <button aria-label="Home" class="back-btn" (click)="goHome()">← <span>Home</span></button>
+    <button aria-label="Home" class="back-btn" (click)="goHome()">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> <span>Home</span>
+    </button>
     <div class="header-title">
-      <h1>Decks</h1>
+      <h1 tabindex="-1">Decks</h1>
       <span
         *ngIf="list.decks().length || (!listLoadFailed() && (loading$ | async) === false)"
         [class.no-decks]="!list.decks().length"
@@ -36,7 +38,7 @@
         appNeedsConnection
         (click)="openCreateForm()"
       >
-        <i class="bi bi-plus" aria-hidden="true"></i> <span>New <span>Deck</span></span>
+        <i class="bi bi-plus" aria-hidden="true"></i> <span>New <span>deck</span></span>
       </button>
     </div>
   </header>
@@ -137,7 +139,7 @@
           <p class="empty-title">No decks yet</p>
           <p class="empty-sub">Build your first deck to start playing.</p>
           <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
-            + New Deck
+            + New deck
           </button>
           <a
             class="build-link"
@@ -239,11 +241,20 @@
                 class="rename-input"
                 aria-label="Deck name"
                 [(ngModel)]="renameDraft"
+                [readonly]="rename.busy"
+                [attr.aria-invalid]="rename.error ? true : null"
+                [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
                 (click)="$event.stopPropagation()"
                 (keydown.enter)="$event.preventDefault(); commitRename(deck)"
                 (keydown.escape)="cancelRename()"
-                (blur)="commitRename(deck, $event.relatedTarget === null)"
+                (blur)="commitRename(deck, $event.relatedTarget === null, true)"
                 autofocus
+              />
+              <app-save-status
+                *ngIf="renamingDeckId === deck.id"
+                errorId="deck-rename-error"
+                [busyText]="rename.busy ? 'Saving…' : ''"
+                [error]="rename.error"
               />
 
               <div class="deck-meta">
@@ -263,32 +274,32 @@
                       [unpriced]="deck.unpricedCount"
                     ></app-deck-price>
                   }
+                  @if (deck.legalityChecking) {
+                    <span class="verdict checking"
+                      ><i aria-hidden="true" class="bi bi-hourglass-split"></i> Checking…</span
+                    >
+                  } @else if (
+                    deck.brokenRuleCount != null &&
+                    (deck.brokenRuleCount > 0 ||
+                      (deck.format &&
+                        deck.format !== 'oathbreaker' &&
+                        deck.legalityComplete !== false))
+                  ) {
+                    <span class="verdict" [class.legal]="deck.brokenRuleCount === 0"
+                      ><i
+                        aria-hidden="true"
+                        class="bi"
+                        [ngClass]="
+                          deck.brokenRuleCount ? 'bi-exclamation-triangle' : 'bi-check-circle'
+                        "
+                      ></i>
+                      {{ deck.brokenRuleCount ? deck.brokenRuleCount + ' to fix' : 'Legal' }}</span
+                    >
+                  }
+                  @if (deck.priceUsd != null && deck.unpricedCount) {
+                    <span class="unpriced">{{ deck.unpricedCount }} unpriced</span>
+                  }
                 </div>
-                @if (deck.legalityChecking) {
-                  <span class="verdict checking"
-                    ><i aria-hidden="true" class="bi bi-hourglass-split"></i> Checking…</span
-                  >
-                } @else if (
-                  deck.brokenRuleCount != null &&
-                  (deck.brokenRuleCount > 0 ||
-                    (deck.format &&
-                      deck.format !== 'oathbreaker' &&
-                      deck.legalityComplete !== false))
-                ) {
-                  <span class="verdict" [class.legal]="deck.brokenRuleCount === 0"
-                    ><i
-                      aria-hidden="true"
-                      class="bi"
-                      [ngClass]="
-                        deck.brokenRuleCount ? 'bi-exclamation-triangle' : 'bi-check-circle'
-                      "
-                    ></i>
-                    {{ deck.brokenRuleCount ? deck.brokenRuleCount + ' to fix' : 'Legal' }}</span
-                  >
-                }
-                @if (deck.priceUsd != null && deck.unpricedCount) {
-                  <span class="unpriced">{{ deck.unpricedCount }} unpriced</span>
-                }
               </div>
             </div>
           </div>
@@ -485,12 +496,18 @@
           type="button"
           class="modal-close-btn"
           aria-label="Close"
+          [disabled]="create.busy && !create.slow"
           (click)="closeCreateForm()"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <form [formGroup]="createForm" (ngSubmit)="submitCreate()" class="modal-body">
+      <form
+        [formGroup]="createForm"
+        (ngSubmit)="submitCreate()"
+        class="modal-body"
+        [attr.aria-busy]="create.busy"
+      >
         <div class="form-field">
           <label class="form-label" for="create-deck-name">Deck Name</label>
           <input
@@ -499,6 +516,7 @@
             type="text"
             formControlName="name"
             placeholder="e.g. Mono Red"
+            [readonly]="create.busy"
             autofocus
           />
         </div>
@@ -506,12 +524,31 @@
           <span class="form-label">Format</span>
           <app-deck-format-picker
             [value]="createForm.value.format ?? null"
+            [disabled]="create.busy"
             (valueChange)="createForm.patchValue({ format: $event })"
           ></app-deck-format-picker>
         </div>
+        <app-save-status
+          [error]="create.error"
+          [busyText]="create.busy && create.slow ? 'Still saving. You can close this window.' : ''"
+        />
         <div class="modal-actions">
-          <button type="button" class="cancel-btn" (click)="closeCreateForm()">Cancel</button>
-          <button type="submit" class="submit-btn" [disabled]="createForm.invalid">Create</button>
+          <button
+            type="button"
+            class="cancel-btn"
+            [disabled]="create.busy && !create.slow"
+            (click)="closeCreateForm()"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="submit-btn"
+            [disabled]="createForm.invalid"
+            [attr.aria-disabled]="create.busy || null"
+          >
+            {{ create.busy ? 'Creating…' : 'Create' }}
+          </button>
         </div>
       </form>
     </div>
