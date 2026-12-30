@@ -63,6 +63,19 @@
   }
 }
 
+/// Buttons at their own widths, ending on the right edge. It names the children
+/// `actions-three-over-two` names, so it can override that one's shares.
+@mixin actions-natural-width {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  > *,
+  > :first-child:nth-last-child(n + 5),
+  > :first-child:nth-last-child(n + 5) ~ :nth-child(-n + 3) {
+    flex: none;
+  }
+}
+
 /// A header's title on a row of its own under the back button.
 @mixin title-own-row {
   grid-column: 1 / -1;
@@ -224,6 +237,12 @@
 
 // Search at its 240px minimum, Filters, the short View label and their gaps.
 $deck-tools-min: 450px;
+// The binder's bar has Select and its gap besides.
+$binder-tools-min: $deck-tools-min + 90px;
+// Large text widens Filters and View.
+$deck-tools-min-large: $deck-tools-min + 120px;
+// From here the board switch has room for its full names beside the tools.
+$board-full-names: 1100px;
 
 /// Use the binder toolbar without its Select slot when the board tabs leave room.
 @mixin deck-toolbar-line($room: $deck-tools-min) {
@@ -489,7 +508,7 @@ $deck-tools-min: 450px;
     // Keep a usable search beside the controls. Only the binder needs room for Select.
     html:not([data-large-text]) {
       app-collection-detail app-card-grid-filters.grid-filters.has-owned {
-        @container cgf (min-width: 640px) {
+        @container cgf (min-width: #{$binder-tools-min}) {
           .cgf-row {
             @include workspace-tools($select: true, $fit: true);
           }
@@ -506,7 +525,7 @@ $deck-tools-min: 450px;
       }
       > app-card-grid-filters.filter-bar.has-owned {
         padding-top: 8px;
-        @include deck-toolbar-line(570px);
+        @include deck-toolbar-line($deck-tools-min-large);
       }
     }
     @include upto($bp-nav) {
@@ -527,6 +546,17 @@ $deck-tools-min: 450px;
               flex: none;
             }
           }
+        }
+      }
+      // The binder's actions as the deck's: their own widths, at the right. Large text and a
+      // short screen's rail keep the grid the compact header gives them.
+      @media (min-height: #{$bp-short + 1px}) {
+        html:not([data-large-text])
+          app-collection-detail
+          .detail-shell
+          > .detail-header
+          .header-actions {
+          @include actions-natural-width;
         }
       }
     }
@@ -617,7 +647,7 @@ $deck-tools-min: 450px;
           app-board-switch {
             flex: none;
             width: 40ch;
-            @include from(1100px) {
+            @include from($board-full-names) {
               width: 54ch;
             }
           }

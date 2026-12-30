@@ -290,11 +290,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The narrow header: phones, small tablets and the landscape rail. Commander, Publish,
-   * Rename and the tags move to More. Insights and Add cards stay beside the rules when they fit.
+   * The narrow header: phones, small tablets and the landscape rail. Publish, Rename and the
+   * tags move to More. Insights and Add cards stay beside the rules when they fit.
    */
   get compactHeader(): boolean {
     return this.isPhone || this.breakpoints.isNavCollapsed() || this.toolsInRail;
+  }
+
+  /** A small tablet still names the commander beside the format (MtgEngine#1113). */
+  get commanderInMore(): boolean {
+    return this.isPhone || this.toolsInRail;
   }
 
   /** Build over the whole screen says the deck check itself, so the page does not say it too. */
@@ -311,7 +316,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private readonly statusMemo = new WeakMap<DeckDetailDto, DeckStatus | null>();
   private readonly headerPriceMemo = new WeakMap<DeckDetailDto, ReturnType<typeof deckPrice>>();
   private readonly changersMemo = new WeakMap<DeckDetailDto, string[]>();
-  private moreMemo: { deck: DeckDetailDto; phone: boolean; items: TileMenuItem[] } | null = null;
+  private moreMemo: {
+    deck: DeckDetailDto;
+    compact: boolean;
+    commander: boolean;
+    items: TileMenuItem[];
+  } | null = null;
   /** The More button while its menu is open. */
   moreAnchor: HTMLElement | null = null;
 
@@ -348,11 +358,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
-    const phone = this.compactHeader;
-    if (this.moreMemo?.deck !== deck || this.moreMemo.phone !== phone) {
-      this.moreMemo = { deck, phone, items: deckMoreItems(deck, phone) };
+    const compact = this.compactHeader;
+    const commander = this.commanderInMore;
+    let memo = this.moreMemo;
+    if (memo?.deck !== deck || memo.compact !== compact || memo.commander !== commander) {
+      const items = deckMoreItems(deck, compact, commander);
+      memo = this.moreMemo = { deck, compact, commander, items };
     }
-    return this.moreMemo.items;
+    return memo.items;
   }
 
   toggleMore(button: HTMLElement): void {

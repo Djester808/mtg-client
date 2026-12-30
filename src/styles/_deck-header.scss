@@ -223,6 +223,24 @@
     }
   }
 
+  // A small tablet (MtgEngine#1113): tighter sides, so format, status, commander and the
+  // actions share one line at 744 px. A long commander pair sends the actions below it.
+  @include from($bp-phone) {
+    @include upto($bp-nav) {
+      .detail-header.compact .deck-line--facts .deck-btn,
+      .detail-header.compact .deck-line--actions > * {
+        padding-inline: var(--space-2);
+      }
+      // A long pair takes a second line inside the button, not one of its own, and the
+      // button never stretches past its words.
+      .detail-header.compact .tool-btn--cmdr {
+        flex: 1 1 10rem;
+        max-width: max-content;
+        min-width: 0;
+      }
+    }
+  }
+
   // Count and price, drawn as the binder draws its own (app-collection-tools' .tools-meta).
   .deck-totals {
     @include dotted-facts;

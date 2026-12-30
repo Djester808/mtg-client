@@ -128,11 +128,33 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
         if (scale === 1) {
           for (const box of Object.values(row))
             expect(box.height, where).toBeCloseTo(ctlHeight(info.project.use.hasTouch, width), 0);
-          if (!panel) expect(b.actions!.top, where).toBeCloseTo(b.format.top, 0);
+          // At 640 px, and beside a long commander pair, the actions take the next line.
+          if (!panel && state === 'normal' && width >= 744)
+            expect(middle(b.actions!), where).toBeCloseTo(middle(b.format), 0);
+        }
+        if (!panel) {
+          // The commander stays named on the page, on the format's line.
+          const commander = page.locator('.deck-line--facts .tool-btn--cmdr');
+          await expect(commander).toContainText(
+            state === 'pair' ? 'Tymna the Weaver + Thrasios, Triton Hero' : 'Choose commander',
+          );
+          const box = (await commander.boundingBox())!;
+          if (scale === 1) {
+            expect(box.y + box.height / 2, where).toBeCloseTo(middle(b.format), 0);
+            // Never a tall column of one word a line.
+            expect(box.height, where).toBeLessThanOrEqual(
+              ctlHeight(info.project.use.hasTouch, width) + 0.5,
+            );
+          }
+        } else {
+          await expect(page.locator('.view-trigger')).toHaveAccessibleName(
+            'View: Stacks · by Type',
+          );
         }
         expect(b.card!.top, where).toBeGreaterThanOrEqual(view.top + view.height);
         expect(b.card!.top, where).toBeLessThanOrEqual(view.top + (scale === 1 ? 110 : 150));
-        if (scale === 1 && state === 'normal') expect(b.card!.top, where).toBeLessThanOrEqual(360);
+        if (scale === 1 && state === 'normal')
+          expect(b.card!.top, where).toBeLessThanOrEqual(width >= 744 ? 360 : 400);
         if (width === 744 && state === 'normal' && scale === 1) {
           await page.locator('.filter-input').focus();
           const stops = page.locator(
@@ -152,7 +174,7 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
 test('workspace rows keep the binder search beside Filters, View and Select', async ({
   page,
   context,
-}) => {
+}, info) => {
   await routeFixtures(page);
   await openRoute(page, context, {
     id: 'collection-detail',
@@ -162,23 +184,55 @@ test('workspace rows keep the binder search beside Filters, View and Select', as
   });
   await fonts(page, 'dejavu');
   await sweep(page, {
-    widths: [744, 834, 899],
+    widths: [640, 744, 834, 899],
     height: 800,
     scales: [1, 2],
     each: async ({ width, scale, where }) => {
       const name = 'binder-' + width + '-' + scale;
       await capture(page, name);
       await noHorizontalScroll(page, where);
-      if (scale === 1) {
-        const tools = await page
-          .locator('.filter-input,.filters-trigger,.view-trigger,.collection-select')
-          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
-        expect(tools, where).toHaveLength(4);
-        expect(new Set(tools).size, where).toBe(1);
+      if (scale !== 1) return;
+      const g = await page.evaluate(() => {
+        const all = (selector: string) =>
+          Array.from(document.querySelectorAll(selector), (e) => e.getBoundingClientRect());
+        const header = document.querySelector('app-collection-detail .detail-header')!;
+        const pad = parseFloat(getComputedStyle(header).paddingRight);
+        return {
+          tools: all('.filter-input,.filters-trigger,.view-trigger,.collection-select'),
+          actions: all('app-collection-detail .header-actions > button'),
+          search: all('app-card-grid-filters .filter-input')[0].width,
+          back: all('app-collection-detail .detail-header .back-btn')[0].width,
+          card: all('app-collection-detail .card-wrap')[0].top,
+          left: header.getBoundingClientRect().left + pad,
+          right: header.getBoundingClientRect().right - pad,
+        };
+      });
+      expect(g.tools, where).toHaveLength(4);
+      expect(new Set(g.tools.map((t) => t.top)).size, where).toBe(1);
+      expect(g.search, where).toBeGreaterThanOrEqual(240);
+      expect(g.tools[3].right, where).toBeLessThanOrEqual(g.right + 0.5);
+      // One row of five at their own widths, ending on the right edge.
+      expect(g.actions, where).toHaveLength(5);
+      expect(new Set(g.actions.map((a) => a.top)).size, where).toBe(1);
+      expect(g.actions[4].right, where).toBeCloseTo(g.right, 0);
+      expect(g.actions[0].left, where).toBeGreaterThan(g.left + 8);
+      // The way back is its arrow alone, and keeps its word as its name.
+      expect(g.back, where).toBeCloseTo(ctlHeight(info.project.use.hasTouch, width), 0);
+      await expect(page.locator('app-collection-detail .back-btn')).toHaveAccessibleName(
+        'Collections',
+      );
+      if (width === 640) {
+        await expect(page.locator('.view-trigger')).toHaveText('Name ↑', {
+          useInnerText: true,
+        });
+        expect(g.card, where).toBeLessThanOrEqual(300);
       }
+      if (width === 744) expect(Math.round(g.card), where).toBeLessThanOrEqual(291);
     },
   });
 });
+
+const middle = (r: { top: number; height: number }) => r.top + r.height / 2;
 
 /** The drawn boxes of the header's lines and what follows them. */
 function boxes(page: Page) {
