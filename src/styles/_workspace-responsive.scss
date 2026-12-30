@@ -269,9 +269,6 @@
     // A tall phone: the search is as high as its controls until it has something to show, and
     // then the list keeps about four rows. The search is the sized pane either way, so Undo
     // takes its room from the list and no button moves.
-    // A tall phone: the search is as high as its controls until it has something to show, and
-    // then the list keeps about four rows. The search is the sized pane either way, so Undo
-    // takes its room from the list and no button moves.
     @media (min-height: 700px) {
       .detail-shell > .detail-body > app-card-search-panel.is-board.is-open:not(.has-answer) {
         flex: 0 0 auto;
@@ -296,21 +293,50 @@
         top: 0;
         z-index: layers.local(2);
         background: var(--bg-deep);
+        // At large text a fraction of the line scrolling under it showed.
+        box-shadow: 0 1px 0 var(--bg-deep);
       }
       > .panel-body {
         min-height: calc(3 * var(--ctl-h));
+      }
+      // Open filters keep their button and count under the field, so a chip low in the
+      // list still shows its answer.
+      &:has(.fx-toggle:not(.is-collapsed)) {
+        scroll-padding-top: calc(2 * var(--ctl-h) + 28px);
+      }
+      .fx-toggle:not(.is-collapsed),
+      .fx-toggle:not(.is-collapsed) ~ .facet-count {
+        position: sticky;
+        top: calc(var(--ctl-h) + 20px);
+        // Over the Includes/Only/Exactly labels and the other chips that pass under.
+        z-index: layers.local(9);
+        background: var(--bg-deep);
+        box-shadow: 0 0 0 4px var(--bg-deep);
       }
       // Clear appears with the first filter: last, as in the DOM, so no chip moves down.
       .panel-filters .clear-btn {
         order: 8;
       }
-      .facet-count {
-        display: block;
-        align-self: center;
+      // One width, taken as soon as the filters open: the button does not move when the
+      // count arrives.
+      .facet-count.is-shown,
+      .fx-toggle:not(.is-collapsed) ~ .facet-count {
+        display: flex;
+        // A share at most: on a short wide screen at large text it must not wrap under
+        // the button, where the two stick on top of each other.
+        flex: 0 0 min(4.5em, 28%);
+        align-self: stretch;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        // Two lines stay inside the button's height, so the chips do not move.
+        line-height: 1.05;
         font-size: calc(var(--type-min) * var(--text-scale, 1));
       }
-      .fx-toggle:has(~ .facet-count) {
+      .fx-toggle:not(.is-collapsed),
+      .fx-toggle:has(~ .facet-count.is-shown) {
         flex: 1 1 0;
+        min-width: 0;
       }
       // With an answer the body is as high as the room under the field, so it can be
       // scrolled to stand just there.

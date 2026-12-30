@@ -295,16 +295,14 @@
           <ng-container *ngTemplateOutlet="flags"></ng-container>
         </span>
         <!-- A sign of a filter's answer where the answer itself is out of sight. Plain
-             text: nothing here announces. -->
-        <span facetActions *ngIf="answeredByFilter && searched && !loading" class="facet-count">
-          {{
-            searchError
-              ? 'Search failed'
-              : results.length +
-                (hasMore ? '+' : '') +
-                (results.length === 1 ? ' result' : ' results')
-          }}
-        </span>
+             text: nothing here announces. Empty until then, so open filters keep its room. -->
+        <span
+          facetActions
+          *ngIf="collectionId && boardMode"
+          class="facet-count"
+          [class.is-shown]="filterCount"
+          >{{ filterCount }}</span
+        >
         <!-- Set picker rides the CMC line, the same slot the deck bar projects into. -->
         <div class="filter-group filter-group-set" facetTrail>
           <span class="filter-label">Set</span>

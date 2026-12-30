@@ -66,6 +66,20 @@ describe('CardSideListComponent', () => {
     expect(sep.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('turns off the foil minus at 0 and says why', () => {
+    fixture.componentRef.setInput('foilMode', true);
+    fixture.componentRef.setInput('cards', [makeEntry({ quantity: 2, quantityFoil: 0 })]);
+    fixture.detectChanges();
+    const minus: HTMLButtonElement = fixture.nativeElement.querySelector('.row-dec.row-foil');
+    const removed = jasmine.createSpy();
+    component.rowDecFoil.subscribe(removed);
+    expect(minus.getAttribute('aria-disabled')).toBe('true');
+    expect(minus.getAttribute('aria-label')).toBe('Remove one foil Krenko, Mob Boss: none owned');
+    expect(minus.disabled).toBeFalse();
+    minus.click();
+    expect(removed).not.toHaveBeenCalled();
+  });
+
   it('turns off the regular minus on a foil-only card, says why and keeps the total', () => {
     const show = (quantity: number, quantityFoil: number) => {
       fixture.componentRef.setInput('foilMode', true);

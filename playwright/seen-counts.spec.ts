@@ -614,17 +614,34 @@ for (const [width, height, scale] of [
       }
     });
 
-for (const [width, height] of [
-  [667, 375],
-  [320, 568],
+/** Whether a tap on the middle of the element lands on it. */
+const uncovered = (el: Element) => {
+  const r = el.getBoundingClientRect();
+  return el.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+};
+
+for (const [width, height, scale] of [
+  [667, 375, 1],
+  [667, 375, 2],
+  [320, 568, 1],
+  [320, 568, 2],
+  [375, 667, 1],
+  [375, 667, 2],
 ] as const)
-  test(`Build rows keep a tapped filter in place, ${width} x ${height}`, async ({ page }, info) => {
+  test(`Build rows keep a tapped filter in place, ${width} x ${height} at ${scale}`, async ({
+    page,
+  }, info) => {
     test.skip(!info.project.use.hasTouch);
     await resize(page, { width, height });
     await buildSearch(page, [signetCard()]);
+    await textScale(page, scale);
+    await settle(page);
     const panel = page.locator('app-card-search-panel');
-    await panel.getByRole('button', { name: 'Filters' }).tap();
-    const chip = panel.locator('[data-chips="colors"] button').first();
+    const filters = panel.getByRole('button', { name: 'Filters' });
+    await filters.tap();
+    await settle(page);
+    const toggle = (await filters.boundingBox())!;
+    const chip = panel.locator('[data-chips="types"]').getByRole('button', { name: 'Artifact' });
     await chip.scrollIntoViewIfNeeded();
     await settle(page);
     const before = (await chip.boundingBox())!;
@@ -633,9 +650,90 @@ for (const [width, height] of [
     await expect(panel.locator('.results-list .result-row').first()).toBeAttached();
     await settle(page);
     expect((await chip.boundingBox())!.y).toBe(before.y);
-    // The answer shows beside Filters, and is not a second announcement.
+    expect(await chip.evaluate(uncovered)).toBe(true);
+    // The answer shows beside Filters, in sight, and is not a second announcement.
     const count = panel.locator('.facet-count');
     await expect(count).toHaveText('1 result');
+    await expect(count).toBeInViewport({ ratio: 1 });
+    expect(await count.evaluate(uncovered)).toBe(true);
+    const after = (await filters.boundingBox())!;
+    expect([after.x, after.width]).toEqual([toggle.x, toggle.width]);
     await expect(count).not.toHaveAttribute('aria-live');
     await expect(count).not.toHaveAttribute('role');
+    // Nothing that scrolls under the stuck row paints over it.
+    const over = await panel.evaluate((pane) => {
+      const toggle = pane.querySelector('.fx-toggle')!;
+      const found = new Set<string>();
+      for (let top = 0; top <= pane.scrollHeight - pane.clientHeight; top += 8) {
+        pane.scrollTop = top;
+        const r = toggle.getBoundingClientRect();
+        const floor = pane.querySelector('.search-wrap')!.getBoundingClientRect().bottom;
+        if (Math.abs(r.top - floor) > 1) continue;
+        for (let x = r.left + 4; x < r.right; x += 12)
+          for (let y = r.top + 4; y < r.bottom; y += 8) {
+            const hit = document.elementFromPoint(x, y)!;
+            if (!toggle.contains(hit)) found.add(hit.textContent!.trim());
+          }
+      }
+      return [...found];
+    });
+    expect(over).toEqual([]);
+  });
+
+for (const [width, height, scale] of [
+  [414, 700, 2],
+  [320, 568, 1],
+] as const)
+  for (const moved of [false, true])
+    test(`Build rows answer a typed search after the field lost focus, ${width} x ${height}, moved on ${moved}`, async ({
+      page,
+    }, info) => {
+      test.skip(!info.project.use.hasTouch);
+      await resize(page, { width, height });
+      await buildSearch(page, [signetCard()]);
+      await textScale(page, scale);
+      await settle(page);
+      const panel = page.locator('app-card-search-panel');
+      const field = panel.locator('.search-input');
+      await field.fill('Arcane Signet');
+      await field.blur();
+      if (moved) await page.locator('app-card-side-list .side-list-row .row-inc').first().focus();
+      await runDebounce(page);
+      const result = panel.locator('.results-list .result-row').first();
+      await expect(result).toBeAttached();
+      await settle(page);
+      if (moved) expect(await panel.evaluate((e) => e.scrollTop)).toBe(0);
+      else await expect(result).toBeInViewport({ ratio: width === 320 ? 0.9 : 1 });
+    });
+
+for (const open of [false, true])
+  test(`Build rows Shift+Tab to Filters never stops under the field, open ${open}`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width: 320, height: 568 });
+    await buildSearch(page, [signetCard()]);
+    const panel = page.locator('app-card-search-panel');
+    const filters = panel.getByRole('button', { name: 'Filters' });
+    if (open) await filters.tap();
+    await panel.locator('.search-input').focus();
+    await search(page, 'Arcane Signet');
+    await expect(panel.locator('.results-list .result-row').first()).toBeAttached();
+    await settle(page);
+    await panel.locator('.results-list button').last().focus();
+    const stops: string[] = [];
+    for (let i = 0; i < 60; i++) {
+      await page.keyboard.press('Shift+Tab');
+      const covered = await page.evaluate(() => {
+        const el = document.activeElement!;
+        if (!el.closest('.panel-filters')) return null;
+        const r = el.getBoundingClientRect();
+        const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+        return el.contains(hit) || hit?.contains(el) ? '' : el.textContent!.trim() || el.tagName;
+      });
+      if (covered) stops.push(covered);
+      if (await filters.evaluate((b) => b === document.activeElement)) break;
+    }
+    await expect(filters).toBeFocused();
+    expect(stops).toEqual([]);
   });

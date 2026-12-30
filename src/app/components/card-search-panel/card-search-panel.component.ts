@@ -351,8 +351,25 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this.searched;
   }
 
-  /** The last answer came while the reader was on a filter: its count shows beside Filters. */
+  /** The last answer is not the typed one being brought into view: its count shows beside Filters. */
   answeredByFilter = false;
+
+  get filterCount(): string {
+    if (!this.answeredByFilter || !this.searched || this.loading) return '';
+    if (this.searchError) return 'Search failed';
+    const noun = this.results.length === 1 ? ' result' : ' results';
+    return this.results.length + (this.hasMore ? '+' : '') + noun;
+  }
+
+  /** The pending search was typed, and the reader has not turned to anything else since. */
+  private typedAsk = false;
+
+  @HostListener('document:focusin', ['$event'])
+  @HostListener('document:wheel', ['$event'])
+  @HostListener('document:touchmove', ['$event'])
+  onTurnedAway(e: Event): void {
+    if (e.target !== this.elRef.nativeElement.querySelector('.search-input')) this.typedAsk = false;
+  }
 
   /**
    * Brings a typed search's answer up under the field, in binder Build where the panel
@@ -361,8 +378,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private showAnswer(): void {
     if (!this.collectionId || !this.boardMode) return;
     const host: HTMLElement = this.elRef.nativeElement;
-    const field = host.querySelector('.search-input');
-    this.answeredByFilter = document.activeElement !== field;
+    this.answeredByFilter = !this.typedAsk;
+    this.typedAsk = false;
     if (this.answeredByFilter) return;
     afterNextRender(
       () => {
@@ -709,6 +726,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         this.allSets = sets;
         this.cdr.markForCheck();
       });
+
+    this.searchText.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => (this.typedAsk = true));
+    this.filterChange$.pipe(takeUntil(this.destroy$)).subscribe(() => (this.typedAsk = false));
 
     // Main search pipeline
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
