@@ -178,8 +178,7 @@
               @if (coverUri(deck)) {
                 <i class="no-cover-icon bi bi-image"></i>
               } @else {
-                <span class="no-art">{{ deck.cardCount ? 'No picture' : 'No cards yet' }}</span>
-                <i class="no-art-icon bi bi-image"></i>
+                <app-no-art [cards]="cardTotal(deck)"></app-no-art>
               }
             </app-tile-art>
 

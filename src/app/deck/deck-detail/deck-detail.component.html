@@ -1463,6 +1463,7 @@
   <ng-container *ngIf="deck$ | async as deck">
     <app-cover-picker-modal
       *ngIf="showDetailCoverPicker"
+      [allowRemoval]="true"
       [currentCoverUri]="deck.coverUri ?? null"
       (coverSelected)="onDetailCoverSelected($event)"
       (closed)="closeDetailCoverPicker()"

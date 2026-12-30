@@ -86,6 +86,12 @@ libraryTest(
       await expect(trigger).toBeFocused();
     }
     await expect(tile(2).locator('.deck-cover')).toHaveAttribute('aria-hidden', 'true');
+    // From 640 px, My order's drag handle makes the menu corner its widest: measure with it.
+    if (info.project.name === 'desktop-1280') {
+      await page.getByRole('combobox', { name: /Sort decks/ }).click();
+      await page.getByRole('option', { name: 'My order' }).click();
+      await expect(tile(0).locator('.drag-handle')).toBeAttached();
+    }
     await sweep(page, {
       widths: info.project.name === 'desktop-1280' ? [744, 1280, 1920] : [375, 320],
       scales: [1, 2],
@@ -112,6 +118,17 @@ libraryTest(
               top: Math.round(box(el).top),
               height: box(el).height,
               cover: [box(cover).width, box(cover).height],
+              facts: box(el.querySelector('.deck-facts')!).height,
+              // Lines of the name that run under the menu button.
+              under: (() => {
+                const range = document.createRange();
+                range.selectNodeContents(text);
+                const menu = box(el.querySelector('.menu-btn')!);
+                return Array.from(range.getClientRects()).filter(
+                  (l) =>
+                    l.right > menu.left + 0.5 && l.top < menu.bottom - 0.5 && l.bottom > menu.top,
+                ).length;
+              })(),
               fill: words ? getComputedStyle(cover).backgroundColor : null,
               cut: name.scrollHeight - name.clientHeight,
               out: Math.round(box(name.querySelector('a')!).right - box(el).right),
@@ -131,6 +148,9 @@ libraryTest(
           expect(t.out, where).toBeLessThanOrEqual(0);
           expect(t.broken, where).toEqual([]);
           expect(t.wordsOut, where).toBeLessThanOrEqual(0);
+          // Format, count and price on one line.
+          if (width === 1280 && scale === 1) expect(t.facts, where).toBeLessThan(30);
+          expect(t.under, where).toBe(0);
           // Clear, whatever colour forced colours gives the clear fill.
           if (t.fill !== null) expect(t.fill, where).toMatch(/, 0\)$/);
           for (const other of drawn.filter((o) => o.top === t.top))
@@ -160,6 +180,13 @@ for (const id of ['collection', 'deck'] as const) {
       const deck = JSON.parse(readFileSync(join(__dirname, 'fixtures/deck-detail.json'), 'utf8'));
       deck.cards[0].cardDetails.name = longName;
       await page.route(/\/api\/decks\/[a-f0-9-]+$/, (route) => route.fulfill({ json: deck }));
+    } else {
+      const binders = JSON.parse(
+        readFileSync(join(__dirname, 'fixtures/collections.json'), 'utf8'),
+      );
+      const id = binders[1].id.slice(0, -1) + '9';
+      binders.push({ ...binders[1], id, name: 'Wishlist', cardCount: 0 });
+      await page.route('**/api/collections', (route) => route.fulfill({ json: binders }));
     }
     await page.route('https://cards.scryfall.io/**', (route) => {
       blocked.push(route.request().url());
@@ -168,9 +195,11 @@ for (const id of ['collection', 'deck'] as const) {
     const list = ROUTES.find((route) => route.id === id)!;
     await openRoute(page, context, list);
     expect(blocked.some((url) => url.includes('/art_crop/'))).toBe(true);
-    // The second deck of the fixture has no cover at all: words, not the failed icon.
-    await expect(page.locator('.no-cover-icon')).toHaveCount(collection ? 2 : 1);
-    await expect(page.locator('.no-art')).toHaveText(collection ? [] : ['No picture']);
+    // No cover is said in words, by decks and binders alike; the icon is for art that failed.
+    await expect(page.locator('.no-cover-icon')).toHaveCount(1);
+    await expect(page.locator('.no-art')).toHaveText(
+      collection ? ['No cover', 'No cards yet'] : ['No cover'],
+    );
 
     await page.getByRole('link', { name: collection ? 'Binder' : 'Pauper Faeries' }).click();
     const names = page.locator('.ct-placeholder');

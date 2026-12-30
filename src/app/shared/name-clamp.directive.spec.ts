@@ -5,7 +5,7 @@ import { NameClampToggleComponent } from '../components/name-clamp-toggle/name-c
 import { settleLayout } from '../testing/layout-settle';
 import { NameClampDirective } from './name-clamp.directive';
 
-// The clamp the tile-name mixin sets, written out so a line is exactly 20 px and a line
+// The clamp the name-clamp mixin sets, written out so a line is exactly 20 px and a line
 // break is a line (pre-line), which makes "three lines" and "four lines" exact.
 @Component({
   standalone: true,

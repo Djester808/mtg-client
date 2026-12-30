@@ -2665,6 +2665,27 @@ describe('DeckDetailComponent — detail cover picker', () => {
     expect(component.showDetailCoverPicker).toBeFalse();
   });
 
+  it('removes a chosen cover from the window: the save sends exactly {"coverUri":null}', async () => {
+    const { component, fixture, store } = await setup();
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck(), coverUri: 'art.jpg' } },
+    });
+    component.openDetailCoverPicker(makeDeck());
+    fixture.detectChanges();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.cp-remove')!.click();
+
+    const sent = (store.dispatch as jasmine.Spy).calls
+      .allArgs()
+      .map(([action]) => action)
+      .filter((action) => action.type === DeckActions.updateDeckMeta.type);
+    expect(sent.length).toBe(1);
+    const { type: _type, id, ...patch } = sent[0];
+    expect(id).toBe('deck-1');
+    expect(JSON.stringify(patch)).toBe('{"coverUri":null}');
+  });
+
   it('onDetailCoverSelected with null removes cover', async () => {
     const { component, store } = await setup();
     component.onDetailCoverSelected(null);

@@ -10,6 +10,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import {
   FormsModule,
@@ -56,6 +57,7 @@ import { injectSaveAnswer } from '../../store/save-answer';
   imports: [
     CommonModule,
     TileArtComponent,
+    NoArtComponent,
     FormsModule,
     ReactiveFormsModule,
     CoverPickerModalComponent,

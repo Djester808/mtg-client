@@ -17,6 +17,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import {
@@ -69,6 +70,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     SelectMenuComponent,
     CommonModule,
     TileArtComponent,
+    NoArtComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterLink,
@@ -406,10 +408,15 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.deleteTarget = deck;
     this.deleteMessage = describeDeletion(
       'deck',
-      deck.cardCount + (deck.sideboardCount ?? 0) + (deck.maybeboardCount ?? 0),
+      this.cardTotal(deck),
       deck.isPublished ? 'its forum post and every comment on it' : undefined,
     );
     this.cdr.markForCheck();
+  }
+
+  /** Every card the deck holds: main, sideboard and maybeboard. */
+  cardTotal(deck: DeckDto): number {
+    return deck.cardCount + (deck.sideboardCount ?? 0) + (deck.maybeboardCount ?? 0);
   }
 
   confirmDelete(): void {

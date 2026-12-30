@@ -91,9 +91,21 @@ describe('Deck list display-only cover', () => {
   });
 
   it('says why a tile has no picture, and keeps the icon for a picture that failed', () => {
-    const t = openList([row, { ...deck, id: 'b', cardCount: 0 }, { ...deck, id: 'c' }]);
+    const t = openList([
+      row,
+      { ...deck, id: 'b', cardCount: 0 },
+      { ...deck, id: 'c' },
+      { ...deck, id: 'd', cardCount: 0, sideboardCount: 3 },
+      { ...deck, id: 'e', cardCount: 0, maybeboardCount: 2 },
+    ]);
     const words = (id: string) => t.find('[data-deck-id=' + id + '] .no-art')?.textContent?.trim();
-    expect(['a', 'b', 'c'].map(words)).toEqual([undefined, 'No cards yet', 'No picture']);
+    expect(['a', 'b', 'c', 'd', 'e'].map(words)).toEqual([
+      undefined,
+      'No cards yet',
+      'No cover',
+      'No cover',
+      'No cover',
+    ]);
     t.find('.deck-cover img').dispatchEvent(new Event('error'));
     t.draw();
     expect(words('a')).toBeUndefined();
@@ -186,7 +198,7 @@ describe('Deck list display-only cover', () => {
     t.save({ coverUri: null });
     // The save's answer has no automatic cover (only the list has one): words until the reread.
     expect(t.art()).toBeUndefined();
-    expect(t.find('.no-art').textContent?.trim()).toBe('No picture');
+    expect(t.find('.no-art').textContent?.trim()).toBe('No cover');
     t.list([row]);
     expect(t.art()).toBe(auto);
   });

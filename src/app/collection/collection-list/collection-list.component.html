@@ -62,7 +62,11 @@
         >
           <!-- Cover art -->
           <app-tile-art class="col-cover" [src]="coverUri(col)">
-            <i class="no-cover-icon bi bi-image"></i>
+            @if (coverUri(col)) {
+              <i class="no-cover-icon bi bi-image"></i>
+            } @else {
+              <app-no-art [cards]="col.cardCount"></app-no-art>
+            }
           </app-tile-art>
 
           <div class="col-info">

@@ -281,30 +281,6 @@
 }
 .deck-cover {
   @include library-cover;
-  // Measured in the words' own size, so the query below asks whether a word fits.
-  container-type: inline-size;
-  font-size: calc(12px * var(--text-scale, 1));
-  // No picture to show: the tile's own surface, not a grey box.
-  &:has(.no-art) {
-    background: none;
-  }
-}
-.no-art {
-  padding: 0 4px;
-  text-align: center;
-  line-height: 1.4;
-}
-.no-art-icon {
-  display: none;
-}
-// A phone's art column at large text is narrower than "picture": the icon alone.
-@container (max-width: 5.5em) {
-  .no-art {
-    display: none;
-  }
-  .no-art-icon {
-    display: block;
-  }
 }
 .deck-info {
   @include library-info;
@@ -342,6 +318,23 @@
 }
 .deck-actions {
   @include library-tile-actions;
+}
+// The float ends above the facts, which then have the tile's width: the price stays on their
+// line at 1280 (MtgEngine#1099). It still reaches a name's second line, so that line stops short
+// of the menu, and the drag handle sits beside the menu so the float is no taller with it.
+@include from($bp-phone) {
+  .deck-actions {
+    flex-direction: row;
+    margin-bottom: -8px;
+  }
+  // The facts' own box stays clear of floats, so the gap above the facts goes outside it: it
+  // then starts under the menu.
+  .deck-meta {
+    margin-top: 4px;
+  }
+  .deck-facts {
+    margin-top: 0;
+  }
 }
 .menu-btn {
   @include library-menu-button;

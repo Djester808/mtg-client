@@ -805,9 +805,8 @@ describe('CollectionListComponent — a wrapping tile name', () => {
     expect(card.scrollWidth).toBe(card.clientWidth);
   });
 
-  it('adds no button and no height to a short name', async () => {
+  it('keeps a short name on one line', async () => {
     const { el } = await withNames(['Mono Red']);
-    expect(el.querySelector('.name-toggle')).toBeNull();
     const name = el.querySelector<HTMLElement>('.col-name')!;
     expect(name.getBoundingClientRect().height).toBeLessThan(30);
   });

@@ -818,11 +818,6 @@ describe('DeckListComponent — a wrapping tile name', () => {
     expect(name.scrollHeight).toBe(name.clientHeight);
     expect(el.querySelector('.name-toggle')).toBeNull();
   });
-
-  it('adds no button to a short name', async () => {
-    const { el } = await withNames(['Elves']);
-    expect(el.querySelector('.name-toggle')).toBeNull();
-  });
 });
 
 // ── Offline: a list that did not load, and the reason on every write (#447, #449) ──

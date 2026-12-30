@@ -1,8 +1,8 @@
 // A name cut after `--name-lines` lines (MtgEngine#318, #431). It wraps, breaks inside a word
 // only when the word alone is wider than its box, and ends in an ellipsis past the last line.
 // NameClampDirective reads `--name-lines` to know when to offer the whole name, and puts
-// `is-name-expanded` on its host so `name-clamp-expanded` can lift the cut. Used by the
-// binder title in the collection header.
+// `is-name-expanded` on its host so `name-clamp-expanded` can lift the cut. Only the binder
+// title in the collection header is clamped; the list tiles show the whole name (`tile-name`).
 @mixin name-clamp($lines: 3) {
   --name-lines: #{$lines};
   overflow-wrap: anywhere;
