@@ -3001,6 +3001,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   trackByIdx(index: number): number {
     return index;
   }
+  /** A reread (the server came back) keeps each row: a new one would replay its arrival. */
+  trackByCardId(_index: number, card: CollectionCardDto): string {
+    return card.id;
+  }
   trackByGroupKey(_index: number, group: CardSection): string {
     return group.key;
   }
