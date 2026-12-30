@@ -261,6 +261,23 @@ describe('CardSearchPanelComponent — search flags (state)', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('keeps its room for an answer until the field is empty', () => {
+    expect(component.hasAnswer).toBeFalse();
+    component.searchText.setValue('t:landc:r');
+    component.searched = true;
+    expect(component.hasAnswer).toBeTrue();
+    // The key after a refused search: no rows yet, but the panes must not move.
+    component.searched = false;
+    component.searchText.setValue('t:landc:');
+    expect(component.hasAnswer).toBeTrue();
+    component.searchText.setValue('  ');
+    expect(component.hasAnswer).toBeFalse();
+    // Emptied after a refusal: the next words get no room before their search.
+    component.searched = false;
+    component.searchText.setValue('x');
+    expect(component.hasAnswer).toBeFalse();
+  });
+
   it('preserves etched finish and language when adding from search', () => {
     component.searchSelectedScryfallId.set('o', 'p');
     component.addLanguage = 'ja';

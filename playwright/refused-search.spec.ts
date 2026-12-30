@@ -8,6 +8,7 @@ import {
   openRoute,
   openScreen,
   resize,
+  settleLayout,
   test,
   textScale,
   tokenDump,
@@ -137,3 +138,51 @@ for (const screen of ['home', 'add', 'explore', 'backdrop']) {
     },
   );
 }
+
+test('binder Build panes hold still while a refused search is edited', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375', 'the panes share the height only on a phone');
+  await openScreen(page, context, 'binder');
+  await page.getByRole('button', { name: /^View:/ }).click();
+  await page.getByRole('dialog', { name: 'View' }).getByRole('button', { name: 'Build' }).click();
+  await page.route('**/api/cards/search?*', (r) =>
+    new URL(r.request().url()).searchParams.get('q')!.includes('t:landc:')
+      ? r.fulfill({
+          status: 400,
+          contentType: 'application/problem+json',
+          json: { status: 400, detail: 'Put a space before each filter.' },
+        })
+      : r.fulfill({ json: [] }),
+  );
+  const field = page.locator('app-card-search-panel .search-input');
+  const reason = page.locator('app-card-search-panel app-load-error .le-text');
+  // openScreen freezes Date: move it past the pause before the sentence is shown.
+  const pause = async () => page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+  await field.fill('t:landc:r');
+  await pause();
+  await expect(reason).toBeVisible();
+  await settleLayout(page);
+  await page.evaluate(() => {
+    const seen = new Set<string>();
+    const frame = () => {
+      seen.add(
+        ['app-card-search-panel', 'app-card-side-list']
+          .map((pane) => document.querySelector(pane)!.getBoundingClientRect().height)
+          .join(),
+      );
+      requestAnimationFrame(frame);
+    };
+    frame();
+    Object.assign(window, { seen });
+  });
+  await field.press('End');
+  await field.press('g');
+  // The sentence goes with the key and comes back with the new answer.
+  await expect(reason).toHaveCount(0);
+  await pause();
+  await expect(reason).toBeVisible();
+  const heights = await page.evaluate(() => [...(window as unknown as { seen: Set<string> }).seen]);
+  expect(heights).toHaveLength(1);
+});

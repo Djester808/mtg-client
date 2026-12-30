@@ -299,7 +299,7 @@ test('Explore explains both card filters and wraps missing art names at double s
   await openRoute(page, context, {
     id: 'explore',
     path: '/community/explore',
-    ready: '.card-preview span',
+    ready: '.card-preview',
   });
   const hint = 'Names or oracle IDs, separated by commas';
   await capture(page, 'explore-fields', page.locator('.explore-filters').last());
@@ -352,11 +352,20 @@ test('Explore explains both card filters and wraps missing art names at double s
     if (size !== width) await resize(page, { width: size, height: 667 });
     for (const mode of ['grid', 'rows']) {
       await view.selectOption(mode);
-      await capture(page, 'explore-no-art-double-' + mode + '-' + size, button.locator('..'));
-      const fits = await button.evaluate((el) => {
+      const entry = button.locator('..');
+      await capture(page, 'explore-no-art-double-' + mode + '-' + size, entry);
+      // The grid's face has room for the name. A row's thumbnail shows the icon alone and the
+      // name stands beside it (MtgEngine#1114).
+      const thumbnail = mode === 'rows';
+      await expect(button.locator('b')).toBeVisible({ visible: !thumbnail });
+      await expect(button.locator('i.bi')).toBeVisible({ visible: thumbnail });
+      const words = entry.locator(thumbnail ? '.entry-info a' : 'b');
+      const fits = await words.evaluate((el, thumbnail) => {
         const range = document.createRange();
-        const node = el.querySelector('span')!.firstChild!;
-        const box = el.getBoundingClientRect();
+        const node = el.firstChild!;
+        const box = el
+          .closest(thumbnail ? '.explore-entry' : '.card-preview')!
+          .getBoundingClientRect();
         return Array.from(node.textContent!.matchAll(/\S+/g), (m) => {
           range.setStart(node, m.index!);
           range.setEnd(node, m.index! + m[0].length);
@@ -369,7 +378,7 @@ test('Explore explains both card filters and wraps missing art names at double s
             r.bottom <= box.bottom
           );
         });
-      });
+      }, thumbnail);
       expect.soft(fits, mode + ' ' + size).toEqual([true, true, true]);
     }
   }

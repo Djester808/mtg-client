@@ -370,9 +370,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this._isOpen;
   }
 
-  /** A search is running or answered: the panel makes room for it (MtgEngine#1111). */
+  /** A search is running or answered: the panel makes room for it (MtgEngine#1111), and keeps
+   * the room while the field holds words, so no pane jumps at the key after a refusal. */
   @HostBinding('class.has-answer') get hasAnswer() {
-    return this.searched;
+    return this.searched || (this.hadAnswer && !!this.searchText.value?.trim());
   }
 
   /** The last answer is not the typed one being brought into view: its count shows beside Filters. */

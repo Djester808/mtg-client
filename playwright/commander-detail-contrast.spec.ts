@@ -166,7 +166,7 @@ test('the glyph over the commander’s card reads on the palest card', async ({
   await open(page, context);
   // The card itself, as pale as a card gets.
   await page
-    .locator('.cd-card-placeholder')
+    .locator('.cd-card-img.no-cover')
     .evaluate((e) => ((e as HTMLElement).style.background = '#fff'));
   await page.locator('.cd-card-wrap').hover();
   const hint = page.locator('.cd-card-hover-hint');
@@ -249,12 +249,12 @@ test('the empty page and the failed suggestions hold their contrast', async ({ p
   await holds(page, 'empty page and failed suggestions', 20);
 });
 
-test('the initials that stand in for a commander’s missing art hold their contrast', async ({
+test('the icons that stand in for a commander’s missing art hold their contrast', async ({
   page,
   context,
 }) => {
   await open(page, context, { profile: { ...COMMANDER_PAGE.profile, imageUriArtCrop: null } });
-  await expect(page.locator('.cd-deck-img-placeholder')).toHaveCount(4);
+  await expect(page.locator('.cd-deck-img .bi-image')).toHaveCount(4);
   await holds(page, 'no art', 60);
 });
 
@@ -291,7 +291,7 @@ test('Community Cards and neighbouring links announce each name once with art', 
     },
   });
   await askForSuggestions(page);
-  await expect(page.locator('.cd-card-img')).toHaveAttribute('alt', profile.name);
+  await expect(page.locator('.cd-card-wrap')).toHaveAccessibleName(profile.name);
   const body = await page.locator('body').evaluate((el) => getComputedStyle(el).fontFamily);
   expect
     .soft(await page.locator('.deck-search').evaluate((el) => getComputedStyle(el).fontFamily))
@@ -300,6 +300,8 @@ test('Community Cards and neighbouring links announce each name once with art', 
     .soft(page.locator('.cd-card-row'))
     .toHaveAccessibleName(/^Sol Ring Artifact(?!.*Sol Ring)/);
   for (const selector of ['.cd-card-art', '.suggest-card-img', '.cd-deck-img', '.similar-img']) {
-    await expect.soft(page.locator(selector).first()).toHaveAttribute('alt', '', { timeout: 1000 });
+    await expect
+      .soft(page.locator(selector + ' img').first())
+      .toHaveAttribute('alt', '', { timeout: 1000 });
   }
 });

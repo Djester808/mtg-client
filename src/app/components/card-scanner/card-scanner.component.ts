@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
   Output,
@@ -65,6 +66,7 @@ const ALPHA = 0.25; // smoothing factor for bounding box
   selector: 'app-card-scanner',
   standalone: true,
   imports: [
+    TileArtComponent,
     LoadErrorComponent,
     CommonModule,
     ManaCostComponent,

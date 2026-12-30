@@ -354,7 +354,14 @@ for (const variant of ['normal', 'large', '320', '320large']) {
           add ? 'add-more' : 'home-more',
           pages,
           "More cards didn't load",
-          scope + ' :is(' + newCard + '):nth-child(' + (count + 1) + ')',
+          // A Home tile's keyboard stop is its open button (MtgEngine#1114), not the tile.
+          scope +
+            ' :is(' +
+            newCard +
+            '):nth-child(' +
+            (count + 1) +
+            ')' +
+            (add ? '' : ' .card-open'),
         );
         expect(new URL(pages[0]).searchParams.get('offset')).toBe(String(count));
         await expect(host.locator(add ? '.result-cell, .result-row' : '.card-tile')).toHaveCount(
