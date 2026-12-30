@@ -744,25 +744,41 @@ describe('DeckBuildComponent', () => {
       expect(active()).toBe('Popular');
     }));
 
-    it('lists cards by name when the API refuses the popular order, page after page', fakeAsync(() => {
+    it('keeps the last cards while typing and never retries a refused Popular page', fakeAsync(() => {
+      const detail = 'This pattern is too slow. Try a simpler one.';
       const refused = { status: 400, statusText: 'Bad Request' };
-      const rows = Array.from({ length: 20 }, (_, i) => ({ ...card, oracleId: String(i) }));
+      const rows = () => host.querySelectorAll('.results app-deck-build-row');
       fixture.detectChanges();
-      searchPage().flush({ detail: 'Sort cards by name or cmc.' }, refused);
-      const http = TestBed.inject(HttpTestingController);
-      const search = () => http.expectOne((r) => r.url.endsWith('/cards/search'));
-      const retried = search();
-      expect(retried.request.params.get('sortBy')).toBe('name');
-      expect(retried.request.params.get('q')).toBe('cmc>=0 f:modern');
-      retried.flush(rows);
+      searchPage().flush([card]);
+      build.panel.setSortBy('popular');
+      build.panel.searchText.setValue('[a');
+      searchPage().flush({ detail }, refused);
+      tick(349);
       fixture.detectChanges();
-      expect(host.querySelectorAll('.results app-deck-build-row').length).toBe(20);
+      expect(rows().length).toBe(1);
+      expect(host.querySelector('.results app-load-error')).toBeNull();
+      build.panel.searchText.setValue('[abc]');
+      searchPage().flush(
+        Array.from({ length: 20 }, (_, i) => ({ ...card, cardId: String(i), oracleId: String(i) })),
+      );
+      fixture.detectChanges();
       click('.results > button');
-      searchPage().flush({}, refused);
-      const next = search();
-      expect(next.request.params.get('sortBy')).toBe('name');
-      expect(next.request.params.get('offset')).toBe('20');
-      next.flush([]);
+      const more = searchPage();
+      expect(more.request.params.get('sortBy')).toBe('popular');
+      expect(more.request.params.get('offset')).toBe('20');
+      more.flush({ detail }, refused);
+      tick(350);
+      fixture.detectChanges();
+      expect(rows().length).toBe(20);
+      expect(host.querySelector('.results .le-text')?.textContent?.trim()).toBe(detail);
+      expect(host.querySelector('.results app-load-error button')).toBeNull();
+      TestBed.inject(HttpTestingController).expectNone((r) => r.url.endsWith('/cards/search'));
+      build.panel.searchText.setValue('land');
+      fixture.detectChanges();
+      expect(host.querySelector('.results app-load-error')).toBeNull();
+      searchPage().flush({ detail: '   ' }, refused);
+      fixture.detectChanges();
+      expect(host.querySelector('.results .le-action')?.textContent?.trim()).toBe('Try again');
       flush();
     }));
 

@@ -1,0 +1,124 @@
+import {
+  readInk,
+  noCutText,
+  capture,
+  expect,
+  fonts,
+  noHorizontalScroll,
+  openRoute,
+  openScreen,
+  resize,
+  test,
+  textScale,
+  tokenDump,
+} from './support/kit';
+
+const cases = [
+  ['-t:land', 'A minus is not supported here.'],
+  ['(a+)+$', 'This pattern is too slow. Try a simpler one.'],
+  ['t:landc:r', 'Put a space before each filter.'],
+  ['[a', 'This pattern is not valid. Check its brackets and symbols.'],
+] as const;
+
+for (const screen of ['home', 'add', 'explore', 'backdrop']) {
+  test(
+    screen + ' explains refused searches without offering retry',
+    async ({ page, context }, info) => {
+      // The sentence's layout: the phone floor (with large text) and one desktop.
+      test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'phone and desktop only');
+      await fonts(page, 'dejavu');
+      const explore = screen === 'explore';
+      const backdrop = screen === 'backdrop';
+      const field = page.locator(
+        explore
+          ? '.explore-search input'
+          : backdrop
+            ? 'app-background-picker input.si-input'
+            : screen === 'add'
+              ? 'app-card-search-panel.is-open .search-input'
+              : 'app-home .search-input',
+      );
+      if (screen === 'add') {
+        await openScreen(page, context, 'binder');
+        await page.locator('.header-actions .add-btn').click();
+      } else if (backdrop) {
+        await openRoute(page, context, {
+          id: 'life',
+          path: '/tools/life-counter',
+          ready: '.setup',
+          signedIn: true,
+        });
+        await page.locator('.setup .primary-btn').click();
+        await page.locator('.seat-menu').first().click();
+        await page.locator('.sheet-tab', { hasText: 'Seat' }).click();
+        await page.locator('.art-text .link-btn').click();
+      } else if (explore) {
+        await page.route('**/api/explore/commanders', (r) =>
+          r.fulfill({ json: { commanders: [], fetchedAt: '2026-06-15T17:00:00Z' } }),
+        );
+        await openRoute(page, context, {
+          id: 'explore',
+          path: '/explore',
+          ready: '.explore-search',
+          signedIn: true,
+        });
+        await page.locator('.explore-search select').selectOption('card');
+      } else
+        await openRoute(page, context, {
+          id: 'home',
+          path: '/',
+          ready: 'app-home .search-input',
+          signedIn: true,
+        });
+      const calls: string[] = [];
+      const query = (q: string) => (explore || backdrop ? q : `(name:"${q}" or o:"${q}")`);
+      // Exercise the response contract independently of which query dialect the field supports.
+      await page.route(explore ? '**/api/explore/search?*' : '**/api/cards/search?*', (r) => {
+        const p = new URL(r.request().url()).searchParams;
+        const q = p.get('q')!;
+        calls.push(q);
+        const problem = cases.find(([text]) => query(text) === q);
+        if (!problem) return r.fulfill({ json: [] });
+        return r.fulfill({
+          status: 400,
+          contentType: 'application/problem+json',
+          json: { status: 400, detail: problem[1] },
+        });
+      });
+      const error = page.locator('app-load-error:visible');
+      const reason = error.locator('.le-text');
+      async function check(name: string, detail: string) {
+        await expect(reason).toHaveText(detail);
+        await capture(page, name);
+        await expect(error.locator('button')).toHaveCount(0);
+        await expect(reason).toBeInViewport({ ratio: 1 });
+        await noHorizontalScroll(page, name);
+        await expect(field).toBeFocused();
+        await noCutText(page, 'app-load-error .le-text', { where: name });
+        const { inks, unread } = await readInk(page, 'app-load-error .le-text');
+        expect(unread).toEqual([]);
+        expect(inks).toHaveLength(1);
+        expect(inks[0].ratio).toBeGreaterThanOrEqual(4.5);
+        await tokenDump(error.locator('*:visible'), name);
+      }
+      for (const [i, [text, detail]] of cases.entries()) {
+        await field.fill(text);
+        if (explore && i % 2 === 0) await field.press('Enter');
+        await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+        await check(screen + '-' + i, detail);
+        expect(calls).toEqual(cases.slice(0, i + 1).map(([t]) => query(t)));
+      }
+      if (info.project.use.hasTouch) {
+        await field.fill('');
+        await expect(error).toHaveCount(0);
+        await resize(page, { width: 320, height: 568 });
+        await textScale(page, 2);
+        await field.fill(cases[3][0]);
+        await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+        await check(screen + '-320-large', cases[3][1]);
+      }
+      await field.fill('');
+      await expect(error).toHaveCount(0);
+    },
+  );
+}

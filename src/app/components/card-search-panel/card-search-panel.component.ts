@@ -43,14 +43,11 @@ import {
   debounceTime,
   distinctUntilChanged,
   switchMap,
-  catchError,
   startWith,
   map,
   takeUntil,
   of,
-  throwError,
   combineLatestWith,
-  tap,
   filter,
 } from 'rxjs';
 import { CardDto, CollectionCardDto, PrintingDto, SynergyScore } from '../../models/card.models';
@@ -326,6 +323,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.hasMore = false;
     this.results = [];
     this.searched = false;
+    this.searchError = null;
     this.filterChange$.next();
   }
 
@@ -690,6 +688,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           (a, b) =>
             // Closing clears the results even if the debounce never sees the intervening blank.
             this.searched &&
+            !this.askAgain &&
             a.query === b.query &&
             a.colorMode === b.colorMode &&
             a.sortBy === b.sortBy &&
@@ -714,38 +713,25 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.loading = true;
           this.searched = true;
           this.cdr.markForCheck();
-          const ordered = (order: string, offset: number) =>
+          const fetch = (offset: number) =>
             this.api.searchCards(
               query,
               this.PAGE_SIZE,
               offset,
-              order,
+              sortBy,
               sortDir,
               matchCase,
               matchWord,
               useRegex,
               colorMode,
             );
-          const fetch = (offset: number) =>
-            ordered(sortBy, offset).pipe(
-              // An API that refuses the popular order still lists the cards, by name.
-              catchError((err: HttpErrorResponse) =>
-                sortBy === 'popular' && err.status === 400
-                  ? ordered('name', offset)
-                  : throwError(() => err),
-              ),
-            );
           this.fetchPage = this.commanderFilter
             ? commanderPages(fetch, this.deckFormat, this.PAGE_SIZE)
             : fetch;
-          return this.fetchPage(0).pipe(
-            takeUntil(this.pageReset$),
-            tap(() => (this.searchError = null)),
-            catchError((err: unknown) => {
-              this.searchError = searchFailure(err);
-              return of<CardDto[]>([]);
-            }),
-          );
+          return this.firstPage(this.fetchPage(0), (err) => {
+            this.searchError = err === null ? null : searchFailure(err);
+            this.cdr.markForCheck();
+          });
         }),
         takeUntil(this.destroy$),
       )
