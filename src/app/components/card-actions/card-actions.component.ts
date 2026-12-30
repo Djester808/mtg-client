@@ -1,16 +1,20 @@
 import {
   ChangeDetectionStrategy,
+  ChangeDetectorRef,
   Component,
   EventEmitter,
   HostBinding,
   Input,
+  OnChanges,
+  OnDestroy,
   Output,
+  SimpleChanges,
   inject,
 } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { CollectionCardDto } from '../../models/card.models';
-import { finishQuantity, ownedFinishes } from '../../models/card-finishes';
+import { finishInfo, finishQuantity, ownedFinishes } from '../../models/card-finishes';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { FinishChange, FinishCounterComponent } from '../finish-counter/finish-counter.component';
 import { SelectMenuComponent } from '../select-menu/select-menu.component';
@@ -31,7 +35,7 @@ const boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
     @if (board) {
       <div class="board-row">
         <span>Board</span>
-        @if (chooseBoard && !row) {
+        @if (chooseBoard) {
           <app-select-menu
             ariaLabel="Board"
             [options]="options"
@@ -43,28 +47,40 @@ const boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
         }
       </div>
       @if (row) {
-        <app-finish-counter [row]="row" [finishes]="[]" (countChange)="step(row, $event, main)" />
+        <app-finish-counter
+          [class.settling]="settling"
+          [row]="row"
+          [finishes]="[]"
+          (countChange)="step(row, $event, main)"
+        />
       }
       <button
         #main
         type="button"
         class="fc-add"
+        [class.is-remove]="remove"
         [appNeedsConnection]="blocked"
         (click)="activate()"
       >
         <i
           class="bi"
-          [class.bi-dash-lg]="remove"
-          [class.bi-plus-lg]="!remove"
+          [class.bi-check-lg]="done"
+          [class.bi-dash-lg]="!done && remove"
+          [class.bi-plus-lg]="!done && !remove"
           aria-hidden="true"
         ></i>
-        <span>{{ label || 'Add to ' + boards[board] }}</span>
+        <span>{{ label || words(board) }}</span>
       </button>
     }
   `,
 })
-export class CardActionsComponent {
+export class CardActionsComponent implements OnChanges, OnDestroy {
   private readonly store = inject(Store);
+  private readonly cdr = inject(ChangeDetectorRef);
+  /** A counter row has just pushed the main button down: a second tap aimed at that button
+   * must not land on the minus now under it. The keyboard is not held back. */
+  settling = false;
+  private settle?: ReturnType<typeof setTimeout>;
   @HostBinding('class.modal-counter') readonly counter = true;
   readonly boards = boards;
   readonly options = Object.entries(boards).map(([value, label]) => ({ value, label }));
@@ -74,9 +90,32 @@ export class CardActionsComponent {
   @Input() row: CollectionCardDto | null = null;
   @Input() label = '';
   @Input() remove = false;
+  /** The press is done and the window is closing: the button states the result. */
+  @Input() done = false;
   @Input() blocked = false;
   @Output() boardChange = new EventEmitter<BoardKey>();
   @Output() action = new EventEmitter<void>();
+
+  ngOnChanges({ row }: SimpleChanges): void {
+    if (!row || row.firstChange || row.previousValue || !row.currentValue) return;
+    this.settling = true;
+    clearTimeout(this.settle);
+    this.settle = setTimeout(() => {
+      this.settling = false;
+      this.cdr.markForCheck();
+    }, 400);
+  }
+
+  ngOnDestroy(): void {
+    clearTimeout(this.settle);
+  }
+
+  /** The main button's words, naming the finish it adds when the row holds more than one. */
+  words(board: BoardKey): string {
+    const held = this.row ? ownedFinishes(this.row) : [];
+    const finish = held.length > 1 ? ' ' + finishInfo(held[0]).short : '';
+    return `Add${finish} to ${boards[board]}`;
+  }
 
   activate() {
     if (this.row) this.step(this.row, { finish: ownedFinishes(this.row)[0], delta: 1 });

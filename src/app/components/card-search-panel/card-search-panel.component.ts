@@ -303,9 +303,25 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     const answer = this.fitResult?.nativeElement;
     if (answer && this.previewCard?.oracleId === oracleId)
       requestAnimationFrame(() => {
-        if (answer.isConnected && this.previewCard?.oracleId === oracleId)
-          answer.scrollIntoView({ block: 'nearest' });
+        if (!answer.isConnected || this.previewCard?.oracleId !== oracleId) return;
+        answer.scrollIntoView({ block: 'nearest' });
+        // Only as far as the pressed button stays in view: at double text on a small phone
+        // the two do not both fit, and the button keeps the focus.
+        answer
+          .closest('.card-modal')
+          ?.querySelector(':focus')
+          ?.scrollIntoView({ block: 'nearest' });
       });
+  }
+
+  /** A score to draw, or null when there is none: not asked, loading or failed. */
+  scoredFit(oracleId: string): (SynergyScore & { score: number }) | null {
+    const fit = this.getSynergyScore(oracleId);
+    return fit && fit.score !== null ? { ...fit, score: fit.score } : null;
+  }
+
+  fitFailed(oracleId: string): boolean {
+    return this.getSynergyScore(oracleId)?.score === null;
   }
 
   isSynergyLoading(oracleId: string): boolean {

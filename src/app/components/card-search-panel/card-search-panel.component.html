@@ -561,7 +561,7 @@
           <div class="result-fit" *ngIf="commanderCard">
             <button
               class="fit-btn"
-              *ngIf="!synergyScores.has(card.oracleId)"
+              *ngIf="!synergyScores.has(card.oracleId) || fitFailed(card.oracleId)"
               (click)="requestFit(card, $event)"
               title="Analyze fit with commander"
             >
@@ -572,7 +572,7 @@
             </span>
             <span
               class="fit-score"
-              *ngIf="getSynergyScore(card.oracleId) as score"
+              *ngIf="scoredFit(card.oracleId) as score"
               [class.score-high]="score.score >= 70"
               [class.score-mid]="score.score >= 40 && score.score < 70"
               [class.score-low]="score.score < 40"
@@ -690,7 +690,7 @@
       Checking fit…
     }
     @if (getSynergyScore(previewCard.oracleId); as score) {
-      {{ score.score }}% {{ score.reason }}
+      {{ score.score === null ? '' : score.score + '%' }} {{ score.reason }}
     }
   </div>
   <ng-content select="[buildWarning]" ngProjectAs="[extra-top]" />
@@ -774,7 +774,7 @@
     <ng-container *ngIf="commanderCard">
       <button
         class="fit-btn"
-        *ngIf="!synergyScores.has(card.oracleId)"
+        *ngIf="!synergyScores.has(card.oracleId) || fitFailed(card.oracleId)"
         (click)="requestFit(card, $event)"
         title="Analyze fit with commander"
       >
@@ -785,7 +785,7 @@
       </span>
       <span
         class="fit-score"
-        *ngIf="getSynergyScore(card.oracleId) as score"
+        *ngIf="scoredFit(card.oracleId) as score"
         [class.score-high]="score.score >= 70"
         [class.score-mid]="score.score >= 40 && score.score < 70"
         [class.score-low]="score.score < 40"

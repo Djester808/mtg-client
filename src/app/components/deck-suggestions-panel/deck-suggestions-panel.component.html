@@ -443,8 +443,9 @@
   <!-- Keep the result on the action during the modal's exit. -->
   <app-card-actions
     extra
-    [board]="suggestionBoard(selectedSuggestion!) ?? 'main'"
-    [remove]="isInDeck(selectedSuggestion!)"
+    [board]="modalCloseAction ? closingBoard : (suggestionBoard(selectedSuggestion!) ?? 'main')"
+    [remove]="modalCloseAction ? modalCloseAction === 'removed' : isInDeck(selectedSuggestion!)"
+    [done]="!!modalCloseAction"
     [blocked]="
       !!modalCloseAction || (!isInDeck(selectedSuggestion!) && !selectedSuggestion!.scryfallId)
     "
@@ -454,7 +455,7 @@
         : modalCloseAction === 'removed'
           ? 'Removed'
           : isInDeck(selectedSuggestion!)
-            ? 'Remove from Deck'
+            ? removalLabel(selectedSuggestion!)
             : ''
     "
     (action)="

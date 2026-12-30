@@ -183,20 +183,13 @@ async function open(page: Page, host: string, scenario?: 'fit' | 'side' | 'foil'
     await page.locator('.card-preview').first().press('Enter');
   } else {
     const commanderOracleId = deck.cards[0].oracleId;
+    // 'side': Lightning Bolt is already held, on the sideboard only.
+    const held = { ...deck.cards[1], ...copy, board: 'side' };
+    const cards = scenario === 'side' ? [...deck.cards, held] : deck.cards;
+    const commanded = host === 'suggestions' || scenario === 'fit';
     await page.route('**/api/decks/' + deck.id, (r) =>
       r.fulfill({
-        json:
-          host === 'suggestions' || scenario === 'fit'
-            ? {
-                ...deck,
-                format: 'commander',
-                commanderOracleId,
-                cards:
-                  scenario === 'side'
-                    ? [...deck.cards, { ...deck.cards[1], ...copy, board: 'side' }]
-                    : deck.cards,
-              }
-            : deck,
+        json: { ...deck, cards, ...(commanded ? { format: 'commander', commanderOracleId } : {}) },
       }),
     );
     await visit('/deck/' + deck.id, DECK_READY);
@@ -333,7 +326,34 @@ test('suggestion removal names the board that holds the card', async ({ page }, 
   await capture(page, 'suggestion-side');
 });
 
-test('Does it fit shows the answer after a press at double text', async ({ page }, info) => {
+for (const host of ['add', 'build'])
+  test(
+    'choosing the board that holds the card keeps the picker on ' + host,
+    async ({ page }, info) => {
+      test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+      await fonts(page, 'dejavu');
+      await open(page, host, 'side');
+      const block = page.locator('.card-modal app-card-actions');
+      const picker = block.locator('.board-row .asm-btn');
+      const choose = async (board: string) => {
+        await picker.click();
+        await page.locator('.asm-menu [role=option]').filter({ hasText: board }).click();
+      };
+      await expect(block.locator('.fc-add')).toHaveText('Add to Main');
+      await choose('Side');
+      await expect(block.locator('.fc-add')).toHaveText('Add to Side', { timeout: 2000 });
+      await expect(block.locator('.fc-row')).toHaveCount(1);
+      await expect(picker).toHaveText('Side', { timeout: 2000 });
+      await expect(picker).toBeFocused({ timeout: 2000 });
+      await settle(page);
+      await capture(page, host + '-side-chosen');
+      await choose('Main');
+      await expect(block.locator('.fc-add')).toHaveText('Add to Main');
+      await expect(block.locator('.fc-row')).toHaveCount(0);
+    },
+  );
+
+test('Does it fit keeps its pressed button on screen at double text', async ({ page }, info) => {
   test.skip(info.project.name !== 'se-375');
   await fonts(page, 'dejavu');
   await open(page, 'add', 'fit');
@@ -347,11 +367,15 @@ test('Does it fit shows the answer after a press at double text', async ({ page 
   await capture(page, 'fit-answer');
   const answer = modal.locator('.modal-info-col .fit-result');
   await expect(answer).toContainText('0% Color identity violation');
-  await expect(answer).toBeInViewport({ ratio: 1, timeout: 1000 });
-  await expect(modal.locator('.fc-add')).toBeInViewport({ ratio: 1 });
-  const top = (await modal.locator('.fc-add').boundingBox())!.y;
-  const bar = await modal.locator('.modal-compact-bar').boundingBox();
-  const picker = (await modal.locator('.board-row .asm-btn').boundingBox())!;
-  expect(bar).not.toBeNull();
-  expect(Math.min(top, picker.y)).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+  // The answer lies further down than the sheet may scroll without losing the pressed
+  // button, so the button stays on screen and in front.
+  await expect(fit).toBeInViewport({ ratio: 1 });
+  expect(
+    await fit.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return [r.top + 1, r.bottom - 1].every((y) =>
+        el.contains(document.elementFromPoint(r.x + r.width / 2, y)),
+      );
+    }),
+  ).toBe(true);
 });

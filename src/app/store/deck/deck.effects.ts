@@ -199,7 +199,13 @@ export class DeckEffects {
     let write: Observable<CollectionCardDto | null>;
     if (delta === 1) {
       const { oracleId, scryfallId, board, language } = row;
-      const request = { oracleId, scryfallId, board: board ?? 'main', language, ...oneCopy(finish) };
+      const request = {
+        oracleId,
+        scryfallId,
+        board: board ?? 'main',
+        language,
+        ...oneCopy(finish),
+      };
       write = this.writes.add(deckId, () => this.api.addCard(deckId, request), request, [row]);
     } else if (current && (!finish || finishQuantity(current, finish))) {
       const { quantity, quantityFoil, quantityEtched } = changeCopy(current, -1, finish);

@@ -177,6 +177,8 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
    * moment the deck updates underneath it.
    */
   modalCloseAction: 'added' | 'removed' | null = null;
+  /** The board on screen at the press, kept while the window closes. */
+  closingBoard: 'main' | 'side' | 'maybe' = 'main';
 
   // No "Notable Mentions": it drew from the same pool as Top Synergy, so its cards were
   // always just below that section with nothing but an arbitrary cut between them. Top
@@ -879,10 +881,21 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
 
   // Removal targets the first matching row, even when it lives outside Main.
   suggestionBoard(s: SuggestedCardDto): 'main' | 'side' | 'maybe' | null {
-    const id = s.card?.oracleId;
-    const row = id && this.deck?.cards.find((c) => c.cardDetails?.oracleId === id);
+    const row = this.suggestionRow(s);
     if (!row) return null;
     return row.board === 'side' || row.board === 'maybe' ? row.board : 'main';
+  }
+
+  /** The window's removal takes the whole row out, so it says how many copies that is. */
+  removalLabel(s: SuggestedCardDto): string {
+    const row = this.suggestionRow(s);
+    const copies = row ? row.quantity + row.quantityFoil + (row.quantityEtched ?? 0) : 0;
+    return copies > 1 ? `Remove all ${copies}` : 'Remove from Deck';
+  }
+
+  private suggestionRow(s: SuggestedCardDto) {
+    const id = s.card?.oracleId;
+    return id ? this.deck?.cards.find((c) => c.cardDetails?.oracleId === id) : undefined;
   }
 
   isInDeck(s: SuggestedCardDto): boolean {
@@ -906,11 +919,13 @@ export class DeckSuggestionsPanelComponent implements OnDestroy {
     // Capture the art geometry before the exit animation starts shrinking the modal.
     const from = this.cardModal?.artRect();
     const flight = from ? { from, imageUrl: this.cardModal?.artImageUrl ?? null } : undefined;
+    this.closingBoard = this.suggestionBoard(s) ?? 'main';
     this.addCard(s, flight);
     this.closeWith('added');
   }
 
   removeAndClose(s: SuggestedCardDto): void {
+    this.closingBoard = this.suggestionBoard(s) ?? 'main';
     this.removeCard(s);
     this.closeWith('removed');
   }

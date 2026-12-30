@@ -9,6 +9,7 @@ import {
   servePrintings,
   signetCard,
   signetRow,
+  strayButtons,
   type Counts,
   type Server,
 } from './support/arcane-signet';
@@ -688,7 +689,7 @@ test('the Add Cards panel’s preview modal adds and removes an etched copy clea
   } else {
     expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
   }
-  await expect(modal.locator('.modal-art-col > button')).toHaveCount(0);
+  expect(await strayButtons(modal.locator('.modal-art-col'))).toEqual([]);
   expect(await rowsOf(counter)).toEqual(['nonfoil 2']);
 
   // The art can still be arriving, and a list closes when the page moves under it.

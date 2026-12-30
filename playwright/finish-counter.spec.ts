@@ -9,6 +9,7 @@ import {
   serve,
   servePrintings,
   signetRow,
+  strayButtons,
   type Counts,
   type Json,
   type Server,
@@ -101,7 +102,7 @@ test('one stepper per held finish clear of the art, then the add row', async ({
   } else {
     expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
   }
-  await expect(page.locator('app-card-modal .modal-art-col > button')).toHaveCount(0);
+  expect(await strayButtons(page.locator('app-card-modal .modal-art-col'))).toEqual([]);
   await expect(counter).toMatchAriaSnapshot(`
     - group "Regular":
       - button "Remove a regular copy"

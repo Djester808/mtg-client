@@ -3719,7 +3719,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         }),
         takeUntil(this.destroy$),
         catchError((err) =>
-          of({ score: 0, reason: describeAiError(err, 'Failed to get synergy score.') }),
+          of({ score: null, reason: describeAiError(err, 'Failed to get synergy score.') }),
         ),
       )
       .subscribe((result) => {

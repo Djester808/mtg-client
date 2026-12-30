@@ -459,7 +459,7 @@ for (const inDeck of [false, true]) {
         if (state === 'unowned') await expect(badge).toBeEmpty();
         else
           await expect(badge).toContainText(
-            'Owned across collections: ' + (state === 'owned' ? 2 : 0),
+            state === 'owned' ? 'Owned across collections: 2' : 'Not in your collections',
           );
         await expect(row.locator('.remove-deck-btn')).toHaveCount(inDeck ? 1 : 0);
         await expect(row.locator('.add-result-btn')).toBeVisible();
