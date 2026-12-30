@@ -116,13 +116,90 @@ for (const width of [1280, 900, 375]) {
     const field = (await input.boundingBox())!;
     const format = await page.locator('.format-btn:visible').first().boundingBox();
     // At 900 Format and the actions fill the row: no room, so only the clear check applies.
-    // A phone's field takes the row up to More (16 px edges, a 44 px button, 8 px).
+    // A phone's field runs from the cover to More: 16 px edges, Back and More 44 px, 8 px gaps.
     if (width !== 900)
-      expect(field.width).toBeGreaterThanOrEqual(width === 375 ? 375 - 2 * 16 - 44 - 8 : 320);
+      expect(field.width).toBeGreaterThanOrEqual(width === 375 ? 375 - 2 * 16 - 2 * (44 + 8) : 320);
     if (format && format.y < field.y + field.height && format.y + format.height > field.y)
       expect(field.x + field.width, 'clear of Format').toBeLessThanOrEqual(format.x);
   });
 }
+
+// A phone's field lies on the name block and may cover the cover, never Back or More.
+const fieldKeepsClear = async (page: Page, where: string) => {
+  const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
+  const input = await box('.rename-input');
+  const wrap = await box('.header-rename-field');
+  for (const selector of ['.back-btn', '.deck-more-btn']) {
+    const b = await box(selector);
+    for (const f of [input, wrap])
+      expect
+        .soft(
+          f.x >= b.x + b.width ||
+            f.x + f.width <= b.x ||
+            f.y >= b.y + b.height ||
+            f.y + f.height <= b.y,
+          `${where}: field ${JSON.stringify(f)} crosses ${selector} ${JSON.stringify(b)}`,
+        )
+        .toBe(true);
+    const onTop = await page
+      .locator(selector)
+      .first()
+      .evaluate((el) => {
+        const r = el.getBoundingClientRect();
+        return [r.top + 2, r.bottom - 2].every((y) =>
+          el.contains(document.elementFromPoint(r.left + r.width / 2, y)),
+        );
+      });
+    expect.soft(onTop, `${where}: ${selector} is uncovered`).toBe(true);
+  }
+  const cover = page.locator('.detail-header .header-cover');
+  if (await cover.isVisible()) {
+    const c = (await cover.boundingBox())!;
+    expect.soft(wrap.x, `${where}: cover's left`).toBeLessThanOrEqual(c.x + 0.5);
+    expect.soft(wrap.y, `${where}: cover's top`).toBeLessThanOrEqual(c.y + 0.5);
+    expect
+      .soft(wrap.y + wrap.height, `${where}: cover's foot`)
+      .toBeGreaterThanOrEqual(c.y + c.height - 0.5);
+  }
+};
+
+for (const width of [375, 320])
+  for (const scale of [1, 2])
+    for (const [lines, name] of [
+      ['one-line', 'Elf'],
+      ['two-line', 'Goblin warband of the east'],
+      ['long', 'Commander Faeries of the Extraordinarily Long Winded Name'],
+    ]) {
+      test(`a phone's rename field keeps Back, ${lines} name at ${width} x${scale}`, async ({
+        page,
+        context,
+      }, info) => {
+        test.skip(info.project.name !== 'se-375');
+        await page.setViewportSize({ width, height: 667 });
+        await openDeck(page, context, { name, tags: [] });
+        await page.route('**/api/**', (route) =>
+          route.request().method() === 'GET'
+            ? route.fallback()
+            : route.fulfill({ status: 500, json: { detail: 'This name is already used.' } }),
+        );
+        await textScale(page, scale);
+        const menu = await openMore(page);
+        await menu.getByRole('menuitem', { name: 'Rename' }).click();
+        const field = page.locator('.rename-input');
+        await expect(field).toBeFocused();
+        await settle(page);
+        await capture(page, `phone-rename-${lines}-${width}-x${scale}`);
+        await fieldKeepsClear(page, 'open');
+        await field.fill('Taken');
+        await field.press('Enter');
+        await expect(page.getByRole('alert')).toBeVisible();
+        await settle(page);
+        await capture(page, `phone-rename-${lines}-${width}-x${scale}-failed`);
+        await fieldKeepsClear(page, 'refused');
+        await page.locator('.back-btn').tap({ timeout: 3000 });
+        await expect(page).not.toHaveURL(new RegExp(`${deck.id}`));
+      });
+    }
 
 test('Enter on a computer returns focus to the pencil, and Escape saves nothing', async ({
   page,
@@ -197,6 +274,27 @@ test('the facts and tags start on the line of the rows above at 200% text', asyn
     count.y + count.height / 2,
     0,
   );
+});
+
+test('a deck without tags keeps the tag field on the count’s line at 200% text', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await openDeck(page, context, { name: 'Pauper Faeries', tags: [] });
+  await fonts(page, 'dejavu');
+  await textScale(page, 2);
+  await settle(page);
+  await capture(page, 'no-tags-x2');
+  const box = async (selector: string) =>
+    (await page
+      .locator('app-deck-detail ' + selector)
+      .first()
+      .boundingBox())!;
+  const count = await box('.detail-header .deck-count');
+  const input = await box('.detail-header .deck-tag-input');
+  expect(input.x, 'beside the count').toBeGreaterThan(count.x + count.width);
+  expect(input.y, 'on its line').toBeLessThan(count.y + count.height);
 });
 
 for (const [width, scale] of [
