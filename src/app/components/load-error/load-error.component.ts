@@ -80,10 +80,8 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
       // in the field and scroll only far enough to read the whole sentence. A later
       // page's reader is not typing, and may have scrolled away.
       queueMicrotask(() => {
-        const host = this.host.nativeElement;
-        if (host.ownerDocument.activeElement instanceof HTMLInputElement) {
-          host.scrollIntoView({ block: 'nearest' });
-        }
+        const { activeElement } = this.host.nativeElement.ownerDocument;
+        if (activeElement instanceof HTMLInputElement) this.showReason();
       });
     }
     this.retryRoot = undefined;
@@ -107,7 +105,10 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
       const place = takeLoadMoreFocus(host);
       if (!place) return;
       if (this.reasonOnly) {
+        // Focus reads the sentence, so the alert would say it a second time.
+        cancelAnimationFrame(this.frame);
         focusHeading(host, { preventScroll: true });
+        if (place === 'show') this.showReason();
         return;
       }
       const retry = host.querySelector('button')!;
@@ -126,6 +127,11 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     cancelAnimationFrame(this.frame);
     clearTimeout(this.clearAlert);
     this.restoreFocus();
+  }
+
+  /** The words alone: the panel's own padding would push the field above them off a phone. */
+  private showReason(): void {
+    this.host.nativeElement.querySelector('.le-text')!.scrollIntoView({ block: 'nearest' });
   }
 
   private restoreFocus(): void {

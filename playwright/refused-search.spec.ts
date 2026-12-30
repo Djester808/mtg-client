@@ -91,7 +91,18 @@ for (const screen of ['home', 'add', 'explore', 'backdrop']) {
         await expect(reason).toHaveText(detail);
         await capture(page, name);
         await expect(error.locator('button')).toHaveCount(0);
-        await expect(reason).toBeInViewport({ ratio: 1 });
+        // Not 1: "nearest" scrolls by whole pixels and can leave a fraction of one outside.
+        await expect(reason).toBeInViewport({ ratio: 0.99 });
+        // The app's header is not drawn over the field the words go in.
+        const uncovered = () =>
+          field.evaluate((el) => {
+            const box = el.getBoundingClientRect();
+            const top = document.elementFromPoint(box.x + box.width / 2, box.y + 1);
+            return !!top && !top.closest('app-navbar');
+          });
+        await expect
+          .poll(uncovered, { message: name + ': the field is under the header' })
+          .toBe(true);
         await noHorizontalScroll(page, name);
         await expect(field).toBeFocused();
         await noCutText(page, 'app-load-error .le-text', { where: name });

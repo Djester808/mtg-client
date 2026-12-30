@@ -13,11 +13,30 @@ import { CardSearchPanelComponent } from './card-search-panel/card-search-panel.
 import { CoverPickerModalComponent } from './cover-picker-modal/cover-picker-modal.component';
 import { CardScannerComponent } from './card-scanner/card-scanner.component';
 import { LoadErrorComponent } from './load-error/load-error.component';
+import { LoadMoreDirective } from './load-error/load-more.directive';
+import { Component } from '@angular/core';
 
 const detail = 'This pattern is not valid. Check its brackets and symbols.';
 const refused = { status: 400, statusText: 'Bad Request' };
 const cards = '/api/cards/search';
 const words = (q: string) => `(name:"${q}" or o:"${q}")`;
+
+/** A "Load more" whose next page is refused: the reason takes the button's place. */
+@Component({
+  standalone: true,
+  imports: [LoadErrorComponent, LoadMoreDirective],
+  template: `<div>
+    <div class="above"></div>
+    @if (failed) {
+      <app-load-error heading="More cards didn't load" message="Refused." [reasonOnly]="true" />
+    } @else {
+      <button appLoadMore>Load more</button>
+    }
+  </div>`,
+})
+class RefusedPageHostComponent {
+  failed = false;
+}
 
 describe('Refused card searches', () => {
   let http: HttpTestingController;
@@ -278,6 +297,79 @@ describe('Refused card searches', () => {
       flush();
     }));
 
+    const unavailable = { status: 503, statusText: 'Unavailable' };
+
+    it('clears the older suggestions when the words are refused', fakeAsync(() => {
+      const { f, host, type } = explore();
+      const suggested = () => host.querySelector('[aria-label="Search suggestions"]');
+      const answer = () => http.expectOne((r) => r.url === '/api/explore/search');
+      type('ri');
+      tick(200);
+      answer().flush([{ name: 'Sol Ring', kind: 'card', quantity: 1 }]);
+      f.detectChanges();
+      expect(suggested()).not.toBeNull();
+      type('ri[');
+      tick(200);
+      answer().flush({ detail }, refused);
+      tick(350);
+      f.detectChanges();
+      expect(host.textContent).toContain(detail);
+      expect(suggested()).toBeNull();
+      f.destroy();
+      flush();
+    }));
+
+    it('does not put a refusal of old words under new ones when they are retried', fakeAsync(() => {
+      const { f, host, type, submit } = explore();
+      submit('ring').flush({}, unavailable);
+      f.detectChanges();
+      type('r');
+      host.querySelector<HTMLButtonElement>('.le-action')!.click();
+      http.expectOne((r) => r.url === '/api/explore/search').flush({ detail }, refused);
+      tick(350);
+      f.detectChanges();
+      expect(host.textContent).not.toContain(detail);
+      expect(host.querySelector('app-load-error')).toBeNull();
+      f.destroy();
+      flush();
+    }));
+
+    it('offers no retry of a query once refused, even when edited during the hold', fakeAsync(() => {
+      const { f, host, type, submit } = explore();
+      submit('ring').flush({}, unavailable);
+      f.detectChanges();
+      host.querySelector<HTMLButtonElement>('.le-action')!.click();
+      http.expectOne((r) => r.url === '/api/explore/search').flush({ detail }, refused);
+      tick(100);
+      type('r');
+      tick(350);
+      f.detectChanges();
+      expect(host.querySelector('app-load-error')).toBeNull();
+      f.destroy();
+      flush();
+    }));
+
+    it('keeps the failed directory and its Try again after a refused submit', fakeAsync(() => {
+      const f = TestBed.createComponent(ExploreComponent);
+      f.componentInstance.searchKind = 'card';
+      http.expectOne('/api/explore/commanders').flush({}, unavailable);
+      f.detectChanges();
+      tick();
+      const host: HTMLElement = f.nativeElement;
+      const field = host.querySelector<HTMLInputElement>('input[name=search]')!;
+      field.value = '[a';
+      field.dispatchEvent(new Event('input'));
+      field.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+      http.expectOne((r) => r.url === '/api/explore/search').flush({ detail }, refused);
+      tick(350);
+      f.detectChanges();
+      expect(host.textContent).toContain(detail);
+      expect(host.textContent).toContain("Community data didn't load");
+      expect(host.querySelector('.le-action')?.textContent?.trim()).toBe('Try again');
+      f.destroy();
+      flush();
+    }));
+
     it('lets a submitted search finish while the reader types on', fakeAsync(() => {
       const { f, type, submit } = explore();
       const request = submit('ring');
@@ -310,12 +402,91 @@ describe('Refused card searches', () => {
     }
   });
 
+  for (const [component, selector, debounce] of [
+    [CoverPickerModalComponent, '.cp-search-input', 350],
+    [BackgroundPickerComponent, '.si-input', 250],
+  ] as const) {
+    it(`${component.name} shows no old reason when an edit comes late in the hold`, fakeAsync(() => {
+      const f = TestBed.createComponent<unknown>(component);
+      f.detectChanges();
+      tick();
+      const host: HTMLElement = f.nativeElement;
+      const field = host.querySelector<HTMLInputElement>(selector)!;
+      const type = (q: string) => {
+        field.value = q;
+        field.dispatchEvent(new Event('input'));
+        f.detectChanges();
+      };
+      type('[a');
+      // The picker's request starts 300 ms after its field's own pause.
+      tick(debounce === 250 ? 550 : 350);
+      http.expectOne((r) => r.url === cards).flush({ detail }, refused);
+      tick(300);
+      type('[ab');
+      tick(100);
+      f.detectChanges();
+      expect(host.textContent).not.toContain(detail);
+      f.destroy();
+      flush();
+    }));
+  }
+
+  it('does not ask a refused scanner search again on submit', fakeAsync(() => {
+    const f = TestBed.createComponent(CardScannerComponent);
+    f.componentInstance.state = 'guess';
+    f.detectChanges();
+    tick();
+    const host: HTMLElement = f.nativeElement;
+    const field = host.querySelector<HTMLInputElement>('.si-input')!;
+    field.value = '[a';
+    field.dispatchEvent(new Event('input'));
+    f.detectChanges();
+    const submit = () => field.form!.dispatchEvent(new Event('submit', { cancelable: true }));
+    submit();
+    http.expectOne((r) => r.url === cards).flush({ detail }, refused);
+    tick(350);
+    f.detectChanges();
+    submit();
+    http.expectNone((r) => r.url === cards);
+    f.destroy();
+    flush();
+  }));
+
+  for (const [place, height] of [
+    ['show', 0],
+    ['keep', 5000],
+  ] as const) {
+    it(`says a refused Load more once, and ${place}s the page`, fakeAsync(() => {
+      const f = TestBed.createComponent(RefusedPageHostComponent);
+      f.detectChanges();
+      const host: HTMLElement = f.nativeElement;
+      host.querySelector<HTMLElement>('.above')!.style.height = `${height}px`;
+      const button = host.querySelector('button')!;
+      button.focus({ preventScroll: true });
+      // A click with no click count is a key's: the reader who may be elsewhere on the page.
+      button.click();
+      const scroll = spyOn(Element.prototype, 'scrollIntoView');
+      f.componentInstance.failed = true;
+      f.detectChanges();
+      tick(50);
+      f.detectChanges();
+      expect(document.activeElement).toBe(host.querySelector('app-load-error'));
+      expect(host.querySelector('[role=alert]')!.textContent).toBe('');
+      expect(scroll.calls.all().map((call) => (call.object as Element).className)).toEqual(
+        place === 'show' ? ['le-text'] : [],
+      );
+      f.destroy();
+      flush();
+    }));
+  }
+
   it('brings a reason into view only for a reader who is in a text field', fakeAsync(() => {
+    const scroll = spyOn(Element.prototype, 'scrollIntoView');
     const scrollsFor = (tag: 'input' | 'button') => {
+      scroll.calls.reset();
       const focus = document.body.appendChild(document.createElement(tag));
       focus.focus();
       const f = TestBed.createComponent(LoadErrorComponent);
-      const scroll = spyOn(f.nativeElement as HTMLElement, 'scrollIntoView');
       f.componentRef.setInput('heading', 'Search');
       f.componentRef.setInput('message', detail);
       f.componentRef.setInput('reasonOnly', true);
@@ -360,6 +531,10 @@ describe('Refused card searches', () => {
     f.detectChanges();
     expect(host.textContent).not.toContain(detail);
     expect(host.textContent).toContain('Cannot reach the server. Check your connection.');
+    expect(host.querySelector('.le-action')?.textContent?.trim()).toBe('Try again');
+    // A limit is not a refusal of the words: no hold, and the retry stays.
+    search('busy').flush({ detail }, { status: 429, statusText: 'Too Many Requests' });
+    f.detectChanges();
     expect(host.querySelector('.le-action')?.textContent?.trim()).toBe('Try again');
     f.destroy();
     flush();

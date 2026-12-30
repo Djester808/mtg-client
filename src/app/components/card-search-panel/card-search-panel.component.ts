@@ -483,6 +483,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     flight?: FlightSource;
   }>();
   @Output() panelClose = new EventEmitter<void>();
+  /** A first page is on its way: a host that draws the rows starts again at their top. */
+  @Output() newSearch = new EventEmitter<void>();
 
   // Filter/query/paging state and toggles live in CardSearchBase.
   readonly PAGE_SIZE = 20;
@@ -700,6 +702,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         combineLatestWith(this.retrySearch$),
         switchMap(([{ query, sortBy, sortDir, matchCase, matchWord, useRegex, colorMode }]) => {
           this.resetPageRequests();
+          this.newSearch.emit();
           if (!query.trim() && !this.workspace) {
             this.searchError = null;
             this.loading = false;

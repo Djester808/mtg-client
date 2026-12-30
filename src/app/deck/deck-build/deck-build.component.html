@@ -11,6 +11,7 @@
   [deckCards]="state.rows()"
   [ownedCards]="state.rows()"
   (fitRequested)="fit.emit($event)"
+  (newSearch)="resultsToTop()"
   (cardAdd)="searchEdit(search.previewCard!, 1, $event.scryfallId)"
   (cardRemove)="searchEdit(search.previewCard!, -1, search.previewScryfallId ?? undefined)"
 >

@@ -143,7 +143,8 @@ export class ExploreComponent {
                   // One message at a time: an older failed search gives way.
                   if (this.failedSearch) this.clearFailure();
                   this.refusal.set(failure.message);
-                  return EMPTY;
+                  // The older suggestions do not answer these words.
+                  return of([]);
                 }),
               ),
         ),
@@ -254,32 +255,47 @@ export class ExploreComponent {
     this.typedSearch.next('');
     this.refusal.set('');
     this.searchRequest?.unsubscribe();
+    const directoryError = this.error();
+    const directoryReason = this.errorReason();
     this.loading.set(true);
     if (!retrying) {
       this.error.set('');
       this.errorReason.set('');
     }
+    // A directory that failed to load stays failed unless this search brings an answer.
+    const directory =
+      !retrying && !this.failedSearch && directoryError
+        ? { heading: directoryError, reason: directoryReason }
+        : undefined;
+    let answered = false;
     this.failedSearch = undefined;
     if (retrying) this.failedSearch = { query, kind };
-    const words = this.searchText;
-    const chosen = this.searchKind;
     this.searchRequest = this.api
       .search(query, kind)
       .pipe(
         // A refusal is about the words as they were asked: an edit drops it, held or not.
         catchError((err) => {
           if (!refusedQuery(err)) return throwError(() => err);
-          if (words !== this.searchText || chosen !== this.searchKind) return EMPTY;
+          // These words will fail again, so no older failure offers to retry them.
+          this.clearFailure();
+          if (query !== this.searchText.trim() || kind !== this.searchKind) return EMPTY;
           return searchPause().pipe(
             takeUntil(this.typedSearch),
             mergeMap(() => throwError(() => err)),
           );
         }),
-        finalize(() => this.loading.set(false)),
+        finalize(() => {
+          this.loading.set(false);
+          if (directory && !answered && !this.error()) {
+            this.error.set(directory.heading);
+            this.errorReason.set(directory.reason);
+          }
+        }),
         takeUntilDestroyed(this.destroy),
       )
       .subscribe({
         next: (cards) => {
+          answered = true;
           this.home.remember(query, kind);
           this.suggestions.set([]);
           this.directoryTitle.set('Search results');
@@ -290,7 +306,6 @@ export class ExploreComponent {
         error: (err) => {
           const failure = loadFailure(err, 'search');
           if (failure.refused) {
-            this.clearFailure();
             this.refusal.set(failure.message);
             return;
           }

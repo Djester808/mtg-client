@@ -538,6 +538,31 @@ describe('DeckBuildComponent', () => {
     return TestBed.inject(HttpTestingController).expectOne((r) => r.url.endsWith('/cards/search'));
   }
 
+  it('opens a new search at the top of the rows and keeps the place on Load more', fakeAsync(() => {
+    const rows = (from: number) =>
+      Array.from({ length: 20 }, (_, i) => ({
+        ...card,
+        cardId: String(from + i),
+        oracleId: String(from + i),
+      }));
+    fixture.detectChanges();
+    searchPage().flush(rows(0));
+    fixture.detectChanges();
+    const scroller = host.querySelector<HTMLElement>('.results')!;
+    scroller.style.cssText = 'display: block; height: 100px; overflow: auto';
+    scroller.scrollTop = 200;
+    expect(scroller.scrollTop).toBe(200);
+    click('.results > button');
+    searchPage().flush(rows(20));
+    fixture.detectChanges();
+    expect(scroller.scrollTop).toBe(200);
+    build.panel.searchText.setValue('land');
+    searchPage().flush(rows(40));
+    fixture.detectChanges();
+    expect(scroller.scrollTop).toBe(0);
+    flush();
+  }));
+
   it('requests every card on entry, one letter, clear and paging, retrying the same failed page', fakeAsync(() => {
     fixture.detectChanges();
     function page(query: string, offset = 0) {
