@@ -417,20 +417,15 @@ test('deck windows match New Deck with and without a count and return focus', as
             return wrapped && count.top < title.bottom - 1;
           });
           expect.soft(squeezed, 'The count squeezes the title ' + key).toBeFalsy();
-          const broken = await target.locator('.sugg-card-name').evaluateAll((names) =>
-            names.flatMap((name) => {
-              const text = name.firstChild!;
-              return Array.from(text.textContent!.matchAll(/\S+/g))
-                .filter((word) => {
-                  const range = document.createRange();
-                  range.setStart(text, word.index);
-                  range.setEnd(text, word.index + word[0].length);
-                  return range.getClientRects().length > 1;
-                })
-                .map((word) => word[0]);
-            }),
-          );
+          const rows = await measureRows(page, '.sugg-more-list');
+          expect.soft(rows.length, 'Show more rows ' + key).toBeGreaterThan(0);
+          const broken = rows.filter((r) => r.broken).map((r) => r.name);
           expect.soft(broken, 'Card names broken inside a word ' + key).toEqual([]);
+          // With the text under the picture and the button, both end at one right edge.
+          if (scale === 2 && width < 640) {
+            const gaps = rows.map((r) => Math.round(r.edgeGap));
+            expect.soft(gaps, 'Add buttons at the text edge ' + key).toEqual(gaps.map(() => 0));
+          }
         }
         if (label === 'publish') {
           const submit = target.locator('.publish-modal-submit');
@@ -1091,8 +1086,19 @@ async function measureRows(page: Page, scope: string) {
           (r) => chip && r.left < chip.left && r.bottom > chip.top + 4 && r.top < chip.bottom - 4,
         );
         const opensLine = !!chip && !!score && chip.top >= score.bottom - 1 && !before.length;
+        const text = name.firstChild!;
+        const broken = Array.from(text.textContent!.matchAll(/\S+/g)).some((word) => {
+          const range = document.createRange();
+          range.setStart(text, word.index);
+          range.setEnd(text, word.index + word[0].length);
+          return range.getClientRects().length > 1;
+        });
+        const body = row.querySelector('.sugg-card-body')!.getBoundingClientRect();
         return {
           name: name.textContent!.trim(),
+          broken,
+          // How far the add button's right edge is from the text's.
+          edgeGap: body.right - add.right,
           // The space between a set chip and the word before it on its line.
           chipGap: before.length ? chip!.left - Math.max(...before.map((r) => r.right)) : null,
           // How far a set chip that opens a line of its own starts from the text's left edge.
@@ -1108,6 +1114,18 @@ async function measureRows(page: Page, scope: string) {
         };
       });
   });
+}
+
+/** Rows at large text on a phone: names whole, the text under the button and ending where it does. */
+function stackedRowFaults(rows: Awaited<ReturnType<typeof measureRows>>, where: string) {
+  return rows.flatMap((row) => [
+    ...(row.broken ? [`${where} "${row.name}": the name breaks inside a word`] : []),
+    ...(Math.abs(row.edgeGap) > 0.5
+      ? [
+          `${where} "${row.name}": the add button ends ${row.edgeGap.toFixed(1)} px off the text's edge`,
+        ]
+      : []),
+  ]);
 }
 
 test('suggestion rows: the add button covers no text and the score sits in one slot, at 100 and 200% text', async ({
@@ -1141,6 +1159,8 @@ test('suggestion rows: the add button covers no text and the score sits in one s
               `${where}: ${label} "${row.name}": the add button is ${row.add.width.toFixed(0)} x ${row.add.height.toFixed(0)} px, under ${control}`,
             );
         }
+        if (label === 'drawer' && scale === 2 && width < 640)
+          failures.push(...stackedRowFaults(rows, `${where}: drawer`));
         const scored = rows.filter((r) => r.score);
         for (const row of scored)
           if (!row.score!.belowName)

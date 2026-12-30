@@ -8,7 +8,7 @@ export const selectForumPosts = createSelector(selectForumState, (s) => s.posts)
 export const selectActiveForumPost = createSelector(selectForumState, (s) => s.activePost);
 export const selectForumLoading = createSelector(selectForumState, (s) => s.loading);
 export const selectForumPostLoading = createSelector(selectForumState, (s) => s.postLoading);
-export const selectForumPublishing = createSelector(selectForumState, (s) => s.publishing ?? []);
+export const selectForumPublishing = createSelector(selectForumState, (s) => s.publishing);
 export const selectPostFailure = createSelector(selectForumState, (s) => s.postFailure);
 export const selectPostsFailure = createSelector(selectForumState, (s) => s.postsFailure);
 export const selectForumError = createSelector(selectForumState, (s) => s.error);
