@@ -1,0 +1,77 @@
+import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
+import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { CollectionCardDto } from '../../models/card.models';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
+
+@Component({
+  selector: 'app-chosen-commander',
+  standalone: true,
+  imports: [TileArtComponent, ManaCostComponent, NeedsConnectionDirective],
+  changeDetection: ChangeDetectionStrategy.OnPush,
+  template: `
+    <button
+      type="button"
+      class="picture"
+      [attr.aria-label]="'View details of ' + (card.cardDetails?.name ?? card.oracleId)"
+      (click)="details.emit(card)"
+    >
+      <app-tile-art
+        [src]="
+          card.cardDetails?.imageUriNormal ||
+          card.cardDetails?.imageUriLarge ||
+          card.cardDetails?.imageUriSmall ||
+          null
+        "
+      >
+        <i class="bi bi-image" aria-hidden="true"></i>
+      </app-tile-art>
+    </button>
+    <div class="text">
+      <div class="copy">
+        <strong>{{ card.cardDetails?.name ?? card.oracleId }}</strong>
+        @if (card.cardDetails; as info) {
+          <div class="meta">
+            {{ info.subtypes.includes('Background') ? 'Background' : info.cardTypes.join(' ') }}
+            <app-mana-cost [cost]="'{' + (info.colorIdentity.join('}{') || 'C') + '}'" />
+          </div>
+        }
+      </div>
+      <div class="actions">
+        @if (canChange) {
+          <button
+            type="button"
+            class="change cp-search-btn"
+            appNeedsConnection
+            [offButFocusable]="busy"
+            [attr.aria-label]="'Change ' + (card.cardDetails?.name ?? card.oracleId)"
+            (click)="busy || changeRequested.emit()"
+          >
+            <i class="bi bi-search" aria-hidden="true"></i> Change
+          </button>
+        }
+        <button
+          type="button"
+          class="remove"
+          appNeedsConnection
+          [offButFocusable]="busy"
+          [attr.aria-label]="'Remove ' + (card.cardDetails?.name ?? card.oracleId)"
+          (click)="busy || remove.emit()"
+        >
+          <!-- A ringed cross fills its box as the lens does; a bare one leaves a wider gap. -->
+          <i class="bi bi-x-circle" aria-hidden="true"></i> Remove
+        </button>
+      </div>
+    </div>
+  `,
+  styleUrl: './chosen-commander.component.scss',
+})
+export class ChosenCommanderComponent {
+  @Input({ required: true }) card!: CollectionCardDto;
+  @Input() canChange = true;
+  /** A commander is being saved: the controls wait, and keep focus. */
+  @Input() busy = false;
+  @Output() details = new EventEmitter<CollectionCardDto>();
+  @Output() changeRequested = new EventEmitter<void>();
+  @Output() remove = new EventEmitter<void>();
+}

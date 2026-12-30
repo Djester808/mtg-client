@@ -246,12 +246,28 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
     } else {
       if (build) await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
       if (host === 'commander') {
+        await page.route('**/api/cards/search*', (r) =>
+          r.fulfill({
+            json: [
+              {
+                ...signetCard(),
+                name: 'Shorikai, Genesis Engine',
+                cardId: ORACLE,
+                supertypes: ['Legendary'],
+                subtypes: ['Vehicle'],
+                commanderFormats: ['commander'],
+              },
+            ],
+          }),
+        );
+        scope = '.commander-result';
         await openCommander(page);
         await page.locator('.cp-portrait.no-art').first().click();
       } else if (!(await page.locator(panel).isVisible())) await openAddCards(page);
       // Build has its own search field; the panel's is hidden there (MtgEngine#853).
-      const field = build ? 'app-deck-build .tools input' : panel + ' .search-input';
-      await page.locator(field).fill('Arcane Signet');
+      const field =
+        build || host === 'commander' ? panel + ' .tools input' : panel + ' .search-input';
+      await page.locator(field).fill(host === 'commander' ? 'Shorikai' : 'Arcane Signet');
       await advance(page);
       await expect(page.locator(scope).first()).toBeVisible();
       if (host === 'modal') {

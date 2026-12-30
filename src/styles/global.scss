@@ -2072,19 +2072,33 @@ app-card-search-panel {
     @include drawer-title(#a78bfa);
   }
 
-  .panel-cmdr-badge {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #a78bfa;
-    background: rgba(167, 139, 250, 0.12);
-    border: 1px solid rgba(167, 139, 250, 0.3);
-    border-radius: 4px;
-    padding: 2px 6px;
+  &.find-commander {
+    // Fill the space allocated to Sort when the toolbar wraps on a narrow sheet.
+    .tools .sort button.asm-btn[aria-expanded] {
+      width: 100%;
+      max-width: 100%;
+    }
+    .commander-result .choice .add-result-btn {
+      flex: 1;
+    }
+    .results-count {
+      font-size: calc(var(--type-min) * var(--text-scale, 1));
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    .results-list {
+      padding-inline: 16px;
+      @include from($bp-nav) {
+        @include build-results-grid;
+      }
+    }
+    app-owned-card-badge:empty {
+      display: none;
+    }
+    .load-more-btn {
+      @include ctl-button;
+    }
   }
-
   .panel-close {
     @include drawer-close;
   }
@@ -2864,12 +2878,11 @@ app-card-search-panel,
 
     // Commander mode carries a label — the action sets the commander, not just an add.
     &.is-labeled {
+      @include ctl-button;
       width: auto;
-      gap: 5px;
-      padding: 0 10px;
-      font-size: calc(11px * var(--text-scale, 1));
-      font-weight: 600;
-      white-space: nowrap;
+      height: auto;
+      min-height: var(--ctl-h);
+      white-space: normal;
     }
   }
 
@@ -5317,24 +5330,51 @@ app-deck-detail {
     flex-shrink: 0;
   }
 
+  // Only a sheet has room for two columns. A desktop drawer is still 300 px.
+  .cp-panel:has(app-chosen-commander) {
+    padding-top: 16px;
+
+    .cp-notes {
+      max-width: 560px;
+    }
+    app-secondary-commander:has(app-chosen-commander) {
+      margin-top: 8px;
+      padding-top: 8px;
+      border-top: 1px solid var(--border-dim);
+    }
+    @include from($bp-commander-pair) {
+      @include upto($bp-nav) {
+        --commander-width: 144px;
+        &:has(app-secondary-commander app-chosen-commander) {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px;
+          align-items: start;
+          app-secondary-commander:has(app-chosen-commander) {
+            margin: 0;
+            padding: 0;
+            border: 0;
+          }
+          .cp-notes {
+            grid-column: 1 / -1;
+          }
+        }
+      }
+    }
+  }
+
   .cp-portrait-wrap {
     position: relative;
     transition: box-shadow 0.2s;
 
-    // No clip and no radius here any more: both existed to shape the overlay that used to
-    // cover the portrait. The portrait carries its own corners via `card-surface`, and the
-    // actions are now flow content below it, which a clip would shave.
-
-    &.is-cmdr-drop-target .cp-portrait {
+    &.is-cmdr-drop-target :is(.cp-portrait, .picture) {
       outline: 3px solid rgba(167, 139, 250, 0.9);
       box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.2);
     }
 
-    // At full sheet width the card is 371 × 517 and fills a phone screen on its own, which
-    // pushed the controls to y=662 of a 667px viewport. Capped, the label, the card, its
-    // buttons and the notes all land above the fold.
-    // The card is capped and centred; the buttons under it keep the panel's one left edge.
-    @include upto($bp-phone) {
+    // The empty slot is capped and centred: at full sheet width it would fill a phone screen.
+    // Below the nav breakpoint: a tablet or a phone held sideways has the full-width sheet too.
+    @include upto($bp-nav) {
       .cp-portrait {
         max-width: 240px;
         margin-inline: auto;
@@ -5342,11 +5382,15 @@ app-deck-detail {
     }
   }
 
+  .cp-saving {
+    margin: 8px 0 0;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-secondary);
+  }
+
   .cp-portrait {
     width: 100%;
     @include card-surface;
-    @include card-art-crop;
-    background-position: center top;
     cursor: pointer;
     display: block;
     transition: box-shadow 0.2s;
@@ -5376,65 +5420,6 @@ app-deck-detail {
         outline-offset: 2px;
       }
     }
-  }
-
-  // Under the card, always visible, on every device.
-  //
-  // These three were an overlay across the whole portrait, revealed on `:hover`, and that
-  // was wrong twice over. The reveal never fired at all: once the block moved under the
-  // `app-deck-detail` wrapper, `.cp-portrait-wrap:hover &` compiled to
-  // `.cp-portrait-wrap:hover app-deck-detail .cp-portrait-actions` — `&` is the *whole*
-  // parent selector, so the prefix landed in front of the component tag and the rule asked
-  // for the wrap to contain the component. It matched nothing, anywhere, on any device.
-  // And had it worked it still would not exist on touch, where nothing hovers.
-  //
-  // Meanwhile the invisible box kept `pointer-events: auto` over the entire card, so every
-  // click on the art hit a button nobody could see — dead centre was "Change", a few pixels
-  // lower was "Remove". Hence commanders coming off when you meant to look at the card.
-  // A control you cannot see is not a control, so these stopped being a hover affordance.
-  .cp-portrait-actions {
-    // View details on its own row, Change and Remove as a pair under it: no control alone
-    // on a row with room beside it, and the destructive one next to its own opposite.
-    // The pair shares the row in equal halves while both labels fit; when they do not (large
-    // text, a wide face, a narrow phone) the row wraps and each takes the full width, so a
-    // label never runs past its button (MtgEngine#547). A button grows from 0 but never
-    // shrinks below its own label, which is what makes the row wrap instead of clip. Just
-    // before they stack, the wider label keeps its own width and the other takes the rest.
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 0 0;
-
-    > * {
-      flex: 1 1 0;
-      min-width: max-content;
-
-      @include touch {
-        min-height: $tap-min;
-      }
-    }
-
-    > :first-child {
-      flex-basis: 100%;
-    }
-  }
-
-  // The commander's three actions are the shared button: the control label at --ctl-h, one
-  // frame with the second commander's button under it (MtgEngine#521).
-  .cp-search-btn,
-  .cp-detail-btn-overlay,
-  .cp-clear-btn-overlay {
-    @include ctl-button;
-  }
-
-  .cp-clear-btn-overlay {
-    @include ctl-button-variant(danger);
-  }
-
-  // A menu button, not a typed field: its words are a button's size on touch too, where
-  // ctl-field takes 16 px. The repeated class outranks app-select-menu's own rule.
-  app-secondary-commander button.asm-btn.asm-btn.asm-btn[aria-expanded] {
-    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
   }
 
   .cp-no-cmdr {
@@ -5667,8 +5652,9 @@ app-deck-detail {
     user-select: none;
     transition: filter 0.15s;
     // A <button> (it toggles the bracket guide, MtgEngine#92), drawn as the badge it was:
-    // full width, as the flex span was.
-    width: 100%;
+    // sized to its caption.
+    width: fit-content;
+    min-height: var(--ctl-h);
     margin: 0;
     line-height: inherit;
 
@@ -6674,13 +6660,18 @@ app-deck-list .deck-tools app-select-menu.sort-select-menu button.asm-btn[aria-e
   font: inherit;
 }
 // Build's Sort stands beside Filters: the same text and, at rest, the same edge.
-app-deck-build app-select-menu.sort button.asm-btn[aria-expanded] {
+app-build-search-tools app-select-menu.sort button.asm-btn[aria-expanded] {
   font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   &:not(.is-open) {
     border-color: var(--ctl-border);
   }
 }
+// The full hint fits the narrow drawer even when touch fields scale from 16 px.
+html[data-large-text] app-secondary-commander .si-input::placeholder {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+app-card-search-panel.find-commander,
 app-deck-build app-card-search-panel.workspace-panel {
   .tools .search-flag-btn {
     font-family: inherit;

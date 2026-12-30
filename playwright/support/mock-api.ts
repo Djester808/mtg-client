@@ -56,6 +56,34 @@ function isLocal(url: URL): boolean {
 
 async function answerApi(route: Route, url: URL, ledger: ApiLedger): Promise<void> {
   const method = route.request().method();
+  // The Commander drawer probes the leader before offering the second search.
+  if (method === 'GET' && /^\/api\/commanders\/[^/]+\/partners$/.test(url.pathname)) {
+    const format = url.searchParams.get('format');
+    if (format !== 'commander' && format !== 'brawl') return route.fulfill({ status: 400 });
+    const canPair =
+      format === 'commander' &&
+      [
+        '/api/commanders/0000cccc-0000-4000-8000-000000000001/partners',
+        '/api/commanders/0000bbbb-0000-4000-8000-000000000002/partners',
+      ].includes(url.pathname);
+    const oracleId = '0000cccc-0000-4000-8000-000000000002';
+    const name = 'Thrasios, Triton Hero';
+    const matches =
+      canPair && name.toLowerCase().includes(url.searchParams.get('q')?.trim().toLowerCase() ?? '');
+    const cards =
+      matches && !Number(url.searchParams.get('offset'))
+        ? [
+            {
+              ...JSON.parse(fixture('deck-detail.json')).cards[0].cardDetails,
+              cardId: oracleId,
+              oracleId,
+              name,
+              supertypes: ['Legendary'],
+            },
+          ]
+        : [];
+    return route.fulfill({ json: { canPair, total: matches ? 1 : 0, cards } });
+  }
   const hit = API.find((a) => a.method === method && a.path.test(url.pathname));
   if (!hit) {
     ledger.unmatched.push(`${method} ${url.pathname}${url.search}`);

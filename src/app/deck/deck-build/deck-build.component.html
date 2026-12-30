@@ -62,25 +62,16 @@
           <button (click)="done()" autofocus data-undo-focus>Done</button>
         </div>
       }
-      <div class="tools">
-        <app-search-input
-          [ariaLabel]="deckTab() ? 'Search deck' : 'Search cards'"
-          [placeholder]="
-            narrow() || (!phone() && bp.isShortLandscape())
-              ? 'Search'
-              : deckTab()
-                ? 'Search deck'
-                : phone()
-                  ? 'Search cards'
-                  : 'Search every card'
-          "
-          [value]="deckTab() ? state.query() : (search.searchText.value ?? '')"
-          (valueChange)="deckTab() ? state.query.set($event) : search.searchText.setValue($event)"
-        >
-          @if (!phone()) {
-            <span trailing><ng-container *ngTemplateOutlet="flags" /></span>
-          }
-        </app-search-input>
+      <app-build-search-tools
+        [search]="search"
+        [facets]="facets"
+        [rules]="rulesContent"
+        [narrow]="narrow()"
+        [sheet]="sheet()"
+        (sheetChange)="sheet.set($event)"
+        [deckQuery]="deckTab() ? state.query() : null"
+        (deckQueryChange)="state.query.set($event)"
+      >
         @if (phone()) {
           <app-select-menu
             ariaLabel="Board"
@@ -89,34 +80,22 @@
             (valueChange)="state.board.set($any($event))"
           />
         }
-        <!-- On a desktop the sort and the match switches stand beside Filters and show their own
-             state; a phone keeps them inside it, so there they count as changed filters. -->
-        <button
-          class="filters"
-          [attr.aria-label]="
-            (phone() ? search.hasChanges : search.hasNarrowing) ? 'Filters, active' : 'Filters'
-          "
-          [attr.aria-expanded]="sheet() === 'Filters'"
-          (click)="sheet.set('Filters')"
-        >
-          <i class="bi bi-funnel" aria-hidden="true"></i>
-          @if (phone() ? search.hasChanges : search.hasNarrowing) {
-            <span class="active-dot" aria-hidden="true"></span>
-          }
-          @if (!phone()) {
-            Filters
-          }
-        </button>
-        @if (!phone()) {
-          <app-select-menu
-            class="sort"
-            ariaLabel="Sort"
-            [options]="search.buildOrders"
-            [value]="search.order"
-            (valueChange)="search.chooseOrder($event)"
+      </app-build-search-tools>
+      <ng-template #rulesContent let-sheetBox>
+        @if (state.check() === 'failed') {
+          <app-load-error
+            heading="Deck check didn't finish"
+            [message]="state.deck().legalityError ?? ''"
+            [focusTarget]="sheetBox"
+            (action)="state.recheck()"
           />
+        } @else if (state.check()) {
+          <p role="status">Checking the deck…</p>
         }
-      </div>
+        @for (rule of state.rules(); track rule) {
+          <p>{{ rule }}</p>
+        }
+      </ng-template>
     </header>
 
     <div
@@ -306,90 +285,6 @@
     @if (phone() && !sheet() && !search.previewCard) {
       <app-collection-undo [localBanner]="true" />
     }
-    @if (sheet(); as title) {
-      <dialog #shade class="shade" [attr.aria-label]="title" (click)="closeSheet()">
-        <section
-          #sheetBox
-          class="sheet"
-          [class.filter-sheet]="title === 'Filters'"
-          aria-modal="true"
-          [attr.aria-label]="title"
-          appDialogFocus="responsive"
-          [returnFocusTo]="title === 'Filters' ? '.workspace .filters' : '.workspace .rules'"
-          (click)="$event.stopPropagation()"
-        >
-          <header>
-            <b>{{ title }}</b>
-            <!-- Filters wears the binder panel's head: Clear all, then Done. The last button is
-                 there from the start, so the sheet's first focus has somewhere to land. -->
-            @if (title === 'Filters' && (phone() ? search.hasChanges : search.hasNarrowing)) {
-              <button
-                class="clear"
-                aria-label="Clear all filters"
-                (click)="search.clearFilters(); done.focus()"
-              >
-                Clear all
-              </button>
-            }
-            <button
-              #done
-              autofocus
-              class="done"
-              [class.icon]="title === 'Rules'"
-              [attr.aria-label]="title === 'Rules' ? 'Close' : null"
-              (click)="closeSheet()"
-            >
-              @if (title === 'Rules') {
-                <i class="bi bi-x-lg" aria-hidden="true"></i>
-              } @else {
-                Done
-              }
-            </button>
-          </header>
-          @if (phone()) {
-            <app-collection-undo [localBanner]="true" />
-          }
-          @if (title === 'Rules') {
-            @if (state.check() === 'failed') {
-              <app-load-error
-                heading="Deck check didn't finish"
-                [message]="state.deck().legalityError ?? ''"
-                [focusTarget]="sheetBox"
-                (action)="state.recheck()"
-              />
-            } @else if (state.check()) {
-              <p role="status">Checking the deck…</p>
-            }
-            @for (rule of state.rules(); track rule) {
-              <p>{{ rule }}</p>
-            }
-          } @else {
-            @if (phone()) {
-              <div class="facets search-facet">
-                <div class="facet" role="group" aria-label="Search">
-                  <span>Search</span>
-                  <div class="flag-row">
-                    @for (option of searchOptions; track option.key) {
-                      <button
-                        type="button"
-                        class="ctl-switch"
-                        role="switch"
-                        [attr.aria-checked]="flagOn(option.key)"
-                        (click)="toggleFlag(option.key)"
-                      >
-                        <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span
-                        >{{ option.label }}
-                      </button>
-                    }
-                  </div>
-                </div>
-              </div>
-            }
-            <ng-container *ngTemplateOutlet="facets" />
-          }
-        </section>
-      </dialog>
-    }
   </section>
 
   <ng-template #rules>
@@ -425,16 +320,6 @@
       </button>
     }
   </ng-template>
-  <ng-template #flags
-    ><app-search-toggles
-      [matchCase]="search.matchCase"
-      [matchWord]="search.matchWord"
-      [useRegex]="search.useRegex"
-      (matchCaseToggled)="search.toggleMatchCase()"
-      (matchWordToggled)="search.toggleMatchWord()"
-      (useRegexToggled)="search.toggleUseRegex()"
-      [collection]="true"
-  /></ng-template>
   <ng-template #noMatch
     ><div class="empty">
       @if (deckTab() ? state.query() : search.searchText.value) {

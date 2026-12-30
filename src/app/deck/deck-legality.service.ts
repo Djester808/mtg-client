@@ -1,5 +1,6 @@
+import { DeckCommanders } from './deck-commanders';
 import { Injectable } from '@angular/core';
-import { BRAWL_LEGALITY_KEY, CollectionCardDto, CardType } from '../models/card.models';
+import { BRAWL_LEGALITY_KEY, CollectionCardDto } from '../models/card.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityIssue } from '../services/deck-api.service';
 import { finishTotal } from '../models/card-finishes';
 
@@ -158,16 +159,9 @@ export class DeckLegalityService {
       .join(', ');
   }
 
-  /** Cards eligible to be commander: legendary creatures or planeswalkers. */
+  /** Cards the deck's format allows as primary commander. */
   eligibleCommanders(deck: DeckDetailDto): CollectionCardDto[] {
-    return deck.cards.filter((c) => {
-      const d = c.cardDetails;
-      if (!d) return false;
-      const legendary = d.supertypes?.includes('Legendary') ?? false;
-      const creature = d.cardTypes?.includes(CardType.Creature) ?? false;
-      const pw = d.cardTypes?.includes(CardType.Planeswalker) ?? false;
-      return legendary && (creature || pw);
-    });
+    return deck.cards.filter((c) => DeckCommanders.eligible(c.cardDetails, deck.format));
   }
 
   /** Cards that grant an extra turn. */

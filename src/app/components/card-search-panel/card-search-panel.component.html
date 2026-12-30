@@ -8,7 +8,6 @@
       ></i>
       {{ commanderFilter ? 'Find Commander' : 'Add Cards' }}
     </span>
-    <span class="panel-cmdr-badge" *ngIf="commanderFilter">Legendary only</span>
   </div>
   <button type="button" class="panel-close" aria-label="Close search" (click)="close()">
     <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -18,7 +17,7 @@
 <app-collection-undo *ngIf="collectionId" [collectionId]="collectionId" />
 <app-copy-language-picker *ngIf="collectionId" [(value)]="addLanguage" />
 <!-- Search input -->
-<div class="search-wrap" [hidden]="workspace">
+<div class="search-wrap" [hidden]="workspace || commanderFilter">
   <div class="search-input-row">
     <svg
       class="search-icon-inner"
@@ -49,7 +48,7 @@
       (focus)="histOpen = true"
       (input)="histOpen = true"
       (blur)="closeHistSoon()"
-      (keydown.escape)="histOpen = false"
+      (keydown.escape)="dismissHistory($event)"
     />
     <!-- Custom history menu: the native datalist popup cannot be styled. -->
     <div class="app-menu search-hist-menu" *ngIf="histOpen && histSuggestions.length > 0">
@@ -85,7 +84,11 @@
 
 <!-- Filters — the same chip vocabulary the card grids use, so a chip means one thing
      everywhere and there is one set of styles behind it. See filter-chip-sets.ts. -->
-<ng-container *ngTemplateOutlet="workspace || facets; context: { $implicit: facets }" />
+@if (commanderFilter) {
+  <app-build-search-tools [search]="this" [facets]="facets" [(sheet)]="commanderSheet" />
+} @else {
+  <ng-container *ngTemplateOutlet="workspace || facets; context: { $implicit: facets }" />
+}
 <ng-template #setPicker>
   <div class="set-dropdown-wrap">
     <button
@@ -169,7 +172,7 @@
   </div></ng-template
 >
 <ng-template #facets>
-  @if (workspace) {
+  @if (workspace || commanderFilter) {
     <div class="facets build-facets">
       <div class="facet">
         <span>Type</span>
@@ -177,22 +180,22 @@
           role="group"
           aria-label="Type"
           data-chips="types"
-          [chips]="typeChips"
+          [chips]="commanderFilter ? commanderTypes : typeChips"
           [active]="selectedTypes"
           (toggled)="toggleType($event)"
         />
       </div>
       <div class="facet">
-        <span>Color</span>
+        <span>{{ commanderFilter ? 'Color identity' : 'Color' }}</span>
         <app-filter-chips
           role="group"
-          aria-label="Color"
+          [attr.aria-label]="commanderFilter ? 'Color identity' : 'Color'"
           data-chips="colors"
           [chips]="colorOptions"
           [active]="selectedColors"
           (toggled)="toggleColor($event)"
         />
-        @if (selectedColors.size) {
+        @if (!commanderFilter && selectedColors.size) {
           <app-color-mode [mode]="filters.colorMode" (modeChange)="setColorMode($event)" />
         }
       </div>
@@ -234,7 +237,7 @@
           (valueChange)="chooseSet($event)"
         />
       </div>
-      @if (breakpoints.isNavCollapsed()) {
+      @if (!commanderFilter && breakpoints.isNavCollapsed()) {
         <div class="facet">
           <span>Sort</span>
           <div class="sort-options">
@@ -275,7 +278,7 @@
         [collapsed]="true"
         [colors]="colorOptions"
         [activeColors]="selectedColors"
-        [colorMode]="commanderFilter ? null : filters.colorMode"
+        [colorMode]="filters.colorMode"
         (colorModeChange)="setColorMode($event)"
         (colorsToggled)="toggleColor($event)"
         [rarities]="rarityOptions"
@@ -362,15 +365,46 @@
   </div>
 
   <div class="results-count" *ngIf="!loading && results.length > 0">
-    {{ results.length }} result{{ results.length !== 1 ? 's' : ''
-    }}<span *ngIf="hasMore"> so far</span>
+    @if (commanderFilter) {
+      {{ results.length }} commander{{ results.length === 1 ? '' : 's'
+      }}{{ hasMore ? ' shown' : '' }}
+    } @else {
+      {{ results.length }} result{{ results.length !== 1 ? 's' : ''
+      }}<span *ngIf="hasMore"> so far</span>
+    }
   </div>
 
   <div #resultList class="results-list">
     <ng-container *ngFor="let card of results; let i = index; trackBy: trackResult">
+      @if (commanderFilter) {
+        <app-deck-build-row
+          class="commander-result"
+          [card]="card"
+          [warnings]="noWarnings"
+          [search]="true"
+          [choosing]="true"
+          [tile]="!breakpoints.isNavCollapsed()"
+          (preview)="openPreview(card)"
+          draggable="true"
+          (dragstart)="onDragStart(card, $event)"
+        >
+          <app-owned-card-badge [oracleId]="card.oracleId" [compact]="true" />
+          <button
+            type="button"
+            class="add-result-btn is-labeled"
+            (click)="addCard(card, $event)"
+            [attr.aria-label]="'Make commander: ' + card.name"
+          >
+            Choose
+          </button>
+        </app-deck-build-row>
+      }
       <!-- Board mode: full card tile, controls slide up on hover (same language as the deck grid).
            The cell holds the count tab, which hangs off the card's top-left corner (MtgEngine#635). -->
-      <div class="result-cell count-tab-cell" *ngIf="boardMode && !breakpoints.isNavCollapsed()">
+      <div
+        class="result-cell count-tab-cell"
+        *ngIf="!commanderFilter && boardMode && !breakpoints.isNavCollapsed()"
+      >
         <app-count-tab
           class="tile-count"
           *ngIf="countRow(card.oracleId) as row"
@@ -458,7 +492,7 @@
       <!-- Drawer mode: compact row -->
       <div
         class="result-row"
-        *ngIf="!boardMode || breakpoints.isNavCollapsed()"
+        *ngIf="!commanderFilter && (!boardMode || breakpoints.isNavCollapsed())"
         draggable="true"
         (dragstart)="onDragStart(card, $event)"
       >
@@ -567,17 +601,12 @@
               [where]="isDeckContext ? 'in deck' : ''"
               [compact]="true"
             ></app-count-tab>
-            <button
-              class="add-result-btn"
-              [class.is-labeled]="commanderFilter"
-              (click)="addCard(card, $event)"
-              [title]="commanderFilter ? 'Add and set as commander' : 'Add to deck'"
-            >
-              <i class="bi bi-plus-lg"></i><span *ngIf="commanderFilter">Commander</span>
+            <button class="add-result-btn" (click)="addCard(card, $event)" title="Add to deck">
+              <i class="bi bi-plus-lg"></i>
             </button>
             <button
               class="remove-deck-btn"
-              *ngIf="isDeckContext && !commanderFilter && isInDeck(card)"
+              *ngIf="isDeckContext && isInDeck(card)"
               (click)="removeFromDeck(card)"
               title="Remove from deck"
             >
@@ -612,13 +641,13 @@
       heading="More cards didn't load"
       [busy]="loadingMore"
       [focusTarget]="resultList"
-      focusNew=".result-cell, .result-row, .load-more-btn"
+      focusNew=".commander-result button, .result-cell, .result-row, .load-more-btn"
       (action)="loadMore()"
     />
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
       <button
         [appLoadMore]="loadingMore"
-        entries=".result-cell, .result-row"
+        entries=".result-cell, .result-row, .commander-result"
         class="load-more-btn"
         (click)="loadMore()"
       >
@@ -669,7 +698,7 @@
       <i class="bi bi-plus-lg" aria-hidden="true"></i>
       {{
         commanderFilter
-          ? 'Add Commander'
+          ? 'Make commander'
           : deckCount(previewCard!.oracleId)
             ? 'Add Another'
             : 'Add to Deck'
@@ -772,17 +801,12 @@
       </span>
     </ng-container>
     <span class="tile-actions-spacer"></span>
-    <button
-      class="add-result-btn"
-      [class.is-labeled]="commanderFilter"
-      (click)="addCard(card, $event)"
-      [title]="commanderFilter ? 'Add and set as commander' : 'Add to deck'"
-    >
-      <i class="bi bi-plus-lg"></i><span *ngIf="commanderFilter">Commander</span>
+    <button class="add-result-btn" (click)="addCard(card, $event)" title="Add to deck">
+      <i class="bi bi-plus-lg"></i>
     </button>
     <button
       class="remove-deck-btn"
-      *ngIf="!commanderFilter && isInDeck(card)"
+      *ngIf="isInDeck(card)"
       (click)="removeFromDeck(card)"
       title="Remove from deck"
     >

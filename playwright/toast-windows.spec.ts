@@ -143,6 +143,23 @@ const WINDOWS_UNDER_LINE: Record<
   },
   'Build’s filters': async (page, context) =>
     (await BAR_WINDOWS['Build’s filters'](page, context)).dialog,
+  'Find Commander’s filters': async (page, context) => {
+    await routeFixtures(page);
+    // The fixture deck is not a commander deck, and only one has the drawer.
+    await page.route('**/api/decks/' + deck.id, (r) =>
+      r.fulfill({ json: { ...deck, format: 'commander' } }),
+    );
+    await openRoute(page, context, {
+      id: 'deck',
+      path: '/deck/' + deck.id,
+      ready: DECK_READY,
+      signedIn: true,
+    });
+    await openDeckDrawer(page, 'commander');
+    await page.locator('.cp-portrait-wrap :is(.change, button.cp-portrait)').click();
+    await page.locator('.find-commander .filters').click();
+    return page.locator('app-card-search-panel .sheet');
+  },
   'the keyword sheet': async (page, context) => {
     await openScreen(page, context, 'binder');
     await poke(page, 'app-keyword-sheet', { loadingName: 'Flying' });

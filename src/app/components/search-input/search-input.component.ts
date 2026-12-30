@@ -39,6 +39,7 @@ import { SearchClearComponent } from '../search-clear/search-clear.component';
           (ngModelChange)="onInput($event)"
           [placeholder]="placeholder"
           [title]="title"
+          [attr.maxlength]="maxLength"
           [attr.aria-label]="ariaLabel"
           autocomplete="off"
           spellcheck="false"
@@ -61,6 +62,7 @@ export class SearchInputComponent implements OnDestroy {
   @Input() placeholder = 'Search…';
   @Input() title = '';
   @Input() ariaLabel: string | null = null;
+  @Input() maxLength: number | null = null;
 
   /** Slightly shorter field, for dense panels. */
   @Input() compact = false;
