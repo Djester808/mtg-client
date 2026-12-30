@@ -62,6 +62,7 @@
       <app-load-error
         inline
         *ngIf="searchFailed as failure"
+        [reasonOnly]="!!failure.refused"
         [message]="failure.message"
         heading="Search didn't work"
         [busy]="loading"

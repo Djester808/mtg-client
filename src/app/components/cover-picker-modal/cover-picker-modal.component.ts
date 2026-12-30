@@ -1,5 +1,5 @@
 import { TileArtComponent } from '../tile-art/tile-art.component';
-import { loadFailure } from '../../utils/http-error.utils';
+import { afterSearchPause, LoadFailure, loadFailure } from '../../utils/http-error.utils';
 import {
   Component,
   Input,
@@ -45,7 +45,7 @@ export class CoverPickerModalComponent implements OnDestroy {
   results: CardDto[] = [];
   loading = false;
   searched = false;
-  searchFailed: { message: string } | null = null;
+  searchFailed: LoadFailure | null = null;
   /**
    * The result checked in the radio group (MtgEngine#648): the current cover when a search
    * finds it, then whatever the reader picks; -1 while none is. A radio checks as focus moves,
@@ -78,8 +78,10 @@ export class CoverPickerModalComponent implements OnDestroy {
           this.searched = true;
           this.cdr.markForCheck();
           return this.api.searchCards(`name:"${q.trim()}"`, 40).pipe(
+            afterSearchPause(),
+            takeUntil(this.search$),
             catchError((err) => {
-              this.searchFailed = loadFailure(err);
+              this.searchFailed = loadFailure(err, 'search');
               return of(null);
             }),
           );
@@ -102,6 +104,10 @@ export class CoverPickerModalComponent implements OnDestroy {
   }
 
   onInput(): void {
+    if (this.searchFailed?.refused) {
+      this.searchFailed = null;
+      this.searched = false;
+    }
     this.search$.next(this.searchText);
   }
 

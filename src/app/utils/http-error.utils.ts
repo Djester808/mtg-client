@@ -1,5 +1,12 @@
 import { HttpErrorResponse, HttpHeaders } from '@angular/common/http';
-import { TimeoutError } from 'rxjs';
+import {
+  TimeoutError,
+  MonoTypeOperatorFunction,
+  catchError,
+  timer,
+  mergeMap,
+  throwError,
+} from 'rxjs';
 import { readerFinishWords } from '../models/card-finishes';
 
 /**
@@ -168,14 +175,46 @@ function reason(err: HttpErrorResponse, ai: boolean): string {
   return 'The server had a fault. Try again in a moment.';
 }
 
+export interface LoadFailure {
+  message: string;
+  refused?: true;
+}
+
+export function refusedQuery(err: unknown): string {
+  return err instanceof HttpErrorResponse &&
+    err.status === 400 &&
+    typeof err.error?.detail === 'string'
+    ? err.error.detail.trim()
+    : '';
+}
+
+/**
+ * Give a partial pattern one more typing interval after the server refuses it.
+ * Keep the timer inside the request so the next edit cancels it immediately.
+ * Successful answers and retryable failures never wait.
+ */
+export const searchPause = () => timer(350);
+
+export function afterSearchPause<T>(): MonoTypeOperatorFunction<T> {
+  return catchError((err) => {
+    if (!refusedQuery(err)) throw err;
+    return searchPause().pipe(mergeMap(() => throwError(() => err)));
+  });
+}
+
 /**
  * Keep the screen's own sentence as its heading; this is the reason under it. Empty for a
  * failure the server gave no general reason for (a 403, a 404), so a screen's advice stands.
  */
-export function loadFailure(err: unknown, ai = false): { message: string } {
+export function loadFailure(err: unknown, kind: boolean | 'search' = false): LoadFailure {
+  if (kind === 'search') {
+    const message = refusedQuery(err);
+    if (message) return { message, refused: true };
+  }
   // A request given up on at its own time limit: the server never answered (MtgEngine#1046).
   if (err instanceof TimeoutError) return { message: TOO_SLOW };
-  const message = err instanceof HttpErrorResponse && saysMore(err.status) ? reason(err, ai) : '';
+  const message =
+    err instanceof HttpErrorResponse && saysMore(err.status) ? reason(err, kind === true) : '';
   return { message };
 }
 

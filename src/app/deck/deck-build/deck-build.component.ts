@@ -88,6 +88,11 @@ export class DeckBuildComponent implements OnInit {
   @Output() fit = new EventEmitter<{ card: CardDto; commanderCard: CardDto }>();
   @ViewChild(CardSearchPanelComponent) panel!: CardSearchPanelComponent;
   @ViewChild(SelectMenuComponent) private boardMenu?: SelectMenuComponent;
+  @ViewChild('resultsPane') private resultsPane?: ElementRef<HTMLElement>;
+  /** The rows of the last search stay until the answer: a new one is read from its start. */
+  resultsToTop(): void {
+    this.resultsPane?.nativeElement.scrollTo({ top: 0 });
+  }
   readonly boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
   readonly options = computed(() =>
     Object.entries(this.boards).map(([value, name]) => {

@@ -350,6 +350,7 @@
   <app-load-error
     inline
     *ngIf="searchError as failure"
+    [reasonOnly]="refused"
     [busy]="loading"
     [focusTarget]="searchBody"
     focusNew=".results-count, .search-empty"
@@ -630,6 +631,7 @@
     <app-load-error
       inline
       *ngIf="pageFailed as failure"
+      [reasonOnly]="!!failure.refused"
       [message]="failure.message"
       heading="More cards didn't load"
       [busy]="loadingMore"
