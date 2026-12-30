@@ -48,10 +48,8 @@ import { CoverPickerModalComponent } from '../../components/cover-picker-modal/c
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
-import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
 import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
-import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SaveStatusComponent } from '../../components/save-status/save-status.component';
 import { ToastService } from '../../services/toast.service';
@@ -81,8 +79,6 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     TabKeysDirective,
     ScrollEdgesDirective,
     DeckFormatPickerComponent,
-    NameClampDirective,
-    NameClampToggleComponent,
     LoadErrorComponent,
     NeedsConnectionDirective,
     SaveStatusComponent,
@@ -432,7 +428,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   coverUri(deck: DeckDto): string | null {
-    return deck.coverUri ?? null;
+    return deck.coverUri ?? deck.autoCoverUri ?? null;
   }
 
   goHome(): void {

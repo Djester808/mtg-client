@@ -68,6 +68,14 @@
         (action)="retry()"
       />
 
+      @if (allowRemoval && currentCoverUri && !searched && !loading) {
+        <div class="flex justify-center">
+          <button type="button" class="cp-cancel cp-remove" (click)="coverSelected.emit(null)">
+            Remove cover
+          </button>
+        </div>
+      }
+
       <!-- One cover of the results, so a radio group (MtgEngine#648). A radio checks as focus
            moves, so a pick only checks; Set cover, or Enter on a card, writes it. -->
       <div

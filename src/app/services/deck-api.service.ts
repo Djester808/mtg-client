@@ -40,6 +40,8 @@ export interface DeckDto {
   id: string;
   name: string;
   coverUri: string | null;
+  /** Display only, supplied by GET /api/decks. Never use it as a saved choice. */
+  autoCoverUri?: string | null;
   format: string | null;
   commanderOracleId: string | null;
   secondaryCommanderOracleId?: string | null;

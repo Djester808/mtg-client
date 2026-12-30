@@ -790,9 +790,9 @@ describe('DeckListComponent — keyboard and screen readers', () => {
   });
 });
 
-// ── A name that is cut (MtgEngine#318) ───────────────────────────────────────
+// ── A long name is whole (MtgEngine#1099) ────────────────────────────────────
 
-describe('DeckListComponent — a clamped tile name', () => {
+describe('DeckListComponent — a wrapping tile name', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   async function withNames(names: string[]) {
@@ -809,14 +809,14 @@ describe('DeckListComponent — a clamped tile name', () => {
     return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
   }
 
-  it('wraps a 120-character name instead of running it off the tile, and shows all of it when asked', async () => {
-    const { el, fixture } = await withNames(['A'.repeat(120)]);
+  it('wraps the entire 120-character name without an extra press', async () => {
+    const { el } = await withNames(['A'.repeat(120)]);
     const name = el.querySelector<HTMLElement>('.deck-name')!;
     expect(name.scrollWidth).toBe(name.clientWidth);
-    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
-    el.querySelector<HTMLButtonElement>('.name-toggle')!.click();
-    fixture.detectChanges();
+    expect(name.textContent?.trim()).toBe('A'.repeat(120));
+    expect(name.clientHeight).toBeGreaterThan(2 * parseFloat(getComputedStyle(name).lineHeight));
     expect(name.scrollHeight).toBe(name.clientHeight);
+    expect(el.querySelector('.name-toggle')).toBeNull();
   });
 
   it('adds no button to a short name', async () => {

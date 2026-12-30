@@ -166,8 +166,6 @@
         <div class="deck-grid" *ngIf="list.shown().length > 0">
           <div
             class="deck-card"
-            appNameClamp=".deck-name"
-            #nameClamp="appNameClamp"
             *ngFor="let deck of list.shown(); trackBy: trackById"
             [attr.data-deck-id]="deck.id"
             [class.is-dragging]="dragDeckId === deck.id"
@@ -177,7 +175,12 @@
           >
             <!-- Cover art -->
             <app-tile-art class="deck-cover" [lazy]="true" [src]="coverUri(deck)">
-              <i class="no-cover-icon bi bi-image"></i>
+              @if (coverUri(deck)) {
+                <i class="no-cover-icon bi bi-image"></i>
+              } @else {
+                <span class="no-art">{{ deck.cardCount ? 'No picture' : 'No cards yet' }}</span>
+                <i class="no-art-icon bi bi-image"></i>
+              }
             </app-tile-art>
 
             <div class="deck-info">
@@ -235,7 +238,6 @@
                   >{{ deck.name }}</a
                 >
               </h2>
-              <app-name-clamp-toggle *ngIf="nameClamp.clamped()" [clamp]="nameClamp" />
               <input
                 *ngIf="renamingDeckId === deck.id"
                 class="rename-input"
@@ -597,6 +599,7 @@
   <!-- Cover picker modal -->
   <app-cover-picker-modal
     *ngIf="coverPickerDeck"
+    [allowRemoval]="true"
     [currentCoverUri]="coverPickerDeck.coverUri ?? null"
     (coverSelected)="onCoverSelected(coverPickerDeck, $event)"
     (closed)="closeCoverPicker()"
