@@ -783,13 +783,24 @@ $text-body: 15px;
   font-size: calc(18px * var(--text-scale, 1));
 }
 
-@mixin workspace-tools($select: false) {
+@mixin workspace-tools($select: false, $fit: false) {
+  // When the bar has room, give View its whole label and let search take up the slack.
+  $search: if($fit, minmax(240px, 480px), minmax(0, 480px));
+  $view: if($fit, max-content, minmax(0, max-content));
+  @if $fit {
+    align-items: start;
+
+    // Blockify the inline field so its baseline adds no space above it at 200%.
+    .cgf-center {
+      display: flex;
+    }
+  }
   // The empty final track absorbs spare room, even with a full-width chip row.
   @if $select {
-    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) auto minmax(0, 1fr);
+    grid-template-columns: $search auto $view auto minmax(0, 1fr);
     grid-template-areas: 'center facets view select .';
   } @else {
-    grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) minmax(0, 1fr);
+    grid-template-columns: $search auto $view minmax(0, 1fr);
     grid-template-areas: 'center facets view .';
   }
   gap: 8px;

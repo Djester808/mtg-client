@@ -315,6 +315,15 @@ app-select-menu.sort-select-menu {
 .phone-word {
   display: none;
 }
+// A drawer can leave room for the deck's View button but not its full summary.
+@container cgf (width < calc(32em + 160px)) {
+  .view-trigger > .full-words {
+    display: none;
+  }
+  .view-trigger > .phone-word {
+    display: inline;
+  }
+}
 // A short screen at large text has no height for the three lines the summary takes.
 @media (max-height: $bp-short) {
   :host-context(html[data-large-text]) .view-trigger > .full-words {

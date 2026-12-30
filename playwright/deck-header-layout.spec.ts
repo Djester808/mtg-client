@@ -2,9 +2,13 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { DECK } from './support/deck-layout-dialogs';
+import { openDeckDrawer } from './support/deck-page';
 import { openDeckView, closeDeckView, pickDeckLayout } from './support/deck-view';
 import {
+  capture,
   expect,
+  noHorizontalScroll,
+  sweep,
   fonts,
   openRoute,
   resize,
@@ -27,11 +31,17 @@ async function openDeck(
   width: number,
   height: number,
   cards?: number,
+  pair = false,
 ) {
   await resize(page, { width, height });
   await routeFixtures(page);
   await page.route(/\/api\/decks\/[^/]+$/, (r) => {
     const deck = JSON.parse(readFileSync(join(__dirname, 'fixtures', 'deck-detail.json'), 'utf8'));
+    if (pair) {
+      deck.name = 'The very long tale of two commanders and their unlikely allies in the graveyard';
+      deck.commanderOracleId = 'oracle-0';
+      deck.secondaryCommanderOracleId = 'oracle-1';
+    }
     // A Commander deck short of its hundred, with two tags.
     return r.fulfill({
       json: {
@@ -45,7 +55,8 @@ async function openDeck(
             quantity: 1,
             cardDetails: {
               ...deck.cards[0].cardDetails,
-              name: `Card ${i}`,
+              cardId: `oracle-${i}`,
+              name: (pair && ['Tymna the Weaver', 'Thrasios, Triton Hero'][i]) || `Card ${i}`,
               cardTypes: [TYPES[i % TYPES.length]],
             },
           })),
@@ -54,7 +65,11 @@ async function openDeck(
         tags: ['graveyard', 'sacrifice'],
         legality: {
           isLegal: false,
-          issues: ['DeckSize', 'NoCommander'],
+          issues: pair
+            ? ['DeckSize']
+            : cards === 100
+              ? ['NoCommander']
+              : ['DeckSize', 'NoCommander'],
           cards: [],
           minCards: 100,
           maxCards: 100,
@@ -70,6 +85,100 @@ async function openDeck(
   });
   await fonts(page, 'dejavu');
 }
+
+for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const) {
+  test(`workspace rows and first card with ${state}`, async ({ page, context }, info) => {
+    const panel = state !== 'normal' && state !== 'pair';
+    await openDeck(page, context, 1280, 800, state === 'pair' ? 99 : 100, state === 'pair');
+    if (state === 'pair')
+      await expect(page.locator('.tool-btn--cmdr')).toContainText(
+        'Tymna the Weaver + Thrasios, Triton Hero',
+      );
+    await expect(page.locator('.deck-status-btn')).toHaveText('1 to fix');
+    await byType(page, 'Stacks');
+    if (panel) {
+      await openDeckDrawer(page, state);
+      const drawer = state === 'suggest' ? '.suggestions-panel-wrap' : '.side-panel';
+      await expect(page.locator(drawer + '.is-open')).toBeVisible();
+    }
+    await sweep(page, {
+      widths: panel ? [1280] : [640, 744, 834, 899],
+      height: panel ? 800 : 1133,
+      scales: [1, 2],
+      each: async ({ width, scale, where }) => {
+        const row = await toolbar(page);
+        const b = await boxes(page);
+        const name = `deck-${state}-${width}-${scale}`;
+        await capture(page, name);
+        await noHorizontalScroll(page, where);
+
+        const { seg, search, filters, view } = row;
+        // The switch folds as a unit. The search and both triggers always stay together.
+        const lines = new Set(Object.values(row).map((r) => r.top));
+        expect(lines.size, where).toBe(scale === 1 && width >= 899 ? 1 : 2);
+        expect(filters.top, where).toBeCloseTo(search.top, 0);
+        expect(view.top, where).toBeCloseTo(search.top, 0);
+        expect(search.width, where).toBeGreaterThanOrEqual(240);
+        expect(filters.left - search.left - search.width, where).toBeCloseTo(8, 0);
+        expect(view.left - filters.left - filters.width, where).toBeCloseTo(8, 0);
+        expect(search.left, where).toBeCloseTo(
+          lines.size === 1 ? seg.left + seg.width + 8 : seg.left,
+          0,
+        );
+        if (scale === 1) {
+          for (const box of Object.values(row))
+            expect(box.height, where).toBeCloseTo(ctlHeight(info.project.use.hasTouch, width), 0);
+          if (!panel) expect(b.actions!.top, where).toBeCloseTo(b.format.top, 0);
+        }
+        expect(b.card!.top, where).toBeGreaterThanOrEqual(view.top + view.height);
+        expect(b.card!.top, where).toBeLessThanOrEqual(view.top + (scale === 1 ? 110 : 150));
+        if (scale === 1 && state === 'normal') expect(b.card!.top, where).toBeLessThanOrEqual(360);
+        if (width === 744 && state === 'normal' && scale === 1) {
+          await page.locator('.filter-input').focus();
+          const stops = page.locator(
+            '.cgf-row .search-mode, .cgf-row .filters-trigger, .cgf-row .view-trigger',
+          );
+          await expect(stops).toHaveCount(5);
+          for (const stop of await stops.all()) {
+            await page.keyboard.press('Tab');
+            await expect(stop).toBeFocused({ timeout: 2000 });
+          }
+        }
+      },
+    });
+  });
+}
+
+test('workspace rows keep the binder search beside Filters, View and Select', async ({
+  page,
+  context,
+}) => {
+  await routeFixtures(page);
+  await openRoute(page, context, {
+    id: 'collection-detail',
+    path: '/collection/c0000000-0000-4000-8000-000000000001',
+    ready: '.card-wrap',
+    signedIn: true,
+  });
+  await fonts(page, 'dejavu');
+  await sweep(page, {
+    widths: [744, 834, 899],
+    height: 800,
+    scales: [1, 2],
+    each: async ({ width, scale, where }) => {
+      const name = 'binder-' + width + '-' + scale;
+      await capture(page, name);
+      await noHorizontalScroll(page, where);
+      if (scale === 1) {
+        const tools = await page
+          .locator('.filter-input,.filters-trigger,.view-trigger,.collection-select')
+          .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().top));
+        expect(tools, where).toHaveLength(4);
+        expect(new Set(tools).size, where).toBe(1);
+      }
+    },
+  });
+});
 
 /** The drawn boxes of the header's lines and what follows them. */
 function boxes(page: Page) {
@@ -305,8 +414,10 @@ test('a List row on a computer keeps the count near the name', async ({ page, co
 function toolbar(page: Page) {
   return page.evaluate(() => {
     const box = (selector: string) => {
-      const { top, height, width } = document.querySelector(selector)!.getBoundingClientRect();
-      return { top, height, width };
+      const { left, top, height, width } = document
+        .querySelector(selector)!
+        .getBoundingClientRect();
+      return { left, top, height, width };
     };
     return {
       seg: box('.board-row .board-tabs'),

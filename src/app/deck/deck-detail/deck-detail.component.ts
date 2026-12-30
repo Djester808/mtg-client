@@ -290,11 +290,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The narrow header: a phone, and the rail of a phone held sideways. Commander, Publish,
-   * Rename and the tags move to More, and Insights and Add cards take a line of their own.
+   * The narrow header: phones, small tablets and the landscape rail. Commander, Publish,
+   * Rename and the tags move to More. Insights and Add cards stay beside the rules when they fit.
    */
   get compactHeader(): boolean {
-    return this.isPhone || this.toolsInRail;
+    return this.isPhone || this.breakpoints.isNavCollapsed() || this.toolsInRail;
   }
 
   /** Build over the whole screen says the deck check itself, so the page does not say it too. */

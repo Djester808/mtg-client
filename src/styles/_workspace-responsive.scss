@@ -222,13 +222,14 @@
   }
 }
 
-/// Use the binder toolbar without its Select slot when the board tabs leave room. Narrower than
-/// the binder's cap, the search gives way first, so View never breaks its label.
-@mixin deck-toolbar-line($room: 520px) {
+// Search at its 240px minimum, Filters, the short View label and their gaps.
+$deck-tools-min: 450px;
+
+/// Use the binder toolbar without its Select slot when the board tabs leave room.
+@mixin deck-toolbar-line($room: $deck-tools-min) {
   @container cgf (min-width: #{$room}) {
     .cgf-row {
-      @include workspace-tools;
-      grid-template-columns: minmax(180px, 480px) auto max-content minmax(0, 1fr);
+      @include workspace-tools($fit: true);
     }
   }
 }
@@ -484,25 +485,56 @@
     }
   }
 
-  // Filters opens against its button. Browsers without anchors use the search field.
-  @include from($bp-nav) {
-    // The deck does not reserve a track for Select.
-    app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
-      @include deck-toolbar-line(640px);
-    }
-    // Large text makes Filters and View wider. Where one line would cut the field's words,
-    // the field takes a row and the two start under it, so Filters' left edge and its panel
-    // hold when the count widens the button (MtgEngine#1098).
-    html[data-large-text] app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
-      @container cgf (min-width: 640px) {
-        .cgf-row {
-          grid-template-areas: 'center center center' 'facets view .';
-          grid-template-columns: max-content max-content minmax(0, 1fr);
+  @include from($bp-phone) {
+    // Keep a usable search beside the controls. Only the binder needs room for Select.
+    html:not([data-large-text]) {
+      app-collection-detail app-card-grid-filters.grid-filters.has-owned {
+        @container cgf (min-width: 640px) {
+          .cgf-row {
+            @include workspace-tools($select: true, $fit: true);
+          }
         }
       }
-      @include deck-toolbar-line(1000px);
+      app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
+        @include deck-toolbar-line;
+      }
     }
-    // Only where the lines above hold the button's left edge still.
+    // With enlarged text keep the search modes and the short View label on one line.
+    html[data-large-text] app-deck-detail .groups-area {
+      > .board-row {
+        padding-bottom: 0;
+      }
+      > app-card-grid-filters.filter-bar.has-owned {
+        padding-top: 8px;
+        @include deck-toolbar-line(570px);
+      }
+    }
+    @include upto($bp-nav) {
+      app-deck-detail {
+        .detail-header.compact:not(:has(> .deck-board)) {
+          flex-flow: row wrap;
+          align-items: center;
+
+          .deck-line--title {
+            flex-basis: 100%;
+          }
+          .deck-line--facts {
+            margin-top: 0;
+          }
+          .deck-line--actions {
+            margin-inline-start: auto;
+            > * {
+              flex: none;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Filters opens against its button. Browsers without anchors use the search field.
+  @include from($bp-nav) {
+    // Anchor only when the panel fits inside the bar.
     @supports (anchor-name: --deck-filters) {
       app-deck-detail app-card-grid-filters .filters-trigger {
         anchor-name: --deck-filters;
@@ -532,9 +564,8 @@
     }
   }
 
-  // One row on a computer, as the mock-up draws it: the board switch, then search, Filters
-  // and View, also beside an open panel. Large text and narrower windows fold as before.
-  @include from($bp-wide) {
+  // The board and search share the line when the short switch and the tools both fit.
+  @include from($bp-phone) {
     html:not([data-large-text]) app-deck-detail .groups-area:not(.is-free):has(> .board-row) {
       display: flex;
       flex-flow: row wrap;
@@ -550,7 +581,7 @@
         align-content: flex-start;
         align-items: flex-start;
         margin-right: 0;
-        padding: 10px 12px 12px var(--page-x);
+        padding: 10px 8px 12px var(--page-x);
       }
       > app-card-grid-filters.filter-bar {
         --cgf-sticky-top: 0px;
@@ -567,14 +598,52 @@
         }
         @include deck-toolbar-line;
       }
+      @include upto($bp-wide) {
+        // Below the wide layout, an open desktop drawer leaves the switch on its
+        // own line. Keep the search pinned below that line as the board scrolls.
+        @include from($bp-nav) {
+          &:has(~ .is-open) {
+            > .board-row {
+              flex-basis: 100%;
+            }
+            > app-card-grid-filters.filter-bar {
+              --cgf-sticky-top: var(--deck-head-h, 74px);
+            }
+          }
+        }
+        > .board-row {
+          padding-block: 8px 0;
+
+          app-board-switch {
+            flex: none;
+            width: 40ch;
+            @include from(1100px) {
+              width: 54ch;
+            }
+          }
+        }
+        > app-card-grid-filters.filter-bar {
+          flex-basis: calc($deck-tools-min + var(--page-x));
+          padding-top: 8px;
+        }
+      }
     }
-    // The switch is as tall as the controls beside it; each option's target reaches over
-    // the frame.
-    app-deck-detail .board-row app-board-switch .board-tabs > .board-tab {
-      margin-block: -3px;
-      min-height: var(--ctl-h);
-      padding-block: 0;
+    // The switch is as tall as the controls beside it. On a tablet the thumb
+    // keeps the full height of the option as the frame moves inside its target.
+    html:not([data-large-text]) app-deck-detail .board-row app-board-switch .board-tabs {
+      > .board-tab {
+        margin-block: -3px;
+        min-height: var(--ctl-h);
+        padding-block: 0;
+      }
+      @include upto($bp-wide) {
+        > .ctl-seg-thumb {
+          margin-block: -3px;
+        }
+      }
     }
+  }
+  @include from($bp-wide) {
     // A List group lays its rows in equal columns, row by row, so each count stays near its
     // name. Large text takes wider columns, and an open drawer leaves fewer.
     app-deck-detail .groups-area.is-list .card-list {
