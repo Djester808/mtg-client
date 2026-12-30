@@ -1,4 +1,7 @@
 @use '../../../styles/add-controls' as *;
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/controls' as *;
+@use '../../../styles/list-row' as *;
 
 :host {
   display: flex;
@@ -48,7 +51,8 @@
     border-color 0.15s,
     transform 0.15s;
 
-  &:hover {
+  &:hover,
+  &:focus-within {
     border-color: rgba(184, 0, 224, 0.45);
     transform: translateX(-2px);
 
@@ -240,6 +244,148 @@
 .row-ctrl-sep {
   font-size: calc(10px * var(--text-scale, 1));
   color: #7dd3fc;
+}
+
+// The touch row's own parts: a mouse keeps the art strip and its hover controls.
+.card-open,
+.row-thumb,
+.row-count,
+.row-chevron {
+  display: none;
+}
+
+.row-text {
+  display: contents;
+}
+
+@include touch-capable {
+  // Room for the pair beside a name where the panes stand side by side. Narrower
+  // layouts set their own width (_workspace-responsive).
+  :host {
+    width: 400px;
+  }
+  .side-list-rows {
+    padding: 0 var(--page-x-phone);
+    gap: 0;
+  }
+  .side-list-item {
+    container: side-item / inline-size;
+    @include phone-row-type;
+  }
+  .side-list-row {
+    border: 0;
+    border-radius: 0;
+    @include phone-card-row;
+    flex-wrap: nowrap;
+    gap: 8px;
+    animation: none;
+    &:hover,
+    &:focus-within {
+      transform: none;
+      border-color: var(--border-dim);
+      .row-mana {
+        opacity: 1;
+      }
+    }
+  }
+  .row-art,
+  .row-scrim,
+  .row-qty,
+  .row-ctrl-sep,
+  .row-ctrls .row-foil {
+    display: none;
+  }
+  .row-thumb {
+    display: block;
+    flex: none;
+    @include phone-row-thumb;
+  }
+  // A fixed floor keeps the names on one edge up to two digits and a finish mark.
+  .row-count {
+    display: flex;
+    flex: none;
+    position: relative;
+    min-width: 3.6em;
+
+    // The tab's finish marks are 0.9 of its number: this keeps them at 12 px.
+    app-count-tab {
+      --count-tab-scale: calc(var(--text-scale, 1) / 0.9);
+    }
+  }
+  .row-text {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 3px 8px;
+    min-width: 0;
+  }
+  .row-name {
+    flex: 0 1 auto;
+    font-family: var(--font-body);
+    font-size: inherit;
+    font-weight: 700;
+    line-height: 1.25;
+    text-shadow: none;
+  }
+  .row-mana {
+    margin: 0;
+  }
+  .row-chevron {
+    display: block;
+    position: relative;
+    flex: none;
+    color: var(--text-secondary);
+  }
+  // Over everything but the pair, which follows it: the rest of the row opens the sheet.
+  .card-open {
+    display: block;
+    pointer-events: auto;
+  }
+  .row-ctrls {
+    position: relative;
+    inset: auto;
+    transform: none;
+    flex: none;
+    opacity: 1;
+    pointer-events: auto;
+    gap: 8px;
+    padding: 0;
+    border: 0;
+    background: none;
+  }
+  .row-btn {
+    --ctl-h: #{$tap-min};
+    @include ctl-button;
+    @include ctl-square;
+    font-size: calc(16px * var(--text-scale, 1));
+    &:active:not([aria-disabled='true']) {
+      background: var(--ctl-hover);
+    }
+  }
+  // No room for the pair beside a readable name: the sheet alone.
+  @container side-item (width < calc(220px + 7em)) {
+    .row-ctrls {
+      display: none;
+    }
+  }
+  // Large text on a phone: no picture, and the name takes a whole line over the count, so
+  // no word of it breaks.
+  @container side-item (width < 14em) {
+    .row-thumb {
+      display: none;
+    }
+    .side-list-row {
+      flex-wrap: wrap;
+    }
+    .row-text {
+      order: -1;
+      flex: 1 0 100%;
+    }
+    .row-count {
+      flex: 1;
+    }
+  }
 }
 
 // ---- Empty state -----------------------------------------------------------

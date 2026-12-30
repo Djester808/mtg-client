@@ -3684,7 +3684,7 @@ app-deck-detail {
 
     // A touch screen has no hover, so the buttons are drawn at rest there; a mouse shows them on
     // hover, and a key shows them while focus is in the row (.list-row:focus-within, below).
-    @include touch {
+    @include touch-capable {
       opacity: 1;
     }
   }
@@ -4224,11 +4224,19 @@ app-deck-detail {
       opacity 0.15s,
       color 0.15s;
 
-    .free-col-header:hover & {
+    .free-col-header:hover &,
+    &:focus-visible {
       opacity: 1;
     }
     &:hover {
       color: #f87171;
+    }
+  }
+
+  @include touch-capable {
+    .col-edit-hint,
+    .col-remove-btn {
+      opacity: 1;
     }
   }
 

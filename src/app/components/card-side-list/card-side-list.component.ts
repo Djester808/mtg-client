@@ -1,4 +1,5 @@
 import { TileArtComponent } from '../tile-art/tile-art.component';
+import { CountTabComponent } from '../count-tab/count-tab.component';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -19,7 +20,9 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
  * Compact Arena-style list of the cards a deck or collection holds, used as the
  * right-hand sidebar while the search browser occupies the board area (swap mode).
  * Rows are one entry each: count, name over an art-crop strip, mana cost; the
- * quantity controls slide in on hover. A single click expands the row into a full
+ * quantity controls show on hover or focus. A touch row is the deck Build list's
+ * phone row with one pair, regular copies; the rest of it opens the host's quantity
+ * sheet (only the sheet where the pair does not fit). With a mouse a single click expands the row into a full
  * card preview; a quick second click emits `rowOpen` for the host's card modal —
  * the same click language as the grid tiles. The host projects its own header
  * (title, board tabs, exit button) through the `side-list-header` slot.
@@ -29,6 +32,7 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
   standalone: true,
   imports: [
     TileArtComponent,
+    CountTabComponent,
     CommonModule,
     ManaCostComponent,
     FinishPipe,
@@ -46,6 +50,7 @@ export class CardSideListComponent implements OnDestroy {
 
   /** Emitted on a quick double click — the host opens its card modal. */
   @Output() rowOpen = new EventEmitter<CollectionCardDto>();
+  @Output() rowCounts = new EventEmitter<CollectionCardDto>();
   @Output() rowInc = new EventEmitter<CollectionCardDto>();
   @Output() rowDec = new EventEmitter<CollectionCardDto>();
   @Output() rowIncFoil = new EventEmitter<CollectionCardDto>();
@@ -106,6 +111,17 @@ export class CardSideListComponent implements OnDestroy {
       }
     }
     this.cdr.markForCheck();
+  }
+
+  /**
+   * Mobile Chrome can aim a tap in the gap at a nearby button. The synthesized
+   * click already has adjusted coordinates. Check the actual lift point first,
+   * leaving scrolling, mouse clicks and keyboard activation alone.
+   */
+  checkTap(event: TouchEvent): void {
+    const { clientX, clientY } = event.changedTouches[0];
+    const button = document.elementFromPoint(clientX, clientY)?.closest('.row-btn');
+    if (!button?.contains(event.target as Node)) event.preventDefault();
   }
 
   fullImage(card: CollectionCardDto): string | null {

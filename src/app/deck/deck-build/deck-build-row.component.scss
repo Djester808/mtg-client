@@ -1,14 +1,13 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/list-row' as *;
 :host {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
-  min-height: 74px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--border-dim);
-  font-size: calc(14px * var(--text-scale, 1));
+  @include phone-card-row;
+  @include phone-row-type;
   color: var(--text-secondary);
 }
 .details {
@@ -32,15 +31,7 @@
 app-tile-art {
   grid-column: 1;
   grid-row: 1/4;
-  width: 44px;
-  height: 60px;
-  border-radius: 4px;
-  position: relative;
-  background: var(--bg-raised);
-  &.no-cover {
-    display: grid;
-    place-items: center;
-  }
+  @include phone-row-thumb;
 }
 .text {
   display: contents;

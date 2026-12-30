@@ -233,7 +233,68 @@
   }
 }
 
+// The binder can spend the entire workspace on Build, including the space
+// normally occupied by the landscape rail. Keep the original header reachable.
+@mixin binder-build {
+  .app-shell:has(.detail-body > app-card-side-list) {
+    display: flex;
+    flex-direction: column;
+    > app-collection-undo > :is(.collection-undo-banner, .collection-undo-error) {
+      position: static;
+      flex: none;
+      align-self: center;
+      margin-bottom: var(--safe-bottom);
+    }
+  }
+  app-collection-detail:has(.detail-body > app-card-side-list) {
+    height: 100%;
+    overflow: hidden;
+    > .detail-shell:has(> .detail-body) {
+      display: flex;
+      flex-direction: column-reverse;
+      align-items: stretch;
+      height: 100%;
+      overflow-y: auto;
+      > .detail-body {
+        order: -1;
+        position: relative;
+        flex: 0 0 100%;
+        min-height: 0;
+      }
+    }
+    app-card-search-panel.is-board.is-open {
+      overflow-y: auto;
+      > .panel-body {
+        min-height: calc(3 * var(--ctl-h));
+      }
+    }
+    .side-list-header {
+      padding-inline: var(--page-x-phone);
+      flex-flow: row wrap;
+      align-items: center;
+      padding-block: 4px;
+    }
+    .side-list-title-row {
+      display: contents;
+    }
+    app-build-toggle {
+      order: 1;
+      margin-left: auto;
+    }
+  }
+}
+
 @mixin workspace-layouts {
+  // Binder Build opens on the two work panes. The header is still a scroll away
+  // above them. Anchor the bottom even when text, orientation or Undo changes.
+  @include upto($bp-nav) {
+    @include binder-build;
+  }
+  @include short-landscape {
+    @include from($bp-nav) {
+      @include binder-build;
+    }
+  }
   // A sideways phone has no room for the wide gutter: header, bar and cards all take the
   // phone's (MtgEngine#1098).
   @include short-landscape {
@@ -718,7 +779,10 @@
         inset: auto;
         width: 100%;
         min-width: 0;
-        flex: 1 1 0;
+        // Anchor both panes at the top when Undo arrives. Shrinking the list
+        // from the bottom keeps the same button under a repeating tap.
+        // Include the Sort line even on a short phone or with enlarged text.
+        flex: 0 1 max(32dvh, calc(4 * var(--ctl-h) + 12px + 24px * var(--text-scale, 1)));
         // Never shorter than its title row, the search box and Filters (three --ctl-h rows
         // and their padding), whatever the page header above takes at large text: there the
         // page scrolls rather than Filters sliding under the side list (MtgEngine#457).
@@ -739,9 +803,8 @@
         }
       }
       > app-card-side-list {
-        flex: 0 0 28%;
-        min-height: 130px;
-        max-height: 32dvh;
+        flex: 1 1 0;
+        min-height: 0;
         // At large text the board switch alone can fill the split. Scroll
         // the heading with the cards so the rows still have a viewport.
         html[data-large-text] & {
@@ -917,11 +980,15 @@
         height: calc(100dvh - var(--nav-top));
         min-height: 0;
         > app-card-search-panel.is-board.is-open {
+          flex: 1 1 0;
           height: 100%;
         }
         > app-card-side-list {
-          flex: 0 0 280px;
-          width: 280px;
+          // The row's pair needs a phone's width beside it: the wider half, and less gutter.
+          flex: 0 0 54%;
+          .side-list-rows {
+            padding-inline: var(--space-2);
+          }
           min-height: 0;
           max-height: none;
           border-left: 1px solid var(--border-subtle);

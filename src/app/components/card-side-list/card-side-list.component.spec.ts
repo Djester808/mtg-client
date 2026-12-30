@@ -65,6 +65,64 @@ describe('CardSideListComponent', () => {
     expect(sep.getAttribute('aria-hidden')).toBe('true');
   });
 
+  it('turns off the regular minus on a foil-only card, says why and keeps the total', () => {
+    const show = (quantity: number, quantityFoil: number) => {
+      fixture.componentRef.setInput('foilMode', true);
+      fixture.componentRef.setInput('cards', [makeEntry({ quantity, quantityFoil })]);
+      fixture.detectChanges();
+      const row = fixture.nativeElement.querySelector('.side-list-row');
+      const minus: HTMLButtonElement = row.querySelector('.row-dec');
+      return [
+        minus.disabled,
+        minus.getAttribute('aria-label'),
+        row.querySelector('app-count-tab').getAttribute('aria-label'),
+      ];
+    };
+    expect(show(0, 2)).toEqual([true, 'Remove regular: none owned', '2 foil']);
+    expect(show(1, 2)).toEqual([false, 'Remove regular', '1 regular · 2 foil']);
+  });
+
+  it('requests counts for the chosen narrow row without expanding a preview', () => {
+    const cards = [makeEntry(), makeEntry({ id: 'second' })];
+    fixture.componentRef.setInput('cards', cards);
+    fixture.detectChanges();
+    const button = fixture.nativeElement.querySelector('[data-tile-key="second"] .card-open');
+    expect(button).withContext('quantity sheet trigger').not.toBeNull();
+    const counts = jasmine.createSpy();
+    component.rowCounts.subscribe(counts);
+    button.click();
+    expect(counts).toHaveBeenCalledOnceWith(cards[1]);
+    expect(component.expandedId).toBeNull();
+  });
+
+  it('allows a tap only when it ends over the same count button, including its icon', () => {
+    fixture.componentRef.setInput('cards', [makeEntry()]);
+    fixture.detectChanges();
+    const row = fixture.nativeElement.querySelector('.side-list-row');
+    const plus = row.querySelector('.row-inc');
+    const icon = plus.querySelector('i');
+    const hit = spyOn(document, 'elementFromPoint');
+    for (const [start, end, allowed] of [
+      [plus, icon, true],
+      [icon, plus, true],
+      [plus, row.querySelector('.row-dec'), false],
+      [plus, row.querySelector('.row-ctrls'), false],
+      [plus, null, false],
+    ]) {
+      hit.and.returnValue(end);
+      const finger = new Touch({ identifier: 1, target: start, clientX: 32, clientY: 47 });
+      const tap = new TouchEvent('touchend', {
+        bubbles: true,
+        cancelable: true,
+        changedTouches: [finger],
+      });
+      expect(start.dispatchEvent(tap))
+        .withContext(end?.className ?? 'outside')
+        .toBe(allowed);
+      expect(hit).toHaveBeenCalledWith(32, 47);
+    }
+  });
+
   it('expands the card preview on a single click, not the modal', fakeAsync(() => {
     // tick() does not advance performance.now(), so drive the click clock directly.
     let clock = 1000;

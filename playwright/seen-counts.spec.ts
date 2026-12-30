@@ -1,8 +1,18 @@
 import { type Page } from '@playwright/test';
-import { capture, expect, openRoute, resize, settle, test, textScale } from './support/kit';
+import {
+  capture,
+  expect,
+  noCutText,
+  openRoute,
+  resize,
+  settle,
+  test,
+  textScale,
+} from './support/kit';
 import { join } from 'node:path';
 import { noUnansweredApi } from './support/open-route';
 import fixture from './fixtures/collection-detail.json';
+import { deck100 } from './support/deck-100';
 
 const detail = structuredClone(fixture);
 const art = process.env['COUNT_ART_DIR'];
@@ -38,7 +48,7 @@ const route = {
 };
 
 // Both pages use one server. Omitting seen still replaces the counts, just as on the API.
-function binder(start: number) {
+function binder(start: number, rest: { id: string }[] = [detail.cards[1]]) {
   let count = start;
   const writes: unknown[] = [];
   let conflicts = 0;
@@ -47,7 +57,10 @@ function binder(start: number) {
   const row = () => ({ ...initial, ...snapshot(count) });
   const summary = () => ({
     ...detail.pageData,
-    valuation: { ...detail.pageData.valuation, copies: count + 1 },
+    valuation: { ...detail.pageData.valuation, copies: count + rest.length },
+    total: rest.length + 1,
+    totalRows: rest.length + 1,
+    matchingCopies: count + rest.length,
     setOptions: [],
   });
   async function open(page: Page, hold = false) {
@@ -60,7 +73,7 @@ function binder(start: number) {
     await page.route('**/api/cards/*/printings', (r) => r.fulfill({ json: [] }));
     await page.route('**/api/collections/owned', (r) => r.fulfill({ json: [] }));
     await page.route('**' + path + '/query', (r) =>
-      r.fulfill({ json: { ...detail, cards: [row(), detail.cards[1]], pageData: summary() } }),
+      r.fulfill({ json: { ...detail, cards: [row(), ...rest], pageData: summary() } }),
     );
     await page.route('**' + path + '/rows', (r) => {
       expect(r.request().method()).toBe('POST');
@@ -122,11 +135,13 @@ async function controls(page: Page, side = false) {
       .getByRole('button', { name: 'Build', exact: true })
       .click();
     const row = page.locator('.side-list-row').first();
+    // A touch row counts every finish in one tab; a mouse row prints "4x".
+    const fingers = await page.evaluate(() => matchMedia('(pointer: coarse)').matches);
     return {
       plus: row.locator('.row-inc').first(),
       minus: row.locator('.row-dec').first(),
-      count: row.locator('.row-qty').first(),
-      suffix: 'x',
+      count: row.locator(fingers ? '.count-tab-total' : '.row-qty').first(),
+      suffix: fingers ? '' : 'x',
     };
   }
   const tile = page.locator('.card-wrap').first();
@@ -142,7 +157,180 @@ async function controls(page: Page, side = false) {
   };
 }
 
-test.beforeEach(({}, info) => test.skip(!['se-375', 'desktop-1280'].includes(info.project.name)));
+test.beforeEach(({}, info) => {
+  const projects = ['se-375', 'desktop-1280'];
+  if (info.title.startsWith('Build rows')) projects.push('forced-colors', 'ipad-744');
+  test.skip(!projects.includes(info.project.name));
+});
+
+test('Build rows only change counts on visible buttons and clear Undo', async ({ page }, info) => {
+  const rest = deck100()
+    .cards.slice(0, 12)
+    .map((card) => ({
+      ...card,
+      cardDetails: { ...card.cardDetails, cardId: card.oracleId },
+    }));
+  const server = binder(4, rest);
+  await server.open(page);
+  const { plus, count } = await controls(page, true);
+  const rows = page.locator('app-card-side-list .side-list-row');
+  const row = rows.first();
+  await settle(page);
+  const group = row.locator('.row-ctrls');
+  if (!info.project.use.hasTouch) {
+    await expect(group).toHaveCSS('opacity', '0');
+    await expect(plus).toHaveCSS('width', '20px');
+    await row.locator('.row-dec').first().focus();
+    await page.keyboard.press('Tab');
+    await expect(plus).toBeFocused();
+    await expect(group).toHaveCSS('opacity', '1', { timeout: 1000 });
+    await capture(page, 'keyboard');
+    await plus.blur();
+    await expect(group).toHaveCSS('opacity', '0');
+    await row.hover();
+    await settle(row);
+    await capture(page, 'hover');
+    await expect(group).toHaveCSS('opacity', '1');
+    return;
+  }
+  const visible = () =>
+    rows.evaluateAll((rs) => {
+      const pane = rs[0].closest('.side-list-rows')!.getBoundingClientRect();
+      const undo = document.querySelector('.collection-undo-banner')?.getBoundingClientRect();
+      return rs.filter((r) => {
+        const b = r.getBoundingClientRect();
+        return (
+          b.top >= Math.max(0, pane.top) &&
+          b.bottom <= Math.min(innerHeight, pane.bottom, undo?.top ?? Infinity)
+        );
+      }).length;
+    });
+
+  expect.soft(await visible()).toBeGreaterThanOrEqual(4);
+  // One pair, regular copies, on the name's line; foil is in the sheet.
+  const sizes = await row.locator('.row-btn:visible').evaluateAll((bs) =>
+    bs.map((b) => {
+      const r = b.getBoundingClientRect();
+      return Math.min(r.width, r.height);
+    }),
+  );
+  expect.soft(sizes).toEqual([44, 44]);
+  const name = (await row.locator('.row-name').boundingBox())!;
+  const pair = (await row.locator('.row-ctrls').boundingBox())!;
+  const whole = (await row.boundingBox())!;
+  expect.soft(name.y + name.height).toBeGreaterThan(pair.y);
+  expect.soft(name.x + name.width).toBeLessThanOrEqual(pair.x);
+  expect.soft(whole.x + whole.width - pair.x - pair.width).toBeLessThanOrEqual(1);
+  const box = (await plus.boundingBox())!;
+  const minus = (await row.locator('.row-dec').first().boundingBox())!;
+  // On the broken row tap the invisible plus itself. Once drawn, tap the empty
+  // gap next to it instead. Chrome can redirect that tap to the nearby minus.
+  const hidden = await group.evaluate((el) => getComputedStyle(el).opacity === '0');
+  await page.touchscreen.tap(hidden ? box.x + box.width / 2 : box.x - 4, box.y + box.height / 2);
+  await settle(page);
+  await expect.soft(count).toHaveText('4', { timeout: 500 });
+  expect.soft(server.writes).toEqual([]);
+  await expect.soft(page.locator('.qty-sheet')).toBeHidden();
+  await expect(group).toHaveCSS('opacity', '1');
+  expect.soft(hidden).toBe(false);
+  expect.soft(box.x - minus.x - minus.width).toBeGreaterThanOrEqual(8);
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(page.locator('.collection-undo-banner')).toBeVisible();
+  await settle(page);
+
+  await capture(page, 'undo');
+  expect(await plus.boundingBox()).toEqual(box);
+  expect.soft(await visible()).toBeGreaterThanOrEqual(3);
+  expect(server.writes).toEqual([{ quantity: 5, quantityFoil: 0, seen: snapshot(4) }]);
+  await expect(count).toHaveText('5');
+  await rows.last().evaluate((el) => el.scrollIntoView({ block: 'end' }));
+  // Scroll positions are whole pixels, so a fraction of the 1 px divider can stay outside.
+  await expect(rows.last()).toBeInViewport({ ratio: 0.99 });
+  const last = (await rows.last().boundingBox())!;
+  expect(last.y + last.height).toBeLessThanOrEqual(
+    (await page.locator('.collection-undo-banner').boundingBox())!.y + 0.5,
+  );
+});
+
+test('Build rows open the live quantity sheet at 320px', async ({ page }, info) => {
+  test.skip(!info.project.use.hasTouch);
+  await resize(page, { width: 320, height: 568 });
+  const server = binder(4);
+  await server.open(page);
+  const { count, plus } = await controls(page, true);
+  await settle(page);
+  const row = page.locator('.side-list-row').first();
+  await expect(plus).toBeHidden({ timeout: 1000 });
+  expect.soft((await row.locator('.card-open').boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await textScale(page, 2);
+  await noCutText(page, 'app-card-side-list .side-list-row', { where: '320 px at 200%' });
+  await textScale(page, 1);
+  await row.tap();
+  const sheet = page.locator('.qty-sheet');
+  await expect(sheet).toBeVisible();
+  await settle(page);
+  await capture(page, 'narrow-sheet');
+  await sheet.locator('.fc-inc').first().tap();
+  await expect(sheet.locator('.fc-num').first()).toHaveText('5');
+  await page.keyboard.press('Escape');
+  await expect(row.locator('.card-open')).toBeFocused();
+  await expect(count).toHaveText('5');
+  expect(server.writes).toEqual([{ quantity: 5, quantityFoil: 0, seen: snapshot(4) }]);
+});
+
+test('Build rows open the sheet, foil included, from anywhere but the pair', async ({
+  page,
+}, info) => {
+  test.skip(!info.project.use.hasTouch);
+  const server = binder(4);
+  await server.open(page);
+  const { minus } = await controls(page, true);
+  await settle(page);
+  const sheet = page.locator('.qty-sheet');
+  const box = (await minus.boundingBox())!;
+  // Just left of the pair, where the chevron is, and then the name.
+  for (const [x, y] of [
+    [box.x - 10, box.y + box.height / 2],
+    await page
+      .locator('.side-list-row .row-name')
+      .first()
+      .boundingBox()
+      .then((b) => [b!.x + 10, b!.y + b!.height / 2]),
+  ]) {
+    await page.touchscreen.tap(x, y);
+    await expect(sheet).toBeVisible();
+    await expect(sheet).toContainText('Foil');
+    await page.keyboard.press('Escape');
+    await expect(sheet).toBeHidden();
+  }
+  expect(server.writes).toEqual([]);
+});
+
+test('Build rows keep a foil-only card to its foils', async ({ page }, info) => {
+  test.skip(!info.project.use.hasTouch);
+  const foil = { ...detail.cards[1], quantity: 0, quantityFoil: 2 };
+  const server = binder(4, [foil]);
+  await server.open(page);
+  await controls(page, true);
+  await settle(page);
+  const row = page.locator('.side-list-row[data-oracle-id="' + foil.oracleId + '"]');
+  await expect(row.getByRole('img', { name: '2 foil' }).locator('.count-tab-face')).toHaveText(
+    '2✦',
+  );
+  const minus = row.getByRole('button', { name: 'Remove regular: none owned' });
+  await expect(minus).toBeDisabled();
+  const box = (await minus.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await settle(page);
+  const sheet = page.locator('.qty-sheet');
+  await expect(sheet).toBeHidden();
+  // The sheet button lies over the name, so tap the point rather than the text.
+  const name = (await row.locator('.row-name').boundingBox())!;
+  await page.touchscreen.tap(name.x + 10, name.y + name.height / 2);
+  await expect(sheet).toContainText('Foil');
+  expect(server.writes).toEqual([]);
+});
+
 for (const [name, start, delta, side] of [
   ['plus', 1, 1, false],
   ['minus', 2, -1, false],
