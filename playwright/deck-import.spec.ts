@@ -20,13 +20,13 @@ const cases = [
   [
     'printingUnavailable',
     'Added, but changed',
-    'Printings didn’t load. Pick one in the deck.',
+    'Printings didn’t load. Added without this printing.',
     '4 Spellstutter Sprite (MM3) 50',
   ],
   [
     'finishUnchecked',
     'Not added',
-    'The finish couldn’t be checked. Import this line again later.',
+    'The finish couldn’t be checked. Add this card in the deck.',
     '1 Island *E*',
   ],
   [

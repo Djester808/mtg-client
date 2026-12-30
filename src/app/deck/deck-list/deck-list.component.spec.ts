@@ -2331,13 +2331,13 @@ describe('Deck list organisation', () => {
       [
         'printingUnavailable',
         'Added, but changed',
-        'Printings didn’t load. Pick one in the deck.',
+        'Printings didn’t load. Added without this printing.',
         '4 Spellstutter Sprite (MM3) 50',
       ],
       [
         'finishUnchecked',
         'Not added',
-        'The finish couldn’t be checked. Import this line again later.',
+        'The finish couldn’t be checked. Add this card in the deck.',
         '1 Island *E*',
       ],
       [
@@ -2432,7 +2432,7 @@ describe('Deck list organisation', () => {
     const text = '<Cards Quantity="1" Name="Forest" /><Cards Quantity="1" Name="Island" />';
     t.fill('textarea', text);
     t.click('.import-modal .submit-btn');
-    const issues = ['printingUnavailable', 'finishUnchecked'].map((reason) => ({
+    const issues = ['printingUnavailable', 'unmatched'].map((reason) => ({
       reason,
       line: 1,
       text,
@@ -2443,8 +2443,8 @@ describe('Deck list organisation', () => {
     expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
     expect(row.querySelector('strong')!.textContent).toBe('1 Forest, 1 Island');
     expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
-      'Printings didn’t load. Pick one for the added card in the deck.',
-      'The finish couldn’t be checked. Import the skipped card again later.',
+      'Printings didn’t load for some added cards.',
+      'No card has this name.',
     ]);
   });
   const blue = {
