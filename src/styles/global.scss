@@ -313,6 +313,9 @@ details[open] > summary.disclosure-row {
   // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
   // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
+  // Where a window has to start so that the status line, which lies over every window, takes
+  // nothing from it: --nav-top while the line is up, 0 while it is empty.
+  --under-line: min(var(--status-h) * 1000, var(--nav-top));
   // A detail page's header rail on a short landscape screen (styles/_detail-page
   // `detail-rail-grid`, MtgEngine#534): a back button and a two-word title on one row, and
   // two actions side by side under them.
@@ -841,6 +844,11 @@ app-filter-chips .text-chip[role='radio'].is-active {
 // app.component.ts's plain-CSS `styles`, and the two ghosts are made in TypeScript.
 .skip-link {
   z-index: layers.$z-skip-link;
+}
+
+// The standing status line lies over every window; the bar's own menus still drop over it.
+:root:has(.mobile-nav, .account-dropdown) .status-line {
+  z-index: layers.$z-status-line;
 }
 
 // An add-to-deck flight (shared/fly-card.ts): over a dialog and a card modal raised over it.
@@ -6597,9 +6605,12 @@ app-deck-detail .deck-building .detail-body {
     &:has(app-deck-build .collection-undo-banner) app-toast-container .toast-layer {
       bottom: calc(var(--safe-bottom) + 156px);
     }
-    app-toast-container .status-line {
+    // Not under its container: an open dialog takes the line in (toast-layer.ts).
+    .status-line {
       top: var(--safe-top);
     }
+    // The line stands at the top edge here, so a window starts that much higher.
+    --under-line: min(var(--status-h) * 1000, var(--safe-top) + var(--status-h));
     app-navbar {
       visibility: hidden;
     }

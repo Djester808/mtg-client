@@ -12,7 +12,7 @@ import {
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { navBarBottom } from '../../shared/shell-metrics';
 import { covered, isField, toastObstacles, underHead, undoBanner } from './toast-placement';
-import { raiseLayer, sheetOpen, watchLayers } from './toast-layer';
+import { raiseLayer, raiseLine, sheetOpen, watchLayers } from './toast-layer';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import { motionReduced } from '../../shared/reorder-motion.directive';
 import { animate, style, transition, trigger } from '@angular/animations';
@@ -161,6 +161,7 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
       watchLayers(this.layer, () => {
         const up = !!this.layer.querySelector('.toast');
         raiseLayer(this.layer, this.host.nativeElement, up);
+        raiseLine(this.statusLine.nativeElement, this.host.nativeElement);
         this.keepClear();
       }),
     );
@@ -177,6 +178,8 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
       // mutation-gate equivalent `;`: a removed element is not reported, so this only frees memory
       observer.disconnect();
       root.style.removeProperty('--status-h');
+      // It may sit in a dialog by now, out of the view Angular removes.
+      this.statusLine.nativeElement.remove();
     });
   }
 

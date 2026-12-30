@@ -65,13 +65,14 @@
 // The standing status line (MtgEngine#152): under the bar, full width, at every size. Its
 // height becomes --status-h and so part of --nav-top, which is where the page starts, so it
 // never sits over the page header. Empty, it has no padding or border and takes no room.
-// Under the navbar's own z-index, so the phone menu still drops over it.
+// Over every window's backdrop, so it can be read with one open; a menu of the bar lowers it
+// again to drop over it (global.scss).
 .status-line {
   position: fixed;
   top: calc(var(--nav-h) + var(--safe-top));
   left: 0;
   right: 0;
-  z-index: layers.$z-status-line;
+  z-index: layers.$z-toast;
 
   // The page column's inset, so the icon starts where the page header's back button does.
   // Pixel padding, not rem: --status-h follows the box whatever the text size.

@@ -26,6 +26,15 @@ export function raiseLayer(layer: HTMLElement, home: Element, toasts: boolean): 
   (held as HTMLElement | null)?.focus({ preventScroll: true });
 }
 
+/**
+ * The standing status line goes into an open modal dialog, or it is dimmed under its backdrop.
+ * Over every other window its z-index is enough, so it is never a popover itself.
+ */
+export function raiseLine(line: HTMLElement, home: Element): void {
+  const parent = lastModal(home.ownerDocument) ?? home;
+  if (line.parentElement !== parent) parent.appendChild(line);
+}
+
 /** Calls `changed` when a sheet or dialog opens or goes, so the layer can be raised again. */
 export function watchLayers(layer: HTMLElement, changed: () => void): () => void {
   const document = layer.ownerDocument;

@@ -1,16 +1,122 @@
 import type { BrowserContext, Locator, Page } from '@playwright/test';
+import deck from './fixtures/deck-detail.json';
+import { DECK_READY } from './support/deck-page';
+import { openDeckView } from './support/deck-view';
 import {
   capture,
   expect,
   fonts,
   openDialog,
+  openRoute,
   openScreen,
   resize,
+  routeFixtures,
   settle,
   settleLayout,
   test,
   textScale,
 } from './support/kit';
+
+const OFFLINE = 'You’re offline. Changes won’t save until you reconnect.';
+
+/** Puts the standing line up as the offline notice does. */
+const goOffline = (page: Page) =>
+  page.evaluate((message) => {
+    type Container = { toastService: { setStatus(m: string): void } };
+    const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+    const host = ng['getComponent'](document.querySelector('app-toast-container')) as Container;
+    host.toastService.setStatus(message);
+    ng['applyChanges'](host);
+  }, OFFLINE);
+
+/** Whether the element is what a finger or an eye gets at its own centre. */
+const onTop = (target: Locator) =>
+  target.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return el.contains(
+      document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) as Node,
+    );
+  });
+
+const BAR_WINDOWS = {
+  'New Deck': async (page: Page, context: BrowserContext) => {
+    await openScreen(page, context, 'decks');
+    const dialog = await openDialog(page, 'New Deck');
+    return { close: dialog.getByRole('button', { name: 'Cancel' }), dialog };
+  },
+  'Import cards': async (page: Page, context: BrowserContext) => {
+    await openScreen(page, context, 'binder');
+    const dialog = await openDialog(page, 'Import cards');
+    return { close: dialog.getByRole('button', { name: /^(Close|Cancel)/ }).first(), dialog };
+  },
+  'the card window': async (page: Page, context: BrowserContext) => {
+    await openScreen(page, context, 'binder');
+    const dialog = await openDialog(page, 'Card modal');
+    return { close: dialog.getByRole('button', { name: /^Close/ }).first(), dialog };
+  },
+  'Build’s filters': async (page: Page, context: BrowserContext) => {
+    await routeFixtures(page);
+    await openRoute(page, context, {
+      id: 'deck',
+      path: '/deck/' + deck.id,
+      ready: DECK_READY,
+      signedIn: true,
+    });
+    await (await openDeckView(page)).getByRole('button', { name: 'Build' }).click();
+    await page.locator('.workspace .filters').click();
+    const dialog = page.locator('app-deck-build .sheet');
+    await expect(dialog).toBeVisible();
+    await settle(page);
+    return { close: dialog.getByRole('button', { name: 'Done' }), dialog };
+  },
+};
+
+// The line that says "offline" is read over any window's backdrop, and takes no window's Close.
+for (const [name, openWindow] of Object.entries(BAR_WINDOWS)) {
+  test(`${name}: the offline line stays readable and Close stays free`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'phone floor and desktop');
+    const { close, dialog } = await openWindow(page, context);
+    await goOffline(page);
+    const line = page.locator('.status-line');
+    await expect(line).toHaveText(OFFLINE);
+    await settle(page);
+    await capture(page, `bar-${name.split(' ').pop()}`);
+    expect.soft(await onTop(line), 'the line is on top').toBe(true);
+    expect.soft(await onTop(close), 'Close is on top').toBe(true);
+    const title = dialog.locator('h2, header b').first();
+    if (await title.count()) expect.soft(await onTop(title), 'the title is on top').toBe(true);
+  });
+}
+
+test('the bar’s menu drops over the offline line', async ({ page, context }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name), 'phone floor and desktop');
+  const phone = info.project.name === 'se-375';
+  await openScreen(page, context, 'decks');
+  await goOffline(page);
+  await page.locator(phone ? '.nav-toggle' : '[aria-controls="account-menu"]').click();
+  const menu = page.locator(phone ? '#mobile-nav' : '#account-menu');
+  await expect(menu).toBeVisible();
+  await settle(page);
+  await capture(page, 'bar-account-menu');
+  const over = await menu.evaluate((el) => {
+    const line = document.querySelector('.status-line')!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    const y = (Math.max(line.top, box.top) + Math.min(line.bottom, box.bottom)) / 2;
+    return {
+      overlap: Math.min(line.bottom, box.bottom) - Math.max(line.top, box.top),
+      menu: el.contains(document.elementFromPoint(box.x + box.width / 2, y)),
+    };
+  });
+  // The phone's menu starts where the page does, under the line; the computer's hangs over it.
+  if (phone) expect(over.overlap).toBeLessThanOrEqual(0.5);
+  else {
+    expect(over.overlap).toBeGreaterThan(0);
+    expect(over.menu).toBe(true);
+  }
+});
 
 // MtgEngine#1078: on a phone the toast lay over a window's action buttons, and at large text
 // over its fields. It may cover the window's plain text; its buttons, fields and title stay free.
