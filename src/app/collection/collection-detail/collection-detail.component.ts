@@ -1298,7 +1298,8 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
 
   private removeOne(card: CollectionCardDto, finish: CopyFinish): void {
     const current = this.collection()?.cards.find((c) => c.id === card.id) ?? card;
-    if (finishTotal(current) <= 1) this.focusPastTile(card);
+    const held = finish === 'foil' ? current.quantityFoil : current.quantity;
+    if (held > 0 && finishTotal(current) <= 1) this.focusPastTile(card);
     this.adjustCurrent(current, finish, -1);
   }
 

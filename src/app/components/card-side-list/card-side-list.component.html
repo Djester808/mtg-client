@@ -100,9 +100,12 @@
           <button
             class="row-btn row-dec row-foil"
             appNeedsConnection
-            (click)="press($event, card, rowDecFoil)"
+            [offButFocusable]="card.quantityFoil === 0"
+            (click)="card.quantityFoil && press($event, card, rowDecFoil)"
             title="Remove foil"
-            [attr.aria-label]="'Remove one foil ' + name(card)"
+            [attr.aria-label]="
+              'Remove one foil ' + name(card) + (card.quantityFoil ? '' : ': none owned')
+            "
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>

@@ -1699,6 +1699,15 @@ describe('CollectionDetailComponent — quantity mutations', () => {
     expect(store.dispatch).not.toHaveBeenCalled();
   });
 
+  it('keeps the focus where it is when the finish pressed has no copy', () => {
+    const moved = spyOn(component as unknown as { focusPastTile: () => void }, 'focusPastTile');
+    component.decrementFoil(makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 }));
+    component.decrementNormal(makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 }));
+    expect(moved).not.toHaveBeenCalled();
+    component.decrementFoil(makeCollectionCard({ id: 'c1', quantity: 0, quantityFoil: 1 }));
+    expect(moved).toHaveBeenCalledTimes(1);
+  });
+
   it('incrementFoil dispatches updateCard with quantityFoil+1', () => {
     const card = makeCollectionCard({ id: 'c1', quantity: 1, quantityFoil: 0 });
     component.incrementFoil(card);

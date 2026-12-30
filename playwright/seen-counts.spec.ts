@@ -158,6 +158,40 @@ async function controls(page: Page, side = false) {
   };
 }
 
+/** Binder Build with a catalog that answers every search with `found`. */
+async function buildSearch(page: Page, found: unknown[]) {
+  const rest = deck100()
+    .cards.slice(0, 12)
+    .map((c) => ({ ...c, cardDetails: { ...c.cardDetails, cardId: c.oracleId } }));
+  await binder(4, rest).open(page);
+  await page.route('**/api/cards/search*', (r) => r.fulfill({ json: found }));
+  await servePrintings(page);
+  // The results ask which of them the binder holds: none.
+  await page.route('**' + path + '/rows', (r) => r.fulfill({ json: [] }));
+  await controls(page, true);
+  await settle(page);
+}
+
+/** The search debounce runs on Date.now, which openRoute fixed: move the clock past it. */
+async function runDebounce(page: Page) {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.setFixedTime(now + 5000);
+}
+
+async function search(page: Page, text: string) {
+  await page.locator('app-card-search-panel .search-input').fill(text);
+  await runDebounce(page);
+}
+
+const wholeRows = (page: Page) =>
+  page.locator('app-card-side-list .side-list-row').evaluateAll((rows) => {
+    const pane = rows[0].closest('.side-list-rows')!.getBoundingClientRect();
+    return rows.filter((r) => {
+      const b = r.getBoundingClientRect();
+      return b.top >= pane.top && b.bottom <= Math.min(pane.bottom, innerHeight);
+    }).length;
+  });
+
 test.beforeEach(({}, info) => {
   const projects = ['se-375', 'desktop-1280'];
   if (info.title.startsWith('Build rows')) projects.push('forced-colors', 'ipad-744');
@@ -495,96 +529,113 @@ for (const [width, height, shown] of [
   }, info) => {
     test.skip(!info.project.use.hasTouch);
     await resize(page, { width, height });
-    const rest = deck100()
-      .cards.slice(0, 12)
-      .map((c) => ({ ...c, cardDetails: { ...c.cardDetails, cardId: c.oracleId } }));
-    const server = binder(4, rest);
-    await server.open(page);
-    await page.route('**/api/cards/search*', (r) => r.fulfill({ json: [signetCard()] }));
-    // The results ask which of them the binder holds: none.
-    await page.route('**' + path + '/rows', (r) => r.fulfill({ json: [] }));
-    await controls(page, true);
-    await settle(page);
-    const whole = () =>
-      page.locator('app-card-side-list .side-list-row').evaluateAll((rows) => {
-        const pane = rows[0].closest('.side-list-rows')!.getBoundingClientRect();
-        return rows.filter((r) => {
-          const b = r.getBoundingClientRect();
-          return b.top >= pane.top && b.bottom <= Math.min(pane.bottom, innerHeight);
-        }).length;
-      });
-    expect(await whole()).toBeGreaterThanOrEqual(shown);
+    await buildSearch(page, [signetCard()]);
+    expect(await wholeRows(page)).toBeGreaterThanOrEqual(shown);
     const field = page.locator('app-card-search-panel .search-input');
     await field.focus();
     const before = await field.boundingBox();
-    await field.fill('Arcane Signet');
-    // The search debounce runs on Date.now, which openRoute fixed: move the clock past it.
-    const now = await page.evaluate(() => Date.now());
-    await page.clock.setFixedTime(now + 5000);
+    await search(page, 'Arcane Signet');
     const result = page.locator('app-card-search-panel .results-list > *').first();
-    await expect(result).toBeAttached();
-    await settle(page);
     await expect(result).toBeInViewport({ ratio: 1 });
     await expect(field).toBeFocused();
     expect(await field.boundingBox()).toEqual(before);
   });
 
-for (const [width, height] of [
-  [375, 667],
-  [320, 568],
-  [375, 380],
+for (const [width, height, scale] of [
+  [375, 667, 1],
+  [320, 568, 1],
+  [375, 380, 1],
+  [414, 700, 2],
+  [414, 736, 2],
+  [414, 896, 2],
+  [375, 667, 2],
+  [320, 568, 2],
 ] as const)
   for (const [answer, found] of [
     ['a result', [signetCard()]],
     ['no cards', []],
   ] as const)
-    test(`Build rows put ${answer} in view on a short screen, ${width} x ${height}`, async ({
+    test(`Build rows put ${answer} in view on a short screen, ${width} x ${height} at ${scale}`, async ({
       page,
     }, info) => {
       test.skip(!info.project.use.hasTouch);
       await resize(page, { width, height });
-      const server = binder(4);
-      await server.open(page);
-      await page.route('**/api/cards/search*', (r) => r.fulfill({ json: found }));
-      await servePrintings(page);
-      // The results ask which of them the binder holds: none.
-      await page.route('**' + path + '/rows', (r) => r.fulfill({ json: [] }));
-      await controls(page, true);
+      await buildSearch(page, found);
+      await textScale(page, scale);
       await settle(page);
-      const field = page.locator('app-card-search-panel .search-input');
+      const panel = page.locator('app-card-search-panel');
+      const field = panel.locator('.search-input');
       await field.focus();
-      const before = await field.boundingBox();
-      await field.fill('Arcane Signet');
-      // The search debounce runs on Date.now, which openRoute fixed: move the clock past it.
-      const now = await page.evaluate(() => Date.now());
-      await page.clock.setFixedTime(now + 5000);
-      const answered = page.locator(
-        found.length
-          ? 'app-card-search-panel .results-list > *'
-          : 'app-card-search-panel .search-empty',
-      );
-      await expect(answered.first()).toBeAttached();
+      const before = (await field.boundingBox())!;
+      await search(page, 'Arcane Signet');
+      const answered = panel
+        .locator(found.length ? '.results-list .result-row' : '.search-empty')
+        .first();
+      await expect(answered).toBeAttached();
       await settle(page);
-      await expect(answered.first()).toBeInViewport({ ratio: 1 });
+      // At 320 and 375 px with large text a card is taller than the room: its start shows.
+      const tall = scale === 2 && width < 414 && found.length > 0;
+      await expect(answered).toBeInViewport({ ratio: tall ? 0.2 : 1 });
       await expect(field).toBeFocused();
-      expect(await field.boundingBox()).toEqual(before);
+      // The field moves up at most once, and stays on the screen.
+      const after = (await field.boundingBox())!;
+      expect(after.y).toBeLessThanOrEqual(before.y);
+      expect(after.y).toBeGreaterThanOrEqual((await panel.boundingBox())!.y);
+      await search(page, 'Arcane Sig');
+      await settle(page);
+      expect(await field.boundingBox()).toEqual(after);
       // With the keyboard up the field and the answer come before the list.
       if (height > 500) {
-        await expect(page.locator('app-card-side-list .side-list-header')).toBeInViewport();
-        const whole = await page
-          .locator('app-card-side-list .side-list-row')
-          .evaluateAll((rows) => {
-            const pane = rows[0].closest('.side-list-rows')!.getBoundingClientRect();
-            return rows.filter((r) => {
-              const b = r.getBoundingClientRect();
-              return b.top >= pane.top && b.bottom <= Math.min(pane.bottom, innerHeight);
-            }).length;
-          });
-        expect(whole).toBeGreaterThanOrEqual(2);
+        const list = page.locator('app-card-side-list');
+        await expect(list.locator('.side-list-header')).toBeInViewport({ ratio: 1 });
+        await expect(list.getByRole('button', { name: /Build/ }).first()).toBeInViewport({
+          ratio: 1,
+        });
+        expect(await wholeRows(page)).toBeGreaterThanOrEqual(scale === 1 ? 2 : 1);
       }
-      await textScale(page, 2);
-      await settle(page);
-      const count = found.length ? page.locator('app-card-search-panel .results-count') : answered;
-      await expect(count).toBeInViewport();
-      if (found.length) await expect(answered.first()).toBeInViewport();
+      // Tab goes on from the field and never back up the pane.
+      const at = () =>
+        page.evaluate(() => {
+          const el = document.activeElement!;
+          const host = el.closest('app-card-search-panel');
+          if (!host || el.closest('.panel-body')) return null;
+          // The field and its flags are stuck to the top: they have no place in the flow.
+          if (el.closest('.search-wrap')) return 'stuck';
+          return el.getBoundingClientRect().bottom + host.scrollTop;
+        });
+      let last = 0;
+      for (let i = 0; i < 8; i++) {
+        await page.keyboard.press('Tab');
+        const next = await at();
+        if (next === null) break;
+        if (next === 'stuck') continue;
+        expect(next).toBeGreaterThanOrEqual(last - 8);
+        last = next;
+      }
     });
+
+for (const [width, height] of [
+  [667, 375],
+  [320, 568],
+] as const)
+  test(`Build rows keep a tapped filter in place, ${width} x ${height}`, async ({ page }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width, height });
+    await buildSearch(page, [signetCard()]);
+    const panel = page.locator('app-card-search-panel');
+    await panel.getByRole('button', { name: 'Filters' }).tap();
+    const chip = panel.locator('[data-chips="colors"] button').first();
+    await chip.scrollIntoViewIfNeeded();
+    await settle(page);
+    const before = (await chip.boundingBox())!;
+    await chip.tap();
+    await runDebounce(page);
+    await expect(panel.locator('.results-list .result-row').first()).toBeAttached();
+    await settle(page);
+    expect((await chip.boundingBox())!.y).toBe(before.y);
+    // The answer shows beside Filters, and is not a second announcement.
+    const count = panel.locator('.facet-count');
+    await expect(count).toHaveText('1 result');
+    await expect(count).not.toHaveAttribute('aria-live');
+    await expect(count).not.toHaveAttribute('role');
+  });

@@ -269,11 +269,13 @@
     // A tall phone: the search is as high as its controls until it has something to show, and
     // then the list keeps about four rows. The search is the sized pane either way, so Undo
     // takes its room from the list and no button moves.
+    // A tall phone: the search is as high as its controls until it has something to show, and
+    // then the list keeps about four rows. The search is the sized pane either way, so Undo
+    // takes its room from the list and no button moves.
     @media (min-height: 700px) {
-      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
-        $share: 'max(32dvh, 100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1)))';
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open:not(.has-answer) {
         flex: 0 0 auto;
-        max-height: #{$share};
+        max-height: max(32dvh, 100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1)));
         > .panel-body {
           flex: none;
           min-height: 0;
@@ -282,67 +284,88 @@
             padding-block: var(--space-2);
           }
         }
-        &:has(> .panel-body > :is(.search-spinner, .search-empty, app-load-error, .results-count)) {
-          flex-basis: #{$share};
-          > .panel-body {
-            flex: 1;
-            min-height: calc(3 * var(--ctl-h));
-          }
-        }
       }
     }
-    // A short screen with something to show: it comes up under the search field, and the
-    // controls it passes scroll in below it. The field keeps its place.
-    @media (max-height: 699.98px) {
-      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
-        &:has(> .panel-body > :is(.search-spinner, .search-empty, app-load-error, .results-count)) {
-          > .panel-body {
-            flex: 1 0 calc(190px * var(--text-scale, 1));
-            // At 320 px a result is two lines high: the count takes no padding.
-            .results-count {
-              padding-block: 0;
-            }
-            .results-list {
-              padding-top: 0;
-            }
-          }
-          > app-copy-language-picker {
-            order: 3;
-          }
-          // Upright, the list keeps its header and two rows; with the keyboard up the
-          // field and the answer come first.
-          @media (orientation: portrait) {
-            & ~ app-card-side-list .side-list-header {
-              padding-block: 0;
-            }
-            flex-basis: max(
-              100dvh - var(--nav-top) - 206px,
-              min(100dvh - var(--nav-top) - 60px, 290px * var(--text-scale, 1))
-            );
-          }
-          // Very short or large text: the filters give their place up too.
-          @media (max-height: 599.98px) {
-            > .panel-filters {
-              order: 3;
-            }
-          }
-          html[data-large-text] & > .panel-filters {
-            order: 3;
-          }
-        }
-      }
-    }
+    // The panel scrolls and the search field stays at its top.
     app-card-search-panel.is-board.is-open {
       overflow-y: auto;
+      // A control that takes focus must not land under the field.
+      scroll-padding-top: calc(var(--ctl-h) + 20px);
+      > .search-wrap {
+        position: sticky;
+        top: 0;
+        z-index: layers.local(2);
+        background: var(--bg-deep);
+      }
       > .panel-body {
         min-height: calc(3 * var(--ctl-h));
+      }
+      // Clear appears with the first filter: last, as in the DOM, so no chip moves down.
+      .panel-filters .clear-btn {
+        order: 8;
+      }
+      .facet-count {
+        display: block;
+        align-self: center;
+        font-size: calc(var(--type-min) * var(--text-scale, 1));
+      }
+      .fx-toggle:has(~ .facet-count) {
+        flex: 1 1 0;
+      }
+      // With an answer the body is as high as the room under the field, so it can be
+      // scrolled to stand just there.
+      &.has-answer > .panel-body {
+        flex: 1 0 calc(100% - var(--ctl-h) - 20px);
+        min-height: 0;
+        // At 320 px a result is two lines high: the count takes no padding.
+        .results-count {
+          padding-block: 0;
+        }
+        .results-list {
+          padding-top: 0;
+        }
+      }
+    }
+    // Upright, an answer takes the room down to the list's header and two rows. Large text
+    // takes all but one row. Very short (keyboard up), the field and the answer come first.
+    @media (orientation: portrait) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open.has-answer {
+        flex: 0 1
+          max(
+            100dvh - var(--nav-top) - 206px,
+            min(100dvh - var(--nav-top) - 60px, 290px * var(--text-scale, 1))
+          );
+        min-height: 0;
+        @media (min-height: 700px) {
+          flex-basis: max(
+            32dvh,
+            100dvh - var(--nav-top) - min(45dvh, 356px * var(--text-scale, 1))
+          );
+          html[data-large-text] & {
+            flex-basis: 100%;
+          }
+        }
+        & ~ app-card-side-list {
+          flex: 1 1 0;
+          @media (min-height: 500px) {
+            min-height: auto;
+            overflow: visible;
+            // Its own content sets no floor: the header, and one row.
+            .side-list-rows {
+              contain: size;
+              flex: 1 1 0;
+              min-height: calc(56px + 26px * var(--text-scale, 1));
+              overflow-y: auto;
+            }
+          }
+        }
       }
     }
     .side-list-header {
       padding-inline: var(--page-x-phone);
       flex-flow: row wrap;
       align-items: center;
-      padding-block: 4px;
+      padding-block: 0;
     }
     .side-list-title-row {
       display: contents;

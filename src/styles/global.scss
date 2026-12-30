@@ -2007,6 +2007,11 @@ app-card-search-panel {
 // The result tile's strip controls also render in the touch quantity sheet, which sits on
 // <body>, outside this panel (MtgEngine#244). The rules they need answer to the sheet's
 // wrapper there as well; for the panel itself they compile exactly as before.
+// Shown only where the panel scrolls (binder Build on a phone).
+app-card-search-panel .facet-count {
+  display: none;
+}
+
 app-card-search-panel,
 .result-sheet-controls {
   .tile-actions-row {
