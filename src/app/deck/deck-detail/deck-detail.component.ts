@@ -71,7 +71,19 @@ import { HeightVarDirective } from '../../directives/height-var.directive';
 import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
-import { Observable, Subject, switchMap, takeUntil, of, catchError, concat, map, take } from 'rxjs';
+import {
+  Observable,
+  Subject,
+  switchMap,
+  takeUntil,
+  of,
+  catchError,
+  concat,
+  map,
+  take,
+  startWith,
+  EMPTY,
+} from 'rxjs';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
@@ -747,7 +759,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   // surface further than the one binding needs.
   protected deckId = '';
   /** Server writes are off while the status line is up (MtgEngine#445). */
-  private readonly offline = inject(OfflineNoticeService).offline;
+  private readonly notice = inject(OfflineNoticeService);
+  private readonly offline = this.notice.offline;
   private readonly deckLoading = inject(Store).selectSignal(selectDeckLoading);
   private readonly failedDeck = inject(Store).selectSignal(selectFailedDeck);
   // mutation-gate equivalent `signal("Stryker was here!")`: ngOnInit sets the id before the template reads it
@@ -806,6 +819,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.loadTagHistory();
     this.deckId = this.route.snapshot.paramMap.get('id')!;
     this.deckIdSignal.set(this.deckId);
+    this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      if (this.currentDeck?.id === this.deckId)
+        this.store.dispatch(DeckActions.refreshDeck({ id: this.deckId }));
+    });
     // The filters and the search of this deck, as they were before a reload (#1081).
     const owner = this.publicationDrafts.owner();
     let unjudgedSet = restoreFilters(owner, 'deck', this.deckId, this.filters);
@@ -823,17 +840,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
     // Which of these cards you actually have. One call for the whole page: the answer is
     // a set of ids, not per-card lookups, and it does not change while you edit a deck.
-    this.collectionApi
-      .getOwnedOracleIds()
-      .pipe(takeUntil(this.destroy$))
-      .subscribe({
-        next: (ids) => {
-          this.ownedOracleIds = new Set(ids);
-          this.cdr.markForCheck();
-        },
-        // Ownership is decoration: if it cannot be fetched, every card simply reads as
-        // owned rather than the page failing.
-        error: () => undefined,
+    this.notice.restored
+      .pipe(
+        startWith(null),
+        // Ownership is decoration. A failed read keeps the last marks and the next
+        // recovery can still refresh them.
+        switchMap(() => this.collectionApi.getOwnedOracleIds().pipe(catchError(() => EMPTY))),
+        takeUntil(this.destroy$),
+      )
+      .subscribe((ids) => {
+        this.ownedOracleIds = new Set(ids);
+        this.cdr.markForCheck();
       });
 
     // Swap mode keeps the search browser as the board; the search panel must be open

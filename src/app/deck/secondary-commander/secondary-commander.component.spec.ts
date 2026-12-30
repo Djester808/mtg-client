@@ -239,7 +239,7 @@ describe('SecondaryCommanderComponent — states', () => {
       providers: [
         provideHttpClient(),
         provideHttpClientTesting(),
-        { provide: OfflineNoticeService, useValue: { offline } },
+        { provide: OfflineNoticeService, useValue: { offline, answered: () => false } },
       ],
     });
   });

@@ -99,22 +99,20 @@ describe('serverReachInterceptor', () => {
     expect(toasts.status()).toBeNull();
   });
 
-  it('does not take down a notice for a server error: only an answer that worked does', async () => {
+  it('takes down a notice even for a JSON server error: the API answered', async () => {
     await send('PUT', '/api/collections/c1/cards/k1', { status: 0 });
 
     await send('GET', '/api/decks', { status: 500 });
 
-    expect(toasts.status()).toBe(UNREACHABLE);
+    expect(toasts.status()).toBeNull();
   });
 
   it('keeps the saved copy’s notice, with its time, over its own', async () => {
-    toasts.setStatus('Can’t reach the server. Showing lists saved Dec 16. Changes won’t save.');
+    toasts.setStatus('Can’t reach the server. Lists from Dec 16. Changes won’t save.');
 
     await send('PUT', '/api/decks/d1', { status: 0 });
 
-    expect(toasts.status()).toBe(
-      'Can’t reach the server. Showing lists saved Dec 16. Changes won’t save.',
-    );
+    expect(toasts.status()).toBe('Can’t reach the server. Lists from Dec 16. Changes won’t save.');
   });
 
   it('ignores requests that are not to the API, such as card images', async () => {

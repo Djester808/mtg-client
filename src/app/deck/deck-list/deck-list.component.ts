@@ -93,7 +93,8 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DeckListComponent implements OnInit, OnDestroy {
-  readonly offline = inject(OfflineNoticeService).offline;
+  private readonly notice = inject(OfflineNoticeService);
+  readonly offline = this.notice.offline;
   readonly list = inject(DeckListService);
   loading$: Observable<boolean>;
 
@@ -154,6 +155,10 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.retry();
+      this.list.loadFolders();
+    });
     this.store.dispatch(DeckActions.loadDecks());
     sessionChanges(this.actions)
       .pipe(takeUntil(this.destroy$))

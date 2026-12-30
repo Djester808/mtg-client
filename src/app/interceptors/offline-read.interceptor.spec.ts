@@ -196,7 +196,7 @@ describe('offlineReadInterceptor', () => {
     await loadOnline('/api/collections', [{ id: 'c1' }]);
     await loadOffline('/api/collections');
 
-    expect(status()).toMatch(/^You’re offline\. Showing lists saved .+\. Changes won’t save\.$/);
+    expect(status()).toMatch(/^You’re offline\. Lists from .+\. Changes won’t save\.$/);
   });
 
   it('says the server cannot be reached when the device itself is online', async () => {
@@ -205,7 +205,7 @@ describe('offlineReadInterceptor', () => {
     await loadOffline('/api/collections');
     await loadOffline('/api/collections');
 
-    expect(status()).toMatch(/^Can’t reach the server\. Showing lists saved .+\./);
+    expect(status()).toMatch(/^Can’t reach the server\. Lists from .+\./);
     // A request merely sent is not an answer: no "Back online." between the two failures.
     expect(await firstValueFrom(TestBed.inject(ToastService).toasts$)).toEqual([]);
   });
@@ -300,7 +300,7 @@ describe('offlineReadInterceptor', () => {
       headers: { 'content-type': 'text/plain' },
     });
     expect(await result).toEqual({ id: 'c1' });
-    expect(status()).toContain('Showing lists saved');
+    expect(status()).toContain('Lists from');
   });
 
   it('forgets every saved copy on clear', async () => {

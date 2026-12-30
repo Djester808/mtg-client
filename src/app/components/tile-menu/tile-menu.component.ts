@@ -20,7 +20,7 @@ import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { placeMenu, PlaceMenuOptions } from '../../shared/menu-placement';
 import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
-import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
+import { needsReason, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 
 /** The space between a tile's bar and the menu standing on it (the approved design's 6 px). */
@@ -169,8 +169,11 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
    * Off while the server cannot be reached. The items keep focus (aria-disabled, as a menu's
    * disabled items do), so arrow keys still walk them and a reader hears why each is off.
    */
-  readonly offline = inject(OfflineNoticeService).offline;
-  readonly needsConnection = NEEDS_CONNECTION;
+  private readonly notice = inject(OfflineNoticeService);
+  readonly offline = this.notice.offline;
+  get needsConnection(): string {
+    return needsReason(this.notice);
+  }
   readonly needsConnectionId = NEEDS_CONNECTION_ID;
 
   /** The rows changed, or are new: the menu is placed once it is drawn at its size. */

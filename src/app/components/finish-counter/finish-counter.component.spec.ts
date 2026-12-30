@@ -43,7 +43,7 @@ describe('FinishCounterComponent', () => {
       imports: [HostComponent],
       providers: [
         provideNoopAnimations(),
-        { provide: OfflineNoticeService, useValue: { offline } },
+        { provide: OfflineNoticeService, useValue: { offline, answered: () => false } },
       ],
     });
     fixture = TestBed.createComponent(HostComponent);

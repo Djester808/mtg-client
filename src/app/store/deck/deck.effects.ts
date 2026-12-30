@@ -88,13 +88,15 @@ export class DeckEffects {
   private readonly recoveries = new Map<string, Observable<DeckDetailDto>>();
 
   // A press during a refresh cancels the stale read. Reopen and Undo also wait for
-  // the queue to drain, including writes started before leaving the page.
+  // the queue to drain, including writes started before leaving the page, and for a save of the
+  // name, notes or format, which an answer read before it would put back (#1110).
   private readDeck(id: string) {
     return combineLatest([
       this.store.select((s) => !!s?.deck?.buildSteps?.some((step) => step.deckId === id)),
+      this.store.select((s) => !!s?.deck?.pendingMeta?.some((item) => item.edit.id === id)),
       this.writes.busy(id),
     ]).pipe(
-      map(([steps, busy]) => steps || busy),
+      map(([steps, meta, busy]) => steps || meta || busy),
       distinctUntilChanged(),
       switchMap((busy) => (busy ? EMPTY : (this.recoveries.get(id) ?? this.api.getDeck(id)))),
       take(1),

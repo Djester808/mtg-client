@@ -931,6 +931,19 @@ describe('DeckEffects Build queue', () => {
     http.expectNone(url);
   });
 
+  // A reread on reconnect must not put the old name back over a save still out (#1110).
+  it('reads the deck again only after a save of its name or notes is answered', () => {
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    store.dispatch(DeckActions.updateDeckMeta({ id: 'd', notes: 'mine' }));
+    store.dispatch(DeckActions.refreshDeck({ id: 'd' }));
+    http.expectNone(url);
+
+    store.dispatch(DeckActions.updateDeckMetaSuccess({ deck: { ...deck, notes: 'mine' } }));
+
+    http.expectOne(url).flush({ ...deck, notes: 'mine' });
+    expect(state.activeDeck?.notes).toBe('mine');
+  });
+
   for (const read of [DeckActions.loadDeck, DeckActions.refreshDeck]) {
     it(read.type + ' waits for an outstanding write even when it fails', () => {
       step(1);

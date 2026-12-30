@@ -1,25 +1,34 @@
 import { DOCUMENT } from '@angular/common';
 import { computed, DestroyRef, inject, Injectable, signal } from '@angular/core';
+import { Subject } from 'rxjs';
 import { ToastService } from '../services/toast.service';
 
 /** The shell status line and controls share one offline state, including server outages. */
 @Injectable({ providedIn: 'root' })
 export class OfflineNoticeService {
   private readonly toasts = inject(ToastService);
-  readonly offline = computed(() => this.toasts.status() !== null);
+  readonly offline = computed(() => this.held() || this.toasts.status() !== null);
+  readonly retry = new Subject<void>();
+  readonly checking = signal(false);
+  /** Mounted saved lists listen here. Held binders wait for their own read before unlocking. */
+  readonly restored = new Subject<void>();
+  private readonly outage = signal<'network' | 'server' | null>(null);
+  readonly unreachable = computed(() => this.outage() !== null);
+  readonly canRetry = computed(() => this.outage() === 'server');
   private readonly window = inject(DOCUMENT).defaultView;
   private readonly destroyRef = inject(DestroyRef);
   private readonly held = signal(false);
-  private readonly answer = signal(false);
+  /** When the lists on screen were saved, while they are a saved copy. */
+  private savedAt: number | null = null;
 
-  /** A saved copy is on screen: the line stays, and controls stay off, until it is let go. */
+  /** A saved binder stays read-only until it has fresh rows, even after the server answers. */
   readonly holding = this.held.asReadonly();
-  /** The server, or the network, came back while the line was held. */
-  readonly answered = this.answer.asReadonly();
+  /** The server answered while the page was held. */
+  readonly answered = computed(() => this.held() && !this.unreachable());
 
   /** True when a page that arrives now cannot have come from the server. */
   cutOff(): boolean {
-    return this.toasts.status() !== null && !this.answer();
+    return this.unreachable();
   }
 
   /** The rows on screen are a saved copy: writing from their counts would undo newer ones. */
@@ -29,16 +38,19 @@ export class OfflineNoticeService {
 
   /** A page was really read, or the saved rows left the screen. */
   release(): void {
-    if (!this.held()) return;
     this.held.set(false);
-    if (this.answer()) this.cameBack();
   }
 
   watch(): void {
     const win = this.window;
     if (!win) return;
     const offline = () => this.wentOffline();
-    const online = () => this.cameBack();
+    const online = () => {
+      if (!this.unreachable()) return;
+      // A network is back; whether the server is, only an answer says.
+      this.outage.set('server');
+      this.say();
+    };
     win.addEventListener('offline', offline);
     win.addEventListener('online', online);
     this.destroyRef.onDestroy(() => {
@@ -54,16 +66,9 @@ export class OfflineNoticeService {
    * "offline" only when the device is; otherwise the server is what could not be reached.
    */
   showingSaved(savedAt: number): void {
-    this.answer.set(false);
-    // No-break spaces keep the date and time on one line: "Dec 16, 2026," wrapped away from
-    // "10:08 AM" on a phone (MtgEngine#448).
-    const time = new Date(savedAt)
-      .toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-      .replace(/\s/g, ' ');
-    // mutation-gate equivalent `this.window.navigator`: a browser always has its window
-    const why =
-      this.window?.navigator.onLine === false ? 'You’re offline.' : 'Can’t reach the server.';
-    this.toasts.setStatus(`${why} Showing lists saved ${time}. Changes won’t save.`);
+    this.savedAt = savedAt;
+    this.outage.set(this.window?.navigator.onLine === false ? 'network' : 'server');
+    this.say();
   }
 
   /**
@@ -71,7 +76,12 @@ export class OfflineNoticeService {
    * `online` event will ever come, so this is what takes the notice away.
    */
   reachedServer(): void {
-    this.cameBack();
+    if (this.toasts.status() === null) return;
+    this.outage.set(null);
+    this.savedAt = null;
+    this.toasts.setStatus(null);
+    this.toasts.show('Back online.', 'success');
+    this.restored.next();
   }
 
   /**
@@ -81,25 +91,44 @@ export class OfflineNoticeService {
    * already up, the saved copy's with its time, stays.
    */
   serverUnreachable(): void {
-    this.answer.set(false);
     // A device with no connection is told so, not that the server is down.
     // mutation-gate equivalent `this.window.navigator`: a browser always has its window
     if (this.window?.navigator.onLine === false) return this.wentOffline();
-    if (this.toasts.status() !== null) return;
-    this.toasts.setStatus('Can’t reach the server. Changes won’t save until it’s back.');
+    this.lost('server');
   }
 
   private wentOffline(): void {
-    this.answer.set(false);
-    if (this.toasts.status() !== null) return;
-    this.toasts.setStatus('You’re offline. Changes won’t save until you reconnect.');
+    this.lost('network');
   }
 
-  private cameBack(): void {
-    if (this.toasts.status() === null) return;
-    // Held: the line stays until the saved rows are read again.
-    if (this.held()) return this.answer.set(true);
-    this.toasts.setStatus(null);
-    this.toasts.show('Back online.', 'success');
+  /** A line already up is said again only when what is lost has changed. */
+  private lost(what: 'network' | 'server'): void {
+    const was = this.outage();
+    this.outage.set(what);
+    if (this.toasts.status() === null || (was !== null && was !== what)) this.say();
+  }
+
+  /** The words of the line, for the state as it is now: they never outlive it (#1110). */
+  private say(): void {
+    const offline = this.outage() === 'network';
+    const why = offline ? 'You’re offline.' : 'Can’t reach the server.';
+    if (this.savedAt === null) {
+      const until = offline ? 'you reconnect' : 'it’s back';
+      this.toasts.setStatus(`${why} Changes won’t save until ${until}.`);
+      return;
+    }
+    const saved = new Date(this.savedAt);
+    // No-break spaces keep the date and time on one line: the date wrapped away from
+    // "10:08 AM" on a phone (MtgEngine#448). This year goes without saying.
+    const time = saved
+      .toLocaleString(undefined, {
+        year: saved.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: 'numeric',
+        minute: '2-digit',
+      })
+      .replace(/\s/g, '\u00a0');
+    this.toasts.setStatus(`${why} Lists from ${time}. Changes won’t save.`);
   }
 }
