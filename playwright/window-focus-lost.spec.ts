@@ -17,9 +17,18 @@ const scrolled = (dialog: Locator) =>
   dialog.evaluate((el) =>
     Math.max(0, ...[el, ...Array.from(el.querySelectorAll('*'))].map((node) => node.scrollTop)),
   );
+// The last key's smooth scroll may still run: it would carry on past a reset, and the next
+// key, pressed meanwhile, can be lost (MtgEngine#1108). So the reset waits until all is still.
 const toTop = (dialog: Locator) =>
-  dialog.evaluate((el) => {
-    for (const node of [el, ...Array.from(el.querySelectorAll('*'))]) node.scrollTop = 0;
+  dialog.evaluate(async (el) => {
+    const nodes = [el, ...Array.from(el.querySelectorAll('*'))];
+    const where = () => nodes.map((node) => node.scrollTop).join();
+    for (let last = '', still = 0; still < 2; ) {
+      await new Promise(requestAnimationFrame);
+      const now = where();
+      [last, still] = [now, now === last ? still + 1 : 0];
+    }
+    for (const node of nodes) node.scrollTop = 0;
   });
 
 /** Clicks on words that are no control, then each key that scrolls. */

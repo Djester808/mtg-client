@@ -69,12 +69,22 @@ export class ReportDialogComponent {
   /**
    * A short or zoomed screen scrolls the body: the reason must be on it when it lands, and so
    * must the button that still has focus, under it. The reason goes last, so it wins where
-   * both do not fit.
+   * both do not fit. Again when the body changes height: a lost connection puts the offline
+   * line up after the reason has landed, and the window shrinks to start below it.
    */
   @ViewChild('failure') set failure(line: ElementRef<HTMLElement> | undefined) {
-    line?.nativeElement.nextElementSibling?.scrollIntoView({ block: 'nearest' });
-    line?.nativeElement.scrollIntoView({ block: 'nearest' });
+    this.body?.disconnect();
+    const reason = line?.nativeElement;
+    if (!reason?.parentElement) return;
+    // Reports the size once as it starts watching, which is the reveal for the reason itself.
+    this.body = new ResizeObserver(() => {
+      reason.nextElementSibling?.scrollIntoView({ block: 'nearest' });
+      reason.scrollIntoView({ block: 'nearest' });
+    });
+    this.body.observe(reason.parentElement);
   }
+
+  private body?: ResizeObserver;
 
   constructor(
     private api: SafetyApiService,
