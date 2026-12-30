@@ -2,6 +2,7 @@ import { type Page } from '@playwright/test';
 import {
   capture,
   expect,
+  fonts,
   noCutText,
   openRoute,
   resize,
@@ -820,6 +821,54 @@ for (const [width, height] of [
     expect(pane.y + pane.height - (toggle.y + toggle.height)).toBeGreaterThanOrEqual(
       (await row.boundingBox())!.height,
     );
+  });
+
+for (const scale of [1, 2] as const)
+  test(`Build rows keep the way out with Undo showing and the keyboard up, at ${scale}`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width: 375, height: 667 });
+    await buildSearch(page, [signetCard()]);
+    await page.locator('app-card-side-list .side-list-row .row-inc').first().tap();
+    await expect(page.locator('.collection-undo-banner')).toBeVisible();
+    await resize(page, { width: 375, height: 380 });
+    await textScale(page, scale);
+    await settle(page);
+    await fonts(page, 'dejavu');
+    await settle(page);
+    // Measured once: a retrying check passes when the Undo line times out.
+    const toggle = (await wayOut(page).boundingBox())!;
+    const undo = (await page.locator('.collection-undo-banner').boundingBox())!;
+    expect(toggle.y + toggle.height).toBeLessThanOrEqual(undo.y);
+    expect(await wayOut(page).evaluate(uncovered)).toBe(true);
+    await expect(page.locator('.collection-undo-banner')).toBeVisible();
+  });
+
+// With an answer the list still scrolls as a whole on a screen on its side or very short.
+for (const [width, height] of [
+  [667, 375],
+  [375, 380],
+] as const)
+  test(`Build rows keep the way out over an answer while the list scrolls, ${width} x ${height}`, async ({
+    page,
+  }, info) => {
+    test.skip(!info.project.use.hasTouch);
+    await resize(page, { width, height });
+    await buildSearch(page, [signetCard()]);
+    await textScale(page, 2);
+    await settle(page);
+    await search(page, 'Arcane Signet');
+    await expect(page.locator('app-card-search-panel .results-list > *').first()).toBeAttached();
+    await settle(page);
+    const list = page.locator('app-card-side-list');
+    await list
+      .locator('.side-list-row')
+      .nth(5)
+      .evaluate((el) => el.scrollIntoView({ block: 'end' }));
+    await settle(page);
+    await expect(wayOut(page)).toBeInViewport({ ratio: 1 });
+    expect(await wayOut(page).evaluate(uncovered)).toBe(true);
   });
 
 test('Build rows show Insights as a named icon at large text, without the other actions', async ({

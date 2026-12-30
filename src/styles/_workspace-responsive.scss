@@ -488,6 +488,16 @@ $board-full-names: 1100px;
         @include way-out-row;
       }
     }
+    // Keyboard up, the Undo line can leave less room than the search asks for, at any text
+    // size. The search gives way, so the row with "Build" stays above that line.
+    @media (max-height: 499px) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
+        min-height: 0;
+      }
+      .detail-shell > .detail-body > app-card-search-panel.is-board ~ app-card-side-list {
+        min-height: calc(var(--ctl-h) + 9px);
+      }
+    }
   }
 }
 
