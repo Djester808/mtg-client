@@ -71,6 +71,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { ActionsSubject, ScannedActionsSubject, Store } from '@ngrx/store';
 import { ofType } from '@ngrx/effects';
 import type { DeckState } from '../../store/deck/deck.reducer';
+import { libraryLimits } from '../../models/library-limits';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { sessionChanges } from '../../store/session-boundary';
 import {
@@ -643,6 +644,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   dragColId: string | null = null;
   dragOverColInsertIdx: number | null = null;
 
+  readonly limits = libraryLimits;
   isRenaming = false;
   renameDraft = '';
   tagDraft = '';
@@ -871,6 +873,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     private gridFilter: CardGridFilterService,
     private collectionApi: CollectionApiService,
   ) {
+    sessionChanges(inject(ActionsSubject))
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.endRename();
+        this.rename.forget();
+      });
     this.deck$ = combineLatest([
       this.store.select(selectActiveDeck),
       toObservable(this.offline).pipe(startWith(this.offline()), distinctUntilChanged()),
@@ -4223,7 +4231,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
   saveNotes(): void {
-    // Nothing typed: nothing to write.
+    // Leaving the box unedited writes nothing: stored text over the limit would be refused.
     if (this.notesDraft === (this.currentDeck?.notes ?? '')) return;
     if (this.sentNotes === null && this.notesDraft === this.serverNotes) return;
     // A saved copy's newer notes are not in yet: the write waits for them.

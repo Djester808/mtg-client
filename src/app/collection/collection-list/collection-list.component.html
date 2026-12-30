@@ -111,6 +111,7 @@
               class="rename-input"
               aria-label="Collection name"
               [(ngModel)]="renameDraft"
+              [maxlength]="limits.name"
               [readonly]="rename.busy"
               [attr.aria-invalid]="rename.error ? true : null"
               [attr.aria-describedby]="rename.error ? 'col-rename-error' : null"
@@ -178,6 +179,7 @@
             class="form-input"
             type="text"
             formControlName="name"
+            [maxlength]="limits.name"
             placeholder="e.g. Modern"
             [readonly]="create.busy"
             autofocus
@@ -191,10 +193,21 @@
             id="create-collection-desc"
             class="form-input form-textarea"
             formControlName="description"
+            [maxlength]="limits.description"
             placeholder="What's in this collection?"
             rows="3"
             [readonly]="create.busy"
+            aria-describedby="create-collection-desc-limit"
           ></textarea>
+          <p class="limit-note" id="create-collection-desc-limit" role="status">
+            {{
+              (createForm.value.description?.length ?? 0) >= limits.description
+                ? 'Description holds ' +
+                  (limits.description | number) +
+                  ' characters. Check the end of your text.'
+                : ''
+            }}
+          </p>
         </div>
         <app-save-status
           [error]="create.error"
@@ -213,6 +226,7 @@
             type="submit"
             class="submit-btn"
             [disabled]="createForm.invalid"
+            [attr.title]="createForm.value.name?.trim() ? null : 'Enter a name.'"
             [attr.aria-disabled]="create.busy || null"
           >
             {{ create.busy ? 'Creating…' : 'Create' }}

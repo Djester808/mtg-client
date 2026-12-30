@@ -10,6 +10,7 @@ import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { ActionsSubject } from '@ngrx/store';
 import { Subject, takeUntil } from 'rxjs';
+import { libraryLimits } from '../../models/library-limits';
 import { ImportDeckResult } from '../../services/deck-api.service';
 import { ToastService } from '../../services/toast.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -45,6 +46,7 @@ export class DeckImportDialogComponent implements OnDestroy {
   showImportModal = false;
   importFile: File | null = null;
   review: ReturnType<typeof importReview> | null = null;
+  readonly limits = libraryLimits;
   importName = '';
   importText = '';
   fileError = '';

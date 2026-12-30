@@ -57,6 +57,7 @@
               class="rename-input"
               aria-label="Deck name"
               [(ngModel)]="renameDraft"
+              [maxlength]="limits.name"
               [readonly]="rename.busy"
               [attr.aria-invalid]="rename.error ? true : null"
               [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
@@ -1833,15 +1834,25 @@
       id="deck-notes"
       class="cp-notes-textarea"
       [(ngModel)]="notesDraft"
+      [maxlength]="limits.notes"
       placeholder="Add deck notes, strategy, combos…"
       [rows]="captioned ? 5 : 12"
       [readonly]="notice.holding()"
       [attr.title]="notice.holding() ? needsReason(notice) : null"
-      [attr.aria-describedby]="notice.holding() ? needsReasonId : null"
+      [attr.aria-describedby]="
+        notice.holding() ? needsReasonId + ' deck-notes-limit' : 'deck-notes-limit'
+      "
       (blur)="saveNotes()"
     ></textarea>
     <!-- Always in place, so that words put into it are announced. -->
     <p class="cp-notes-conflict" role="status">{{ notesConflict ? notesConflictWords : '' }}</p>
+    <p class="cp-notes-limit" id="deck-notes-limit" role="status">
+      {{
+        notesDraft.length >= limits.notes
+          ? 'Notes hold ' + (limits.notes | number) + ' characters. Check the end of your text.'
+          : ''
+      }}
+    </p>
   </div>
 </ng-template>
 

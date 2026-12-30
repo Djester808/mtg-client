@@ -20,13 +20,8 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
-import {
-  FormsModule,
-  ReactiveFormsModule,
-  FormBuilder,
-  FormGroup,
-  Validators,
-} from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup } from '@angular/forms';
+import { libraryLimits, nameValidators } from '../../models/library-limits';
 import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, filter, take } from 'rxjs';
@@ -105,6 +100,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   readonly listLoadFailed: Signal<boolean>;
 
   showCreateForm = false;
+  readonly limits = libraryLimits;
   createForm: FormGroup;
 
   showFormatModal = false;
@@ -116,6 +112,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   renameDraft = '';
 
   coverPickerDeck: DeckDto | null = null;
+  removedCoverId: string | null = null;
 
   /** The deck waiting on the delete confirmation, or null when it is closed. */
   deleteTarget: DeckDto | null = null;
@@ -144,7 +141,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.listAdvice = this.store.selectSignal(selectDeckListAdvice);
     this.listLoadFailed = this.store.selectSignal(selectDeckListLoadFailed);
     this.createForm = this.fb.group({
-      name: ['', [Validators.required, Validators.maxLength(256)]],
+      name: ['', nameValidators],
       format: [null as string | null],
     });
   }
@@ -175,7 +172,11 @@ export class DeckListComponent implements OnInit, OnDestroy {
       .pipe(takeUntil(this.destroy$))
       .subscribe(() => {
         this.create.forget();
+        // The focused field can still blur while the old page is being removed.
+        this.renamingDeckId = null;
+        this.removedCoverId = null;
         this.rename.forget();
+        this.cdr.markForCheck();
       });
 
     this.list.foldersRead.pipe(takeUntil(this.destroy$)).subscribe(() => this.closeGoneStep());
@@ -580,6 +581,14 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   // ---- Cover picker ---------------------------------------
 
+  /** Only the refreshed list knows whether the deck has replacement art. */
+  coverHint(id: string | null): string {
+    const row = id && this.list.decks().find((deck) => deck.id === id);
+    return row && !row.coverUri && row.autoCoverUri
+      ? 'No cover chosen. The deck shows art from one of its cards.'
+      : '';
+  }
+
   openCoverPicker(deck: DeckDto): void {
     this.menuDeckId = null;
     this.coverPickerDeck = deck;
@@ -592,6 +601,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   onCoverSelected(deck: DeckDto, uri: string | null): void {
+    this.removedCoverId = uri === null ? deck.id : null;
     this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, coverUri: uri }));
     this.closeCoverPicker();
   }

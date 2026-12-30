@@ -35,9 +35,10 @@
       <div role="status">
         <div
           class="font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-faint text-center py-10 italic"
+          [class.text-balance]="coverHint"
           *ngIf="!searched && !loading"
         >
-          Type a card name to search.
+          {{ coverHint || 'Type a card name to search.' }}
         </div>
         <div
           class="cp-loading font-display text-[length:calc(11px*var(--text-scale,1))] font-bold tracking-[0.12em] uppercase text-parchment-faint text-center py-10"

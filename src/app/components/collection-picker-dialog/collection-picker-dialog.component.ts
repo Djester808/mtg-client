@@ -14,6 +14,7 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { libraryLimits } from '../../models/library-limits';
 import { CollectionDto } from '../../models/card.models';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -53,6 +54,7 @@ export class CollectionPickerDialogComponent implements OnChanges {
   @Input() bulk = false;
   /** The transfer cannot run as it stands; `error` says why. */
   @Input() blocked = false;
+  readonly limits = libraryLimits;
   newName = '';
   normal = 0;
   foil = 0;
@@ -164,13 +166,14 @@ export class CollectionPickerDialogComponent implements OnChanges {
     this.cdr.markForCheck();
   }
 
+  get invalidNewName(): boolean {
+    if (this.selectedId !== '__new__') return false;
+    const name = this.newName.trim();
+    return !this.allowCreate || !name || name.length > this.limits.name;
+  }
+
   confirm(): void {
-    if (!this.selectedId || this.busy) return;
-    if (
-      this.selectedId === '__new__' &&
-      (!this.allowCreate || !this.newName.trim() || this.newName.trim().length > 100)
-    )
-      return;
+    if (!this.selectedId || this.busy || this.invalidNewName) return;
     if (
       this.quantities &&
       (!Number.isInteger(this.normal) ||
