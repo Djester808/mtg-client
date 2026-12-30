@@ -717,6 +717,36 @@ describe('Collection import sheet', () => {
     expect(text()).not.toContain('No printing of this card is in the catalogue.');
   });
 
+  it('distinguishes failed printings from an empty catalogue and retries Find card', () => {
+    readFile();
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+    const find = () => {
+      click('Find card');
+      http
+        .expectOne('/api/cards/by-name?name=Lightning%20Bolt')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      const rows = http.expectOne('/api/collections/c1/rows');
+      expect(rows.request.body).toEqual(['bolt']);
+      rows.flush([]);
+      return http.expectOne('/api/cards/bolt/printings');
+    };
+    const detail = "Printings didn't load. Try again.";
+    find().flush({ detail }, { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.import-row-error').textContent.trim()).toBe(
+      detail,
+    );
+    expect(text()).not.toContain('No printing of this card is in the catalogue.');
+    expect(sheet.choices().has(4)).toBeFalse();
+    find().flush([
+      { scryfallId: 'm11', setCode: 'm11', setName: 'Magic 2011', collectorNumber: '149' },
+    ]);
+    fixture.detectChanges();
+    expect(text()).not.toContain(detail);
+    expect(sheet.choices().get(4)?.scryfallId).toBe('m11');
+  });
+
   it('says so when the catalogue holds no printing of the card', () => {
     readFile();
     fixWith('Lightning Bolt', []);

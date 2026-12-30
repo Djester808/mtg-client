@@ -349,9 +349,10 @@ describe('FinishCounterComponent', () => {
 
 // MtgEngine#1080: a tile whose printings did not load says so in its menu, not "Loading…".
 describe('FinishCounterComponent bar with no printings', () => {
-  for (const [failed, value] of [
-    [true, "Didn't load"],
-    [false, 'Loading…'],
+  for (const [failed, loaded, value] of [
+    [true, false, "Didn't load"],
+    [false, false, 'Loading…'],
+    [false, true, 'None found'],
   ] as const) {
     it(`says ${value} in the Printing row`, () => {
       TestBed.configureTestingModule({
@@ -365,6 +366,7 @@ describe('FinishCounterComponent bar with no printings', () => {
       fixture.componentRef.setInput('row', null);
       fixture.componentRef.setInput('printings', []);
       fixture.componentRef.setInput('printingsFailed', failed);
+      if (loaded) fixture.componentRef.setInput('printingsLoaded', true);
       fixture.detectChanges();
       fixture.componentInstance.toggleMenu();
       fixture.detectChanges();

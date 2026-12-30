@@ -100,10 +100,12 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   @Input() subject = '';
   /** Strip: the tile's own key, which the last finish used is remembered under. */
   @Input() card!: string;
-  /** Strip: the printings the tile can show; one is named as text, none is still loading. */
+  /** Strip: the printings the tile can show; one is named as text. */
   @Input() printings!: readonly SelectMenuOption[];
   /** Strip: the printings did not load; the host shows why, with its Try again. */
   @Input() printingsFailed = false;
+  /** Strip: the lookup finished successfully, even if it found no printings. */
+  @Input() printingsLoaded = false;
   /** Strip: the value of the printing the tile shows. */
   @Input() printing: string | null = null;
   /** Strip: an add was refused because no printing is chosen yet. */
@@ -239,7 +241,11 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   /** The menu's last row: the way to the printings, or plain text when there is no choice. */
   private printingRow(now: SelectMenuOption | undefined): TileMenuItem {
     const several = this.printings.length > 1;
-    const none = this.printingsFailed ? "Didn't load" : 'Loading…';
+    const none = this.printingsFailed
+      ? "Didn't load"
+      : this.printingsLoaded
+        ? 'None found'
+        : 'Loading…';
     const only = several ? 'Choose one' : (this.printings[0]?.label ?? none);
     const value = now?.label ?? only;
     return {

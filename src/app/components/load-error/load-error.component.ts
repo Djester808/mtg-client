@@ -54,6 +54,11 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
   readonly ready = signal('');
   private heldFor = '';
 
+  /** A ProblemDetails sentence can repeat both the heading and the action verbatim. */
+  get detail(): string {
+    return this.message === this.heading + '. ' + this.actionLabel + '.' ? '' : this.message;
+  }
+
   get shown(): string {
     return this.heldFor === this.message ? this.hold.text() : this.message;
   }
@@ -73,7 +78,7 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     // Give the empty live region a turn in the accessibility tree, also on repeated failures.
     this.frame = requestAnimationFrame(() => {
       this.frame = requestAnimationFrame(() => {
-        this.announcement.set([this.heading, this.message].join(' ').trim());
+        this.announcement.set([this.heading, this.detail].join(' ').trim());
         // Keep only the visible copy in the reading order once the alert has fired.
         this.clearAlert = setTimeout(() => this.announcement.set(''), 1000);
       });

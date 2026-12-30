@@ -60,6 +60,23 @@ describe('CardSearchPanelComponent printings that fail', () => {
     flush();
   }));
 
+  it('stops loading when Try again finds no printings', fakeAsync(() => {
+    search(502, "Printings didn't load. Try again.");
+    expect(line()!.querySelector('.empty-title')!.textContent).toBe("Printings didn't load");
+    retry().click();
+    printings().flush([]);
+    fixture.detectChanges();
+    expect(line()).toBeNull();
+    el().querySelector<HTMLButtonElement>('.result-row .result-set-menu .asm-btn')!.click();
+    fixture.detectChanges();
+    expect(document.querySelector('.asm-menu .app-menu-empty')!.textContent?.trim()).toBe(
+      'No printings found.',
+    );
+    http.expectNone('/api/cards/o/printings');
+    fixture.destroy();
+    flush();
+  }));
+
   it('holds Try again for each 429, also when the two say the same', fakeAsync(() => {
     const wait = 'Too many requests. Try again in 3 seconds.';
     search(429, wait);

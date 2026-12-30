@@ -5,6 +5,8 @@ const skipped = 'Not added';
 const changed = 'Added, but changed';
 const check = 'Check in deck';
 const reasons = new Map<string, [string, string]>([
+  ['printingUnavailable', [changed, 'Printings didn’t load. Pick one in the deck.']],
+  ['finishUnchecked', [skipped, 'The finish couldn’t be checked. Import this line again later.']],
   ['printingFallback', [changed, 'That printing doesn’t exist. The newest one was used.']],
   ['extraCommander', [changed, 'There are already two commanders. Kept in the main deck.']],
   ['commanderNotAllowed', [changed, 'This format has no commanders. Kept in the main deck.']],
@@ -67,9 +69,24 @@ export function importReview(result: ImportDeckResult) {
   // "The newest one was used" is untrue of a line that was then left out.
   const fallback = reasons.get('printingFallback')![1];
   const finish = reasons.get('finish')![1];
+  const unavailable = reasons.get('printingUnavailable')![1];
+  const unchecked = reasons.get('finishUnchecked')![1];
   for (const row of rows) {
     if (row.messages.includes(fallback) && row.messages.includes(finish))
-      row.messages = [noSuchPrinting];
+      row.messages = [
+        noSuchPrinting,
+        ...row.messages.filter((m) => m !== fallback && m !== finish),
+      ];
+    // A .dek line can contain both added and skipped cards. Don't suggest importing both again.
+    if (row.group === skipped && row.messages.includes(unavailable)) {
+      row.messages = row.messages.map((message) => {
+        if (message === unavailable)
+          return 'Printings didn’t load. Pick one for the added card in the deck.';
+        if (message === unchecked)
+          return 'The finish couldn’t be checked. Import the skipped card again later.';
+        return message;
+      });
+    }
   }
   const groups = [skipped, changed, check]
     .map((heading) => ({ heading, rows: rows.filter((r) => r.group === heading) }))
