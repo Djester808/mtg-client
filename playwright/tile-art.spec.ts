@@ -200,6 +200,18 @@ for (const id of ['collection', 'deck'] as const) {
     await expect(page.locator('.no-art')).toHaveText(
       collection ? ['No cover', 'No cards yet'] : ['No cover'],
     );
+    if (info.project.name === 'se-375') {
+      // At 200% a phone shows both icons, and they are one size.
+      await textScale(page, 2);
+      const size = (icon: string) =>
+        page
+          .locator(icon)
+          .first()
+          .evaluate((el) => getComputedStyle(el).fontSize);
+      await expect(page.locator('.no-art-icon').first()).toBeVisible();
+      expect(await size('.no-art-icon')).toBe(await size('.no-cover-icon'));
+      await textScale(page, 1);
+    }
 
     await page.getByRole('link', { name: collection ? 'Binder' : 'Pauper Faeries' }).click();
     const names = page.locator('.ct-placeholder');

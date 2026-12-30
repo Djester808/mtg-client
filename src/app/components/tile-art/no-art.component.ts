@@ -23,7 +23,7 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
     /* The size of the failed picture's icon, at every text size. */
     .no-art-icon {
       display: none;
-      font-size: 15px;
+      font-size: calc(15px * var(--text-scale, 1));
     }
     /* A phone's art column at large text is narrower than a word: the icon alone. */
     @container (max-width: 5.5em) {
