@@ -232,7 +232,7 @@ for (const [name, openWindow] of Object.entries(WINDOWS_UNDER_LINE)) {
         const bar = document.querySelector('.status-line')!.getBoundingClientRect();
         const parts = Array.from(
           el.querySelectorAll(
-            'h2, header b, .sugg-more-header > span, [role=tab], button[aria-label^="Close"], .close-btn, .modal-close-btn',
+            'h2, header b, .sugg-more-total,[role=tab], button[aria-label^="Close"], .close-btn, .modal-close-btn',
           ),
         ).filter((part) => part.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }));
         return {
