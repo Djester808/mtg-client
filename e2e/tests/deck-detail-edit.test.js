@@ -122,7 +122,8 @@ describe('Deck Detail — Rename, Tags, Sort, Format, Stats', () => {
 
   // ── Tags ─────────────────────────────────────────────────────────────────────
 
-  test('tag input is present in header', async () => {
+  test('the header opens the tag editor', async () => {
+    await driver.findElement(By.css('.deck-tag-summary')).click();
     const present = await page.isPresent(By.css('.deck-tag-input'), 2000);
     expect(present).toBe(true);
   });
@@ -134,7 +135,7 @@ describe('Deck Detail — Rename, Tags, Sort, Format, Stats', () => {
     await tagInput.sendKeys(Key.ENTER);
     await driver.sleep(500);
 
-    const tags = await driver.findElements(By.css('.deck-tag'));
+    const tags = await driver.findElements(By.css('.side-panel .deck-tag'));
     expect(tags.length).toBeGreaterThan(0);
     const texts = await Promise.all(tags.map(t => t.getText()));
     const combined = texts.join(' ');
@@ -158,14 +159,14 @@ describe('Deck Detail — Rename, Tags, Sort, Format, Stats', () => {
     `);
     expect(result).toBe('ok');
     await driver.sleep(400);
-    const tags = await driver.findElements(By.css('.deck-tag'));
+    const tags = await driver.findElements(By.css('.side-panel .deck-tag'));
     const texts = await Promise.all(tags.map(t => t.getText()));
     const combined = texts.join(' ');
     expect(combined.toLowerCase()).toContain('ramp');
   });
 
   test('clicking the X on a tag removes it', async () => {
-    const before = await driver.findElements(By.css('.deck-tag'));
+    const before = await driver.findElements(By.css('.side-panel .deck-tag'));
     const beforeCount = before.length;
     if (beforeCount === 0) return;
 
@@ -173,8 +174,9 @@ describe('Deck Detail — Rename, Tags, Sort, Format, Stats', () => {
     await driver.executeScript('arguments[0].click()', removeBtn);
     await driver.sleep(500);
 
-    const after = await driver.findElements(By.css('.deck-tag'));
+    const after = await driver.findElements(By.css('.side-panel .deck-tag'));
     expect(after.length).toBe(beforeCount - 1);
+    await driver.findElement(By.css('.side-panel-close')).click();
   });
 
   // ── Sort modes ────────────────────────────────────────────────────────────────
@@ -220,7 +222,8 @@ describe('Deck Detail — Rename, Tags, Sort, Format, Stats', () => {
 
   // ── Format menu ───────────────────────────────────────────────────────────────
 
-  test('format button is present in header', async () => {
+  test('the status button opens the format choice', async () => {
+    await driver.findElement(By.css('.deck-status-btn')).click();
     const present = await page.isPresent(By.css('.format-btn'), 2000);
     expect(present).toBe(true);
   });
@@ -256,8 +259,7 @@ describe('Deck Detail — Rename, Tags, Sort, Format, Stats', () => {
       expect(menu).toBe(false);
       const btn = await driver.findElement(By.css('.format-btn'));
       const text = await btn.getText();
-      // formatLabel() returns abbreviation e.g. "STD" for standard
-      expect(text.toLowerCase()).toContain('std');
+      expect(text.toLowerCase()).toContain('standard');
     }
   });
 
@@ -270,10 +272,8 @@ describe('Deck Detail — Rename, Tags, Sort, Format, Stats', () => {
     const items = await driver.findElements(By.css('.format-menu-item'));
     await items[0].click(); // No Format
     await driver.sleep(400);
-    const btn = await driver.findElement(By.css('.format-btn'));
-    const text = await btn.getText();
-    // formatLabel(null) returns 'FORMAT' — the button just shows the word 'format'
-    expect(text.toLowerCase()).toContain('format');
+    const btn = await driver.findElement(By.css('.deck-status-btn'));
+    expect(await btn.getText()).toBe('No format');
   });
 
   // ── Stats panel ────────────────────────────────────────────────────────────────

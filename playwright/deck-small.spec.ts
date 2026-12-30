@@ -47,13 +47,14 @@ for (const count of [0, 3, 4]) {
       await textScale(page, scale);
       await settle(page);
       const header = page.locator('.detail-header');
-      // A phone and a short landscape keep tags, Publish and Export behind More.
-      const compact = (await header.locator('.deck-tags-row').count()) === 0;
-      if (compact) await pickMore(page, 'Tags');
-      const home = compact ? page.locator('.side-panel.is-open') : header;
+      const summary = header.locator('.deck-tag-summary');
+      if (await summary.count()) await summary.click();
+      else await pickMore(page, 'Tags');
+      const home = page.locator('.side-panel.is-open');
+      await settle(page);
       await expect(home.locator('.deck-tag')).toHaveText(tags);
-      const items = home.locator('.deck-tag,.deck-tag-input,.publish-btn');
-      await expect(items).toHaveCount(count + (compact ? 1 : 2));
+      const items = home.locator('.deck-tag,.deck-tag-input');
+      await expect(items).toHaveCount(count + 1);
       const boxes = await items.evaluateAll((nodes) =>
         nodes.map((n) => {
           const { x, y, right, bottom } = n.getBoundingClientRect();
@@ -87,9 +88,9 @@ for (const count of [0, 3, 4]) {
             )
             .toBe(true);
       }
-      if (compact) await page.getByRole('button', { name: 'Close tags' }).click();
+      await page.getByRole('button', { name: 'Close tags' }).click();
       const menu = await openMore(page);
-      for (const item of compact ? (['Publish', 'Export'] as const) : (['Export'] as const))
+      for (const item of ['Publish', 'Export'] as const)
         await moreItem(menu, item).click({ trial: true });
       await page.keyboard.press('Escape');
       await expect(menu).toHaveCount(0);

@@ -66,12 +66,10 @@ const focused = (page: Page) =>
     return el?.tagName ?? null;
   });
 
-/** The header button focus goes back to. A phone has no Commander button: More has it. */
-async function opener(page: Page, drawer: Drawer): Promise<'Insights' | 'Commander' | 'More'> {
+/** The header button focus goes back to. */
+function opener(drawer: Drawer): 'Insights' | 'Commander' | 'More' {
   if (drawer.by === 'insights' || drawer.by === 'mana') return 'Insights';
-  if (drawer.by === 'commander' && (await page.locator('.tool-btn--cmdr').count()))
-    return 'Commander';
-  return 'More';
+  return drawer.by === 'commander' ? 'Commander' : 'More';
 }
 
 async function enter(button: Locator) {
@@ -81,12 +79,11 @@ async function enter(button: Locator) {
 
 /** Presses, from the keyboard, what the reader presses to get at this drawer. */
 async function press(page: Page, drawer: Drawer) {
-  const from = await opener(page, drawer);
+  const from = opener(drawer);
   if (from === 'Insights') return enter(page.locator('.deck-insights-btn'));
   if (from === 'Commander') return enter(page.locator('.tool-btn--cmdr'));
-  const item = drawer.by === 'commander' ? 'Commander' : (drawer.by as MoreItem);
   await enter(page.locator('.deck-more-btn'));
-  await enter(moreItem(page.locator('#deck-more-menu'), item));
+  await enter(moreItem(page.locator('#deck-more-menu'), drawer.by as MoreItem));
 }
 
 const openRegion = (page: Page, drawer: Drawer) => page.locator(`${drawer.region}.is-open`);
@@ -112,7 +109,7 @@ for (const drawer of DRAWERS) {
         context,
       }) => {
         await openDeck(page, context);
-        const from = await opener(page, drawer);
+        const from = opener(drawer);
         await open(page, drawer);
         await page.locator(`${drawer.close}:visible`).first().focus();
         await page.keyboard.press(how === 'Space' ? ' ' : how);
@@ -125,7 +122,7 @@ for (const drawer of DRAWERS) {
       context,
     }) => {
       await openDeck(page, context);
-      const from = await opener(page, drawer);
+      const from = opener(drawer);
       await open(page, drawer);
       await press(page, drawer);
       await expect(openRegion(page, drawer)).toHaveCount(0);

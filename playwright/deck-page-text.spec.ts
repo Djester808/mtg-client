@@ -1,7 +1,7 @@
 import { deckViolations } from './support/deck-violations';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
-import { DECK_READY, openRules, pickMore } from './support/deck-page';
+import { openDeckFormat, DECK_READY, openRules, pickMore } from './support/deck-page';
 import { openDeckView, pickDeckLayout } from './support/deck-view';
 import { BINDER } from './support/arcane-signet';
 import {
@@ -194,7 +194,7 @@ test('deck captions, validation and format choices fit', async ({ page, context 
       const h = ctlHeight(info.project.use.hasTouch, width);
       const back = page.locator('.detail-header .back-btn');
       expect.soft(await back.evaluate((n) => getComputedStyle(n).alignItems)).toBe('center');
-      expect.soft((await page.locator('.format-btn').boundingBox())!.height).toBe(h);
+
       const status = page.locator('.deck-status-btn');
       await intact(status);
       // The status is one line, on the phone and in the short landscape rail.
@@ -221,7 +221,8 @@ test('deck captions, validation and format choices fit', async ({ page, context 
           ),
         )
         .toEqual([]);
-      await page.locator('.format-btn').click();
+      await openDeckFormat(page);
+      expect.soft((await page.locator('.format-btn').boundingBox())!.height).toBe(h);
       await settle(page);
       const menu = page.locator('.format-menu');
       await capture(page, 'format-' + width + '-' + scale);
@@ -237,6 +238,7 @@ test('deck captions, validation and format choices fit', async ({ page, context 
       await expect.soft(items.last()).toBeInViewport({ timeout: 300 });
       await page.keyboard.press('Escape');
       await expect(page.locator('.format-btn')).toBeFocused();
+      await page.locator('.side-panel-close').click();
     }
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 667 });
@@ -288,8 +290,13 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
     for (const header of await headers.all()) {
       const label = (await header.locator('.free-col-label').boundingBox())!;
       const count = (await header.locator('.group-count').boundingBox())!;
-      // The count starts the line under the name (MtgEngine#847).
-      expect.soft(count.y).toBeGreaterThanOrEqual(label.y + label.height - 1);
+      // A column of 176 px or more (11em) has the count beside its name; a narrower one under.
+      if ((await header.evaluate((n) => n.clientWidth)) >= 176) {
+        expect.soft(count.x).toBeGreaterThanOrEqual(label.x + label.width);
+      } else {
+        expect.soft(count.y).toBeGreaterThanOrEqual(label.y + label.height - 0.5);
+        expect.soft(count.x).toBeCloseTo(label.x, 0);
+      }
     }
   }
   for (const width of [320, 375, 1280]) {
@@ -505,8 +512,9 @@ for (const tags of [
 /** Where the tags are now; on a phone or a short landscape this opens their drawer. */
 async function tagHome(page: Page): Promise<string> {
   await expect(page.locator(DECK_READY)).toBeVisible();
-  if (await page.locator('.detail-header .deck-tags-row').count()) return '.detail-header';
-  await pickMore(page, 'Tags');
+  if (await page.locator('.deck-tag-summary').count())
+    await page.locator('.deck-tag-summary').click();
+  else await pickMore(page, 'Tags');
   await expect(page.locator('.side-panel.is-open .deck-tags-row')).toBeVisible();
   await settle(page);
   return '.side-panel.is-open';

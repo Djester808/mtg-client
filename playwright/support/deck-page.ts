@@ -26,7 +26,6 @@ export async function openMore(page: Page): Promise<Locator> {
 }
 
 export type MoreItem =
-  | 'Commander'
   | 'Publish'
   | 'Rename'
   | 'Tags'
@@ -61,6 +60,12 @@ export async function openInsights(page: Page, tab: InsightsTabName = 'Stats'): 
   await expect(page.locator(drawer)).toBeVisible();
 }
 
+export async function openDeckFormat(page: Page): Promise<void> {
+  const status = page.locator('.deck-status-btn');
+  if ((await status.getAttribute('aria-expanded')) !== 'true') await status.click();
+  await page.locator('.side-panel.is-open .format-btn').click();
+}
+
 /** The Rules drawer: every check, its cards and their fixes. */
 export async function openRules(page: Page): Promise<Locator> {
   const button = page.locator('.deck-status-btn');
@@ -70,12 +75,9 @@ export async function openRules(page: Page): Promise<Locator> {
   return panel;
 }
 
-/** The Commander drawer: the header's button on a wide screen, More on a phone or in the rail. */
+/** The Commander drawer, from the header's button: an icon on a phone or in the rail. */
 export async function openCommander(page: Page): Promise<void> {
-  await expect(page.locator('.deck-more-btn')).toBeVisible();
-  const button = page.locator('.tool-btn--cmdr');
-  if (await button.count()) await button.click();
-  else await pickMore(page, 'Commander');
+  await page.locator('.tool-btn--cmdr').click();
 }
 
 export type DeckDrawerName =

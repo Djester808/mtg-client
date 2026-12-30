@@ -91,7 +91,7 @@ for (const name of ['Elf', 'Goblin warband']) {
     await settle(page);
     await capture(page, 'rename-short-' + name.length);
     const field = (await page.locator('.rename-input').boundingBox())!;
-    const format = (await page.locator('.format-btn').boundingBox())!;
+    const format = (await page.locator('.deck-status-btn').boundingBox())!;
     expect(format.y, 'one row').toBeLessThan(field.y + field.height);
     expect(field.x + field.width).toBeLessThanOrEqual(format.x);
   });
@@ -114,7 +114,7 @@ for (const width of [1280, 900, 375]) {
     await settle(page);
     await capture(page, `rename-long-${width}`);
     const field = (await input.boundingBox())!;
-    const format = await page.locator('.format-btn:visible').first().boundingBox();
+    const format = await page.locator('.deck-status-btn:visible').first().boundingBox();
     // At 900 Format and the actions fill the row: no room, so only the clear check applies.
     // A phone's field runs from the cover to More: 16 px edges, Back and More 44 px, 8 px gaps.
     if (width !== 900)
@@ -257,6 +257,7 @@ for (const project of ['se-375', 'desktop-1280']) {
     expect(await boardTop(page), 'Format').toBe(top);
     if (project === 'desktop-1280') {
       await page.keyboard.press('Escape');
+      await page.locator('.deck-tag-summary').click();
       await page.getByRole('textbox', { name: 'Add a tag' }).focus();
       await settle(page);
       expect(await boardTop(page), 'tag').toBe(top);
@@ -283,12 +284,12 @@ test('the facts and tags start on the line of the rows above at 200% text', asyn
       .boundingBox())!;
   // The count's box starts with its clipped separator, so the line gives the edge.
   const count = await box('.detail-header .deck-count');
-  const tag = await box('.detail-header .deck-tag');
+  const tag = await box('.detail-header .deck-tag-summary');
   expect((await box('.detail-header .deck-meta-line')).x).toBe((await box('.back-btn')).x);
-  expect(tag.y + tag.height / 2, 'the first tag is on that line').toBeCloseTo(
-    count.y + count.height / 2,
-    0,
-  );
+  // Since #1157 the tags share the count's baseline, not its middle: their box starts inside
+  // the count's line and no lower.
+  expect(tag.y, 'the first tag is on that line').toBeGreaterThanOrEqual(count.y);
+  expect(tag.y, 'the first tag is on that line').toBeLessThan(count.y + count.height / 2);
 });
 
 test('a deck without tags keeps the tag field on the count’s line at 200% text', async ({
@@ -307,7 +308,7 @@ test('a deck without tags keeps the tag field on the count’s line at 200% text
       .first()
       .boundingBox())!;
   const count = await box('.detail-header .deck-count');
-  const input = await box('.detail-header .deck-tag-input');
+  const input = await box('.detail-header .deck-tag-summary');
   expect(input.x, 'beside the count').toBeGreaterThan(count.x + count.width);
   expect(input.y, 'on its line').toBeLessThan(count.y + count.height);
 });

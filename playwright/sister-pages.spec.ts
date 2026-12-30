@@ -278,7 +278,7 @@ for (const [project, views] of Object.entries(sizes))
         await resize(page, { width, height });
         // The facts stand with the name, over the format and status line.
         const facts = (await page.locator('.deck-count').boundingBox())!;
-        const format = (await page.locator('.format-btn').boundingBox())!;
+        const format = (await page.locator('.deck-status-btn').boundingBox())!;
         expect.soft(facts.y + facts.height).toBeLessThanOrEqual(format.y);
       }
       if (width === 1280) {
