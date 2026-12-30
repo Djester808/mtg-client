@@ -5,12 +5,14 @@
 // The card modal's Printings strip. Where it sits (the foot of the information column in the
 // window, the sheet's scroll below $bp-nav) is the modal's layout and stays in its stylesheet.
 
+// The sides follow the card window's information column (--info-inset), so the title, the pager
+// and the chips share its two edges.
 :host {
   display: block;
   border-top: 1px solid var(--border-dim);
   background: var(--bg-raised);
   flex-shrink: 0;
-  padding: 10px 14px 14px;
+  padding: 10px var(--info-inset, 14px) 14px;
 }
 
 // The modal's section titles (Format legality, Printings) share the control label type.
