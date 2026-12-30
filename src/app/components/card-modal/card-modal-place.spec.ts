@@ -322,7 +322,10 @@ describe('PlaceKeeper', () => {
         column().dispatchEvent(new Event('scroll'));
         flush(); // the trailing note and its throttle
       } else {
-        column().dispatchEvent(new Event(type, { bubbles: true }));
+        // A control that stops its own event must not keep the keeper from hearing it.
+        const row = at('#r7');
+        row.addEventListener(type, (e) => e.stopPropagation());
+        row.dispatchEvent(new Event(type, { bubbles: true }));
         column().scrollTop = 180; // the click or key changes the layout before the next frame
         tick(16);
         flush(); // the initial scroll throttle

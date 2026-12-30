@@ -1025,7 +1025,10 @@ describe('DeckDetailComponent — free column target', () => {
 // ── Rename ───────────────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — rename', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem('mtg-tag-history'); // a committed tag is remembered
+  });
 
   it('startRename sets renameDraft and isRenaming', async () => {
     const { component } = await setup();
@@ -4185,6 +4188,8 @@ describe('DeckDetailComponent — removing a suggested card', () => {
 });
 
 describe('DeckDetailComponent — tagHistory', () => {
+  // Tests run in random order: what another one left behind is not this group's history.
+  beforeEach(() => localStorage.removeItem('mtg-tag-history'));
   afterEach(() => {
     TestBed.resetTestingModule();
     localStorage.clear();

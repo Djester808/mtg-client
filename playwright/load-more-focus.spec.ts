@@ -332,7 +332,7 @@ test('Build’s search results', async ({ page, context }) => {
   const search = '**/api/cards/search*';
   await page.route(search, (route) => {
     const params = new URL(route.request().url()).searchParams;
-    if (params.get('q') === 'cmc>=0 f:pauper')
+    if (params.get('q') === `cmc>=0 f:${deck.format}`)
       return route.fulfill({
         json: cards(20).map((card) => ({ ...card, name: 'Lightning Bolt' })),
       });
