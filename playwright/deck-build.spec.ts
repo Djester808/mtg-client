@@ -816,7 +816,11 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await capture(page, 'loading');
   await expect(page.getByText('Search needs a connection', { exact: true })).toBeVisible();
   await capture(page, 'offline');
-  await page.getByRole('button', { name: 'Try again' }).click();
+  // The status line has its own Try again (MtgEngine#1110): this is the panel's.
+  await page
+    .getByRole('tabpanel', { name: 'Search' })
+    .getByRole('button', { name: 'Try again' })
+    .click();
   await searchTick(page);
   await expect(page.getByText('No card matches "xyz".')).toBeVisible();
   await capture(page, 'no-match');
