@@ -387,6 +387,8 @@ for (const [scenario, words] of [
       ? [
           [320, 568, 2],
           [320, 667, 2],
+          [667, 375, 2],
+          [744, 1133, 2],
           [320, 568, 1],
           [375, 667, 1],
         ]
@@ -409,6 +411,8 @@ for (const [scenario, words] of [
       }
       await expect(button).toHaveText('Does it fit?');
       await expect(answer).toHaveCount(1);
+      // Under the title bar at large text on every collapsed-navbar size.
+      await expect(modal.locator('.fit-result.is-top')).toHaveCount(scale === 2 ? 1 : 0);
       await expect(answer).toContainText(words);
       if (scenario === 'fit-fails') await expect(answer).not.toContainText('%');
       await settle(page);
@@ -469,3 +473,30 @@ for (const host of ['add', 'build'])
     expect(tap.y).toBeGreaterThan(minus.y);
     expect(tap.y).toBeLessThan(minus.y + minus.height);
   });
+
+test('a held Enter on the main button adds one copy', async ({ page }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  await fonts(page, 'dejavu');
+  const writes: string[] = [];
+  await page.context().route('**/api/decks/*/cards**', (r) => {
+    writes.push(r.request().method());
+    return r.fulfill({ json: { ...deck.cards[1], ...copy, id: 'bolt', board: 'main' } });
+  });
+  await page
+    .context()
+    .route('**/api/decks/*/legality', (r) =>
+      r.fulfill({ json: { isLegal: true, issues: [], cards: [] } }),
+    );
+  await open(page, 'add');
+  const block = page.locator('.card-modal app-card-actions');
+  await block.locator('.fc-add').focus();
+  // A key already down arrives again as a repeat.
+  for (let i = 0; i < 4; i++) await page.keyboard.down('Enter');
+  await page.keyboard.up('Enter');
+  await expect(block.locator('.fc-row')).toHaveCount(1);
+  await page.waitForTimeout(600);
+  expect(writes).toEqual(['POST']);
+  // A second press of the key is a second copy.
+  await block.locator('.fc-add').press('Enter');
+  await expect.poll(() => writes).toEqual(['POST', 'POST']);
+});

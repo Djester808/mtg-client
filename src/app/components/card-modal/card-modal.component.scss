@@ -1478,11 +1478,6 @@ html[data-large-text] :host .card-modal.is-sideways {
   html[data-large-text] :host .card-modal:not(.is-sideways) {
     @include short-added;
 
-    // Leave the board picker below the sticky title when Fit reveals its answer.
-    .modal-name-row:has(+ .fit-result) {
-      line-height: 1.2;
-    }
-
     .modal-art-col:has(.modal-counter) .modal-art {
       width: min(56vw, 30dvh);
     }

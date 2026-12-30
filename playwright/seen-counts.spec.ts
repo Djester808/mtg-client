@@ -674,11 +674,19 @@ test('deck moves all three new copies to Maybe as soon as the rules allow it', a
     }),
   );
   await page.route('**' + base + '/legality', (r) => r.fulfill({ json: legality() }));
+  // The window adds as Build does: one relative copy at a time.
+  await page.route('**' + base + '/cards', async (r) => {
+    expect(r.request().method()).toBe('POST');
+    const body = r.request().postDataJSON();
+    writes.push(body);
+    if (writes.length === 1) await held;
+    count += body.quantity;
+    await r.fulfill({ json: row() });
+  });
   await page.route('**' + base + '/cards/' + first.id, async (r) => {
     expect(r.request().method()).toBe('PUT');
     const body = r.request().postDataJSON();
     writes.push(body);
-    if (writes.length === 1) await held;
     if (Object.entries(snapshot(count)).some(([k, v]) => body.seen[k] !== v))
       return r.fulfill({
         status: 409,
@@ -698,7 +706,8 @@ test('deck moves all three new copies to Maybe as soon as the rules allow it', a
     .getByRole('button', { name: first.cardDetails.name, exact: true })
     .first()
     .press('Enter');
-  const plus = page.getByRole('button', { name: 'Add Another' });
+  const cardWindow = page.locator('.card-modal');
+  const plus = cardWindow.getByRole('button', { name: 'Add to Main', exact: true });
   for (let i = 0; i < 3; i++) await plus.click();
   await page.keyboard.press('Escape');
   const panel = await openRules(page);
@@ -724,7 +733,12 @@ test('deck moves all three new copies to Maybe as soon as the rules allow it', a
     await expect(page.locator('.toast-stack .toast')).toBeInViewport({ ratio: 1 });
   }
   expect(writes).toEqual([
-    ...[4, 5, 6].map((n) => ({ quantity: n + 1, quantityFoil: 0, seen: snapshot(n) })),
+    ...[1, 2, 3].map(() => ({
+      board: 'main',
+      oracleId: first.oracleId,
+      scryfallId: first.scryfallId,
+      quantity: 1,
+    })),
     { ...snapshot(7), board: 'maybe', seen: snapshot(7) },
   ]);
 });

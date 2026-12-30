@@ -634,10 +634,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   readonly breakpoints = inject(BreakpointsService);
   private readonly largeText = largeText();
 
-  /** The portrait phone sheet at large text: the fit answer would lie below the picture and
+  /** A collapsed-navbar screen at large text: the fit answer would lie below the picture and
    * the controls, too far down to see beside its button, so it goes under the title bar. */
   get fitOnTop(): boolean {
-    return this.largeText() && this.breakpoints.isPhone() && !this.breakpoints.isShortLandscape();
+    return this.largeText() && this.breakpoints.isNavCollapsed();
   }
 
   constructor(

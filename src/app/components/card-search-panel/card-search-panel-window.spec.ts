@@ -163,8 +163,10 @@ describe('CardSearchPanelComponent — the card window in a deck', () => {
 
     beforeEach(() => {
       Object.assign(TestBed.inject(BreakpointsService), {
-        isPhone: signal(true),
-        isShortLandscape: signal(false),
+        // A phone on its side, or a small tablet: the navbar is collapsed.
+        isPhone: signal(false),
+        isNavCollapsed: signal(true),
+        isShortLandscape: signal(true),
       });
       fixture = TestBed.createComponent(CardSearchPanelComponent);
       component = fixture.componentInstance;
@@ -177,7 +179,7 @@ describe('CardSearchPanelComponent — the card window in a deck', () => {
       fixture.nativeElement.remove();
     });
 
-    it('is above the picture on a phone at large text, and moves back at normal text', async () => {
+    it('is above the picture under a collapsed navbar at large text, and moves back at normal', async () => {
       expect([answers().length, column()]).toEqual([1, 'modal-info-col']);
 
       await largeText(true);

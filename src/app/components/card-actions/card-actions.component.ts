@@ -62,6 +62,7 @@ const boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
         [class.settling]="settling === 'main'"
         [appNeedsConnection]="blocked"
         (click)="activate()"
+        (keydown.enter)="onEnter($event)"
       >
         <i
           class="bi"
@@ -120,6 +121,11 @@ export class CardActionsComponent implements OnChanges, OnDestroy {
     const held = this.row ? ownedFinishes(this.row) : [];
     const finish = held.length > 1 ? ' ' + finishInfo(held[0]).short : '';
     return `Add${finish} to ${boards[board]}`;
+  }
+
+  /** A held Enter clicks again for every repeat; one press is one copy. */
+  onEnter(event: Event): void {
+    if ((event as KeyboardEvent).repeat) event.preventDefault();
   }
 
   activate() {
