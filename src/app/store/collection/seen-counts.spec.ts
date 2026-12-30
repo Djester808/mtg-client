@@ -13,6 +13,7 @@ import { merge, of, Subscription } from 'rxjs';
 import { CountWrites } from '../../services/count-writes.service';
 import { CollectionCopiesService } from '../../collection/collection-detail/collection-copies.service';
 import { CollectionCardDto, CollectionDetailDto } from '../../models/card.models';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { MoveCardResultDto } from '../../models/collection.models';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { ToastService } from '../../services/toast.service';
@@ -581,6 +582,24 @@ describe('Two readers editing copies', () => {
     put(7, 8).flush(row(8));
     tick(20000);
   }));
+
+  for (const which of ['loadCollection', 'refreshCollection'] as const)
+    it(`keeps the memory of a lost write when the ${which} read is a saved copy (#1110)`, fakeAsync(() => {
+      losePress();
+      // The server is away, so the read below is answered from the saved copy.
+      spyOn(TestBed.inject(OfflineNoticeService), 'cutOff').and.returnValue(true);
+      store.dispatch(actions[which]({ id: 'c' }));
+      tick();
+      http.expectOne(url + '/query').flush(page(row(5)));
+
+      press();
+
+      // Still unsure of the row: it reads before it writes.
+      http.expectNone(card);
+      read(row(5));
+      put(5, 6).flush(row(6));
+      tick(20000);
+    }));
 
   it('says a press behind a whole move was not saved, without naming another device', () => {
     store.dispatch(

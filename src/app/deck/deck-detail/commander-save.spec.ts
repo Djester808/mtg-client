@@ -5,7 +5,8 @@ import { TestBed } from '@angular/core/testing';
 import { provideRouter, RouteReuseStrategy } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
 import { EffectsRunner, provideEffects } from '@ngrx/effects';
-import { provideStore } from '@ngrx/store';
+import { provideStore, Store } from '@ngrx/store';
+import { AuthActions } from '../../store/auth/auth.actions';
 import { DeckDetailComponent } from './deck-detail.component';
 import { DetailRouteReuseStrategy } from '../../shared/detail-route-reuse.strategy';
 import { appReducers } from '../../store';
@@ -200,4 +201,11 @@ describe('Commander saves', () => {
       },
     );
   }
+  it('cancels an add and says nothing when the reader signs out during it', () => {
+    const post = pick();
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    expect(post.cancelled).toBeTrue();
+    noSave();
+    expect(messages).toEqual([]);
+  });
 });

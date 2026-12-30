@@ -46,6 +46,7 @@ for (const kind of ['deck', 'collection'] as const) {
                 url: '/collection',
               } as never,
               new CountWrites(),
+              { cutOff: () => false } as never,
             );
     });
     const create = () =>

@@ -35,7 +35,8 @@ import {
   selectCollections,
 } from './collection.selectors';
 import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
-import { CollectionSummary } from '../../models/card.models';
+import { CollectionCardDto, CollectionSummary } from '../../models/card.models';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError } from '../../utils/http-error.utils';
 import { moveFailure } from '../../utils/seen-cards';
@@ -75,7 +76,7 @@ export class CollectionEffects {
         return this.api.getCollection(id).pipe(
           withLatestFrom(this.store.select((latest) => latest.collection)),
           concatMap(([collection, latest]) => {
-            this.writes.reloaded(id, collection.cards);
+            this.settle(id, collection.cards);
             const success = CollectionActions.loadCollectionSuccess({ collection });
             const after = writesFor(latest, id);
             // A write pending now was pending at the start or has been numbered since; one
@@ -129,7 +130,7 @@ export class CollectionEffects {
           }),
           take(1),
           filter((collection) => collection.id === id),
-          tap((collection) => this.writes.reloaded(id, collection.cards)),
+          tap((collection) => this.settle(id, collection.cards)),
           map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
             of(
@@ -565,7 +566,13 @@ export class CollectionEffects {
     private store: Store<AppState>,
     private router: Router,
     private writes: CountWrites,
+    private notice: OfflineNoticeService,
   ) {}
+
+  // Only rows from the server settle a lost count write: a saved copy says nothing of it (#1110).
+  private settle(id: string, rows: CollectionCardDto[]) {
+    if (!this.notice.cutOff()) this.writes.reloaded(id, rows);
+  }
 
   private onListPage(): boolean {
     return this.router.url.split(/[?#]/)[0] === '/collection';

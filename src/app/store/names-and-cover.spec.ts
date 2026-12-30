@@ -204,8 +204,11 @@ describe('Names and cover art (#1143, #1139)', () => {
       input.dispatchEvent(new Event('input'));
       input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       const write = http.expectOne(put);
-      if (state === 'refused')
+      if (state === 'refused') {
         write.flush({ detail: 'Refused' }, { status: 409, statusText: 'Conflict' });
+        // A refused write reads the deck again (MtgEngine#1110).
+        http.expectOne({ method: 'GET', url: '/api/decks/a' }).flush(stored);
+      }
       const store = TestBed.inject(Store);
       store.dispatch(AuthActions.logout());
       store.dispatch(AuthActions.loginSuccess({ token: 'another', username: 'another' }));
