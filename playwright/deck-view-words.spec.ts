@@ -198,13 +198,14 @@ test('the headings of a board share one arrangement and their tops', async ({
         words.selectNodeContents(h.querySelector('.group-label')!);
         return {
           text: h.querySelector('.group-label')!.textContent!.trim(),
-          lines: new Set([...words.getClientRects()].map((r) => Math.round(r.top))).size,
+          lines: new Set(Array.from(words.getClientRects(), (r) => Math.round(r.top))).size,
           name: Math.round(name.top),
           count: Math.round(box('.group-count')!.top),
           price: Math.round(box('.group-price')?.top ?? -1),
         };
       });
-      const distinct = (k: 'name' | 'count' | 'price') => [...new Set(rows.map((r) => r[k]))].length;
+      const distinct = (k: 'name' | 'count' | 'price') =>
+        [...new Set(rows.map((r) => r[k]))].length;
       return {
         headers: rows.length,
         name: distinct('name'),
@@ -355,3 +356,87 @@ test(
     }
   },
 );
+
+test('the moved controls work from the keyboard and give focus back', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  let deck = { ...deck100(), tags: ['budget', 'combo', 'foil'], isPublished: false };
+  deck.cards.forEach((c) => {
+    c.cardDetails['prices'] = { usd: 1.25 };
+  });
+  const sent: object[] = [];
+  await page.route('**/api/decks/' + deck.id, (r) => {
+    const request = r.request();
+    if (request.method() !== 'GET') {
+      sent.push(request.postDataJSON());
+      deck = { ...deck, ...request.postDataJSON() };
+    }
+    return r.fulfill({ json: deck });
+  });
+  await page.route('**/api/preferences', (r) => {
+    if (r.request().method() !== 'GET') sent.push(r.request().postDataJSON());
+    return r.fulfill({ json: {} });
+  });
+  const open = () =>
+    openRoute(page, context, {
+      id: 'deck',
+      path: DECK,
+      ready: '.deck-status-btn',
+      signedIn: true,
+    });
+  await open();
+  const more = page.locator('.deck-more-btn');
+
+  // Publish is in More; leaving its window gives More the focus back.
+  await more.press('Enter');
+  await page.getByRole('menuitem', { name: 'Publish' }).press('Enter');
+  await expect(page.locator('.publish-modal')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.publish-modal')).toBeHidden();
+  await expect(more).toBeFocused();
+
+  // A removed tag's button hands focus to the next one, and the last to the field.
+  await page.locator('.deck-tag-summary').press('Enter');
+  const panel = page.locator('.side-panel.is-open');
+  await settle(page);
+  await panel.getByRole('button', { name: 'Remove tag combo' }).press('Enter');
+  await expect(panel.getByRole('button', { name: 'Remove tag foil' })).toBeFocused();
+  await panel.getByRole('button', { name: 'Remove tag foil' }).press('Enter');
+  await expect(panel.getByRole('button', { name: 'Remove tag budget' })).toBeFocused();
+  await panel.getByRole('button', { name: 'Remove tag budget' }).press('Enter');
+  await expect(panel.getByRole('textbox', { name: 'Add a tag' })).toBeFocused();
+  await page.locator('.side-panel-close').press('Enter');
+  await expect(page.locator('.deck-tag-summary')).toBeFocused();
+
+  // Two presses change the format, and the focus stays on the choice.
+  await settle(page);
+  await page.locator('.deck-status-btn').press('Enter');
+  await settle(page);
+  const format = panel.locator('.format-btn');
+  await format.press('Enter');
+  await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).press('Enter');
+  await expect(format).toBeFocused();
+  await expect(page.locator('.deck-status-btn')).toContainText('Modern');
+
+  // "Show prices" stays on this device after a reload and is never sent to the account.
+  await page.keyboard.press('Escape');
+  await settle(page);
+  const view = await openDeckView(page);
+  await view.getByRole('switch', { name: 'Show prices' }).press('Space');
+  await expect(view.getByRole('switch', { name: 'Show prices' })).toBeFocused();
+  await view.getByRole('button', { name: 'Done' }).press('Enter');
+  await expect(viewTrigger(page)).toBeFocused();
+  await open();
+  await expect(page.locator('.group-price').first()).toBeVisible();
+  expect(JSON.stringify(sent)).not.toMatch(/price/i);
+
+  // A published deck's link is in More too.
+  deck = { ...deck, isPublished: true };
+  await open();
+  await more.press('Enter');
+  await expect(page.getByRole('menuitem', { name: /^Publish$/ })).toHaveCount(0);
+  await page.getByRole('menuitem', { name: 'Published' }).press('Enter');
+  await expect(page).toHaveURL(/\/community\/forum/);
+});

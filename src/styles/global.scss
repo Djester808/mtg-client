@@ -3470,8 +3470,8 @@ app-deck-detail {
     // The em of the queries below, so they grow with the text.
     font-size: calc(16px * var(--text-scale, 1));
     border-bottom: 1px solid var(--ctl-border);
-    padding-bottom: 6px;
-    margin-bottom: 8px;
+    padding-bottom: 4px;
+    margin-bottom: 6px;
   }
 
   .group-heading {
@@ -3483,7 +3483,6 @@ app-deck-detail {
       'tools tools';
     align-items: baseline;
     column-gap: 6px;
-    row-gap: 4px;
   }
 
   .group-label {
@@ -3527,13 +3526,16 @@ app-deck-detail {
     }
   }
   // 11em holds "Mana value 7+" and its count, 16em a price of $1,234.56+ too.
+  // A widened Free arrange column would be the one wide column: its board keeps the two lines,
+  // so every column still starts its cards on the same line.
+  $even-board: '.groups-list:not(:has(> .free-col.has-fixed-width))';
   @container group-head (min-width: 11em) {
-    .groups-area:not(.has-prices) .group-heading {
+    .groups-area:not(.has-prices) #{$even-board} .group-heading {
       @include one-line-heading;
     }
   }
   @container group-head (min-width: 16em) {
-    .groups-area.has-prices .group-heading {
+    .groups-area.has-prices #{$even-board} .group-heading {
       @include one-line-heading;
     }
   }
@@ -4418,7 +4420,7 @@ app-deck-detail {
     padding-bottom: 24px;
 
     .group-header {
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
   }
 
@@ -4998,8 +5000,10 @@ app-deck-detail {
     margin: 16px 16px 0;
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 8px;
+    min-width: 0;
   }
 
   .format-label {

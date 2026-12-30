@@ -6982,6 +6982,35 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(menuRows()).not.toContain('Commander');
   });
 
+  it('a removed tag hands the keyboard to the next, the one before, then the field', async () => {
+    const { el, click, fixture, store } = await page(legalDeck({ tags: ['a', 'b', 'c'] }));
+    // The store's answer: the deck without the tag.
+    const dispatch = store.dispatch as jasmine.Spy;
+    dispatch.and.callFake((action: { tags: string[] }) => {
+      store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: legalDeck({ tags: action.tags }) },
+      });
+    });
+    dispatch.calls.reset();
+    click('.deck-tag-summary');
+    fixture.detectChanges();
+    const remove = (tag: string) =>
+      el.querySelector<HTMLElement>(`[aria-label="Remove tag ${tag}"]`)!;
+    const focused = () => document.activeElement!.getAttribute('aria-label');
+    const keyboard = (tag: string) => {
+      remove(tag).focus();
+      remove(tag).dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }));
+    };
+    keyboard('b');
+    expect(focused()).toBe('Remove tag c');
+    keyboard('c');
+    expect(focused()).toBe('Remove tag a');
+    keyboard('a');
+    expect(focused()).toBe('Add a tag');
+    expect(dispatch).toHaveBeenCalledTimes(3);
+  });
+
   it('More opens the notes of a Commander deck on their own', async () => {
     const { click, el, fixture } = await page(legalDeck());
     click('.deck-more-btn');

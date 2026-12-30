@@ -96,6 +96,10 @@
   .detail-header.compact .deck-line--facts.is-filled .deck-status-btn {
     flex: 1 1 0;
     min-width: 0;
+    // The rail is too narrow to share: the verdict stays one line and the icon goes under it.
+    @include short {
+      flex-basis: max-content;
+    }
   }
 
   // Hidden tags add nothing to the width of the header.

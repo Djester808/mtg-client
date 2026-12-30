@@ -1268,6 +1268,13 @@ $board-full-names: 1100px;
         .free-col-header .free-col-label {
           min-height: 0;
         }
+        // The tools join the count's line, so a card is still on the first screen.
+        .free-col-header .group-heading {
+          grid-template-columns: auto 1fr auto;
+          grid-template-areas:
+            'name name name'
+            'count tools price';
+        }
         // An empty board has no card to make room for: the tools stay above its Add cards.
         &:not(:has(> .empty-state)) > .free-bar {
           order: 10;

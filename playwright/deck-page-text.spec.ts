@@ -290,9 +290,12 @@ test('Free columns wrap and desktop actions keep their labels', async ({ page, c
     for (const header of await headers.all()) {
       const label = (await header.locator('.free-col-label').boundingBox())!;
       const count = (await header.locator('.group-count').boundingBox())!;
-      // Keep the count with its name even in the narrowest column.
-      expect.soft(count.x).toBeGreaterThanOrEqual(label.x + label.width);
-      expect.soft(count.y + count.height / 2).toBeCloseTo(label.y + label.height / 2, 0);
+      // A narrow column has the count under its name; a wide one has it beside.
+      if (count.y >= label.y + label.height) {
+        expect.soft(count.x).toBeCloseTo(label.x, 0);
+      } else {
+        expect.soft(count.x).toBeGreaterThanOrEqual(label.x + label.width);
+      }
     }
   }
   for (const width of [320, 375, 1280]) {

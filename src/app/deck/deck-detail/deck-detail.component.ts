@@ -415,8 +415,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   pickMore(id: string, deck: DeckDetailDto): void {
     this.moreAnchor = null;
     // Focus was back on More; it follows into the drawer, whose Escape returns it there.
-    if (id === 'notes' || id === 'tags')
-      this.openSidePanel(id, () => this.focusDrawerClose());
+    if (id === 'notes' || id === 'tags') this.openSidePanel(id, () => this.focusDrawerClose());
     else if (id === 'suggest')
       this.toggleSuggestionsPanel(() => this.focusDrawerClose('.sugg-close'));
     else if (id === 'refine') this.toggleRefinePanel(() => this.focusDrawerClose('.rf-close'));
@@ -3862,9 +3861,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
-  removeTag(deck: DeckDetailDto, tag: string): void {
+  removeTag(deck: DeckDetailDto, tag: string, press?: MouseEvent): void {
+    const at = (deck.tags ?? []).indexOf(tag);
     const tags = (deck.tags ?? []).filter((t) => t !== tag);
+    const row = (press?.currentTarget as HTMLElement | undefined)?.closest('.deck-tags-row');
     this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
+    // A keyboard press (detail 0) took its own button away: the next tag's takes the focus,
+    // else the one before, else the field. A pointer is left alone, or a phone's keyboard opens.
+    if (press?.detail !== 0 || !row) return;
+    this.cdr.detectChanges();
+    const left = row.querySelectorAll<HTMLElement>('.deck-tag-remove');
+    (left[at] ?? left[at - 1] ?? row.querySelector<HTMLElement>('.deck-tag-input'))?.focus();
   }
 
   /** Tags refused since the field was last sent, and what of them the field was given back. */

@@ -1007,15 +1007,12 @@ test("a phone's binder View button names its layout and order", async ({ page, c
   await expect(view).toHaveText(fits ? 'Grid · Name ↑' : 'Name ↑', { useInnerText: true });
 });
 
-test('turning a phone with More open on Commander leaves the focus on More', async ({
-  page,
-  context,
-}) => {
+test('widening past a row of More leaves the focus on More', async ({ page, context }) => {
   await openDeck(page, context, 375, 667);
   const more = page.locator('.deck-more-btn');
   await more.click();
-  await page.getByRole('menuitem', { name: /commander/i }).focus();
-  await resize(page, { width: 667, height: 375 });
+  await page.getByRole('menuitem', { name: 'Rename' }).focus();
+  await resize(page, { width: 1280, height: 800 });
   await settle(page);
   await expect(page.locator('#deck-more-menu')).toHaveCount(0);
   await expect(more).toBeFocused({ timeout: 2000 });
