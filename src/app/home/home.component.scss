@@ -771,11 +771,10 @@ html[data-large-text] :host .set-option {
     z-index: layers.local(2);
   }
 
+  // The lift only: the ring is .card-open's white one.
   &:has(> .card-open:focus-visible) {
     transform: translateY(-4px) scale(1.03);
-    box-shadow:
-      0 8px 32px rgba(0, 0, 0, 0.6),
-      0 0 0 2px var(--gold);
+    box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
     z-index: layers.local(2);
   }
 }

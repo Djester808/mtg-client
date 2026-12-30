@@ -295,6 +295,26 @@ describe('Collection import sheet', () => {
       expect(sheet.tally().ready).toBe(2);
     });
 
+    it('keeps the new-location notice of a kept row, naming each location once', () => {
+      const at = (line: number, location: string) => ({
+        ...importRow({ line, match: clb }),
+        location,
+      });
+      const rows = [at(2, 'Garage box A'), at(4, 'Garage box B'), missing(3)];
+      readFile('', { ...preview({ rows }), newLocations: ['Garage box A', 'Garage box B'] });
+      retry().flush({
+        ...preview({ rows: [{ ...missing(2) }, at(4, 'Garage box B'), missing(3)] }),
+        newLocations: ['Garage box B'],
+      });
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement
+          .querySelector('.import-locations')
+          ?.textContent.replace(/\s+/g, ' ')
+          .trim(),
+      ).toBe('Creates 2 new locations: Garage box A, Garage box B.');
+    });
+
     const conflict = () => {
       click('Import 1 card');
       http

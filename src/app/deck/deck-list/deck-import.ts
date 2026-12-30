@@ -6,21 +6,21 @@ const changed = 'Added, but changed';
 const check = 'Check in deck';
 const reasons = new Map<string, [string, string]>([
   ['printingUnavailable', [changed, "Printings didn't load. Added without this printing."]],
-  ['finishUnchecked', [skipped, 'The finish couldn’t be checked. Add this card in the deck.']],
-  ['printingFallback', [changed, 'That printing doesn’t exist. The newest one was used.']],
+  ['finishUnchecked', [skipped, "The finish couldn't be checked. Add this card in the deck."]],
+  ['printingFallback', [changed, "That printing doesn't exist. The newest one was used."]],
   ['extraCommander', [changed, 'There are already two commanders. Kept in the main deck.']],
   ['commanderNotAllowed', [changed, 'This format has no commanders. Kept in the main deck.']],
   ['sideboardGuess', [changed, 'No sideboard heading. Moved to the sideboard.']],
   ['companion', [skipped, 'Decks have no companion slot yet.']],
   ['quantity', [skipped, 'A line takes 1 to 99 copies.']],
-  ['finish', [skipped, 'That finish isn’t available for this printing.']],
+  ['finish', [skipped, "That finish isn't available for this printing."]],
   ['board', [skipped, 'The row names an unknown board.']],
   ['unmatched', [skipped, 'No card has this name.']],
   ['invalid', [skipped, 'This line is not a card entry.']],
 ]);
 
 // A fallback prefers a printing with the line's finish, so a refusal after one means none has it.
-const noSuchPrinting = 'That printing doesn’t exist, and no other comes in that finish.';
+const noSuchPrinting = "That printing doesn't exist, and no other comes in that finish.";
 
 interface Line {
   line: number;

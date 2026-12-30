@@ -202,14 +202,12 @@ export class CollectionImportComponent {
   readonly options = computed(() => importRowOptions(this.toChoose(), this.fixes()));
 
   setSource(value: string) {
-    if (this.source !== value) this.retry.reset();
     this.source = value as CollectionImportSource | '';
   }
 
   /** Takes the chosen file, and says at once when it is too large to send. */
   pickFile(input: HTMLInputElement) {
     const { file, error } = pickedImportFile(input.files);
-    this.retry.reset();
     this.file.set(file);
     this.error.set(error);
   }
@@ -521,7 +519,7 @@ export class CollectionImportComponent {
     missing: CollectionImportRowDto[] | null,
   ) {
     const restorePlace = holdImportPlace(this.host.nativeElement);
-    const second = secondRead(this.preview()!.rows, preview, !!missing, this.stale());
+    const second = secondRead(this.preview()!, preview, !!missing, this.stale());
     preview = second.preview;
     const { fixes, choices } = recountChoices(preview.rows, this.fixes(), this.choices(), cards);
     this.fixes.set(fixes);

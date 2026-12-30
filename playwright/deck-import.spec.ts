@@ -26,13 +26,13 @@ const cases = [
   [
     'finishUnchecked',
     'Not added',
-    'The finish couldn’t be checked. Add this card in the deck.',
+    "The finish couldn't be checked. Add this card in the deck.",
     '1 Island *E*',
   ],
   [
     'printingFallback',
     'Added, but changed',
-    'That printing doesn’t exist. The newest one was used.',
+    "That printing doesn't exist. The newest one was used.",
     '1 Sol Ring (ZZZ) 1',
   ],
   [
@@ -55,7 +55,7 @@ const cases = [
   ],
   ['companion', 'Not added', 'Decks have no companion slot yet.', '1 Kaheera, the Orphanguard'],
   ['quantity', 'Not added', 'A line takes 1 to 99 copies.', '100 Forest'],
-  ['finish', 'Not added', 'That finish isn’t available for this printing.', '1 Black Lotus *F*'],
+  ['finish', 'Not added', "That finish isn't available for this printing.", '1 Black Lotus *F*'],
   ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
   ['unmatched', 'Not added', 'No card has this name.', '1 Lightning Blot'],
   ['invalid', 'Not added', 'This line is not a card entry.', '4 ???'],

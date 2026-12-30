@@ -427,6 +427,10 @@ test('a Home tile reads its card to a screen reader and takes each key once', as
   await expect(modal).toHaveCount(0);
   const opener = tile.getByRole('button', { name, exact: true });
   await expect(opener).toHaveAttribute('aria-haspopup', 'dialog');
+  // One ring: the white one on the open button. The lifted tile keeps only its shadow.
+  await opener.focus();
+  await expect(opener).toHaveCSS('outline-width', '2px');
+  await expect(tile).toHaveCSS('box-shadow', 'rgba(0, 0, 0, 0.6) 0px 8px 32px 0px');
   await opener.press('Enter');
   await expect(modal).toHaveCount(1);
 });

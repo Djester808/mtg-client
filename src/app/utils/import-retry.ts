@@ -50,8 +50,8 @@ export class ImportRetry {
     if (left.size) this.hold(HOLD_SECONDS);
   }
 
-  /** A 429 holds the button for the header's wait, else the one its sentence names. */
-  /** `over` runs when a 429's wait ends. */
+  /** A 429 holds the button for the header's wait, else the one its sentence names; `over`
+   * runs when that wait ends. */
   refused(err: HttpErrorResponse, message: string, over: () => void) {
     if (err.status !== 429) return;
     const seconds = retryAfterSeconds(err.headers) ?? Math.ceil(waitMs(message) / 1000);
@@ -89,16 +89,25 @@ export function copiesOf(rows: CollectionImportRowDto[]): number {
 
 /** What a second read shows, and whether it says something new about what is owned. */
 export function secondRead(
-  before: CollectionImportRowDto[],
+  before: CollectionImportPreviewDto,
   preview: CollectionImportPreviewDto,
   retrying: boolean,
   stale: boolean,
 ) {
   // Only Try again keeps the rows: after a 409 Preview again must take the fresh ones.
-  const rows = retrying ? keepLoaded(before, preview.rows) : preview.rows;
-  return { preview: { ...preview, rows }, changed: stale || ownedCountsDiffer(before, rows) };
+  const rows = retrying ? keepLoaded(before.rows, preview.rows) : preview.rows;
+  // A kept row keeps its place in the notice of new locations too.
+  const newLocations = retrying
+    ? [...new Set([...(before.newLocations ?? []), ...(preview.newLocations ?? [])])]
+    : preview.newLocations;
+  return {
+    preview: { ...preview, rows, newLocations },
+    changed: stale || ownedCountsDiffer(before.rows, rows),
+  };
 }
 
+/** Notes the reader's place before a second read is drawn; the returned call puts them back:
+ * open sections, the scroll position of Try again, and focus if it was not moved. */
 export function holdImportPlace(sheet: HTMLElement) {
   const find = (selector: string) => sheet.querySelector<HTMLElement>(selector);
   const button = find('.import-retry button');

@@ -216,6 +216,13 @@ test('retry unavailable printings in place, announcing partial and full recovery
   expect(Math.round(below - sentence.y - sentence.height)).toBe(8);
   // A lone button keeps its own width beside the card's name.
   await expect(dialog.locator('.import-row-actions').first()).toHaveCSS('flex', '0 0 auto');
+  if (info.project.name === 'desktop-1280') {
+    // It ends where the row's padding and border do.
+    const fix = dialog.getByRole('button', { name: 'Fix Llanowr Elves' });
+    const button = (await fix.boundingBox())!;
+    const row = (await fix.locator('xpath=ancestor::li[1]').boundingBox())!;
+    expect(Math.round(row.x + row.width - button.x - button.width)).toBe(13);
+  }
   await shot('limited');
   await page.clock.setFixedTime(new Date(await page.evaluate(() => Date.now() + 21000)));
   await expect(retry).toBeEnabled();
