@@ -270,7 +270,11 @@ describe('CardSearchPanelComponent — search flags (state)', () => {
     component.searched = false;
     component.searchText.setValue('t:landc:');
     expect(component.hasAnswer).toBeTrue();
-    component.searchText.setValue('');
+    component.searchText.setValue('  ');
+    expect(component.hasAnswer).toBeFalse();
+    // Emptied after a refusal: the next words get no room before their search.
+    component.searched = false;
+    component.searchText.setValue('x');
     expect(component.hasAnswer).toBeFalse();
   });
 

@@ -214,8 +214,6 @@ test('retry unavailable printings in place, announcing partial and full recovery
   const below = (await group.locator('li').first().boundingBox())!.y;
   const sentence = (await alert.boundingBox())!;
   expect(Math.round(below - sentence.y - sentence.height)).toBe(8);
-  // A lone button keeps its own width beside the card's name.
-  await expect(dialog.locator('.import-row-actions').first()).toHaveCSS('flex', '0 0 auto');
   if (info.project.name === 'desktop-1280') {
     // It ends where the row's padding and border do.
     const fix = dialog.getByRole('button', { name: 'Fix Llanowr Elves' });

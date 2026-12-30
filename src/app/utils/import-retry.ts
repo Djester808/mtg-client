@@ -7,6 +7,7 @@ import {
   CollectionImportRowDto,
 } from '../models/collection-import.models';
 import { retryAfterSeconds, waitMs, withoutWait } from './http-error.utils';
+import { foldName } from './collection-import';
 import { keepLoaded, ownedCountsDiffer } from './import-counts';
 
 /** The wait after a retry that left rows missing, so that Import keeps one of the requests. */
@@ -97,8 +98,10 @@ export function secondRead(
   // Only Try again keeps the rows: after a 409 Preview again must take the fresh ones.
   const rows = retrying ? keepLoaded(before.rows, preview.rows) : preview.rows;
   // A kept row keeps its place in the notice of new locations too.
+  const names = [...(before.newLocations ?? []), ...(preview.newLocations ?? [])];
+  // One location in the API's eyes is named once, in its first spelling.
   const newLocations = retrying
-    ? [...new Set([...(before.newLocations ?? []), ...(preview.newLocations ?? [])])]
+    ? names.filter((name, i) => names.findIndex((n) => foldName(n) === foldName(name)) === i)
     : preview.newLocations;
   return {
     preview: { ...preview, rows, newLocations },

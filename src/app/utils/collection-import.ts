@@ -75,7 +75,7 @@ export function importLines(
 }
 
 /** Letters A to Z folded and nothing else, the API's match for location names (SQLite NOCASE). */
-const foldName = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+export const foldName = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 /**
  * The new locations the commit of these lines would create (MtgEngine#440): the preview's

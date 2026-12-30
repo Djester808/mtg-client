@@ -304,7 +304,7 @@ describe('Collection import sheet', () => {
       readFile('', { ...preview({ rows }), newLocations: ['Garage box A', 'Garage box B'] });
       retry().flush({
         ...preview({ rows: [{ ...missing(2) }, at(4, 'Garage box B'), missing(3)] }),
-        newLocations: ['Garage box B'],
+        newLocations: ['garage BOX a', 'Garage box B'],
       });
       fixture.detectChanges();
       expect(

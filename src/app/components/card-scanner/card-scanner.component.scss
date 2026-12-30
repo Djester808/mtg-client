@@ -282,6 +282,17 @@
   width: 100%;
 }
 
+// At large text a phone has no room for a name beside the card's box, so the box goes above.
+@media (width <= 480px) {
+  :host-context(html[data-large-text]) .result-row {
+    flex-wrap: wrap;
+
+    .result-info {
+      flex-basis: 100%;
+    }
+  }
+}
+
 .result-img {
   width: 140px;
   border-radius: 8px;

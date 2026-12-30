@@ -99,7 +99,16 @@ export abstract class CardSearchBase {
   results: CardDto[] = [];
   loading = false;
   loadingMore = false;
-  searched = false;
+  /** A search ran since the field last stood empty. */
+  protected hadAnswer = false;
+  private _searched = false;
+  get searched(): boolean {
+    return this._searched;
+  }
+  set searched(value: boolean) {
+    this._searched = value;
+    this.hadAnswer = value || (this.hadAnswer && !!this.searchText.value?.trim());
+  }
   hasMore = false;
   flippedIds = new Set<string>();
   /** Replay only the failed request, after distinctUntilChanged and independent of the other search. */

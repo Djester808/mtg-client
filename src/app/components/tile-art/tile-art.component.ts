@@ -47,7 +47,7 @@ import { TileRetryQueue } from './tile-retry-queue';
         </span>
       }
       @if (framed) {
-        <i class="bi bi-image"></i>
+        <i class="bi bi-image" aria-hidden="true"></i>
       } @else if (!name) {
         <ng-content />
       }
@@ -110,6 +110,12 @@ import { TileRetryQueue } from './tile-retry-queue';
     :host([framed].fixed-face) .message {
       font-size: clamp(12px, 9cqw, calc(12px * var(--text-scale, 1)));
       padding: var(--tile-name-top, 8px) 8px 8px;
+    }
+    /* A face with room takes the reader's text size; the cap above is for thumbnails. */
+    @container (width >= 150px) {
+      :host([framed].fixed-face) .message {
+        font-size: calc(12px * var(--text-scale, 1));
+      }
     }
     @container (width < 150px) {
       :host(.fixed-face) .message span {
