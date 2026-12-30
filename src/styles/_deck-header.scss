@@ -92,6 +92,10 @@
         display: block;
         max-width: 16em;
         line-height: 1.25;
+        // may-truncate: the button keeps its height; its label and tooltip carry both names.
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
       }
     }
   }
@@ -103,6 +107,54 @@
     // The rail is too narrow to share: the verdict stays one line and the icon goes under it.
     @include short {
       flex-basis: max-content;
+    }
+  }
+
+  // A phone's side rail and a phone at large text have no room for the status beside all three
+  // buttons: facts and actions wrap as one row, so the commander's icon never stands alone.
+  @include short-landscape {
+    .detail-header.compact {
+      flex-flow: row wrap;
+      align-items: center;
+      > .deck-board,
+      .deck-line--title {
+        flex-basis: 100%;
+      }
+      .deck-line--facts,
+      .deck-line--actions {
+        display: contents;
+      }
+      // The line's own 2 px under the title stays with its buttons.
+      .deck-line--facts.is-filled .deck-status-btn {
+        margin-top: 2px;
+        flex-basis: 100%;
+      }
+      .deck-line--actions > .deck-insights-btn {
+        flex: 1 1 0;
+      }
+      .deck-line--actions > .header-add-btn {
+        flex-basis: 100%;
+      }
+    }
+  }
+  @include upto($bp-phone) {
+    html[data-large-text] & .detail-header.compact {
+      flex-flow: row wrap;
+      align-items: center;
+      > .deck-board,
+      .deck-line--title {
+        flex-basis: 100%;
+      }
+      .deck-line--facts,
+      .deck-line--actions {
+        display: contents;
+      }
+      .deck-line--facts > .deck-status-btn {
+        margin-top: 2px;
+      }
+      .deck-line--actions > .deck-insights-btn {
+        flex-basis: max-content;
+      }
     }
   }
 
@@ -120,13 +172,18 @@
 
   .detail-header .deck-tag-summary {
     display: flex;
-    align-items: center;
+    // The chips stand at the top, on the facts' baseline; only the hit area reaches down.
+    align-items: baseline;
     gap: 6px;
     flex: 1 1 7em;
     min-width: 7em;
-    height: max(24px, var(--meta-line));
+    height: max(36px, var(--meta-line));
     // Its overhang goes down, away from Rename above.
-    margin-block: 0 min(0px, calc(var(--meta-line) - 24px));
+    margin-block: 0 min(0px, calc(var(--meta-line) - 36px));
+    @include touch-capable {
+      height: max(44px, var(--meta-line));
+      margin-bottom: min(0px, calc(var(--meta-line) - 44px));
+    }
     padding: 0;
     background: transparent;
     border: none;
@@ -214,7 +271,8 @@
     @include facts-type;
     display: flex;
     flex-wrap: wrap;
-    align-items: center;
+    // The count, the price and the tags read as one line of text.
+    align-items: baseline;
     gap: 8px;
   }
 

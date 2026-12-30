@@ -175,17 +175,18 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
           await expect(view.locator('.full-words')).toBeHidden();
         }
         expect(b.card!.top, where).toBeGreaterThanOrEqual(view.top + view.height);
-        // At large text every column is narrow, and a narrow heading is two lines since #1157
-        // (the name, then its count), so the first card sits one heading line lower.
-        const second =
-          scale === 1
-            ? 0
-            : await page
-                .locator('.group-label')
-                .first()
-                .evaluate((label) => parseFloat(getComputedStyle(label).lineHeight));
+        // A narrow heading is two lines since #1157 (the name, then its count): only there
+        // may the first card sit one heading line lower at large text.
+        const under = await page
+          .locator('.group-header')
+          .first()
+          .evaluate(
+            (head) =>
+              head.querySelector('.group-count')!.getBoundingClientRect().top >=
+              head.querySelector('.group-label')!.getBoundingClientRect().bottom - 0.5,
+          );
         expect(b.card!.top, where).toBeLessThanOrEqual(
-          view.top + (scale === 1 ? 110 : 150 + second),
+          view.top + (scale === 1 ? 110 : under ? 190 : 150),
         );
         if (scale === 1 && state === 'normal')
           expect(b.card!.top, where).toBeLessThanOrEqual(width >= 744 ? 360 : 400);

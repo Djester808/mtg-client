@@ -3425,6 +3425,13 @@ app-deck-detail {
     gap: 20px;
     animation: fade-up 0.25s ease;
     padding-bottom: 20px;
+
+    // With the search row's own 8 px on a phone, the headings stand 16 px under it.
+    @include upto($bp-phone) {
+      &:not(.is-free) {
+        padding-top: 8px;
+      }
+    }
   }
 
   .cmc-group {
@@ -3511,7 +3518,7 @@ app-deck-detail {
   .group-count {
     grid-area: count;
     justify-self: start;
-    padding: 0 0.32em;
+    padding: 0 4px;
     border-radius: 999px;
     background: var(--bg-raised);
     font-weight: 600;
@@ -3526,14 +3533,11 @@ app-deck-detail {
     grid-template-areas:
       'name count price'
       'tools tools tools';
-    .free-col-label {
-      min-height: 0;
-    }
   }
   // 11em holds "Mana value 7+" and its count, 16em a price of $1,234.56+ too.
   // A widened Free arrange column would be the one wide column: its board keeps the two lines,
   // so every column still starts its cards on the same line.
-  $even-board: '.groups-list:not(:has(> .free-col.has-fixed-width))';
+  $even-board: '.groups-list:not(.has-wide-col)';
   @container group-head (min-width: 11em) {
     .groups-area:not(.has-prices) #{$even-board} .group-heading {
       @include one-line-heading;
@@ -3941,6 +3945,18 @@ app-deck-detail {
     margin: 0;
     font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-dim);
+    // A finger renames with the pencil, a mouse with a double click too.
+    .when-touch {
+      display: none;
+    }
+    @include touch {
+      .when-touch {
+        display: inline;
+      }
+      .when-mouse {
+        display: none;
+      }
+    }
     strong {
       color: var(--text-primary);
     }
@@ -4138,9 +4154,10 @@ app-deck-detail {
 
   .free-col-header {
     flex-shrink: 0;
-    // Room for a two-line name in every column, so the pills and prices stay level.
+    // Every column keeps the room of the board's tallest name (appLevelNames), so the pills,
+    // prices and first cards stay level.
     .free-col-label {
-      min-height: 2.5em;
+      min-height: calc(var(--col-name-lines, 1) * 1.2em);
     }
   }
 
@@ -4200,10 +4217,9 @@ app-deck-detail {
     border-radius: 4px;
     color: var(--text-primary);
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    // The heading's own size and case, so a rename does not change what it shows.
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
     padding: 3px 6px;
     outline: none;
   }

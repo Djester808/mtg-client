@@ -1,4 +1,3 @@
-import { openDeckFormat } from './support/deck-page';
 // MtgEngine#794. A chosen button must be told from its unchosen neighbour at a glance, not by
 // a faint tint: their fills are at least 3:1 apart. A new one-of-several group goes here.
 import type { Locator, Page } from '@playwright/test';
@@ -6,7 +5,7 @@ import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
-import { DECK_READY, openAddCards } from './support/deck-page';
+import { DECK_READY, openAddCards, openDeckFormat } from './support/deck-page';
 import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import { FORUM_POST } from './support/forum-post';
 import {

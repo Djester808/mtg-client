@@ -572,10 +572,15 @@ $board-full-names: 1100px;
   // A long name at large text can leave a phone's header no room for a board under it
   // (MtgEngine#1157). The board keeps a usable height and the shell scrolls, as the binder's.
   @include upto($bp-phone) {
-    app-deck-detail > .detail-shell:not(.deck-building):has(> .detail-header) {
+    // At large text the board takes the whole screen, as on a short one, so one swipe brings it
+    // up and it does not scroll inside a sliver.
+    app-deck-detail > .detail-shell:not(.deck-building) {
       overflow-y: auto;
       > .detail-body {
         min-height: 320px;
+        html[data-large-text] & {
+          flex: 0 0 100%;
+        }
       }
       > .validation-bar {
         flex-shrink: 0;

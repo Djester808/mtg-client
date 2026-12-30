@@ -1493,6 +1493,7 @@ describe('DeckDetailComponent — offline', () => {
     control(el, '.deck-status-btn').click();
     fixture.detectChanges();
     expect(control(el, '.format-btn').getAttribute('aria-disabled')).toBe('true');
+    expect(control(el, '.format-btn').title).toBe(NEEDS_CONNECTION);
     control(el, '.side-panel-close').click();
     fixture.detectChanges();
     control(el, '.deck-tag-summary').click();
@@ -3854,7 +3855,7 @@ describe('DeckDetailComponent — View panel', () => {
     localStorage.setItem('deck-show-prices', 'true');
     const { el } = await page({ deckGroup: 'type' }, [creature('c', 'Cat', 1, null)]);
     const header = el.querySelector('.group-header')!.textContent!;
-    expect(el.querySelector('.group-price')).toBeNull();
+    expect(el.querySelector('.group-price')!.textContent).toBe('No price');
     expect(header).not.toContain('$');
   });
 

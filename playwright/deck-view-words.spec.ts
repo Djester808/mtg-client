@@ -413,13 +413,21 @@ test('the moved controls work from the keyboard and give focus back', async ({
 
   // Two presses change the format, and the focus stays on the choice.
   await settle(page);
-  await page.locator('.deck-status-btn').press('Enter');
-  await settle(page);
+  // The keyboard alone: into the panel on Close, on to Format, and Escape back out.
+  const statusButton = page.locator('.deck-status-btn');
+  await statusButton.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.side-panel-close')).toBeFocused();
+  await page.keyboard.press('Tab');
   const format = panel.locator('.format-btn');
-  await format.press('Enter');
+  await expect(format).toBeFocused();
+  await page.keyboard.press('Enter');
   await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).press('Enter');
   await expect(format).toBeFocused();
-  await expect(page.locator('.deck-status-btn')).toContainText('Modern');
+  await expect(statusButton).toContainText('Modern');
+  await page.keyboard.press('Escape');
+  await expect(statusButton).toBeFocused();
+  await page.keyboard.press('Enter');
 
   // "Show prices" stays on this device after a reload and is never sent to the account.
   await page.keyboard.press('Escape');
@@ -484,6 +492,8 @@ test('a small phone at large text reaches Add cards and the first card', async (
     throw new Error('not reachable by scrolling');
   };
   const at = await reach(page.locator('.groups-area .ct-art').first());
+  // One swipe brings the board up whole: not a sliver that scrolls inside the page.
+  expect((await page.locator('.detail-body').boundingBox())!.height).toBeGreaterThanOrEqual(480);
   // A finger's tap raises the tile's sheet; a mouse opens the card with a double click.
   if (info.project.use.hasTouch) {
     await page.touchscreen.tap(at.x, at.y);
@@ -523,4 +533,199 @@ test('Rename and the tags have their own hit areas', async ({ page, context }, i
     }
     expect((await page.locator('.detail-header').boundingBox())!.height).toBeCloseTo(81, 0);
   }
+});
+
+test('the tags have a tall hit area under a drawn line that keeps its height', async ({
+  page,
+  context,
+}, info) => {
+  const tall = info.project.name === 'se-375' ? 44 : 36;
+  for (const [width, height] of [
+    [1024, 768],
+    [1133, 744],
+  ]) {
+    await resize(page, { width, height });
+    await openNamed(page, context, 'Layout check deck', ['Budget', 'Tokens']);
+    await settle(page);
+    const tags = page.locator('.deck-tag-summary');
+    const box = (await tags.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(tall);
+    const rename = (await page.locator('.rename-btn').boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(rename.y + rename.height - 0.5);
+    const head = (await page.locator('.detail-header').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual(head.y + head.height);
+    expect(
+      await tags.evaluate((n) => {
+        const b = n.getBoundingClientRect();
+        return n.contains(document.elementFromPoint(b.x + 10, b.bottom - 2));
+      }),
+    ).toBe(true);
+  }
+});
+
+test('two long commanders keep the wide button to one line', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'the words are drawn from 1600 px');
+  const deck = deck100();
+  deck.cards[0].cardDetails['name'] = 'Atraxa, Grand Unifier of the Praetors';
+  deck.cards[1].cardDetails['name'] = 'Thrasios, Triton Hero of the Deep Sea';
+  await page.route('**/api/decks/' + deck.id, (r) =>
+    r.fulfill({
+      json: {
+        ...deck,
+        format: 'commander',
+        commanderOracleId: deck.cards[0].oracleId,
+        secondaryCommanderOracleId: deck.cards[1].oracleId,
+      },
+    }),
+  );
+  await resize(page, { width: 1600, height: 900 });
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.tool-btn--cmdr',
+    signedIn: true,
+  });
+  await settle(page);
+  const button = page.locator('.tool-btn--cmdr');
+  const words = button.locator('.deck-cmdr-name');
+  expect((await words.boundingBox())!.height).toBeLessThan(28);
+  expect((await button.boundingBox())!.height).toBeLessThanOrEqual(45);
+  const both = 'Atraxa, Grand Unifier of the Praetors + Thrasios, Triton Hero of the Deep Sea';
+  await expect(button).toHaveAttribute('title', both);
+  await expect(button).toHaveAccessibleName('Commander: ' + both);
+});
+
+test('the count, the price and the tags stand on one baseline', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'the tags are beside the facts when wide');
+  for (const width of [1280, 1920]) {
+    await resize(page, { width, height: 800 });
+    await openNamed(page, context, 'Layout check deck', ['Budget', 'Tokens']);
+    await settle(page);
+    const baselines = await page.locator('.detail-header .deck-meta-line').evaluate((line) => {
+      const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+      const texts: Text[] = [];
+      for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+        const el = t.parentElement!;
+        if (!t.textContent!.trim() || el.closest('.sr-only, .is-spare')) continue;
+        if (getComputedStyle(el).visibility === 'visible') texts.push(t as Text);
+      }
+      return texts.map((text) => {
+        // An empty inline block sits with its foot on the baseline of the line it joins.
+        const box = document.createElement('span');
+        const probe = document.createElement('span');
+        probe.style.cssText = 'display:inline-block;width:0;height:0';
+        text.replaceWith(box);
+        box.append(text, probe);
+        return { text: text.textContent!.trim(), at: probe.getBoundingClientRect().top };
+      });
+    });
+    expect(baselines.length).toBeGreaterThanOrEqual(4);
+    const at = baselines.map((b) => b.at);
+    expect(Math.max(...at) - Math.min(...at), JSON.stringify(baselines)).toBeLessThanOrEqual(1);
+  }
+});
+
+test('the headings stand at least 16 px under the search row', async ({ page, context }) => {
+  await openNamed(page, context, 'Layout check deck', []);
+  for (const prices of [false, true]) {
+    if (prices) {
+      await resize(page, { width: 1280, height: 800 });
+      const view = await openDeckView(page);
+      await view.getByRole('switch', { name: 'Show prices' }).click();
+      await view.getByRole('button', { name: 'Done' }).click();
+    }
+    for (const [width, height] of [
+      [375, 667],
+      [744, 1133],
+      [1280, 800],
+      [1920, 1080],
+    ]) {
+      await resize(page, { width, height });
+      await settle(page);
+      const row = (await viewTrigger(page).boundingBox())!;
+      const head = (await page.locator('.groups-area .group-header').first().boundingBox())!;
+      expect
+        .soft(head.y - row.y - row.height, `${width}, prices ${prices}`)
+        .toBeGreaterThanOrEqual(15.5);
+    }
+  }
+});
+
+test('the rail and a small phone at large text leave no button alone on a row', async ({
+  page,
+  context,
+}) => {
+  const box = async (selector: string) =>
+    (await page.locator('.detail-header ' + selector).boundingBox())!;
+  await resize(page, { width: 667, height: 375 });
+  await openNamed(page, context, 'Layout check deck', []);
+  await settle(page);
+  const status = await box('.deck-status-btn');
+  const icon = await box('.tool-btn--cmdr');
+  const insights = await box('.deck-insights-btn');
+  const add = await box('.header-add-btn');
+  expect.soft(icon.y).toBeGreaterThanOrEqual(status.y + status.height);
+  expect.soft(icon.y + icon.height / 2).toBeCloseTo(insights.y + insights.height / 2, 0);
+  expect.soft(add.y).toBeGreaterThanOrEqual(insights.y + insights.height);
+  expect.soft(add.width).toBeCloseTo(status.width, 0);
+  expect.soft(add.height).toBeLessThan(48);
+
+  await resize(page, { width: 320, height: 568 });
+  await textScale(page, 2);
+  await settle(page);
+  const small = await box('.tool-btn--cmdr');
+  const beside = await Promise.all(['.deck-insights-btn', '.deck-more-btn'].map(box));
+  expect(
+    beside.some((b) => Math.abs(b.y + b.height / 2 - small.y - small.height / 2) < 1),
+    JSON.stringify({ small, beside }),
+  ).toBe(true);
+});
+
+test('Free arrange columns stay level under names of one, two and three lines', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'three lines need a narrow wide-screen column');
+  const deck = deck100();
+  deck.cards.forEach((c, i) => {
+    c.cardDetails['manaValue'] = (i % 8) + 1;
+    c.cardDetails['prices'] = { usd: 1.25 };
+  });
+  await page.route('**/api/decks/' + deck.id, (r) =>
+    r.fulfill({ json: { ...deck, format: 'commander' } }),
+  );
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.view-trigger',
+    signedIn: true,
+  });
+  const view = await openDeckView(page);
+  await view.getByRole('switch', { name: 'Show prices' }).click();
+  await view.getByRole('button', { name: 'Done' }).click();
+  await pickDeckLayout(page, 'Free arrange');
+  const names = ['Ramp', 'Late game answers', 'Cards that might come out later'];
+  for (const [i, name] of names.entries()) {
+    await page.locator('.col-edit-hint').nth(i).click();
+    await page.locator('.col-label-input').fill(name);
+    await page.locator('.col-label-input').press('Enter');
+  }
+  await settle(page);
+  const columns = await page.locator('.free-col').evaluateAll((cols) =>
+    cols.slice(0, 3).map((col) => {
+      const top = (selector: string) =>
+        Math.round(col.querySelector(selector)!.getBoundingClientRect().top);
+      const words = document.createRange();
+      words.selectNodeContents(col.querySelector('.free-col-label')!);
+      return {
+        lines: new Set(Array.from(words.getClientRects(), (r) => Math.round(r.top))).size,
+        count: top('.group-count'),
+        price: top('.group-price'),
+        card: top('.free-card'),
+      };
+    }),
+  );
+  expect(columns.map((c) => c.lines)).toEqual([1, 2, 3]);
+  for (const key of ['count', 'price', 'card'] as const)
+    expect.soft(new Set(columns.map((c) => c[key])).size, JSON.stringify(columns)).toBe(1);
 });

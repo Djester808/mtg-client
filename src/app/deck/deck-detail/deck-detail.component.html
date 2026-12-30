@@ -143,7 +143,7 @@
           [class.is-legal]="status(deck)?.state === 'legal'"
           [class.is-failed]="status(deck)?.state === 'failed'"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'rules'"
-          (click)="openSidePanel('rules')"
+          (click)="openRules()"
         >
           <i
             *ngIf="status(deck) as s"
@@ -434,7 +434,11 @@
       <div class="free-bar" *ngIf="viewMode === 'free'">
         <p class="free-bar-text">
           <strong>Your arrangement</strong>
-          <span>Drag cards between columns. Click a column name to change it.</span>
+          <span
+            >Drag cards between columns.
+            <span class="when-mouse">Double-click a column name to change it.</span>
+            <span class="when-touch">Tap a column's pencil to change its name.</span></span
+          >
         </p>
         <div class="free-bar-tools">
           <button type="button" class="add-col-btn" (click)="addFreeColumn()">
@@ -820,6 +824,8 @@
       <ng-container *ngIf="viewMode === 'free' && (loading$ | async) === false">
         <div
           class="groups-list is-free"
+          [class.has-wide-col]="hasWideColumn"
+          appLevelNames
           appScrollEdges
           [appReorderMotion]="freeColumns"
           (click)="clearFreeColSelection()"
@@ -1900,7 +1906,7 @@
 <ng-template #groupLine let-worth="worth">
   @if (worth) {
     <span class="group-line" [title]="worth.note">
-      <span class="group-price" *ngIf="worth.price">{{ worth.price }}</span>
+      <span class="group-price">{{ worth.price || 'No price' }}</span>
       <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
     </span>
   }

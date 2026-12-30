@@ -134,6 +134,7 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
 import { HeaderFitDirective } from '../deck-header/header-fit.directive';
+import { LevelNamesDirective } from '../deck-header/level-names.directive';
 import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
@@ -238,6 +239,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   standalone: true,
   imports: [
     HeaderFitDirective,
+    LevelNamesDirective,
     TileArtComponent,
     SecondaryCommanderComponent,
     ChosenCommanderComponent,
@@ -314,7 +316,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (this.sideTab === 'commander') return 'Commander';
     if (this.sideTab === 'notes') return 'Notes';
     if (this.sideTab === 'tags') return 'Tags';
-    return `${formatName(this.currentDeck?.format ?? null)} rules`;
+    const format = this.currentDeck?.format;
+    // A deck without a format has no rules to name: the panel is only its choice.
+    return format ? `${formatName(format)} rules` : 'Format';
   }
 
   get drawerIcon(): string {
@@ -423,6 +427,16 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.moreAnchor = null;
     this.host.nativeElement.querySelector<HTMLElement>('.deck-more-btn')?.focus();
     this.cdr.markForCheck();
+  }
+
+  /** Format is in the panel, after the whole board in tab order: focus goes in with it. */
+  openRules(): void {
+    this.openSidePanel('rules', () => this.focusDrawerClose());
+  }
+
+  /** True while a Free arrange column has a width of its own. */
+  get hasWideColumn(): boolean {
+    return this.freeColumns.some((col) => !!col.width);
   }
 
   pickMore(id: string, deck: DeckDetailDto): void {
