@@ -180,7 +180,10 @@
           (click)="openSidePanel('commander')"
         >
           <i class="bi bi-person-badge" aria-hidden="true"></i>
-          <span class="deck-cmdr-name">{{ commanderName(deck, true) ?? 'Choose commander' }}</span>
+          <!-- may-truncate: the button keeps its height; its label and tooltip carry both names. -->
+          <span class="deck-cmdr-name" data-may-truncate>{{
+            commanderName(deck, true) ?? 'Choose commander'
+          }}</span>
         </button>
       </ng-template>
       <ng-template #totals>
@@ -233,7 +236,8 @@
 
     <ng-template #loadingHeader>
       <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i> Decks
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+        <span class="back-word" *ngIf="!compactHeader">Decks</span>
       </button>
       <div class="header-center" *ngIf="!deckLoadFailure()">
         <h1 class="header-name is-loading">Loading…</h1>
@@ -870,7 +874,8 @@
             >
               <!-- Column header -->
               <div class="group-header free-col-header">
-                <div class="group-heading" *ngIf="editingColumnId !== col.id">
+                <!-- Kept, unseen, under the rename field: the column keeps its height. -->
+                <div class="group-heading" [class.is-renaming]="editingColumnId === col.id">
                   <span
                     class="group-label free-col-label"
                     (dblclick)="startEditColumnLabel(col)"
@@ -1904,10 +1909,12 @@
 
 <!-- Shared by all four layouts. The price moves as one amount when the name needs the row. -->
 <ng-template #groupLine let-worth="worth">
-  @if (worth) {
-    <span class="group-line" [title]="worth.note">
+  <!-- A group without cards has no price to speak of; "No price" already says that all of
+       them are unpriced. -->
+  @if (worth && (worth.price || worth.note)) {
+    <span class="group-line" [attr.title]="worth.price && worth.note ? worth.note : null">
       <span class="group-price">{{ worth.price || 'No price' }}</span>
-      <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
+      <span class="sr-only" *ngIf="worth.price && worth.note">{{ worth.note }}</span>
     </span>
   }
 </ng-template>

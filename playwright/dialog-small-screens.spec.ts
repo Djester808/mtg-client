@@ -22,6 +22,7 @@ import {
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { answerWithLongList } from './support/long-list';
 import { DECK_READY, pickMore } from './support/deck-page';
+import { deck100 } from './support/deck-100';
 
 // Every centred dialog with a title bar, on the smallest screens and at 200% text (MtgEngine#709).
 // New Collection's panel was narrower than its content at 320 px: Close sat off the screen, the
@@ -567,6 +568,64 @@ test('a deleted deck leads back to the deck list', async ({ page, context }) => 
   await expect(page.locator('.deck-card').first()).toBeVisible();
   // The panel is gone with the page; focus lands on the list's heading, not on <body>.
   await expect(page.locator('main h1')).toBeFocused();
+});
+
+// The states without a board: the board's full height at large text must not push them away.
+test('a deck that did not load keeps Try again in reach', async ({ page, context }) => {
+  await routeFixtures(page);
+  const id = 'd0000000-0000-4000-8000-000000000101';
+  await page.route('**/api/decks/' + id, (r) =>
+    r.fulfill({ status: 500, json: { detail: 'Unexpected' } }),
+  );
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + id,
+    ready: 'app-load-error',
+    signedIn: true,
+  });
+  const panel = page.locator('app-load-error');
+  await expect(panel).toContainText("This deck didn't load");
+  await checkError(
+    page,
+    'app-load-error',
+    'deck-failed',
+    panel.getByRole('button', { name: 'Try again' }),
+  );
+  // The header without a deck draws the same way back as with one: no word spilling out of
+  // the phone's square button.
+  await resize(page, SIZES[0]);
+  await textScale(page, 2);
+  await settle(page);
+  const spill = await page.locator('.detail-header .back-btn').evaluate((button) => {
+    const words = document.createRange();
+    words.selectNodeContents(button);
+    const box = button.getBoundingClientRect();
+    const drawn = words.getBoundingClientRect();
+    return Math.max(box.left - drawn.left, drawn.right - box.right);
+  });
+  expect(spill).toBeLessThanOrEqual(0.5);
+});
+
+test('an empty deck keeps its Add cards button in reach', async ({ page, context }) => {
+  await routeFixtures(page);
+  const id = 'd0000000-0000-4000-8000-000000000101';
+  await page.route('**/api/decks/' + id, (r) => r.fulfill({ json: { ...deck100(), cards: [] } }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  const add = page.locator('.detail-body .add-btn-primary');
+  await sweep(page, {
+    widths: test.info().project.use.hasTouch ? SIZES.slice(0, 2) : [SIZES[3]],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      await add.scrollIntoViewIfNeeded();
+      await noHorizontalScroll(page, where);
+      await expect.poll(() => pressable(add), { message: where }).toBe(true);
+    },
+  });
 });
 
 test('secondary actions match on deck exports with both Copy and Download', async ({

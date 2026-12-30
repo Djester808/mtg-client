@@ -3857,6 +3857,22 @@ describe('DeckDetailComponent — View panel', () => {
     const header = el.querySelector('.group-header')!.textContent!;
     expect(el.querySelector('.group-price')!.textContent).toBe('No price');
     expect(header).not.toContain('$');
+    // Said once: the count of unpriced copies would only repeat it.
+    expect(el.querySelector('.group-line .sr-only')).toBeNull();
+    expect(el.querySelector('.group-line')!.getAttribute('title')).toBeNull();
+  });
+
+  it('shows no price text on a column without cards', async () => {
+    localStorage.setItem('deck-show-prices', 'true');
+    const { el, fixture, component, deck } = await page();
+    component.setLayout('free', deck);
+    component.addFreeColumn();
+    fixture.detectChanges();
+    const columns = el.querySelectorAll('.free-col-header');
+    const empty = columns[columns.length - 1];
+    expect(empty.querySelector('.group-count')!.textContent).toBe('0');
+    expect(empty.querySelector('.group-line')).toBeNull();
+    expect(columns[0].querySelector('.group-price')).not.toBeNull();
   });
 
   it('resets the view and nothing else', async () => {

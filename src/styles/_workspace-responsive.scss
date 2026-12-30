@@ -574,7 +574,9 @@ $board-full-names: 1100px;
   @include upto($bp-phone) {
     // At large text the board takes the whole screen, as on a short one, so one swipe brings it
     // up and it does not scroll inside a sliver.
-    app-deck-detail > .detail-shell:not(.deck-building) {
+    // Not when the deck did not load: there is no board, and its height would squeeze the
+    // failure panel and its button out of reach.
+    app-deck-detail > .detail-shell:not(.deck-building):not(:has(> app-load-error)) {
       overflow-y: auto;
       > .detail-body {
         min-height: 320px;

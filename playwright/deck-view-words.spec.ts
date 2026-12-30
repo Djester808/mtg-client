@@ -7,6 +7,7 @@ import {
   fonts,
   resize,
   textScale,
+  noCutText,
   openRoute,
   routeFixtures,
   settle,
@@ -563,6 +564,42 @@ test('the tags have a tall hit area under a drawn line that keeps its height', a
   }
 });
 
+test("the tags' hit area leaves the header's buttons whole", async ({ page, context }) => {
+  for (const [width, height] of [
+    [1024, 768],
+    [1133, 744],
+  ]) {
+    await resize(page, { width, height });
+    await openNamed(page, context, 'Layout check deck', [
+      'Budget',
+      'Tokens',
+      'Combo',
+      'Graveyard',
+      'Sacrifice',
+    ]);
+    await settle(page);
+    const covered = await page
+      .locator('.detail-header .deck-controls button')
+      .evaluateAll((buttons) =>
+        Array.from(buttons, (b) => {
+          const box = b.getBoundingClientRect();
+          const hit = document.elementFromPoint(box.x + box.width / 2, box.y + 2);
+          return b.contains(hit) ? '' : b.className + ' under ' + hit?.className;
+        }),
+      );
+    expect(covered.length, `${width}`).toBeGreaterThanOrEqual(5);
+    expect
+      .soft(
+        covered.filter((c) => c),
+        `${width}`,
+      )
+      .toEqual([]);
+    // The tags' own drawn line still takes the press.
+    await page.locator('.deck-tag-summary .deck-tag:visible').first().click();
+    await expect(page.locator('.side-panel.is-open .deck-tag')).toHaveCount(5);
+  }
+});
+
 test('two long commanders keep the wide button to one line', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'the words are drawn from 1600 px');
   const deck = deck100();
@@ -593,13 +630,21 @@ test('two long commanders keep the wide button to one line', async ({ page, cont
   const both = 'Atraxa, Grand Unifier of the Praetors + Thrasios, Triton Hero of the Deep Sea';
   await expect(button).toHaveAttribute('title', both);
   await expect(button).toHaveAccessibleName('Commander: ' + both);
+  // The ellipsis is a marked one: the label and tooltip above carry both names.
+  await noCutText(page, '.tool-btn--cmdr');
 });
 
 test('the count, the price and the tags stand on one baseline', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280', 'the tags are beside the facts when wide');
-  for (const width of [1280, 1920]) {
+  for (const [width, scale] of [
+    [1280, 1],
+    [1920, 1],
+    [1280, 2],
+    [1920, 2],
+  ] as const) {
     await resize(page, { width, height: 800 });
     await openNamed(page, context, 'Layout check deck', ['Budget', 'Tokens']);
+    await textScale(page, scale);
     await settle(page);
     const baselines = await page.locator('.detail-header .deck-meta-line').evaluate((line) => {
       const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
@@ -728,4 +773,19 @@ test('Free arrange columns stay level under names of one, two and three lines', 
   expect(columns.map((c) => c.lines)).toEqual([1, 2, 3]);
   for (const key of ['count', 'price', 'card'] as const)
     expect.soft(new Set(columns.map((c) => c[key])).size, JSON.stringify(columns)).toBe(1);
+
+  // Renaming the tallest name moves no card, in its own column or in the others.
+  const cards = () =>
+    page
+      .locator('.free-card')
+      .evaluateAll((all) => Array.from(all, (c) => Math.round(c.getBoundingClientRect().top)));
+  const still = await cards();
+  await page.locator('.col-edit-hint').nth(2).click();
+  await expect(page.locator('.col-label-input')).toBeVisible();
+  await settle(page);
+  expect(await cards()).toEqual(still);
+  await page.locator('.col-label-input').press('Escape');
+  await expect(page.locator('.col-label-input')).toHaveCount(0);
+  await settle(page);
+  expect(await cards()).toEqual(still);
 });
