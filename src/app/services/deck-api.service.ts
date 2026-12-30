@@ -143,11 +143,17 @@ export interface UpdateDeckRequest {
 /** The list formats `GET /api/decks/{id}/export` writes (MtgEngine CARD_COLLECTION_FEATURE.md, "Deck export"). */
 export type DeckExportFormat = 'text' | 'arena' | 'moxfield' | 'mtgo' | 'csv';
 
-export interface ImportDeckRequest {
-  name: string;
-  text?: string;
-  url?: string;
-  format?: string | null;
+export type ImportDeckRequest = { name?: string; format?: string } & (
+  | { text: string; file?: never }
+  | { file: File; text?: never }
+);
+
+export interface DeckImportIssue {
+  line: number;
+  text: string;
+  reason: string;
+  /** The nearest card name, on an `unmatched` line (MtgEngine#1120). */
+  suggestion?: string | null;
 }
 
 export interface ImportDeckResult {
@@ -155,6 +161,7 @@ export interface ImportDeckResult {
   cardsResolved: number;
   cardsTotal: number;
   unresolvedCards: string[];
+  issues: DeckImportIssue[];
 }
 
 export interface SynergyRequest {
@@ -380,6 +387,14 @@ export class DeckApiService {
   }
 
   importDeck(req: ImportDeckRequest): Observable<ImportDeckResult> {
+    if (req.file) {
+      const body = new FormData();
+      body.append('file', req.file);
+      const params: Record<string, string> = {};
+      if (req.name) params['name'] = req.name;
+      if (req.format) params['format'] = req.format;
+      return this.http.post<ImportDeckResult>(this.base + '/import/file', body, { params });
+    }
     return this.http.post<ImportDeckResult>(`${this.base}/import`, req);
   }
 

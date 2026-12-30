@@ -105,12 +105,6 @@
       "reason": "todo #826"
     }
   },
-  "src/app/deck/deck-list/deck-list.component.scss": {
-    "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 1,
-      "reason": "todo #826"
-    }
-  },
   "src/app/forum/forum-detail/forum-detail.component.scss": {
     "font-size: calc(11px * var(--text-scale, 1))": {
       "count": 2,
