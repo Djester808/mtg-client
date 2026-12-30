@@ -37,6 +37,7 @@
   [class.is-title-out]="titleOut"
   [style.left.px]="box.x"
   [style.top.px]="box.y"
+  [style.--modal-y]="box.y + 'px'"
   [style.width.px]="box.width"
   [style.height.px]="box.height"
   (click)="$event.stopPropagation()"

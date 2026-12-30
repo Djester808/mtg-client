@@ -494,9 +494,14 @@ export const collectionReducer = createReducer(
     const cards = active.cards.map((c) =>
       c.id !== card.id ? c : authoritative ? card : { ...card, ...countsOf(c) },
     );
+    const restore = action.restore && !cards.some((c) => c.id === card.id);
+    if (restore) cards.push(card);
     const result = { ...state, pendingCardUpdates: pending, confirmedCounts: confirmed };
     if (removed.length) return { ...result, ...applyFold(state, active, cards, action) };
-    return { ...result, activeCollection: changed(active, cards, authoritative ? summary : null) };
+    return {
+      ...result,
+      activeCollection: changed(active, cards, authoritative ? summary : null, restore ? 1 : 0),
+    };
   }),
 
   // An update the server never took. Once none is left in flight the card goes back to the
@@ -533,6 +538,12 @@ export const collectionReducer = createReducer(
     const cards = active.cards.filter((c) => c.id !== cardId);
     return {
       ...state,
+      pendingCardUpdates: Object.fromEntries(
+        Object.entries(state.pendingCardUpdates ?? {}).filter(([id]) => id !== cardId),
+      ),
+      confirmedCounts: Object.fromEntries(
+        Object.entries(state.confirmedCounts ?? {}).filter(([id]) => id !== cardId),
+      ),
       activeCollection: changed(active, cards, summary, -onPage(active.cards, [cardId])),
     };
   }),

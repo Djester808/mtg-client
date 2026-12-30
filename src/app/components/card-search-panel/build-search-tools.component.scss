@@ -1,6 +1,7 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/layers';
+@use '../../../styles/safe-area' as *;
 @use '../../../styles/filter-bar' as filters;
 @use '../../../styles/filter-rows';
 
@@ -53,6 +54,7 @@ button.filters {
 .shade {
   border: 0;
   padding: 0;
+  @include below-status-line;
   margin: 0;
   width: 100%;
   height: 100%;
@@ -72,7 +74,7 @@ button.filters {
 .sheet {
   background: var(--bg-deep);
   padding: 0 16px calc(16px + var(--safe-bottom));
-  max-height: calc(100dvh - var(--safe-top));
+  max-height: calc(100dvh - max(var(--safe-top), var(--under-line, 0px)));
   scroll-padding-top: calc(var(--ctl-h) + 16px);
   overflow: auto;
   overscroll-behavior: contain;

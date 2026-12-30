@@ -6,6 +6,7 @@ import {
   EventEmitter,
   HostListener,
   Input,
+  OnDestroy,
   Output,
   ViewChild,
 } from '@angular/core';
@@ -45,7 +46,7 @@ const KIND_NOUN: Record<ContentKind, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   hostDirectives: [ToBodyDirective],
 })
-export class ReportDialogComponent {
+export class ReportDialogComponent implements OnDestroy {
   @Input({ required: true }) kind: ContentKind = 'Post';
   /** The post id, comment id, or (for a profile) the username. */
   @Input({ required: true }) targetId = '';
@@ -69,12 +70,42 @@ export class ReportDialogComponent {
   /**
    * A short or zoomed screen scrolls the body: the reason must be on it when it lands, and so
    * must the button that still has focus, under it. The reason goes last, so it wins where
-   * both do not fit.
+   * both do not fit. Again when the body changes height: a lost connection puts the offline
+   * line up after the reason has landed, and the window shrinks to start below it. Then only
+   * for a reason that was still in view, and never under a person who is typing the note.
    */
   @ViewChild('failure') set failure(line: ElementRef<HTMLElement> | undefined) {
-    line?.nativeElement.nextElementSibling?.scrollIntoView({ block: 'nearest' });
-    line?.nativeElement.scrollIntoView({ block: 'nearest' });
+    this.unwatch();
+    const reason = line?.nativeElement;
+    const body = reason?.parentElement;
+    if (!reason || !body) return;
+    const inView = () => {
+      const view = body.getBoundingClientRect();
+      const box = reason.getBoundingClientRect();
+      return box.bottom > view.top && box.top < view.bottom;
+    };
+    let arriving = true;
+    // Kept from the last scroll: once the body has shrunk it is too late to ask.
+    let seen = false;
+    const look = () => (seen = inView());
+    // Reports the size once as it starts watching, which is the reveal for the reason itself.
+    const size = new ResizeObserver(() => {
+      if (arriving || (seen && !body.ownerDocument.activeElement?.matches('textarea'))) {
+        reason.nextElementSibling?.scrollIntoView({ block: 'nearest' });
+        reason.scrollIntoView({ block: 'nearest' });
+      }
+      arriving = false;
+      look();
+    });
+    size.observe(body);
+    body.addEventListener('scroll', look, { passive: true });
+    this.unwatch = () => {
+      size.disconnect();
+      body.removeEventListener('scroll', look);
+    };
   }
+
+  private unwatch: () => void = () => undefined;
 
   constructor(
     private api: SafetyApiService,
@@ -83,6 +114,10 @@ export class ReportDialogComponent {
 
   get noun(): string {
     return KIND_NOUN[this.kind];
+  }
+
+  ngOnDestroy(): void {
+    this.unwatch();
   }
 
   @HostListener('document:keydown.escape')

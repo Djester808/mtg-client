@@ -33,6 +33,11 @@ export interface PlaceMenuOptions {
   edge?: number;
   /** The side it opens on when it fits there; the other one only when that has more room. */
   prefer?: 'below' | 'above';
+  /**
+   * Where neither side holds the menu, it lies over its anchor instead of scrolling in what
+   * one side has left, inside the safe area all the same.
+   */
+  cover?: boolean;
 }
 
 /**
@@ -48,7 +53,7 @@ export function placeMenu(
   anchor: Anchor,
   size: { width: number; height?: number },
   safe: SafeAreaBox,
-  { align = 'start', gap = 4, edge = 8, prefer }: PlaceMenuOptions = {},
+  { align = 'start', gap = 4, edge = 8, prefer, cover }: PlaceMenuOptions = {},
 ): MenuPlacement {
   const minLeft = safe.left + edge;
   const maxLeft = safe.right - edge - size.width;
@@ -64,6 +69,15 @@ export function placeMenu(
   const above = anchor.top - safe.top - gap - edge;
   const up =
     prefer === 'above' ? above >= height || above >= below : below < height && above > below;
+  const ceiling = safe.top + edge;
+  const room = safe.bottom - edge - ceiling;
+  const side = Math.max(above, below);
+  if (cover && size.height !== undefined && height > side && room > side) {
+    const held = Math.min(height, room);
+    const wanted = up ? anchor.top - gap - held : anchor.bottom + gap;
+    const top = Math.max(ceiling, Math.min(wanted, safe.bottom - edge - held));
+    return { left, top, maxHeight: held, maxWidth, bottom: up ? top + held : null };
+  }
   if (up) {
     // min(): an anchor down in the home indicator (a press at the foot of the screen) still
     // gets a menu that ends above it.

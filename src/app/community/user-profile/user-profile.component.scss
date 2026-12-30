@@ -580,7 +580,7 @@
   font-size: calc(13px * var(--text-scale, 1));
   cursor: pointer;
 
-  &:disabled {
+  &[aria-disabled='true'] {
     opacity: 0.6;
     cursor: default;
   }

@@ -266,6 +266,8 @@ for (const [where, cards, face] of [
   ['binder', 300, 'dejavu'],
   ['one-page binder', 2, 'system'],
   ['deck', 100, 'system'],
+  // The wider face a Linux runner draws, where the count makes Filters grow (MtgEngine#1098).
+  ['deck', 100, 'dejavu'],
 ] as const)
   for (const width of [744, 900, 1280])
     for (const scale of [1, 2] as const)

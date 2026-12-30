@@ -42,6 +42,11 @@
   }
 }
 
+// After both forms. Full height at every width: the line is at the top of the screen.
+.kws-panel {
+  @include below-status-line;
+}
+
 .kws-header {
   @include drawer-header;
 }

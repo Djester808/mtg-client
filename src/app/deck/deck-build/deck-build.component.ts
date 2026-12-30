@@ -24,6 +24,7 @@ import {
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -45,6 +46,7 @@ import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer
     BuildSearchToolsComponent,
     SelectMenuComponent,
     LoadErrorComponent,
+    LoadMoreDirective,
     DialogFocusDirective,
     TabKeysDirective,
     DeckBuildRowComponent,

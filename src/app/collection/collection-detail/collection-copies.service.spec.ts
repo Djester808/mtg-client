@@ -30,13 +30,25 @@ describe('CollectionCopiesService', () => {
   });
 
   type UpdateRequest = Parameters<typeof CollectionActions.updateCard>[0]['request'];
-  const update = (request: UpdateRequest) =>
-    CollectionActions.updateCard({ collectionId: 'c1', cardId: 'r1', request });
-  const remove = CollectionActions.removeCard({ collectionId: 'c1', cardId: 'r1' });
+  const update = (request: UpdateRequest, before: Partial<CollectionCardDto> = {}) =>
+    CollectionActions.updateCard({
+      row: row(before),
+      collectionId: 'c1',
+      cardId: 'r1',
+      request,
+    });
+  const remove = (quantity: number) =>
+    CollectionActions.removeCard({
+      row: row({ quantity, quantityFoil: 0, quantityEtched: 1 - quantity }),
+      collectionId: 'c1',
+      cardId: 'r1',
+    });
 
   it('adds a normal copy and leaves etched out of the request', () => {
     service.adjustCopies('c1', row({ quantityEtched: 3 }), 'normal', 1);
-    expect(dispatch).toHaveBeenCalledOnceWith(update({ quantity: 3, quantityFoil: 1 }));
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      update({ quantity: 3, quantityFoil: 1 }, { quantityEtched: 3 }),
+    );
   });
 
   it('takes away a foil copy and keeps the normal count', () => {
@@ -47,14 +59,14 @@ describe('CollectionCopiesService', () => {
   it('sends every count when the etched count changes', () => {
     service.adjustCopies('c1', row({ quantityEtched: 1 }), 'etched', 1);
     expect(dispatch).toHaveBeenCalledOnceWith(
-      update({ quantity: 2, quantityFoil: 1, quantityEtched: 2 }),
+      update({ quantity: 2, quantityFoil: 1, quantityEtched: 2 }, { quantityEtched: 1 }),
     );
   });
 
   it('counts a row with no etched field as holding no etched copies', () => {
     service.adjustCopies('c1', row({ quantityEtched: undefined }), 'etched', 1);
     expect(dispatch).toHaveBeenCalledOnceWith(
-      update({ quantity: 2, quantityFoil: 1, quantityEtched: 1 }),
+      update({ quantity: 2, quantityFoil: 1, quantityEtched: 1 }, { quantityEtched: undefined }),
     );
   });
 
@@ -66,7 +78,7 @@ describe('CollectionCopiesService', () => {
       -1,
     );
     service.adjustCopies('c1', row({ quantity: 1, quantityFoil: 0 }), 'normal', -1);
-    expect(dispatch.calls.allArgs()).toEqual([[remove], [remove]]);
+    expect(dispatch.calls.allArgs()).toEqual([[remove(0)], [remove(1)]]);
   });
 
   it('keeps the row while an etched copy is left', () => {
@@ -76,7 +88,9 @@ describe('CollectionCopiesService', () => {
       'normal',
       -1,
     );
-    expect(dispatch).toHaveBeenCalledOnceWith(update({ quantity: 0, quantityFoil: 0 }));
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      update({ quantity: 0, quantityFoil: 0 }, { quantity: 1, quantityFoil: 0, quantityEtched: 1 }),
+    );
   });
 
   it('keeps the row while copies of other finishes outnumber the etched ones', () => {
@@ -86,7 +100,9 @@ describe('CollectionCopiesService', () => {
       'normal',
       -1,
     );
-    expect(dispatch).toHaveBeenCalledOnceWith(update({ quantity: 1, quantityFoil: 0 }));
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      update({ quantity: 1, quantityFoil: 0 }, { quantity: 2, quantityFoil: 0, quantityEtched: 1 }),
+    );
   });
 
   it('does nothing when the finish has no copy to take away', () => {
