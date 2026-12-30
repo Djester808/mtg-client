@@ -66,8 +66,12 @@
       flex: 1 1 21rem;
       min-width: 0;
       max-width: 100%;
+      // At large text the name takes its own line, under the way back. Not in a low window,
+      // where that line left the Add cards drawer less than one card row.
       html[data-large-text] & {
-        flex-basis: 100%;
+        @media (min-height: 601px) {
+          flex-basis: 100%;
+        }
       }
     }
     .header-name-wrap {
@@ -369,7 +373,8 @@
     }
     @include from($bp-nav) {
       // No percentage: it counts as nothing when the group is sized, which then wraps.
-      min-width: 17em;
+      // The longest label, "Oathbreaker · Not checked", in a wide face (241.6 px at 13 px).
+      min-width: 18.6em;
     }
     &.is-failed i {
       color: var(--warning-yellow);
