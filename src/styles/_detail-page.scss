@@ -802,9 +802,23 @@ $text-body: 15px;
     grid-template-columns: minmax(0, 480px) auto minmax(0, max-content) minmax(0, 1fr);
     grid-template-areas: 'center facets view .';
   }
+  // From $bp-nav the empty track stays, so a chip row spans the bar. The last control takes
+  // its gap back: with no spare room the row still ends where the bar does.
+  @if $fit {
+    @include from($bp-nav) {
+      @if $select {
+        .collection-select {
+          margin-inline-end: -8px;
+        }
+      } @else {
+        .view-trigger {
+          margin-inline-end: -8px;
+        }
+      }
+    }
+  }
   // Below $bp-nav search takes the spare room past its own 480 px cap, View keeps its whole
   // label, and the row ends where the bar does: no empty last track with a gap before it.
-  // From $bp-nav that track stays, or a chip row across the bar widens the controls' tracks.
   @if $fit {
     @include upto($bp-nav) {
       @if $select {

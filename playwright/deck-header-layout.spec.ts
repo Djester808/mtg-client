@@ -25,6 +25,9 @@ import { ctlHeight } from './support/look';
 
 const TYPES = ['Creature', 'Instant', 'Sorcery', 'Artifact', 'Enchantment', 'Planeswalker', 'Land'];
 
+const facetChips = (page: Page, facet: string) =>
+  page.getByRole('dialog', { name: 'Filters' }).locator(`[data-chips="${facet}"]`);
+
 async function openDeck(
   page: Page,
   context: BrowserContext,
@@ -1034,3 +1037,31 @@ test('beside Add cards at 1280 px the View button says its whole summary', async
   await expect(page.locator('.view-trigger .full-words')).toBeVisible();
   await expect(page.locator('.view-trigger .phone-word')).toBeHidden();
 });
+
+for (const width of [900, 1000]) {
+  test(`View ends where Add cards ends at ${width} px, plain and with a type filter`, async ({
+    page,
+    context,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280', 'one project sets these widths');
+    await openDeck(page, context, width, 800, 100);
+    const ends = async (label: string) => {
+      await settle(page);
+      const right = async (selector: string) => {
+        const box = (await page.locator(selector).boundingBox())!;
+        return box.x + box.width;
+      };
+      expect
+        .soft(await right('.filter-bar .view-trigger'), label)
+        .toBeCloseTo(await right('.header-add-btn'), 0);
+    };
+    await ends('plain');
+    await page.locator('.filter-bar .filters-trigger').click();
+    await facetChips(page, 'types').getByRole('button', { name: 'Creature', exact: true }).click();
+    await page.getByRole('button', { name: 'Done' }).click();
+    const chip = page.locator('.filter-token');
+    await expect(chip).toHaveCount(1);
+    expect((await chip.boundingBox())!.width).toBeGreaterThan(40);
+    await ends('with a type filter');
+  });
+}
