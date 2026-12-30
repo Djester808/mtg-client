@@ -3,6 +3,8 @@ import {
   ChangeDetectorRef,
   Component,
   Input,
+  Output,
+  EventEmitter,
   ElementRef,
   inject,
   NgZone,
@@ -24,6 +26,7 @@ import { TileRetryQueue } from './tile-retry-queue';
         <!-- A retry is a new image for the same address, so the picture server's cache serves it. -->
         <img
           #img
+          [class]="imageClass"
           [attr.loading]="lazy && !attempt ? 'lazy' : null"
           [src]="url"
           alt=""
@@ -40,6 +43,8 @@ import { TileRetryQueue } from './tile-retry-queue';
             <span>Picture didn't load</span>
           }
         </span>
+      } @else if (framed) {
+        <i class="bi bi-image"></i>
       } @else {
         <ng-content />
       }
@@ -52,6 +57,34 @@ import { TileRetryQueue } from './tile-retry-queue';
       pointer-events: none;
     }
 
+    /* The host reserves the old picture's box. Neither scan nor fallback can size it. */
+    :host([framed]) {
+      position: relative;
+      container-type: inline-size;
+    }
+    :host([framed]) img {
+      object-position: var(--tile-position, center);
+    }
+    :host([framed]) img:not(.pending),
+    :host([framed]) .message,
+    :host([framed]) i {
+      position: absolute;
+      inset: 0;
+    }
+    :host([framed]) .message {
+      align-content: start;
+    }
+    :host([framed]) i {
+      display: grid;
+      place-items: center;
+      color: var(--text-secondary);
+    }
+    /* A printing may sit on the same surface as its placeholder. */
+    :host([framed].no-cover) {
+      outline: 1px solid var(--border-subtle);
+      outline-offset: -1px;
+    }
+    :host([framed].no-cover),
     :host(.no-cover.card-face) {
       background: var(--bg-raised);
     }
@@ -71,6 +104,11 @@ import { TileRetryQueue } from './tile-retry-queue';
       color: var(--text-primary);
       font-size: 1.1em;
     }
+    @container (width < 90px) {
+      :host([framed]) .message span {
+        display: none;
+      }
+    }
     /* Out of the flow where it stands: the host is not always a positioned box. */
     img.pending {
       visibility: hidden;
@@ -84,6 +122,14 @@ import { TileRetryQueue } from './tile-retry-queue';
       height: 100%;
       object-fit: cover;
       object-position: var(--tile-position, center top);
+    }
+    /* Deck backgrounds crop at 108% from the top, unlike the centred tile faces. */
+    :host(.scan-crop) img:not(.pending) {
+      width: 108%;
+      height: 108%;
+      max-width: none;
+      object-position: center top;
+      left: -4%;
     }
     /* Match the card-art-crop treatment on both faces. */
     :host(.card-face) img:not(.pending) {
@@ -99,6 +145,14 @@ import { TileRetryQueue } from './tile-retry-queue';
 })
 export class TileArtComponent implements OnDestroy {
   @Input() lazy = false;
+  /** Keep the native scan identifiable to the magnifier and other image consumers. */
+  @Input() imageClass = '';
+  /** A magnifier must close when the scan under it disappears. */
+  @Output() readonly loadFailed = new EventEmitter<void>();
+  /** Fixed slots supply their own dimensions and use the shared missing-art icon. */
+  protected get framed(): boolean {
+    return this.host.hasAttribute('framed');
+  }
   /** Small thumbnails use the name already beside them. Covers project their own fallback. */
   @Input() name = '';
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
@@ -123,14 +177,14 @@ export class TileArtComponent implements OnDestroy {
   }
 
   /** A changed printing, cover or face gets its own attempt after a failed load. */
-  @Input({ required: true }) set src(url: string | null) {
+  @Input({ required: true }) set src(url: string | null | undefined) {
     this.stop();
     this.url = url?.trim() ? url : '';
     this.attempts = this.url ? [0] : [];
     this.failed.set(false);
     this.paint();
     // A cache hit finishes before the loading label would paint.
-    if (this.url && (this.name || this.host.classList.contains('card-face')))
+    if (this.url && (this.framed || this.name || this.host.classList.contains('card-face')))
       this.zone.runOutsideAngular(() => {
         this.timer = setTimeout(() => {
           this.slow.set(true);
@@ -178,6 +232,7 @@ export class TileArtComponent implements OnDestroy {
   private announce(failed: boolean) {
     this.zone.run(() => {
       this.failed.set(failed);
+      if (failed) this.loadFailed.emit();
       this.paint();
       this.view.markForCheck();
     });

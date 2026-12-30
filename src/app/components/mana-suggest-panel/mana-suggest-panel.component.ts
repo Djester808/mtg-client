@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
   Input,
@@ -75,7 +76,7 @@ function countPips(manaCost: string): Partial<Record<ManaColor, number>> {
 @Component({
   selector: 'app-mana-suggest-panel',
   standalone: true,
-  imports: [CommonModule, LoadErrorComponent],
+  imports: [TileArtComponent, CommonModule, LoadErrorComponent],
   templateUrl: './mana-suggest-panel.component.html',
   styleUrls: ['./mana-suggest-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

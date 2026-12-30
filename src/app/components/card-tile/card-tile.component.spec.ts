@@ -1,5 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { CardTileComponent } from './card-tile.component';
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { CollectionCardDto, CardType } from '../../models/card.models';
 
 function card(details: Record<string, unknown> | null = {}): CollectionCardDto {
@@ -103,6 +104,41 @@ describe('CardTileComponent — keyboard open', () => {
     fixture.detectChanges();
     expect(image()).toBeNull();
     expect(label()).toContain('Delver of Secrets');
+  });
+
+  it('words a failed picture the way the Build screen does, from the top left', () => {
+    const { fixture, el } = render(card({ name: 'Sol Ring' }));
+    const build = TestBed.createComponent(TileArtComponent);
+    build.componentRef.setInput('name', 'Sol Ring');
+    document.body.append(el, build.nativeElement);
+    const fail = (host: HTMLElement) => {
+      host.querySelector('img')!.dispatchEvent(new Event('error'));
+      fixture.detectChanges();
+      build.detectChanges();
+    };
+    fixture.componentRef.setInput('image', '/gone.jpg');
+    build.componentRef.setInput('src', '/gone.jpg');
+    fixture.detectChanges();
+    build.detectChanges();
+    fail(el);
+    fail(build.nativeElement);
+
+    const look = (node: Element) => {
+      const s = getComputedStyle(node);
+      return [s.textAlign, s.fontSize, s.fontWeight, s.color, s.lineHeight];
+    };
+    const [name, note] = Array.from(el.querySelectorAll('.ct-placeholder > span'));
+    const message = build.nativeElement.querySelector('.message');
+    expect(look(name)).toEqual(look(message.querySelector('b')));
+    expect(look(note)).toEqual(look(message.querySelector('span')));
+    // It starts at the leading edge, not centred in the tile.
+    const range = document.createRange();
+    range.selectNodeContents(note);
+    const from = range.getBoundingClientRect().left - el.getBoundingClientRect().left;
+    expect(Math.round(from)).toBe(10);
+    expect(name.getBoundingClientRect().top - el.getBoundingClientRect().top).toBeLessThan(30);
+    el.remove();
+    build.nativeElement.remove();
   });
 
   it('gives the art one button named by the card, with nothing inside it', () => {

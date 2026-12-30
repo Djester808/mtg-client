@@ -91,10 +91,8 @@
   flex-wrap: wrap;
 }
 .art {
-  display: flex;
   flex: 0 0 22px;
-}
-img {
+  height: 30px;
   border-radius: 2px;
 }
 // A name keeps about seven letters' width; narrower than that, the details go under it.

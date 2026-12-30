@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -30,7 +31,14 @@ import { FinishPipe } from '../../pipes/finish.pipe';
 @Component({
   selector: 'app-collection-picker-dialog',
   standalone: true,
-  imports: [CommonModule, FormsModule, DialogFocusDirective, FinishPipe, TabKeysDirective],
+  imports: [
+    TileArtComponent,
+    CommonModule,
+    FormsModule,
+    DialogFocusDirective,
+    FinishPipe,
+    TabKeysDirective,
+  ],
   templateUrl: './collection-picker-dialog.component.html',
   styleUrls: ['./collection-picker-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -92,7 +92,8 @@ test('the sheet reserves the art and keeps the counter still while the scan load
       if (width <= 375) await capture(page, `sheet-${width}-${state}`);
       boxes.push({
         width,
-        art: await art.boundingBox(),
+        // The slot holds the shape: the image in it is hidden until it arrives.
+        art: await page.locator('.modal-scan').boundingBox(),
         counter: await page.locator('.modal-counter').boundingBox(),
       });
     }

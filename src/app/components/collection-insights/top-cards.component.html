@@ -7,17 +7,7 @@
       [passive]="true"
       [attr.aria-label]="card.name"
     >
-      @if (card.artUri && !failed.has(card.artUri)) {
-        <img
-          class="art"
-          [src]="card.artUri"
-          alt=""
-          loading="lazy"
-          (error)="failed.add(card.artUri)"
-        />
-      } @else {
-        <span class="art bi bi-image" aria-hidden="true"></span>
-      }
+      <app-tile-art class="art" framed [lazy]="true" [src]="card.artUri" />
       <div>
         <!-- may-truncate: Movers limits names to two lines. The list item names the full card. -->
         <strong [attr.data-may-truncate]="section().title === 'Movers since added' ? '' : null">{{

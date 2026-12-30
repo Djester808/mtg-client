@@ -113,11 +113,10 @@ $cp-pad-x: 18px;
     box-shadow 0.15s,
     transform 0.15s;
 
-  img {
+  app-tile-art {
     display: block;
     width: 100%;
     aspect-ratio: 5/7;
-    object-fit: cover;
     border-radius: 6px;
   }
 

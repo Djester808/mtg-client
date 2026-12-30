@@ -8,17 +8,13 @@
 <!-- Commander context bar -->
 <div class="sugg-commander" *ngIf="commanderCard">
   <div class="sugg-cmdr-id">
-    <div
-      class="sugg-card-art-wrap sugg-cmdr-art-wrap"
-      [class.is-loading]="artOf(commanderCard) && !isImageLoaded(artOf(commanderCard))"
-    >
-      <img
+    <div class="sugg-card-art-wrap sugg-cmdr-art-wrap">
+      <app-tile-art
+        framed
         class="sugg-card-art"
+        imageClass="sugg-card-art"
         *ngIf="artOf(commanderCard) as src"
         [src]="src"
-        alt=""
-        (load)="onImageSettled(src)"
-        (error)="onImageSettled(src)"
       />
     </div>
     <div class="sugg-cmdr-info">
@@ -134,17 +130,13 @@
         *ngFor="let s of cardsFor(cat.key); trackBy: trackByCardName"
         (click)="openDetail(s, $event)"
       >
-        <div
-          class="sugg-card-art-wrap"
-          [class.is-loading]="artOf(s.card) && !isImageLoaded(artOf(s.card))"
-        >
-          <img
+        <div class="sugg-card-art-wrap">
+          <app-tile-art
+            framed
             class="sugg-card-art"
+            imageClass="sugg-card-art"
             *ngIf="artOf(s.card) as src; else artPlaceholder"
             [src]="src"
-            alt=""
-            (load)="onImageSettled(src)"
-            (error)="onImageSettled(src)"
           />
           <ng-template #artPlaceholder>
             <div class="sugg-art-placeholder">◈</div>
@@ -340,17 +332,13 @@
         *ngFor="let c of displayCards; trackBy: trackCandidate"
         (click)="openCandidateDetail(c, $event)"
       >
-        <div
-          class="sugg-card-art-wrap"
-          [class.is-loading]="artOf(c.card) && !isImageLoaded(artOf(c.card))"
-        >
-          <img
+        <div class="sugg-card-art-wrap">
+          <app-tile-art
+            framed
             class="sugg-card-art"
+            imageClass="sugg-card-art"
             *ngIf="artOf(c.card) as src; else morePlaceholder"
             [src]="src"
-            alt=""
-            (load)="onImageSettled(src)"
-            (error)="onImageSettled(src)"
           />
           <ng-template #morePlaceholder><div class="sugg-art-placeholder">◈</div></ng-template>
         </div>

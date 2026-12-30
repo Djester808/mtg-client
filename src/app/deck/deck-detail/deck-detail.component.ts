@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { describeAiError, describeHttpError } from '../../utils/http-error.utils';
 import {
   deckStatus,
@@ -203,6 +204,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   selector: 'app-deck-detail',
   standalone: true,
   imports: [
+    TileArtComponent,
     SecondaryCommanderComponent,
     ReorderMotionDirective,
     CommonModule,
@@ -1849,7 +1851,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       grabOffsetY = startY - r.top;
       ghost.style.width = `${r.width || 120}px`;
       ghost.style.height = `${r.height || 168}px`;
-      ghost.style.backgroundImage = artEl.style.backgroundImage || '';
+      const scan = artEl.querySelector<HTMLImageElement>('.card-thumb img:not(.pending)');
+      ghost.style.backgroundImage = scan?.naturalWidth
+        ? 'url("' + scan.src + '")'
+        : artEl.style.backgroundImage;
       ghost.style.backgroundSize = 'cover';
       ghost.style.backgroundPosition = 'center';
       ghost.style.backgroundColor = '#1a1728';

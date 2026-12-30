@@ -8,20 +8,20 @@ describe('HeaderCoverArtComponent', () => {
     fixture.detectChanges();
     const el = fixture.nativeElement as HTMLElement;
     return {
-      image: el.querySelector<HTMLElement>('.header-cover-art')!.style.backgroundImage,
+      image: el.querySelector('.header-cover-art img')?.getAttribute('src'),
       placeholder: el.querySelector('.header-cover-placeholder .bi-pencil'),
     };
   }
 
   it('draws the cover picture and no placeholder', () => {
     const cover = draw('https://example.test/art.jpg');
-    expect(cover.image).toBe('url("https://example.test/art.jpg")');
+    expect(cover.image).toBe('https://example.test/art.jpg');
     expect(cover.placeholder).toBeNull();
   });
 
   it('shows a pencil while there is no cover', () => {
     const cover = draw(null);
-    expect(cover.image).toBe('none');
+    expect(cover.image).toBeUndefined();
     expect(cover.placeholder).not.toBeNull();
   });
 });

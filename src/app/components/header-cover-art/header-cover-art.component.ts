@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { NgIf } from '@angular/common';
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 
@@ -9,14 +10,11 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
 @Component({
   selector: 'app-header-cover-art',
   standalone: true,
-  imports: [NgIf],
+  imports: [TileArtComponent, NgIf],
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: contents; }'],
-  template: `<div
-    class="header-cover-art"
-    [style.backgroundImage]="uri ? 'url(' + uri + ')' : 'none'"
-    [class.no-cover]="!uri"
-  >
+  template: `<div class="header-cover-art" [class.no-cover]="!uri">
+    <app-tile-art framed class="w-full h-full" *ngIf="uri" [src]="uri" />
     <span class="header-cover-placeholder" *ngIf="!uri"
       ><i class="bi bi-pencil" aria-hidden="true"></i
     ></span>

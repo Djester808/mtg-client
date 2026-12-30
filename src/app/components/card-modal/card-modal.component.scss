@@ -741,7 +741,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     padding: 4px 0 12px;
   }
 
-  &.is-game-changer .modal-card-img {
+  &.is-game-changer .modal-scan {
     animation: modal-gc-pulse 2s ease-in-out infinite;
   }
   &.is-game-changer::before {
@@ -764,7 +764,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     z-index: layers.local(5);
   }
 
-  &.is-banned .modal-card-img {
+  &.is-banned .modal-scan {
     animation: modal-banned-pulse 2s ease-in-out infinite;
   }
   &.is-banned::before {
@@ -784,7 +784,8 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   }
 }
 
-.modal-card-img {
+.modal-scan {
+  pointer-events: auto;
   // The largest card-ratio box that fits the art area, reserved before the image
   // arrives (no load jump) and never letterboxed (max-height + object-fit left the
   // box wider than the picture, squaring off the rounded corners). Every MTG scan
@@ -805,7 +806,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   @include card-corners;
 }
 
-.modal-card-img:hover {
+.modal-scan:hover {
   cursor: crosshair;
 }
 
@@ -828,7 +829,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   z-index: layers.$z-modal + 1;
 
-  img {
+  .lens-scan {
     position: absolute;
     // The offsets are worked out from the lens's outer edge.
     margin: -$rim;
@@ -836,14 +837,14 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   }
 }
 
-.modal-art-placeholder {
+div.modal-art-placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: calc(40px * var(--text-scale, 1));
   color: var(--text-dim);
   opacity: 0.2;
-  // The box the scan takes (.modal-card-img): taller than the art area, it lay over the
+  // The box the scan takes (.modal-scan): taller than the art area, it lay over the
   // buttons above and below it.
   width: min(100cqw, calc(100cqh * 488 / 680));
   aspect-ratio: 488 / 680;
@@ -1381,7 +1382,7 @@ html[data-large-text] :host .card-modal.is-sideways {
     flex: none;
   }
 
-  .modal-card-img,
+  .modal-scan,
   .modal-art-placeholder {
     width: 100%;
   }

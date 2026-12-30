@@ -53,17 +53,18 @@
       [title]="p.setName + (p.collectorNumber ? ' #' + p.collectorNumber : '')"
       (click)="printingSelect.emit(p)"
     >
-      <span
-        class="chip-thumb"
-        [style.backgroundImage]="
-          flipped && p.scryfallId === viewedScryfallId && p.imageUriNormalBack
-            ? 'url(' + p.imageUriNormalBack + ')'
-            : p.imageUriSmall
-              ? 'url(' + p.imageUriSmall + ')'
-              : 'none'
-        "
-      >
-        <span class="chip-placeholder" *ngIf="!p.imageUriSmall">◈</span>
+      <span class="chip-thumb">
+        <app-tile-art
+          framed
+          class="w-full h-full"
+          *ngIf="
+            (flipped && p.scryfallId === viewedScryfallId && p.imageUriNormalBack) ||
+              p.imageUriSmall as src;
+            else blank
+          "
+          [src]="src"
+        />
+        <ng-template #blank><span class="chip-placeholder">◈</span></ng-template>
         <span class="chip-viewing-banner" *ngIf="p.scryfallId === viewedScryfallId">Viewing</span>
         <span class="chip-owned-banner" *ngIf="ownsPrinting(p.scryfallId)">
           <i class="bi bi-check-lg"></i> Owned
