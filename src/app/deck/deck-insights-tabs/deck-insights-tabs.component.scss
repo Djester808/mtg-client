@@ -1,4 +1,5 @@
 @use '../../../styles/controls' as *;
+@use '../../../styles/layers';
 
 :host {
   display: block;
@@ -7,7 +8,7 @@
   // Stays over the charts that scroll under it, with a line so they end somewhere.
   position: sticky;
   top: 0;
-  z-index: 1;
+  z-index: layers.local(1);
   background: var(--bg-deep);
   border-bottom: 1px solid var(--border-dim);
 }
