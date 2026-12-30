@@ -8,6 +8,7 @@ import { ForumApiService } from '../../services/forum-api.service';
 import { ToastService } from '../../services/toast.service';
 import { ForumActions } from './forum.actions';
 import { ForumEffects } from './forum.effects';
+import { PublishWindow } from './publish-window';
 
 describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', () => {
   const cases: [number, unknown, string][] = [
@@ -60,6 +61,34 @@ describe('ForumEffects — a publish or comment that failed (MtgEngine#1066)', (
       expect(seen).toEqual([ForumActions.addCommentFailure({ error: said })]);
     });
   }
+});
+
+describe('ForumEffects — a refusal is said once (MtgEngine#1128)', () => {
+  it('toasts a refused publication only once its window is closed, and other refusals always', () => {
+    const actions = new Subject<Action>();
+    const error = jasmine.createSpy('error');
+    TestBed.configureTestingModule({
+      providers: [
+        ForumEffects,
+        provideMockStore(),
+        provideMockActions(() => actions),
+        { provide: ForumApiService, useValue: {} },
+        { provide: ToastService, useValue: { error } },
+      ],
+    });
+    TestBed.inject(ForumEffects).notifyFailure$.subscribe();
+    const shown = TestBed.inject(PublishWindow);
+
+    shown.open = true;
+    actions.next(ForumActions.publishDeckFailure({ error: 'Deck not found' }));
+    expect(error).not.toHaveBeenCalled();
+    actions.next(ForumActions.addCommentFailure({ error: 'Comment refused' }));
+    expect(error.calls.allArgs()).toEqual([['Comment refused']]);
+
+    shown.open = false;
+    actions.next(ForumActions.publishDeckFailure({ error: 'Deck not found' }));
+    expect(error.calls.allArgs()).toEqual([['Comment refused'], ['Deck not found']]);
+  });
 });
 
 describe('ForumEffects — a post that did not load', () => {

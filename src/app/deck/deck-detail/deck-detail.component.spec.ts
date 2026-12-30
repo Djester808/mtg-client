@@ -22,6 +22,8 @@ import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-
 import { DeckActions } from '../../store/deck/deck.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
 import { forumReducer } from '../../store/forum/forum.reducer';
+import { ForumActions } from '../../store/forum/forum.actions';
+import { PublishWindow } from '../../store/forum/publish-window';
 import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
@@ -4498,13 +4500,74 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
       el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
     ).toBe('Publish to Forum');
     const description = dialog.querySelector('textarea')!;
-    expect(description.getAttribute('aria-label')).toBe('Description');
+    expect(description.labels[0]?.textContent?.trim()).toBe('Description (optional)');
     expect(document.activeElement).toBe(description);
 
     press(description, 'Escape');
     fixture.detectChanges();
     expect(component.showPublishModal).toBeFalse();
     expect(document.activeElement).toBe(opener);
+  });
+
+  it('keeps a refused publication open with its draft and clears the error on retry', async () => {
+    const deck = makeDeck([], 'commander');
+    const fixture = await configure([
+      provideStore({ deck: deckReducer, forum: forumReducer }),
+      breakpoints(signal(false)),
+    ]);
+    fixture.detectChanges();
+    const store = TestBed.inject(Store);
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const shown = TestBed.inject(PublishWindow);
+    root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
+    fixture.detectChanges();
+    expect(shown.open).withContext('the window says its own refusal').toBeTrue();
+    root.querySelector<HTMLButtonElement>('.publish-modal-cancel')!.click();
+    fixture.detectChanges();
+    expect(shown.open).withContext('closed, so the toast says it').toBeFalse();
+    root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
+    fixture.detectChanges();
+    const field = root.querySelector<HTMLTextAreaElement>('.publish-modal textarea')!;
+    field.value = '  Keep these notes  ';
+    field.dispatchEvent(new Event('input'));
+    const submit = root.querySelector<HTMLButtonElement>('.publish-modal-submit')!;
+    const dispatch = spyOn(store, 'dispatch').and.callThrough();
+    submit.click();
+    fixture.detectChanges();
+    submit.click();
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      ForumActions.publishDeck({ deckId: deck.id, description: 'Keep these notes' }),
+    );
+    expect(root.contains(submit)).toBeTrue();
+    expect(field.readOnly).toBeTrue();
+    expect(submit.textContent!.trim()).toBe('Publishing…');
+    store.dispatch(ForumActions.publishDeckFailure({ error: 'Deck not found' }));
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal [role=alert]')?.textContent?.trim()).toBe(
+      'Deck not found',
+    );
+    expect(field.readOnly).toBeFalse();
+    expect(field.value).toBe('  Keep these notes  ');
+    submit.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
+    expect(field.readOnly).toBeTrue();
+    store.dispatch(
+      ForumActions.publishDeckSuccess({
+        post: {
+          id: 'post',
+          deckId: deck.id,
+        } as import('../../models/forum.models').ForumPostSummary,
+      }),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal')).toBeNull();
+    expect(shown.open).toBeFalse();
+    root.querySelector<HTMLButtonElement>('button.publish-btn')!.click();
+    fixture.destroy();
+    expect(shown.open).withContext('the page left with its window open').toBeFalse();
   });
 
   it('the format picker is a menu: focus goes in, arrows move, Escape closes it back to its button', async () => {

@@ -153,7 +153,8 @@ import {
 import { deckExportOptions } from '../deck-export-options';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { ForumActions } from '../../store/forum/forum.actions';
-import { selectForumPublishLoading } from '../../store/forum/forum.selectors';
+import { selectForumError, selectForumPublishLoading } from '../../store/forum/forum.selectors';
+import { PublishWindow } from '../../store/forum/publish-window';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { CardOpenDirective } from '../../shared/card-open.directive';
@@ -594,6 +595,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.publicationDrafts.write('publish', this.deckId, value);
   }
   publishLoading = false;
+  publishError = '';
+  private readonly forumError = inject(Store).selectSignal(selectForumError);
+  private readonly publishWindow = inject(PublishWindow);
 
   tokenCardCache = new Map<string, CardDto | null>();
   landCardCache = new Map<string, CardDto | null>();
@@ -815,6 +819,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       .select(selectForumPublishLoading)
       .pipe(takeUntil(this.destroy$))
       .subscribe((loading) => {
+        // The forum shares one error across actions. Read it only as this save finishes.
+        if (this.publishLoading) {
+          this.publishError = this.forumError() ?? '';
+          if (!this.publishError) this.closePublishModal();
+        }
         this.publishLoading = loading;
         this.cdr.markForCheck();
       });
@@ -922,6 +931,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cardProbeSize?.disconnect();
     if (this.boardBumpTimer) clearTimeout(this.boardBumpTimer);
     if (this.commanderBumpTimer) clearTimeout(this.commanderBumpTimer);
+    this.publishWindow.open = false;
   }
 
   goBack(): void {
@@ -929,7 +939,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   openPublishModal(): void {
+    this.publishError = '';
     this.showPublishModal = true;
+    this.publishWindow.open = true;
     this.publicationText =
       this.publicationDrafts.read(
         'publish',
@@ -940,6 +952,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   closePublishModal(): void {
     this.showPublishModal = false;
+    this.publishWindow.open = false;
   }
 
   /** The export dialog's formats and fetch for the open deck; built once on open, not on every check. */
@@ -963,14 +976,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   submitPublish(): void {
-    if (!this.currentDeck) return;
+    if (this.publishLoading || !this.currentDeck) return;
+    this.publishError = '';
     this.store.dispatch(
       ForumActions.publishDeck({
         deckId: this.currentDeck.id,
         description: this.publishDescription.trim() || null,
       }),
     );
-    this.showPublishModal = false;
   }
 
   // ---- Sort & filter ----------------------------------------

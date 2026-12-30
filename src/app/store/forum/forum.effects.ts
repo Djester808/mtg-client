@@ -20,6 +20,7 @@ import {
 import { AuthActions } from '../auth/auth.actions';
 import { ForumActions } from './forum.actions';
 import { ForumApiService } from '../../services/forum-api.service';
+import { PublishWindow } from './publish-window';
 import { ToastService } from '../../services/toast.service';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 import {
@@ -37,6 +38,7 @@ export class ForumEffects {
   );
   private readonly store = inject(Store);
   private readonly drafts = inject(OwnerDraftsService);
+  private readonly publishWindow = inject(PublishWindow);
 
   /**
    * Marks the draft as sent and unanswered, then as answered. Here, not in the page: the reader
@@ -289,7 +291,10 @@ export class ForumEffects {
           ForumActions.deleteCommentFailure,
           ForumActions.loadMoreCommentsFailure,
         ),
-        tap(({ error }) => this.toast.error(error)),
+        tap(({ type, error }) => {
+          if (type === ForumActions.publishDeckFailure.type && this.publishWindow.open) return;
+          this.toast.error(error);
+        }),
       ),
     { dispatch: false },
   );

@@ -1,9 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import type { BrowserContext, Page } from '@playwright/test';
-import { DECK_READY, openDeckDrawer, type DeckDrawerName } from './support/deck-page';
+import type { BrowserContext, Locator, Page } from '@playwright/test';
+import { DECK_READY, pickMore, openDeckDrawer, type DeckDrawerName } from './support/deck-page';
 import {
   capture,
+  ctlHeight,
+  openDialog,
+  textScale,
+  tokenDump,
   expect,
   fonts,
   noClippedControls,
@@ -28,6 +32,7 @@ import {
 // has, one colour so a source row reads 100 %, and the land advice the Mana drawer asks for.
 
 const DECK = 'd0000000-0000-4000-8000-000000000604';
+
 const ART = 'https://cards.scryfall.io/art_crop/front';
 const COMMANDER = {
   name: 'Asmoranomardicadaistinaculdacar',
@@ -337,6 +342,145 @@ async function openShowMore(
   await expect(page.locator('.sugg-more-modal .sugg-chip--clear')).toBeVisible();
   await settle(page);
 }
+
+// Compare real title bars, including the case where no count can push Close to the right.
+test('deck windows match New Deck with and without a count and return focus', async ({
+  page,
+  context,
+}, info) => {
+  test.setTimeout(120000);
+  const sizes = [page.viewportSize()!];
+  if (info.project.name === 'se-375') sizes.push({ width: 320, height: 568 });
+  const ref = await context.newPage();
+  await openScreen(ref, context, 'decks');
+  await fonts(ref, 'dejavu');
+  const create = await openDialog(ref, 'New Deck');
+  await create.locator('#create-deck-name').fill('Faeries');
+  const measure = async (window: Locator, name: string) => {
+    await settle(window.page());
+    await capture(window.page(), name);
+    if (process.env['CAPTURE_DIR']) await tokenDump(window.locator('*:visible'), name);
+    return window.evaluate((el) => {
+      const title = document.getElementById(el.getAttribute('aria-labelledby')!)!;
+      const css = getComputedStyle(title);
+      const close = el.querySelector('[aria-label="Close"]')?.getBoundingClientRect();
+      const box = el.getBoundingClientRect();
+      return {
+        font: css.fontFamily,
+        size: css.fontSize,
+        weight: css.fontWeight,
+        color: css.color,
+        spacing: css.letterSpacing,
+        transform: css.textTransform,
+        close: close && [Math.round(box.right - close.right), close.width, close.height],
+        actions: Array.from(
+          el.querySelectorAll('.modal-actions button,.publish-modal-actions button'),
+          (b) => [b.getBoundingClientRect().height, getComputedStyle(b).backgroundColor],
+        ),
+      };
+    });
+  };
+  await openShowMore(page, context);
+  const more = page.locator('.sugg-more-modal');
+  const publish = page.locator('.publish-modal');
+  const references = new Map<string, Awaited<ReturnType<typeof measure>>>();
+  const visit = async (target: Locator, label: string) => {
+    await sweep(page, {
+      widths: sizes,
+      scales: [1, 2],
+      each: async ({ width, height, scale }) => {
+        const key = width + '-' + scale;
+        if (!references.has(key)) {
+          await resize(ref, { width, height });
+          await textScale(ref, scale!);
+          references.set(key, await measure(create, 'new-deck-' + key));
+        }
+        const baseline = references.get(key)!;
+        const actual = await measure(target, label + '-' + key);
+        expect.soft(actual, label + ' ' + key).toEqual({
+          ...baseline,
+          actions: label === 'publish' ? baseline.actions : [],
+        });
+        if (label === 'results') {
+          const lines = await target
+            .locator('h2')
+            .evaluate((el) =>
+              Math.round(
+                el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).lineHeight),
+              ),
+            );
+          expect
+            .soft(lines, 'The count leaves the title room for whole phrases')
+            .toBeLessThanOrEqual(2);
+        }
+        if (label === 'publish') {
+          const submit = target.locator('.publish-modal-submit');
+          await submit.scrollIntoViewIfNeeded();
+          await expect(submit).toBeInViewport({ ratio: 1 });
+          await capture(page, 'actions-' + key);
+          await target.locator('label').evaluate((el) => (el.parentElement!.scrollTop = 0));
+        }
+        const heightPx = ctlHeight(info.project.use.hasTouch, width);
+        expect.soft(actual.close).toEqual([19, heightPx, heightPx]);
+        expect.soft(await target.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+      },
+    });
+    await resize(page, sizes[0]);
+    await textScale(page, 1);
+  };
+  await expect(more.locator('h2')).toHaveText('New from Latest Sets');
+  await visit(more, 'results');
+  await page.route('**/api/cards/candidates*', (r) => r.fulfill(json({ cards: [], total: 0 })), {
+    times: 1,
+  });
+  const query = page.waitForRequest('**/api/cards/candidates*');
+  const search = more.locator('input').first();
+  await search.fill('no-such-card');
+  expect(Object.fromEntries(new URL((await query).url()).searchParams)).toEqual({
+    commanderOracleId: COMMANDER.oracleId,
+    scope: 'latest',
+    limit: '30',
+    offset: '0',
+    types: 'Creature',
+    q: 'no-such-card',
+    rank: 'relevance',
+  });
+  await expect(more.getByText('No cards match those filters.')).toBeVisible();
+  await visit(more, 'empty');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.sugg-more-btn').first()).toBeFocused();
+  await page.locator('.sugg-close').click();
+  const direct = page.locator('button.publish-btn');
+  const compact = !(await direct.isVisible());
+  if (compact) await pickMore(page, 'Publish');
+  else await direct.click();
+  await expect(publish.getByLabel('Description (optional)')).toBeFocused();
+  await expect(publish.locator('h2')).toHaveText('Publish to Forum');
+  await expect(publish.locator('.publish-modal-actions button')).toHaveText(['Cancel', 'Publish']);
+  await visit(publish, 'publish');
+  await page.keyboard.press('Shift+Tab');
+  await expect(publish.locator('.modal-close-btn')).toBeFocused();
+  await page.keyboard.press('Shift+Tab');
+  await expect(publish.locator('.publish-modal-submit')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(publish.locator('.modal-close-btn')).toBeFocused();
+  await page.route('**/api/forum', (r) =>
+    r.fulfill({ status: 404, json: { detail: 'Deck not found' } }),
+  );
+  // Trailing spaces only: they prove the trim without indenting the captured text.
+  await publish.locator('textarea').fill('My deck  ');
+  const sent = page.waitForRequest('**/api/forum');
+  await publish.locator('.publish-modal-submit').click();
+  expect((await sent).postDataJSON()).toEqual({ deckId: DECK, description: 'My deck' });
+  await expect(publish.getByRole('alert')).toHaveText('Deck not found');
+  // The open window says it; no toast says it a second time.
+  await expect(page.getByText('Deck not found')).toHaveCount(1);
+  await capture(page, 'refused');
+  await expect(publish.locator('textarea')).toHaveValue('My deck  ');
+  await page.keyboard.press('Escape');
+  await expect(compact ? page.locator('.deck-more-btn') : direct).toBeFocused();
+  await ref.close();
+});
 
 /** Every chip's box and type size, and the chosen chips' label contrast on their fill. */
 async function measureChips(page: Page) {

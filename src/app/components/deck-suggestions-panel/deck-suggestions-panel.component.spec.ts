@@ -327,6 +327,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     expect(
       document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
     ).toBe(component.categories[0].label);
+    expect(dialog.querySelector('h2')?.id).toBe('sugg-more-title');
     expect(dialog.contains(document.activeElement)).toBeTrue();
     expect(dialog.querySelector('.sugg-more-close')!.getAttribute('aria-label')).toBe('Close');
     // Types are many-of-N, so each is a toggle; mana value and sort are radio groups (#648).
