@@ -175,7 +175,11 @@ test('rotation keeps the selected tab, printing and pending count', async ({ pag
   await modal.locator('.fc-inc').tap();
   const put = await request;
   expect(put.method()).toBe('PUT');
-  expect(put.postDataJSON()).toEqual({ quantity: 2, quantityFoil: 0 });
+  expect(put.postDataJSON()).toEqual({
+    quantity: 2,
+    quantityFoil: 0,
+    seen: { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+  });
   const tab = modal.getByRole('tab', { name: 'Rulings' });
   await tab.tap();
   try {

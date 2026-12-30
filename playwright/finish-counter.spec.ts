@@ -131,7 +131,15 @@ test('the menu offers foil and etched; adding one gives it a row and moves focus
   await counter.getByRole('button', { name: 'Add an etched copy' }).click();
   await expect.poll(() => rowsOf(counter)).toEqual(['Regular 2', '◆Etched 1']);
   expect(server.writes).toEqual([
-    { method: 'PUT', body: { quantity: 2, quantityFoil: 0, quantityEtched: 1 } },
+    {
+      method: 'PUT',
+      body: {
+        quantity: 2,
+        quantityFoil: 0,
+        quantityEtched: 1,
+        seen: { board: 'main', quantity: 2, quantityFoil: 0, quantityEtched: 0 },
+      },
+    },
   ]);
   await expect(counter.getByRole('button', { name: 'Add an etched copy' })).toBeFocused();
   // Only foil is left: no menu, the button names it.

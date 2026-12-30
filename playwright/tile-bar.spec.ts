@@ -361,7 +361,23 @@ for (const copies of [0, 4, 99]) {
       await bar.getByRole('button', { name: `Add a ${finish} copy of Arcane Signet` }).click();
       await expect
         .poll(() => server.writes)
-        .toEqual([{ method: 'PUT', body: { quantity: 0, quantityFoil: 0, [field]: copies + 1 } }]);
+        .toEqual([
+          {
+            method: 'PUT',
+            body: {
+              quantity: 0,
+              quantityFoil: 0,
+              [field]: copies + 1,
+              seen: {
+                board: 'main',
+                quantity: 0,
+                quantityFoil: 0,
+                quantityEtched: 1,
+                [field]: copies,
+              },
+            },
+          },
+        ]);
       await expect.poll(() => shown(bar)).toBe(mark + (copies + 1));
     });
   }
@@ -868,7 +884,15 @@ for (const keys of [false, true]) {
         } else await button.click();
         await expect
           .poll(() => server.writes[i])
-          .toEqual({ method: 'PUT', body: { quantity: 2, quantityFoil: n } });
+          .toEqual({
+            method: 'PUT',
+            body: {
+              quantity: 2,
+              quantityFoil: n,
+              // The foil count before each of the three presses.
+              seen: { board: 'main', quantity: 2, quantityFoil: [1, 2, 3][i], quantityEtched: 2 },
+            },
+          });
         await expect(button).toBeFocused();
         await expect(foil.getByRole('menuitemradio')).toHaveAccessibleName(
           'Foil, ' + n + ' copies',
