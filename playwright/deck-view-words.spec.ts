@@ -1,3 +1,4 @@
+import type { BrowserContext, Locator, Page } from '@playwright/test';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
 import { openDeckView, pickDeckLayout, viewTrigger } from './support/deck-view';
@@ -439,4 +440,87 @@ test('the moved controls work from the keyboard and give focus back', async ({
   await expect(page.getByRole('menuitem', { name: /^Publish$/ })).toHaveCount(0);
   await page.getByRole('menuitem', { name: 'Published' }).press('Enter');
   await expect(page).toHaveURL(/\/community\/forum/);
+});
+
+const LONG_NAME = 'The Grand Archive of Forgotten Ink, Trades and Wants, Vol. 2';
+
+async function openNamed(page: Page, context: BrowserContext, name: string, tags: string[]) {
+  const deck = deck100();
+  await page.route('**/api/decks/' + deck.id, (r) =>
+    r.fulfill({ json: { ...deck, name, tags, format: 'commander' } }),
+  );
+  await openRoute(page, context, {
+    id: 'deck',
+    path: DECK,
+    ready: '.deck-status-btn',
+    signedIn: true,
+  });
+}
+
+test('a small phone at large text reaches Add cards and the first card', async ({
+  page,
+  context,
+}, info) => {
+  await resize(page, { width: 320, height: 568 });
+  await openNamed(page, context, LONG_NAME, []);
+  await textScale(page, 2);
+  await settle(page);
+  // Scrolled by the wheel alone: a locator's own click would also scroll a clipping shell,
+  // which no finger can.
+  const reach = async (target: Locator) => {
+    for (let turn = 0; turn < 20; turn++) {
+      const box = (await target.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + Math.min(box.height / 2, 20);
+      const hit = await target.evaluate(
+        (el, at) => el.contains(document.elementFromPoint(at.x, at.y)),
+        { x, y },
+      );
+      if (hit) return { x, y };
+      await page.mouse.move(160, 300);
+      await page.mouse.wheel(0, y > 300 ? 120 : -120);
+      await settle(page);
+    }
+    throw new Error('not reachable by scrolling');
+  };
+  const at = await reach(page.locator('.groups-area .ct-art').first());
+  // A finger's tap raises the tile's sheet; a mouse opens the card with a double click.
+  if (info.project.use.hasTouch) {
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(page.locator('.qty-sheet')).toBeVisible();
+    await page.locator('.qty-sheet-close').click();
+    await expect(page.locator('.qty-sheet')).toBeHidden();
+  } else {
+    await page.mouse.dblclick(at.x, at.y);
+    await expect(page.locator('.card-modal')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.card-modal')).toBeHidden();
+  }
+  const add = await reach(page.locator('.header-add-btn'));
+  await page.mouse.click(add.x, add.y);
+  await expect(page.locator('app-card-search-panel.is-open')).toBeVisible();
+});
+
+test('Rename and the tags have their own hit areas', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'Rename is on the title line when wide');
+  for (const [width, tags] of [
+    [1280, []],
+    [1280, ['Budget', 'Tokens']],
+    [1920, Array.from({ length: 30 }, (_, i) => 'Tag number ' + i)],
+  ] as const) {
+    await resize(page, { width, height: 800 });
+    await openNamed(page, context, 'Layout check deck', [...tags]);
+    await settle(page);
+    const rename = (await page.locator('.detail-header .rename-btn').boundingBox())!;
+    const row = page.locator('.detail-header :is(.deck-tag-summary, .deck-tag-input)');
+    for (const control of await row.filter({ visible: true }).all()) {
+      const box = (await control.boundingBox())!;
+      const apart =
+        box.y >= rename.y + rename.height - 0.5 ||
+        box.x >= rename.x + rename.width - 0.5 ||
+        box.x + box.width <= rename.x + 0.5;
+      expect(apart, `${width}: ${JSON.stringify({ rename, box })}`).toBe(true);
+    }
+    expect((await page.locator('.detail-header').boundingBox())!.height).toBeCloseTo(81, 0);
+  }
 });

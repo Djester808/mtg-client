@@ -175,7 +175,18 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
           await expect(view.locator('.full-words')).toBeHidden();
         }
         expect(b.card!.top, where).toBeGreaterThanOrEqual(view.top + view.height);
-        expect(b.card!.top, where).toBeLessThanOrEqual(view.top + (scale === 1 ? 110 : 150));
+        // At large text every column is narrow, and a narrow heading is two lines since #1157
+        // (the name, then its count), so the first card sits one heading line lower.
+        const second =
+          scale === 1
+            ? 0
+            : await page
+                .locator('.group-label')
+                .first()
+                .evaluate((label) => parseFloat(getComputedStyle(label).lineHeight));
+        expect(b.card!.top, where).toBeLessThanOrEqual(
+          view.top + (scale === 1 ? 110 : 150 + second),
+        );
         if (scale === 1 && state === 'normal')
           expect(b.card!.top, where).toBeLessThanOrEqual(width >= 744 ? 360 : 400);
         if (width === 744 && state === 'normal' && scale === 1) {
@@ -615,13 +626,16 @@ test('at 200% text a phone keeps headings whole and Free arrange shows a card', 
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await settle(page);
-    const name = await page
+    // The words' own lines: since #1157 the box keeps room for a second line of a long name.
+    const lines = await page
       .locator('.free-col-label')
       .first()
-      .evaluate(
-        (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize),
-      );
-    expect(name, `column name lines at ${scale}x`).toBeLessThan(2);
+      .evaluate((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return new Set(Array.from(words.getClientRects(), (r) => Math.round(r.top))).size;
+      });
+    expect(lines, `column name lines at ${scale}x`).toBe(1);
   }
 });
 

@@ -3470,8 +3470,8 @@ app-deck-detail {
     // The em of the queries below, so they grow with the text.
     font-size: calc(16px * var(--text-scale, 1));
     border-bottom: 1px solid var(--ctl-border);
-    padding-bottom: 4px;
-    margin-bottom: 6px;
+    padding-bottom: 2px;
+    margin-bottom: 4px;
   }
 
   .group-heading {
@@ -3490,7 +3490,7 @@ app-deck-detail {
     min-width: 0;
     font-size: calc(16px * var(--text-scale, 1));
     font-weight: 700;
-    line-height: 1.25;
+    line-height: 1.2;
     overflow-wrap: anywhere;
     color: var(--text-primary);
   }
@@ -3498,7 +3498,7 @@ app-deck-detail {
   .group-count,
   .group-line {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    line-height: 1.35;
+    line-height: 1.25;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     color: var(--text-secondary);
@@ -4420,7 +4420,7 @@ app-deck-detail {
     padding-bottom: 24px;
 
     .group-header {
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
   }
 

@@ -281,6 +281,20 @@ $board-full-names: 1100px;
     }
   }
 
+  // A long name at large text can leave a phone's header no room for a board under it
+  // (MtgEngine#1157). The board keeps a usable height and the shell scrolls, as the binder's.
+  @include upto($bp-phone) {
+    app-deck-detail > .detail-shell:not(.deck-building):has(> .detail-header) {
+      overflow-y: auto;
+      > .detail-body {
+        min-height: 320px;
+      }
+      > .validation-bar {
+        flex-shrink: 0;
+      }
+    }
+  }
+
   // Short (`$bp-short`) and under `$bp-phone` wide: an upright small phone, or 400% zoom. At
   // 200% text the deck's header took all but 24 px of the screen, so no board or drawer button
   // could be scrolled into it (MtgEngine#844). The header scrolls away with the page and the
@@ -1268,12 +1282,18 @@ $board-full-names: 1100px;
         .free-col-header .free-col-label {
           min-height: 0;
         }
-        // The tools join the count's line, so a card is still on the first screen.
+        // The tools join the count's line, so a card is still on the first screen. A price
+        // too long to share that line takes its own, at the right.
         .free-col-header .group-heading {
-          grid-template-columns: auto 1fr auto;
-          grid-template-areas:
-            'name name name'
-            'count tools price';
+          display: flex;
+          flex-wrap: wrap;
+
+          .group-label {
+            flex-basis: 100%;
+          }
+          .group-line {
+            margin-inline-start: auto;
+          }
         }
         // An empty board has no card to make room for: the tools stay above its Add cards.
         &:not(:has(> .empty-state)) > .free-bar {

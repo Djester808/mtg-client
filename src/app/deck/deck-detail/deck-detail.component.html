@@ -153,9 +153,12 @@
             [class.bi-question-circle]="s.state === 'unchecked'"
             [class.bi-hourglass-split]="s.state === 'checking'"
           ></i>
+          <!-- A narrow button wraps between the two: the verdict is never cut. -->
           <span
             >{{ formatName(deck.format)
-            }}<ng-container *ngIf="status(deck) as s"> · {{ s.label }}</ng-container></span
+            }}<ng-container *ngIf="status(deck) as s">
+              · <span class="deck-status-verdict">{{ s.label }}</span></ng-container
+            ></span
           >
         </button>
         @if (!buildSpeaks) {

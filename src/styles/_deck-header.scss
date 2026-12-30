@@ -67,8 +67,11 @@
     .header-name-wrap {
       gap: 4px;
     }
+    // The target's overhang goes up, off the tags' line under the title; the pencil stays
+    // centred on the title.
     .rename-btn {
-      margin-block: calc((var(--title-line) - var(--ctl-h)) / 2);
+      margin-block: min(0px, calc(var(--title-line) - var(--ctl-h))) 0;
+      padding-top: max(0px, calc(var(--ctl-h) - var(--title-line)));
     }
   }
 
@@ -95,7 +98,8 @@
   // A phone or its rail: the status takes what the commander's icon leaves of the row.
   .detail-header.compact .deck-line--facts.is-filled .deck-status-btn {
     flex: 1 1 0;
-    min-width: 0;
+    // Never narrower than a word: the icon goes under it first.
+    min-width: min-content;
     // The rail is too narrow to share: the verdict stays one line and the icon goes under it.
     @include short {
       flex-basis: max-content;
@@ -121,7 +125,8 @@
     flex: 1 1 7em;
     min-width: 7em;
     height: max(24px, var(--meta-line));
-    margin-block: min(0px, calc((var(--meta-line) - 24px) / 2));
+    // Its overhang goes down, away from Rename above.
+    margin-block: 0 min(0px, calc(var(--meta-line) - 24px));
     padding: 0;
     background: transparent;
     border: none;
@@ -295,7 +300,9 @@
   }
 
   .deck-status-btn {
-    overflow-wrap: anywhere;
+    .deck-status-verdict {
+      white-space: nowrap;
+    }
     @include from($bp-nav) {
       // No percentage: it counts as nothing when the group is sized, which then wraps.
       min-width: 17em;
