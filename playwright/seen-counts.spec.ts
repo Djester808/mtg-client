@@ -159,7 +159,7 @@ async function controls(page: Page, side = false) {
 }
 
 /** Binder Build with a catalog that answers every search with `found`. */
-async function buildSearch(page: Page, found: unknown[]) {
+async function buildSearch(page: Page, found: readonly unknown[]) {
   const rest = deck100()
     .cards.slice(0, 12)
     .map((c) => ({ ...c, cardDetails: { ...c.cardDetails, cardId: c.oracleId } }));
