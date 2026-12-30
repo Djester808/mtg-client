@@ -555,7 +555,11 @@
               [attr.data-group-key]="group.key"
             >
               <ng-container
-                *ngFor="let card of getOrderedListCards(group.key, group.cards); let i = index"
+                *ngFor="
+                  let card of getOrderedListCards(group.key, group.cards);
+                  let i = index;
+                  trackBy: trackByCardId
+                "
               >
                 <div
                   class="drop-line"
@@ -664,7 +668,11 @@
               [attr.data-group-key]="group.key"
             >
               <ng-container
-                *ngFor="let card of getOrderedListCards(group.key, group.cards); let i = index"
+                *ngFor="
+                  let card of getOrderedListCards(group.key, group.cards);
+                  let i = index;
+                  trackBy: trackByCardId
+                "
               >
                 <div
                   class="drop-line"

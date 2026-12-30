@@ -104,6 +104,7 @@ import { CollectionCardModalComponent } from './collection-card-modal.component'
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { CardSideListComponent } from '../../components/card-side-list/card-side-list.component';
 import { BuildToggleComponent } from '../../components/build-toggle/build-toggle.component';
+import { BodyClassDirective } from '../../shared/body-class.directive';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { CollectionSelectBarComponent } from './collection-select-bar.component';
 import { CollectionMoveFlow } from './collection-move-flow.service';
@@ -158,6 +159,7 @@ function copyFinish(finish: CardFinish): CopyFinish {
     CollectionSelectBarComponent,
     CardSearchPanelComponent,
     CardSideListComponent,
+    BodyClassDirective,
     BuildToggleComponent,
     CoverPickerModalComponent,
     CardScannerComponent,
