@@ -4190,11 +4190,6 @@ app-deck-detail {
         padding-inline: 1.5px;
       }
     }
-    .col-label-input {
-      @media (hover: hover) and (pointer: fine) {
-        font-size: calc(14px * var(--text-scale, 1));
-      }
-    }
   }
 
   // Empty columns reserve the same line as priced ones.
@@ -4217,6 +4212,15 @@ app-deck-detail {
     font-weight: 700;
     padding: 3px 6px;
     outline: none;
+  }
+
+  // The narrow heading's size. After the field's own rule, which it has to beat.
+  @container group-head (width < 11em) {
+    .col-label-input {
+      @media (hover: hover) and (pointer: fine) {
+        font-size: calc(14px * var(--text-scale, 1));
+      }
+    }
   }
 
   .drop-line {

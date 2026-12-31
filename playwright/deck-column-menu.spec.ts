@@ -248,14 +248,13 @@ test('hover, open and focus paint a small box on the dots that covers no letter'
 test('the rename field has the heading size with a mouse and 16px under a finger', async ({
   page,
 }, info) => {
-  const heading = await labels(page)
-    .first()
-    .evaluate((el) => getComputedStyle(el).fontSize);
+  // Eight columns, so that the wide screen's headings are the small ones.
+  for (let i = 0; i < 6; i++) await page.locator('.add-col-btn').click();
+  await settle(page);
+  const touch = !!info.project.use.hasTouch;
+  if (!touch) await expect(labels(page).first()).toHaveCSS('font-size', '14px');
   await labels(page).first().dblclick();
-  await expect(page.locator('.col-label-input')).toHaveCSS(
-    'font-size',
-    info.project.use.hasTouch ? '16px' : heading,
-  );
+  await expect(page.locator('.col-label-input')).toHaveCSS('font-size', touch ? '16px' : '14px');
 });
 
 test('a finger held on a heading and lifted selects nothing', async ({ page, context }, info) => {
