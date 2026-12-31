@@ -10,7 +10,11 @@
   </div>
 
   <!-- Header -->
-  <header class="detail-header" [class.compact]="compactHeader">
+  <header
+    class="detail-header"
+    [class.compact]="compactHeader"
+    [class.has-commander]="hasCommander"
+  >
     <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
       <!-- Keep tab order in reading order in both the compact and wide headers. -->
       <div class="deck-line deck-line--title">
@@ -101,6 +105,9 @@
         />
         <div class="deck-controls">
           <ng-container *ngIf="!compactHeader">
+            <div class="deck-cmdr-space" *ngIf="hasCommanders(deck.format)">
+              <ng-container *ngTemplateOutlet="commander"></ng-container>
+            </div>
             <ng-container *ngTemplateOutlet="rules"></ng-container>
           </ng-container>
           <div class="deck-actions">
@@ -169,22 +176,30 @@
             [status]="status(deck)"
           ></app-deck-check-announcer>
         }
+      </ng-template>
+      <ng-template #commander>
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
-          *ngIf="hasCommanders(deck.format)"
-          [title]="commanderName(deck) ?? 'Choose commander'"
+          appLabelFit
           [class.is-icon]="commanderIconOnly"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
-          [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
+          [attr.aria-label]="'Commander: ' + (commanderName(deck).full ?? 'none chosen')"
           (click)="openSidePanel('commander')"
         >
-          <i class="bi bi-person-badge" aria-hidden="true"></i>
-          <!-- may-truncate: the button keeps its height; its label and tooltip carry both names. -->
-          <span class="deck-cmdr-name" data-may-truncate>{{
-            commanderName(deck, true) ?? 'Choose commander'
-          }}</span>
+          <i #fitIcon class="bi bi-person-badge" aria-hidden="true"></i>
+          <span #fitSlot class="deck-cmdr-slot" aria-hidden="true">
+            <span #fitText class="deck-cmdr-name">{{
+              commanderName(deck).full ?? 'Choose commander'
+            }}</span>
+            <span #fitFront class="deck-cmdr-name" hidden>{{ commanderName(deck).front }}</span>
+          </span>
+          <span
+            class="deck-cmdr-hint"
+            aria-hidden="true"
+            [title]="'Commander: ' + (commanderName(deck).full ?? 'none chosen')"
+          ></span>
         </button>
       </ng-template>
       <ng-template #totals>
@@ -209,6 +224,9 @@
         *ngIf="compactHeader"
       >
         <ng-container *ngTemplateOutlet="rules"></ng-container>
+        @if (hasCommanders(deck.format)) {
+          <ng-container *ngTemplateOutlet="commander"></ng-container>
+        }
       </div>
 
       <div class="deck-line deck-line--actions" *ngIf="compactHeader">

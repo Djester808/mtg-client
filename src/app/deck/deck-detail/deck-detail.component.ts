@@ -137,6 +137,7 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
 import { HeaderFitDirective } from '../deck-header/header-fit.directive';
+import { LabelFitDirective } from '../deck-header/label-fit.directive';
 import { LevelNamesDirective } from '../deck-header/level-names.directive';
 import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -242,6 +243,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   standalone: true,
   imports: [
     HeaderFitDirective,
+    LabelFitDirective,
     LevelNamesDirective,
     TileArtComponent,
     SecondaryCommanderComponent,
@@ -394,17 +396,24 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return names;
   }
 
-  commanderName(deck: DeckDetailDto, frontOnly = false): string | null {
+  private readonly commanderLabels = new WeakMap<
+    DeckDetailDto,
+    { full: string | null; front: string | null }
+  >();
+
+  commanderName(deck: DeckDetailDto) {
+    const cached = this.commanderLabels.get(deck);
+    if (cached) return cached;
     const primary = this.commanderCard(deck)?.cardDetails?.name;
     const partner = deck.secondaryCommanderOracleId
       ? deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId)?.cardDetails?.name
       : null;
-    return (
-      [primary, partner]
-        .filter((name): name is string => !!name)
-        .map((name) => (frontOnly ? name.split(' // ')[0] : name))
-        .join(' + ') || null
-    );
+    const names = [primary, partner].filter((name): name is string => !!name);
+    const full = names.join(' + ');
+    const front = names.map((name) => name.split(' // ')[0]).join(' + ');
+    const labels = { full: full || null, front: front === full ? null : front };
+    this.commanderLabels.set(deck, labels);
+    return labels;
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
