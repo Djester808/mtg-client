@@ -707,10 +707,6 @@ $board-full-names: 1100px;
       .header-center {
         margin-top: calc((var(--lead-h) - var(--title-line) - var(--meta-line)) / 2);
       }
-      // While it loads there is one line: it sits on the back button's middle.
-      .header-center:has(> .is-loading) {
-        margin-top: calc(var(--ctl-step) + (var(--ctl-h) - var(--title-line)) / 2);
-      }
     }
     .header-name {
       white-space: normal;
@@ -1535,12 +1531,6 @@ $board-full-names: 1100px;
     }
     > .empty-state {
       grid-column: 1 / -1;
-      padding-block: 12px;
-
-      .add-btn-primary {
-        min-height: var(--ctl-h);
-        font-size: calc(var(--type-min) * var(--text-scale, 1));
-      }
     }
     .board-row {
       padding-top: 8px;

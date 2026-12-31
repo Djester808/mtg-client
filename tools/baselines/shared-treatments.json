@@ -3,8 +3,6 @@
   "src/app/collection/collection-list/collection-list.component.scss::.back-btn::header-count",
   "src/app/collection/collection-list/collection-list.component.scss::.card-count::header-count",
   "src/app/collection/collection-list/collection-list.component.scss::.col-name::header-name",
-  "src/app/collection/collection-list/collection-list.component.scss::.create-btn::page-add-btn",
-  "src/app/collection/collection-list/collection-list.component.scss::.empty-state::empty-state",
   "src/app/collection/collection-list/collection-list.component.scss::.form-input::filter-field",
   "src/app/collection/collection-list/collection-list.component.scss::.list-header::detail-header",
   "src/app/collection/collection-list/collection-list.component.scss::.list-shell::detail-shell",

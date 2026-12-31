@@ -401,12 +401,19 @@ async function measure(page: Page, { root, points }: Sample, where: string) {
       : outer;
     const dx = box.x - parent.x,
       dy = box.y - parent.y;
+    const centre = dx + (box.width - parent.width) / 2;
+    const empty = root === '.empty-state';
+    // Blink rounds centred edges to 1/64 px. Assert the absolute centre as well as
+    // comparing hosts so an equal shift on every empty page cannot pass.
+    if (empty) expect(Math.abs(centre), where + ' ' + name).toBeLessThanOrEqual(1 / 128);
     result[name + ' horizontal offset from ' + x] =
       x === 'left'
         ? dx
         : x === 'right'
           ? parent.width - box.width - dx
-          : dx + (box.width - parent.width) / 2;
+          : empty
+            ? Math.round(centre * 64) / 64
+            : centre;
     result[name + ' vertical offset from ' + y] =
       y === 'top'
         ? dy
@@ -433,10 +440,6 @@ export function sharedTest(part: Part, show: (page: Page, host: string) => Promi
     test.fixme(
       part === 'view menu',
       'MtgEngine#1183: the binder Build button is 6px taller than the deck one, corners differ.',
-    );
-    test.fixme(
-      part === 'empty state',
-      'MtgEngine#1181: empty pages differ in spacing, title sizes and action colours.',
     );
     // MtgEngine#1185: the Build workspace and its filter sheet give the Undo bar smaller
     // text, so those two pages wait. A phone compares the floating bar with the docked one.

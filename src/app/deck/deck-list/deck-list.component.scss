@@ -254,18 +254,6 @@
     outline-offset: 2px;
   }
 }
-.empty-state {
-  @include empty-state(var(--accent));
-  padding: 32px 0;
-
-  // At large text a long choice wraps inside the screen.
-  > :is(button, a) {
-    max-width: 100%;
-    height: auto;
-    min-height: var(--ctl-h);
-    white-space: normal;
-  }
-}
 .deck-grid {
   @include library-grid;
 }
@@ -430,12 +418,12 @@
 .cancel-btn,
 .submit-btn,
 .import-btn,
-.create-btn {
+.header-actions .create-btn {
   @include ctl-button;
 }
 
 .submit-btn,
-.header-actions .create-btn {
+.header-actions .create-btn:not(.is-secondary) {
   @include ctl-button-variant(primary);
 }
 
