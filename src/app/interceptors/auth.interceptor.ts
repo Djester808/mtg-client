@@ -45,7 +45,7 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       return refresh.refresh().pipe(
         catchError((failure) => {
           if (failure instanceof HttpErrorResponse && failure.status === 401)
-            store.dispatch(AuthActions.logout());
+            store.dispatch(AuthActions.logout(true));
           return throwError(() => failure);
         }),
         // The refresh yields nothing when the session changed under it: fail, never go silent.

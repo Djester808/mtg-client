@@ -389,7 +389,9 @@
 
           <ng-template #moreComments>
             @if (pagination$ | async; as paging) {
-              @if (paging.more) {
+              @if (paging.more && (error$ | async) === signInList) {
+                <app-load-error inline heading="Comments didn't load" [message]="signInList" />
+              } @else if (paging.more) {
                 <button
                   class="load-more-comments"
                   [appLoadMore]="paging.loading"

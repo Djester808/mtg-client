@@ -1,5 +1,6 @@
 import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
 import { forgetKeptFilters } from '../../services/kept-filters';
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { Injectable } from '@angular/core';
 import { Router } from '@angular/router';
 import { Actions, createEffect, ofType, ROOT_EFFECTS_INIT } from '@ngrx/effects';
@@ -64,7 +65,7 @@ export class AuthEffects {
           forgetKeptFilters();
           const { token, username } = action;
           saveAuth(token, username, !('rememberMe' in action) || action.rememberMe !== false);
-          this.router.navigate(['/']);
+          this.signInReturn.finish();
         }),
       ),
     { dispatch: false },
@@ -74,13 +75,17 @@ export class AuthEffects {
     () =>
       this.actions$.pipe(
         ofType(AuthActions.logout),
-        tap(() => {
+        tap(({ expired }) => {
           this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
           clearAuth();
           forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).
           void this.offlineReads.clear();
-          this.router.navigate(['/login']);
+          // A public page can explain the 401 in place. Guarded pages must
+          // still leave private data behind, as must an explicit sign-out.
+          const route = this.router.routerState.snapshot.root.firstChild;
+          if (!expired) void this.router.navigate(['/login']);
+          else if (route?.routeConfig?.canActivate?.length) this.signInReturn.signIn();
         }),
       ),
     { dispatch: false },
@@ -107,6 +112,7 @@ export class AuthEffects {
     private actions$: Actions,
     private authService: AuthService,
     private router: Router,
+    private signInReturn: SignInReturn,
     private offlineReads: OfflineReadCache,
   ) {}
 }

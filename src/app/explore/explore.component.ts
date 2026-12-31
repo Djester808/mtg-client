@@ -1,3 +1,4 @@
+import { SignInReturn } from '../services/sign-in-return.service';
 import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { ExploreScrollDirective } from '../shared/explore-scroll.directive';
@@ -38,6 +39,9 @@ import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';
 import {
+  signInMessage,
+  SIGN_IN_LIST,
+  SIGN_IN_SEARCH,
   afterSearchPause,
   loadFailure,
   refusedQuery,
@@ -132,6 +136,18 @@ export class ExploreComponent {
 
   constructor() {
     this.visit.restore();
+    const saved = inject(SignInReturn).keep(this, () => ({
+      searchText: this.searchText,
+      searchKind: this.searchKind,
+      directoryOpen: this.directoryOpen,
+      // Words only typed on a page are not a search to run when the person comes back.
+      asked: this.refusal() === SIGN_IN_SEARCH || this.directoryTitle() === 'Search results',
+    }));
+    if (saved) {
+      this.searchText = saved.searchText;
+      this.searchKind = saved.searchKind;
+      this.directoryOpen = saved.directoryOpen;
+    }
     inject(OfflineNoticeService)
       .restored.pipe(takeUntilDestroyed())
       .subscribe(() => {
@@ -147,7 +163,7 @@ export class ExploreComponent {
                 afterSearchPause(),
                 catchError((err) => {
                   const failure = loadFailure(err, 'search');
-                  if (!failure.refused) return of([]);
+                  if (!failure.refused && failure.message !== SIGN_IN_SEARCH) return of([]);
                   // One message at a time: an older failed search gives way.
                   if (this.failedSearch) this.clearFailure();
                   this.refusal.set(failure.message);
@@ -160,6 +176,7 @@ export class ExploreComponent {
       )
       .subscribe((rows) => this.suggestions.set(rows.slice(0, 6)));
     const route = inject(ActivatedRoute);
+    let resume = !!saved?.asked;
     combineLatest([route.paramMap, route.queryParamMap, this.reload.pipe(startWith(0))])
       .pipe(
         tap(([, query]) => {
@@ -203,6 +220,11 @@ export class ExploreComponent {
           this.page.set(null);
         }),
         switchMap(([params, query]) => {
+          if (resume) {
+            resume = false;
+            this.search();
+            return EMPTY;
+          }
           const id = params.get('id');
           return (
             id
@@ -250,6 +272,8 @@ export class ExploreComponent {
     this.error.set('');
     this.errorReason.set('');
   }
+  readonly signInSearch = SIGN_IN_SEARCH;
+  readonly signInList = SIGN_IN_LIST;
   onSearchInput(value: string): void {
     this.refusal.set('');
     this.searchText = value;
@@ -313,6 +337,12 @@ export class ExploreComponent {
         },
         error: (err) => {
           const failure = loadFailure(err, 'search');
+          if (failure.message === SIGN_IN_SEARCH && !failure.refused) {
+            this.clearFailure();
+            if (query === this.searchText.trim() && kind === this.searchKind)
+              this.refusal.set(failure.message);
+            return;
+          }
           if (failure.refused) {
             this.refusal.set(failure.message);
             return;
@@ -363,6 +393,7 @@ export class ExploreComponent {
     this.quantity = entry.quantity;
     this.destination = this.visit.deck();
     this.notice.set('');
+    this.decks.set([]);
     this.readDestinations();
   }
 
@@ -371,10 +402,14 @@ export class ExploreComponent {
       .getDecks()
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
-        next: (d) => this.decks.set(d),
+        next: (d) => {
+          if (this.notice() === SIGN_IN_LIST) this.notice.set('');
+          this.decks.set(d);
+        },
         error: (err) =>
           this.notice.set(
-            `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
+            signInMessage(err) ||
+              `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
           ),
       });
   }

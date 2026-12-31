@@ -4,12 +4,15 @@ import { Store } from '@ngrx/store';
 import { map, take } from 'rxjs';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 
-export const authGuard: CanActivateFn = () => {
+export const authGuard: CanActivateFn = (_route, state) => {
   const store = inject(Store);
   const router = inject(Router);
 
   return store.select(selectIsLoggedIn).pipe(
     take(1),
-    map((loggedIn) => loggedIn || router.createUrlTree(['/login'])),
+    map(
+      (loggedIn) =>
+        loggedIn || router.createUrlTree(['/login'], { queryParams: { returnUrl: state.url } }),
+    ),
   );
 };

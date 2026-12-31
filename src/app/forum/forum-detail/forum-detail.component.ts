@@ -1,3 +1,5 @@
+import { SIGN_IN_LIST } from '../../utils/http-error.utils';
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   Component,
@@ -103,6 +105,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     else this.store.dispatch(ForumActions.loadPost({ id: this.postId }));
   }
 
+  readonly signInList = SIGN_IN_LIST;
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
   @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
@@ -147,8 +150,11 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     private printings: PrintingsService,
     private prefs: PreferencesApiService,
     private gridFilter: CardGridFilterService,
+    login: SignInReturn,
   ) {
     super();
+    const saved = login.keep(this, () => ({ filters: this.filters, activeTab: this.activeTab }));
+    if (saved) Object.assign(this, saved);
     this.post$ = this.store.select(selectActiveForumPost);
     this.loading$ = this.store.select(selectForumPostLoading);
     this.error$ = this.store.select(selectForumError);
