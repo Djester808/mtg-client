@@ -12,6 +12,7 @@ import {
   resize,
   routeFixtures,
   settle,
+  settleLayout,
   test,
   textScale,
 } from './support/kit';
@@ -277,7 +278,8 @@ test('the name stands still when renaming starts, in a field of the control heig
     await labels(page).first().dblclick();
     await field.fill(name);
     await field.press('Enter');
-    await settle(page);
+    // A taller name moves the cards: their glide starts a frame after the change.
+    await settleLayout(page);
     const before = await labels(page)
       .first()
       .evaluate((label) => {
@@ -311,6 +313,46 @@ test('the name stands still when renaming starts, in a field of the control heig
     await capture(page, 'column-rename-' + lines);
     await field.press('Escape');
   }
+});
+
+test('the cards stand still all through a rename, and through the next one', async ({ page }) => {
+  const field = page.locator('.col-label-input');
+  // The tallest name sets the height every column reserves.
+  await labels(page).first().dblclick();
+  await field.fill(longName);
+  await field.press('Enter');
+  await settleLayout(page);
+  // Every card's top, each frame: a glide from another copy's place shows as a second value.
+  const seen = await page.evaluateHandle(() => {
+    const tops = new Set<string>();
+    const frame = () => {
+      tops.add(
+        Array.from(document.querySelectorAll('.free-card'), (card) =>
+          Math.round(card.getBoundingClientRect().top),
+        ).join(),
+      );
+      requestAnimationFrame(frame);
+    };
+    frame();
+    return tops;
+  });
+  const frames = () =>
+    page.evaluate(async () => {
+      for (let i = 0; i < 20; i++) await new Promise(requestAnimationFrame);
+    });
+  for (const [column, key] of [
+    [0, 'Escape'],
+    [0, 'Enter'],
+    [1, 'Enter'],
+  ] as const) {
+    await labels(page).nth(column).dblclick();
+    await expect(field).toBeFocused();
+    await frames();
+    if (key === 'Escape') await field.pressSequentially('x');
+    await field.press(key);
+    await frames();
+  }
+  expect(await seen.evaluate((tops) => tops.size)).toBe(1);
 });
 
 test('a finger held on a heading and lifted selects nothing', async ({ page, context }, info) => {
