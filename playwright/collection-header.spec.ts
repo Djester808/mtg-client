@@ -1110,7 +1110,15 @@ test.describe('binder header block (MtgEngine#1022)', () => {
     expect(b.eye.mid - hit / 2 - (full.y + full.height)).toBeGreaterThanOrEqual(0);
   });
 
-  test('keeps the binder name in place while loading', async ({ page, context }) => {
+  // The plain binder: no description and every copy priced. Either one adds a line that
+  // nothing knows about until the answer arrives, so the loading header keeps no room for it.
+  test('keeps the binder name and board in place while loading', async ({ page, context }) => {
+    const { pageData } = JSON.parse(detail);
+    const { valuation } = pageData;
+    await binderWith(page, {
+      description: null,
+      pageData: { ...pageData, valuation: { ...valuation, priced: valuation.copies } },
+    });
     await openRoute(page, context, route);
     const position = () =>
       page.evaluate(() => {

@@ -72,7 +72,8 @@
 .back-btn {
   @include controls.ctl-button;
 }
-.list-header .create-btn {
+// One class only: the shared phone rule for this button (library-list) must still win.
+.create-btn {
   @include controls.ctl-button;
 
   &:not(.is-secondary) {

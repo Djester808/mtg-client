@@ -403,17 +403,12 @@ async function measure(page: Page, { root, points }: Sample, where: string) {
       dy = box.y - parent.y;
     const centre = dx + (box.width - parent.width) / 2;
     const empty = root === '.empty-state';
-    // Blink rounds centred edges to 1/64 px. Assert the absolute centre as well as
-    // comparing hosts so an equal shift on every empty page cannot pass.
+    // Blink places edges on 1/64 px steps, so a centred part can sit half a step off either
+    // way and hosts differ by that alone. Assert each centre against the panel instead: an
+    // equal shift on every empty page cannot pass, and then there is nothing left to compare.
     if (empty) expect(Math.abs(centre), where + ' ' + name).toBeLessThanOrEqual(1 / 128);
     result[name + ' horizontal offset from ' + x] =
-      x === 'left'
-        ? dx
-        : x === 'right'
-          ? parent.width - box.width - dx
-          : empty
-            ? Math.round(centre * 64) / 64
-            : centre;
+      x === 'left' ? dx : x === 'right' ? parent.width - box.width - dx : empty ? 0 : centre;
     result[name + ' vertical offset from ' + y] =
       y === 'top'
         ? dy

@@ -92,13 +92,12 @@
       @if (load$ | async; as load) {
         @if (load.loading && !load.failure) {
           <span class="header-cover" aria-hidden="true"></span>
+          <!-- No line is kept for a description: most binders have none. -->
           <div class="header-center">
             <div class="tools-lead">
               <div class="header-title"><h1 class="header-name is-loading">Loading…</h1></div>
               <div class="loading-meta" aria-hidden="true"></div>
             </div>
-            <!-- Reserve one line until the optional description arrives. -->
-            <p class="header-desc" aria-hidden="true">&nbsp;</p>
           </div>
           <div class="header-right" aria-hidden="true">
             <div class="header-actions">

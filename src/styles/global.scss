@@ -1787,7 +1787,8 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
     white-space: normal;
     overflow-wrap: anywhere;
   }
-  > :is(.create-btn, .add-btn-primary) {
+  // The element name puts this above a page's own one-class rule for the header's button.
+  > button:is(.create-btn, .add-btn-primary) {
     @include ctl-button(primary);
     white-space: normal;
 
