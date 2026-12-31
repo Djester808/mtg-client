@@ -153,10 +153,10 @@ describe('CoverPickerModalComponent — isSelected', () => {
   });
 
   // MtgEngine#648: the current cover opens checked, so "no cover" must not match a card
-  // that has no art crop either.
-  it('returns false with no cover for a card that has no art crop', async () => {
+  // that has no picture either.
+  it('returns false with no cover for a card that has no picture', async () => {
     const { component } = await setup(null);
-    const card = makeCardDto({ imageUriArtCrop: null, imageUriNormal: 'normal.jpg' });
+    const card = makeCardDto({ imageUriArtCrop: null, imageUriNormal: null, imageUriSmall: null });
     expect(component.isSelected(card)).toBeFalse();
   });
 });
