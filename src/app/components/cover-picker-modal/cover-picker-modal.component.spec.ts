@@ -92,22 +92,36 @@ describe('CoverPickerModalComponent — safe area', () => {
 describe('CoverPickerModalComponent — cardImageUri', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('returns imageUriNormal when available', async () => {
+  it('previews the supplied art even when scans are available', async () => {
     const { component } = await setup();
     const card = makeCardDto({ imageUriNormal: 'n.jpg', imageUriSmall: 's.jpg' });
-    expect(component.cardImageUri(card)).toBe('n.jpg');
+    expect(component.cardImageUri(card)).toBe('art.jpg');
   });
 
-  it('falls back to imageUriSmall when imageUriNormal is null', async () => {
+  it('previews and saves the same crop even for a small scan alone', async () => {
     const { component } = await setup();
-    const card = makeCardDto({ imageUriNormal: null, imageUriSmall: 's.jpg' });
-    expect(component.cardImageUri(card)).toBe('s.jpg');
+    const small = 'https://cards.scryfall.io/small/front/a/b/card.jpg';
+    const art = 'https://cards.scryfall.io/art_crop/front/a/b/card.jpg';
+    const card = makeCardDto({ imageUriArtCrop: null, imageUriNormal: null, imageUriSmall: small });
+    component.results = [card];
+    component.choose(0);
+    const emitted = spyOn(component.coverSelected, 'emit');
+    component.confirm();
+    expect(component.cardImageUri(card)).toBe(art);
+    expect(emitted).toHaveBeenCalledOnceWith(art);
   });
 
-  it('returns null when both image uris are null', async () => {
-    const { component } = await setup();
-    const card = makeCardDto({ imageUriNormal: null, imageUriSmall: null });
-    expect(component.cardImageUri(card)).toBeNull();
+  it('recognises the saved crop and an older scan of the same printing', async () => {
+    const { component } = await setup('https://cards.scryfall.io/large/front/a/b/card.jpg');
+    const card = makeCardDto({
+      imageUriArtCrop: null,
+      imageUriNormal: 'https://cards.scryfall.io/normal/front/a/b/card.jpg',
+    });
+    expect(component.isSelected(card)).toBeTrue();
+    component.currentCoverUri = 'https://cards.scryfall.io/art_crop/front/a/b/card.jpg';
+    expect(component.isSelected(card)).toBeTrue();
+    component.currentCoverUri = 'https://cards.scryfall.io/art_crop/back/a/b/card.jpg';
+    expect(component.isSelected(card)).toBeFalse();
   });
 });
 
