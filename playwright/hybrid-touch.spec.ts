@@ -72,17 +72,17 @@ test('a mouse on a touchscreen laptop keeps the mouse row, and a finger gets the
   await expect.poll(() => writes).toEqual(['PUT']);
 });
 
-test('a touchscreen laptop sees Free arrange rename and remove before a touch', async ({
-  page,
-  context,
-}) => {
+test('a touchscreen laptop sees Free arrange options before a touch', async ({ page, context }) => {
   await routeFixtures(page);
   await openRoute(page, context, { id: 'deck', path: DECK, ready: DECK_READY, signedIn: true });
   await pickDeckLayout(page, 'Free arrange');
   await page.mouse.move(0, 0);
   const column = page.locator('.groups-list.is-free .free-col').first();
-  for (const selector of ['.col-edit-hint', '.col-remove-btn'])
-    await expect(column.locator(selector)).toHaveCSS('opacity', '1');
+  const options = column.locator('.col-options');
+  await expect(options).toHaveCSS('opacity', '1');
+  await options.click();
+  for (const name of ['Rename', 'Remove column'])
+    await expect(page.getByRole('menuitem', { name })).toBeVisible();
 });
 
 test('a touchscreen laptop sees the deck text row buttons before a touch', async ({

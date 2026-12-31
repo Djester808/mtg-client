@@ -1597,23 +1597,6 @@ $board-full-names: 1100px;
         > * {
           flex-shrink: 0;
         }
-        // One wide column at large text needs no reserve for a two-line neighbour.
-        .free-col-header .free-col-label {
-          min-height: 0;
-        }
-        // The tools join the count's line, so a card is still on the first screen. A price
-        // too long to share that line takes its own, at the right.
-        .free-col-header .group-heading {
-          display: flex;
-          flex-wrap: wrap;
-
-          .group-label {
-            flex-basis: 100%;
-          }
-          .group-line {
-            margin-inline-start: auto;
-          }
-        }
         // An empty board has no card to make room for: the tools stay above its Add cards.
         &:not(:has(> .empty-state)) > .free-bar {
           order: 10;

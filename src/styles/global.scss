@@ -3426,8 +3426,7 @@ app-deck-detail {
     grid-template-columns: auto 1fr;
     grid-template-areas:
       'name name'
-      'count price'
-      'tools tools';
+      'count price';
     align-items: baseline;
     column-gap: 6px;
   }
@@ -3465,21 +3464,16 @@ app-deck-detail {
   @mixin one-line-heading {
     // The name gives way first: the count and the price keep their whole width.
     grid-template-columns: minmax(0, max-content) auto 1fr;
-    grid-template-areas:
-      'name count price'
-      'tools tools tools';
+    grid-template-areas: 'name count price';
   }
-  // 11em holds "Mana value 7+" and its count, 16em a price of $1,234.56+ too.
-  // A widened Free arrange column would be the one wide column: its board keeps the two lines,
-  // so every column still starts its cards on the same line.
-  $even-board: '.groups-list:not(.has-wide-col)';
+  // Stacks, Grid and List leave room for "Mana value 7+" and its count, plus a price at 16em.
   @container group-head (min-width: 11em) {
-    .groups-area:not(.has-prices) #{$even-board} .group-heading {
+    .groups-area:not(.has-prices) .groups-list:not(.is-free) .group-heading {
       @include one-line-heading;
     }
   }
   @container group-head (min-width: 16em) {
-    .groups-area.has-prices #{$even-board} .group-heading {
+    .groups-area.has-prices .groups-list:not(.is-free) .group-heading {
       @include one-line-heading;
     }
   }
@@ -3866,10 +3860,6 @@ app-deck-detail {
     justify-content: space-between;
     gap: 8px 16px;
     margin-bottom: 8px;
-    padding: 8px 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--bg-surface);
   }
 
   .free-bar-text {
@@ -3880,7 +3870,7 @@ app-deck-detail {
     margin: 0;
     font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-dim);
-    // A finger renames with the pencil, a mouse with a double click too.
+    // Keep the gesture hint specific to the pointer.
     .when-touch {
       display: none;
     }
@@ -3905,20 +3895,19 @@ app-deck-detail {
       @include ctl-button;
       @include ctl-wrap;
     }
-    > .free-save-btn {
-      @include ctl-button-variant(primary);
-    }
   }
 
-  // A phone, upright or on its side, keeps the board high: the tools alone, three to the row.
+  // A phone, upright or on its side, keeps the board high: a short touch hint and three tools to the row.
   @mixin free-bar-compact {
-    .free-bar {
-      padding: 0;
-      border: 0;
-      background: none;
-    }
     .free-bar-text {
       display: none;
+      @include touch {
+        display: block;
+        strong,
+        .card-hint {
+          display: none;
+        }
+      }
     }
     .free-bar-tools {
       gap: 6px;
@@ -3994,7 +3983,8 @@ app-deck-detail {
 
     &.has-fixed-width {
       flex: 0 0 auto;
-      min-width: 0;
+      // The saved 120px resize minimum must still hold a whole price at larger text.
+      min-width: calc(120px * var(--text-scale, 1));
       // A column widened to hold two cards side by side is a grid; a narrower one stays a
       // stack. Drop markers sit on the insertion edge of a card and never consume a track
       // (including the final marker).
@@ -4090,57 +4080,78 @@ app-deck-detail {
   .free-col-header {
     flex-shrink: 0;
     position: relative;
-    // Every column keeps the room of the board's tallest name (appLevelNames), so the pills,
-    // prices and first cards stay level.
-    .free-col-label {
-      min-height: calc(var(--col-name-lines, 1) * 1.2em);
-    }
+    // Keep the full button target above the resize handle where it uses the padding.
+    z-index: layers.local(21);
+    cursor: grab;
+    -webkit-touch-callout: none;
+
     // A rename moves no card: the field lies over the heading.
     .group-heading.is-renaming {
       visibility: hidden;
     }
-  }
+    .group-heading {
+      grid-template-columns: minmax(0, 1fr) auto;
+      grid-template-areas: 'name options' 'price price';
+      grid-template-rows: minmax(var(--col-name-height, 0px), auto) var(--price-row, auto);
+      align-items: start;
+      column-gap: 0;
+    }
+    // Only the first line centres on the dots. Keep the count in the text flow so
+    // it can wrap on its own and never narrows the space for an earlier word.
+    .free-col-title {
+      grid-area: name;
+      line-height: 1.25;
+      padding-top: max(0px, (var(--ctl-h) - 1lh) / 2);
+    }
+    .free-col-label {
+      font-size: inherit;
+      line-height: inherit;
+    }
+    // The count stays in sight over the button's hover and open fills; a press goes through.
+    .group-count {
+      position: relative;
+      z-index: layers.local(1);
+      pointer-events: none;
+    }
+    .col-options {
+      @include ctl-button(quiet);
+      @include ctl-square;
+      grid-area: options;
+      justify-content: flex-end;
+      // Let the glyph's blank right bearing reach 2px into the column padding.
+      --dots-pad: 1px;
+      margin-right: -4px;
+      padding-right: var(--dots-pad);
+      @include upto($bp-phone) {
+        margin-right: -8px;
+        --dots-pad: 5px;
+      }
+      color: var(--text-dim);
+      font-size: min(calc(var(--ctl-glyph-size) * var(--text-scale, 1)), var(--ctl-h) - 5px);
+      // The name and count run to 4px before the visible dots, under the clear part of the
+      // press area. Past the edge and padding, the icon's ink reaches 0.906em to the left.
+      margin-left: calc(var(--dots-pad) + 5px + 0.906em - var(--ctl-h));
 
-  .col-tools {
-    grid-area: tools;
-    display: flex;
-    align-items: center;
-    gap: 4px;
-  }
-
-  .col-edit-hint,
-  .col-remove-btn,
-  .col-drag-handle {
-    color: var(--text-dim);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
-    flex-shrink: 0;
-    transition: color 0.15s;
-
-    &:hover {
-      color: var(--accent-text);
+      &:focus-visible {
+        outline-offset: -2px;
+      }
     }
   }
 
-  // Real buttons with no chrome (MtgEngine#92), reachable by touch and keyboard.
-  .col-edit-hint,
-  .col-remove-btn {
-    background: none;
-    border: 0;
-    padding: 0;
-    line-height: 1;
-    cursor: pointer;
-    min-width: var(--ctl-h);
-    min-height: var(--ctl-h);
+  // Below 11em (176px at default text) use 14px, otherwise inherit 16px.
+  // The eight-column board leaves 108px for the name and count at 1280px.
+  @container group-head (width < 11em) {
+    .free-col-title {
+      font-size: calc(14px * var(--text-scale, 1));
+      .group-count {
+        padding-inline: 1.5px;
+      }
+    }
   }
 
-  .col-drag-handle {
-    cursor: grab;
-    padding-inline: 2px;
-    user-select: none;
-  }
-
-  .col-remove-btn:hover {
-    color: var(--danger-text);
+  // Empty columns reserve the same line as priced ones.
+  .groups-area.has-prices .free-col-header {
+    --price-row: calc(var(--type-min) * var(--text-scale, 1) * 1.25);
   }
 
   .col-label-input {
