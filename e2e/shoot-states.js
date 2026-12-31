@@ -280,7 +280,7 @@ const STATES = [
    const [more]=await d.findElements(By.css('app-collection-insights > section > button[aria-expanded="false"]'));
    if(more)await more.click();
    // The view menu and its Table (app-view-menu, app-insight-table).
-   const [view]=await d.findElements(By.css('app-collection-insights article app-view-menu button'));
+   const [view]=await d.findElements(By.css('app-collection-insights app-insight-cards article app-view-menu button'));
    if(view){
      await view.click();
      await d.wait(until.elementLocated(By.css('[role=menu] [role=menuitemradio]:last-child')),5000);

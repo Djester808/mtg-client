@@ -114,10 +114,31 @@ function choice(
   return undefined;
 }
 
+export interface MarkActions {
+  chosen: (section: InsightChart, point: InsightPoint) => boolean | undefined;
+  choose: (section: InsightChart, point: InsightPoint) => void;
+  lookup: ChartActions['lookup'];
+}
+
+export function markActions(actions?: ChartActions | MarkActions): MarkActions | undefined {
+  if (!actions || 'chosen' in actions) return actions;
+  return {
+    chosen: (section, point) => choice(actions.filters, section, point)?.active,
+    choose: (section, point) => {
+      choice(actions.filters, section, point)!.select();
+      actions.changed();
+    },
+    lookup: actions.lookup,
+  };
+}
+
 @Directive({ selector: '[appChart]', standalone: true })
 export class ChartGroupDirective {
   readonly section = input.required<InsightChart>({ alias: 'appChart' });
-  readonly actions = input<ChartActions>();
+  readonly actions = input<MarkActions | undefined, ChartActions | MarkActions | undefined>(
+    undefined,
+    { transform: markActions },
+  );
   readonly host = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   @HostBinding('attr.role') get role() {
     return this.actions() ? 'group' : null;
@@ -149,12 +170,12 @@ export class ChartMarkDirective {
   readonly actions = computed(() => this.group?.actions());
   readonly selected = computed(() => {
     const a = this.actions();
-    return a && choice(a.filters, this.group!.section(), this.point());
+    return a?.chosen(this.group!.section(), this.point());
   });
   readonly enabled = computed(
     () =>
       !!(
-        this.selected() ||
+        this.selected() !== undefined ||
         (this.actions() && this.group!.section().money && this.point().oracleId)
       ),
   );
@@ -175,10 +196,10 @@ export class ChartMarkDirective {
     return this.tab();
   }
   @HostBinding('attr.aria-pressed') get state() {
-    return this.proxy() ? null : this.selected()?.active;
+    return this.proxy() ? null : this.selected();
   }
   @HostBinding('class.chart-selected') get highlighted() {
-    return this.selected()?.active;
+    return this.selected();
   }
   @HostBinding('class.chart-action') get interactive() {
     return this.enabled();
@@ -204,10 +225,8 @@ export class ChartMarkDirective {
       return;
     }
     this.button.focus({ preventScroll: true });
-    const pick = this.selected();
-    if (pick) {
-      pick.select();
-      this.actions()!.changed();
+    if (this.selected() !== undefined) {
+      this.actions()!.choose(this.group!.section(), this.point());
     } else this.actions()!.lookup(this.point(), this.button, this.group!.section().title);
   }
   @HostListener('keydown', ['$event']) key(event: KeyboardEvent) {

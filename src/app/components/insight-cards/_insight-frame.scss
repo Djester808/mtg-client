@@ -1,0 +1,25 @@
+@mixin frame {
+  border: 1px solid var(--border-dim);
+  border-radius: var(--ctl-radius);
+  background: var(--bg-surface);
+  padding: 16px;
+}
+@mixin article {
+  @include frame;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 1 100%;
+  gap: 12px;
+}
+@mixin title {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  min-height: var(--ctl-h);
+  font: 700 calc(14px * var(--text-scale, 1)) var(--font-display);
+  &:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+}
