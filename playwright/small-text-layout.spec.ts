@@ -311,8 +311,8 @@ test('Explore explains both card filters and wraps missing art names at double s
       .soft(
         await field.evaluate(
           (el) =>
-            document.getElementById('card-filter-hint')!.getBoundingClientRect().bottom <=
-            el.closest('label')!.getBoundingClientRect().top,
+            document.getElementById('card-filter-hint')!.getBoundingClientRect().top >=
+            el.closest('label')!.getBoundingClientRect().bottom,
         ),
       )
       .toBe(true);
@@ -327,8 +327,14 @@ test('Explore explains both card filters and wraps missing art names at double s
   }
   expect.soft(await findCutText(page, '.explore-filters:has(#card-filter-hint)')).toEqual([]);
   const button = page.locator('.card-preview').filter({ hasText: "Atraxa, Praetors' Voice" });
-  const view = page.locator('select:has(option[value=grid])');
-  await view.selectOption('grid');
+  const view = async (mode: string) => {
+    const trigger = page.getByRole('combobox', { name: /^View:/ });
+    await trigger.click();
+    const label = mode === 'grid' ? 'Cards' : 'List';
+    await page.getByRole('option', { name: label, exact: true }).click();
+    await expect(trigger).toHaveText(label);
+  };
+  await view('grid');
   const card = page.locator('.card-grid .explore-entry').first();
   await capture(page, 'explore-grid-no-art', card);
   expect
@@ -351,7 +357,7 @@ test('Explore explains both card filters and wraps missing art names at double s
   for (const size of width === 375 ? [375, 320] : [width]) {
     if (size !== width) await resize(page, { width: size, height: 667 });
     for (const mode of ['grid', 'rows']) {
-      await view.selectOption(mode);
+      await view(mode);
       const entry = button.locator('..');
       await capture(page, 'explore-no-art-double-' + mode + '-' + size, entry);
       // The grid's face has room for the name. A row's thumbnail shows the icon alone and the

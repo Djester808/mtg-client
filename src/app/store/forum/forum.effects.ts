@@ -6,6 +6,8 @@ import { Store } from '@ngrx/store';
 import { selectActiveForumPost } from './forum.selectors';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
 import {
+  EMPTY,
+  filter,
   Observable,
   catchError,
   map,
@@ -22,7 +24,12 @@ import { ForumActions } from './forum.actions';
 import { ForumApiService } from '../../services/forum-api.service';
 import { PublishWindow } from './publish-window';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import {
+  describeHttpError,
+  loadFailure,
+  SIGN_IN_LIST,
+  signInMessage,
+} from '../../utils/http-error.utils';
 import {
   CommentDraft,
   clearSent,
@@ -56,6 +63,22 @@ export class ForumEffects {
       }),
     );
   }
+
+  // Session teardown cancels the read and clears private rows. Anyone may read a
+  // shared deck and the list, so the still-open public page asks again as a guest.
+  expiredRead$ = createEffect(() =>
+    this.actions$.pipe(
+      ofType(AuthActions.logout),
+      filter(({ expired }) => !!expired),
+      switchMap(() => {
+        const route = this.router.routerState.snapshot.root.firstChild;
+        if (route?.firstChild?.routeConfig?.path === 'forum') return of(ForumActions.loadPosts());
+        if (route?.routeConfig?.path === 'forum/:id')
+          return of(ForumActions.loadPost({ id: route.params['id'] }));
+        return EMPTY;
+      }),
+    ),
+  );
 
   loadPosts$ = createEffect(() =>
     this.actions$.pipe(
@@ -123,11 +146,11 @@ export class ForumEffects {
           map((post) =>
             ForumActions.loadMoreCommentsSuccess({ id, offset, comments: post.comments }),
           ),
-          catchError(() =>
+          catchError((err) =>
             of(
               ForumActions.loadMoreCommentsFailure({
                 id,
-                error: "More comments didn't load. Try again.",
+                error: signInMessage(err) || "More comments didn't load. Try again.",
               }),
             ),
           ),
@@ -293,6 +316,11 @@ export class ForumEffects {
         ),
         tap((failure) => {
           if ('deckId' in failure && failure.deckId === this.publishWindow.deckId) return;
+          if (
+            failure.type === ForumActions.loadMoreCommentsFailure.type &&
+            failure.error === SIGN_IN_LIST
+          )
+            return;
           this.toast.error(failure.error);
         }),
       ),

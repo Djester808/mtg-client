@@ -1,7 +1,7 @@
 import { HttpErrorResponse, HttpInterceptorFn, HttpRequest } from '@angular/common/http';
 import { inject, untracked } from '@angular/core';
 import { Store } from '@ngrx/store';
-import { catchError, switchMap, throwError, throwIfEmpty } from 'rxjs';
+import { catchError, of, switchMap, throwError, throwIfEmpty } from 'rxjs';
 import { AuthActions } from '../store/auth/auth.actions';
 import { selectToken, selectUsername } from '../store/auth/auth.selectors';
 import { AuthRefreshService } from '../services/auth-refresh.service';
@@ -11,7 +11,8 @@ const signed = (request: HttpRequest<unknown>, token: string) =>
 
 /**
  * Signs each request with the store's session. A 401 on an expired access token is replayed
- * exactly once with a fresh token, and only for the account that sent it (#111, #430).
+ * exactly once with a fresh token, and only for the account that sent it (#111, #430). A read
+ * whose session is over is asked once more as a guest (#1168).
  */
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
   const store = inject(Store);
@@ -38,23 +39,31 @@ export const authInterceptor: HttpInterceptorFn = (request, next) => {
       )
         return throwError(() => error);
       const now = session();
+      // The session is over. A read a guest may do must not ask them to sign in.
+      const read = request.method === 'GET';
+      if (!now.token && read) return next(request);
       // Never replay one account's request as another's.
       if (now.user !== sent.user) return throwError(() => error);
       // Another request already refreshed while this one was in flight: replay, don't rotate again.
       if (now.token !== sent.token) return next(signed(request, now.token!));
       return refresh.refresh().pipe(
         catchError((failure) => {
-          if (failure instanceof HttpErrorResponse && failure.status === 401)
-            store.dispatch(AuthActions.logout());
-          return throwError(() => failure);
+          if (!(failure instanceof HttpErrorResponse && failure.status === 401))
+            return throwError(() => failure);
+          store.dispatch(AuthActions.logout(true));
+          // null: ask again as a guest.
+          return read ? of(null) : throwError(() => failure);
         }),
         // The refresh yields nothing when the session changed under it: fail, never go silent.
         throwIfEmpty(() => error),
         // The refresh cookie is shared by every tab, so it can belong to another account by now.
         // `next`, not the full chain: a second 401 reaches the caller instead of refreshing again.
-        switchMap(({ token, username }) =>
-          username === sent.user ? next(signed(request, token)) : throwError(() => error),
-        ),
+        switchMap((renewed) => {
+          if (!renewed) return next(request);
+          return renewed.username === sent.user
+            ? next(signed(request, renewed.token))
+            : throwError(() => error);
+        }),
       );
     }),
   );

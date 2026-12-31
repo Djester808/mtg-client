@@ -257,7 +257,7 @@ describe('ProfileEditComponent', () => {
     expect(fixture.componentInstance.me).not.toBeNull();
   });
 
-  it('reports the profile as unavailable when it cannot be loaded', () => {
+  it('asks for sign-in when the profile is refused', () => {
     const fixture = TestBed.createComponent(ProfileEditComponent);
     fixture.detectChanges();
     http.expectOne('/api/profile/me').flush(null, { status: 401, statusText: 'Unauthorized' });
@@ -266,7 +266,23 @@ describe('ProfileEditComponent', () => {
       .flush(null, { status: 401, statusText: 'Unauthorized' });
     fixture.detectChanges();
 
-    expect(fixture.componentInstance.error).toBe('Please sign in again');
+    const panel = (fixture.nativeElement as HTMLElement).querySelector('app-load-error')!;
+    expect(panel.querySelector('.empty-title')!.textContent!.trim()).toBe('Sign in to see this');
+    expect(Array.from(panel.querySelectorAll('button'), (b) => b.textContent!.trim())).toEqual([
+      'Sign in',
+    ]);
+  });
+
+  it('reports the profile as unavailable when it cannot be loaded', () => {
+    const fixture = TestBed.createComponent(ProfileEditComponent);
+    fixture.detectChanges();
+    http.expectOne('/api/profile/me').flush(null, { status: 500, statusText: 'Fault' });
+    http
+      .expectOne('/api/profile/me/avatar/limits')
+      .flush(null, { status: 500, statusText: 'Fault' });
+    fixture.detectChanges();
+
+    expect(fixture.componentInstance.error).toBe('The server had a fault. Try again in a moment.');
 
     // The shared load-error state, not a hand-drawn copy of it.
     const panel = (fixture.nativeElement as HTMLElement).querySelector('app-load-error');
@@ -274,7 +290,9 @@ describe('ProfileEditComponent', () => {
     expect(panel!.querySelector('.empty-title')!.textContent!.trim()).toBe(
       "Your profile didn't load",
     );
-    expect(panel!.querySelector('.empty-sub')!.textContent!.trim()).toBe('Please sign in again');
+    expect(panel!.querySelector('.empty-sub')!.textContent!.trim()).toBe(
+      'The server had a fault. Try again in a moment.',
+    );
     const retry = panel!.querySelector<HTMLButtonElement>('button')!;
     retry.focus();
     retry.click();

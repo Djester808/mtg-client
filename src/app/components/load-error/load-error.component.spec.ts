@@ -1,3 +1,5 @@
+import { HttpErrorResponse } from '@angular/common/http';
+import { loadFailure } from '../../utils/http-error.utils';
 import { NgIf } from '@angular/common';
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed, fakeAsync, tick, flushMicrotasks } from '@angular/core/testing';
@@ -32,6 +34,70 @@ class HostComponent {
   template: `<app-load-error heading="Profile unavailable" />`,
 })
 class BareHostComponent {}
+
+describe('Read failures', () => {
+  for (const search of [true, false]) {
+    it('shows one recovery action for ' + (search ? 'searches' : 'lists'), () => {
+      const fixture = TestBed.createComponent(LoadErrorComponent);
+      const host = fixture.nativeElement as HTMLElement;
+      const heading = search ? "Search didn't work" : "Sets didn't load";
+      fixture.componentRef.setInput('heading', heading);
+      for (const [status, title, message, buttons] of [
+        [0, heading, 'Cannot reach the server. Check your connection.', ['Try again']],
+        [400, search ? 'Check the query.' : heading, '', search ? [] : ['Try again']],
+        [429, heading, 'Too many requests. Try again in a minute.', ['Try again']],
+        [500, heading, 'The server had a fault. Try again in a moment.', ['Try again']],
+        [401, search ? 'Sign in to search' : 'Sign in to see this', '', ['Sign in']],
+        [403, heading, '', ['Try again']],
+      ] as const) {
+        const failure = loadFailure(
+          new HttpErrorResponse({
+            status,
+            error: { detail: status === 400 ? 'Check the query.' : '' },
+          }),
+          search ? 'search' : false,
+        );
+        fixture.componentRef.setInput('message', failure.message);
+        fixture.componentRef.setInput('reasonOnly', !!failure.refused);
+        fixture.detectChanges();
+        expect(host.querySelector('.empty-title')?.textContent?.trim())
+          .withContext(String(status))
+          .toBe(title);
+        expect(host.querySelector('.empty-sub')?.textContent?.trim() ?? '')
+          .withContext(String(status))
+          .toBe(message);
+        expect(Array.from(host.querySelectorAll('button'), (b) => b.textContent!.trim()))
+          .withContext(String(status))
+          .toEqual([...buttons]);
+        // Signing in is not a fault: no warning sign beside it.
+        expect(!!host.querySelector('.empty-icon'))
+          .withContext(String(status))
+          .toBe(status !== 401);
+      }
+    });
+  }
+});
+
+describe('A search that needs sign-in', () => {
+  it('brings itself into view after the page has put back its scroll place', async () => {
+    const order: string[] = [];
+    const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+    const fixture = TestBed.createComponent(LoadErrorComponent);
+    spyOn(fixture.nativeElement as HTMLElement, 'scrollIntoView').and.callFake(() => {
+      order.push('show');
+    });
+    document.body.appendChild(fixture.nativeElement);
+    // Explore restores its place two frames after a search ends.
+    requestAnimationFrame(() => requestAnimationFrame(() => order.push('restore')));
+    fixture.componentRef.setInput('heading', "Search didn't work");
+    fixture.componentRef.setInput('message', 'Sign in to search');
+    fixture.detectChanges();
+    for (let i = 0; i < 4; i++) await frame();
+    expect(order).toEqual(['restore', 'show']);
+    fixture.destroy();
+    (fixture.nativeElement as HTMLElement).remove();
+  });
+});
 
 describe('LoadErrorComponent with only a heading', () => {
   it('offers "Try again" and draws no message line', () => {

@@ -111,9 +111,7 @@
     <ng-template #loggedOut>
       <a
         class="nav-link py-1.5 px-3 font-display font-semibold tracking-[0.1em] uppercase text-parchment-muted no-underline rounded-md transition-[color,background] duration-150 hover:text-parchment hover:bg-raised"
-        routerLink="/login"
-        routerLinkActive
-        ariaCurrentWhenActive="page"
+        appSignInLink
         >Sign In</a
       >
       <a
@@ -211,14 +209,7 @@
   </ng-container>
 
   <ng-template #loggedOutMobile>
-    <a
-      class="mobile-nav-link"
-      routerLink="/login"
-      routerLinkActive
-      ariaCurrentWhenActive="page"
-      (click)="closeMenu()"
-      >Sign In</a
-    >
+    <a class="mobile-nav-link" appSignInLink (click)="closeMenu()">Sign In</a>
     <a
       class="mobile-nav-link accent"
       routerLink="/register"

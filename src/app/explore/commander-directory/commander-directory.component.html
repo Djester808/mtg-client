@@ -1,70 +1,90 @@
 <section class="commander-directory">
   <h2>Commander directory</h2>
-  <div class="directory-controls">
-    <label
-      >Name<input
-        type="search"
-        maxlength="200"
-        [ngModel]="state()['q'] ?? ''"
-        (ngModelChange)="change('q', $event)"
-    /></label>
-    <label
-      >Color identity<input
-        maxlength="5"
-        placeholder="WUBRG; C for colorless"
-        [ngModel]="state()['identity'] ?? ''"
-        (ngModelChange)="change('identity', $event)"
-    /></label>
-    <label
-      >Color match<select
-        [ngModel]="state()['mode'] ?? 'within'"
-        (ngModelChange)="change('mode', $event)"
-      >
-        <option value="within">Within these colors</option>
-        <option value="exact">Exactly these colors</option>
-      </select></label
-    >
-    <label
-      >Window<select
-        [ngModel]="state()['window'] ?? 'all'"
-        (ngModelChange)="change('window', $event)"
-      >
-        <option value="all">All recorded counts</option>
-        <option value="week">Past week</option>
-        <option value="month">Past month</option>
-        <option value="year">Past year</option>
-      </select></label
-    >
-    <label
-      >Sort<select [ngModel]="state()['sort'] ?? 'decks'" (ngModelChange)="change('sort', $event)">
-        <option value="decks">Deck count</option>
-        <option value="rank">Scryfall EDHREC rank</option>
-        <option value="name">Name</option>
-      </select></label
-    >
-    <label
-      >Direction<select
-        [ngModel]="state()['dir'] ?? 'desc'"
-        (ngModelChange)="change('dir', $event)"
-      >
-        <option value="desc">Descending</option>
-        <option value="asc">Ascending</option>
-      </select></label
-    >
-    <label
-      >Page size<select
-        [ngModel]="state()['pageSize'] ?? '40'"
-        (ngModelChange)="change('pageSize', $event)"
-      >
-        <option>20</option>
-        <option>40</option>
-        <option>100</option>
-      </select></label
-    >
+
+  <div class="directory-controls fields">
+    <div class="field name-field">
+      Name
+      <app-search-input
+        class="is-field"
+        ariaLabel="Name"
+        placeholder="Atraxa"
+        [maxLength]="200"
+        [value]="state()['q'] ?? ''"
+        (valueChange)="change('q', $event)"
+      />
+    </div>
+    <div class="field">
+      Color identity
+      <app-filter-chips
+        data-chips="colors"
+        role="group"
+        aria-label="Color identity"
+        [chips]="colors"
+        [active]="identity()"
+        (toggled)="toggleColor($event)"
+      />
+    </div>
+    <div class="field">
+      Color match
+      <app-select-menu
+        [fitOptions]="true"
+        ariaLabel="Color match"
+        [options]="[
+          { value: 'within', label: 'Within these colors' },
+          { value: 'exact', label: 'Exactly these colors' },
+        ]"
+        [value]="state()['mode'] ?? 'within'"
+        [placeholder]="state()['mode'] ?? ''"
+        (valueChange)="change('mode', $event)"
+      />
+    </div>
+    <div class="fields ordering">
+      <div class="field">
+        Sort
+        <app-select-menu
+          [fitOptions]="true"
+          ariaLabel="Sort"
+          [options]="[
+            { value: 'decks', label: 'Deck count' },
+            { value: 'rank', label: 'Scryfall EDHREC rank' },
+            { value: 'name', label: 'Name' },
+          ]"
+          [value]="state()['sort'] ?? 'decks'"
+          [placeholder]="state()['sort'] ?? ''"
+          (valueChange)="change('sort', $event)"
+        />
+      </div>
+      <div class="field">
+        Direction
+        <app-select-menu
+          [fitOptions]="true"
+          ariaLabel="Direction"
+          [options]="[
+            { value: 'desc', label: 'Descending' },
+            { value: 'asc', label: 'Ascending' },
+          ]"
+          [value]="state()['dir'] ?? 'desc'"
+          [placeholder]="state()['dir'] ?? ''"
+          (valueChange)="change('dir', $event)"
+        />
+      </div>
+      <div class="field">
+        Page size
+        <app-select-menu
+          [fitOptions]="true"
+          ariaLabel="Page size"
+          [options]="[
+            { value: '20', label: '20' },
+            { value: '40', label: '40' },
+            { value: '100', label: '100' },
+          ]"
+          [value]="state()['pageSize'] ?? '40'"
+          [placeholder]="state()['pageSize'] ?? ''"
+          (valueChange)="change('pageSize', $event)"
+        />
+      </div>
+    </div>
   </div>
-  @if (state()['window'] && state()['window'] !== 'all') {
-    <p>Counts are shown only when recorded for this window. Unavailable counts remain unknown.</p>
-  }
   @if (loading()) {
     <p role="status">Loading commanders…</p>
   } @else if (failed() !== null) {

@@ -48,6 +48,8 @@ export type { SelectMenuOption };
 })
 export class SelectMenuComponent implements OnDestroy, ControlValueAccessor {
   private leave?: () => void;
+  /** Reserve the largest plain choice so changing a filter never reflows its neighbors. */
+  @Input() fitOptions = false;
   @Input() options: SelectMenuOption[] = [];
   @Input() value: string | null = null;
   @Input() placeholder = 'Select';
