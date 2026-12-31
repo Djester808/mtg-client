@@ -24,8 +24,9 @@ describe('Whole tags in the header', () => {
   const frames = () =>
     new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
-  async function shown(width: number): Promise<string[]> {
+  async function shown(width: number, optional = false): Promise<string[]> {
     const fixture = TestBed.createComponent(HostComponent);
+    if (optional) fixture.nativeElement.querySelector('div').setAttribute('fitOptionalEnd', '');
     fixture.componentInstance.width = width;
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
@@ -36,6 +37,14 @@ describe('Whole tags in the header', () => {
     fixture.nativeElement.remove();
     return texts;
   }
+
+  it('fits whole filters before spending any remaining space on the optional action', async () => {
+    expect(await shown(29, true)).toEqual([]);
+    expect(await shown(30, true)).toEqual(['+3 tags']);
+    expect(await shown(131, true)).toEqual(['one', 'two', '+1 tag']);
+    expect(await shown(132, true)).toEqual(['one', 'two', 'three']);
+    expect(await shown(168, true)).toEqual(['one', 'two', 'three', '+ tag']);
+  });
 
   it('shows the tags that fit and counts the hidden ones', async () => {
     expect(await shown(121)).toEqual(['one', '+2 tags']);

@@ -37,6 +37,8 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   i {
     display: inline;
   }
+  --count-x: calc(0.775em + 3px);
+  --count-y: 0px;
   .badge-count {
     min-width: 1.55em;
     min-height: 1.55em;
@@ -49,6 +51,8 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   i {
     display: none;
   }
+  --count-x: 0px;
+  --count-y: calc(0.55em + 3px);
   .badge-count {
     min-height: 1.1em;
     min-width: 1.1em;
@@ -83,6 +87,17 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   place-items: center;
   color: white;
   background: var(--accent);
+}
+// Reserve the actual badge even at rest. Move half its space (including
+// the gap) ahead of the idle label to centre it without rounding two halves.
+.filters-face.reserve-count {
+  padding-inline-start: var(--count-x);
+  padding-block-start: var(--count-y);
+  .badge-count {
+    visibility: hidden;
+    margin-inline-start: calc(-1 * var(--count-x));
+    margin-block-start: calc(-1 * var(--count-y));
+  }
 }
 // The narrow bar, in ch so it follows the system font's width (see collection-view): where
 // Filters, View and Select share one row, the bar's width decides for all three.
@@ -437,6 +452,37 @@ button[aria-disabled='true'] {
   gap: 8px;
   min-width: 0;
   align-items: flex-start;
+}
+// The final track is spare space after View. Out of flow so even a long
+// pasted query cannot size a track. Measure hidden labels at their natural width.
+.filter-tokens.deck-tokens {
+  display: var(--deck-tokens, none);
+  position: absolute;
+  grid-area: 1 / -2 / 2 / -1;
+  inset: 0 0 0 var(--deck-token-gap, 8px);
+  overflow: clip;
+  overflow-clip-margin: 4px;
+
+  button {
+    @include ctl-wrap;
+    width: max-content;
+    max-width: none;
+    white-space: nowrap;
+    animation: none;
+  }
+  .filter-token span {
+    white-space: nowrap;
+  }
+  // One chip already clears the only filter. With no room, the count
+  // on Filters is enough.
+  &.single button:not(.filter-token) {
+    display: none;
+  }
+  button.is-spare {
+    visibility: hidden;
+    position: absolute;
+    right: 0;
+  }
 }
 // The open panel lies over this row and repeats what is in it, with a Clear all of its own.
 // Whatever it did not cover showed cut off (MtgEngine#1014). The row keeps its room, so the

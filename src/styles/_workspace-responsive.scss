@@ -253,6 +253,13 @@ $board-full-names: 1100px;
   @container cgf (min-width: #{$room}) {
     .cgf-row {
       @include workspace-tools($fit: true);
+      // Only the wide single line has a spare track after View. Its negative
+      // margin takes the grid gap back except at large text.
+      @include from($bp-nav) {
+        @include not-short-landscape {
+          --deck-tokens: flex;
+        }
+      }
     }
   }
 }
@@ -804,6 +811,10 @@ $board-full-names: 1100px;
         0px,
         100% + 12px - var(--group-count) * (var(--deck-card-max) + 12px)
       );
+      // Keep tracks for stacks hidden by filters. Grid still fits the cards in each group.
+      &:where(.groups-list) {
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--track)), 1fr));
+      }
       // Zooming out keeps the extra tracks, otherwise auto-fit collapses them
       // and the remaining cards grow back to their original size.
       &.zoomed-out {
@@ -857,6 +868,9 @@ $board-full-names: 1100px;
           padding-top: 8px;
           @include deck-toolbar-line($deck-tools-min-large);
           // Beside the Add cards panel the taken-back gap would cut View's focus ring.
+          .cgf-row {
+            --deck-token-gap: 0px;
+          }
           .cgf-row .view-trigger {
             margin-inline-end: 0;
           }
@@ -1719,11 +1733,6 @@ $board-full-names: 1100px;
       > app-card-grid-filters.filter-bar {
         // 8 px clear of the board switch above, as the mock-up draws them (MtgEngine#848).
         padding-block: 8px;
-
-        // At rest the first card must stay within 456px of the top of a phone.
-        &:has(.filter-tokens) {
-          padding-bottom: 12px;
-        }
       }
 
       > .filter-bar .filter-input {

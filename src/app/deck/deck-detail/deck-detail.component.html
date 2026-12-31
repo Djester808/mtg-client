@@ -550,7 +550,9 @@
         <div
           class="groups-list"
           *ngIf="getGroups(deck) as groups"
-          [style.--group-count]="groups.length"
+          [style.--group-count]="
+            layout === 'stacks' && filters.hasAny ? view.stackCount(deck, sortMode) : groups.length
+          "
           [class.zoomed-out]="zoomLevel < 1"
           [class.is-visual]="viewMode === 'visual'"
           [class.is-vert]="viewMode === 'visual' && groupDir === 'v'"

@@ -257,6 +257,22 @@ describe('Collection filters in the binder', () => {
     });
   }
 
+  it('opens the deck overflow at Done and restores Filters when the last chip goes', () => {
+    filters.query = 'Bolt';
+    filters.cmc = '3';
+    input('variant', 'deck');
+    const more = query('[aria-label="2 more filters"]');
+    expect(more).not.toBeNull();
+    more.click();
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(query('.done'));
+    click('.done');
+    click('[aria-label="Remove Mana value: 3"]');
+    expect(filters.cmc).toBeNull();
+    expect(filters.query).toBe('Bolt');
+    expect(document.activeElement).toBe(query('.filters-trigger'));
+  });
+
   it('places Clear all one gap after the last filter and returns focus to Filters', () => {
     filters.query = 'Bolt';
     input('copies', 201);

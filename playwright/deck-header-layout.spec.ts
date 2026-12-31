@@ -1076,9 +1076,8 @@ for (const width of [900, 1000]) {
     await page.locator('.filter-bar .filters-trigger').click();
     await facetChips(page, 'types').getByRole('button', { name: 'Creature', exact: true }).click();
     await page.getByRole('button', { name: 'Done' }).click();
-    const chip = page.locator('.filter-token');
-    await expect(chip).toHaveCount(1);
-    expect((await chip.boundingBox())!.width).toBeGreaterThan(40);
+    await expect(page.locator('.filters-trigger .badge-count')).toHaveText('1');
+    await expect(page.locator('.filter-token')).toBeHidden();
     await ends('with a type filter');
   });
 }

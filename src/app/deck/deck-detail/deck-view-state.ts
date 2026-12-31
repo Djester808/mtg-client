@@ -6,7 +6,7 @@ import { deckStatus } from '../deck-status/deck-status';
 import { CollectionCardDto } from '../../models/card.models';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
-import { CardGridFilterService } from '../../services/card-grid-filter.service';
+import { CardGridFilterService, CardGroupMode } from '../../services/card-grid-filter.service';
 import { CollectionChoices } from '../../services/collection-api.service';
 import { DeckCommanders } from '../deck-commanders';
 import { DeckLegalityService } from '../deck-legality.service';
@@ -44,6 +44,18 @@ export class DeckViewState {
       cards = cards.filter((c) => !DeckCommanders.isSelected(deck, c));
     this.boardMemo = { deck, board: this.board, cards };
     return cards;
+  }
+
+  private stacks?: { cards: CollectionCardDto[]; mode: CardGroupMode; count: number };
+
+  /** Filters hide stacks without changing the width the full board gives them.
+   * Cache separately so the filtered and full cuts do not evict each other on every pass. */
+  stackCount(deck: DeckDetailDto, mode: CardGroupMode): number {
+    const cards = this.boardCards(deck);
+    if (this.stacks?.cards !== cards || this.stacks.mode !== mode) {
+      this.stacks = { cards, mode, count: this.gridFilter.sections(cards, mode).length };
+    }
+    return this.stacks.count;
   }
 
   private shownMemo?: {

@@ -30,9 +30,11 @@
 >
   <!-- One box for the icon, the word and the badge: in a half-row cell the button measures
        itself and lays this out whole or narrow (MtgEngine#646). -->
-  <span class="filters-face">
+  <span class="filters-face" [class.reserve-count]="variant === 'deck' && !tokens.length">
     <i class="bi bi-funnel" aria-hidden="true"></i> Filters
-    <span class="badge-count" *ngIf="tokens.length">{{ tokens.length }}</span>
+    <span class="badge-count" *ngIf="tokens.length || variant === 'deck'">{{
+      tokens.length || ''
+    }}</span>
   </span>
 </button>
 <!-- Under the sheet, and unseen under a touch screen's popover: a tap outside closes the panel
@@ -399,28 +401,66 @@
     <app-color-mode class="mode-room" inert aria-hidden="true" [mode]="filters.colorMode" />
   }
 </section>
-<!-- The page's own bar controls (View, Select) go between Filters and the tokens, so the Tab
-     order is the order the bar is drawn in: the tokens row sits under the whole bar. -->
+<!-- Tab order follows the tools, including View and Select, before the active filters. -->
 <ng-content></ng-content>
-<!-- The tokens pan in their own rail; Clear all keeps a slot of its own at the row's end, so a
+<ng-template #label let-token>
+  <app-set-icon *ngIf="token.set" [setCode]="token.set"></app-set-icon>
+  <span>{{ token.name }}</span>
+  <i *ngIf="token.symbol" class="ms ms-cost ms-{{ token.symbol }}" aria-hidden="true"></i>
+  <i class="bi bi-x" aria-hidden="true"></i>
+</ng-template>
+@if (tokens.length && variant === 'deck') {
+  <div
+    class="filter-tokens deck-tokens"
+    [class.single]="tokens.length === 1"
+    role="group"
+    aria-label="Active filters"
+    appHeaderFit
+    fitOptionalEnd
+  >
+    @for (token of tokens; track token.name; let i = $index) {
+      <button
+        #fitPart
+        class="is-spare"
+        type="button"
+        aria-haspopup="dialog"
+        [attr.aria-label]="$count - i + ($last ? ' more filter' : ' more filters')"
+        [attr.aria-expanded]="expanded"
+        (click)="toggle()"
+      >
+        +{{ $count - i }}
+      </button>
+      <button
+        #fitPart
+        type="button"
+        class="filter-token is-spare"
+        [attr.aria-label]="'Remove ' + token.name"
+        [title]="token.name"
+        (click)="remove(token, i)"
+      >
+        <ng-container *ngTemplateOutlet="label; context: { $implicit: token }" />
+      </button>
+    }
+    <button #fitPart type="button" class="clear is-spare" (click)="clear()">Clear all</button>
+  </div>
+} @else if (tokens.length) {
+  <!-- The tokens pan in their own rail; Clear all keeps a slot of its own at the row's end, so a
      long token never pushes it off the screen (MtgEngine#716). appScrollEdges marks which side
      has more tokens past it, for the stylesheet's faded edge, and brings the token keyboard
      focus lands on clear of that fade (MtgEngine#461). -->
-<div *ngIf="tokens.length" class="filter-tokens" role="group" aria-label="Active filters">
-  <div class="token-rail" appScrollEdges scrollEdgesFollowFocus scrollEdgesFollowAdd>
-    <button
-      type="button"
-      class="filter-token"
-      *ngFor="let token of tokens; index as i; trackBy: trackToken"
-      [attr.aria-label]="'Remove ' + token.name"
-      [title]="token.name"
-      (click)="remove(token, i)"
-    >
-      <app-set-icon *ngIf="token.set" [setCode]="token.set"></app-set-icon>
-      <span>{{ token.name }}</span>
-      <i *ngIf="token.symbol" class="ms ms-cost ms-{{ token.symbol }}" aria-hidden="true"></i>
-      <i class="bi bi-x" aria-hidden="true"></i>
-    </button>
+  <div class="filter-tokens" role="group" aria-label="Active filters">
+    <div class="token-rail" appScrollEdges scrollEdgesFollowFocus scrollEdgesFollowAdd>
+      <button
+        type="button"
+        class="filter-token"
+        *ngFor="let token of tokens; index as i; trackBy: trackToken"
+        [attr.aria-label]="'Remove ' + token.name"
+        [title]="token.name"
+        (click)="remove(token, i)"
+      >
+        <ng-container *ngTemplateOutlet="label; context: { $implicit: token }" />
+      </button>
+    </div>
+    <button type="button" class="clear" (click)="clear()">Clear all</button>
   </div>
-  <button type="button" class="clear" (click)="clear()">Clear all</button>
-</div>
+}
