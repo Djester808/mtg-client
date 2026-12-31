@@ -16,7 +16,7 @@ import {
 } from './support/kit';
 import { ruleDeck } from './support/rule-deck';
 import { deck100 } from './support/deck-100';
-import { openAddCards, openCommander, DECK_READY } from './support/deck-page';
+import { openAddCards, openCommander, openDeckFormat, DECK_READY } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 
 async function panel(
@@ -330,9 +330,10 @@ test('a partner added across a format change explains the result after the panel
   const { route, writes, id } = await pendingPartner(page);
   await page.locator('.side-panel.is-open .side-panel-close').click();
   await textScale(page, 2);
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await page.locator('.format-menu-item').filter({ hasText: 'Brawl' }).click();
   await expect.poll(() => writes).toEqual([{ format: 'brawl' }]);
+  await page.locator('.side-panel.is-open .side-panel-close').click();
   await route.fallback();
   const toast = page.locator('.toast');
   await expect(toast.locator('.toast-msg')).toHaveText(

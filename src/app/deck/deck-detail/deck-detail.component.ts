@@ -134,6 +134,8 @@ import { randomUuid } from '../../utils/uuid';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
+import { HeaderFitDirective } from '../deck-header/header-fit.directive';
+import { LevelNamesDirective } from '../deck-header/level-names.directive';
 import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
 import { CollectionViewComponent } from '../../components/collection-view/collection-view.component';
@@ -237,6 +239,8 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   selector: 'app-deck-detail',
   standalone: true,
   imports: [
+    HeaderFitDirective,
+    LevelNamesDirective,
     TileArtComponent,
     SecondaryCommanderComponent,
     ChosenCommanderComponent,
@@ -314,7 +318,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (this.sideTab === 'commander') return 'Commander';
     if (this.sideTab === 'notes') return 'Notes';
     if (this.sideTab === 'tags') return 'Tags';
-    return `${formatName(this.currentDeck?.format ?? null)} rules`;
+    const format = this.currentDeck?.format;
+    // A deck without a format has no rules to name: the panel is only its choice.
+    return format ? `${formatName(format)} rules` : 'Format';
   }
 
   get drawerIcon(): string {
@@ -325,15 +331,18 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * The narrow header: phones, small tablets and the landscape rail. Publish, Rename and the
+   * The narrow header: phones, small tablets and the landscape rail. Rename and the
    * tags move to More. Insights and Add cards stay beside the rules when they fit.
    */
   get compactHeader(): boolean {
     return this.isPhone || this.breakpoints.isNavCollapsed() || this.toolsInRail;
   }
 
-  /** A small tablet still names the commander beside the format (MtgEngine#1113). */
-  get commanderInMore(): boolean {
+  /**
+   * A phone and its rail draw the commander's button as its icon, beside the status; a small
+   * tablet still names the commander (MtgEngine#1113, #1157).
+   */
+  get commanderIconOnly(): boolean {
     return this.isPhone || this.toolsInRail;
   }
 
@@ -354,7 +363,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   private moreMemo: {
     deck: DeckDetailDto;
     compact: boolean;
-    commander: boolean;
     items: TileMenuItem[];
   } | null = null;
   /** The More button while its menu is open. */
@@ -394,11 +402,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {
     const compact = this.compactHeader;
-    const commander = this.commanderInMore;
     let memo = this.moreMemo;
-    if (memo?.deck !== deck || memo.compact !== compact || memo.commander !== commander) {
-      const items = deckMoreItems(deck, compact, commander);
-      memo = this.moreMemo = { deck, compact, commander, items };
+    if (memo?.deck !== deck || memo.compact !== compact) {
+      memo = this.moreMemo = { deck, compact, items: deckMoreItems(deck, compact) };
     }
     return memo.items;
   }
@@ -409,10 +415,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   /** What decides More's rows, and what it was when the menu opened. */
-  private get moreRows(): string {
-    return `${this.compactHeader}|${this.commanderInMore}`;
+  private get moreRows(): boolean {
+    return this.compactHeader;
   }
-  private moreOpenedRows = '';
+  private moreOpenedRows = false;
 
   /**
    * A turned screen changes More's rows and takes the focused one with it. The menu is on
@@ -425,11 +431,20 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
+  /** Format is in the panel, after the whole board in tab order: focus goes in with it. */
+  openRules(): void {
+    this.openSidePanel('rules', () => this.focusDrawerClose());
+  }
+
+  /** True while a Free arrange column has a width of its own. */
+  get hasWideColumn(): boolean {
+    return this.freeColumns.some((col) => !!col.width);
+  }
+
   pickMore(id: string, deck: DeckDetailDto): void {
     this.moreAnchor = null;
     // Focus was back on More; it follows into the drawer, whose Escape returns it there.
-    if (id === 'commander' || id === 'notes' || id === 'tags')
-      this.openSidePanel(id, () => this.focusDrawerClose());
+    if (id === 'notes' || id === 'tags') this.openSidePanel(id, () => this.focusDrawerClose());
     else if (id === 'suggest')
       this.toggleSuggestionsPanel(() => this.focusDrawerClose('.sugg-close'));
     else if (id === 'refine') this.toggleRefinePanel(() => this.focusDrawerClose('.rf-close'));
@@ -726,8 +741,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   @HostListener('focusin', ['$event.target'])
   noteFocus(el: HTMLElement): void {
-    // Publish has no twin on a narrower header: More holds it there.
-    const at = el.closest('.publish-btn')
+    // Tags have no twin on a narrower header: More holds it there.
+    const at = el.closest('.deck-tag-summary')
       ? this.host.nativeElement.querySelector<HTMLElement>('.deck-more-btn')!
       : el;
     for (const group of this.movedFocus) group.note(el, at);
@@ -907,7 +922,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     // in the DOM, so one shared index would hand focus to the other (MtgEngine#844).
     this.movedFocus = [
       BOARD_TOOLS,
-      '.format-btn',
       '.header-add-btn',
       '.deck-insights-btn',
       '.deck-more-btn',
@@ -1329,6 +1343,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   // ---- The View panel (MtgEngine#847) ----------------------
 
+  showPrices = readDeckSetting('deck-show-prices') === 'true';
+
+  setShowPrices(show: boolean): void {
+    this.showPrices = show;
+    this.rememberOnDevice('deck-show-prices', String(show));
+    this.cdr.markForCheck();
+  }
+
   readonly deckLayouts = DECK_LAYOUTS;
   readonly deckSorts = DECK_SORTS;
   /** The order of the cards inside each group. */
@@ -1393,6 +1415,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         this.setViewMode('visual', deck, this.isPhone ? 'v' : 'h');
         this.textStyle = false;
         this.stackDensity = 'half';
+        this.setShowPrices(false);
         this.setZoom(1);
         this.prefs.save({
           deckGroup: 'cmc',
@@ -1957,7 +1980,22 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   startEditColumnLabel(col: FreeColumn): void {
     this.editingColumnId = col.id;
     this.columnLabelDraft = col.label;
-    this.cdr.markForCheck();
+    // Drawn now, so the field can be focused: `autofocus` is not honoured on a field added late.
+    this.cdr.detectChanges();
+    const field = this.host.nativeElement.querySelector<HTMLInputElement>('.col-label-input');
+    // The model reaches the field a turn later, so it is filled here to be selected.
+    if (!field) return;
+    field.value = col.label;
+    field.focus({ preventScroll: true });
+    field.select();
+  }
+
+  /** After Enter or Escape the field goes, so focus goes back to that column's pencil. */
+  focusColumnPencil(colId: string): void {
+    this.cdr.detectChanges();
+    this.host.nativeElement
+      .querySelector<HTMLElement>(`.free-col[data-col-id="${colId}"] .col-edit-hint`)
+      ?.focus({ preventScroll: true });
   }
 
   commitColumnLabel(): void {
@@ -3207,6 +3245,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   /** `opened` runs once the drawer is drawn open. */
   openSidePanel(tab: SideTab, opened?: () => void): void {
+    this.showFormatMenu = false;
     if (this.commanderSearchMode) this.closeCommanderSearch();
     if (this.sideTab === 'commander' && this.showSidePanel) this.commanderEntry.release();
     if (this.sideTab === tab && this.showSidePanel) {
@@ -3999,9 +4038,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
-  removeTag(deck: DeckDetailDto, tag: string): void {
+  removeTag(deck: DeckDetailDto, tag: string, press?: MouseEvent): void {
+    const at = (deck.tags ?? []).indexOf(tag);
     const tags = (deck.tags ?? []).filter((t) => t !== tag);
+    const row = (press?.currentTarget as HTMLElement | undefined)?.closest('.deck-tags-row');
     this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, tags }));
+    // A keyboard press (detail 0) took its own button away: the next tag's takes the focus,
+    // else the one before, else the field. A pointer is left alone, or a phone's keyboard opens.
+    if (press?.detail !== 0 || !row) return;
+    this.cdr.detectChanges();
+    const left = row.querySelectorAll<HTMLElement>('.deck-tag-remove');
+    (left[at] ?? left[at - 1] ?? row.querySelector<HTMLElement>('.deck-tag-input'))?.focus();
   }
 
   /** Tags refused since the field was last sent, and what of them the field was given back. */
@@ -4126,7 +4173,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     }
   }
 
-  /** Inside the screen and under the top bar, wherever the header put the button. */
+  /** Keep every choice inside the visible part of the Rules drawer. */
   private placeFormatMenu(): void {
     const menu = this.host.nativeElement.querySelector<HTMLElement>('#format-menu');
     const wrap = menu?.parentElement;
@@ -4134,9 +4181,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     const anchor = wrap.getBoundingClientRect();
     const safe = safeAreaBox(document);
     safe.top = Math.max(safe.top, navBarBottom(document));
+    const body = wrap.closest('.side-panel-body')!;
+    const bounds = body.getBoundingClientRect();
+    safe.left = Math.max(safe.left, bounds.left);
+    safe.right = Math.min(safe.right, bounds.left + body.clientWidth);
+    safe.top = Math.max(safe.top, bounds.top);
+    safe.bottom = Math.min(safe.bottom, bounds.top + body.clientHeight);
     // offset sizes: the entry animation scales the box it draws.
     const size = { width: menu.offsetWidth, height: menu.offsetHeight };
-    const at = placeMenu(anchor, size, safe);
+    const at = placeMenu(anchor, size, safe, { cover: true });
     const height = Math.min(size.height, at.maxHeight);
     const top = at.bottom === null ? at.top : at.bottom - height;
     Object.assign(menu.style, {

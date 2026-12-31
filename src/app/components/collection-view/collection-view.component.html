@@ -164,6 +164,18 @@
       </button>
     </div>
   </div>
+  <div *ngIf="showPrices !== null">
+    <button
+      type="button"
+      class="ctl-switch"
+      role="switch"
+      [attr.aria-checked]="showPrices"
+      (click)="pricesChange.emit(!showPrices)"
+    >
+      <span class="ctl-switch-track"><span class="ctl-switch-knob"></span></span>Show prices
+    </button>
+    <small>Group totals on this device</small>
+  </div>
   <div *ngIf="showMerge">
     <button
       type="button"

@@ -97,7 +97,7 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
       await expect(page.locator('.tool-btn--cmdr')).toContainText(
         'Tymna the Weaver + Thrasios, Triton Hero',
       );
-    await expect(page.locator('.deck-status-btn')).toHaveText('1 to fix');
+    await expect(page.locator('.deck-status-btn')).toHaveText('Commander · 1 to fix');
     await byType(page, 'Stacks');
     if (panel) {
       await openDeckDrawer(page, state);
@@ -175,7 +175,19 @@ for (const state of ['normal', 'pair', 'commander', 'suggest', 'stats'] as const
           await expect(view.locator('.full-words')).toBeHidden();
         }
         expect(b.card!.top, where).toBeGreaterThanOrEqual(view.top + view.height);
-        expect(b.card!.top, where).toBeLessThanOrEqual(view.top + (scale === 1 ? 110 : 150));
+        // A narrow heading is two lines since #1157 (the name, then its count): only there
+        // may the first card sit one heading line lower at large text.
+        const under = await page
+          .locator('.group-header')
+          .first()
+          .evaluate(
+            (head) =>
+              head.querySelector('.group-count')!.getBoundingClientRect().top >=
+              head.querySelector('.group-label')!.getBoundingClientRect().bottom - 0.5,
+          );
+        expect(b.card!.top, where).toBeLessThanOrEqual(
+          view.top + (scale === 1 ? 110 : under ? 190 : 150),
+        );
         if (scale === 1 && state === 'normal')
           expect(b.card!.top, where).toBeLessThanOrEqual(width >= 744 ? 360 : 400);
         if (width === 744 && state === 'normal' && scale === 1) {
@@ -281,7 +293,7 @@ function boxes(page: Page) {
       title: box('.deck-line--title')!,
       facts: line('.deck-line--facts')!,
       actions: line('.deck-line--actions'),
-      format: box('.format-btn')!,
+      format: box('.deck-status-btn')!,
       count: box('.deck-count')!,
       seg: box('.deck-board .board-tabs')!,
       search: box('app-card-grid-filters.filter-bar input')!,
@@ -529,7 +541,7 @@ test('at 1280 x 800 the first card starts near the mock-up and Format stays with
   expect(b.card!.top).toBeLessThan(310);
   const at = await page.evaluate(() => {
     const box = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-    const format = box('.format-btn');
+    const format = box('.deck-status-btn');
     const back = box('.detail-header .back-btn');
     return {
       // Format, status, Commander and the actions share one line.
@@ -615,13 +627,16 @@ test('at 200% text a phone keeps headings whole and Free arrange shows a card', 
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await settle(page);
-    const name = await page
+    // The words' own lines: since #1157 the box keeps room for a second line of a long name.
+    const lines = await page
       .locator('.free-col-label')
       .first()
-      .evaluate(
-        (el) => el.getBoundingClientRect().height / parseFloat(getComputedStyle(el).fontSize),
-      );
-    expect(name, `column name lines at ${scale}x`).toBeLessThan(2);
+      .evaluate((el) => {
+        const words = document.createRange();
+        words.selectNodeContents(el);
+        return new Set(Array.from(words.getClientRects(), (r) => Math.round(r.top))).size;
+      });
+    expect(lines, `column name lines at ${scale}x`).toBe(1);
   }
 });
 
@@ -843,7 +858,7 @@ test('turning a small tablet keeps keyboard focus on its control, or on More', a
     }
   }
   await turn(1133);
-  await page.locator('.publish-btn').focus();
+  await page.locator('.deck-tag-summary').focus();
   await turn(744);
   await expect(page.locator('.deck-more-btn')).toBeFocused({ timeout: 2000 });
   for (const [from, to] of [
@@ -1007,15 +1022,12 @@ test("a phone's binder View button names its layout and order", async ({ page, c
   await expect(view).toHaveText(fits ? 'Grid · Name ↑' : 'Name ↑', { useInnerText: true });
 });
 
-test('turning a phone with More open on Commander leaves the focus on More', async ({
-  page,
-  context,
-}) => {
+test('widening past a row of More leaves the focus on More', async ({ page, context }) => {
   await openDeck(page, context, 375, 667);
   const more = page.locator('.deck-more-btn');
   await more.click();
-  await page.getByRole('menuitem', { name: /commander/i }).focus();
-  await resize(page, { width: 667, height: 375 });
+  await page.getByRole('menuitem', { name: 'Rename' }).focus();
+  await resize(page, { width: 1280, height: 800 });
   await settle(page);
   await expect(page.locator('#deck-more-menu')).toHaveCount(0);
   await expect(more).toBeFocused({ timeout: 2000 });

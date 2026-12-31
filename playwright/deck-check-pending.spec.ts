@@ -14,7 +14,7 @@ import {
   textScale,
 } from './support/kit';
 import deckFixture from './fixtures/deck-detail.json';
-import { DECK_READY, openRules } from './support/deck-page';
+import { openDeckFormat, DECK_READY, openRules } from './support/deck-page';
 import { ruleDeck, measureVerdict } from './support/rule-deck';
 import { pickDeckLayout, openDeckView, closeDeckView } from './support/deck-view';
 
@@ -108,8 +108,9 @@ const ticks = (page: Page) =>
   page.locator('.deck-status-btn .bi-check-circle-fill, .status-check .bi-check-circle-fill');
 
 async function toCommander(page: Page) {
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await page.getByRole('menuitemradio', { name: 'Commander', exact: true }).click();
+  await page.locator('.side-panel-close').click();
 }
 
 /** The status button's size and the header's height: neither moves what is under it. The wide
@@ -144,14 +145,16 @@ test('a format change says Checking, with no tick, until the server answers', as
   page,
   context,
 }, info) => {
+  // A wide face, so the longest label is as wide here as under CI's Linux fonts.
+  await fonts(page, 'dejavu');
   const { answer, saves } = await open(page, context);
-  await expect(status(page)).toHaveText('Legal');
+  await expect(status(page)).toHaveText(/ · Legal$/);
   const before = await place(page);
 
   await toCommander(page);
   const save = await saves.next();
   await capture(page, 'format-checking');
-  await expect(status(page)).toHaveText('Checking…');
+  await expect(status(page)).toHaveText(/ · Checking…$/);
   await expect(ticks(page)).toHaveCount(0);
   const after = await place(page);
   // A phone has no width to reserve for the longest label; a wider header holds its place.
@@ -167,7 +170,7 @@ test('a format change says Checking, with no tick, until the server answers', as
   // verdict arriving moves nothing.
   const checking = await place(page);
   await save.fulfill({ json: { ...answer, format: 'commander', legality: asCommander } });
-  await expect(status(page)).toHaveText('2 to fix');
+  await expect(status(page)).toHaveText(/ · 2 to fix$/);
   expect((await place(page)).line, 'what is under the header does not move').toBe(checking.line);
   await expect(panel.locator('.status-check .bi-check-circle-fill')).not.toHaveCount(0);
 });
@@ -181,11 +184,11 @@ test('857 a failed format change restores the format and its verdict', async ({
   const before = await status(page).innerText();
   await toCommander(page);
   const save = await saves.next();
-  await expect(status(page)).toHaveText('Checking…');
+  await expect(status(page)).toHaveText(/ · Checking…$/);
   await save.fulfill({ status: 500, json: {} });
 
   await expect(status(page)).toHaveText(before);
-  await expect(page.locator('.format-btn')).toContainText('Modern');
+  await expect(status(page)).toContainText('Modern');
 });
 
 test('a check that fails is said, shows no tick and runs again', async ({
@@ -193,26 +196,26 @@ test('a check that fails is said, shows no tick and runs again', async ({
   context,
 }, info) => {
   const { checks } = await open(page, context, tooMany);
-  await expect(status(page)).toHaveText('1 to fix');
+  await expect(status(page)).toHaveText(/ · 1 to fix$/);
   const panel = await openRules(page);
   await panel.getByRole('button', { name: 'Keep 4: ' + sprite.cardDetails.name }).click();
 
   const first = await checks.next();
   await capture(page, 'card-checking');
-  await expect(status(page)).toHaveText('Checking…');
+  await expect(status(page)).toHaveText(/ · Checking…$/);
   await expect(ticks(page)).toHaveCount(0);
   await first.fulfill({ status: 500, json: {} });
 
-  await expect(status(page)).toHaveText('Not checked');
+  await expect(status(page)).toHaveText(/ · Not checked$/);
   await expect(ticks(page)).toHaveCount(0);
   await expect(panel.locator('.empty-title')).toHaveText("Deck check didn't finish");
   await looks(page, info, 'check-failed-rules');
 
   await panel.getByRole('button', { name: 'Try again' }).click();
   const second = await checks.next();
-  await expect(status(page)).toHaveText('Checking…');
+  await expect(status(page)).toHaveText(/ · Checking…$/);
   await second.fulfill({ json: judged() });
-  await expect(status(page)).toHaveText('Legal');
+  await expect(status(page)).toHaveText(/ · Legal$/);
 });
 
 test('the Decks page says Checking while a new format saves', async ({ page, context }, info) => {
@@ -303,14 +306,15 @@ test('"Breaks a rule" never says no card breaks one before the check ends', asyn
     });
 
   // A new format whose card data rules nothing out has no list until the server answers.
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).click();
+  await page.locator('.side-panel-close').click();
   const toModern = await saves.next();
   await expect(empty.locator('.empty-title')).toHaveText('Checking the deck…');
   // A rule with no card to list: the empty list says it, not that no card breaks one.
   const short = judged({ isLegal: false, issues: ['DeckSize'], minCards: 75 });
   await toModern.fulfill({ json: { ...answer, format: 'modern', legality: short } });
-  await expect(status(page)).toHaveText('1 to fix');
+  await expect(status(page)).toHaveText(/ · 1 to fix$/);
   await expect(empty.locator('.empty-sub')).toHaveText(
     'Card count: 60 cards. Modern needs at least 75.',
   );
@@ -344,7 +348,7 @@ test('Build says a failed check and offers it again', async ({ page, context }, 
   const panel = await openRules(page);
   await panel.getByRole('button', { name: 'Keep 4: ' + sprite.cardDetails.name }).click();
   await (await checks.next()).fulfill({ status: 500, json: {} });
-  await expect(status(page)).toHaveText('Not checked');
+  await expect(status(page)).toHaveText(/ · Not checked$/);
   await page.locator('.side-panel.is-open .side-panel-close').click();
   const widths =
     info.project.name === 'se-375'
@@ -422,14 +426,15 @@ test('857 Modern replaces old marks and lists all forty problems', async ({ page
   await pickDeckLayout(page, 'Stacks');
   const marks = page.locator('.rule-mark');
   await expect.soft(marks.first()).toHaveAttribute('aria-label', 'Banned', { timeout: 1000 });
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await page.getByRole('menuitemradio', { name: 'Modern', exact: true }).click();
+  await page.locator('.side-panel-close').click();
   const save = await saves.next();
   expect(save.request().postDataJSON().format).toBe('modern');
-  await expect(status(page)).toHaveText('Checking…');
+  await expect(status(page)).toHaveText(/ · Checking…$/);
   await expect(marks).toHaveCount(0);
   await measureVerdict(page, () => save.fulfill({ json: modern }));
-  await expect(status(page)).toHaveText('40 to fix');
+  await expect(status(page)).toHaveText(/ · 40 to fix$/);
   for (const layout of ['Stacks', 'List'] as const) {
     if (layout === 'List') await pickDeckLayout(page, layout);
     await capture(page, 'modern-' + layout);
@@ -561,6 +566,7 @@ for (const format of ['modern', 'commander'] as const) {
     page,
     context,
   }) => {
+    await fonts(page, 'dejavu');
     const deck = await markedDeck(page, format);
     await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
     await openRoute(page, context, {
@@ -571,13 +577,17 @@ for (const format of ['modern', 'commander'] as const) {
     });
     await pickDeckLayout(page, 'List');
     await expect(page.locator('.card-row .rule-mark')).toHaveCount(40);
-    const looks = await page.locator('.card-row').evaluateAll((rows) =>
-      rows.map((row) => {
-        const style = getComputedStyle(row);
-        return `${style.outlineStyle} ${style.backgroundColor} ${style.borderTopColor}`;
-      }),
-    );
-    expect(new Set(looks).size).toBe(1);
+    // The View menu closed over the list: a resting pointer would give one row its hover look.
+    await page.mouse.move(0, 0);
+    const looks = () =>
+      page.locator('.card-row').evaluateAll((rows) =>
+        rows.map((row) => {
+          const style = getComputedStyle(row);
+          return `${style.outlineStyle} ${style.backgroundColor} ${style.borderTopColor}`;
+        }),
+      );
+    // Polled: the row the pointer left takes 150 ms to lose its hover background.
+    await expect.poll(async () => new Set(await looks()).size).toBe(1);
   });
 }
 
@@ -686,8 +696,8 @@ test('857 a phone reader can find out why a card is marked', async ({ page, cont
 test('857 offline hides a previously legal verdict', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await open(page, context);
-  await expect(status(page)).toHaveText('Legal');
+  await expect(status(page)).toHaveText(/ · Legal$/);
   await context.setOffline(true);
-  await expect(status(page)).toHaveText('Not checked');
+  await expect(status(page)).toHaveText(/ · Not checked$/);
   await expect(ticks(page)).toHaveCount(0);
 });

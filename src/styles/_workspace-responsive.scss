@@ -569,13 +569,49 @@ $board-full-names: 1100px;
     }
   }
 
+  // A long name at large text can leave a phone's header no room for a board under it
+  // (MtgEngine#1157). The board keeps a usable height and the shell scrolls, as the binder's.
+  @include upto($bp-phone) {
+    // At large text the board takes the whole screen, as on a short one, so one swipe brings it
+    // up and it does not scroll inside a sliver.
+    // Not when the deck did not load: there is no board, and its height would squeeze the
+    // failure panel and its button out of reach.
+    app-deck-detail > .detail-shell:not(.deck-building):not(.has-load-error) {
+      overflow-y: auto;
+      > .detail-body {
+        min-height: 320px;
+        html[data-large-text] & {
+          flex: 0 0 100%;
+        }
+      }
+      > .validation-bar {
+        flex-shrink: 0;
+      }
+    }
+  }
+
+  // A deck that did not load keeps a scrolling shell, and its panel keeps its own height.
+  // The body under it has no board: left in, it is a screen of nothing to scroll past the
+  // panel's button.
+  @include upto($bp-phone) {
+    app-deck-detail > .detail-shell.has-load-error {
+      overflow-y: auto;
+      > app-load-error {
+        flex: 1 0 auto;
+      }
+      > .detail-body {
+        display: none;
+      }
+    }
+  }
+
   // Short (`$bp-short`) and under `$bp-phone` wide: an upright small phone, or 400% zoom. At
   // 200% text the deck's header took all but 24 px of the screen, so no board or drawer button
   // could be scrolled into it (MtgEngine#844). The header scrolls away with the page and the
   // board then has the whole screen. Short and wider is the rail above.
   @include short {
     @include upto($bp-phone) {
-      app-deck-detail > .detail-shell:has(> .detail-header) {
+      app-deck-detail > .detail-shell:has(> .detail-header):not(.has-load-error) {
         overflow-y: auto;
         > .detail-body {
           flex: 0 0 100%;
@@ -840,7 +876,7 @@ $board-full-names: 1100px;
             .deck-line--facts {
               display: contents;
             }
-            .tool-btn--cmdr {
+            .tool-btn--cmdr:not(.is-icon) {
               flex: 1 1 12rem;
               max-width: max-content;
               // Never narrower than its longest word.
@@ -855,7 +891,7 @@ $board-full-names: 1100px;
             // Too narrow for one line: it breaks before the commander button, which starts the
             // second line at its own width, or in the free width where a long pair needs it.
             @include upto($deck-one-line) {
-              &:has(.tool-btn--cmdr) {
+              &:has(.tool-btn--cmdr:not(.is-icon)) {
                 &::after {
                   content: '';
                   flex-basis: 100%;
@@ -1557,6 +1593,23 @@ $board-full-names: 1100px;
 
         > * {
           flex-shrink: 0;
+        }
+        // One wide column at large text needs no reserve for a two-line neighbour.
+        .free-col-header .free-col-label {
+          min-height: 0;
+        }
+        // The tools join the count's line, so a card is still on the first screen. A price
+        // too long to share that line takes its own, at the right.
+        .free-col-header .group-heading {
+          display: flex;
+          flex-wrap: wrap;
+
+          .group-label {
+            flex-basis: 100%;
+          }
+          .group-line {
+            margin-inline-start: auto;
+          }
         }
         // An empty board has no card to make room for: the tools stay above its Add cards.
         &:not(:has(> .empty-state)) > .free-bar {

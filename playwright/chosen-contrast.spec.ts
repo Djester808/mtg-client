@@ -5,7 +5,7 @@ import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
-import { DECK_READY, openAddCards } from './support/deck-page';
+import { DECK_READY, openAddCards, openDeckFormat } from './support/deck-page';
 import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import { FORUM_POST } from './support/forum-post';
 import {
@@ -248,10 +248,10 @@ test('the chosen deck format row carries the check mark', async ({ page, context
   await openRoute(page, context, {
     id: 'deck-detail',
     path: `/deck/${deck.id}`,
-    ready: '.format-btn',
+    ready: '.deck-status-btn',
     signedIn: true,
   });
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   const rows = page.locator('.format-menu-item');
   await checkMarks(page, rows, rows.and(page.locator('[aria-checked="true"]')), 'format');
 });
@@ -298,7 +298,12 @@ for (const host of ['home', 'card-search']) {
       context,
       host === 'home'
         ? ROUTES.find((r) => r.id === 'home')!
-        : { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.format-btn', signedIn: true },
+        : {
+            id: 'deck-detail',
+            path: `/deck/${deck.id}`,
+            ready: '.deck-status-btn',
+            signedIn: true,
+          },
     );
     if (host === 'card-search') await openAddCards(page);
     const scope = page.locator(host === 'home' ? 'app-home' : 'app-card-search-panel.is-open');
@@ -483,7 +488,7 @@ test('no button takes a chosen look without saying so', async ({ page, context }
     at('players'),
     at('kb'),
     { id: 'build', path: '/deck/build', ready: '.ab-title', signedIn: true },
-    { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.format-btn', signedIn: true },
+    { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.deck-status-btn', signedIn: true },
   ];
   for (const route of screens) {
     await sweepFixtures(page, route.id);

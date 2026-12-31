@@ -18,7 +18,14 @@ import {
 } from './support/kit';
 import { deck100 } from './support/deck-100';
 import deckFixture from './fixtures/deck-detail.json';
-import { DECK_READY, moreItem, openCommander, openInsights, pickMore } from './support/deck-page';
+import {
+  openDeckFormat,
+  DECK_READY,
+  moreItem,
+  openCommander,
+  openInsights,
+  pickMore,
+} from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 
 // MtgEngine#844: a deck without a commander can add cards and keep notes, Stats marks the size
@@ -198,7 +205,7 @@ for (const [format, count, says, over] of [
 
 test('the deck page and the list dialogs offer the same formats', async ({ page, context }) => {
   await openDeck(page, context, { format: 'modern', count: 3 });
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await expect(page.locator('.format-menu-item')).toHaveText(['No Format', ...FORMATS]);
 
   await openScreen(page, context, 'decks');
@@ -239,7 +246,7 @@ const formatButton = (dialog: Locator, chosen: string) =>
 
 /** Chooses `label` in the deck page's format menu. */
 async function chooseFormat(page: Page, label: string) {
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await page.getByRole('menuitemradio', { name: label, exact: true }).click();
 }
 
@@ -255,11 +262,12 @@ for (const fails of [false, true]) {
       // Held: never answered.
     });
     await chooseFormat(page, 'Modern');
+    await page.locator('.side-panel-close').click();
     await openInsights(page);
     const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
     if (fails) {
       // The deck is Commander again, so Commander's limit is the right one.
-      await expect(page.locator('.format-btn')).toHaveText(/Commander/);
+      await expect(page.locator('.deck-status-btn')).toHaveText(/Commander/);
       await expect(total).toHaveText('61 of 100');
       return;
     }
@@ -268,7 +276,7 @@ for (const fails of [false, true]) {
   });
 }
 
-test('the Notes drawer stays open between two formats without a commander', async ({
+test('changing format from Notes switches to Rules and keeps focus on Format', async ({
   page,
   context,
 }, info) => {
@@ -277,7 +285,7 @@ test('the Notes drawer stays open between two formats without a commander', asyn
   await openDeck(page, context, { format: 'modern', count: 3 });
   await pickMore(page, 'Notes');
   await chooseFormat(page, 'Pauper');
-  await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible();
+  await expect(page.locator('.side-panel.is-open .format-btn')).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)))
     .toContain('format-btn');
