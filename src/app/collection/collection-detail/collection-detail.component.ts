@@ -1,3 +1,4 @@
+import { BoardOverlayDirective } from '../../directives/board-overlay.directive';
 import { Actions, ofType } from '@ngrx/effects';
 import { ChartActions } from '../../components/collection-insights/chart-actions';
 import { InsightPoint } from '../../services/collection-insights.service';
@@ -171,6 +172,7 @@ function copyFinish(finish: CardFinish): CopyFinish {
     CardTileComponent,
     CountTabComponent,
     LoadErrorComponent,
+    BoardOverlayDirective,
     TileQtySheetComponent,
     NeedsConnectionDirective,
     NameClampDirective,

@@ -3,14 +3,15 @@
 :host {
   @include ctl-label;
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
   gap: 8px 12px;
-  align-items: flex-start;
+  align-items: stretch;
   min-width: 0;
 }
 .picture {
   @include card-surface;
-  flex: 0 0 var(--commander-width, 104px);
+  width: 100%;
+  height: clamp(96px, 22dvh, 220px);
   padding: 0;
   border: 0;
   background: var(--bg-raised);
@@ -18,24 +19,21 @@
   cursor: pointer;
   outline: 1px solid transparent;
   outline-offset: -1px;
-  aspect-ratio: 5 / 7;
+
   &:focus-visible {
     outline: 2px solid var(--focus);
     outline-offset: 2px;
   }
 }
 app-tile-art {
-  --tile-fit: contain;
-  --tile-position: center;
+  --tile-fit: cover;
+  // Faces sit above the middle of an art crop.
+  --tile-position: center 25%;
   width: 100%;
-  height: auto;
-  aspect-ratio: 5 / 7;
+  height: 100%;
   border-radius: inherit;
 }
-// The words stay beside the scan while the longest of them fits there, and go under it whole
-// when it does not. Only a word longer than the full line breaks.
 .text {
-  flex: 1 1 min-content;
   min-width: 0;
   max-width: 100%;
 }
@@ -65,6 +63,8 @@ strong {
 }
 .actions button {
   @include ctl-button;
+  flex: 1 1 0;
+  min-width: max-content;
   gap: 4px;
   padding-inline: 8px;
 }

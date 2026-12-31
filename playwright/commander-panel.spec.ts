@@ -151,8 +151,12 @@ test('the panel is one heading named Commander, then the labelled fields', async
     'H2',
   );
 
-  // The word "Commander" is drawn once as a title. No second element repeats it as a caption.
-  const repeats = await panel.getByText('Commander', { exact: true }).count();
+  // The word "Commander" is drawn once, as the chosen tab. No caption repeats it; the h2 is for
+  // screen readers only.
+  const repeats = await panel
+    .getByText('Commander', { exact: true })
+    .and(panel.locator(':not(.sr-only)'))
+    .count();
   expect(repeats, 'elements whose whole text is "Commander"').toBe(1);
 
   // The first slot is the commander itself: the heading names its group of actions.
@@ -271,7 +275,7 @@ for (const tab of ['Commander', 'Stats'] as const)
     expect(seen.headerTop, 'header at the top of the drawer').toBe(0);
     expect(seen.closeOnTop, 'the close button is the element at its own centre').toBe(true);
     const title = tab === 'Stats' ? 'Insights' : tab;
-    await expect(page.getByRole('heading', { level: 2, name: title })).toBeInViewport();
+    await expect(page.getByRole('tab', { name: title, selected: true })).toBeInViewport();
 
     await page.locator('.side-panel.is-open .side-panel-close').click({ timeout: 2_000 });
     await expect(page.locator('.side-panel.is-open')).toHaveCount(0);
@@ -390,9 +394,14 @@ test('the Stats rows that open a card follow the text setting, like the stat row
 // 85%, 100% and 200% text, in the system font and in DejaVu Sans, each of the five drawers shows
 // its whole title: nothing clipped, nothing spilling out of the header, no word broken.
 const DRAWERS = [
-  { name: 'Commander', open: 'commander', title: '.side-panel.is-open .side-panel-title' },
-  { name: 'Stats', open: 'stats', title: '.side-panel.is-open .side-panel-title' },
-  { name: 'Mana', open: 'mana', title: '.mana-title' },
+  // One panel with tabs: the chosen tab is its visible title.
+  {
+    name: 'Commander',
+    open: 'commander',
+    title: '.side-panel.is-open [role=tab][aria-selected=true]',
+  },
+  { name: 'Stats', open: 'stats', title: '.side-panel.is-open [role=tab][aria-selected=true]' },
+  { name: 'Mana', open: 'mana', title: '.mana-panel-wrap [role=tab][aria-selected=true]' },
   { name: 'Suggest', open: 'suggest', title: '.sugg-title' },
   { name: 'Refine', open: 'refine', title: '.rf-title' },
 ] as const;
@@ -436,7 +445,10 @@ for (const drawer of DRAWERS)
                 if (r.width > 0 && (r.left < box.left - 0.5 || r.right > box.right + 0.5))
                   lines.push(`${at}: title text spills out of its box`);
               // The header is the title's parent; the close button is its last child.
-              const close = title.parentElement!.lastElementChild!.getBoundingClientRect();
+              const close = (
+                title.closest('.side-panel-header')?.querySelector('.side-panel-close') ??
+                title.parentElement!.lastElementChild!
+              ).getBoundingClientRect();
               if (
                 box.right > close.left + 0.5 &&
                 box.bottom > close.top + 0.5 &&

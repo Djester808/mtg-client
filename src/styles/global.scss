@@ -1253,33 +1253,6 @@ app-filter-chips .text-chip[role='radio'].is-active {
   // own top padding instead, so its background covers it once stuck.
   padding: 0 32px 64px;
 
-  // With the search panel open beside it, that right-hand gutter reads as a gap between
-  // the cards and the panel rather than as breathing room at the edge of the page. Only
-  // the *grid* gives it up: taking it off the area itself stripped the filter bar's
-  // padding too, which left the bar's controls jammed against the panel.
-  &.is-panel-open .card-grid {
-    margin-right: -32px;
-  }
-
-  // And the last 6px of that strip is the scrollbar, which sits outside the scrollport
-  // and so cannot be reached by any margin. Against the panel it reads as a gap rather
-  // than as a scrollbar, so it goes overlay while the panel is open.
-  &.is-panel-open {
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      width: 0;
-      height: 0;
-    }
-
-    // The cards give up the right gutter, so the bar above them gives up most of its inset on
-    // that side too rather than stopping short of the panel. It keeps one --space-2 step: at 0
-    // the last control (Select) ended on the panel's border (MtgEngine#523).
-    .grid-filters {
-      padding-right: var(--space-2);
-    }
-  }
-
   &::-webkit-scrollbar {
     width: 6px;
   }
@@ -3242,38 +3215,6 @@ app-deck-detail {
     // the filter bar and the cards start where the header's back button does (MtgEngine#599).
     padding: 0 var(--page-x) 64px;
 
-    // With the search panel open beside it, that right-hand gutter is the strip of empty
-    // board people read as a gap between the deck and the panel. Only the card groups
-    // give it up: taking it off the area itself stripped the filter bar's padding too,
-    // which left the bar's controls jammed against the panel.
-    &.is-panel-open .groups-list {
-      margin-right: calc(-1 * var(--page-x));
-    }
-
-    // The last 6px of that strip is the scrollbar, which sits *outside* the scrollport
-    // and so cannot be reached by any margin — measured: cards end at the client edge,
-    // the scrollbar runs from there to the panel. Against the page edge it reads as a
-    // scrollbar; against the panel it reads as a gap, so it goes overlay while the panel
-    // is open. The board still scrolls; it just stops reserving a column to say so.
-    &.is-panel-open,
-    &.is-panel-open .groups-list.is-free {
-      scrollbar-width: none;
-
-      &::-webkit-scrollbar {
-        width: 0;
-        height: 0;
-      }
-
-      // Drop the inset only beside the panel. A phone sheet covers the board,
-      // so opening it must not widen the controls underneath.
-      @include from($bp-phone) {
-        .board-row,
-        .filter-bar {
-          padding-right: 0;
-        }
-      }
-    }
-
     &::-webkit-scrollbar {
       width: 6px;
     }
@@ -4711,51 +4652,6 @@ app-deck-detail {
     }
   }
 
-  // ---- Mana suggestions panel ------------------------------
-
-  .mana-panel-wrap {
-    width: 0;
-    flex-shrink: 0;
-    overflow: hidden;
-    background: var(--bg-surface);
-    display: flex;
-    flex-direction: column;
-    transition:
-      width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.3s;
-    // Zero-width when closed: a transparent 1px border still occupies a column, and
-    // three closed drawers side by side read as a broken seam beside the board.
-    border-left: 0 solid transparent;
-
-    &.is-open {
-      width: 320px;
-      border-left: 1px solid var(--border-dim);
-      overflow-y: hidden;
-
-      // Full-screen sheet on a phone — see the card search panel for the reasoning.
-      @include upto($bp-phone) {
-        position: fixed;
-        inset: var(--nav-top) 0 0;
-        width: auto;
-        max-width: none;
-        z-index: layers.$z-drawer;
-        border-left: none;
-        box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
-        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
-        @include safe-area-padding((bottom));
-      }
-    }
-
-    app-mana-suggest-panel {
-      width: 320px;
-      height: 100%;
-
-      @include upto($bp-phone) {
-        width: 100%;
-      }
-    }
-  }
-
   .refine-panel-wrap {
     width: 0;
     flex-shrink: 0;
@@ -4799,10 +4695,10 @@ app-deck-detail {
     }
   }
 
-  // ---- Side panel (collapsible column) ---------------------
+  // ---- Side panel (overlay) ---------------------
 
   .side-panel {
-    width: 300px;
+    width: min(46vw, calc(360px * var(--text-scale, 1)));
     flex-shrink: 0;
     overflow: hidden;
     background: var(--bg-deep);
@@ -4815,13 +4711,8 @@ app-deck-detail {
     visibility: hidden;
     // The drawer slides on transform only, always laid out at its open width (MtgEngine#645).
     // Its width used to tween from 0, so each frame laid the header and body out again at a
-    // few px and the close button sat outside the drawer. Open, it is a column beside the
-    // board; closed (and closing), it is out of the flow, over the board's right edge, where
-    // the open column stands. So the board gives up its room in one step as the drawer opens
-    // and takes it back in one step as the close starts, both on the click, and no empty
-    // column is left behind while the drawer slides out. The slide starts and ends one open
-    // width to the right, past `.detail-body`'s clipped edge. Visibility steps at the end of
-    // the close. Reduced motion needs nothing here: `html.reduce-motion` lets only opacity
+    // few px and the close button sat outside the drawer. The board keeps its full width.
+    // Visibility steps at the end of the close. Reduced motion needs nothing here: `html.reduce-motion` lets only opacity
     // tween. Sheets ease on `--ease-drawer` (the motion table, mtg-client#92).
     position: absolute;
     top: 0;
@@ -4839,7 +4730,6 @@ app-deck-detail {
     }
 
     &.is-open {
-      position: static;
       visibility: visible;
       transform: none;
       transition-delay: 0s;
@@ -4864,6 +4754,34 @@ app-deck-detail {
 
   .side-panel-header {
     @include drawer-header;
+    padding: 8px;
+  }
+
+  .panel-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+
+    @container (width < 19em) {
+      flex-direction: column;
+    }
+    > button {
+      @include ctl-button;
+      @include ctl-tab-edge-forced('[aria-selected="true"]', 4px);
+      background: transparent;
+      padding: 4px 6px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      flex: 1 0 max-content;
+      color: var(--text-secondary);
+      &[aria-selected='true'] {
+        color: var(--accent-text);
+        border-bottom-color: var(--accent);
+      }
+    }
   }
 
   // Only the body scrolls (MtgEngine#547). The whole drawer used to, so once the content ran
@@ -4871,6 +4789,7 @@ app-deck-detail {
   // other drawers (mana, suggest): a fixed header over a body that takes the rest. A scroll
   // container's automatic minimum height is 0, so the body shrinks to the drawer unasked.
   .side-panel-body {
+    overscroll-behavior: contain;
     flex: 1 1 auto;
     overflow-y: auto;
     scrollbar-color: var(--border-subtle) transparent;
@@ -4884,6 +4803,23 @@ app-deck-detail {
     &::-webkit-scrollbar-thumb {
       background: var(--border-subtle);
       border-radius: 2px;
+    }
+
+    // The Insights switch is the first thing in its tab panel. Stats scroll the body under
+    // it; Mana takes the room left and scrolls inside, as it did beside the switch.
+    // A class, not :has(): a :has() before > * restyled every tile the binder drew
+    // (MtgEngine#552).
+    &.insights-body {
+      display: flex;
+      flex-direction: column;
+      > * {
+        flex-shrink: 0;
+      }
+      > app-mana-suggest-panel {
+        flex: 1 1 0;
+        min-height: 0;
+        height: auto;
+      }
     }
   }
 
@@ -4915,17 +4851,14 @@ app-deck-detail {
     gap: 4px 8px;
   }
 
-  // A section title is the type floor, as the chart labels under it are (MtgEngine#731): its
-  // weight, capitals and tracking keep it above them.
+  // A section title stands above the chart labels under it (MtgEngine#731): sentence case on
+  // the control type scale, as the Mana view's headings are.
   .stats-header,
   .curve-header {
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    @include ctl-label;
     font-weight: 700;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    margin-bottom: 10px;
+    color: var(--text-primary);
+    margin: 0 0 12px;
   }
 
   .curve-header {
@@ -5202,36 +5135,27 @@ app-deck-detail {
     flex-shrink: 0;
   }
 
-  // Only a sheet has room for two columns. A desktop drawer is still 300 px.
-  .cp-panel:has(app-chosen-commander) {
-    padding-top: 16px;
-
+  .commander-body {
+    display: flex;
+    flex-direction: column;
+    > .cp-panel {
+      flex: 1 0 auto;
+      padding-top: 16px;
+      gap: 12px;
+    }
     .cp-notes {
-      max-width: 560px;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
     }
-    app-secondary-commander:has(app-chosen-commander) {
-      margin-top: 8px;
-      padding-top: 8px;
-      border-top: 1px solid var(--border-dim);
+    app-secondary-commander {
+      margin-block: 0;
     }
-    @include from($bp-commander-pair) {
-      @include upto($bp-nav) {
-        --commander-width: 144px;
-        &:has(app-secondary-commander app-chosen-commander) {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 16px;
-          align-items: start;
-          app-secondary-commander:has(app-chosen-commander) {
-            margin: 0;
-            padding: 0;
-            border: 0;
-          }
-          .cp-notes {
-            grid-column: 1 / -1;
-          }
-        }
-      }
+    .cp-notes-limit:not(.at-limit) {
+      min-height: 0;
+    }
+    .cp-notes-textarea {
+      flex: 1 0 5lh;
     }
   }
 
@@ -5243,15 +5167,6 @@ app-deck-detail {
       outline: 3px solid rgba(167, 139, 250, 0.9);
       box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.2);
     }
-
-    // The empty slot is capped and centred: at full sheet width it would fill a phone screen.
-    // Below the nav breakpoint: a tablet or a phone held sideways has the full-width sheet too.
-    @include upto($bp-nav) {
-      .cp-portrait {
-        max-width: 240px;
-        margin-inline: auto;
-      }
-    }
   }
 
   .cp-saving {
@@ -5260,45 +5175,15 @@ app-deck-detail {
     color: var(--text-secondary);
   }
 
-  .cp-portrait {
-    width: 100%;
-    @include card-surface;
-    cursor: pointer;
-    display: block;
-    transition: box-shadow 0.2s;
-
-    &:hover {
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
-    }
-
-    &.no-art {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(30, 27, 75, 0.9));
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-
-    // The empty slot is a <button> (it opens the commander search): drawn as the card it was.
-    &:is(button) {
-      padding: 0;
-      margin: 0;
-      border: 0;
-      font: inherit;
-      color: inherit;
-
-      &:focus-visible {
-        outline: 2px solid var(--focus);
-        outline-offset: 2px;
-      }
-    }
+  .empty-commander {
+    @include ctl-label;
+    margin: 0 0 8px;
   }
 
-  .cp-no-cmdr {
-    @include ctl-caption;
-    color: var(--text-dim);
-    text-align: center;
-    line-height: 1.8;
+  .cp-portrait.no-art {
+    @include ctl-button;
+    white-space: normal;
+    max-width: 100%;
   }
 
   .cp-name {
@@ -6278,7 +6163,7 @@ app-collection-detail .card-tile {
   // first block of its content (the mana panel's Current/Recommended comparison). While
   // a sheet is open the body takes the higher layer instead. Direct children only: the
   // side panel has its own `.is-open` sections nested inside it.
-  app-deck-detail .detail-body:has(> .is-open) {
+  app-deck-detail .detail-body.has-overlay {
     z-index: layers.$z-page-header-open;
   }
 
@@ -6439,7 +6324,6 @@ app-deck-detail .deck-building .detail-body {
 // Build stands over the page on computers; a drawer opened from its header stays on top.
 @include from($bp-nav) {
   app-deck-detail .deck-building .detail-body .side-panel.is-open {
-    position: relative;
     z-index: layers.$z-page-header-open;
   }
 }
@@ -6704,6 +6588,79 @@ app-deck-build app-card-search-panel.workspace-panel {
   @media (max-height: 600px) and (orientation: portrait) {
     [data-large-text] & .le-actions {
       order: -1;
+    }
+  }
+}
+
+// A drawer covers the right of the cards only. Its space is overflow, outside the
+// row that distributes the width among the cards. Build has its own workspace.
+@include from($bp-nav) {
+  :is(app-deck-detail, app-collection-detail) .detail-body {
+    overflow: clip;
+    > :is(
+      .side-panel,
+      app-card-search-panel:not(.is-board),
+      .suggestions-panel-wrap,
+      .refine-panel-wrap
+    ) {
+      position: absolute;
+      top: var(--overlay-top, 0px);
+      bottom: 0;
+      right: 0;
+      z-index: layers.$z-drawer;
+      &.is-open {
+        box-shadow: var(--ctl-popover-shadow);
+        border-left: 1px solid var(--border-subtle);
+      }
+    }
+
+    > :is(app-card-search-panel:not(.is-board), .suggestions-panel-wrap, .refine-panel-wrap) {
+      transition: none;
+    }
+    > app-card-search-panel:not(.is-board):not(.is-open) {
+      visibility: hidden;
+    }
+    &.board-covered {
+      > :is(.grid-area, .groups-area:not(.is-free)) {
+        scroll-padding-right: var(--board-cover);
+        &::after {
+          content: '';
+          display: block;
+          flex: none;
+          width: calc(100% + var(--board-reserve));
+          height: 0;
+        }
+        > .board-row,
+        > app-card-grid-filters {
+          position: sticky;
+          left: calc(-1 * var(--page-x));
+        }
+        > app-card-grid-filters {
+          left: calc(var(--filter-left) - var(--page-x));
+        }
+        // Those rows are pinned, so focus on their controls must not pan the board to clear
+        // the drawer's scroll padding.
+        > .board-row *,
+        > app-card-grid-filters * {
+          scroll-margin-right: calc(-1 * var(--board-cover));
+        }
+      }
+      // That room is panned by wheel, touch and focus. Its scrollbar would take 15 px of the
+      // board's height for as long as the drawer is open.
+      > :is(.grid-area, .groups-area:not(.is-free))::-webkit-scrollbar:horizontal,
+      .groups-list.is-free.fits-width::-webkit-scrollbar:horizontal {
+        height: 0;
+      }
+      .groups-list.is-free > .col-insert-line:last-child {
+        position: relative;
+        &::after {
+          content: '';
+          position: absolute;
+          left: 100%;
+          width: var(--board-reserve);
+          height: 1px;
+        }
+      }
     }
   }
 }

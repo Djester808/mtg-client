@@ -354,7 +354,8 @@ app-collection-insights {
   // The tile lifts while its bar is up, and stays lifted under the bar's open menu, so the menu
   // keeps its gap to the bar. A tap does not lift it: a touched tile never keeps a stuck lift.
   @include can-hover {
-    &:is(:hover, :focus-within, :has(.fc-menu-open)) {
+    // The card-open target receives focus back from the touch sheet. Only the controls lift.
+    &:is(:hover, :has(.card-bottom:focus-within), :has(.fc-menu-open)) {
       transform: translateY(-3px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }

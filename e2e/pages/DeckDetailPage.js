@@ -4,44 +4,46 @@ const BasePage = require('./BasePage');
 class DeckDetailPage extends BasePage {
   constructor(driver) {
     super(driver);
-    this.backBtn        = By.css('.back-btn');
-    this.filterInput    = By.css('.filter-input');
-    this.sortSelect     = By.css('.sort-select');
-    this.addCardsBtn    = By.css('.header-add-btn');
+    this.backBtn = By.css('.back-btn');
+    this.filterInput = By.css('.filter-input');
+    this.sortSelect = By.css('.sort-select');
+    this.addCardsBtn = By.css('.header-add-btn');
     // Stats and Mana are the two tabs of Insights (MtgEngine#848).
-    this.statsBtn       = By.css('.deck-insights-btn');
-    this.commanderBtn   = By.css('.tool-btn--cmdr');
-    this.manaBtn        = By.css('.deck-insights-btn');
-    this.manaTab        = By.xpath('//app-deck-insights-tabs//*[@role="radio"][normalize-space()="Mana"]');
-    this.manaPanelHeader = By.css('.mana-header');
-    this.sidePanel      = By.css('.side-panel');
-    this.cardRows       = By.css('.card-row');
-    this.headerCount    = By.css('.header-count');
-    this.cpSearchBtn    = By.css('.cp-search-btn');
-    this.searchInput    = By.css('.search-input');
-    this.resultRow      = By.css('.result-row');
-    this.addResultBtn   = By.css('.add-result-btn');
+    this.statsBtn = By.css('.deck-insights-btn');
+    this.commanderBtn = By.css('.tool-btn--cmdr');
+    this.manaBtn = By.css('.deck-insights-btn');
+    this.manaTab = By.xpath('//app-deck-insights-tabs//*[@role="radio"][normalize-space()="Mana"]');
+    this.manaPanelHeader = By.css('.mana-panel-wrap .side-panel-header');
+    this.sidePanel = By.css('.side-panel');
+    this.cardRows = By.css('.card-row');
+    this.headerCount = By.css('.header-count');
+    this.cpSearchBtn = By.css('.cp-search-btn');
+    this.searchInput = By.css('.search-input');
+    this.resultRow = By.css('.result-row');
+    this.addResultBtn = By.css('.add-result-btn');
     // The header's status button opens the Rules drawer, which holds the checks.
-    this.validationBar  = By.css('.deck-status-btn');
-    this.cpCheck        = By.css('.status-check');
-    this.qtyDec         = By.css('.qty-ctrl .list-btn.list-dec');
-    this.qtyInc         = By.css('.qty-ctrl .list-btn.list-inc');
-    this.listViewBtn    = By.css('.sort-btn[title="List view"]');
-    this.visualViewBtn  = By.css('.sort-btn[title="Visual view"]');
-    this.freeViewBtn    = By.css('.sort-btn[title="Free arrange"]');
-    this.visualCards    = By.css('.visual-card');
-    this.freeCols       = By.css('.free-col');
-    this.freeCards      = By.css('.free-card');
-    this.freeSaveBtn    = By.css('.free-save-btn');
-    this.freeResetBtn   = By.css('.free-reset-btn');
-    this.addColBtn      = By.css('.add-col-btn');
+    this.validationBar = By.css('.deck-status-btn');
+    this.cpCheck = By.css('.status-check');
+    this.qtyDec = By.css('.qty-ctrl .list-btn.list-dec');
+    this.qtyInc = By.css('.qty-ctrl .list-btn.list-inc');
+    this.listViewBtn = By.css('.sort-btn[title="List view"]');
+    this.visualViewBtn = By.css('.sort-btn[title="Visual view"]');
+    this.freeViewBtn = By.css('.sort-btn[title="Free arrange"]');
+    this.visualCards = By.css('.visual-card');
+    this.freeCols = By.css('.free-col');
+    this.freeCards = By.css('.free-card');
+    this.freeSaveBtn = By.css('.free-save-btn');
+    this.freeResetBtn = By.css('.free-reset-btn');
+    this.addColBtn = By.css('.add-col-btn');
     this.textDensityBtn = By.css('.density-btn[title="Text list"]');
-    this.filterBar      = By.css('.filter-bar');
-    this.cpGameChanger  = By.xpath('//app-deck-status-panel//*[contains(@class,"status-note")][contains(.,"Game Changers")]');
-    this.cpBracket      = By.css('.cp-bracket');
-    this.ctrlDec        = By.css('.ctrl-btn.ctrl-dec');
-    this.ctrlInc        = By.css('.ctrl-btn.ctrl-inc');
-    this.listTextRows   = By.css('.card-row.list-row');
+    this.filterBar = By.css('.filter-bar');
+    this.cpGameChanger = By.xpath(
+      '//app-deck-status-panel//*[contains(@class,"status-note")][contains(.,"Game Changers")]',
+    );
+    this.cpBracket = By.css('.cp-bracket');
+    this.ctrlDec = By.css('.ctrl-btn.ctrl-dec');
+    this.ctrlInc = By.css('.ctrl-btn.ctrl-inc');
+    this.listTextRows = By.css('.card-row.list-row');
   }
 
   async clickBack() {
@@ -75,11 +77,15 @@ class DeckDetailPage extends BasePage {
   async closeManaSuggestPanel() {
     const open = await this.isPresent(this.manaPanelHeader, 800);
     if (!open) return;
-    const closeBtn = await this.driver.findElement(By.css('.mana-close'));
+    const closeBtn = await this.driver.findElement(By.css('.mana-panel-wrap .side-panel-close'));
     await this.driver.executeScript('arguments[0].click()', closeBtn);
-    await this.driver.wait(async () => {
-      return !(await this.isPresent(this.manaPanelHeader, 300));
-    }, 3000, 'Mana panel did not close');
+    await this.driver.wait(
+      async () => {
+        return !(await this.isPresent(this.manaPanelHeader, 300));
+      },
+      3000,
+      'Mana panel did not close',
+    );
   }
 
   async getManaSuggestAnalysis() {
@@ -148,19 +154,29 @@ class DeckDetailPage extends BasePage {
     // When no commander is set, click the portrait placeholder; otherwise use the Change button
     const hasChangeBtn = await this.isPresent(this.cpSearchBtn, 1000);
     if (hasChangeBtn) {
-      await this.driver.executeScript('arguments[0].click()', await this.driver.findElement(this.cpSearchBtn));
+      await this.driver.executeScript(
+        'arguments[0].click()',
+        await this.driver.findElement(this.cpSearchBtn),
+      );
     } else {
-      await this.driver.executeScript('arguments[0].click()', await this.driver.findElement(By.css('.cp-portrait.no-art')));
+      await this.driver.executeScript(
+        'arguments[0].click()',
+        await this.driver.findElement(By.css('.cp-portrait.no-art')),
+      );
     }
     await this.waitForVisible(this.searchInput, 5000);
   }
 
   async searchCard(query, timeoutMs = 15000) {
     await this.type(this.searchInput, query);
-    await this.driver.wait(async () => {
-      const rows = await this.driver.findElements(this.resultRow);
-      return rows.length > 0;
-    }, timeoutMs, `No search results for "${query}"`);
+    await this.driver.wait(
+      async () => {
+        const rows = await this.driver.findElements(this.resultRow);
+        return rows.length > 0;
+      },
+      timeoutMs,
+      `No search results for "${query}"`,
+    );
   }
 
   /** Dismisses the "Unsaved Layout" modal (appears when leaving free mode with dirty layout). */
@@ -182,11 +198,15 @@ class DeckDetailPage extends BasePage {
     if (cls.includes('is-active')) return;
     await this.driver.executeScript('arguments[0].click()', el);
     await this._dismissUnsavedLayoutModal();
-    await this.driver.wait(async () => {
-      const btn = await this.driver.findElement(this.listViewBtn);
-      const c = await btn.getAttribute('class');
-      return c.includes('is-active');
-    }, 3000, 'List view did not activate');
+    await this.driver.wait(
+      async () => {
+        const btn = await this.driver.findElement(this.listViewBtn);
+        const c = await btn.getAttribute('class');
+        return c.includes('is-active');
+      },
+      3000,
+      'List view did not activate',
+    );
   }
 
   async openAddCardsPanel() {
@@ -195,11 +215,15 @@ class DeckDetailPage extends BasePage {
     if (!cls.includes('is-active')) {
       await this.driver.executeScript('arguments[0].click()', el);
     }
-    await this.driver.wait(async () => {
-      const btn = await this.driver.findElement(this.addCardsBtn);
-      const c = await btn.getAttribute('class');
-      return c.includes('is-active');
-    }, 3000, 'Add cards panel did not open');
+    await this.driver.wait(
+      async () => {
+        const btn = await this.driver.findElement(this.addCardsBtn);
+        const c = await btn.getAttribute('class');
+        return c.includes('is-active');
+      },
+      3000,
+      'Add cards panel did not open',
+    );
   }
 
   async addFirstResult() {
@@ -216,16 +240,22 @@ class DeckDetailPage extends BasePage {
       // Angular replaces the loading <select> with a new DOM element once data
       // arrives, so we always re-query inside the loop rather than holding the
       // stale initialSelects[0] reference.
-      await this.driver.wait(async () => {
-        try {
-          const singles = await firstRow.findElements(By.css('.result-set-single'));
-          if (singles.length > 0) return true;
-          const sels = await firstRow.findElements(By.css('.result-set-select'));
-          if (sels.length === 0) return false;
-          const opts = await sels[0].findElements(By.css('option:not([disabled])'));
-          return opts.length > 0;
-        } catch (e) { return false; }
-      }, 10000, 'Print options did not load for first result');
+      await this.driver.wait(
+        async () => {
+          try {
+            const singles = await firstRow.findElements(By.css('.result-set-single'));
+            if (singles.length > 0) return true;
+            const sels = await firstRow.findElements(By.css('.result-set-select'));
+            if (sels.length === 0) return false;
+            const opts = await sels[0].findElements(By.css('option:not([disabled])'));
+            return opts.length > 0;
+          } catch (e) {
+            return false;
+          }
+        },
+        10000,
+        'Print options did not load for first result',
+      );
 
       // Use Angular's debug API to call onSetChange directly — more reliable than
       // simulating a DOM change event whose zone interaction can be unpredictable.
@@ -271,7 +301,10 @@ class DeckDetailPage extends BasePage {
 
   async openRulesDrawer() {
     if (await this.isPresent(By.css('.side-panel.is-open app-deck-status-panel'), 300)) return;
-    await this.driver.executeScript('arguments[0].click()', await this.waitForVisible(this.validationBar));
+    await this.driver.executeScript(
+      'arguments[0].click()',
+      await this.waitForVisible(this.validationBar),
+    );
     await this.waitForVisible(By.css('.side-panel.is-open app-deck-status-panel'), 3000);
   }
 
@@ -283,10 +316,14 @@ class DeckDetailPage extends BasePage {
   }
 
   async waitForCheckAtIndex(index, cssClass, timeoutMs = 8000) {
-    await this.driver.wait(async () => {
-      const checks = await this.getCheckClasses();
-      return checks.length > index && checks[index].includes(cssClass);
-    }, timeoutMs, `check[${index}] never got class "${cssClass}"`);
+    await this.driver.wait(
+      async () => {
+        const checks = await this.getCheckClasses();
+        return checks.length > index && checks[index].includes(cssClass);
+      },
+      timeoutMs,
+      `check[${index}] never got class "${cssClass}"`,
+    );
   }
 
   /**
@@ -322,11 +359,15 @@ class DeckDetailPage extends BasePage {
     if (cls.includes('is-active')) return;
     await this.driver.executeScript('arguments[0].click()', el);
     await this._dismissUnsavedLayoutModal();
-    await this.driver.wait(async () => {
-      const btn = await this.driver.findElement(this.visualViewBtn);
-      const c = await btn.getAttribute('class');
-      return c.includes('is-active');
-    }, 3000, 'Visual view did not activate');
+    await this.driver.wait(
+      async () => {
+        const btn = await this.driver.findElement(this.visualViewBtn);
+        const c = await btn.getAttribute('class');
+        return c.includes('is-active');
+      },
+      3000,
+      'Visual view did not activate',
+    );
   }
 
   async switchToFreeView() {
@@ -335,11 +376,15 @@ class DeckDetailPage extends BasePage {
     if (cls.includes('is-active')) return;
     await this.driver.executeScript('arguments[0].click()', el);
     await this._dismissUnsavedLayoutModal();
-    await this.driver.wait(async () => {
-      const btn = await this.driver.findElement(this.freeViewBtn);
-      const c = await btn.getAttribute('class');
-      return c.includes('is-active');
-    }, 3000, 'Free view did not activate');
+    await this.driver.wait(
+      async () => {
+        const btn = await this.driver.findElement(this.freeViewBtn);
+        const c = await btn.getAttribute('class');
+        return c.includes('is-active');
+      },
+      3000,
+      'Free view did not activate',
+    );
     await this.waitForElement(By.css('.free-toolbar'), 3000);
   }
 
@@ -415,7 +460,8 @@ class DeckDetailPage extends BasePage {
    * dropAtEnd=true appends to target; false prepends.
    */
   async dragFreeCardByNg(fromColIdx, fromCardIdx, toColIdx, dropAtEnd = true) {
-    const result = await this.driver.executeScript(`
+    const result = await this.driver.executeScript(
+      `
       try {
         const fromColIdx   = arguments[0];
         const fromCardIdx  = arguments[1];
@@ -452,7 +498,12 @@ class DeckDetailPage extends BasePage {
         ng.applyChanges(el);
         return 'ok';
       } catch(e) { return 'error:' + e.message; }
-    `, fromColIdx, fromCardIdx, toColIdx, dropAtEnd);
+    `,
+      fromColIdx,
+      fromCardIdx,
+      toColIdx,
+      dropAtEnd,
+    );
 
     if (typeof result !== 'string' || !result.startsWith('ok'))
       throw new Error('dragFreeCardByNg failed: ' + result);
@@ -463,7 +514,8 @@ class DeckDetailPage extends BasePage {
    * and drops them all onto toCol.
    */
   async multiDragFreeCardsByNg(fromColIdx, fromCardIndices, toColIdx) {
-    const result = await this.driver.executeScript(`
+    const result = await this.driver.executeScript(
+      `
       try {
         const fromColIdx      = arguments[0];
         const fromCardIndices = arguments[1];
@@ -504,7 +556,11 @@ class DeckDetailPage extends BasePage {
         ng.applyChanges(el);
         return 'ok';
       } catch(e) { return 'error:' + e.message; }
-    `, fromColIdx, fromCardIndices, toColIdx);
+    `,
+      fromColIdx,
+      fromCardIndices,
+      toColIdx,
+    );
 
     if (typeof result !== 'string' || !result.startsWith('ok'))
       throw new Error('multiDragFreeCardsByNg failed: ' + result);
@@ -534,10 +590,14 @@ class DeckDetailPage extends BasePage {
       const text = (await this.boardTabText(tab)).toUpperCase();
       if (text.includes(labelUpper)) {
         await this.driver.executeScript('arguments[0].click()', tab);
-        await this.driver.wait(async () => {
-          const active = await this.driver.findElement(By.css('.board-tab[aria-pressed="true"]'));
-          return (await this.boardTabText(active)).toUpperCase().includes(labelUpper);
-        }, 3000, `Board tab "${label}" did not become active`);
+        await this.driver.wait(
+          async () => {
+            const active = await this.driver.findElement(By.css('.board-tab[aria-pressed="true"]'));
+            return (await this.boardTabText(active)).toUpperCase().includes(labelUpper);
+          },
+          3000,
+          `Board tab "${label}" did not become active`,
+        );
         return;
       }
     }

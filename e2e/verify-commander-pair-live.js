@@ -60,7 +60,7 @@ const {baseUrl, username, password} = require('./config');
       await driver.wait(async()=>(await api(token,'GET','/api/decks/'+deck.id)).secondaryCommanderOracleId===second.oracleId,10000);
       console.log(device.id,'notes'); const notes=await driver.findElement(By.css('.cp-notes-textarea'));
       await notes.clear(); await notes.sendKeys('Pair save verification '+device.id);
-      await driver.findElement(By.css('.side-panel-title')).click();
+      await driver.findElement(By.css('.panel-tabs [aria-selected="true"]')).click();
       await driver.wait(async()=> (await api(token,'GET','/api/decks/'+deck.id)).notes==='Pair save verification '+device.id,10000);
       assert.equal((await api(token,'GET','/api/decks/'+deck.id)).secondaryCommanderOracleId,second.oracleId);
       await open();

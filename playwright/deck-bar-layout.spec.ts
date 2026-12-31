@@ -660,3 +660,20 @@ test('the deck panel keeps its room at 900px, 200%', async ({ page, context }, i
   });
   expect(lines, 'lines "Missing" takes').toBe(1);
 });
+
+// The board keeps scroll padding the width of the drawer, so focusing a toolbar button that stands
+// right of the drawer's edge panned every card (MtgEngine#1158).
+test('keyboard focus on Filters does not pan the board beside Insights', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await open(page, context, 900, 800);
+  await page.locator('.deck-insights-btn').click();
+  await expect(page.locator('.side-panel')).toBeVisible();
+  await settle(page);
+  const board = page.locator('.groups-area');
+  await page.locator('.filters-trigger').evaluate((el: HTMLElement) => el.focus());
+  await settle(page);
+  expect(await board.evaluate((el) => el.scrollLeft)).toBe(0);
+});

@@ -1855,6 +1855,16 @@ describe('DeckDetailComponent — side panel', () => {
     localStorage.clear();
   });
 
+  it('switches the drawer immediately and never reopens a closed tab', async () => {
+    const { component } = await setup();
+    component.openSidePanel('rules');
+    component.openSidePanel('stats');
+    expect(component.sideTab).toBe('stats');
+    expect(component.sidePanelOpen).toBeTrue();
+    component.openSidePanel('stats');
+    expect(component.sidePanelOpen).toBeFalse();
+  });
+
   it('openSidePanel opens the panel', async () => {
     const { component } = await setup();
     component.showSidePanel = false;
@@ -1980,7 +1990,7 @@ describe('DeckDetailComponent — side panel', () => {
     // One chart of three, so a radio group (MtgEngine#588).
     const card = radioGroup(
       fixture.nativeElement.querySelector('.side-panel'),
-      'Card Types chart type',
+      'Card types chart type',
     );
     const buttons = radios(card);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
@@ -5814,6 +5824,7 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
       // The side drawer drawn open, so it is not inert; the three panels are only flagged, never
       // drawn, since each is a component with services of its own.
       opener(OPENER_OF.stats).click();
+      if (drawer === 'mana') fixture.componentInstance.showInsights('mana');
       fixture.detectChanges();
       for (const flag of new Set(Object.values(FLAGS))) component[flag] = true;
       const inside = el
@@ -7200,8 +7211,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     // The same words as the header's button.
     expect(text('.status-fix[data-fix="commander"]')).toBe('Choose commander');
     click('.status-fix[data-fix="commander"]');
-    // The rules drawer closes before the commander's opens.
-    await new Promise((done) => setTimeout(done, 320));
+    // The fix changes the active tab in the same turn.
     fixture.detectChanges();
     expect(
       el.querySelector('.side-panel.is-open [aria-label="Choose a commander"]'),
@@ -7325,7 +7335,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(component.showSidePanel).toBeTrue();
     click('.side-panel .insights-tab[data-tab="mana"]');
     expect(component.showManaSuggestPanel).toBeTrue();
-    expect(component.showSidePanel).toBeFalse();
+    expect(component.sidePanelOpen).toBeTrue();
   });
 
   for (const phone of [false, true]) {
@@ -7937,6 +7947,66 @@ describe('DeckDetailComponent — designating commanders', () => {
     component.toggleSwapMode();
     expect(back).toHaveBeenCalledTimes(1);
     dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
+  });
+
+  for (const [saved, open] of [
+    ['mana', { side: false, mana: true, tab: 'stats' }],
+    ['rules', { side: true, mana: false, tab: 'rules' }],
+    ['nonsense', null],
+  ] as const) {
+    it('reopens from a phone history entry that says ' + saved, async () => {
+      const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+      spyOnProperty(history, 'state').and.returnValue({
+        deckCommander: true,
+        deckPanelTab: saved,
+      });
+      const back = spyOn(history, 'back');
+      component.backFromCommander();
+      expect(component.sidePanelOpen).toBe(!!open);
+      expect(back).toHaveBeenCalledTimes(open ? 0 : 1);
+      if (open) {
+        expect({
+          side: component.showSidePanel,
+          mana: component.showManaSuggestPanel,
+          tab: component.sideTab,
+        }).toEqual(open);
+      }
+      dispatchEvent(new PopStateEvent('popstate'));
+      fixture.destroy();
+    });
+  }
+
+  it('records Mana in the phone history entry, and Stats again', async () => {
+    const ctx = await setup([breakpoints(signal(false), signal(true), signal(true))]);
+    spyOnProperty(history, 'state').and.returnValue({ deckCommander: true });
+    const replace = spyOn(history, 'replaceState');
+    ctx.component.currentDeck = makeDeck([legend('old')], 'commander');
+    ctx.component.openSidePanel('stats');
+    ctx.component.showInsights('mana');
+    ctx.component.showInsights('stats');
+    expect(replace.calls.allArgs().map(([state]) => state.deckPanelTab)).toEqual([
+      'stats',
+      'mana',
+      'stats',
+    ]);
+    ctx.fixture.destroy();
+  });
+
+  it('stops a drag target at the panel over the board, and at the board without one', async () => {
+    const { component, fixture } = await setup();
+    const body = document.createElement('div');
+    body.className = 'detail-body';
+    const card = body.appendChild(document.createElement('div'));
+    const edge = (right: number) =>
+      (component as unknown as { boardEdge(el: HTMLElement, right: number): number }).boardEdge(
+        card,
+        right,
+      );
+    expect(edge(innerWidth - 10)).toBe(innerWidth - 10);
+    body.style.setProperty('--board-cover', '300px');
+    expect(edge(innerWidth - 10)).toBe(innerWidth - 300);
+    expect(edge(100)).toBe(100);
     fixture.destroy();
   });
 
