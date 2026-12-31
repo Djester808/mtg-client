@@ -2030,7 +2030,7 @@ describe('DeckDetailComponent — side panel', () => {
     component.sideTab = 'stats';
     fixture.detectChanges();
     const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
-    return { component, fixture, panel, card };
+    return { component, fixture, store, panel, card };
   }
   it('opens the chosen printing and the token creator, leaving made-only mana passive', async () => {
     const { component, fixture, panel, card } = await insights();
@@ -2072,6 +2072,31 @@ describe('DeckDetailComponent — side panel', () => {
     fixture.detectChanges();
     expect(panel.querySelector('[data-section=mostValuable]')).toBeNull();
   });
+  for (const [copies, note] of [
+    [1, '1 card has no price.'],
+    [30, '30 cards have no price.'],
+  ] as const) {
+    it('says in Most valuable that ' + note, async () => {
+      const { component, fixture, store, panel, card } = await insights();
+      const none = makeDeckCard({
+        id: 'unpriced',
+        oracleId: 'unpriced',
+        quantity: copies,
+        cardDetails: makeCard({ cardTypes: [CardType.Instant] }),
+      });
+      store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([card, none]) },
+      });
+      component.onFiltersChanged();
+      fixture.detectChanges();
+      const value = panel.querySelector('[data-section=mostValuable]')!;
+      expect(value.querySelector('.note')?.textContent?.trim()).toBe(note);
+      const whole = panel.querySelector('app-deck-insights')!.textContent!;
+      expect(whole.split(/without a price|no price/).length).toBe(2);
+      expect(panel.querySelector('.summary')!.textContent).not.toContain('$');
+    });
+  }
   for (const [section, facet, value] of [
     ['types', 'types', 'Creature'],
     ['deckRarity', 'rarities', 'rare'],

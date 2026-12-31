@@ -22,9 +22,15 @@ export function deckCards(
   tokens: Body,
 ): InsightCard[] {
   const cards: InsightCard[] = [];
-  const add = (key: string, title: string, views: View[], charts: InsightChart[], body?: Body) => {
-    if (body || charts.some((c) => c.points.some((p) => p.value) || c.money))
-      cards.push({ key, title, heading: '', views, sections: charts, body });
+  const add = (
+    key: string,
+    title: string,
+    views: View[],
+    charts: InsightChart[],
+    extra?: Pick<InsightCard, 'body' | 'artRows' | 'note'>,
+  ) => {
+    if (extra?.body || charts.some((c) => c.points.some((p) => p.value) || c.money))
+      cards.push({ key, title, heading: '', views, sections: charts, ...extra });
   };
   add(
     'manaCurve',
@@ -33,13 +39,9 @@ export function deckCards(
     [{ title: 'Mana curve', points: s.curve }],
   );
   if (s.manaPips.length || s.manaProduction.length)
-    add(
-      'colorBalance',
-      'Color balance',
-      ['table'],
-      [{ title: 'Color balance', points: [] }],
-      balance,
-    );
+    add('colorBalance', 'Color balance', ['table'], [{ title: 'Color balance', points: [] }], {
+      body: balance,
+    });
   const types = {
     Land: s.lands,
     Creature: s.creatures,
@@ -70,6 +72,12 @@ export function deckCards(
       'Most valuable',
       ['art', 'bars', 'table'],
       [displayChart('Most valuable', { money: true }, s.mostValuable, s.total)],
+      {
+        artRows: true,
+        note: s.unpriced
+          ? `${s.unpriced} ${s.unpriced === 1 ? 'card has' : 'cards have'} no price.`
+          : undefined,
+      },
     );
   const subtypes: InsightChart[] = [];
   const group = (name: string, rows: { name: string; count: number }[], total: number) => {
@@ -91,7 +99,9 @@ export function deckCards(
   const [, ...rarityViews] = sections.deckRarity;
   add('deckRarity', 'Rarity', rarityViews, [{ title: 'Rarity', points: s.rarities }]);
   if (s.tokensNeeded.length || s.emblemSources.length)
-    add('tokens', 'Tokens needed', ['art'], [{ title: 'Tokens needed', points: [] }], tokens);
+    add('tokens', 'Tokens needed', ['art'], [{ title: 'Tokens needed', points: [] }], {
+      body: tokens,
+    });
   return cards;
 }
 

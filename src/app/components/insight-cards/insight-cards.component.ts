@@ -43,6 +43,10 @@ export interface InsightCard {
   views: readonly View[];
   sections: readonly InsightChart[];
   body?: TemplateRef<{ $implicit: View }>;
+  /** Draw the Art view as one row per card, for a narrow panel. */
+  artRows?: boolean;
+  /** One line under the card's sections, in every view. */
+  note?: string;
 }
 
 export interface InsightMark {

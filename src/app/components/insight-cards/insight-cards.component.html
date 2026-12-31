@@ -149,7 +149,12 @@
           [copies]="copies()"
         />
       } @else if (card.view === 'art') {
-        <app-top-cards [appChart]="section" [actions]="actions()" [section]="section" />
+        <app-top-cards
+          [appChart]="section"
+          [actions]="actions()"
+          [section]="section"
+          [rows]="!!card.artRows"
+        />
       } @else if (card.view === 'gainsAndLosses') {
         <app-movers-list [appChart]="section" [actions]="actions()" [section]="section" />
       } @else if (card.view === 'line' || card.view === 'runningTotal') {
@@ -172,6 +177,9 @@
       @if (section.points.length && section.title === 'Types') {
         <p>A card with two types counts in both.</p>
       }
+    }
+    @if (card.note) {
+      <p class="note">{{ card.note }}</p>
     }
   </article>
 }

@@ -12,6 +12,10 @@
 // The curve has small columns between tall ones. Keep their tips clear of adjacent counts.
 .cards {
   --column-tip-y: 0px;
+  // And above the chosen column's outline, which starts 8 px over the plot.
+  --column-tip-gap: 10px;
+  // The top row says the choice, so the chosen mark shows its hint only while pointed at.
+  --chosen-tip: none;
   @container panel (width < 26em) {
     --column-tip-lines: 2;
   }
@@ -55,9 +59,6 @@
     color: var(--text-primary);
     font: 700 calc(14px * var(--text-scale, 1)) var(--font-display);
   }
-}
-.price {
-  white-space: nowrap;
 }
 .over-limit {
   color: var(--danger-text);
@@ -108,9 +109,12 @@ td {
     text-align: left;
   }
 }
+// A row is one control high; the name button fills it, the dividing line included.
 tbody th,
 td {
   border-top: 1px solid var(--border-dim);
+  padding-block: 0;
+  height: var(--ctl-h);
 }
 td b {
   color: var(--text-primary);
@@ -122,10 +126,12 @@ td span {
   margin-inline-start: 4px;
 }
 tbody th span {
-  display: inline-flex;
+  display: flex;
+  width: fit-content;
   align-items: center;
   gap: 4px;
   min-height: var(--ctl-h);
+  margin-top: -1px;
   font-weight: 400;
   color: var(--text-primary);
   border-radius: var(--ctl-radius);

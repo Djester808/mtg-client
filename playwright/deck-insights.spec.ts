@@ -10,6 +10,8 @@ import {
   fonts,
   noCutText,
   noOverlappingText,
+  ctlHeight,
+  textScale,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
 import fixture from './fixtures/deck-detail.json';
@@ -284,4 +286,126 @@ test('a type chosen in Filters is pressed in Insights and can be cleared there',
   await page.locator(panel + ' .clear').click();
   await expect(page.locator('.filter-token')).toHaveCount(0);
   await expect(page.locator('.visual-card').first()).toBeAttached();
+});
+
+const GONE = 'https://cards.scryfall.io/art_crop/gone.jpg';
+function priced(deck: typeof fixture) {
+  const [first] = deck.cards;
+  const names = [
+    'Rhystic Study',
+    'Smothering Tithe',
+    'Asmoranomardicadaistinaculdacar the Unpronounceable',
+    'Mana Crypt',
+    'Lost Picture',
+  ];
+  deck.cards = names.map((name, i) => {
+    const id = 'ab000000-0000-4000-8000-00000000000' + i;
+    const card = structuredClone(first);
+    Object.assign(card, { id, oracleId: id, quantity: i ? 1 : 3 });
+    Object.assign(card.cardDetails, {
+      cardId: id,
+      oracleId: id,
+      name,
+      prices: { usd: 2000 - i * 100 },
+      imageUriArtCrop: i === 3 ? null : i === 4 ? GONE : first.cardDetails.imageUriArtCrop,
+    });
+    return card;
+  });
+  const unpriced = structuredClone(deck.cards[0]);
+  const id = 'ab000000-0000-4000-8000-000000000009';
+  Object.assign(unpriced, { id, oracleId: id, quantity: 1 });
+  Object.assign(unpriced.cardDetails, { cardId: id, oracleId: id, name: 'No Price', prices: {} });
+  deck.cards.push(unpriced);
+}
+test('Most valuable is one row per card, each with its picture place', async ({
+  page,
+  context,
+}) => {
+  await page.addInitScript(() => localStorage.setItem('deck-show-prices', 'true'));
+  await page.route(GONE, (r) => r.fulfill({ status: 404 }));
+  await start(page, context, priced);
+  const card = page.locator(article('mostValuable'));
+  await card.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await expect(card.locator('li')).toHaveCount(5);
+  await expect(card).toContainText('1 card has no price.');
+  // The usual fallback icon, in the two places with no picture and only there.
+  await expect(card.locator('li .bi-image')).toHaveCount(2);
+  await expect(card.locator('li').nth(3).locator('.bi-image')).toBeVisible();
+  await expect(card.locator('li').nth(4).locator('.bi-image')).toBeVisible();
+  await settleLayout(page);
+  const rows = await card.locator('li').evaluateAll((items) =>
+    items.map((li) => {
+      const box = (s: string) => li.querySelector(s)!.getBoundingClientRect();
+      const { left, right, top, bottom } = li.getBoundingClientRect();
+      const art = box('.art');
+      const name = box('strong');
+      const price = box('.amount');
+      const copies = li.querySelector('.copies')?.getBoundingClientRect();
+      return { left, right, top, bottom, art, name, price, copies };
+    }),
+  );
+  for (const [i, row] of rows.entries()) {
+    expect(row.art.width, 'art width').toBe(72);
+    expect(row.art.height, 'art height').toBe(45);
+    expect(row.art.left).toBeCloseTo(row.left, 0);
+    expect(row.name.left).toBeGreaterThanOrEqual(row.art.right + 8);
+    expect(row.price.right).toBeCloseTo(row.right, 0);
+    expect(row.price.left).toBeGreaterThanOrEqual(row.name.right);
+    if (i) expect(row.top).toBeGreaterThanOrEqual(rows[i - 1].bottom);
+  }
+  expect(rows[0].copies!.top).toBeGreaterThanOrEqual(rows[0].name.bottom);
+  expect(rows[0].copies!.left).toBeCloseTo(rows[0].name.left, 0);
+  await noCutText(page, article('mostValuable'));
+  await noOverlappingText(page, article('mostValuable'));
+  await card.locator('li').nth(3).click();
+  await expect(page.locator('.card-modal')).toContainText('Mana Crypt');
+});
+test('a chosen column keeps its hint only under the pointer or the keyboard', async ({
+  page,
+  context,
+}, info) => {
+  await start(page, context);
+  const mark = page.locator(article('manaCurve') + ' [aria-pressed]').nth(2);
+  await mark.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  const tip = mark.locator('[role=tooltip]');
+  const clear = async (where: string) => {
+    await expect(tip, where).toBeVisible();
+    await settleLayout(page);
+    const hint = (await tip.boundingBox())!;
+    expect(hint.y + hint.height, where).toBeLessThanOrEqual((await mark.boundingBox())!.y);
+  };
+  await mark.click();
+  await expect(mark).toHaveAttribute('aria-pressed', 'true');
+  if (info.project.use.hasTouch) await expect(tip).toBeHidden();
+  else {
+    await clear('pointer on the chosen column');
+    await page.mouse.move(0, 0);
+    await expect(tip).toBeHidden();
+  }
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await mark.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await mark.focus();
+    await page.keyboard.press('ArrowRight');
+    await page.keyboard.press('ArrowLeft');
+    await expect(mark).toBeFocused();
+    await clear('keyboard on the chosen column, text ' + scale);
+  }
+});
+test('Color balance rows are one control high', async ({ page, context }, info) => {
+  await start(page, context);
+  const height = ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width);
+  const sizes = await page
+    .locator(article('colorBalance') + ' tbody tr')
+    .evaluateAll((rows) =>
+      rows.map((r) => [
+        r.getBoundingClientRect().height,
+        r.querySelector('[role=button]')!.getBoundingClientRect().height,
+      ]),
+    );
+  expect(sizes.length).toBeGreaterThan(0);
+  for (const [row, button] of sizes) {
+    expect(row).toBeCloseTo(height, 0);
+    expect(button).toBeCloseTo(height, 0);
+  }
 });

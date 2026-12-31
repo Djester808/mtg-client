@@ -1,4 +1,5 @@
 @use '../../../styles/layers';
+@use '../../../styles/breakpoints' as *;
 @mixin chart-tile {
   border: 1px solid var(--bg-surface);
   border-radius: 4px;
@@ -76,6 +77,22 @@
   }
   [tabindex='0']:first-of-type > [role='tooltip'] {
     inset-block: 100% auto;
+  }
+  // A host that names the choice elsewhere sets --chosen-tip: none. The chosen mark then
+  // shows its hint only while the pointer or the keyboard is on it.
+  .chart-selected:not(:focus-visible) {
+    > [role='tooltip'],
+    + [role='tooltip'] {
+      display: var(--chosen-tip, block);
+    }
+  }
+  @include can-hover {
+    .chart-selected:hover {
+      > [role='tooltip'],
+      + [role='tooltip'] {
+        display: block;
+      }
+    }
   }
 }
 

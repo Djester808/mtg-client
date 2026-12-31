@@ -13,6 +13,8 @@ import { InsightChart } from '../../services/collection-insights.service';
 })
 export class TopCardsComponent {
   readonly section = input.required<InsightChart>();
+  /** One row per card: small art, the name, the value at the right edge. */
+  readonly rows = input(false);
   // The diverging chart ends with the largest loss. In Art each column starts
   // with its largest change, in the same order as keyboard and phone navigation.
   readonly layout = computed(() => {

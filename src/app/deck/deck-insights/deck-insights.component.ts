@@ -8,7 +8,7 @@ import {
   TemplateRef,
   viewChild,
 } from '@angular/core';
-import { AsyncPipe, CurrencyPipe } from '@angular/common';
+import { AsyncPipe } from '@angular/common';
 import { shareReplay } from 'rxjs';
 import {
   ChartGroupDirective,
@@ -38,7 +38,6 @@ import { balanceRows, deckCards, deckChoice } from './deck-insights';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [
     AsyncPipe,
-    CurrencyPipe,
     InsightCardsComponent,
     TileArtComponent,
     ChartGroupDirective,

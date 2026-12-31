@@ -11,10 +11,6 @@
           {{ size().text }}</span
         >
         {{ size().text === '1' ? 'card' : 'cards' }}
-        @if (showPrices() && stats().total > stats().unpriced) {
-          ·
-          <span class="price">{{ stats().price | currency }}{{ stats().unpriced ? '+' : '' }}</span>
-        }
       </strong>
       <span class="stat-label"
         >{{ stats().lands }} {{ stats().lands === 1 ? 'land' : 'lands' }} · average mana value
@@ -34,9 +30,6 @@
       </div>
     }
   </div>
-  @if (showPrices() && stats().unpriced) {
-    <p>{{ stats().unpriced }} without a price</p>
-  }
   <div class="cards">
     <app-insight-cards
       [compact]="true"

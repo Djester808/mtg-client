@@ -1137,7 +1137,7 @@
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      @if (sideTab === 'stats' && !(deck$ | async) && (loading$ | async)) {
+      @if (sideTab === 'stats' && (deck$ | async) === null && (loading$ | async)) {
         <p role="status">Loading insights…</p>
       }
       <ng-container *ngIf="deck$ | async as deck">
