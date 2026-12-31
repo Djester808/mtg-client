@@ -311,7 +311,7 @@ test('deck header grows for a long name only, never for tags', async ({ page }) 
 });
 
 // On a phone "250/100 cards" and a six-figure price take two lines: the header is 12 px
-// higher than with normal data. A fault in the app, part of MtgEngine#1163 still open.
+// higher than with normal data. A fault in the app, filed as MtgEngine#1191.
 test.fixme('deck header keeps its height on a phone with a high price', async ({ page }, info) => {
   test.skip(info.project.name !== 'se-375');
   const normal = await show(page, 'deck', 'normal');
@@ -375,6 +375,12 @@ function nameFaults(page: Page, labels: string[]) {
     const hit = (a: DOMRect, b: DOMRect) =>
       Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    // An icon button at rest with no words and no fill may reach under a name: only its icon shows.
+    const painted = (c: Element) => {
+      const icon = c.textContent!.trim() ? null : c.querySelector('i');
+      const clear = /^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(c).backgroundColor);
+      return (icon && clear ? icon : c).getBoundingClientRect();
+    };
     for (const label of labels) {
       const found = texts.filter((t) => t.textContent!.trim() === label);
       if (found.length !== 1) {
@@ -405,9 +411,7 @@ function nameFaults(page: Page, labels: string[]) {
       }
       const over = [
         ...texts.filter((t) => t !== text && linesOf(t).some((r) => lines.some((l) => hit(l, r)))),
-        ...controls.filter(
-          (c) => !c.contains(text) && lines.some((l) => hit(l, c.getBoundingClientRect())),
-        ),
+        ...controls.filter((c) => !c.contains(text) && lines.some((l) => hit(l, painted(c)))),
       ];
       for (const o of over)
         faults.push(label + ': overlaps ' + (o.textContent?.trim() || o.nodeName).slice(0, 30));
