@@ -973,12 +973,14 @@ export class CollectionDetailComponent implements OnInit, OnDestroy {
       const raw = event.dataTransfer?.getData('application/x-search-card');
       if (!raw) return;
       event.preventDefault();
-      const { oracleId, scryfallId, language } = JSON.parse(raw) as {
+      const { oracleId, scryfallId, language, foil, etched } = JSON.parse(raw) as {
+        foil?: boolean;
+        etched?: boolean;
         oracleId: string;
         scryfallId: string;
         language?: string;
       };
-      this.onPanelCardAdd({ oracleId, scryfallId, language });
+      this.onPanelCardAdd({ oracleId, scryfallId, language, foil, etched });
     } catch {
       /* ignore */
     }

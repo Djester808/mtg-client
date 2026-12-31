@@ -16,6 +16,7 @@ import { NeedsConnectionDirective } from '../../shared/needs-connection.directiv
 import { CardDto, CollectionCardDto, PrintingDto } from '../../models/card.models';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { unitPrice } from '../../services/card-grid-filter.service';
+import { FINISH_PRICE } from '../../components/card-modal/card-modal-price.pipe';
 import { finishTotal } from '../../models/card-finishes';
 import { LIMIT_REACHED } from '../card-rules';
 import { RuleWordsComponent } from '../rule-words.component';
@@ -67,7 +68,10 @@ export class DeckBuildRowComponent {
   readonly price = computed(() => {
     const row = this.row();
     const printing = this.printing();
-    if (!row) return (printing ?? this.card())?.prices?.usd;
+    if (!row) {
+      const shown = printing ?? this.card();
+      return shown?.prices?.[FINISH_PRICE[shown.finishes?.[0] ?? 'nonfoil']];
+    }
     if (!printing || !row.cardDetails) return unitPrice(row);
     return unitPrice({ ...row, cardDetails: { ...row.cardDetails, prices: printing.prices } });
   });

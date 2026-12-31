@@ -66,7 +66,7 @@ import { PinRoomDirective } from '../../directives/pin-room.directive';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ActionsSubject, ScannedActionsSubject, Store } from '@ngrx/store';
 import { ofType } from '@ngrx/effects';
-import type { DeckState } from '../../store/deck/deck.reducer';
+import { oneCopy, type DeckState } from '../../store/deck/deck.reducer';
 import { libraryLimits } from '../../models/library-limits';
 import { toObservable } from '@angular/core/rxjs-interop';
 import { sessionChanges } from '../../store/session-boundary';
@@ -2365,11 +2365,11 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.activeDragCleanup = () => cleanup(false);
   }
 
-  private parseSearchDrag(event: DragEvent): { oracleId: string; scryfallId: string } | null {
+  private parseSearchDrag(event: DragEvent): SearchCopy | null {
     try {
       const raw = event.dataTransfer?.getData('application/x-search-card');
       if (!raw) return null;
-      return JSON.parse(raw) as { oracleId: string; scryfallId: string };
+      return JSON.parse(raw) as SearchCopy;
     } catch {
       return null;
     }
@@ -3554,12 +3554,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     );
   }
 
-  onPanelCardAdd(event: {
-    oracleId: string;
-    scryfallId: string;
-    isCommanderEligible?: boolean;
-    flight?: FlightSource;
-  }): void {
+  onPanelCardAdd(
+    event: SearchCopy & {
+      isCommanderEligible?: boolean;
+      flight?: FlightSource;
+    },
+  ): void {
     if (this.commanderSearchMode && !event.isCommanderEligible) {
       this.refuseCommander();
       return;
@@ -3572,7 +3572,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           deckId: this.deckId,
           request: {
             oracleId: event.oracleId,
-            quantity: 1,
+            ...searchCopyCounts(event),
             scryfallId: event.scryfallId,
             board: this.activeBoard,
           },
@@ -3588,7 +3588,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (this.currentDeck?.commanderOracleId === event.oracleId)
       afterNextRender(() => this.focusChosenCommander(), { injector: this.injector });
     else this.focusCommanderId = event.oracleId;
-    this.designateCommander(event.oracleId, event.scryfallId);
+    this.designateCommander(event);
   }
 
   addingCommander = false;
@@ -3602,28 +3602,29 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
    * Adds the card first and names it only once it is in the deck: a refused add leaves the
    * old commander in place, and no deck names a card it does not hold.
    */
-  private designateCommander(oracleId: string, scryfallId: string): void {
+  private designateCommander(copy: SearchCopy): void {
+    const { oracleId, scryfallId } = copy;
     const deck = this.currentDeck;
     if (!deck || this.commanderBusy) return;
     if (this.inMain(deck, oracleId)) {
       this.setCommander(oracleId);
       return;
     }
-    this.addCommanderCard(deck, oracleId, { scryfallId });
+    this.addCommanderCard(deck, oracleId, { scryfallId, ...searchCopyCounts(copy) });
   }
 
   /** Both slots add first. Keep the answer across navigation, never across accounts. */
   private addCommanderCard(
     deck: DeckDetailDto,
     oracleId: string,
-    pick: { scryfallId: string } | { partner: string },
+    pick: ({ scryfallId: string } & ReturnType<typeof oneCopy>) | { partner: string },
   ): void {
     const second = 'partner' in pick;
     this.addingPartner = second;
     this.addingCommander = !second;
     this.cpSlotDragOver = false;
     this.deckApi
-      .addCard(deck.id, { oracleId, ...(!second && pick), quantity: 1, board: 'main' })
+      .addCard(deck.id, { oracleId, ...(second ? { quantity: 1 } : pick), board: 'main' })
       .pipe(takeUntil(this.sessionEnd))
       .subscribe({
         next: (row) => {
@@ -4291,7 +4292,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
       // Dropped onto the commander slot — the drag was the motion, so just bump the slot.
       this.flyToCommander();
-      this.designateCommander(searchCard.oracleId, searchCard.scryfallId);
+      this.designateCommander(searchCard);
       return;
     }
 
@@ -4441,4 +4442,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.tagHistory = [...new Set([tag, ...this.tagHistory])].slice(0, 200);
     localStorage.setItem('mtg-tag-history', JSON.stringify(this.tagHistory));
   }
+}
+
+interface SearchCopy {
+  oracleId: string;
+  scryfallId: string;
+  foil?: boolean;
+  etched?: boolean;
+}
+
+function searchCopyCounts(copy: SearchCopy) {
+  return oneCopy(copy.foil ? 'foil' : copy.etched ? 'etched' : 'nonfoil');
 }

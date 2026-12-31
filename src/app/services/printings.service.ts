@@ -45,7 +45,7 @@ export class PrintingsService {
   }
 
   /**
-   * Loads a card's printings, newest set first (the server's ordering). Cached after
+   * Keeps server order (plain copies before special frames within a set). Cached after
    * the first load; a failed load resolves to an empty array and is retried on the
    * next call rather than cached.
    */

@@ -65,6 +65,24 @@ describe('HomeComponent — search flags', () => {
 
   afterEach(() => TestBed.resetTestingModule());
 
+  it('opens the search printing both before and after the list is cached', () => {
+    const service = TestBed.inject(PrintingsService) as jasmine.SpyObj<PrintingsService>;
+    const card = { ...makeCard(), scryfallId: 'second' };
+    const list = [
+      { scryfallId: 'first' },
+      { scryfallId: 'second' },
+    ] as import('../models/card.models').PrintingDto[];
+    const answer = new Subject<typeof list>();
+    service.get.and.returnValue(answer);
+    component.openCard(card);
+    expect(component.modalViewScryfallId).toBe('second');
+    answer.next(list);
+    expect(component.modalViewScryfallId).toBe('second');
+    service.cached.and.returnValue(list);
+    component.openCard(card);
+    expect(component.modalViewScryfallId).toBe('second');
+  });
+
   it('cycles through sort fields without reversing direction', () => {
     const direction = component.sortDir;
     expectRadioCycle(fixture, 'Sort', 2);

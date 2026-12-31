@@ -4172,6 +4172,21 @@ describe('DeckDetailComponent — where an added card lands', () => {
     expect(panel.ruleDeck).toEqual(jasmine.objectContaining({ cards: jasmine.any(Array) }));
   });
 
+  it('adds the selected foil-only printing to the active board', async () => {
+    const { component, store, fixture } = await setup();
+    const dispatch = store.dispatch;
+    component.activeBoard = 'side';
+    const event = { ...drop, foil: true };
+    component.onPanelCardAdd(event);
+    expect(dispatch).toHaveBeenCalledWith(
+      DeckActions.addCard({
+        deckId: 'deck-1',
+        request: { ...drop, quantity: 0, quantityFoil: 1, board: 'side' },
+      }),
+    );
+    fixture.destroy();
+  });
+
   it('bumps the active board tab in the board view', async () => {
     const { component, fixture } = await setup();
     component.activeBoard = 'side';
