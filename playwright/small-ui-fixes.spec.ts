@@ -160,6 +160,9 @@ test('finish hover outlines the count', async ({ page, context }) => {
   }, width);
   // Keep the strip raised even when check moves the mouse away.
   await tile.locator('.card-open').focus();
+  // Focus on the card alone no longer lifts its tile (MtgEngine#1158), so the pointer goes to the
+  // card first: the tile lifts, and the button is then measured against its own hover.
+  await tile.hover({ position: { x: 12, y: 60 } });
   await hover(tile.locator('.fc-pick'));
 });
 async function openDeck(page: Page, context: BrowserContext) {
