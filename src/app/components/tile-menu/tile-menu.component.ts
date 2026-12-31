@@ -86,10 +86,10 @@ export interface TileMenuItem {
     (menuClose)="closeToTrigger()"
     (click)="$event.stopPropagation()"
   >
-    <!-- Every item writes to the server (MtgEngine#445). Offline they stay in place, off, with
-         the reason in sight for a touch screen; screen readers get it as each item's
+    <!-- An item writes to the server (MtgEngine#445) unless it says offlineOk. Offline those
+         stay in place, off, with the reason in sight for a touch screen; screen readers get it as each item's
          description, so this line is hidden from them. -->
-    <p *ngIf="offline()" class="menu-note" aria-hidden="true">
+    <p *ngIf="offline() && needsServer" class="menu-note" aria-hidden="true">
       <i class="bi bi-wifi-off" aria-hidden="true"></i>{{ needsConnection }}
     </p>
     <ng-container *ngFor="let item of items; let i = index; trackBy: byId">
@@ -175,6 +175,9 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     return needsReason(this.notice);
   }
   readonly needsConnectionId = NEEDS_CONNECTION_ID;
+  get needsServer(): boolean {
+    return this.items.some((item) => !item.offlineOk);
+  }
 
   /** The rows changed, or are new: the menu is placed once it is drawn at its size. */
   private moved = false;

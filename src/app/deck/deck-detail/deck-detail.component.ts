@@ -443,11 +443,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.openSidePanel('rules', () => this.focusDrawerClose());
   }
 
-  /** True while a Free arrange column has a width of its own. */
-  get hasWideColumn(): boolean {
-    return this.freeColumns.some((col) => !!col.width);
-  }
-
   pickMore(id: string, deck: DeckDetailDto): void {
     this.moreAnchor = null;
     // Focus was back on More; it follows into the drawer, whose Escape returns it there.
@@ -772,7 +767,15 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
    */
   groupDir: 'h' | 'v' = this.isPhone ? 'v' : 'h';
   layoutSaved = false;
-  freeLayoutDirty = false;
+  private dirtyLayout = false;
+  get freeLayoutDirty(): boolean {
+    return this.dirtyLayout;
+  }
+  set freeLayoutDirty(dirty: boolean) {
+    // A change or a newly loaded board ends the previous save confirmation.
+    this.dirtyLayout = dirty;
+    this.layoutSaved = false;
+  }
   showUnsavedLayoutModal = false;
   showSortResetModal = false;
   /** The commander waiting on the Remove confirmation, or null when it is closed. */
@@ -1119,6 +1122,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     this.notice.release();
+    this.boardTouches?.abort();
     document.removeEventListener('mousemove', this.onDocMouseMove);
     this.activeDragCleanup?.();
     this.activeDragCleanup = null;
@@ -1545,7 +1549,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       return true;
     } catch {
       this.freeLayoutDirty = true;
-      this.layoutSaved = false;
       this.toast.error('Could not save layout. Allow site storage or free up space and try again.');
       this.cdr.markForCheck();
       return false;
@@ -1557,10 +1560,6 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.freeLayoutDirty = false;
     this.layoutSaved = true;
     this.cdr.markForCheck();
-    setTimeout(() => {
-      this.layoutSaved = false;
-      this.cdr.markForCheck();
-    }, 1800);
   }
 
   resetFreeLayout(deck: DeckDetailDto): void {
@@ -1642,6 +1641,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   selectFreeCol(colId: string): void {
+    if (this.suppressTileClick) return;
     this.dragSelectedColIds = new Set();
     this.selectedCardSlots = new Map();
     this.selectedFreeColId = this.selectedFreeColId === colId ? null : colId;
@@ -1932,16 +1932,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.selectedFreeColId = null;
     const remaining = this.freeColumns.filter((c) => c.id !== colId);
     remaining[0] = { ...remaining[0], cardIds: [...remaining[0].cardIds, ...col.cardIds] };
+    const next = remaining[Math.min(this.freeColumns.indexOf(col), remaining.length - 1)];
     this.freeColumns = remaining;
     this.freeLayoutDirty = true;
-    afterNextRender(
-      () =>
-        this.host.nativeElement
-          .querySelector<HTMLElement>('.col-edit-hint')
-          ?.focus({ preventScroll: true }),
-      { injector: this.injector },
-    );
-    this.cdr.markForCheck();
+    this.revealColumn(next.id);
   }
 
   onColResizeStart(colId: string, event: PointerEvent): void {
@@ -1996,12 +1990,100 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     field.select();
   }
 
-  /** After Enter or Escape the field goes, so focus goes back to that column's pencil. */
-  focusColumnPencil(colId: string): void {
+  protected columnMessage = '';
+  protected columnMenu: {
+    anchor: HTMLButtonElement;
+    column: FreeColumn;
+    items: TileMenuItem[];
+  } | null = null;
+
+  protected toggleColumnMenu(anchor: HTMLButtonElement, index: number): void {
+    const last = this.freeColumns.length - 1;
+    const items: TileMenuItem[] = [
+      { id: 'rename', label: 'Rename', icon: 'bi-pencil', offlineOk: true },
+      {
+        id: 'left',
+        label: 'Move left',
+        icon: 'bi-arrow-left',
+        plain: index === 0,
+        offlineOk: true,
+      },
+      {
+        id: 'right',
+        label: 'Move right',
+        icon: 'bi-arrow-right',
+        plain: index === last,
+        offlineOk: true,
+      },
+    ];
+    if (last > 0)
+      items.push({
+        id: 'remove',
+        label: 'Remove column',
+        icon: 'bi-trash',
+        danger: true,
+        offlineOk: true,
+      });
+    this.columnMenu =
+      this.columnMenu?.anchor === anchor
+        ? null
+        : { anchor, column: this.freeColumns[index], items };
+    this.cdr.markForCheck();
+  }
+
+  protected pickColumnAction(column: FreeColumn, action: string): void {
+    this.columnMenu = null;
+    if (action === 'rename') return this.startEditColumnLabel(column);
+    if (action === 'remove') return this.removeColumn(column.id);
+    // By id: a deck update while the menu is open can replace the column's object.
+    const from = this.freeColumns.findIndex((c) => c.id === column.id);
+    const to = from + (action === 'left' ? -1 : 1);
+    this.moveColumn(from, to);
+    this.columnMessage =
+      column.label + ' moved to column ' + (to + 1) + ' of ' + this.freeColumns.length + '.';
+    // Move the DOM node before focusing it. Reparenting a focused node blurs it.
     this.cdr.detectChanges();
-    this.host.nativeElement
-      .querySelector<HTMLElement>(`.free-col[data-col-id="${colId}"] .col-edit-hint`)
-      ?.focus({ preventScroll: true });
+    this.revealColumn(column.id);
+  }
+
+  /** Only pan the board. A drawer can cover the right side of its scrollport. */
+  private revealColumn(id: string): void {
+    afterNextRender(
+      () => {
+        const button = this.columnOptions(id);
+        const board = button?.closest<HTMLElement>('.groups-list');
+        const col = button?.closest<HTMLElement>('.free-col');
+        if (!button || !col || !board) return;
+        button.focus({ preventScroll: true });
+        const area = board.getBoundingClientRect();
+        const edge = this.boardEdge(board, area.left + board.clientWidth);
+        const box = col.getBoundingClientRect();
+        if (box.right > edge || box.width > edge - area.left) board.scrollLeft += box.right - edge;
+        else if (box.left < area.left) board.scrollLeft += box.left - area.left;
+      },
+      { injector: this.injector },
+    );
+    this.cdr.markForCheck();
+  }
+
+  private columnOptions(id: string): HTMLElement | null {
+    return this.host.nativeElement.querySelector<HTMLElement>(
+      `.free-col[data-col-id="${CSS.escape(id)}"] .col-options`,
+    );
+  }
+
+  /** After Enter or Escape the field goes, so focus goes back to that column's options. */
+  focusColumnOptions(colId: string): void {
+    this.cdr.detectChanges();
+    this.columnOptions(colId)?.focus({ preventScroll: true });
+  }
+
+  protected onColumnLabelEnter(colId: string, event: Event): void {
+    event.preventDefault();
+    // Held on the menu's Rename, the repeats arrive here and would shut the field at once.
+    if ((event as KeyboardEvent).repeat) return;
+    this.commitColumnLabel();
+    this.focusColumnOptions(colId);
   }
 
   commitColumnLabel(): void {
@@ -2081,6 +2163,25 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return pos >= this.stackDragOverIdx;
   }
 
+  /** A narrow column keeps the number of "Mana value 1" with the word before it. */
+  protected headingName(label: string): string {
+    return label.replace(/ (?=\d+\+?$)/, '\u00a0');
+  }
+
+  /** A picked-up card is tilted; a name badge is level and never leaves the screen. */
+  private moveGhost(ghost: HTMLElement, left: number, top: number): void {
+    if (!ghost.classList.contains('is-badge')) {
+      ghost.style.transform = `translate3d(${left}px,${top}px,0) rotate(2deg) scale(1.04)`;
+      return;
+    }
+    const { clientWidth, clientHeight } = document.documentElement;
+    const inside = (at: number, size: number, room: number) =>
+      Math.max(8, Math.min(at, room - size - 8));
+    const x = inside(left, ghost.offsetWidth, clientWidth);
+    const y = inside(top, ghost.offsetHeight, clientHeight);
+    ghost.style.transform = `translate3d(${x}px,${y}px,0)`;
+  }
+
   private createDragGhost(
     cardEl: HTMLElement,
     startX: number,
@@ -2114,31 +2215,23 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     } else {
       // Text-only row — show a compact name badge
       const label =
-        cardEl.querySelector('.list-name')?.textContent?.trim() ??
+        cardEl.querySelector('.list-name, .free-col-label')?.textContent?.trim() ??
         cardEl.querySelector('.card-name span')?.textContent?.trim() ??
         '';
       const rowR = cardEl.getBoundingClientRect();
       grabOffsetX = startX - rowR.left;
       grabOffsetY = startY - rowR.top;
-      ghost.style.height = '34px';
-      ghost.style.maxWidth = '260px';
-      ghost.style.width = 'max-content';
-      ghost.style.padding = '0 14px';
-      ghost.style.display = 'flex';
-      ghost.style.alignItems = 'center';
-      ghost.style.backgroundColor = '#1a1728';
-      ghost.style.border = '1px solid rgba(184,0,224,0.5)';
-      ghost.style.borderRadius = '17px';
-      ghost.style.color = 'rgba(184,0,224,0.95)';
-      ghost.style.fontSize = '13px';
-      ghost.style.fontWeight = '500';
-      ghost.style.whiteSpace = 'nowrap';
-      ghost.style.boxShadow = '0 8px 24px rgba(0,0,0,0.5), 0 0 0 1px rgba(184,0,224,0.2)';
+      ghost.classList.add('is-badge');
       ghost.textContent = label;
     }
 
-    ghost.style.transform = `translate3d(${startX - grabOffsetX}px,${startY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
     document.body.appendChild(ghost);
+    if (!artEl) {
+      // A row is wider than its badge: keep the badge under the pointer.
+      grabOffsetX = Math.min(grabOffsetX, ghost.offsetWidth / 2);
+      grabOffsetY = Math.min(grabOffsetY, ghost.offsetHeight / 2);
+    }
+    this.moveGhost(ghost, startX - grabOffsetX, startY - grabOffsetY);
     return { ghost, grabOffsetX, grabOffsetY };
   }
 
@@ -2363,7 +2456,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     // Escape gives the drag up; the release that follows must not click a card open.
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || !dragging) return;
-      window.addEventListener('pointerup', () => this.armClickSuppression(), { once: true });
+      this.suppressReleaseClick();
       cleanup(false);
     };
     window.addEventListener('pointermove', onMove);
@@ -2434,7 +2527,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     };
     const dx = speed(event.clientX, rect.left, this.boardEdge(listEl, rect.right));
     const dy =
-      listEl.classList.contains('is-free') && getComputedStyle(listEl).overflowY === 'auto'
+      !this.dragColId &&
+      listEl.classList.contains('is-free') &&
+      getComputedStyle(listEl).overflowY === 'auto'
         ? speed(event.clientY, rect.top, rect.bottom)
         : 0;
     if (!dx && !dy) return this.stopEdgeScroll();
@@ -2463,7 +2558,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
     }
     if (this.viewMode !== 'free' && this.viewMode !== 'visual') return;
-    if (!this.dragCardId && !this.dragColId && !isSearch) return;
+    if (!this.dragCardId && !isSearch) return;
     const area = event.currentTarget as HTMLElement;
     this.updateEdgeScroll(event, area.querySelector<HTMLElement>('.groups-list.is-free') ?? area);
   }
@@ -2582,13 +2677,134 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
 
   // ---- Column drag and drop --------------------------------
 
-  onColHeaderDragStart(col: FreeColumn, event: DragEvent): void {
-    event.stopPropagation();
-    if (event.dataTransfer) {
-      event.dataTransfer.effectAllowed = 'move';
-      event.dataTransfer.setData('text/plain', col.id);
-    }
+  // The browser decides whether a pan can be cancelled before pointerdown. Listen on
+  // this board from the start, but leave swipes native until the long press succeeds.
+  private boardTouches?: AbortController;
+  @ViewChild('freeBoard') set freeBoard(board: ElementRef<HTMLElement> | undefined) {
+    this.boardTouches?.abort();
+    if (!board) return;
+    this.boardTouches = new AbortController();
+    const { signal } = this.boardTouches;
+    this.zone.runOutsideAngular(() =>
+      board.nativeElement.addEventListener(
+        'touchmove',
+        (e) => {
+          if (this.dragColId && e.cancelable) e.preventDefault();
+        },
+        { signal, passive: false },
+      ),
+    );
+  }
 
+  /** Wait for intent without taking native scrolling away from a finger. */
+  onColumnPointerDown(col: FreeColumn, event: PointerEvent): void {
+    if (
+      event.button !== 0 ||
+      (event.pointerType === 'touch' && !event.isPrimary) ||
+      this.activeDragCleanup ||
+      (event.target as Element).closest('button,input')
+    )
+      return;
+    const heading = event.currentTarget as HTMLElement;
+    const list = heading.closest<HTMLElement>('.groups-list')!;
+    const touch = event.pointerType === 'touch';
+    const { clientX: x, clientY: y, pointerId } = event;
+
+    this.zone.runOutsideAngular(() => {
+      const controller = new AbortController();
+      const { signal } = controller;
+      let preview: ReturnType<DeckDetailComponent['createDragGhost']> | undefined;
+      let moved = false;
+      const start = () => {
+        this.zone.run(() => this.beginColumnDrag(col));
+        preview = this.createDragGhost(heading, x, y);
+        if (!touch) heading.setPointerCapture(pointerId);
+      };
+      const hold = touch ? setTimeout(start, 400) : undefined;
+      const finish = (drop = false) => {
+        clearTimeout(hold);
+        controller.abort();
+        this.activeDragCleanup = null;
+        if (!preview) return;
+        preview.ghost.remove();
+        this.stopEdgeScroll();
+        this.zone.run(() => {
+          // A held finger that lifts without moving is not a press on the column either.
+          if (drop) this.armClickSuppression();
+          if (drop && moved) {
+            this.onGroupsListDrop();
+          } else this.onColDragEnd();
+        });
+      };
+      const cancel = () => finish();
+      const move = (e: PointerEvent) => {
+        if (e.pointerId !== pointerId) return;
+        if (!moved) {
+          if (Math.hypot(e.clientX - x, e.clientY - y) < 6) return;
+          if (!preview && touch) return cancel();
+          if (!preview) start();
+          moved = true;
+        }
+        const { ghost, grabOffsetX, grabOffsetY } = preview!;
+        this.moveGhost(ghost, e.clientX - grabOffsetX, e.clientY - grabOffsetY);
+        this.trackColumnDrop(list, e);
+      };
+      this.activeDragCleanup = cancel;
+      window.addEventListener('pointermove', move, { signal });
+      window.addEventListener(
+        'pointerup',
+        (e) => {
+          if (e.pointerId !== pointerId) return;
+          finish(true);
+        },
+        { signal },
+      );
+      window.addEventListener('pointerdown', cancel, { capture: true, signal });
+      window.addEventListener('pointercancel', cancel, { signal });
+      window.addEventListener('lostpointercapture', cancel, { signal });
+      window.addEventListener('blur', cancel, { signal });
+      window.addEventListener(
+        'keydown',
+        (e) => {
+          if (e.key !== 'Escape') return;
+          if (preview) this.suppressReleaseClick();
+          cancel();
+        },
+        { signal },
+      );
+    });
+  }
+
+  private trackColumnDrop(list: HTMLElement, event: PointerEvent): void {
+    const rect = list.getBoundingClientRect();
+    let gap: number | null = null;
+    if (
+      event.clientY >= rect.top &&
+      event.clientY <= rect.bottom &&
+      event.clientX >= rect.left &&
+      event.clientX <= this.boardEdge(list, rect.right)
+    ) {
+      this.updateEdgeScroll(event, list, () => this.trackColumnDrop(list, event));
+      const cols = list.querySelectorAll<HTMLElement>('.free-col');
+      gap = cols.length;
+      for (let i = 0; i < cols.length; i++) {
+        const col = this.freeColumns[i];
+        if (col.id === this.dragColId || this.multiDragColIds.includes(col.id)) continue;
+        const box = cols[i].getBoundingClientRect();
+        if (event.clientX < box.left + box.width / 2) {
+          gap = i;
+          break;
+        }
+      }
+    } else this.stopEdgeScroll();
+    if (gap !== this.dragOverColInsertIdx)
+      this.zone.run(() => {
+        this.dragOverColInsertIdx = gap;
+        this.cdr.markForCheck();
+      });
+  }
+
+  beginColumnDrag(col: FreeColumn): void {
     const isMulti = this.dragSelectedColIds.size > 1 && this.dragSelectedColIds.has(col.id);
     if (isMulti) {
       this.isDraggingMultiCols = true;
@@ -2600,10 +2816,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       this.multiDragColIds = [];
     }
 
-    setTimeout(() => {
-      this.dragColId = col.id;
-      this.cdr.markForCheck();
-    });
+    this.dragColId = col.id;
+    this.cdr.markForCheck();
   }
 
   onColDragEnd(): void {
@@ -2615,53 +2829,14 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     this.cdr.markForCheck();
   }
 
-  onGroupsListDragOver(event: DragEvent): void {
+  onGroupsListDrop(): void {
     if (!this.dragColId) return;
-    event.preventDefault();
-    if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
-
-    const list = event.currentTarget as HTMLElement;
-    const cols = Array.from(list.querySelectorAll<HTMLElement>('.free-col'));
-    let idx = this.freeColumns.length;
-    for (let i = 0; i < cols.length; i++) {
-      if (cols[i].classList.contains('is-dragging-col')) continue;
-      const { left, width } = cols[i].getBoundingClientRect();
-      if (event.clientX < left + width / 2) {
-        idx = i;
-        break;
-      }
-    }
-
-    if (this.dragOverColInsertIdx !== idx) {
-      this.dragOverColInsertIdx = idx;
-      this.cdr.markForCheck();
-    }
-  }
-
-  onGroupsListDrop(event: DragEvent): void {
-    if (!this.dragColId) return;
-    event.preventDefault();
     if (this.isDraggingMultiCols && this.multiDragColIds.length > 1) {
       this.executeMultiColumnDrop();
     } else {
       this.executeColumnDrop();
     }
-    this.dragColId = null;
-    this.dragOverColInsertIdx = null;
-    this.isDraggingMultiCols = false;
-    this.multiDragColIds = [];
-    this.cdr.markForCheck();
-  }
-
-  onGroupsListDragLeave(event: DragEvent): void {
-    const rel = event.relatedTarget as HTMLElement | null;
-    const trulyLeft = !rel || !(event.currentTarget as HTMLElement).contains(rel);
-    if (trulyLeft) this.stopEdgeScroll();
-    if (!this.dragColId) return;
-    if (trulyLeft) {
-      this.dragOverColInsertIdx = null;
-      this.cdr.markForCheck();
-    }
+    this.onColDragEnd();
   }
 
   private executeMultiColumnDrop(): void {
@@ -2686,6 +2861,10 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     if (fromIdx < 0) return;
     let toIdx = this.dragOverColInsertIdx;
     if (toIdx > fromIdx) toIdx--;
+    this.moveColumn(fromIdx, toIdx);
+  }
+
+  private moveColumn(fromIdx: number, toIdx: number): void {
     const cols = [...this.freeColumns];
     const [removed] = cols.splice(fromIdx, 1);
     cols.splice(toIdx, 0, removed);
@@ -2855,8 +3034,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
       lastX = e.clientX;
       lastY = e.clientY;
-      if (ghost)
-        ghost.style.transform = `translate3d(${e.clientX - grabOffsetX}px,${e.clientY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
+      if (ghost) this.moveGhost(ghost, e.clientX - grabOffsetX, e.clientY - grabOffsetY);
       hooks.onDragMove(e);
     };
 
@@ -3469,9 +3647,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** Swallow the single click the browser dispatches right after a drag's pointerup. */
   private armClickSuppression(): void {
     this.suppressTileClick = true;
-    // The post-drag click (if any) fires synchronously after pointerup; clear on the
-    // next macrotask so an unrelated later click is never eaten.
-    setTimeout(() => (this.suppressTileClick = false));
+    // The post-drag click (if any) fires synchronously after pointerup. The next press
+    // or the next macrotask clears the block, whichever comes first.
+    const clear = () => {
+      this.suppressTileClick = false;
+      window.removeEventListener('pointerdown', clear, true);
+    };
+    window.addEventListener('pointerdown', clear, true);
+    setTimeout(clear);
+  }
+
+  /** A drag given up with the button still down: its release must not count as a click. */
+  private suppressReleaseClick(): void {
+    const waiting = new AbortController();
+    const { signal } = waiting;
+    const up = () => {
+      waiting.abort();
+      this.armClickSuppression();
+    };
+    window.addEventListener('pointerup', up, { signal });
+    // A release that never came is forgotten at the next press.
+    window.addEventListener('pointerdown', () => waiting.abort(), { capture: true, signal });
   }
 
   /** The tile whose quantity sheet a touch tap opened; `colId` for a free-layout tile. */
