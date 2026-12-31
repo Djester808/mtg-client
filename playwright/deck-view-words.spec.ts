@@ -646,11 +646,37 @@ function commanderDeck(page: Page, name: string) {
   };
 }
 
+// The rows of the button that the words ink, as the clear space above and below them.
+async function inkGaps(button: Locator) {
+  const shot = (await button.screenshot({ animations: 'disabled' })).toString('base64');
+  return button.evaluate(async (el, shot) => {
+    const image = new Image();
+    image.src = 'data:image/png;base64,' + shot;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.width;
+    canvas.height = image.height;
+    const paint = canvas.getContext('2d')!;
+    paint.drawImage(image, 0, 0);
+    const words = el.querySelector('.deck-cmdr-name')!.getBoundingClientRect();
+    const left = Math.round(words.left - el.getBoundingClientRect().left);
+    // Inside the border, which would read as ink.
+    const { data, width } = paint.getImageData(left, 2, Math.round(words.width), image.height - 4);
+    const inked = Array.from({ length: image.height - 4 }, (_, y) =>
+      data.subarray(y * width * 4, (y + 1) * width * 4).some((v, i) => i % 4 === 0 && v > 100),
+    );
+    return [inked.indexOf(true) + 2, inked.length - inked.lastIndexOf(true) + 1];
+  }, shot);
+}
+
 async function commanderLayout(page: Page, key: CommanderCase, where: string) {
   const button = page.locator('.tool-btn--cmdr');
   const name = commanders[key].join(' + ');
   await expect(button).toHaveAccessibleName('Commander: ' + (name || 'none chosen'));
-  await expect(button).toHaveAccessibleDescription('');
+  // The hint is on the whole button and repeats its name, so it is read once.
+  await expect
+    .soft(button)
+    .toHaveAttribute('title', 'Commander: ' + (name || 'none chosen'), { timeout: 100 });
   const result = await button.evaluate((el) => {
     const words = el.querySelector<HTMLElement>('.deck-cmdr-name')!;
     const w = words.getBoundingClientRect();
@@ -680,6 +706,9 @@ async function commanderLayout(page: Page, key: CommanderCase, where: string) {
       font: parseFloat(getComputedStyle(words).fontSize),
       overflow: [words.scrollWidth - words.clientWidth, words.scrollHeight - words.clientHeight],
       lines: lines.length,
+      // How much wider the words' box is than its longest line.
+      slack:
+        w.width - (Math.max(...lines.map((r) => r.right)) - Math.min(...lines.map((r) => r.left))),
       inside: lines.every(
         (r) =>
           r.left >= Math.max(w.left, b.left, slot.left) - 0.5 &&
@@ -702,7 +731,10 @@ async function commanderLayout(page: Page, key: CommanderCase, where: string) {
     expect.soft(result.text, at).toBe(name || 'Choose commander');
     expect.soft(result.overflow, at).toEqual([0, 0]);
     expect.soft(result.inside, at).toBe(true);
+    expect.soft(result.slack, at).toBeLessThan(1.5);
     expect.soft(result.font, at).toBeGreaterThanOrEqual(12);
+    if (result.lines === 2)
+      for (const gap of await inkGaps(button)) expect.soft(gap, at).toBeGreaterThanOrEqual(4);
     expect.soft(result.lines, at).toBeGreaterThan(0);
     expect.soft(result.lines, at).toBeLessThanOrEqual(key === 'word' ? 1 : 2);
   }

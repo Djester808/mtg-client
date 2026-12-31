@@ -181,20 +181,17 @@
         <button
           type="button"
           class="deck-btn tool-btn--cmdr"
-          appHeaderFit="label"
+          appLabelFit
+          [title]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
           [class.is-icon]="commanderIconOnly"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
           [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
           (click)="openSidePanel('commander')"
         >
-          <i
-            class="bi bi-person-badge"
-            aria-hidden="true"
-            [title]="commanderName(deck) ?? 'Choose commander'"
-          ></i>
-          <span #fitPart class="deck-cmdr-slot" aria-hidden="true">
-            <span #fitPart class="deck-cmdr-name">{{
+          <i #fitIcon class="bi bi-person-badge" aria-hidden="true"></i>
+          <span #fitSlot class="deck-cmdr-slot" aria-hidden="true">
+            <span #fitText class="deck-cmdr-name">{{
               commanderName(deck) ?? 'Choose commander'
             }}</span>
           </span>

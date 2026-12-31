@@ -137,6 +137,7 @@ import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
 import { HeaderFitDirective } from '../deck-header/header-fit.directive';
+import { LabelFitDirective } from '../deck-header/label-fit.directive';
 import { LevelNamesDirective } from '../deck-header/level-names.directive';
 import { DeckViewState } from './deck-view-state';
 import { CardGridFiltersComponent } from '../../components/card-grid-filters/card-grid-filters.component';
@@ -242,6 +243,7 @@ const BOARD_TOOLS = ':is(.board-row, .detail-header) .board-tab';
   standalone: true,
   imports: [
     HeaderFitDirective,
+    LabelFitDirective,
     LevelNamesDirective,
     TileArtComponent,
     SecondaryCommanderComponent,

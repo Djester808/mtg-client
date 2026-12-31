@@ -135,7 +135,7 @@
         padding-block: 0;
         .deck-cmdr-slot {
           // Keep the same wrapping width and height even while hidden. Changing
-          // either on fallback would make appHeaderFit measure its own answer.
+          // either on fallback would make appLabelFit measure its own answer.
           display: flex;
           align-items: center;
           max-width: max(
@@ -149,12 +149,20 @@
           display: block;
           min-width: min-content;
           overflow-wrap: normal;
-          // Two lines fit between the borders. At large text give one line the
-          // whole interior, including the font ascent at fractional scales.
-          line-height: calc(17px * var(--text-scale, 1));
+          // Two lines keep 4 px of the button clear above and below. The padding holds
+          // the letters that reach past a line this close. At large text give one line
+          // the whole interior, including the font ascent at fractional scales.
+          padding-block: 2px;
+          line-height: calc(14px * var(--text-scale, 1));
           html[data-large-text] & {
+            padding-block: 0;
             line-height: max(1.35em, var(--ctl-h) - 2px);
           }
+        }
+        // The letters of both faces sit low in their lines: lift the pair to the middle.
+        &.is-two .deck-cmdr-name {
+          position: relative;
+          top: -1.5px;
         }
         &.is-spare .deck-cmdr-slot {
           visibility: hidden;
