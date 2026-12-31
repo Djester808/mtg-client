@@ -7,7 +7,7 @@
   <div class="detail-content" *ngIf="post$ | async as post; else loadingTpl">
     <!-- Header -->
     <header class="detail-header">
-      <app-tile-art class="header-art" [src]="post.deckCoverUri" />
+      <app-tile-art cover class="header-art" [src]="post.deckCoverUri" />
       <div class="header-overlay"></div>
       <div class="header-inner">
         <a class="back-btn" routerLink="/community/forum">← Community Decks</a>

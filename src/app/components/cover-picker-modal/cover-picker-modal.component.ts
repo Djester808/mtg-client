@@ -1,4 +1,5 @@
 import { TileArtComponent } from '../tile-art/tile-art.component';
+import { coverArt } from '../../utils/cover-art';
 import { afterSearchPause, LoadFailure, loadFailure } from '../../utils/http-error.utils';
 import {
   Component,
@@ -118,7 +119,7 @@ export class CoverPickerModalComponent implements OnDestroy {
   }
 
   cardImageUri(card: CardDto): string | null {
-    return card.imageUriNormal ?? card.imageUriSmall ?? null;
+    return coverArt(card.imageUriArtCrop ?? card.imageUriNormal ?? card.imageUriSmall);
   }
 
   /**
@@ -126,8 +127,11 @@ export class CoverPickerModalComponent implements OnDestroy {
    * a card with no art crop would otherwise match `null` and open checked.
    */
   isSelected(card: CardDto): boolean {
-    const cover = this.currentCoverUri;
-    return cover !== null && (cover === card.imageUriArtCrop || cover === card.imageUriNormal);
+    const cover = coverArt(this.currentCoverUri);
+    return (
+      cover !== null &&
+      (cover === this.cardImageUri(card) || cover === coverArt(card.imageUriNormal))
+    );
   }
 
   /** The result Tab reaches: the checked one, or the first while none is. */
@@ -150,11 +154,11 @@ export class CoverPickerModalComponent implements OnDestroy {
     this.confirm();
   }
 
-  /** Set cover: writes the checked card's art crop (or its image) as the cover. */
+  /** Set cover: write the same artwork the reader previewed. */
   confirm(): void {
     const card = this.results[this.checked];
     if (!card) return;
-    this.coverSelected.emit(card.imageUriArtCrop ?? card.imageUriNormal ?? null);
+    this.coverSelected.emit(this.cardImageUri(card));
   }
 
   close(): void {

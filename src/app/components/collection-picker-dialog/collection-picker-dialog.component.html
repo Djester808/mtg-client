@@ -56,7 +56,7 @@
       >
         <ng-template #destination let-t>
           <span class="picker-target-cover" [class.no-cover]="!t.coverUri">
-            <app-tile-art *ngIf="t.coverUri" framed [src]="t.coverUri" />
+            <app-tile-art *ngIf="t.coverUri" cover framed [src]="t.coverUri" />
             <i *ngIf="bulk && !t.coverUri" class="bi bi-collection" aria-hidden="true"></i
           ></span>
           <span class="picker-target-text">

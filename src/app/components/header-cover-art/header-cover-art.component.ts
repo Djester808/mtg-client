@@ -14,7 +14,7 @@ import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
   changeDetection: ChangeDetectionStrategy.OnPush,
   styles: [':host { display: contents; }'],
   template: `<div class="header-cover-art" [class.no-cover]="!uri">
-    <app-tile-art framed *ngIf="uri" [src]="uri" />
+    <app-tile-art cover framed *ngIf="uri" [src]="uri" />
     <span class="header-cover-placeholder" *ngIf="!uri"
       ><i class="bi bi-pencil" aria-hidden="true"></i
     ></span>

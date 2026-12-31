@@ -671,6 +671,34 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it('a merge flies the art of a cover saved as a full scan, not the scan', async () => {
+    const { fixture, component } = await withTiles();
+    const host = 'https://cards.scryfall.io/';
+    // The tiles ask for their pictures: no request leaves the test.
+    spyOnProperty(HTMLImageElement.prototype, 'src', 'set');
+    TestBed.inject(MockStore).setState({
+      collection: {
+        ...INITIAL_STATE.collection,
+        collections: [
+          makeCol({ id: 'col-1', coverUri: host + 'normal/front/a/b/card.jpg' }),
+          makeCol({ id: 'col-2' }),
+        ],
+      },
+    });
+    fixture.detectChanges();
+    component.onMenuPick(
+      'merge',
+      makeCol({ id: 'col-1', coverUri: host + 'normal/front/a/b/card.jpg' }),
+    );
+    component.confirmMerge({ targetId: 'col-2', checked: false });
+    const ghost = document.querySelector<HTMLElement>('.fly-card-ghost')!;
+    try {
+      expect(ghost.style.backgroundImage).toBe(`url("${host}art_crop/front/a/b/card.jpg")`);
+    } finally {
+      ghost?.remove();
+    }
+  });
+
   it('the create form is a labelled modal dialog that starts in Name, with labelled fields', async () => {
     const { fixture } = await setup();
     const el: HTMLElement = fixture.nativeElement;

@@ -1,6 +1,7 @@
 import { SignInReturn } from '../../services/sign-in-return.service';
 import { Component, OnInit, ChangeDetectionStrategy, ChangeDetectorRef } from '@angular/core';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { CommonModule } from '@angular/common';
 import { RouterModule } from '@angular/router';
@@ -31,6 +32,7 @@ type SortOption = 'newest' | 'comments' | 'cards';
   standalone: true,
   imports: [
     LoadErrorComponent,
+    TileArtComponent,
     LoadMoreDirective,
     CommonModule,
     RouterModule,
