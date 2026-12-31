@@ -116,6 +116,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
         run: node tools/check-shared-treatments.js --base "$DIFF_BASE"
 
+      - name: Shared part hosts registered
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node tools/check-shared-parts.js
+
       - name: UI states registered
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
         run: node tools/check-ui-states.js --base "$DIFF_BASE"
