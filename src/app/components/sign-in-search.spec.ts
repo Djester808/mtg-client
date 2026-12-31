@@ -113,6 +113,18 @@ describe('A search that needs sign-in', () => {
     http.expectOne('/api/auth/logout').flush(null);
   }
 
+  /**
+   * What the sign-in form dispatches, answered. Never type a password into the form and submit
+   * it here: Chrome's password manager takes it for a real sign-in, and at the next history
+   * change takes the window's focus for the rest of the run. The browser spec drives the form.
+   */
+  function submitSignIn(name: string) {
+    TestBed.inject(Store).dispatch(AuthActions.login({ username: name, password: '' }));
+    TestBed.inject(HttpTestingController)
+      .expectOne('/api/auth/login')
+      .flush({ username: name, token: 'new' });
+  }
+
   function signInAs(name: string) {
     saveAuth('old', name);
     TestBed.inject(Store).dispatch(AuthActions.restoreSession());
@@ -254,10 +266,7 @@ describe('A search that needs sign-in', () => {
         paint();
         host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
         paint();
-        type('#username', name);
-        type('#password', 'password');
-        host.querySelector<HTMLButtonElement>('app-login button[type=submit]')!.click();
-        http.expectOne('/api/auth/login').flush({ username: name, token: 'new' });
+        submitSignIn(name);
         paint();
         tick(350);
         if (name === 'reader') {
@@ -360,10 +369,7 @@ describe('A search that needs sign-in', () => {
     type('.explore-search input', 'S');
     host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
     paint();
-    type('#username', 'reader');
-    type('#password', 'password');
-    host.querySelector<HTMLButtonElement>('app-login button[type=submit]')!.click();
-    http.expectOne('/api/auth/login').flush({ username: 'reader', token: 'new' });
+    submitSignIn('reader');
     paint();
     tick(350);
     expect(router.url).toBe('/community/explore');
@@ -400,10 +406,7 @@ describe('A search that needs sign-in', () => {
           paint();
         }
         function signIn() {
-          type('#username', 'reader');
-          type('#password', 'password');
-          host.querySelector<HTMLButtonElement>('app-login button[type=submit]')!.click();
-          http.expectOne('/api/auth/login').flush({ username: 'reader', token: 'new' });
+          submitSignIn('reader');
           paint();
         }
         if (expired) {
