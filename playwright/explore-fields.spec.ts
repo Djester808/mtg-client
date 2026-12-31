@@ -275,8 +275,7 @@ test('keyboard choice and Escape leave focus and neighboring controls in place',
 });
 test('field rows, short and long choices fit with both fonts', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
-  // Every menu of both screens, in two fonts: 1.9 minutes alone on the build computer.
-  test.setTimeout(300000);
+  test.setTimeout(120000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await requests(page);
   for (const detail of [false, true]) {
@@ -292,8 +291,9 @@ test('field rows, short and long choices fit with both fonts', async ({ page, co
     for (const face of ['system', 'dejavu'] as const) {
       await fonts(page, face);
       await sweep(page, {
-        widths: [320, 375, { width: 667, height: 375 }, 768, 1280, 1920],
-        scales: [1, 2],
+        // The rows change at 640 px only, the page stops at 1200, and DejaVu is the wider face.
+        widths: face === 'dejavu' ? [320, { width: 667, height: 375 }, 1280] : [320],
+        scales: face === 'dejavu' ? [1, 2] : [2],
         each: async ({ where }) => {
           const description = face + ' ' + where;
           await noHorizontalScroll(page, description, true);
