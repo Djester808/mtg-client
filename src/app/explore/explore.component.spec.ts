@@ -397,5 +397,20 @@ describe('Explore', () => {
       f.destroy();
       flush();
     }));
+    it(`does not open the list for a request already sent before ${way}`, fakeAsync(() => {
+      const f = TestBed.createComponent(ExploreComponent);
+      const c = f.componentInstance;
+      f.detectChanges();
+      const answer = new Subject<ExploreEntry[]>();
+      api.search.and.returnValue(answer);
+      c.onSearchInput('Sol');
+      tick(200);
+      expect(api.search).toHaveBeenCalledWith('Sol', 'commander');
+      leave(f.nativeElement.querySelector('.explore-search input'));
+      answer.next([entry]);
+      expect(c.suggestions()).toEqual([]);
+      f.destroy();
+      flush();
+    }));
   }
 });
