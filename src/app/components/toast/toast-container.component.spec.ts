@@ -266,7 +266,24 @@ describe('ToastContainerComponent', () => {
       expect(show(fixture).top).toBe(52 + 8);
     });
 
-    it('covers the title’s words before Undo, which runs out', () => {
+    it('keeps a phone error above Undo when the title occupies the top edge', () => {
+      title('MMMMMMMMMM '.repeat(6));
+      const undo = banner();
+      undo.style.bottom = '16px';
+      expect(show(mount(true)).bottom).toBe(undo.getBoundingClientRect().top - 8);
+    });
+
+    it('keeps a phone error on the title when the place above Undo covers more', () => {
+      title('MMMMMMMMMM '.repeat(6));
+      const undo = banner();
+      undo.style.bottom = '16px';
+      // A field where the toast would go above Undo, clear of the top edge.
+      const above = undo.getBoundingClientRect().top - 50;
+      place('textarea', `top:${above}px;left:0;width:100%;height:40px`).focus();
+      expect(show(mount(true)).top).toBe(52 + 8);
+    });
+
+    it('on desktop covers the title’s words before Undo, which runs out', () => {
       title('MMMMMMMMMM '.repeat(6));
       banner();
       const fixture = mount(false);
