@@ -1,0 +1,367 @@
+{
+  "screens": [
+    "home",
+    "login",
+    "register",
+    "settings",
+    "account",
+    "security",
+    "explore",
+    "commanders",
+    "commander-detail",
+    "builder",
+    "deck-detail",
+    "binder",
+    "binders",
+    "decks",
+    "add-cards",
+    "deck-suggest",
+    "suggestions-1",
+    "suggestions-8"
+  ],
+  "split": {
+    "source|src/app/commanders/commander-list/commander-list.component.html|input app-search-input placeholder=Search all commanders…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/community/players-list/players-list.component.html|input app-search-input class=pf-search-wrap": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html|input app-search-input placeholder=Search by name, creature type or rules text…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/components/card-search-panel/build-search-tools.component.html|input app-search-input [placeholder]= search.commanderFilter || narrow || (!phone() && bp.isShortLandscape()) ? 'Search' : deckQuery !== null ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ":"source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/forum/forum-list/forum-list.component.html|input app-search-input placeholder=Search decks or players…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/kb/kb.component.html|input app-search-input placeholder=Search the rules…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/tools/life-counter/background-picker/background-picker.component.html|input app-search-input placeholder=Search cards for art…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel"
+  },
+  "source": {
+    "src/app/account/account-recovery.component.ts": {
+      "input name=email": 1,
+      "input name=code": 1,
+      "input name=password": 1
+    },
+    "src/app/account/account-security.component.html": {
+      "input name=currentPassword": 1,
+      "input name=newPassword": 1,
+      "input name=email": 1,
+      "input name=deletePassword": 1,
+      "input name=deleteConfirmation": 1
+    },
+    "src/app/auth/login/login.component.html": {
+      "input id=username": 1,
+      "input id=password": 1
+    },
+    "src/app/auth/register/register.component.html": {
+      "input id=username": 1,
+      "input id=email": 1,
+      "input id=password": 1,
+      "input id=confirmPassword": 1
+    },
+    "src/app/collection/collection-list/collection-list.component.html": {
+      "input aria-label=Collection name": 1,
+      "input id=create-collection-name": 1
+    },
+    "src/app/commanders/commander-list/commander-list.component.html": {
+      "input app-search-input placeholder=Search all commanders…": 1
+    },
+    "src/app/community/players-list/players-list.component.html": {
+      "input app-search-input class=pf-search-wrap": 1
+    },
+    "src/app/components/account-identity/account-identity.component.html": {
+      "input name=username": 1,
+      "input name=password": 1
+    },
+    "src/app/components/card-grid-filters/card-grid-filters.component.html": {
+      "input [attr.aria-label]=searchLabel || null": 1
+    },
+    "src/app/components/card-search-panel/build-search-tools.component.html": {
+      "input app-search-input [placeholder]= search.commanderFilter || narrow || (!phone() && bp.isShortLandscape()) ? 'Search' : deckQuery !== null ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": 1
+    },
+    "src/app/components/card-search-panel/card-search-panel.component.html": {
+      "input aria-label=Search sets": 1
+    },
+    "src/app/components/collection-bulk-tools/collection-bulk-tools.component.html": {
+      "datalist id=bulk-tags": 1,
+      "select name=condition": 1
+    },
+    "src/app/components/collection-import/collection-import.component.html": {
+      "input [ngmodel]=fix.name": 1
+    },
+    "src/app/components/collection-picker-dialog/collection-picker-dialog.component.html": {
+      "input aria-label=Search collections": 1,
+      "input placeholder=Collection name": 1,
+      "input [(ngmodel)]=normal": 1,
+      "input [(ngmodel)]=foil": 1,
+      "input [(ngmodel)]=etched": 1
+    },
+    "src/app/components/cover-picker-modal/cover-picker-modal.component.html": {
+      "input aria-label=Search any card by name": 1
+    },
+    "src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html": {
+      "input app-search-input placeholder=Search by name, creature type or rules text…": 1
+    },
+    "src/app/components/email-verification/email-verification.component.html": {
+      "input name=code": 1
+    },
+    "src/app/deck/deck-detail/deck-detail.component.html": {
+      "input aria-label=Add a tag": 1,
+      "input aria-label=Column name": 1
+    },
+    "src/app/deck/deck-list/deck-list.component.html": {
+      "input id=create-deck-name": 1
+    },
+    "src/app/explore/commander-directory/commander-directory.component.html": {
+      "input [ngmodel]=state()['q'] ?? ''": 1,
+      "input placeholder=WUBRG; C for colorless": 1,
+      "select [ngmodel]=state()['mode'] ?? 'within'": 1,
+      "select [ngmodel]=state()['window'] ?? 'all'": 1,
+      "select [ngmodel]=state()['sort'] ?? 'decks'": 1,
+      "select [ngmodel]=state()['dir'] ?? 'desc'": 1,
+      "select [ngmodel]=state()['pageSize'] ?? '40'": 1
+    },
+    "src/app/explore/explore.component.html": {
+      "select [ngmodel]=p.variant": 1,
+      "select name=kind": 1,
+      "input name=search": 1,
+      "input [ngmodel]=query()": 1,
+      "select [ngmodel]=section()": 1,
+      "select [ngmodel]=sort()": 1,
+      "select [ngmodel]=view()": 1,
+      "select [ngmodel]=advanced().dir": 1,
+      "select [ngmodel]=advanced().group": 1,
+      "select [ngmodel]=advanced().color": 1,
+      "select [ngmodel]=advanced().rarity": 1,
+      "select [ngmodel]=advanced().type": 1,
+      "input placeholder=Name or ID": 2,
+      "select [(ngmodel)]=destination": 1,
+      "input [(ngmodel)]=quantity": 1
+    },
+    "src/app/forum/forum-list/forum-list.component.html": {
+      "input app-search-input placeholder=Search decks or players…": 1
+    },
+    "src/app/home/home.component.html": {
+      "input placeholder=Search for any card…": 1,
+      "input placeholder=Search sets…": 1
+    },
+    "src/app/kb/kb.component.html": {
+      "input app-search-input placeholder=Search the rules…": 1
+    },
+    "src/app/profile/profile-edit/profile-edit.component.html": {
+      "input [placeholder]=loaded.profile.username": 1,
+      "input placeholder=Group hug enjoyer. Will not attack you. Probably.": 1
+    },
+    "src/app/settings/settings.component.html": {
+      "input id=settings-search": 1,
+      "select [ngmodel]=preferences.state().startup": 1,
+      "select [ngmodel]=preferences.state().navigation": 1
+    },
+    "src/app/tools/life-counter/background-picker/background-picker.component.html": {
+      "input app-search-input placeholder=Search cards for art…": 1
+    },
+    "src/app/tools/life-counter/seat-sheet/seat-sheet.component.html": {
+      "input name=seatName": 1,
+      "input name=username": 1,
+      "input name=password": 1
+    }
+  },
+  "browser": {
+    "se-375": {
+      "home": [
+        "input Search for any card…: height",
+        "input Search for any card…: one-border-in-use"
+      ],
+      "login": [
+        "input password: border-contrast",
+        "input password: height",
+        "input password: one-border-in-use",
+        "input username: border-contrast",
+        "input username: height",
+        "input username: one-border-in-use"
+      ],
+      "register": [
+        "input confirmPassword: border-contrast",
+        "input confirmPassword: height",
+        "input confirmPassword: one-border-in-use",
+        "input email: border-contrast",
+        "input email: height",
+        "input email: one-border-in-use",
+        "input password: border-contrast",
+        "input password: height",
+        "input password: one-border-in-use",
+        "input username: border-contrast",
+        "input username: height",
+        "input username: one-border-in-use"
+      ],
+      "settings": [
+        "input settings-search: height",
+        "input settings-search: one-border-in-use"
+      ],
+      "account": [
+        "input Display name: border-contrast",
+        "input Display name: one-border-in-use",
+        "input Tagline: border-contrast",
+        "input Tagline: one-border-in-use"
+      ],
+      "security": [
+        "input currentPassword: height",
+        "input currentPassword: one-border-in-use",
+        "input deleteConfirmation: height",
+        "input deleteConfirmation: one-border-in-use",
+        "input deletePassword: height",
+        "input deletePassword: one-border-in-use",
+        "input email: height",
+        "input email: one-border-in-use",
+        "input newPassword: height",
+        "input newPassword: one-border-in-use",
+        "input password: height",
+        "input password: one-border-in-use",
+        "input username: height",
+        "input username: one-border-in-use"
+      ],
+      "explore": [
+        "input Filter cards: one-border-in-use",
+        "input WITH cards: one-border-in-use",
+        "input WITHOUT cards: one-border-in-use",
+        "input search: one-border-in-use",
+        "select Color identity: one-border-in-use",
+        "select Direction: one-border-in-use",
+        "select Group by: one-border-in-use",
+        "select Rarity: one-border-in-use",
+        "select Sort: one-border-in-use",
+        "select Type: one-border-in-use",
+        "select View: one-border-in-use",
+        "select kind: one-border-in-use"
+      ],
+      "commanders": ["input Search all commanders…: one-border-in-use"],
+      "deck-detail": [
+        "input Add a tag: border-contrast",
+        "input Add a tag: list-not-field-width in its list",
+        "input Add a tag: one-border-in-use",
+        "input Add a tag: opens-on-click",
+        "input Add a tag: row-height in its list"
+      ],
+      "add-cards": [
+        "input Search cards: opens-on-click",
+        "input Search cards: row-height in its list"
+      ],
+      "deck-suggest": [
+        "input + focus: list-not-field-width in its list",
+        "input + focus: opens-on-click",
+        "input + focus: row-height in its list"
+      ],
+      "binders": [
+        "New Collection / input create-collection-name: height",
+        "New Collection / input create-collection-name: one-border-in-use"
+      ],
+      "decks": [
+        "New Deck / input create-deck-name: border-contrast",
+        "New Deck / input create-deck-name: height",
+        "New Deck / input create-deck-name: one-border-in-use"
+      ]
+    },
+    "desktop-1280": {
+      "home": [
+        "input Search for any card…: height",
+        "input Search for any card…: one-border-in-use"
+      ],
+      "login": [
+        "input password: border-contrast",
+        "input password: height",
+        "input password: one-border-in-use",
+        "input username: border-contrast",
+        "input username: height",
+        "input username: one-border-in-use"
+      ],
+      "register": [
+        "input confirmPassword: border-contrast",
+        "input confirmPassword: height",
+        "input confirmPassword: one-border-in-use",
+        "input email: border-contrast",
+        "input email: height",
+        "input email: one-border-in-use",
+        "input password: border-contrast",
+        "input password: height",
+        "input password: one-border-in-use",
+        "input username: border-contrast",
+        "input username: height",
+        "input username: one-border-in-use"
+      ],
+      "settings": [
+        "input settings-search: height",
+        "input settings-search: one-border-in-use"
+      ],
+      "account": [
+        "input Display name: border-contrast",
+        "input Display name: height",
+        "input Display name: one-border-in-use",
+        "input Tagline: border-contrast",
+        "input Tagline: height",
+        "input Tagline: one-border-in-use"
+      ],
+      "security": [
+        "input currentPassword: height",
+        "input currentPassword: one-border-in-use",
+        "input deleteConfirmation: height",
+        "input deleteConfirmation: one-border-in-use",
+        "input deletePassword: height",
+        "input deletePassword: one-border-in-use",
+        "input email: height",
+        "input email: one-border-in-use",
+        "input newPassword: height",
+        "input newPassword: one-border-in-use",
+        "input password: height",
+        "input password: one-border-in-use",
+        "input username: height",
+        "input username: one-border-in-use"
+      ],
+      "explore": [
+        "input Filter cards: height",
+        "input Filter cards: one-border-in-use",
+        "input WITH cards: height",
+        "input WITH cards: one-border-in-use",
+        "input WITHOUT cards: height",
+        "input WITHOUT cards: one-border-in-use",
+        "input search: height",
+        "input search: one-border-in-use",
+        "select Color identity: height",
+        "select Color identity: one-border-in-use",
+        "select Direction: height",
+        "select Direction: one-border-in-use",
+        "select Group by: height",
+        "select Group by: one-border-in-use",
+        "select Rarity: height",
+        "select Rarity: one-border-in-use",
+        "select Sort: height",
+        "select Sort: one-border-in-use",
+        "select Type: height",
+        "select Type: one-border-in-use",
+        "select View: height",
+        "select View: one-border-in-use",
+        "select kind: height",
+        "select kind: one-border-in-use"
+      ],
+      "commanders": ["input Search all commanders…: one-border-in-use"],
+      "deck-detail": [
+        "input Add a tag: border-contrast",
+        "input Add a tag: list-width in its list",
+        "input Add a tag: one-border-in-use",
+        "input Add a tag: opens-on-click",
+        "input Add a tag: row-height in its list"
+      ],
+      "add-cards": [
+        "input Search cards: list-too-wide in its list",
+        "input Search cards: list-width in its list",
+        "input Search cards: opens-on-click",
+        "input Search cards: row-height in its list"
+      ],
+      "deck-suggest": [
+        "input + focus: list-width in its list",
+        "input + focus: opens-on-click",
+        "input + focus: row-height in its list"
+      ],
+      "binders": [
+        "New Collection / input create-collection-name: height",
+        "New Collection / input create-collection-name: one-border-in-use"
+      ],
+      "decks": [
+        "New Deck / input create-deck-name: border-contrast",
+        "New Deck / input create-deck-name: height",
+        "New Deck / input create-deck-name: one-border-in-use"
+      ]
+    }
+  }
+}
