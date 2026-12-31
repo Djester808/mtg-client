@@ -1,3 +1,5 @@
+import { By } from '@angular/platform-browser';
+import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
@@ -199,5 +201,144 @@ describe('Explore', () => {
     c.copyAverage();
     expect(c.notice()).toContain('No partial deck');
     expect(c.saving()).toBeFalse();
+  });
+  it('routes each filter by its stored key and uses the menu choice for search, variant and destination', () => {
+    const f = TestBed.createComponent(ExploreComponent);
+    const c = f.componentInstance;
+    const navigate = spyOn(TestBed.inject(Router), 'navigate').and.resolveTo(true);
+    f.detectChanges();
+    const choose = (name: string, value: string) => {
+      const host = f.debugElement
+        .queryAll(By.directive(SelectMenuComponent))
+        .find((el) => el.componentInstance.ariaLabel === name);
+      expect(host).withContext(name).toBeDefined();
+      const menu: SelectMenuComponent = host!.componentInstance;
+      const row = menu.options.find((o) => o.value === value)!;
+      expect(row).withContext(name).toBeDefined();
+      menu.valueChange.emit(row.value);
+    };
+    choose('Search for', 'card');
+    c.searchText = 'Ring';
+    c.search();
+    expect(api.search).toHaveBeenCalledWith('Ring', 'card');
+    c.page.set({
+      ...page,
+      variants: [
+        { key: '', label: 'All decks', decks: null },
+        { key: 'budget', label: 'Budget', decks: 42 },
+      ],
+    });
+    f.detectChanges();
+    for (const [label, key, value] of [
+      ['Section', 'section', 'artifact'],
+      ['Sort', 'sort', 'mv'],
+      ['View', 'view', 'grid'],
+      ['Direction', 'dir', 'asc'],
+      ['Group by', 'group', 'rarity'],
+      ['Color identity', 'color', 'U'],
+      ['Rarity', 'rarity', 'rare'],
+      ['Type', 'type', 'Artifact'],
+      ['Deck variant', 'variant', 'budget'],
+    ]) {
+      choose(label, value);
+      expect(navigate.calls.mostRecent().args[1]?.queryParams).toEqual({ [key]: value });
+    }
+    decks.getDecks.and.returnValue(of([{ id: 'a', name: 'Deck A' } as DeckDto]));
+    c.openAdd(entry);
+    f.detectChanges();
+    choose('Destination', 'a');
+    c.add();
+    expect(decks.addCard).toHaveBeenCalledWith('a', {
+      oracleId: 'sol',
+      quantity: 2,
+      quantityFoil: 0,
+    });
+  });
+  it('shows safe sort defaults but keeps unsupported filters from shared links active', () => {
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: {
+        paramMap: params,
+        queryParamMap: of(
+          convertToParamMap({
+            limit: '?',
+            sort: '?',
+            view: '?',
+            dir: '?',
+            group: '?',
+            color: 'X',
+            type: 'Other',
+            rarity: 'special',
+          }),
+        ),
+        snapshot: { data: {} },
+      },
+    });
+    const f = TestBed.createComponent(ExploreComponent);
+    f.detectChanges();
+    const labels = Array.from(
+      f.nativeElement.querySelectorAll('.explore-filters .asm-label'),
+      (el: HTMLElement) => el.textContent?.trim(),
+    );
+    expect(labels).toEqual([
+      'Deck count',
+      'Descending',
+      'List',
+      'Category',
+      'X',
+      'special',
+      'Other',
+    ]);
+    expect(f.componentInstance.advanced().limit).toBe(40);
+    expect(f.componentInstance.visibleSections()).toEqual([]);
+  });
+  it('keeps the same variant button while its replacement loads', () => {
+    const query = new BehaviorSubject(convertToParamMap({ variant: '' }));
+    const variants = [
+      { key: '', label: 'All decks', decks: null },
+      { key: 'budget', label: 'Budget', decks: 42 },
+    ];
+    const next = new Subject<ExplorePage>();
+    params.next(convertToParamMap({ id: 'sol' }));
+    TestBed.overrideProvider(ActivatedRoute, {
+      useValue: { paramMap: params, queryParamMap: query, snapshot: { data: { kind: 'average' } } },
+    });
+    api.page.and.returnValues(of({ ...page, variants }), next);
+    const f = TestBed.createComponent(ExploreComponent);
+    f.detectChanges();
+    const trigger = () => f.nativeElement.querySelector('.variant-label button');
+    const first = trigger();
+    expect(first.textContent.trim()).toBe('All decks');
+    query.next(convertToParamMap({ variant: 'budget' }));
+    f.detectChanges();
+    expect(trigger()).toBe(first);
+    expect(first.textContent.trim()).toBe('Budget · 42 decks');
+    expect(f.nativeElement.querySelector('.explore-search')).toBeNull();
+    next.next({ ...page, variants, variant: 'budget' });
+    f.detectChanges();
+    expect(trigger()).toBe(first);
+    expect(first.textContent.trim()).toBe('Budget · 42 decks');
+  });
+  it('follows suggestion links with the arrow keys, then returns to the original words', () => {
+    const f = TestBed.createComponent(ExploreComponent);
+    const c = f.componentInstance;
+    c.searchText = 'Sol';
+    c.suggestions.set([entry, { ...entry, name: 'Sol Talisman' }]);
+    f.detectChanges();
+    const field = f.nativeElement.querySelector('.explore-search input');
+    field.focus();
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(
+        new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }),
+      );
+    press('ArrowDown');
+    expect(document.activeElement?.textContent?.trim()).toBe('Sol Ring');
+    press('ArrowDown');
+    expect(document.activeElement?.textContent?.trim()).toBe('Sol Talisman');
+    press('ArrowUp');
+    expect(document.activeElement?.textContent?.trim()).toBe('Sol Ring');
+    press('Escape');
+    expect(document.activeElement).toBe(field);
+    expect(c.suggestions()).toEqual([]);
+    expect(c.searchText).toBe('Sol');
   });
 });

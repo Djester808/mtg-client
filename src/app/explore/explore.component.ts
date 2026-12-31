@@ -1,3 +1,7 @@
+import { placeMenu } from '../shared/menu-placement';
+import { navBarBottom, safeAreaBox } from '../shared/shell-metrics';
+import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
+import { SearchInputComponent } from '../components/search-input/search-input.component';
 import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { ExploreScrollDirective } from '../shared/explore-scroll.directive';
@@ -11,6 +15,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   DestroyRef,
+  ElementRef,
+  ViewChild,
   computed,
   inject,
   signal,
@@ -49,6 +55,8 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
   selector: 'app-explore',
   standalone: true,
   imports: [
+    SelectMenuComponent,
+    SearchInputComponent,
     TileArtComponent,
     ExploreScrollDirective,
     ExploreInsightsComponent,
@@ -62,7 +70,7 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
     LoadErrorComponent,
   ],
   templateUrl: './explore.component.html',
-  styleUrls: ['./explore.component.scss'],
+  styleUrls: ['./explore.component.fields.scss', './explore.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ExploreComponent {
@@ -99,6 +107,21 @@ export class ExploreComponent {
   readonly viewedCard = signal<CardDto | null>(null);
   readonly pending = signal<ExploreEntry | null>(null);
   readonly decks = signal<DeckDto[]>([]);
+  readonly variant = signal('');
+  readonly variants = computed(() =>
+    (this.page()?.variants ?? []).map((v) => ({
+      value: v.key,
+      label: v.decks === null ? v.label : v.label + ' · ' + v.decks + ' decks',
+    })),
+  );
+  readonly sections = computed(() => [
+    { value: '', label: 'All sections' },
+    ...(this.page()?.sections ?? []).map((s) => ({ value: s.tag, label: s.title })),
+  ]);
+  readonly destinations = computed(() => [
+    { value: '', label: 'Choose a deck' },
+    ...this.decks().map((d) => ({ value: d.id, label: d.name })),
+  ]);
   readonly saving = signal(false);
   readonly home = inject(ExploreHomeService);
   readonly daily = computed(() => this.home.pick(this.directory()));
@@ -192,7 +215,10 @@ export class ExploreComponent {
             oldQuery.get('variant') === query.get('variant') &&
             oldReload === reload,
         ),
-        tap(() => {
+        tap(([params, query]) => {
+          this.variant.set(query.get('variant') ?? '');
+          // A change of variant keeps the trigger mounted, including keyboard focus.
+          if (params.get('id') !== this.page()?.subject.oracleId) this.page.set(null);
           this.loading.set(true);
           if (!this.retrying) {
             this.failedSearch = undefined;
@@ -200,7 +226,6 @@ export class ExploreComponent {
             this.errorReason.set('');
           }
           this.retrying = false;
-          this.page.set(null);
         }),
         switchMap(([params, query]) => {
           const id = params.get('id');
@@ -210,6 +235,7 @@ export class ExploreComponent {
               : this.api.directory()
           ).pipe(
             catchError((err) => {
+              this.page.set(null);
               this.error.set("Community data didn't load");
               this.errorReason.set(loadFailure(err).message);
               return of(null);
@@ -254,6 +280,50 @@ export class ExploreComponent {
     this.refusal.set('');
     this.searchText = value;
     this.typedSearch.next(value);
+  }
+  @ViewChild('suggestionsList')
+  set suggestionsList(ref: ElementRef<HTMLElement> | undefined) {
+    if (!ref) return;
+    const menu = ref.nativeElement;
+    const field = menu.parentElement!.querySelector('input')!;
+    const safe = safeAreaBox(document);
+    safe.top = Math.max(
+      safe.top,
+      navBarBottom(document),
+      document.querySelector('.community-tabs')?.getBoundingClientRect().bottom ?? 0,
+    );
+    const at = placeMenu(
+      field.getBoundingClientRect(),
+      { width: menu.offsetWidth, height: menu.offsetHeight },
+      safe,
+      { gap: 6 },
+    );
+    if (at.bottom !== null) {
+      menu.style.top = 'auto';
+      menu.style.bottom = menu.parentElement!.getBoundingClientRect().bottom - at.bottom + 'px';
+    }
+    menu.style.maxHeight = at.maxHeight + 'px';
+  }
+
+  moveSuggestion(event: Event, step: number): void {
+    const wrap = event.currentTarget as HTMLElement;
+    const links = Array.from(wrap.querySelectorAll('a'));
+    if (!links.length) return;
+    event.preventDefault();
+    const current = links.indexOf(event.target as HTMLAnchorElement);
+    const target = links[current + step] ?? wrap.querySelector('input')!;
+    target.focus({ preventScroll: true });
+    if (target instanceof HTMLAnchorElement) target.scrollIntoView({ block: 'nearest' });
+  }
+
+  dismissSuggestions(event?: Event): void {
+    if (event)
+      (event.currentTarget as HTMLElement).querySelector('input')!.focus({ preventScroll: true });
+    this.typedSearch.next('');
+  }
+  leaveSearch(event: FocusEvent): void {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))
+      this.dismissSuggestions();
   }
   search(): void {
     if (!this.searchText.trim()) return;

@@ -1,0 +1,361 @@
+import { type Page } from '@playwright/test';
+import {
+  test,
+  expect,
+  openRoute,
+  fonts,
+  sweep,
+  findTextLayout,
+  noHorizontalScroll,
+  capture,
+  settleLayout,
+} from './support/kit';
+import binder from './fixtures/collection-detail.json';
+import commanders from './fixtures/commanders.json';
+
+const path = '/community/explore';
+const filters =
+  'q=Ring&section=artifact&sort=mv&view=grid&dir=asc&group=rarity&color=U&type=Artifact&rarity=rare&with=Ring&without=Lotus&limit=3';
+const directory =
+  'd_q=Atraxa&d_identity=WUBG&d_mode=exact&d_window=all&d_sort=rank&d_dir=asc&d_page=2&d_pageSize=20';
+const unknown = (query: string) => query.replace(/=[^&]+/g, '=unknown');
+const subject = commanders[0];
+const entry = {
+  name: subject.name,
+  card: { ...subject, cardId: subject.oracleId },
+  kind: 'commander',
+  quantity: 1,
+  synergy: null,
+  decks: null,
+  potential: null,
+  inclusion: null,
+  trend: null,
+};
+const details = '/explore/commanders/' + subject.oracleId;
+const fetchedAt = '2026-06-12T00:00:00Z';
+
+async function requests(page: Page) {
+  const calls: string[] = [];
+  await page.route('**/api/explore/**', (r) => {
+    const { pathname, search, searchParams } = new URL(r.request().url());
+    calls.push(pathname + search);
+    const invalid = () =>
+      r.fulfill({ status: 400, json: { status: 400, detail: 'Choose valid filters.' } });
+    if (
+      searchParams.get('variant') === 'unknown' ||
+      /[^CWUBRG]/i.test(searchParams.get('identity') ?? '') ||
+      (searchParams.has('window') && searchParams.get('window') !== 'all')
+    )
+      return invalid();
+    if (pathname.endsWith('/search')) {
+      if (
+        !['card', 'commander'].includes(searchParams.get('kind') ?? '') ||
+        (searchParams.get('q')?.length ?? 0) > 200
+      )
+        return invalid();
+      return r.fulfill({ json: search === '?q=At&kind=commander' ? [entry] : [] });
+    }
+    if (pathname.endsWith(subject.oracleId))
+      return r.fulfill({
+        json: {
+          subject,
+          kind: 'commander',
+          variant: searchParams.get('variant'),
+          hasPage: true,
+          fetchedAt,
+          source: 'edhrec',
+          sections: [
+            {
+              tag: 'artifact',
+              title: 'Artifacts',
+              cards: [
+                {
+                  ...entry,
+                  kind: 'card',
+                  card: binder.cards[0].cardDetails,
+                  name: binder.cards[0].cardDetails.name,
+                },
+              ],
+            },
+          ],
+          similar: [],
+          charts: [],
+          commanders: [],
+          variants: [
+            { key: '', label: 'All decks', decks: null },
+            { key: 'budget', label: 'Budget', decks: null },
+            { key: 'expensive', label: 'Expensive', decks: null },
+            ...Array.from({ length: 5 }, (_, i) => ({
+              key: 'bracket-' + (i + 1),
+              label: 'Bracket ' + (i + 1),
+              decks: null,
+            })),
+            ...['Tokens', 'Counters', 'Artifacts', 'Legendary creatures and planeswalkers'].map(
+              (label) => ({
+                key: 'theme-' + label.toLowerCase().replaceAll(' ', '-'),
+                label,
+                decks: 12345,
+              }),
+            ),
+          ],
+          rank: null,
+          salt: null,
+          deckCount: null,
+          potentialDecks: null,
+        },
+      });
+    return r.fulfill({
+      json: {
+        commanders: [],
+        fetchedAt,
+        total: 0,
+        page: 1,
+        pageSize: Number(searchParams.get('pageSize')) || 40,
+        window: 'all',
+      },
+    });
+  });
+  return calls;
+}
+test.beforeEach(async ({}, info) =>
+  test.skip(
+    !['desktop-1280', 'se-375', 'forced-colors'].includes(info.project.name),
+    'Two pointer types and forced colors',
+  ),
+);
+for (const bad of [false, true]) {
+  test(
+    'shared links retain Explore and directory requests ' +
+      (bad ? 'with unknown values' : 'with every filter'),
+    async ({ page, context }) => {
+      const calls = await requests(page);
+      const query = filters + '&' + directory;
+      await openRoute(page, context, {
+        id: 'explore',
+        path: path + '?' + (bad ? unknown(query) : query),
+        ready: '.explore-search',
+      });
+      await page.locator('app-explore summary').click();
+      await expect(
+        page.locator(bad ? 'app-commander-directory app-load-error' : '.directory-rows'),
+      ).toBeVisible();
+
+      expect(calls).toEqual([
+        '/api/explore/commanders',
+        '/api/explore/directory?' +
+          (bad
+            ? 'q=unknown&identity=unknown&mode=unknown&window=unknown&sort=unknown&dir=unknown&page=unknown&pageSize=unknown'
+            : 'q=Atraxa&identity=WUBG&mode=exact&window=all&sort=rank&dir=asc&page=2&pageSize=20'),
+      ]);
+      await expect(page.locator('.directory-controls input').first()).toHaveValue(
+        bad ? 'unknown' : 'Atraxa',
+      );
+      const native = await page.locator('app-explore select').count();
+      await openRoute(page, context, {
+        id: 'details',
+        path:
+          details +
+          '?' +
+          (bad ? unknown(filters + '&variant=budget') : filters + '&variant=budget'),
+        ready: bad ? 'app-explore app-load-error' : '.variant-label',
+      });
+
+      expect(calls.slice(2)).toEqual([
+        '/api' + details + '?variant=' + (bad ? 'unknown' : 'budget'),
+      ]);
+      expect(native).toBe(0);
+      await expect(page.locator('app-explore select')).toHaveCount(0);
+      if (!bad) {
+        await expect(page.locator('.explore-filters .asm-label')).toHaveText([
+          'Artifacts',
+          'Mana value',
+          'Ascending',
+          'Cards',
+          'Rarity',
+          'Blue',
+          'rare',
+          'Artifact',
+        ]);
+        await expect(page.getByLabel('Filter cards', { exact: true })).toHaveValue('Ring');
+        await expect(page.getByLabel('WITH cards', { exact: true })).toHaveValue('Ring');
+        await expect(page.getByLabel('WITHOUT cards', { exact: true })).toHaveValue('Lotus');
+      }
+    },
+  );
+}
+test('keyboard choice and Escape leave focus and neighboring controls in place', async ({
+  page,
+  context,
+}) => {
+  const calls = await requests(page);
+  await openRoute(page, context, { id: 'explore', path, ready: '.explore-search' });
+  const button = page.locator('.explore-search .asm-btn');
+  await expect(button).toHaveCount(1, { timeout: 1000 });
+  for (let i = 0; i < 40 && !(await button.evaluate((el) => el === document.activeElement)); i++)
+    await page.keyboard.press('Tab');
+  await expect(button).toBeFocused();
+  const boxes = () =>
+    page
+      .locator('.explore-search button,.explore-search input,app-explore summary')
+      .evaluateAll((els) => els.map((e) => e.getBoundingClientRect().toJSON()));
+  const before = await boxes();
+  const border = () => button.evaluate((e) => getComputedStyle(e).borderColor);
+  const closed = await border();
+  for (const key of ['Escape', 'Enter']) {
+    await page.keyboard.press('Enter');
+    const selected = page.getByRole('option', { selected: true });
+    await expect(selected).toHaveText('Commanders');
+    await expect(selected.locator('.bi-check-lg')).toBeVisible();
+    await settleLayout(page);
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    if (!(await page.evaluate(() => matchMedia('(forced-colors: active)').matches)))
+      expect(await border()).not.toBe(closed);
+    await page.keyboard.press('ArrowDown');
+    await expect(page.locator('.is-key-active')).toHaveText('Cards');
+    await capture(page, 'explore-keyboard-' + key);
+    await page.keyboard.press(key);
+    await expect(button).toBeFocused();
+    await expect(button).toHaveText(key === 'Escape' ? 'Commanders' : 'Cards');
+    expect(await boxes()).toEqual(before);
+  }
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('Ring');
+  await page.keyboard.press('Enter');
+  await expect.poll(() => calls.at(-1)).toBe('/api/explore/search?q=Ring&kind=card');
+});
+test('field rows, short and long choices fit with both fonts', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  test.setTimeout(120000);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await requests(page);
+  for (const detail of [false, true]) {
+    await openRoute(page, context, {
+      id: 'explore',
+      path: detail ? details : path,
+      ready: detail ? '.variant-label' : '.explore-search',
+    });
+    if (!detail) await page.locator('app-explore summary').click();
+    await expect(page.locator('app-explore .asm-btn')).toHaveCount(detail ? 9 : 13, {
+      timeout: 2000,
+    });
+    for (const face of ['system', 'dejavu'] as const) {
+      await fonts(page, face);
+      await sweep(page, {
+        widths: [320, 375, { width: 667, height: 375 }, 768, 1280, 1920],
+        scales: [1, 2],
+        each: async ({ where }) => {
+          const description = face + ' ' + where;
+          await noHorizontalScroll(page, description, true);
+          for (const scope of detail
+            ? ['.variant-label', '.explore-filters']
+            : ['.explore-search', '.directory-controls', '.explore-filters']) {
+            expect
+              .soft(await findTextLayout(page, scope), description + scope)
+              .toEqual({ cut: [], overlap: [] });
+          }
+          const trigger = page
+            .locator(detail ? '.variant-label .asm-btn' : '.directory-controls .asm-btn')
+            .first();
+          await trigger.click();
+          const options = page.getByRole('option');
+          await expect(options).toHaveCount(detail ? 12 : 2);
+          for (const row of [options.first(), options.last()]) {
+            await row.scrollIntoViewIfNeeded();
+            await expect(row).toBeInViewport();
+            expect
+              .soft(await row.evaluate((el) => el.scrollWidth - el.clientWidth), description)
+              .toBeLessThanOrEqual(1);
+          }
+          await page.keyboard.press('Escape');
+          await expect(trigger).toBeFocused();
+        },
+      });
+    }
+  }
+});
+test('a variant request keeps the menu and the selected value in place', async ({
+  page,
+  context,
+}) => {
+  await requests(page);
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/explore/commanders/*?variant=budget', async (r) => {
+    await held;
+    await r.fallback();
+  });
+  await openRoute(page, context, { id: 'explore', path: details, ready: '.variant-label' });
+  const button = page.locator('.variant-label .asm-btn');
+  await button.scrollIntoViewIfNeeded();
+  const before = await button.boundingBox();
+  await button.click();
+  await page.getByRole('option', { name: 'Budget', exact: true }).click();
+  try {
+    await expect(page.locator('app-explore [role=status]')).toContainText('Loading');
+    await expect(button).toBeFocused({ timeout: 1000 });
+    await expect(button).toHaveText('Budget', { timeout: 1000 });
+    expect(await button.boundingBox()).toEqual(before);
+  } finally {
+    release();
+  }
+  await expect(page.locator('app-explore [role=status]')).toHaveCount(0);
+  await expect(button).toBeFocused();
+  await expect(button).toHaveText('Budget');
+  expect(await button.boundingBox()).toEqual(before);
+});
+test('suggestions leave the form still and Escape returns to the typed name', async ({
+  page,
+  context,
+}) => {
+  const calls = await requests(page);
+  await openRoute(page, context, { id: 'explore', path, ready: '.explore-search' });
+  const input = page.getByLabel('Card name', { exact: true });
+  await input.fill('At');
+  const summary = page.locator('app-explore summary');
+  const before = await summary.boundingBox();
+  const link = page.getByRole('link', { name: subject.name, exact: true });
+  await expect(link).toBeInViewport({ ratio: 0.99 });
+  expect(calls).toEqual(['/api/explore/commanders', '/api/explore/search?q=At&kind=commander']);
+  expect(await summary.boundingBox()).toEqual(before);
+  await page.keyboard.press('ArrowDown');
+  await expect(link).toBeFocused({ timeout: 1000 });
+  await page.keyboard.press('Escape');
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('At');
+  await expect(link).toHaveCount(0);
+  await page.getByRole('button', { name: 'Clear search' }).click();
+  await expect(input).toBeFocused();
+  await expect(input).toHaveValue('');
+});
+test('Destination closes inside Add and preserves the chosen deck and copy bounds', async ({
+  page,
+  context,
+}) => {
+  await requests(page);
+  await openRoute(page, context, {
+    id: 'explore',
+    path: details,
+    ready: '.add-card',
+    signedIn: true,
+  });
+  await page.locator('.add-card').first().click();
+  const dialog = page.locator('.explore-dialog');
+  const button = dialog.getByRole('combobox', { name: /^Destination:/ });
+  await expect(dialog.locator('select')).toHaveCount(0);
+  await expect(dialog.getByText('No decks available.', { exact: false })).toHaveCount(0);
+  await button.click();
+  await page.keyboard.press('Escape');
+  await expect(button).toBeFocused();
+  await button.click();
+  await page.getByRole('option', { name: 'Goblin Avalanche' }).click();
+  await expect(button).toBeFocused();
+  await expect(button).toHaveText('Goblin Avalanche');
+  const copies = dialog.getByRole('spinbutton', { name: 'Copies' });
+  for (const value of ['0', '1000', '1.5']) {
+    await copies.fill(value);
+    expect(await copies.evaluate((el) => (el as HTMLInputElement).validity.valid)).toBe(false);
+  }
+  await copies.fill('999');
+  expect(await copies.evaluate((el) => (el as HTMLInputElement).validity.valid)).toBe(true);
+  await capture(page, 'explore-destination', dialog);
+});

@@ -1606,6 +1606,7 @@ app-card-search-panel .build-facets app-select-menu.set-choice button.asm-btn[ar
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
 }
 app-collection-filters .binder-panel,
+app-commander-directory .directory-controls,
 app-card-search-panel .build-facets {
   app-filter-chips {
     display: block;

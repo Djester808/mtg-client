@@ -1,4 +1,6 @@
-import { TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
+import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
+import { fakeAsync, tick, TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
@@ -54,4 +56,93 @@ describe('Commander directory screen', () => {
     expect(f.nativeElement.textContent).toContain('No commanders match');
     f.destroy();
   });
+  for (const [identity, pressed, toggle, expected] of [
+    ['', '', 'C', 'C'],
+    ['C', 'C', 'C', ''],
+    ['c', 'C', 'U', 'U'],
+    ['WU', 'WU', 'C', 'C'],
+    ['guw', 'WUG', 'B', 'WUBG'],
+    ['WUBRG', 'WUBRG', 'B', 'WURG'],
+    ['XU', 'U', 'R', 'UR'],
+    ['CW', 'W', 'W', ''],
+    ['XX', '', 'G', 'G'],
+  ]) {
+    it(
+      'reads identity "' +
+        identity +
+        '" and writes ' +
+        (expected || 'no filter') +
+        ' after ' +
+        toggle,
+      fakeAsync(() => {
+        const router = TestBed.inject(Router);
+        router.navigate([], { queryParams: { d_identity: identity || null, d_page: 3 } });
+        tick();
+        const f = TestBed.createComponent(CommanderDirectoryComponent);
+        const http = TestBed.inject(HttpTestingController);
+        f.detectChanges();
+        const first = http.expectOne(
+          '/api/explore/directory?' + (identity ? 'identity=' + identity + '&' : '') + 'page=3',
+        );
+        if (identity.includes('X')) first.flush({}, { status: 400, statusText: 'Invalid' });
+        else first.flush({ commanders: [], total: 0, page: 1, pageSize: 40 });
+        f.detectChanges();
+        const chips: HTMLButtonElement[] = Array.from(
+          f.nativeElement.querySelectorAll('.color-chip'),
+        );
+        expect(chips.map((b) => b.title)).toEqual([
+          'White',
+          'Blue',
+          'Black',
+          'Red',
+          'Green',
+          'Colorless',
+        ]);
+        expect(
+          chips
+            .map((b, i) => (b.getAttribute('aria-pressed') === 'true' ? 'WUBRGC'[i] : ''))
+            .join(''),
+        ).toBe(pressed);
+        chips['WUBRGC'.indexOf(toggle)].click();
+        tick();
+        expect(router.url).toBe('/' + (expected ? '?d_identity=' + expected : ''));
+        http
+          .expectOne('/api/explore/directory' + (expected ? '?identity=' + expected : ''))
+          .flush({ commanders: [], total: 0, page: 1, pageSize: 40 });
+        f.destroy();
+      }),
+    );
+  }
+  it('sends every directory menu value including a rejected window and preserves an unknown sort', fakeAsync(() => {
+    const router = TestBed.inject(Router);
+    router.navigate([], { queryParams: { d_sort: 'other' } });
+    tick();
+    const f = TestBed.createComponent(CommanderDirectoryComponent);
+    const http = TestBed.inject(HttpTestingController);
+    f.detectChanges();
+    http
+      .expectOne('/api/explore/directory?sort=other')
+      .flush({}, { status: 400, statusText: 'Bad request' });
+    f.detectChanges();
+    expect(f.nativeElement.querySelector('.directory-controls').textContent).toContain('other');
+    for (const [name, value, query] of [
+      ['Sort', 'rank', 'sort=rank'],
+      ['Direction', 'asc', 'sort=rank&dir=asc'],
+      ['Page size', '100', 'sort=rank&dir=asc&pageSize=100'],
+      ['Color match', 'exact', 'mode=exact&sort=rank&dir=asc&pageSize=100'],
+      ['Window', 'week', 'mode=exact&window=week&sort=rank&dir=asc&pageSize=100'],
+    ]) {
+      const menu: SelectMenuComponent = f.debugElement
+        .queryAll(By.directive(SelectMenuComponent))
+        .find((el) => el.componentInstance.ariaLabel === name)!.componentInstance;
+      menu.valueChange.emit(menu.options.find((o) => o.value === value)!.value);
+      tick();
+      const request = http.expectOne('/api/explore/directory?' + query);
+      if (value === 'week') request.flush({}, { status: 400, statusText: 'Invalid' });
+      else request.flush({ commanders: [], page: 1, total: 0, pageSize: 100 });
+      f.detectChanges();
+    }
+    expect(f.nativeElement.querySelector('app-load-error')).not.toBeNull();
+    f.destroy();
+  }));
 });

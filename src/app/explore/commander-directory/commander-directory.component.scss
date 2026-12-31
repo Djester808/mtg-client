@@ -5,22 +5,18 @@
 }
 .commander-directory {
   padding: 16px 0;
+  h2 {
+    overflow-wrap: anywhere;
+  }
   border-top: 1px solid var(--border-subtle);
   color: var(--text-primary);
 }
 .directory-controls {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
-  gap: 12px;
+  margin-block: 12px;
 }
-label {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: calc(12px * var(--text-scale, 1));
+.ordering {
+  max-width: 100%;
 }
-input,
-select,
 button {
   font: inherit;
   color: var(--text-primary);
@@ -33,6 +29,7 @@ button {
   box-sizing: border-box;
 }
 nav {
+  flex-wrap: wrap;
   display: flex;
   align-items: center;
   justify-content: center;
