@@ -169,4 +169,19 @@ describe('Commander directory screen', () => {
     expect(f.nativeElement.querySelector('app-load-error')).toBeNull();
     f.destroy();
   }));
+
+  it('says to sign in to search only on a 401, and keeps its advice for a refused query', async () => {
+    await TestBed.inject(Router).navigateByUrl('/?d_q=atraxa');
+    const f = TestBed.createComponent(CommanderDirectoryComponent),
+      page = f.componentInstance,
+      http = TestBed.inject(HttpTestingController);
+    const read = () => http.expectOne((r) => r.url === '/api/explore/directory');
+    f.detectChanges();
+    read().flush({ detail: 'Server words.' }, { status: 400, statusText: 'Bad Request' });
+    expect(page.failed()).toBe('Check the filters or try again.');
+    page.retry();
+    read().flush(null, { status: 401, statusText: 'Unauthorized' });
+    expect(page.failed()).toBe('Sign in to search');
+    f.destroy();
+  });
 });

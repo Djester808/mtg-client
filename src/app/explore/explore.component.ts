@@ -1,7 +1,7 @@
-import { placeMenu } from '../shared/menu-placement';
-import { navBarBottom, safeAreaBox } from '../shared/shell-metrics';
+import { moveThroughSuggestions, placeSuggestions } from './explore-suggestions';
 import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
 import { SearchInputComponent } from '../components/search-input/search-input.component';
+import { SignInReturn } from '../services/sign-in-return.service';
 import { OfflineNoticeService } from '../shared/offline-notice.service';
 import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { ExploreScrollDirective } from '../shared/explore-scroll.directive';
@@ -46,7 +46,11 @@ import { CardDto } from '../models/card.models';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';
+import { SignInLinkDirective } from '../shared/sign-in-link.directive';
 import {
+  signInMessage,
+  SIGN_IN_LIST,
+  SIGN_IN_SEARCH,
   afterSearchPause,
   loadFailure,
   refusedQuery,
@@ -71,6 +75,7 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
     CardModalComponent,
     DialogFocusDirective,
     LoadErrorComponent,
+    SignInLinkDirective,
   ],
   templateUrl: './explore.component.html',
   styleUrls: ['./explore.component.fields.scss', './explore.component.scss'],
@@ -160,6 +165,18 @@ export class ExploreComponent {
 
   constructor() {
     this.visit.restore();
+    const saved = inject(SignInReturn).keep(this, () => ({
+      searchText: this.searchText,
+      searchKind: this.searchKind,
+      directoryOpen: this.directoryOpen,
+      // Words only typed on a page are not a search to run when the person comes back.
+      asked: this.refusal() === SIGN_IN_SEARCH || this.directoryTitle() === 'Search results',
+    }));
+    if (saved) {
+      this.searchText = saved.searchText;
+      this.searchKind = saved.searchKind;
+      this.directoryOpen = saved.directoryOpen;
+    }
     inject(OfflineNoticeService)
       .restored.pipe(takeUntilDestroyed())
       .subscribe(() => {
@@ -175,7 +192,7 @@ export class ExploreComponent {
                 afterSearchPause(),
                 catchError((err) => {
                   const failure = loadFailure(err, 'search');
-                  if (!failure.refused) return of([]);
+                  if (!failure.refused && failure.message !== SIGN_IN_SEARCH) return of([]);
                   // One message at a time: an older failed search gives way.
                   if (this.failedSearch) this.clearFailure();
                   this.refusal.set(failure.message);
@@ -197,6 +214,7 @@ export class ExploreComponent {
       )
       .subscribe((rows) => this.suggestions.set(rows.slice(0, 6)));
     const route = inject(ActivatedRoute);
+    let resume = !!saved?.asked;
     combineLatest([route.paramMap, route.queryParamMap, this.reload.pipe(startWith(0))])
       .pipe(
         tap(([, query]) => {
@@ -242,6 +260,11 @@ export class ExploreComponent {
           this.retrying = false;
         }),
         switchMap(([params, query]) => {
+          if (resume) {
+            resume = false;
+            this.search();
+            return EMPTY;
+          }
           const id = params.get('id');
           return (
             id
@@ -290,6 +313,8 @@ export class ExploreComponent {
     this.error.set('');
     this.errorReason.set('');
   }
+  readonly signInSearch = SIGN_IN_SEARCH;
+  readonly signInList = SIGN_IN_LIST;
   onSearchInput(value: string): void {
     this.refusal.set('');
     this.searchText = value;
@@ -303,38 +328,9 @@ export class ExploreComponent {
   }
   @ViewChild('suggestionsList')
   set suggestionsList(ref: ElementRef<HTMLElement> | undefined) {
-    if (!ref) return;
-    const menu = ref.nativeElement;
-    const field = menu.parentElement!.querySelector('input')!;
-    const safe = safeAreaBox(document);
-    safe.top = Math.max(
-      safe.top,
-      navBarBottom(document),
-      document.querySelector('.community-tabs')?.getBoundingClientRect().bottom ?? 0,
-    );
-    const at = placeMenu(
-      field.getBoundingClientRect(),
-      { width: menu.offsetWidth, height: menu.offsetHeight },
-      safe,
-      { gap: 6 },
-    );
-    if (at.bottom !== null) {
-      menu.style.top = 'auto';
-      menu.style.bottom = menu.parentElement!.getBoundingClientRect().bottom - at.bottom + 'px';
-    }
-    menu.style.maxHeight = at.maxHeight + 'px';
+    if (ref) placeSuggestions(ref.nativeElement);
   }
-
-  moveSuggestion(event: Event, step: number): void {
-    const wrap = event.currentTarget as HTMLElement;
-    const links = Array.from(wrap.querySelectorAll('a'));
-    if (!links.length) return;
-    event.preventDefault();
-    const current = links.indexOf(event.target as HTMLAnchorElement);
-    const target = links[current + step] ?? wrap.querySelector('input')!;
-    target.focus({ preventScroll: true });
-    if (target instanceof HTMLAnchorElement) target.scrollIntoView({ block: 'nearest' });
-  }
+  readonly moveSuggestion = moveThroughSuggestions;
 
   dismissSuggestions(event?: Event): void {
     if (event)
@@ -404,6 +400,12 @@ export class ExploreComponent {
         },
         error: (err) => {
           const failure = loadFailure(err, 'search');
+          if (failure.message === SIGN_IN_SEARCH && !failure.refused) {
+            this.clearFailure();
+            if (query === this.searchText.trim() && kind === this.searchKind)
+              this.refusal.set(failure.message);
+            return;
+          }
           if (failure.refused) {
             this.refusal.set(failure.message);
             return;
@@ -454,6 +456,7 @@ export class ExploreComponent {
     this.quantity = entry.quantity;
     this.destination = this.visit.deck();
     this.notice.set('');
+    this.decks.set([]);
     this.readDestinations();
   }
 
@@ -462,10 +465,14 @@ export class ExploreComponent {
       .getDecks()
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
-        next: (d) => this.decks.set(d),
+        next: (d) => {
+          if (this.notice() === SIGN_IN_LIST) this.notice.set('');
+          this.decks.set(d);
+        },
         error: (err) =>
           this.notice.set(
-            `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
+            signInMessage(err) ||
+              `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
           ),
       });
   }

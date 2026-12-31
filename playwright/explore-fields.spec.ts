@@ -275,7 +275,8 @@ test('keyboard choice and Escape leave focus and neighboring controls in place',
 });
 test('field rows, short and long choices fit with both fonts', async ({ page, context }, info) => {
   test.skip(info.project.name !== 'desktop-1280');
-  test.setTimeout(120000);
+  // Every menu of both screens, in two fonts: 1.9 minutes alone on the build computer.
+  test.setTimeout(300000);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await requests(page);
   for (const detail of [false, true]) {

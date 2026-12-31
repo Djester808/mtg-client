@@ -88,7 +88,7 @@
           {{ saving() ? 'Copying…' : 'Copy to my decks' }}
         </button>
       } @else {
-        <a routerLink="/login">Sign in to copy this deck</a>
+        <a appSignInLink>Sign in to copy this deck</a>
       }
     }
     @if (p.commanders.length) {
@@ -156,7 +156,7 @@
       <app-load-error
         inline
         heading="Search didn't work"
-        [reasonOnly]="true"
+        [reasonOnly]="refusal() !== signInSearch"
         [message]="refusal()"
       />
     }
@@ -188,7 +188,7 @@
     }
   }
   @if (!page()) {
-    <details (toggle)="directoryOpen = $any($event.target).open">
+    <details [open]="directoryOpen" (toggle)="directoryOpen = $any($event.target).open">
       <summary class="disclosure-row">
         Browse the full commander directory<i
           class="bi bi-chevron-down disclosure-marker"
@@ -200,7 +200,8 @@
       }
     </details>
   }
-  @if (error()) {
+  <!-- One Sign in button is enough; a fault keeps its own panel and retry. -->
+  @if (error() && !(refusal() === signInSearch && errorReason() === signInList)) {
     <app-load-error
       inline
       [heading]="error()"
@@ -431,7 +432,7 @@
                     + Deck
                   </button>
                 } @else {
-                  <a routerLink="/login" class="add-card">Sign in to add</a>
+                  <a appSignInLink class="add-card">Sign in to add</a>
                 }
               }
             </article>
@@ -477,27 +478,35 @@
     >
       <h2 id="add-title">Add to a deck</h2>
       <p>{{ entry.name }}</p>
-      <div class="field">
-        Destination
-        <app-select-menu
-          ariaLabel="Destination"
-          [options]="destinations()"
-          [value]="destination"
-          (valueChange)="destination = $event"
-        />
-      </div>
-      @if (!decks().length) {
-        <p>No decks available. <a routerLink="/deck">Create a deck</a> first.</p>
-      }
-      <label class="field copies"
-        >Copies<input type="number" min="1" max="999" step="1" [(ngModel)]="quantity"
-      /></label>
-      @if (notice()) {
-        <p role="alert">{{ notice() }}</p>
+      @if (notice() === signInList) {
+        <app-load-error inline heading="Decks didn't load" [message]="signInList" />
+      } @else {
+        <div class="field">
+          Destination
+          <app-select-menu
+            ariaLabel="Destination"
+            [options]="destinations()"
+            [value]="destination"
+            (valueChange)="destination = $event"
+          />
+        </div>
+        @if (!decks().length) {
+          <p>No decks available. <a routerLink="/deck">Create a deck</a> first.</p>
+        }
+        <label class="field copies"
+          >Copies<input type="number" min="1" max="999" step="1" [(ngModel)]="quantity"
+        /></label>
+        @if (notice()) {
+          <p role="alert">{{ notice() }}</p>
+        }
       }
       <footer>
         <button (click)="pending.set(null)" [disabled]="saving()">Cancel</button
-        ><button (click)="add()" [disabled]="!destination || saving()">
+        ><button
+          *ngIf="notice() !== signInList"
+          (click)="add()"
+          [disabled]="!destination || saving()"
+        >
           {{ saving() ? 'Adding…' : 'Add card' }}
         </button>
       </footer>

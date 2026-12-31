@@ -91,7 +91,10 @@ export class CommanderDirectoryComponent {
           this.failed.set(null);
           return this.api.directoryPage(p).pipe(
             catchError((err) => {
-              this.failed.set(loadFailure(err).message || 'Check the filters or try again.');
+              this.failed.set(
+                loadFailure(err, p['q']?.trim() ? 'query' : false).message ||
+                  'Check the filters or try again.',
+              );
               return of(null);
             }),
           );
