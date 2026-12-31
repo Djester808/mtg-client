@@ -92,6 +92,10 @@ export class BoardOverlayDirective implements OnDestroy {
       row && filter && row.getBoundingClientRect().bottom > filter.getBoundingClientRect().top
         ? row.getBoundingClientRect().width
         : 0;
+    // Asked only before the drawer adds its room: a list that fits must not gain a scrollbar, and
+    // one that was already wider keeps its own.
+    if (!this.host.classList.contains('board-covered'))
+      scroller.classList.toggle('fits-width', scroller.scrollWidth <= scroller.clientWidth);
     const width = panel.offsetWidth;
     this.reserved = Math.max(this.reserved, width);
     const top = Math.min(bottom, Math.max(0, origin.height - MIN_PANEL_HEIGHT));
@@ -147,6 +151,7 @@ export class BoardOverlayDirective implements OnDestroy {
       board?.removeAttribute('aria-label');
       this.named = false;
     }
+    board?.classList.remove('fits-width');
     this.scroller = undefined;
     this.reserved = 0;
     this.host.classList.remove('board-covered');

@@ -6646,7 +6646,7 @@ app-deck-build app-card-search-panel.workspace-panel {
       // That room is panned by wheel, touch and focus. Its scrollbar would take 15 px of the
       // board's height for as long as the drawer is open.
       > :is(.grid-area, .groups-area:not(.is-free))::-webkit-scrollbar:horizontal,
-      .groups-list.is-free::-webkit-scrollbar:horizontal {
+      .groups-list.is-free.fits-width::-webkit-scrollbar:horizontal {
         height: 0;
       }
       .groups-list.is-free > .col-insert-line:last-child {
