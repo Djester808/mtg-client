@@ -1,12 +1,13 @@
 import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { LabelFitDirective } from './label-fit.directive';
 
 @Component({
   standalone: true,
   imports: [LabelFitDirective],
   styles: ['[appLabelFit] span span:not([hidden]) { display: block; }'],
-  template: `<div [style.width.px]="room">
+  template: `<header [style.display]="'block'" [style.width.px]="room">
     <div appLabelFit style="display:flex;font:16px/20px monospace;width:max-content">
       <i #fitIcon></i>
       <span #fitSlot [style.display]="slot" style="max-width:100px;height:40px">
@@ -14,7 +15,7 @@ import { LabelFitDirective } from './label-fit.directive';
         <span #fitFront hidden style="min-width:min-content">{{ front }}</span>
       </span>
     </div>
-  </div>`,
+  </header>`,
 })
 class LabelComponent {
   room = 300;
@@ -111,6 +112,17 @@ describe('Whole labels', () => {
     button.style.transform = 'scale(2)';
     await show({ name: 'Abcdefgh' });
     expect(text.offsetWidth).toBeLessThan(90);
+  });
+
+  it('does not leave the header in its measuring layout when a measure fails', async () => {
+    await show({ name: 'Name' });
+    const header = button.closest('header')!;
+    const fit = fixture.debugElement
+      .query(By.directive(LabelFitDirective))
+      .injector.get(LabelFitDirective) as unknown as { measure(): void };
+    spyOn(document, 'createRange').and.throwError('no range');
+    expect(() => fit.measure()).toThrowError('no range');
+    expect(header.classList).not.toContain('is-fitting');
   });
 
   it('measures again when the room changes, not only the words', async () => {

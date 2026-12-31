@@ -50,17 +50,21 @@ export class LabelFitDirective implements AfterContentInit, OnDestroy {
     // A compact layout owns its wrapping. Only the wide header gives the slot a box.
     if (!slot.getClientRects().length) return;
     header?.classList.add('is-fitting');
-    let fits = this.fits(full);
-    if (!fits && front.textContent?.trim()) {
-      full.hidden = true;
-      front.hidden = false;
-      front.style.width = '';
-      fits = this.fits(front);
-      full.hidden = fits;
-      front.hidden = !fits;
+    // The measuring layout must never outlive the measure.
+    try {
+      let fits = this.fits(full);
+      if (!fits && front.textContent?.trim()) {
+        full.hidden = true;
+        front.hidden = false;
+        front.style.width = '';
+        fits = this.fits(front);
+        full.hidden = fits;
+        front.hidden = !fits;
+      }
+      this.host.classList.toggle('is-spare', !fits);
+    } finally {
+      header?.classList.remove('is-fitting');
     }
-    this.host.classList.toggle('is-spare', !fits);
-    header?.classList.remove('is-fitting');
   }
 
   private fits(text: HTMLElement): boolean {
