@@ -120,7 +120,7 @@ export const sharedParts = {
     host('app-collection-view', 'deck/deck-detail/deck-detail', 'deck'),
     omit(
       'app-view-menu',
-      'components/collection-insights/collection-insights',
+      'components/insight-cards/insight-cards',
       'Chart display picker only, not card layout',
     ),
   ],

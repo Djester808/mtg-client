@@ -5,7 +5,6 @@ import {
   inject,
   input,
   output,
-  computed,
   viewChild,
   HostListener,
   OnDestroy,
@@ -19,7 +18,7 @@ import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
-import { views, View, sections, sectionKey } from '../../services/chart-views';
+import { views, View } from '../../services/chart-views';
 
 @Component({
   selector: 'app-view-menu',
@@ -85,7 +84,7 @@ export class ViewMenuComponent implements OnChanges, OnDestroy {
   readonly current = input.required<View>();
   readonly choose = output<View>();
   readonly views = views;
-  readonly options = computed<View[]>(() => sections[sectionKey(this.title())].slice(1) as View[]);
+  readonly options = input.required<readonly View[]>();
   readonly open = signal(false);
   private readonly trigger = viewChild.required<ElementRef<HTMLButtonElement>>('trigger');
   private readonly menu = viewChild<ElementRef<HTMLElement>>('menu');
