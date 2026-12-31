@@ -351,6 +351,8 @@ for (const [screen, names] of Object.entries(DIALOGS)) {
     await fonts(page, 'dejavu');
     await openScreen(page, context, screen as keyof typeof DIALOGS);
     const all = await measure(page, page.locator('body'), info);
+    // The Collections page has fields only in its window; the other two always show their search.
+    if (screen !== 'binders') expect(all.seen, 'controls on ' + screen).toBeGreaterThan(0);
     for (const name of names) {
       const dialog = await openDialog(page, name);
       if (name === 'Card modal') await dialog.getByRole('tab', { name: 'Owned details' }).click();
