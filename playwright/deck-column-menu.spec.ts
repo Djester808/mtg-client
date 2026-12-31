@@ -280,6 +280,8 @@ test('the name stands still when renaming starts, in a field of the control heig
     await field.press('Enter');
     // A taller name moves the cards: their glide starts a frame after the change.
     await settleLayout(page);
+    // The glide may start in those frames: wait for it to end too.
+    await settle(page);
     const before = await labels(page)
       .first()
       .evaluate((label) => {
@@ -322,6 +324,8 @@ test('the cards stand still all through a rename, and through the next one', asy
   await field.fill(longName);
   await field.press('Enter');
   await settleLayout(page);
+  // The glide may start in those frames: wait for it to end too.
+  await settle(page);
   // Every card's top, each frame: a glide from another copy's place shows as a second value.
   const seen = await page.evaluateHandle(() => {
     const tops = new Set<string>();
@@ -352,7 +356,7 @@ test('the cards stand still all through a rename, and through the next one', asy
     await field.press(key);
     await frames();
   }
-  expect(await seen.evaluate((tops) => tops.size)).toBe(1);
+  expect(await seen.evaluate((tops) => Array.from(tops))).toHaveLength(1);
 });
 
 test('a finger held on a heading and lifted selects nothing', async ({ page, context }, info) => {
