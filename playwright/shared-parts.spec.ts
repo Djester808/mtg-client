@@ -330,7 +330,8 @@ sharedTest('confirm window', async (page, host) => {
   };
 });
 
-// Loading sits below Back on phones, and the missing cover shifts the name on desktop.
+// MtgEngine#1182: Loading sits below Back on phones, and the missing cover shifts the name
+// on desktop.
 test.fixme('deck title keeps its place while loading', async ({ page }, info) => {
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
   await fonts(page, 'dejavu');

@@ -1,12 +1,24 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { check } = require('./check-shared-parts');
+const { check, registry } = require('./check-shared-parts');
 
 const registered = [
   ['app-card-modal', 'deck/detail'],
   ['app-load-error', 'deck/detail'],
   ['.empty-state', 'deck/detail'],
 ];
+
+test('a row with no page and no reason cannot silence a use', () => {
+  assert.throws(
+    () => registry("host('app-card-modal', 'deck/detail');"),
+    /app-card-modal in deck\/detail needs a page in host\(\) or a reason in omit\(\)/,
+  );
+  assert.throws(() => registry("omit('app-card-modal', 'deck/detail', '');"), /needs a page/);
+  assert.deepEqual(registry("host('a', 'b', 'deck'); omit('c', 'd', 'Wraps the window above');"), [
+    ['a', 'b'],
+    ['c', 'd'],
+  ]);
+});
 
 test('a new host is reported even if its filename is already used in another folder', () => {
   assert.deepEqual(

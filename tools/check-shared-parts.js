@@ -1,5 +1,8 @@
 #!/usr/bin/env node
 // #1164. Read the literal host declarations without executing test code (CI uses Node 20).
+// It finds tags, class="..." and [class.x] in .html files and in inline `template` strings.
+// Not covered: [ngClass] or [class]="..." expressions, a template literal with ${}, and
+// markup built at run time.
 const fs = require('node:fs');
 const path = require('node:path');
 const ts = require('typescript');
@@ -12,14 +15,22 @@ function visit(file, text, callback) {
   walk(ts.createSourceFile(file, text, ts.ScriptTarget.Latest));
 }
 
-function registry() {
-  const file = path.join(__dirname, '../playwright/support/shared-parts.ts');
+const listFile = path.join(__dirname, '../playwright/support/shared-parts.ts');
+
+function registry(text = fs.readFileSync(listFile, 'utf8')) {
   const rows = [];
-  visit(file, fs.readFileSync(file, 'utf8'), (node) => {
+  visit(listFile, text, (node) => {
     if (!ts.isCallExpression(node) || !['host', 'omit'].includes(node.expression.text)) return;
-    const [component, template, reason] = node.arguments.map((a) => a.text);
-    if (!component || !template || (node.expression.text === 'omit' && !reason))
-      throw Error('Expected a component, a template and a reason for any omission');
+    // The third argument is host()'s first page, or omit()'s reason: a row needs one.
+    const [component, template, pageOrReason] = node.arguments.map((a) => a.text);
+    if (!component || !template || !pageOrReason)
+      throw Error(
+        'shared-parts.ts: ' +
+          component +
+          ' in ' +
+          template +
+          ' needs a page in host() or a reason in omit()',
+      );
     rows.push([component, template]);
   });
   if (!rows.length) throw Error('No shared parts registered');
@@ -72,4 +83,4 @@ if (require.main === module) {
   } else console.log('check-shared-parts: every shared component host is listed');
 }
 
-module.exports = { check };
+module.exports = { check, registry };

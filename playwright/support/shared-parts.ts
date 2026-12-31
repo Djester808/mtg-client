@@ -2,8 +2,8 @@ import type { Page } from '@playwright/test';
 import { capture, expect, fonts, settleLayout, test, tokenDump } from './kit';
 
 // #1164. Each row names the template under src/app (without .component.html/ts)
-// and the routes or modes which reach it. Rows with no pages register wrappers
-// covered by the page above. The source gate reads these same calls.
+// and the routes or modes which reach it. A file that no page of its own opens is an
+// omit() row with the reason. The source gate reads these same calls.
 function host(component: string, file: string, ...pages: string[]) {
   return { component, file, pages };
 }
@@ -35,9 +35,17 @@ export const sharedParts = {
     host('app-card-modal', 'explore/explore', 'explore'),
     host('app-card-modal', 'forum/forum-detail/forum-detail', 'forum'),
     host('app-card-modal', 'home/home', 'home'),
-    host('app-collection-card-modal', 'collection/collection-detail/collection-detail'),
-    host('app-deck-suggestions-panel', 'deck/deck-detail/deck-detail'),
-    host('app-deck-build', 'deck/deck-detail/deck-detail'),
+    omit(
+      'app-collection-card-modal',
+      'collection/collection-detail/collection-detail',
+      "Wraps the window opened as 'collection'",
+    ),
+    omit(
+      'app-deck-suggestions-panel',
+      'deck/deck-detail/deck-detail',
+      "Wraps the window opened as 'suggestions'",
+    ),
+    omit('app-deck-build', 'deck/deck-detail/deck-detail', "Wraps the window opened as 'build'"),
   ],
   // The binder alone has a language picker. Build projects a workspace in place of the drawer.
   'side panel': [
@@ -57,7 +65,7 @@ export const sharedParts = {
   // Compare selected and unselected styles by state. Notes and Tags replace the tabs with a title.
   'side panel tabs': [
     host('.side-panel', 'deck/deck-detail/deck-detail', 'rules', 'commander', 'stats'),
-    host('.panel-tabs', 'deck/deck-detail/deck-detail'),
+    omit('.panel-tabs', 'deck/deck-detail/deck-detail', 'The tab row inside the drawer above'),
     omit(
       'app-deck-insights-tabs',
       'deck/deck-detail/deck-detail',
@@ -73,14 +81,18 @@ export const sharedParts = {
       'binder list',
     ),
     host('.group-header', 'deck/deck-detail/deck-detail', 'deck', 'deck list', 'stacks', 'free'),
-    host('.free-col-header', 'deck/deck-detail/deck-detail'),
+    omit('.free-col-header', 'deck/deck-detail/deck-detail', "Opened as 'free' above"),
     host('.group-header', 'forum/forum-detail/forum-detail', 'forum'),
   ],
   // A binder has location, language and condition. Decks have a rule switch.
   'filter panel': [
     host('app-card-grid-filters', 'collection/collection-detail/collection-detail', 'binder'),
     host('app-card-grid-filters', 'deck/deck-detail/deck-detail', 'deck'),
-    host('app-collection-filters', 'components/card-grid-filters/card-grid-filters'),
+    omit(
+      'app-collection-filters',
+      'components/card-grid-filters/card-grid-filters',
+      'Wraps the dialog both pages above open',
+    ),
     omit(
       'app-card-grid-filters',
       'forum/forum-detail/forum-detail',
@@ -127,9 +139,17 @@ export const sharedParts = {
       'collection/collection-detail/collection-detail',
       'Compact tile strip rather than a window row',
     ),
-    host('app-card-actions', 'collection/collection-detail/collection-card-modal'),
-    host('app-card-actions', 'deck/deck-detail/deck-detail'),
-    host('app-card-actions', 'components/card-search-panel/card-search-panel'),
+    omit(
+      'app-card-actions',
+      'collection/collection-detail/collection-card-modal',
+      "Wraps the stepper opened as 'collection'",
+    ),
+    omit('app-card-actions', 'deck/deck-detail/deck-detail', "Wraps the stepper opened as 'deck'"),
+    omit(
+      'app-card-actions',
+      'components/card-search-panel/card-search-panel',
+      "Wraps the stepper opened as 'add' and 'binder add'",
+    ),
     omit(
       'app-card-actions',
       'components/deck-suggestions-panel/deck-suggestions-panel',
@@ -250,10 +270,26 @@ export const sharedParts = {
     host('app-confirm-dialog', 'components/location-manager/location-manager', 'location'),
     host('app-confirm-dialog', 'forum/forum-detail/forum-detail', 'post'),
     host('app-confirm-dialog', 'components/content-menu/content-menu', 'block', 'profile'),
-    host('app-content-menu', 'community/user-profile/user-profile'),
-    host('app-content-menu', 'forum/forum-detail/forum-detail'),
-    host('app-location-manager', 'components/location-select/location-select'),
-    host('app-collection-bulk-tools', 'collection/collection-detail/collection-detail'),
+    omit(
+      'app-content-menu',
+      'community/user-profile/user-profile',
+      "Wraps the window opened as 'profile'",
+    ),
+    omit(
+      'app-content-menu',
+      'forum/forum-detail/forum-detail',
+      "Wraps the window opened as 'block'",
+    ),
+    omit(
+      'app-location-manager',
+      'components/location-select/location-select',
+      "Wraps the window opened as 'location'",
+    ),
+    omit(
+      'app-collection-bulk-tools',
+      'collection/collection-detail/collection-detail',
+      "Wraps the window opened as 'bulk'",
+    ),
   ],
 };
 
@@ -392,25 +428,20 @@ export function sharedTest(part: Part, show: (page: Page, host: string) => Promi
     test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
     test.fixme(
       part === 'column and group headings',
-      'Deck counts use a pill and Forum uses uppercase instead of the binder heading.',
+      "MtgEngine#1184: binder and forum headings differ from the deck's, which should win.",
     );
     test.fixme(
       part === 'view menu',
-      'The binder Build button is 6px taller than the deck button and layout corners differ.',
+      'MtgEngine#1183: the binder Build button is 6px taller than the deck one, corners differ.',
     );
     test.fixme(
       part === 'empty state',
-      'Empty decks and collections use different spacing, title sizes and action colours.',
+      'MtgEngine#1181: empty pages differ in spacing, title sizes and action colours.',
     );
-    test.fixme(
-      part === 'Undo bar' && info.project.name === 'se-375',
-      'Build inherits smaller Undo text in the workspace and filter sheet.',
-    );
-    const hosts = pagesFor(part).filter(
-      (host) =>
-        part !== 'Undo bar' ||
-        (info.project.use.hasTouch ? host !== 'build' : ['add', 'build'].includes(host)),
-    );
+    // MtgEngine#1185: the Build workspace and its filter sheet give the Undo bar smaller
+    // text, so those two pages wait. A phone compares the floating bar with the docked one.
+    const undoPages = info.project.use.hasTouch ? ['add', 'preview'] : ['add', 'build'];
+    const hosts = pagesFor(part).filter((host) => part !== 'Undo bar' || undoPages.includes(host));
     expect(hosts.length).toBeGreaterThan(1);
     // One page load per host. The card window's twelve took 3.8 minutes on a loaded machine.
     test.setTimeout(Math.max(150000, hosts.length * 30000));
