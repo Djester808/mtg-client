@@ -12,6 +12,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { FORUM_POST, forumPost } from './support/forum-post';
 import { FIXTURE_USER, fixtureToken } from './support/session';
 
 const details = deck.cards[0].cardDetails;
@@ -103,8 +104,9 @@ for (const mode of ['home', 'explore', 'expired']) {
     await page.route(explore ? '**/api/explore/search?*' : '**/api/cards/search?*', (r) => {
       const params = Object.fromEntries(new URL(r.request().url()).searchParams);
       calls.push(params);
+      // An ended session asks with its token once, then again as a guest.
       expect(r.request().headers()['authorization']).toBe(
-        signed || expired ? 'Bearer ' + token : undefined,
+        signed || (expired && calls.length === 1) ? 'Bearer ' + token : undefined,
       );
       if (!signed) return r.fulfill({ status: 401 });
       if (!params['q']?.trim()) return r.fulfill({ json: [] });
@@ -199,4 +201,26 @@ test('a failed retry can require sign-in instead, and outside return addresses s
   });
   await login(page);
   await expect(page).toHaveURL('/');
+});
+
+test('a shared deck stays open when the session ends on it', async ({ page, context }) => {
+  // The server's answers: anyone reads a shared deck, the preferences need an account.
+  const reads: boolean[] = [];
+  await page.route('**/api/forum/' + FORUM_POST + '*', (r) => {
+    reads.push('authorization' in r.request().headers());
+    return r.fulfill({ json: JSON.parse(forumPost()) });
+  });
+  await page.route('**/api/preferences', (r) => r.fulfill({ status: 401 }));
+  await page.route('**/api/auth/refresh', (r) => r.fulfill({ status: 401 }));
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 204 }));
+  await openRoute(page, context, {
+    id: 'forum-post',
+    path: '/forum/' + FORUM_POST,
+    ready: 'app-forum-detail',
+    signedIn: true,
+  });
+  await expect(page.locator('.sign-in-prompt')).toBeVisible();
+  await expect(page.locator('.header-title')).toHaveText('Orb and Chill');
+  await expect(page.locator('app-load-error')).toHaveCount(0);
+  expect([reads[0], reads.at(-1)]).toEqual([true, false]);
 });

@@ -17,6 +17,7 @@ import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, from, of, switchMap, concatMap, toArray, takeUntil } from 'rxjs';
 import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
+import { SignInLinkDirective } from '../../shared/sign-in-link.directive';
 import { AppState } from '../../store';
 import { ForumActions } from '../../store/forum/forum.actions';
 import { CommentBoxes } from './comment-boxes';
@@ -87,6 +88,7 @@ import {
     CardOpenDirective,
     TabKeysDirective,
     LoadMoreDirective,
+    SignInLinkDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],

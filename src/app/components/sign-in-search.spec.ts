@@ -2,7 +2,12 @@ import { styledFrame, setPointer } from '../testing/styled-frame';
 import { Component } from '@angular/core';
 import { TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { Router, RouterOutlet, provideRouter } from '@angular/router';
-import { provideHttpClient, withInterceptors } from '@angular/common/http';
+import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common/http';
+import { lastValueFrom } from 'rxjs';
+import { authGuard } from '../guards/auth.guard';
+import { DeckApiService, DeckSuggestionsRequest } from '../services/deck-api.service';
+import { SignInLinkDirective } from '../shared/sign-in-link.directive';
+import { selectActiveForumPost, selectForumPosts } from '../store/forum/forum.selectors';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
 import { provideStore, Store } from '@ngrx/store';
 import { EffectsRunner, provideEffects } from '@ngrx/effects';
@@ -59,9 +64,17 @@ function checkPromptLayout(host: HTMLElement, mode: string) {
   }
 }
 
+@Component({ standalone: true, template: '' })
+class PageComponent {}
+
 describe('A search that needs sign-in', () => {
+  /** A lazy page whose code arrives when the test says so. */
+  let guardedPage: Promise<typeof PageComponent>;
+  let showGuardedPage: () => void;
+
   beforeEach(() => {
     clearAuth();
+    guardedPage = new Promise((done) => (showGuardedPage = () => done(PageComponent)));
     TestBed.configureTestingModule({
       providers: [
         provideRouter([
@@ -70,6 +83,9 @@ describe('A search that needs sign-in', () => {
           { path: 'login', component: LoginComponent },
           { path: 'community', children: [{ path: 'forum', component: LoginComponent }] },
           { path: 'forum/:id', component: LoginComponent },
+          { path: 'register', component: LoginComponent },
+          { path: 'deck', canActivate: [authGuard], loadComponent: () => guardedPage },
+          { path: 'public', loadComponent: () => guardedPage },
         ]),
         provideHttpClient(withInterceptors([authInterceptor])),
         provideHttpClientTesting(),
@@ -84,9 +100,27 @@ describe('A search that needs sign-in', () => {
     clearAuth();
   });
 
+  const failure401 = { status: 401, statusText: 'Unauthorized' };
+
+  /** A signed-in read the server refuses, with a refresh it refuses too. */
+  function endSession() {
+    const http = TestBed.inject(HttpTestingController);
+    TestBed.inject(HttpClient)
+      .get('/api/preferences')
+      .subscribe({ error: () => undefined });
+    http.expectOne('/api/preferences').flush(null, failure401);
+    http.expectOne('/api/auth/refresh').flush(null, failure401);
+    http.expectOne('/api/auth/logout').flush(null);
+  }
+
+  function signInAs(name: string) {
+    saveAuth('old', name);
+    TestBed.inject(Store).dispatch(AuthActions.restoreSession());
+  }
+
   for (const mode of ['forum', 'post', 'comments']) {
     it(
-      'shows sign-in when the session ends during ' + mode,
+      'reads again as a guest when the session ends during ' + mode,
       fakeAsync(() => {
         const store = TestBed.inject(Store);
         const http = TestBed.inject(HttpTestingController);
@@ -97,8 +131,7 @@ describe('A search that needs sign-in', () => {
         const url = list ? '/api/forum' : '/api/forum/' + id;
         void router.navigateByUrl(path);
         tick();
-        saveAuth('old', 'reader');
-        store.dispatch(AuthActions.restoreSession());
+        signInAs('reader');
         store.dispatch(
           list
             ? ForumActions.loadPosts()
@@ -106,19 +139,170 @@ describe('A search that needs sign-in', () => {
               ? ForumActions.loadMoreComments({ id, offset: 50 })
               : ForumActions.loadPost({ id }),
         );
-        const failure = { status: 401, statusText: 'Unauthorized' };
-        http.expectOne((r) => r.url === url).flush(null, failure);
-        http.expectOne('/api/auth/refresh').flush(null, failure);
-        http.expectOne('/api/auth/logout').flush(null);
+        const first = http.expectOne((r) => r.url === url);
+        endSession();
         tick();
+        expect(first.cancelled).toBeTrue();
+        const again = http.expectOne((r) => r.url === url);
+        expect(again.request.headers.has('Authorization')).toBeFalse();
+        again.flush(list ? [{ id }] : { id, cards: [], comments: [] });
         expect(router.url).toBe(path);
-        const state = list
-          ? store.selectSignal(selectPostsFailure)()
-          : store.selectSignal(selectPostFailure)();
-        expect(state?.message).toBe('Sign in to see this');
+        if (list) {
+          expect(
+            store
+              .selectSignal(selectForumPosts)()
+              .map((p) => p.id),
+          ).toEqual([id]);
+          expect(store.selectSignal(selectPostsFailure)()).toBeUndefined();
+        } else {
+          expect(store.selectSignal(selectActiveForumPost)()?.id).toBe(id);
+          expect(store.selectSignal(selectPostFailure)()).toBeUndefined();
+        }
       }),
     );
   }
+
+  it('sends a guest to sign in with the address the guard stopped', fakeAsync(() => {
+    const router = TestBed.inject(Router);
+    void router.navigateByUrl('/deck?sort=name');
+    tick();
+    expect(router.url).toBe('/login?returnUrl=%2Fdeck%3Fsort%3Dname');
+  }));
+
+  for (const open of [true, false]) {
+    it(
+      'sends an ended session to sign in with the guarded address, ' +
+        (open ? 'page open' : 'page still loading'),
+      fakeAsync(() => {
+        const router = TestBed.inject(Router);
+        signInAs('reader');
+        void router.navigateByUrl('/deck?sort=name');
+        tick();
+        if (open) {
+          showGuardedPage();
+          tick();
+        }
+        endSession();
+        tick();
+        showGuardedPage();
+        tick();
+        expect(router.url).toBe('/login?returnUrl=%2Fdeck%3Fsort%3Dname');
+      }),
+    );
+  }
+
+  it('leaves a public page that is still loading where it was going', fakeAsync(() => {
+    const router = TestBed.inject(Router);
+    signInAs('reader');
+    void router.navigateByUrl('/public');
+    tick();
+    endSession();
+    tick();
+    showGuardedPage();
+    tick();
+    expect(router.url).toBe('/public');
+  }));
+
+  it('sends a refused AI stream to sign in with the address', async () => {
+    const router = TestBed.inject(Router);
+    signInAs('reader');
+    const opened = router.navigateByUrl('/deck?sort=name');
+    showGuardedPage();
+    await opened;
+    spyOn(window, 'fetch').and.resolveTo(new Response(null, { status: 401 }));
+    await lastValueFrom(
+      TestBed.inject(DeckApiService).getSuggestionsStream({} as DeckSuggestionsRequest),
+    );
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    await new Promise((done) => setTimeout(done));
+    expect(router.url).toBe('/login?returnUrl=%2Fdeck%3Fsort%3Dname');
+  });
+
+  for (const [who, name] of [
+    ['the same account', 'reader'],
+    ['another account', 'other'],
+  ]) {
+    it(
+      'gives the words and the address back to ' + who + ' only if it left them',
+      fakeAsync(() => {
+        const http = TestBed.inject(HttpTestingController);
+        const router = TestBed.inject(Router);
+        const fixture = TestBed.createComponent(SearchHostComponent);
+        const host = fixture.nativeElement as HTMLElement;
+        const paint = () => {
+          tick();
+          fixture.detectChanges();
+          tick();
+        };
+        function type(selector: string, value: string) {
+          const input = host.querySelector<HTMLInputElement>(selector)!;
+          input.value = value;
+          input.dispatchEvent(new Event('input'));
+          paint();
+        }
+        signInAs('reader');
+        fixture.detectChanges();
+        void router.navigateByUrl('/?sort=name');
+        paint();
+        type('.search-input', 'Sprite');
+        tick(350);
+        const search = () => http.expectOne((r) => r.url === '/api/cards/search');
+        search().flush(null, failure401);
+        http.expectOne('/api/auth/refresh').flush(null, failure401);
+        http.expectOne('/api/auth/logout').flush(null);
+        search().flush(null, failure401);
+        paint();
+        host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+        paint();
+        type('#username', name);
+        type('#password', 'password');
+        host.querySelector<HTMLButtonElement>('app-login button[type=submit]')!.click();
+        http.expectOne('/api/auth/login').flush({ username: name, token: 'new' });
+        paint();
+        tick(350);
+        if (name === 'reader') {
+          expect(router.url).toBe('/?sort=name');
+          expect(host.querySelector<HTMLInputElement>('.search-input')?.value).toBe('Sprite');
+          search().flush([]);
+        } else {
+          expect(router.url).toBe('/');
+          expect(host.querySelector<HTMLInputElement>('.search-input')?.value).toBe('');
+          http.expectNone((r) => r.url === '/api/cards/search');
+        }
+        paint();
+        fixture.destroy();
+        tick(1200);
+      }),
+    );
+  }
+
+  it('carries the present address from a sign-in link, and stays put on sign-in', fakeAsync(() => {
+    @Component({
+      standalone: true,
+      imports: [SignInLinkDirective],
+      template: '<a appSignInLink>Sign in</a>',
+    })
+    class LinkHostComponent {}
+    const router = TestBed.inject(Router);
+    void router.navigateByUrl('/public?sort=name');
+    showGuardedPage();
+    tick();
+    const fixture = TestBed.createComponent(LinkHostComponent);
+    fixture.detectChanges();
+    const link = (fixture.nativeElement as HTMLElement).querySelector('a')!;
+    expect(link.getAttribute('href')).toBe('/login');
+    link.click();
+    tick();
+    expect(router.url).toBe('/login?returnUrl=%2Fpublic%3Fsort%3Dname');
+    link.click();
+    tick();
+    expect(router.url).toBe('/login?returnUrl=%2Fpublic%3Fsort%3Dname');
+    void router.navigateByUrl('/register');
+    tick();
+    link.click();
+    tick();
+    expect(router.url).toBe('/login');
+  }));
 
   it('keeps a page fault and its retry beside the search prompt', fakeAsync(() => {
     const http = TestBed.inject(HttpTestingController);
@@ -238,6 +422,10 @@ describe('A search that needs sign-in', () => {
             'javascript:alert(1)',
             '%2F%2Foutside.invalid',
             '/\t/outside.invalid',
+            '/login',
+            '/register',
+            '/login?returnUrl=%2Fcommunity%2Fexplore',
+            '/l%6Fgin;a=1',
           ]) {
             void router.navigate(['/login'], { queryParams: { returnUrl: dest } });
             paint();
@@ -276,6 +464,8 @@ describe('A search that needs sign-in', () => {
         if (expired) {
           http.expectOne('/api/auth/refresh').flush(null, failure);
           http.expectOne('/api/auth/logout').flush(null);
+          // Asked once more as a guest, whom the server refuses too.
+          http.expectOne((r) => r.url === url).flush(null, failure);
         }
         paint();
         expect(router.url).toBe(path);

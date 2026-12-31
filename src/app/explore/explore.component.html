@@ -89,7 +89,7 @@
           {{ saving() ? 'Copying…' : 'Copy to my decks' }}
         </button>
       } @else {
-        <a routerLink="/login">Sign in to copy this deck</a>
+        <a appSignInLink>Sign in to copy this deck</a>
       }
     }
     @if (p.commanders.length) {
@@ -364,7 +364,7 @@
                     + Deck
                   </button>
                 } @else {
-                  <a routerLink="/login" class="add-card">Sign in to add</a>
+                  <a appSignInLink class="add-card">Sign in to add</a>
                 }
               }
             </article>

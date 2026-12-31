@@ -38,6 +38,7 @@ import { CardDto } from '../models/card.models';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';
+import { SignInLinkDirective } from '../shared/sign-in-link.directive';
 import {
   signInMessage,
   SIGN_IN_LIST,
@@ -64,6 +65,7 @@ import { LoadErrorComponent } from '../components/load-error/load-error.componen
     CardModalComponent,
     DialogFocusDirective,
     LoadErrorComponent,
+    SignInLinkDirective,
   ],
   templateUrl: './explore.component.html',
   styleUrls: ['./explore.component.scss'],

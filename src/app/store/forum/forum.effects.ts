@@ -64,24 +64,17 @@ export class ForumEffects {
     );
   }
 
-  // Session teardown cancels the read before its catchError can run and clears
-  // private rows. Give the still-open public route its recovery action.
+  // Session teardown cancels the read and clears private rows. Anyone may read a
+  // shared deck and the list, so the still-open public page asks again as a guest.
   expiredRead$ = createEffect(() =>
     this.actions$.pipe(
       ofType(AuthActions.logout),
       filter(({ expired }) => !!expired),
       switchMap(() => {
         const route = this.router.routerState.snapshot.root.firstChild;
-        if (route?.firstChild?.routeConfig?.path === 'forum')
-          return of(ForumActions.loadPostsFailure({ error: SIGN_IN_LIST }));
+        if (route?.firstChild?.routeConfig?.path === 'forum') return of(ForumActions.loadPosts());
         if (route?.routeConfig?.path === 'forum/:id')
-          return of(
-            ForumActions.loadPostFailure({
-              id: route.params['id'],
-              error: SIGN_IN_LIST,
-              status: 401,
-            }),
-          );
+          return of(ForumActions.loadPost({ id: route.params['id'] }));
         return EMPTY;
       }),
     ),
