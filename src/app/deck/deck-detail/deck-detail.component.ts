@@ -396,12 +396,24 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return names;
   }
 
-  commanderName(deck: DeckDetailDto): string | null {
+  private readonly commanderLabels = new WeakMap<
+    DeckDetailDto,
+    { full: string | null; front: string | null }
+  >();
+
+  commanderName(deck: DeckDetailDto) {
+    const cached = this.commanderLabels.get(deck);
+    if (cached) return cached;
     const primary = this.commanderCard(deck)?.cardDetails?.name;
     const partner = deck.secondaryCommanderOracleId
       ? deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId)?.cardDetails?.name
       : null;
-    return [primary, partner].filter(Boolean).join(' + ') || null;
+    const names = [primary, partner].filter((name): name is string => !!name);
+    const full = names.join(' + ');
+    const front = names.map((name) => name.split(' // ')[0]).join(' + ');
+    const labels = { full: full || null, front: front === full ? null : front };
+    this.commanderLabels.set(deck, labels);
+    return labels;
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {

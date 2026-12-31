@@ -5,11 +5,13 @@ import { LabelFitDirective } from './label-fit.directive';
 @Component({
   standalone: true,
   imports: [LabelFitDirective],
+  styles: ['[appLabelFit] span span:not([hidden]) { display: block; }'],
   template: `<div [style.width.px]="room">
     <div appLabelFit style="display:flex;font:16px/20px monospace;width:max-content">
       <i #fitIcon></i>
       <span #fitSlot [style.display]="slot" style="max-width:100px;height:40px">
-        <span #fitText style="display:block;min-width:min-content">{{ name }}</span>
+        <span #fitText style="min-width:min-content">{{ name }}</span>
+        <span #fitFront hidden style="min-width:min-content">{{ front }}</span>
       </span>
     </div>
   </div>`,
@@ -18,6 +20,7 @@ class LabelComponent {
   room = 300;
   slot = 'block';
   name = 'Name';
+  front = '';
 }
 
 describe('Whole labels', () => {
@@ -59,6 +62,28 @@ describe('Whole labels', () => {
     }
   });
 
+  it('keeps the full label first, then both fronts, then only the icon', async () => {
+    const front = button.querySelectorAll<HTMLElement>('span span')[1];
+    for (const [name, alternative, choice] of [
+      ['One // A', 'One', 'full'],
+      ['One // Reverse + Two // Other', 'One + Two', 'front'],
+      ['One // Reverse + Two // Other', 'One + Veryveryverylongword', 'icon'],
+      ['One // Reverse + Two // Other', 'One + Two', 'front'],
+      ['One', '', 'full'],
+    ] as const) {
+      await show({ name, front: alternative });
+      expect(button.classList.contains('is-spare'))
+        .withContext(choice)
+        .toBe(choice === 'icon');
+      expect(front.hidden)
+        .withContext(choice)
+        .toBe(choice !== 'front');
+      expect(text.hidden)
+        .withContext(choice)
+        .toBe(choice === 'front');
+    }
+  });
+
   it('gives two lines the width of the longer one', async () => {
     await show({ name: 'Abcdefgh Ijkl' });
     const range = document.createRange();
@@ -67,9 +92,19 @@ describe('Whole labels', () => {
     expect(text.offsetHeight).toBe(40);
     expect(text.offsetWidth).toBe(Math.ceil(Math.max(...lines.map((line) => line.width))));
     expect(text.offsetWidth).toBeLessThan(90);
-    expect(button.classList).toContain('is-two');
+    expect(lines.length).toBe(2);
     await show({ name: 'Name' });
-    expect(button.classList).not.toContain('is-two');
+    expect(text.offsetHeight).toBe(20);
+  });
+
+  it('does not round a short label down to a second line', async () => {
+    // Force a fractional width which offsetWidth would round down.
+    await show({ name: 'Ab cd' });
+    text.style.width = 'max-content';
+    const width = text.getBoundingClientRect().width;
+    text.style.wordSpacing = Math.ceil(width) + 0.4 - width + 'px';
+    await show({ room: 301 });
+    expect(text.offsetHeight).toBe(20);
   });
 
   it('gives the width in its own pixels while the button is scaled', async () => {

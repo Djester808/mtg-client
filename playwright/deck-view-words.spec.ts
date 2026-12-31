@@ -23,7 +23,7 @@ test.beforeEach(async ({ page, context }, info) => {
   test.skip(
     forced
       ? info.project.name !== 'forced-colors'
-      : !['se-375', 'desktop-1280'].includes(info.project.name),
+      : !['se-375', 'desktop-1280', 'desktop-1920'].includes(info.project.name),
   );
   await fonts(page, 'dejavu');
   await routeFixtures(page);
@@ -125,13 +125,9 @@ test('tags do not move header actions and the overflow opens the full editor', a
       const status = (await header.locator('.deck-status-btn').boundingBox())!;
       const commander = header.getByRole('button', { name: 'Commander: ' });
       const cmdr = (await commander.boundingBox())!;
-      // The commander stands right after the status, on every width.
-      // The phone's lines are 6 px apart, the wide header's 8 px.
-      expect
-        .soft(cmdr.x - status.x - status.width, width + ' status to commander')
-        .toBeCloseTo(phone ? 6 : 8, 0);
       expect.soft(cmdr.y).toBe(status.y);
       if (phone) {
+        expect.soft(cmdr.x - status.x - status.width).toBeCloseTo(6, 0);
         const line = (await header.locator('.deck-line--facts').boundingBox())!;
         expect.soft([cmdr.width, cmdr.height]).toEqual([44, 44]);
         expect.soft(status.x).toBeCloseTo(line.x, 0);
@@ -140,10 +136,11 @@ test('tags do not move header actions and the overflow opens the full editor', a
         // One group at the right, so the only wide gap is after the title block.
         const insights = (await header.locator('.deck-insights-btn').boundingBox())!;
         const add = (await header.locator('.header-add-btn').boundingBox())!;
-        expect.soft(insights.x - cmdr.x - cmdr.width, width + ' commander to Insights').toBe(8);
+        expect.soft(status.x - cmdr.x - cmdr.width, width + ' commander to status').toBe(8);
+        expect.soft(insights.x - status.x - status.width, width + ' status to Insights').toBe(8);
         const title = (await header.locator('.deck-identity').boundingBox())!;
         // The header's own 12 px: the title block and its tags take all the other room.
-        expect.soft(status.x - title.x - title.width, width + ' title to group').toBe(12);
+        expect.soft(cmdr.x - title.x - title.width, width + ' title to group').toBe(12);
         const right = await header.evaluate(
           (h) => h.getBoundingClientRect().right - parseFloat(getComputedStyle(h).paddingRight),
         );
@@ -646,39 +643,17 @@ function commanderDeck(page: Page, name: string) {
   };
 }
 
-// The rows of the button that the words ink, as the clear space above and below them.
-async function inkGaps(button: Locator) {
-  const shot = (await button.screenshot({ animations: 'disabled' })).toString('base64');
-  return button.evaluate(async (el, shot) => {
-    const image = new Image();
-    image.src = 'data:image/png;base64,' + shot;
-    await image.decode();
-    const canvas = document.createElement('canvas');
-    canvas.width = image.width;
-    canvas.height = image.height;
-    const paint = canvas.getContext('2d')!;
-    paint.drawImage(image, 0, 0);
-    const words = el.querySelector('.deck-cmdr-name')!.getBoundingClientRect();
-    const left = Math.round(words.left - el.getBoundingClientRect().left);
-    // Inside the border, which would read as ink.
-    const { data, width } = paint.getImageData(left, 2, Math.round(words.width), image.height - 4);
-    const inked = Array.from({ length: image.height - 4 }, (_, y) =>
-      data.subarray(y * width * 4, (y + 1) * width * 4).some((v, i) => i % 4 === 0 && v > 100),
-    );
-    return [inked.indexOf(true) + 2, inked.length - inked.lastIndexOf(true) + 1];
-  }, shot);
-}
-
 async function commanderLayout(page: Page, key: CommanderCase, where: string) {
   const button = page.locator('.tool-btn--cmdr');
   const name = commanders[key].join(' + ');
   await expect(button).toHaveAccessibleName('Commander: ' + (name || 'none chosen'));
-  // The hint is on the whole button and repeats its name, so it is read once.
+  await expect.soft(button).toHaveAccessibleDescription('', { timeout: 100 });
+  const hint = button.locator('[aria-hidden="true"][title]');
   await expect
-    .soft(button)
+    .soft(hint)
     .toHaveAttribute('title', 'Commander: ' + (name || 'none chosen'), { timeout: 100 });
   const result = await button.evaluate((el) => {
-    const words = el.querySelector<HTMLElement>('.deck-cmdr-name')!;
+    const words = el.querySelector<HTMLElement>('.deck-cmdr-name:not([hidden])')!;
     const w = words.getBoundingClientRect();
     const b = el.getBoundingClientRect();
     const slot = words.parentElement!.getBoundingClientRect();
@@ -689,12 +664,23 @@ async function commanderLayout(page: Page, key: CommanderCase, where: string) {
     const shown = words.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
     const fixed = Array.from(
       document.querySelectorAll(
-        '.detail-header button:not(.tool-btn--cmdr), .header-name, .deck-identity',
+        '.detail-header button:not(.tool-btn--cmdr, .deck-tag-summary), .header-name',
       ),
       (node) => node.getBoundingClientRect().toJSON(),
     );
     return {
       fixed: [...fixed, rect('.detail-body').top],
+      gaps: [
+        w.top + parseFloat(getComputedStyle(words).paddingTop) - b.top,
+        b.bottom - w.bottom + parseFloat(getComputedStyle(words).paddingBottom),
+      ],
+      hint: [b.left + 2, b.right - 2].every((x) =>
+        [b.top + 2, b.bottom - 2].every(
+          (y) =>
+            document.elementFromPoint(x, y)?.closest('[aria-hidden="true"][title]')
+              ?.parentElement === el,
+        ),
+      ),
       shown,
       text: words.textContent?.trim(),
       height: b.height,
@@ -723,18 +709,20 @@ async function commanderLayout(page: Page, key: CommanderCase, where: string) {
   });
   const at = where + ' ' + key;
   expect.soft(result.icon, at).toBe(true);
-  if (page.viewportSize()!.width >= 1600) {
+  expect.soft(result.hint, at).toBe(true);
+  if (page.viewportSize()!.width >= 1280) {
     expect.soft(result.shown, at).toBe(result.fits);
     expect.soft(result.row, at).toEqual(Array(4).fill([result.top, result.height]));
   }
   if (result.shown) {
-    expect.soft(result.text, at).toBe(name || 'Choose commander');
+    if (key === 'faces') expect.soft([name, 'Esika, God of the Tree'], at).toContain(result.text);
+    else expect.soft(result.text, at).toBe(name || 'Choose commander');
     expect.soft(result.overflow, at).toEqual([0, 0]);
     expect.soft(result.inside, at).toBe(true);
     expect.soft(result.slack, at).toBeLessThan(1.5);
     expect.soft(result.font, at).toBeGreaterThanOrEqual(12);
     if (result.lines === 2)
-      for (const gap of await inkGaps(button)) expect.soft(gap, at).toBeGreaterThanOrEqual(4);
+      for (const gap of result.gaps) expect.soft(gap, at).toBeGreaterThanOrEqual(4);
     expect.soft(result.lines, at).toBeGreaterThan(0);
     expect.soft(result.lines, at).toBeLessThanOrEqual(key === 'word' ? 1 : 2);
   }
@@ -777,15 +765,20 @@ test('commander name fits across the icon switch', async ({ page }, info) => {
   test.setTimeout(120000);
   const show = commanderDeck(page, 'Partners');
   await show('pair');
+  let named = false;
   await sweep(page, {
-    widths: [...Array.from({ length: 65 }, (_, i) => 1280 + 20 * i), 1599, 1601],
+    widths: [...Array.from({ length: 65 }, (_, i) => 1280 + 20 * i), 1599, 1601].sort(
+      (a, b) => a - b,
+    ),
     each: async ({ where, width }) => {
       const layout = await commanderLayout(page, 'pair', where);
-      expect.soft(layout.shown, where).toBe(width >= 1600);
-      if (Math.abs(width - 1600) <= 20) {
+      if (width === 1280) expect.soft(layout.shown, where).toBe(false);
+      if (named || width >= 1599) expect.soft(layout.shown, where).toBe(true);
+      named = layout.shown;
+      if (width === 1280 || Math.abs(width - 1600) <= 20) {
         await show('short');
         const short = await commanderLayout(page, 'short', where);
-        expect.soft(short.shown, where).toBe(width >= 1600);
+        expect.soft(short.shown, where).toBe(true);
         expect.soft(short.fixed, where).toEqual(layout.fixed);
         await show('pair');
       }

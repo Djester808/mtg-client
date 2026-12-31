@@ -182,19 +182,24 @@
           type="button"
           class="deck-btn tool-btn--cmdr"
           appLabelFit
-          [title]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
           [class.is-icon]="commanderIconOnly"
           [class.is-bumped]="commanderBumped"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'commander'"
-          [attr.aria-label]="'Commander: ' + (commanderName(deck) ?? 'none chosen')"
+          [attr.aria-label]="'Commander: ' + (commanderName(deck).full ?? 'none chosen')"
           (click)="openSidePanel('commander')"
         >
           <i #fitIcon class="bi bi-person-badge" aria-hidden="true"></i>
           <span #fitSlot class="deck-cmdr-slot" aria-hidden="true">
             <span #fitText class="deck-cmdr-name">{{
-              commanderName(deck) ?? 'Choose commander'
+              commanderName(deck).full ?? 'Choose commander'
             }}</span>
+            <span #fitFront class="deck-cmdr-name" hidden>{{ commanderName(deck).front }}</span>
           </span>
+          <span
+            class="deck-cmdr-hint"
+            aria-hidden="true"
+            [title]="'Commander: ' + (commanderName(deck).full ?? 'none chosen')"
+          ></span>
         </button>
       </ng-template>
       <ng-template #totals>

@@ -4042,10 +4042,10 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.destroy();
   });
 
-  for (const [names, label] of [
-    [['Front // Back'], 'Front // Back'],
-    [['One // Other', 'Two // Reverse'], 'One // Other + Two // Reverse'],
-    [['A/B', 'Second'], 'A/B + Second'],
+  for (const [names, label, front] of [
+    [['Front // Back'], 'Front // Back', 'Front'],
+    [['One // Other', 'Two // Reverse'], 'One // Other + Two // Reverse', 'One + Two'],
+    [['A/B', 'Second'], 'A/B + Second', ''],
   ] as const) {
     it('shows ' + label + ' and announces the complete commander names', async () => {
       const { fixture } = await setup();
@@ -4063,7 +4063,8 @@ describe('DeckDetailComponent — where an added card lands', () => {
       });
       fixture.detectChanges();
       const button = fixture.nativeElement.querySelector('.tool-btn--cmdr');
-      expect(button.textContent.trim()).toBe(label);
+      expect(button.querySelector('.deck-cmdr-name:not([hidden])').textContent.trim()).toBe(label);
+      expect(button.querySelector('.deck-cmdr-name[hidden]').textContent.trim()).toBe(front);
       expect(button.getAttribute('aria-label')).toBe('Commander: ' + names.join(' + '));
       fixture.destroy();
     });
