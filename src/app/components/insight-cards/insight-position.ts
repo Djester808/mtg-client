@@ -22,7 +22,7 @@ export function insightPosition() {
         }
         // With the header in a side rail the shell grows and the app scrolls instead.
         const scroller = shortLandscape() ? '.app-content' : '.detail-shell';
-        host.closest(scroller)?.scrollBy({
+        (host.closest('.side-panel-body') ?? host.closest(scroller))?.scrollBy({
           top: anchor.getBoundingClientRect().top - top,
           behavior: 'instant',
         });

@@ -4,6 +4,7 @@ import {
   Component,
   computed,
   DoCheck,
+  TemplateRef,
   ElementRef,
   HostBinding,
   inject,
@@ -41,6 +42,7 @@ export interface InsightCard {
   heading: string;
   views: readonly View[];
   sections: readonly InsightChart[];
+  body?: TemplateRef<{ $implicit: View }>;
 }
 
 export interface InsightMark {

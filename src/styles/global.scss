@@ -4815,6 +4815,11 @@ app-deck-detail {
       > * {
         flex-shrink: 0;
       }
+      // Scrolling charts keep their hints under the pinned tabs and summary.
+      // Leave the view menus in the article headers free to open above them.
+      app-deck-insights article > :not(header) {
+        isolation: isolate;
+      }
       > app-mana-suggest-panel {
         flex: 1 1 0;
         min-height: 0;
@@ -4832,62 +4837,6 @@ app-deck-detail {
 
   .side-panel-close {
     @include drawer-close;
-  }
-
-  // ---- Deck Stats ------------------------------------------
-
-  .stats-section {
-    padding: 16px;
-    border-bottom: 1px solid var(--border-dim);
-    flex-shrink: 0;
-  }
-
-  .chart-section-header {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    // At large text the title fills the drawer; the switch drops under it, on the right.
-    gap: 4px 8px;
-  }
-
-  // A section title stands above the chart labels under it (MtgEngine#731): sentence case on
-  // the control type scale, as the Mana view's headings are.
-  .stats-header,
-  .curve-header {
-    @include ctl-label;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0 0 12px;
-  }
-
-  .curve-header {
-    margin-top: 16px;
-  }
-
-  .stat-row {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 4px 0;
-    border-bottom: 1px solid rgba(255, 255, 255, 0.03);
-  }
-
-  .stat-label {
-    font-family: var(--font-body);
-    font-size: calc(12px * var(--text-scale, 1));
-    color: var(--text-secondary);
-  }
-
-  .stat-val {
-    font-family: var(--font-display);
-    font-size: calc(12px * var(--text-scale, 1));
-    font-weight: 700;
-    color: var(--text-primary);
-
-    &.over-limit {
-      color: #e74c3c;
-    }
   }
 
   // ---- Side-panel cover image ------------------------------

@@ -1506,7 +1506,7 @@ test('Movers Art keeps half the row in a compact panel', async ({ page }, info) 
   expect(card, 'Movers card width').toBeGreaterThanOrEqual((row - gap) * 0.48);
 });
 
-test('Deck Stats retains the standalone pie and its legend', async ({ page, context }) => {
+test('Deck Rarity offers the shared donut and its legend', async ({ page, context }) => {
   await routeFixtures(page);
   await openRoute(page, context, {
     id: 'deck-detail',
@@ -1516,9 +1516,11 @@ test('Deck Stats retains the standalone pie and its legend', async ({ page, cont
   });
   await openInsights(page);
   const drawer = page.locator('.side-panel');
-  await drawer.getByRole('radio', { name: 'Pie chart', exact: true }).first().click();
+  await drawer.getByRole('button', { name: 'Rarity view, Split bar' }).click();
+  await page.getByRole('menuitemradio', { name: 'Donut' }).click();
   const pie = drawer.locator('app-pie-chart').first();
-  await expect(pie.locator('.pc-total')).toBeVisible();
+  await expect(pie.locator('svg circle')).toHaveCount(1);
+  await expect(pie.locator('svg')).toBeVisible();
   await expect(pie.locator('.pc-label').first()).toBeVisible();
   await settleLayout(page);
   await capture(page, 'deck-stats', pie);

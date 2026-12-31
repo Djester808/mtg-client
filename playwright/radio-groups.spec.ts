@@ -1,5 +1,6 @@
+import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
 import type { Locator, Page } from '@playwright/test';
-import { DECK_READY, openInsights } from './support/deck-page';
+import { DECK_READY } from './support/deck-page';
 import {
   capture,
   expect,
@@ -103,23 +104,22 @@ test('the board switch is a radio group named Board', async ({ page, context }) 
   await expectKeyboard(page, group, names, 0);
 });
 
-test('each Deck Stats chart switch is a radio group named for its section', async ({
+test('each commander chart switch is a radio group named for its section', async ({
   page,
   context,
 }) => {
   await routeFixtures(page);
-  await openRoute(page, context, DECK);
-  await openInsights(page);
-  const group = page.locator('.side-panel app-chart-type-toggle').first().getByRole('radiogroup');
+  await routeCommanderPage(page);
+  await openRoute(page, context, COMMANDER_ROUTE);
+  const group = page.locator('.chart-card app-chart-type-toggle').first().getByRole('radiogroup');
   await expect(group).toBeVisible();
   await settle(page);
   await expect(group).toMatchAriaSnapshot(`
     - radiogroup /chart type$/:
-      - radio "Horizontal bars" [checked]
-      - radio "Vertical bars"
-      - radio "Pie chart"
+      - radio "Vertical bars" [checked]
+      - radio "Horizontal bars"
   `);
-  await expectKeyboard(page, group, ['Horizontal bars', 'Vertical bars', 'Pie chart'], 0);
+  await expectKeyboard(page, group, ['Vertical bars', 'Horizontal bars'], 0);
 });
 
 test('the card modal price range is a radio group', async ({ page, context }) => {

@@ -1,3 +1,4 @@
+import { DeckStatsService } from '../deck-stats.service';
 import { CollectionUndoService } from '../../services/collection-undo.service';
 import { ComponentFixture, fakeAsync, TestBed, tick } from '@angular/core/testing';
 import {
@@ -42,7 +43,6 @@ import { CardFilters } from '../../models/card-filters';
 import { keepFilters, restoreFilters } from '../../services/kept-filters';
 import { signedInAs } from '../../services/kept-filters.spec';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
-import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
@@ -138,7 +138,9 @@ async function configure(providers: (Provider | EnvironmentProviders)[]) {
     'removeCard',
     'importDeck',
     'analyzeSynergy',
+    'getCardByName',
   ]);
+  deckApi.getCardByName.and.returnValue(of(null));
 
   const preferencesApi = jasmine.createSpyObj<PreferencesApiService>('PreferencesApiService', [
     'load',
@@ -446,7 +448,7 @@ describe('DeckDetailComponent — getDeckStats', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('total counts quantity + quantityFoil across all cards', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({
         quantity: 2,
@@ -460,12 +462,12 @@ describe('DeckDetailComponent — getDeckStats', () => {
         cardDetails: makeCard({ cardTypes: [CardType.Instant] }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.total).toBe(6);
   });
 
   it('counts creatures correctly', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({ quantity: 4, cardDetails: makeCard({ cardTypes: [CardType.Creature] }) }),
       makeDeckCard({
@@ -474,13 +476,13 @@ describe('DeckDetailComponent — getDeckStats', () => {
         cardDetails: makeCard({ cardTypes: [CardType.Land] }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.creatures).toBe(4);
     expect(stats.lands).toBe(2);
   });
 
   it('avgCmc excludes lands', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({
         quantity: 4,
@@ -492,19 +494,19 @@ describe('DeckDetailComponent — getDeckStats', () => {
         cardDetails: makeCard({ cardTypes: [CardType.Land], manaValue: 0 }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.avgCmc).toBe(2);
   });
 
   it('avgCmc is 0 for a deck with only lands', async () => {
-    const { component } = await setup();
+    await setup();
     const cards = [
       makeDeckCard({
         quantity: 20,
         cardDetails: makeCard({ cardTypes: [CardType.Land], manaValue: 0 }),
       }),
     ];
-    const stats = component.getDeckStats(makeDeck(cards));
+    const stats = TestBed.inject(DeckStatsService).getDeckStats(makeDeck(cards));
     expect(stats.avgCmc).toBe(0);
   });
 });
@@ -1529,10 +1531,14 @@ describe('DeckDetailComponent — offline', () => {
   });
 
   it('keeps the views that need no server: the board tabs and Insights', async () => {
-    const { el } = await offline();
+    const { el, fixture } = await offline();
 
     expect((control(el, '.board-tab') as HTMLButtonElement).disabled).toBeFalse();
-    expect((control(el, '.deck-insights-btn') as HTMLButtonElement).disabled).toBeFalse();
+    const insights = control(el, '.deck-insights-btn') as HTMLButtonElement;
+    expect(insights.disabled).toBeFalse();
+    insights.click();
+    fixture.detectChanges();
+    expect(el.querySelector('app-deck-insights [data-section=types]')).not.toBeNull();
   });
 
   it('does not start a rename from a double-click on the name', async () => {
@@ -1968,47 +1974,124 @@ describe('DeckDetailComponent — side panel', () => {
     expect(btn.getAttribute('aria-expanded')).toBe('false');
   });
 
-  // MtgEngine#494: the chart-type toggles were 22 px, named by a title alone, with no state.
-  it('Stats chart-type toggles are named radios in groups, with the chart drawn checked', async () => {
+  it('distinguishes a pending deck from an empty one and keeps the charts on a failed reread', async () => {
     const { component, fixture, store } = await setup();
-    const cards = [makeDeckCard({ cardDetails: makeCard({ cardTypes: [CardType.Creature] }) })];
-    store.setState({
-      deck: { decks: [], activeDeck: makeDeck(cards, 'commander'), loading: false, error: null },
-      forum: {
-        posts: [],
-        activePost: null,
-        loading: false,
-        postLoading: false,
-        publishing: [],
-        error: null,
-      },
-    });
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
     component.showSidePanel = true;
     component.sideTab = 'stats';
-    fixture.detectChanges();
-
-    // One chart of three, so a radio group (MtgEngine#588).
-    const card = radioGroup(
-      fixture.nativeElement.querySelector('.side-panel'),
-      'Card types chart type',
-    );
-    const buttons = radios(card);
-    expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
-      'Horizontal bars',
-      'Vertical bars',
-      'Pie chart',
+    const read = (activeDeck: DeckDetailDto | null, failed = false) => {
+      store.setState({
+        ...INITIAL_STATE,
+        deck: {
+          ...INITIAL_STATE.deck,
+          activeDeck,
+          loading: !activeDeck,
+          failedDeck: failed ? { id: 'deck-1', status: 503 } : null,
+        },
+      });
+      fixture.detectChanges();
+    };
+    read(null);
+    expect(panel.textContent).toContain('Loading insights\u2026');
+    read(makeDeck());
+    expect(panel.textContent).toContain('Insights appear once cards are added.');
+    expect(panel.querySelector('article')).toBeNull();
+    const held = makeDeck([
+      makeDeckCard({
+        cardDetails: makeCard({ cardTypes: [CardType.Artifact], manaCost: '{3}', manaValue: 3 }),
+      }),
     ]);
-    expect(radioStates(card)).toEqual(checkedAt(0, 3));
-
-    buttons[2].click();
-    fixture.detectChanges();
-    expect(component.getChartType('cardTypes')).toBe('pie');
-    expect(radioStates(card)).toEqual(checkedAt(2, 3));
-
-    const option = getComputedStyle(buttons[0]);
-    expect(parseFloat(option.height)).toBeGreaterThanOrEqual(36);
-    expect(parseFloat(option.width)).toBeGreaterThanOrEqual(36);
+    read(held);
+    const curve = panel.querySelector('[data-section=manaCurve]');
+    expect(curve).not.toBeNull();
+    expect(panel.querySelector('[data-section=colorBalance]')).toBeNull();
+    read(held, true);
+    expect(panel.querySelector('[data-section=manaCurve]')).toBe(curve);
   });
+  async function insights() {
+    const { component, fixture, store } = await setup();
+    const card = makeDeckCard({
+      cardDetails: makeCard({
+        cardTypes: [CardType.Creature],
+        manaValue: 3,
+        manaCost: '{R}',
+        subtypes: ['Wolf'],
+        rarity: 'rare',
+        oracleText: 'Create a Wolf token.',
+      }),
+    });
+    Object.assign(card.cardDetails!, { prices: { usd: 2 }, producedMana: ['G'] });
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: makeDeck([card]) },
+    });
+    component.showSidePanel = true;
+    component.showPrices = true;
+    component.sideTab = 'stats';
+    fixture.detectChanges();
+    const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
+    return { component, fixture, panel, card };
+  }
+  it('opens the chosen printing and the token creator, leaving made-only mana passive', async () => {
+    const { component, fixture, panel, card } = await insights();
+    const open = spyOn(component, 'openCard');
+    panel.querySelector<HTMLElement>('app-top-cards [role=button]')!.click();
+    expect(open).toHaveBeenCalledOnceWith(card);
+    panel.querySelector<HTMLButtonElement>('.stats-extra-row')!.click();
+    expect(open.calls.allArgs()).toEqual([[card], [card]]);
+    // All cards match, so the count alone cannot tell the filter bar to refresh.
+    panel.querySelector<HTMLElement>('[data-section=types] [aria-pressed]')!.click();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.filter-token')?.textContent).toContain('Creature');
+    const rows = panel.querySelectorAll('[data-section=colorBalance] tbody tr');
+    expect(rows.length).toBe(2);
+    expect(rows[0].querySelector('[role=button]')?.textContent).toContain('Red');
+    expect(rows[1].querySelector('[role=button]')).toBeNull();
+    expect(Array.from(rows[1].querySelectorAll('td b')).map((e) => e.textContent)).toEqual([
+      '0',
+      '1',
+    ]);
+  });
+  it('orders the compact cards, starts Types on Icons and omits prices when switched off', async () => {
+    const { component, fixture, panel } = await insights();
+    expect(Array.from(panel.querySelectorAll('article')).map((e) => e.dataset['section'])).toEqual([
+      'manaCurve',
+      'colorBalance',
+      'types',
+      'mostValuable',
+      'subtypes',
+      'deckRarity',
+      'tokens',
+    ]);
+    expect(panel.querySelector('[data-section=types] app-view-menu')?.textContent).toContain(
+      'Icons',
+    );
+    expect(panel.querySelector('[data-section=subtypes] [role=button]')).toBeNull();
+    expect(panel.querySelector('[data-section=colorBalance] app-view-menu')).toBeNull();
+    component.setShowPrices(false);
+    fixture.detectChanges();
+    expect(panel.querySelector('[data-section=mostValuable]')).toBeNull();
+  });
+  for (const [section, facet, value] of [
+    ['types', 'types', 'Creature'],
+    ['deckRarity', 'rarities', 'rare'],
+    ['colorBalance', 'colors', 'R'],
+  ] as const) {
+    it('reflects and removes the board selection for ' + section, async () => {
+      const { component, fixture, panel } = await insights();
+      const mark = () =>
+        panel.querySelector<HTMLElement>('[data-section=' + section + '] [aria-pressed]');
+      expect(mark()?.getAttribute('aria-pressed')).toBe('false');
+      component.filters[facet].add(value);
+      component.onFiltersChanged();
+      fixture.detectChanges();
+      expect(mark()?.getAttribute('aria-pressed')).toBe('true');
+      mark()!.click();
+      fixture.detectChanges();
+      expect(component.filters[facet].size).toBe(0);
+      expect(mark()?.getAttribute('aria-pressed')).toBe('false');
+    });
+  }
 });
 
 // ── Free mode columns ─────────────────────────────────────────────────────────

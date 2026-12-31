@@ -279,13 +279,16 @@ $sc-stagger: 45ms;
   inset: 0 auto auto 0;
   padding: 1px 4px;
   line-height: 1.2;
-  transform: translate(clamp(0px, var(--x) - 50%, 100cqi - 100%), max(0px, var(--y) - 100%));
+  transform: translate(
+    clamp(0px, var(--x) - 50%, 100cqi - 100%),
+    var(--column-tip-y, max(0px, var(--y) - 100%))
+  );
 }
 .columns {
   flex: 1 0 auto;
   min-height: $insight-height;
   // Leave a line above even the tallest count so its tip clears adjacent counts.
-  padding: calc(4px + 1.2 * var(--type-min) * var(--text-scale, 1)) 0 0;
+  padding: calc(4px + var(--column-tip-lines, 1) * 1.2 * var(--type-min) * var(--text-scale, 1)) 0 0;
   align-items: stretch;
   gap: 4px;
   @include from($bp-phone) {

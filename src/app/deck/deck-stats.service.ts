@@ -1,3 +1,5 @@
+import { collectionValuation } from '../models/collection-valuation';
+import { InsightPoint } from '../services/collection-insights.service';
 import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
@@ -5,6 +7,11 @@ import { finishTotal } from '../models/card-finishes';
 
 export interface DeckStats {
   total: number;
+  rarities: InsightPoint[];
+  mostValuable: InsightPoint[];
+  unpriced: number;
+  price: number;
+  creatureSubtypeCount: number;
   lands: number;
   creatures: number;
   instants: number;
@@ -238,6 +245,8 @@ export class DeckStatsService {
 
     return {
       total,
+      ...rankings(cards),
+      creatureSubtypeCount: creatureSubMap.size,
       lands,
       creatures,
       instants,
@@ -256,4 +265,60 @@ export class DeckStatsService {
       emblemSources,
     };
   }
+}
+
+/** Like the binder, count priced copies across printings, using the most valuable row's art. */
+function rankings(cards: CollectionCardDto[]) {
+  const rarity = new Map<string, number>();
+  const byOracle = new Map<string, { point: InsightPoint; best: number }>();
+  let price = 0;
+  let unpriced = 0;
+  for (const card of cards) {
+    const details = card.cardDetails;
+    const { value, copies, priced } = collectionValuation([card]);
+    const code = details?.rarity || 'unknown';
+    const label = code[0].toUpperCase() + code.slice(1);
+    rarity.set(label, (rarity.get(label) ?? 0) + copies);
+    unpriced += copies - priced;
+    price += value;
+    if (!priced || !details) continue;
+    const { oracleId, scryfallId } = card;
+    const prev = byOracle.get(oracleId);
+    const best =
+      !prev ||
+      value > prev.best ||
+      (value === prev.best &&
+        !!scryfallId &&
+        (!prev.point.scryfallId || scryfallId < prev.point.scryfallId));
+    const point = best
+      ? {
+          oracleId,
+          scryfallId: scryfallId ?? undefined,
+          label: details.name,
+          artUri: details.imageUriArtCrop ?? undefined,
+        }
+      : prev.point;
+    byOracle.set(oracleId, {
+      best: best ? value : prev.best,
+      point: {
+        ...point,
+        value: (prev?.point.value ?? 0) + value,
+        copies: (prev?.point.copies ?? 0) + priced,
+      },
+    });
+  }
+  const mostValuable = Array.from(byOracle.values(), (r) => r.point)
+    .sort(
+      (a, b) =>
+        b.value - a.value ||
+        a.label.localeCompare(b.label) ||
+        a.oracleId!.localeCompare(b.oracleId!),
+    )
+    .slice(0, 5);
+  return {
+    rarities: Array.from(rarity, ([label, value]) => ({ label, value })),
+    mostValuable,
+    unpriced,
+    price,
+  };
 }

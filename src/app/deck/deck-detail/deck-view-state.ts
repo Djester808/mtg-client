@@ -19,7 +19,7 @@ import { DeckLegalityService } from '../deck-legality.service';
 export class DeckViewState {
   private readonly gridFilter = inject(CardGridFilterService);
   private readonly legality = inject(DeckLegalityService);
-  readonly filters = new CardFilters();
+  filters = new CardFilters();
   board: BoardKey = 'main';
   /** Oracle ids in the account's collections; null until they are known. */
   owned: Set<string> | null = null;
@@ -129,6 +129,31 @@ export class DeckViewState {
 
   shownCopies(deck: DeckDetailDto): number {
     return this.copiesOf(this.filtered(deck));
+  }
+
+  private insightsMemo?: { shown: CollectionCardDto[]; filters: CardFilters; commanders: number };
+
+  /** The bar mutates its object in place. A new filtered result also invalidates the chart marks. */
+  insights(deck: DeckDetailDto) {
+    const shown = this.filtered(deck);
+    if (this.insightsMemo?.shown === shown) return this.insightsMemo;
+    const filters = this.filters;
+    const commanders =
+      this.board === 'main'
+        ? new Set(
+            deck.cards
+              .filter(
+                (c) =>
+                  (c.board ?? 'main') === 'main' &&
+                  DeckCommanders.isSelected(deck, c) &&
+                  this.gridFilter.matches(c, filters.toState()) &&
+                  this.hasOwnership(c, filters.owned) &&
+                  (!filters.breaksRule || this.broken(deck).has(c.id)),
+              )
+              .map((c) => c.oracleId),
+          ).size
+        : 0;
+    return (this.insightsMemo = { shown, filters, commanders });
   }
 
   private choicesMemo?: {

@@ -1,0 +1,287 @@
+import { type Page, type BrowserContext } from '@playwright/test';
+import {
+  test,
+  expect,
+  openRoute,
+  routeFixtures,
+  settleLayout,
+  sweep,
+  capture,
+  fonts,
+  noCutText,
+  noOverlappingText,
+} from './support/kit';
+import { openInsights, DECK_READY } from './support/deck-page';
+import fixture from './fixtures/deck-detail.json';
+const panel = 'app-deck-insights';
+const article = (key: string) => panel + ' [data-section="' + key + '"]';
+async function start(
+  page: Page,
+  context: BrowserContext,
+  prepare?: (deck: typeof fixture) => void,
+) {
+  await routeFixtures(page);
+  const deck = structuredClone(fixture);
+  deck.cards[0].cardDetails.rarity = 'rare';
+  prepare?.(deck);
+  await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + deck.id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  await openInsights(page);
+  await expect(page.locator(panel)).toBeVisible({ timeout: 3000 });
+  await settleLayout(page);
+}
+test('the same mark follows the board and counts partners only on Mainboard', async ({
+  page,
+  context,
+}) => {
+  await start(page, context, (deck) => {
+    const [first, second] = deck.cards;
+    Object.assign(deck, {
+      format: 'commander',
+      commanderOracleId: first.oracleId,
+      secondaryCommanderOracleId: second.oracleId,
+    });
+    first.quantity = second.quantity = 1;
+    Object.assign(second.cardDetails, {
+      cardTypes: ['Creature'],
+      manaValue: 2,
+      manaCost: '{1}{U}',
+    });
+    for (const [i, board] of ['main', 'side', 'maybe'].entries()) {
+      const id = 'fe000000-0000-4000-8000-00000000000' + i;
+      const card = structuredClone(first);
+      Object.assign(card, { id, oracleId: id, board, quantity: i + 1 });
+      Object.assign(card.cardDetails, { cardId: id, oracleId: id, name: 'Wizard ' + i });
+      deck.cards.push(card);
+    }
+  });
+  const mark = page.locator(article('manaCurve') + ' [aria-pressed]').nth(2);
+  await mark.click();
+  for (const [i, result] of ['1 card and both commanders', '2 cards', '3 cards'].entries()) {
+    if (i) {
+      await page.locator('.side-panel-close').click();
+      await page.locator('.deck-board .board-tab:visible').nth(i).click();
+      await openInsights(page);
+    }
+    await expect(mark).toHaveAttribute('aria-pressed', 'true');
+    await expect(page.locator(panel + ' .selection [role=status] span')).toHaveText(result);
+    await expect(page.locator('.filter-token')).toHaveCount(1);
+    await expect(page.locator('.visual-card')).toHaveCount(i + 1);
+    await expect(
+      page.locator('.visual-card').getByRole('button', { name: 'Wizard ' + i, exact: true }),
+    ).toHaveCount(i + 1);
+  }
+});
+test('all five colors and forty long subtypes fit at double text', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await start(page, context, (deck) => {
+    const card = deck.cards[0].cardDetails;
+    card.manaCost = '{W}{U}{B}{R}{G}';
+    card.subtypes = Array.from({ length: 40 }, (_, i) => 'Longcreaturesubtype'.repeat(2) + i);
+  });
+  await sweep(page, {
+    widths: [320],
+    scales: [2],
+    each: async ({ where }) => {
+      await expect(page.locator(article('subtypes'))).toContainText('top 5 of 40');
+      await expect(page.locator(article('colorBalance') + ' tbody tr')).toHaveCount(5);
+      await noCutText(page, panel, { where });
+      await noOverlappingText(page, panel, { where });
+      expect(
+        await page.locator('.insights-body').evaluate((e) => e.scrollWidth - e.clientWidth),
+      ).toBe(0);
+    },
+  });
+});
+for (const [key, label] of [
+  ['manaCurve', '2'],
+  ['types', 'Creature'],
+  ['colorBalance', 'Blue'],
+  ['deckRarity', 'Rare'],
+]) {
+  test('select and undo ' + key + ' on the board', async ({ page, context }) => {
+    await start(page, context);
+    const mark = page
+      .locator(article(key) + ' [aria-pressed]')
+      .filter({ hasText: label })
+      .first();
+    const count = page.locator('.visual-card');
+    const total = await count.count();
+    expect(total).toBeGreaterThan(1);
+    await mark.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    await settleLayout(page);
+    // The existing filter chip moves the whole desktop drawer (step 1). Measure its contents against the drawer.
+    const boxes = () =>
+      page.locator(panel + ' .summary, ' + panel + ' article').evaluateAll((nodes) =>
+        nodes.map((e) => {
+          const { x, y, width, height } = e.getBoundingClientRect();
+          return { x, y: y - e.closest('.side-panel')!.getBoundingClientRect().top, width, height };
+        }),
+      );
+    const before = await boxes();
+    await mark.click();
+    await expect(mark).toHaveAttribute('aria-pressed', 'true');
+    if (key === 'manaCurve') {
+      expect(await mark.evaluate((e) => getComputedStyle(e).outlineStyle)).toBe('solid');
+      if (await page.evaluate(() => matchMedia('(forced-colors: active)').matches)) {
+        expect(await mark.evaluate((e) => getComputedStyle(e).outlineWidth)).toBe('3px');
+        await capture(page, 'selected-curve');
+      }
+    }
+    await settleLayout(page);
+    expect(await count.count()).toBeLessThan(total);
+    expect(await count.count()).toBeGreaterThan(0);
+    await expect(page.locator(panel + ' .summary')).toContainText('4 cards');
+    await expect(page.locator('.filters-trigger .badge-count')).toHaveText('1');
+    await expect(page.locator('.filter-token')).toHaveCount(1);
+    await expect(
+      page.locator('.visual-card').getByRole('button', { name: 'Island', exact: true }),
+    ).toHaveCount(0);
+    expect(await boxes()).toEqual(before);
+    await mark.click();
+    await expect(mark).toHaveAttribute('aria-pressed', 'false');
+    await expect(count).toHaveCount(total);
+  });
+}
+test('a focused tip scrolls under the fixed Stats switch and summary', async ({
+  page,
+  context,
+}) => {
+  await start(page, context);
+  const mark = page.locator(article('manaCurve') + ' [aria-pressed]').nth(2);
+  await mark.focus();
+  const tip = mark.locator('[role=tooltip]');
+  await expect(tip).toBeAttached();
+  for (const selector of ['.summary', 'app-deck-insights-tabs']) {
+    const covered = await tip.evaluate((hint, selector) => {
+      const pinned = hint.closest('.side-panel-body')!.querySelector(selector)!;
+      const middle = (e: Element) => {
+        const box = e.getBoundingClientRect();
+        return box.y + box.height / 2;
+      };
+      const scroller = hint.closest('.side-panel-body')!;
+      scroller.scrollTop += middle(hint) - middle(pinned);
+      // Include the otherwise pointer-transparent hint in the paint order probe.
+      hint.style.pointerEvents = 'auto';
+      const box = hint.getBoundingClientRect();
+      const layers = document.elementsFromPoint(box.x + box.width / 2, middle(hint));
+      hint.style.removeProperty('pointer-events');
+      return (
+        layers.includes(hint) &&
+        layers.includes(pinned) &&
+        layers.indexOf(pinned) < layers.indexOf(hint)
+      );
+    }, selector);
+    expect.soft(covered, selector).toBe(true);
+  }
+});
+test('arrow through the curve and clear by keyboard', async ({ page, context }) => {
+  await start(page, context);
+  const marks = page.locator(article('manaCurve') + ' [aria-pressed]');
+  for (
+    let i = 0;
+    i < 15 && !(await marks.first().evaluate((e) => e === document.activeElement));
+    i++
+  )
+    await page.keyboard.press('Tab');
+  await expect(marks.first()).toBeFocused();
+  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('Enter');
+  await expect(marks.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  const clear = page.locator(panel).getByRole('button', { name: 'Clear', exact: true });
+  for (let i = 0; i < 4 && !(await clear.evaluate((e) => e === document.activeElement)); i++)
+    await page.keyboard.press('Shift+Tab');
+  await expect(clear).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(marks.nth(2)).toBeFocused();
+  await expect(marks.nth(2)).toHaveAttribute('aria-pressed', 'false');
+});
+test('Show cards closes the phone sheet with the filtered cards', async ({ page, context }) => {
+  test.skip(page.viewportSize()!.width >= 900);
+  await start(page, context);
+  await page
+    .locator(article('colorBalance') + ' [aria-pressed]')
+    .first()
+    .click();
+  await page.getByRole('button', { name: 'Show cards' }).click();
+  await expect(page.locator('.deck-insights-btn')).toHaveAttribute('aria-expanded', 'false');
+  await expect(page.locator('.visual-card').first()).toBeInViewport();
+});
+test('a lower view holds its position and survives reload', async ({ page, context }) => {
+  await start(page, context);
+  let views: Record<string, string> = {};
+  await page.route('**/api/preferences', (r) => {
+    if (r.request().method() === 'PUT') {
+      const changes = r.request().postDataJSON().insightViews;
+      expect(changes).toEqual({ types: 'table' });
+      views = { ...views, ...changes };
+    }
+    return r.fulfill({ json: { insightViews: views } });
+  });
+  const button = page.locator(article('types') + ' app-view-menu button').first();
+  await button.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await settleLayout(page);
+  const top = async () => (await button.boundingBox())!.y;
+  const y = await top();
+  const behind = () =>
+    page.locator('.detail-shell,.app-content').evaluateAll((es) => es.map((e) => e.scrollTop));
+  const scroll = await behind();
+  await button.click();
+  await page.getByRole('menuitemradio', { name: 'Table' }).click();
+  await settleLayout(page);
+  expect(await top()).toBe(y);
+  expect(await behind()).toEqual(scroll);
+  await expect(button).toContainText('Table');
+  await expect.poll(() => views).toEqual({ types: 'table' });
+  await page.reload();
+  await expect(page.locator(DECK_READY)).toBeVisible();
+  await settleLayout(page);
+  if (page.viewportSize()!.width >= 900) await openInsights(page);
+  else await expect(page.locator('.side-panel.is-open')).toBeVisible();
+  await expect(button).toContainText('Table');
+});
+for (const face of ['system', 'dejavu'] as const)
+  test('compact charts fit at both text sizes in ' + face, async ({ page, context }, info) => {
+    test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+    test.setTimeout(120000);
+    await fonts(page, face);
+    await start(page, context);
+    await sweep(page, {
+      widths:
+        info.project.name === 'se-375'
+          ? [320, 375, { width: 667, height: 375 }, 744]
+          : [1280, 1600, 1920],
+      scales: [1, 2],
+      each: async ({ where, width, scale }) => {
+        await expect(page.locator(panel + ' article')).toHaveCount(5);
+        await noCutText(page, panel, { where });
+        await noOverlappingText(page, panel, { where });
+        expect(
+          await page.locator('.insights-body').evaluate((e) => e.scrollWidth - e.clientWidth),
+          where,
+        ).toBe(0);
+        await capture(page, 'deck-' + face + '-' + width + '-' + scale);
+      },
+    });
+  });
+
+test('a type chosen in Filters is pressed in Insights and can be cleared there', async ({
+  page,
+  context,
+}) => {
+  await start(page, context);
+  await page.locator('.side-panel-close').click();
+  await page.locator('.filters-trigger').click();
+  await page.locator('[data-chips=types]').getByRole('button', { name: 'Creature' }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await openInsights(page);
+  await expect(page.locator(article('types') + ' [aria-pressed=true]')).toContainText('Creature');
+  await page.locator(panel + ' .clear').click();
+  await expect(page.locator('.filter-token')).toHaveCount(0);
+  await expect(page.locator('.visual-card').first()).toBeAttached();
+});

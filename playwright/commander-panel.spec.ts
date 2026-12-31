@@ -27,6 +27,7 @@ function commanderDeck(): string {
     oracleId,
     cardDetails: {
       ...c.cardDetails,
+      oracleText: 'You get an emblem.',
       name,
       oracleId,
       supertypes: ['Legendary'],
@@ -242,7 +243,7 @@ for (const tab of ['Commander', 'Stats'] as const)
     if (tab === 'Stats') {
       await page.locator('.side-panel.is-open .side-panel-close').click();
       await openInsights(page);
-      await expect(page.locator('.side-panel.is-open .stats-section').first()).toBeVisible();
+      await expect(page.locator('.side-panel.is-open app-deck-insights').first()).toBeVisible();
     }
     await fonts(page, 'dejavu');
     await textScale(page, 2);
@@ -357,7 +358,7 @@ test('Change and Remove keep their labels inside their buttons, 320-1920 px', as
   noUnansweredApi(api);
 });
 
-// The Stats tab's land-subtype rows are buttons, and a button keeps the browser's 13.33 px face
+// The Stats tab's emblem rows are buttons, and a button keeps the browser's 13.33 px face
 // unless told otherwise: at 200% text they stayed the size they were at 100% (MtgEngine#547).
 test('the Stats rows that open a card follow the text setting, like the stat rows', async ({
   page,

@@ -1,0 +1,204 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/layers';
+:host {
+  display: block;
+  min-width: 0;
+  container: panel / inline-size;
+  font: calc(var(--type-min) * var(--text-scale, 1)) var(--font-body);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+// The curve has small columns between tall ones. Keep their tips clear of adjacent counts.
+.cards {
+  --column-tip-y: 0px;
+  @container panel (width < 26em) {
+    --column-tip-lines: 2;
+  }
+  container: insights / inline-size;
+  font-size: calc(13px * var(--text-scale, 1));
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 12px;
+  color: var(--text-primary);
+}
+.summary {
+  display: grid;
+  align-items: center;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border-dim);
+  position: sticky;
+  // Segmented control plus its frame and the tabs' padding and border.
+  top: calc(var(--ctl-h) + 27px);
+  z-index: layers.local(1);
+  background: var(--bg-deep);
+  &.filtered {
+    background: linear-gradient(var(--accent-tint), var(--accent-tint)), var(--bg-deep);
+  }
+  @include upto($bp-nav) {
+    :host-context([data-large-text]) & {
+      position: static;
+    }
+  }
+}
+.overview,
+.selection {
+  grid-area: 1/1;
+  min-width: 0;
+  min-height: var(--ctl-h);
+  display: flex;
+  justify-content: center;
+  flex-direction: column;
+  strong {
+    display: block;
+    color: var(--text-primary);
+    font: 700 calc(14px * var(--text-scale, 1)) var(--font-display);
+  }
+}
+.price {
+  white-space: nowrap;
+}
+.over-limit {
+  color: var(--danger-text);
+  i {
+    margin-inline-end: 4px;
+  }
+}
+.hidden-row {
+  visibility: hidden;
+}
+.selection {
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 4px;
+  div {
+    flex: 1 1 10em;
+  }
+  button {
+    @include ctl-button;
+  }
+  .show {
+    @include ctl-wrap;
+  }
+  .clear {
+    @include ctl-square;
+  }
+  @include from($bp-nav) {
+    .show {
+      display: none;
+    }
+  }
+}
+p {
+  margin: 8px 12px 0;
+}
+table {
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  width: 100%;
+  max-width: 24em;
+}
+th,
+td {
+  text-align: right;
+  padding: 4px;
+  &:first-child {
+    text-align: left;
+  }
+}
+tbody th,
+td {
+  border-top: 1px solid var(--border-dim);
+}
+td b {
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+td span {
+  display: inline-block;
+  min-width: 4ch;
+  margin-inline-start: 4px;
+}
+tbody th span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: var(--ctl-h);
+  font-weight: 400;
+  color: var(--text-primary);
+  border-radius: var(--ctl-radius);
+  &.chart-action {
+    cursor: pointer;
+    @include can-hover {
+      &:hover {
+        background: var(--ctl-hover);
+      }
+    }
+  }
+  &.chart-selected {
+    outline: 2px solid var(--accent-text);
+    background: var(--accent-tint);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--accent-text);
+    outline-offset: 2px;
+  }
+  @media (forced-colors: active) {
+    &.chart-selected {
+      outline-color: Highlight;
+    }
+  }
+}
+@container insight-card (width < 16em) {
+  th,
+  td {
+    padding-inline: 2px;
+  }
+  tbody th span {
+    flex-direction: column;
+    align-items: start;
+  }
+  td span {
+    display: block;
+    min-width: 0;
+    margin: 0;
+  }
+}
+.stats-extra-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid var(--border-dim);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  text-align: left;
+  // A <button> keeps the browser's own 13.33 px face, which ignores the text setting: these
+  // rows stayed small at 200% (MtgEngine#547). Same size as the stat rows above them.
+  font-family: var(--font-body);
+  font-size: calc(12px * var(--text-scale, 1));
+  app-tile-art {
+    width: 32px;
+    height: auto;
+    aspect-ratio: 146 / 204;
+    flex-shrink: 0;
+  }
+  span {
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  small {
+    display: block;
+    color: var(--text-secondary);
+    font-size: inherit;
+    margin-top: 4px;
+  }
+}

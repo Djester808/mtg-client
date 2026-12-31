@@ -43,7 +43,13 @@
         />
       }
     </header>
-    @for (section of card.sections; track section.title) {
+    @if (card.body; as body) {
+      <ng-container
+        [ngTemplateOutlet]="body"
+        [ngTemplateOutletContext]="{ $implicit: card.view }"
+      />
+    }
+    @for (section of card.body ? [] : card.sections; track section.title) {
       @if (card.sections.length > 1 && (card.view !== 'table' || !section.points.length)) {
         <h4>{{ section.title }}</h4>
       }
