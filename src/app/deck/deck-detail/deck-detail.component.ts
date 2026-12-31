@@ -2163,6 +2163,25 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return pos >= this.stackDragOverIdx;
   }
 
+  /** A narrow column keeps the number of "Mana value 1" with the word before it. */
+  protected headingName(label: string): string {
+    return label.replace(/ (?=\d+\+?$)/, '\u00a0');
+  }
+
+  /** A picked-up card is tilted; a name badge is level and never leaves the screen. */
+  private moveGhost(ghost: HTMLElement, left: number, top: number): void {
+    if (!ghost.classList.contains('is-badge')) {
+      ghost.style.transform = `translate3d(${left}px,${top}px,0) rotate(2deg) scale(1.04)`;
+      return;
+    }
+    const { clientWidth, clientHeight } = document.documentElement;
+    const inside = (at: number, size: number, room: number) =>
+      Math.max(8, Math.min(at, room - size - 8));
+    const x = inside(left, ghost.offsetWidth, clientWidth);
+    const y = inside(top, ghost.offsetHeight, clientHeight);
+    ghost.style.transform = `translate3d(${x}px,${y}px,0)`;
+  }
+
   private createDragGhost(
     cardEl: HTMLElement,
     startX: number,
@@ -2202,25 +2221,17 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       const rowR = cardEl.getBoundingClientRect();
       grabOffsetX = startX - rowR.left;
       grabOffsetY = startY - rowR.top;
-      ghost.style.height = '34px';
-      ghost.style.maxWidth = '260px';
-      ghost.style.width = 'max-content';
-      ghost.style.padding = '0 14px';
-      ghost.style.display = 'flex';
-      ghost.style.alignItems = 'center';
-      ghost.style.backgroundColor = '#1a1728';
-      ghost.style.border = '1px solid rgba(184,0,224,0.5)';
-      ghost.style.borderRadius = '17px';
-      ghost.style.color = 'rgba(184,0,224,0.95)';
-      ghost.style.fontSize = '13px';
-      ghost.style.fontWeight = '500';
-      ghost.style.whiteSpace = 'nowrap';
-      ghost.style.boxShadow = '0 8px 24px rgba(0,0,0,0.5), 0 0 0 1px rgba(184,0,224,0.2)';
+      ghost.classList.add('is-badge');
       ghost.textContent = label;
     }
 
-    ghost.style.transform = `translate3d(${startX - grabOffsetX}px,${startY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
     document.body.appendChild(ghost);
+    if (!artEl) {
+      // A row is wider than its badge: keep the badge under the pointer.
+      grabOffsetX = Math.min(grabOffsetX, ghost.offsetWidth / 2);
+      grabOffsetY = Math.min(grabOffsetY, ghost.offsetHeight / 2);
+    }
+    this.moveGhost(ghost, startX - grabOffsetX, startY - grabOffsetY);
     return { ghost, grabOffsetX, grabOffsetY };
   }
 
@@ -2718,8 +2729,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
         preview.ghost.remove();
         this.stopEdgeScroll();
         this.zone.run(() => {
+          // A held finger that lifts without moving is not a press on the column either.
+          if (drop) this.armClickSuppression();
           if (drop && moved) {
-            this.armClickSuppression();
             this.onGroupsListDrop();
           } else this.onColDragEnd();
         });
@@ -2734,7 +2746,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           moved = true;
         }
         const { ghost, grabOffsetX, grabOffsetY } = preview!;
-        ghost.style.transform = `translate3d(${e.clientX - grabOffsetX}px,${e.clientY - grabOffsetY}px,0)`;
+        this.moveGhost(ghost, e.clientX - grabOffsetX, e.clientY - grabOffsetY);
         this.trackColumnDrop(list, e);
       };
       this.activeDragCleanup = cancel;
@@ -3022,8 +3034,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       }
       lastX = e.clientX;
       lastY = e.clientY;
-      if (ghost)
-        ghost.style.transform = `translate3d(${e.clientX - grabOffsetX}px,${e.clientY - grabOffsetY}px,0) rotate(2deg) scale(1.04)`;
+      if (ghost) this.moveGhost(ghost, e.clientX - grabOffsetX, e.clientY - grabOffsetY);
       hooks.onDragMove(e);
     };
 
@@ -3636,14 +3647,27 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** Swallow the single click the browser dispatches right after a drag's pointerup. */
   private armClickSuppression(): void {
     this.suppressTileClick = true;
-    // The post-drag click (if any) fires synchronously after pointerup; clear on the
-    // next macrotask so an unrelated later click is never eaten.
-    setTimeout(() => (this.suppressTileClick = false));
+    // The post-drag click (if any) fires synchronously after pointerup. The next press
+    // or the next macrotask clears the block, whichever comes first.
+    const clear = () => {
+      this.suppressTileClick = false;
+      window.removeEventListener('pointerdown', clear, true);
+    };
+    window.addEventListener('pointerdown', clear, true);
+    setTimeout(clear);
   }
 
   /** A drag given up with the button still down: its release must not count as a click. */
   private suppressReleaseClick(): void {
-    window.addEventListener('pointerup', () => this.armClickSuppression(), { once: true });
+    const waiting = new AbortController();
+    const { signal } = waiting;
+    const up = () => {
+      waiting.abort();
+      this.armClickSuppression();
+    };
+    window.addEventListener('pointerup', up, { signal });
+    // A release that never came is forgotten at the next press.
+    window.addEventListener('pointerdown', () => waiting.abort(), { capture: true, signal });
   }
 
   /** The tile whose quantity sheet a touch tap opened; `colId` for a free-layout tile. */

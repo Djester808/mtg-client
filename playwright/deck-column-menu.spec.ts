@@ -33,7 +33,8 @@ async function expectDotsAtEdge(page: Page) {
       const ctx = document.createElement('canvas').getContext('2d')!;
       ctx.font = style.fontSize + ' ' + style.fontFamily;
       const glyph = ctx.measureText(style.content.slice(1, -1));
-      return icon.getBoundingClientRect().left + glyph.actualBoundingBoxRight;
+      const r = icon.getBoundingClientRect();
+      return r.left + r.width / 2 - glyph.width / 2 + glyph.actualBoundingBoxRight;
     });
   const card = (await page.locator('.free-card').first().boundingBox())!;
   expect(Math.abs(edge - card.x - card.width)).toBeLessThanOrEqual(2);
@@ -76,7 +77,7 @@ test('dots align with the first line and menu and rename leave cards still', asy
       );
     }),
   ).toBe(true);
-  const fill = () => trigger.evaluate((b) => getComputedStyle(b).backgroundColor);
+  const fill = () => trigger.locator('i').evaluate((i) => getComputedStyle(i).backgroundColor);
   const closed = await fill();
   const widths = () =>
     page
@@ -147,6 +148,154 @@ test('double click renames, a long name wraps level with adjacent cards even at 
     await capture(page, tiny ? 'column-large-text' : 'column-long');
     await page.keyboard.press('Escape');
   }
+});
+
+/** What the options button paints, against the letters of its heading. */
+function paint(page: Page) {
+  return page.locator('.free-col-header').evaluateAll((heads) =>
+    heads.map((head) => {
+      const button = head.querySelector('button')!;
+      const icon = button.querySelector('i')!;
+      const box = icon.getBoundingClientRect();
+      const glyph = getComputedStyle(icon, '::before');
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.font = glyph.fontSize + ' ' + glyph.fontFamily;
+      const ink = ctx.measureText(glyph.content.slice(1, -1));
+      const start = box.left + box.width / 2 - ink.width / 2;
+      const words = document.createRange();
+      words.selectNodeContents(head.querySelector('.free-col-label')!);
+      const letters = [
+        ...Array.from(words.getClientRects()),
+        head.querySelector('.group-count')!.getBoundingClientRect(),
+      ].filter((r) => r.bottom > box.top && r.top < box.bottom);
+      const own = getComputedStyle(button);
+      const face = getComputedStyle(icon);
+      return {
+        name: head.querySelector('.free-col-label')!.textContent,
+        offCentre:
+          box.left +
+          box.width / 2 -
+          (start + (ink.actualBoundingBoxRight - ink.actualBoundingBoxLeft) / 2),
+        covered: Math.max(0, ...letters.map((r) => r.right - box.left)),
+        box: [box.width, box.height],
+        button: {
+          fill: own.backgroundColor,
+          border: parseFloat(own.borderTopWidth),
+          shadow: own.boxShadow,
+          ring: own.outlineStyle,
+        },
+        face: { fill: face.backgroundColor, ring: face.outlineStyle },
+      };
+    }),
+  );
+}
+
+const CLEAR = 'rgba(0, 0, 0, 0)';
+
+test('hover, open and focus paint a small box on the dots that covers no letter', async ({
+  page,
+}, info) => {
+  await labels(page).first().dblclick();
+  await page.locator('.col-label-input').fill(longName);
+  await page.keyboard.press('Enter');
+  await fonts(page, 'system');
+  await settle(page);
+  const trigger = options(page).first();
+  const check = async (state: string) => {
+    for (const col of await paint(page)) {
+      const where = state + ' ' + JSON.stringify(col);
+      expect.soft(Math.abs(col.offCentre), where).toBeLessThanOrEqual(1);
+      expect.soft(col.covered, where).toBeLessThanOrEqual(0);
+      expect.soft(col.box[0], where).toBeLessThan(28);
+      expect
+        .soft(col.button, where)
+        .toEqual({
+          fill: expect.stringMatching(/, 0\)$/),
+          border: 0,
+          shadow: 'none',
+          ring: 'none',
+        });
+    }
+  };
+  await trigger.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(trigger).toBeFocused();
+  await check('focus');
+  expect((await paint(page))[0].face.ring).toBe('solid');
+  await capture(page, 'column-focus');
+  await page.keyboard.press('Enter');
+  await expect(page.locator(menu)).toBeVisible();
+  await check('open');
+  expect((await paint(page))[0].face.fill).not.toBe(CLEAR);
+  await page.keyboard.press('Escape');
+  if (!info.project.use.hasTouch) {
+    await trigger.blur();
+    await trigger.hover();
+    await expect.poll(async () => (await paint(page))[0].face.fill).not.toBe(CLEAR);
+    await check('hover');
+    await capture(page, 'column-hover');
+    await page.mouse.move(0, 0);
+  }
+  await page.emulateMedia({ forcedColors: 'active' });
+  await trigger.blur();
+  await settle(page);
+  await check('forced colours at rest');
+  for (const col of await paint(page))
+    expect
+      .soft(col.face, col.name!)
+      .toEqual({ fill: expect.stringMatching(/, 0\)$/), ring: 'none' });
+});
+
+test('the rename field has the heading size with a mouse and 16px under a finger', async ({
+  page,
+}, info) => {
+  const heading = await labels(page)
+    .first()
+    .evaluate((el) => getComputedStyle(el).fontSize);
+  await labels(page).first().dblclick();
+  await expect(page.locator('.col-label-input')).toHaveCSS(
+    'font-size',
+    info.project.use.hasTouch ? '16px' : heading,
+  );
+});
+
+test('a finger held on a heading and lifted selects nothing', async ({ page, context }, info) => {
+  test.skip(!info.project.use.hasTouch);
+  const name = (await labels(page).first().boundingBox())!;
+  const session = await context.newCDPSession(page);
+  const point = [{ x: name.x + 8, y: name.y + name.height / 2 }];
+  await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
+  await expect(page.locator('.is-dragging-col')).toHaveCount(1, { timeout: 1800 });
+  await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(page.locator('.is-dragging-col')).toHaveCount(0);
+  await settle(page);
+  await expect(page.locator('.is-selected-col')).toHaveCount(0);
+  await labels(page).first().tap();
+  await expect(page.locator('.is-selected-col')).toHaveCount(1);
+});
+
+test('at 320px and 200% no default heading leaves its number alone on a line', async ({ page }) => {
+  await resize(page, { width: 320, height: 568 });
+  await textScale(page, 2);
+  await fonts(page, 'system');
+  await settle(page);
+  const alone = await labels(page).evaluateAll((all) =>
+    all.flatMap((label) => {
+      if (!/ \d+\+?$/.test(label.textContent!)) return [];
+      const text = label.firstChild!;
+      const range = document.createRange();
+      const last = text.textContent!.search(/\s\S+$/);
+      const top = (from: number, to: number) => {
+        range.setStart(text, from);
+        range.setEnd(text, to);
+        return Math.round(range.getClientRects()[0].top);
+      };
+      const word = text.textContent!.slice(0, last).search(/\S+$/);
+      return top(word, last) === top(last + 1, text.textContent!.length) ? [] : [text.textContent];
+    }),
+  );
+  expect(alone).toEqual([]);
 });
 
 async function saved(page: Page, order: string[]) {
@@ -246,6 +395,8 @@ test('heading scrolls on swipe, then drags past the last column with edge scroll
     .poll(() => list.evaluate((b) => b.scrollWidth - b.clientWidth - b.scrollLeft))
     .toBeLessThan(1);
   await expect(page.locator('.col-insert-line').last()).toHaveClass(/active/);
+  const badge = (await page.locator('.drag-ghost').boundingBox())!;
+  expect(badge.x + badge.width).toBeLessThanOrEqual(page.viewportSize()!.width);
   if (touch) await finger('touchEnd');
   else await page.mouse.up();
   await saved(page, [...order.slice(1), order[0]]);

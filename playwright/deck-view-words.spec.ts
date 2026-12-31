@@ -188,16 +188,17 @@ async function checkHeadings(page: Page, size: 14 | 16, system: boolean, renamed
         last = lines[lines.length - 1];
       const button = box('.col-options'),
         count = box('.group-count');
-      // The dots' ink, not their box: the glyph has a blank bearing on each side.
+      // The dots' ink, not their box: the glyph is centred in the box that paints behind it.
       const icon = col.querySelector('.bi-three-dots')!;
       const glyph = getComputedStyle(icon, '::before');
       const ctx = document.createElement('canvas').getContext('2d')!;
       ctx.font = glyph.fontSize + ' ' + glyph.fontFamily;
       const ink = ctx.measureText(glyph.content.slice(1, -1));
-      const dots = icon.getBoundingClientRect().left - ink.actualBoundingBoxLeft;
+      const face = icon.getBoundingClientRect();
+      const glyphLeft = face.left + face.width / 2 - ink.width / 2;
+      const dots = glyphLeft - ink.actualBoundingBoxLeft;
       // The name and the count may run to 4px before the dots, under the clear press area.
       const room = dots - 4 - first.left;
-      const pill = col.querySelector('.group-count')!;
       const under =
         count.right > button.left + 1
           ? !!document
@@ -220,14 +221,13 @@ async function checkHeadings(page: Page, size: 14 | 16, system: boolean, renamed
         split,
         room,
         offset: mid(first) - mid(button),
-        edge: box('.free-card').right - box('.bi-three-dots').right,
+        edge: box('.free-card').right - (glyphLeft + ink.actualBoundingBoxRight),
         gap: count.left - last.right,
         next: count.left - first.left,
         down: mid(count) - mid(last),
         remaining: first.left + room - last.right - count.width,
         past: Math.max(count.right, ...lines.map((r) => r.right)) - (dots - 4),
         under,
-        painted: getComputedStyle(pill).zIndex,
         card: box('.free-card').top,
       };
     }),
@@ -244,8 +244,7 @@ async function checkHeadings(page: Page, size: 14 | 16, system: boolean, renamed
       if (system && process.platform === 'win32') expect.soft(row.down, where).toBeLessThan(3);
     }
     expect.soft(row.past, where).toBeLessThanOrEqual(0.5);
-    // The count stays in sight over the button's hover fill, and a press on it opens the menu.
-    expect.soft(row.painted, where).not.toBe('auto');
+    // A count under the clear part of the press area gives its press to the button.
     if (row.under !== null) expect.soft(row.under, where).toBe(true);
     expect.soft(row.split, where).toEqual([]);
     expect.soft(Math.abs(row.offset), where).toBeLessThanOrEqual(1);
@@ -307,6 +306,8 @@ test('the headings of a board share one arrangement and their tops', async ({
         price: distinct('price'),
         priced: rows.every((r) => r.price >= 0),
         broken: rows.filter((r) => r.lines > 1).map((r) => r.text),
+        // Headings of one line, count beside the name: all their counts stand level.
+        level: new Set(rows.filter((r) => r.count - r.name < 10).map((r) => r.count)).size,
       };
     });
   for (const layout of ['Stacks', 'Free arrange'] as const) {
@@ -326,6 +327,9 @@ test('the headings of a board share one arrangement and their tops', async ({
         const got = await tops();
         expect(got.headers, where).toBeGreaterThan(3);
         expect.soft(got, where).toMatchObject({ name: 1, price: 1, priced: prices, broken: [] });
+        // A narrow Stacks column has every count under its name: nothing to hold level there.
+        if (layout === 'Stacks') expect.soft(got.level, where).toBeLessThanOrEqual(1);
+        else expect.soft(got.level, where).toBe(1);
         if (layout === 'Stacks' || width === 1920) expect.soft(got.count, where).toBe(1);
         if (layout === 'Free arrange') {
           const size = width === 1280 ? 14 : 16;
@@ -348,6 +352,7 @@ test('the headings of a board share one arrangement and their tops', async ({
   await settle(page);
   expect(await tops()).toMatchObject({
     name: 1,
+    level: 1,
     price: 1,
     broken: ['Late game counterspells'],
   });

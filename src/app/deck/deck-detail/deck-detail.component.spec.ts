@@ -6187,6 +6187,90 @@ describe('Free arrange — board and filter changes', () => {
       expect(order()).toBe('REL');
     });
 
+    it('selects nothing when a held finger lifts without moving', async () => {
+      const { send, order, lifted, fixture, c } = await board();
+      const touch: PointerEventInit = { pointerType: 'touch' };
+      jasmine.clock().install();
+      try {
+        send('pointerdown', 50, touch);
+        jasmine.clock().tick(400);
+        fixture.detectChanges();
+        expect(lifted()).toBe(1);
+        send('pointerup', 50, touch);
+        c.selectFreeCol('L');
+        expect(c.selectedFreeColId).toBeNull();
+        // The next press is an ordinary one, though no timer has run.
+        send('pointerdown', 50, touch, document.body);
+        c.selectFreeCol('L');
+        expect(c.selectedFreeColId).toBe('L');
+      } finally {
+        jasmine.clock().uninstall();
+      }
+      expect(order()).toBe('LRE');
+    });
+
+    it('forgets an Escape release that never came once the next press lands', async () => {
+      const { send, lifted, c } = await board();
+      send('pointerdown');
+      send('pointermove', 170);
+      expect(lifted()).toBe(1);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      // The release is lost (another window); the next press and release must still count.
+      send('pointerdown', 50, {}, document.body);
+      send('pointerup', 50, {}, document.body);
+      c.selectFreeCol('L');
+      expect(c.selectedFreeColId).toBe('L');
+    });
+
+    it('draws a readable badge that follows the text size and stays on the screen', async () => {
+      const { send, c, heading } = await board();
+      const label = heading.querySelector<HTMLElement>('.free-col-label')!;
+      label.textContent = 'Answersforopponentsandlategamecutsonly and more';
+      const root = document.documentElement;
+      root.style.setProperty('--text-scale', '2');
+      try {
+        send('pointerdown');
+        send('pointermove', 170);
+        send('pointermove', window.innerWidth - 2);
+        const ghost = document.querySelector<HTMLElement>('body > .drag-ghost')!;
+        const style = getComputedStyle(ghost);
+        const light = (color: string) => {
+          const [r, g, b] = color
+            .match(/[\d.]+/g)!
+            .map(Number)
+            .map((v) =>
+              v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+            );
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const [hi, lo] = [light(style.color), light(style.backgroundColor)].sort((a, b) => b - a);
+        expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(4.5);
+        expect(style.fontSize).toBe('26px');
+        expect(ghost.scrollWidth).toBeLessThanOrEqual(ghost.clientWidth);
+        expect(ghost.scrollHeight).toBeLessThanOrEqual(ghost.clientHeight);
+        const box = ghost.getBoundingClientRect();
+        expect(box.right).toBeLessThanOrEqual(root.clientWidth);
+        expect(box.left).toBeGreaterThanOrEqual(0);
+      } finally {
+        root.style.removeProperty('--text-scale');
+      }
+      expect(c.dragColId).toBe('L');
+    });
+
+    it('opens its menu offline without asking for a connection', async () => {
+      const { root, fixture } = await board();
+      TestBed.inject(ToastService).setStatus('You’re offline.');
+      try {
+        root.querySelector<HTMLButtonElement>('.col-options')!.click();
+        fixture.detectChanges();
+        expect(document.querySelector('.tile-menu [data-id="rename"]')).not.toBeNull();
+        expect(document.querySelector('.tile-menu .menu-note')).toBeNull();
+      } finally {
+        TestBed.inject(ToastService).setStatus(null);
+        document.querySelectorAll('body > .tile-menu').forEach((m) => m.remove());
+      }
+    });
+
     it('ignores another button, a second finger and a press on the options button', async () => {
       const { send, lifted, root } = await board();
       send('pointerdown', 50, { button: 2 });

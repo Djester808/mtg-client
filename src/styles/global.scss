@@ -859,6 +859,26 @@ app-filter-chips .text-chip[role='radio'].is-active {
 // A card picked up on the deck board (deck-detail startDragGhost / the reorder drag).
 .drag-ghost {
   z-index: layers.$z-drag;
+
+  // A row without a picture travels as its name.
+  &.is-badge {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    width: max-content;
+    max-width: min(260px, 100vw - 16px);
+    min-height: 34px;
+    padding: 6px 14px;
+    background: var(--bg-raised);
+    border: 1px solid var(--accent);
+    border-radius: 17px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+    color: var(--text-primary);
+    font-size: calc(13px * var(--text-scale, 1));
+    font-weight: 500;
+    line-height: 1.25;
+    overflow-wrap: anywhere;
+  }
 }
 
 .app-menu {
@@ -4107,12 +4127,6 @@ app-deck-detail {
       font-size: inherit;
       line-height: inherit;
     }
-    // The count stays in sight over the button's hover and open fills; a press goes through.
-    .group-count {
-      position: relative;
-      z-index: layers.local(1);
-      pointer-events: none;
-    }
     .col-options {
       @include ctl-button(quiet);
       @include ctl-square;
@@ -4131,9 +4145,38 @@ app-deck-detail {
       // The name and count run to 4px before the visible dots, under the clear part of the
       // press area. Past the edge and padding, the icon's ink reaches 0.906em to the left.
       margin-left: calc(var(--dots-pad) + 5px + 0.906em - var(--ctl-h));
+      // The press area is clear: only a small box on the dots is painted, so no letter or
+      // count is ever covered. Without a border, forced colours draw no box at rest.
+      border: 0;
+
+      > i {
+        display: grid;
+        place-items: center;
+        width: calc(0.8125em + 6px);
+        height: calc(0.8125em + 10px);
+        // Leaves the dots where the bare glyph stood.
+        margin-right: calc(0.094em - 3px);
+        border-radius: 4px;
+      }
 
       &:focus-visible {
-        outline-offset: -2px;
+        outline: none;
+
+        > i {
+          outline: 2px solid var(--focus);
+          outline-offset: -2px;
+        }
+      }
+
+      @include can-hover {
+        &:hover:not(:disabled):not([aria-disabled='true']) {
+          background: transparent;
+
+          > i {
+            background: var(--open-tint, var(--ctl-hover));
+            color: var(--text-primary);
+          }
+        }
       }
     }
   }
@@ -4145,6 +4188,11 @@ app-deck-detail {
       font-size: calc(14px * var(--text-scale, 1));
       .group-count {
         padding-inline: 1.5px;
+      }
+    }
+    .col-label-input {
+      @media (hover: hover) and (pointer: fine) {
+        font-size: calc(14px * var(--text-scale, 1));
       }
     }
   }
@@ -4164,7 +4212,7 @@ app-deck-detail {
     border-radius: 4px;
     color: var(--text-primary);
     font-family: var(--font-display);
-    // The heading's own size and case, so a rename does not change what it shows.
+    // 16px, so a phone does not zoom in on focus. With a mouse, the heading's own size.
     font-size: calc(16px * var(--text-scale, 1));
     font-weight: 700;
     padding: 3px 6px;

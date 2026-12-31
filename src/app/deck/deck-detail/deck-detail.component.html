@@ -891,7 +891,7 @@
                       class="group-label free-col-label"
                       (dblclick)="startEditColumnLabel(col)"
                       title="Double-click to rename"
-                      >{{ col.label }}</span
+                      >{{ headingName(col.label) }}</span
                     >&ngsp;<span class="group-count">{{
                       getCardsForColumn(col, deck).length
                     }}</span>
