@@ -295,17 +295,18 @@ that keep a run from hitting the import rate limit.
   your machine; the `linux` set comes from CI — each `visual-shard` job (one per project) uploads
   the snapshot dir and `test-results/` when it fails, so a missing Linux baseline is collected from
   that project's `playwright-results-<project>` artifact and committed (for a split project, both
-  halves' `playwright-results-<project>-1of2` and `-2of2`).
-- **CI runs one runner per project** (MtgEngine#571), two for a project that outgrew one
-  (MtgEngine#737: desktop-1280 and se-375 run as `--shard=1/2` and `--shard=2/2`): the eleven
-  `visual-shard (<name>)` jobs run in
+  parts' `playwright-results-<project>-1of3` to `-3of3`).
+- **CI runs one runner per project** (MtgEngine#571), three for a project that outgrew one
+  (MtgEngine#737, #1164: desktop-1280 and se-375 run as `--shard=1/3` to `--shard=3/3`): the
+  thirteen `visual-shard (<name>)` jobs run in
   parallel and the `visual` job aggregates them, so `visual` is still the one check name. The whole
   suite on one runner took about 51 CPU-minutes (27 minutes with two workers) and hit the 30-minute
   limit. A new project in `playwright.config.ts` also needs a line in the shard matrix in
   `.github/workflows/ci.yml`; `visual` fails until it has one, and fails if a split project is
-  missing a half. Split a project the same way when its shard passes about 14 minutes: add the
-  second `include` entry. The 45-minute limit is headroom for a slow install, not room for a
-  slow suite. The HTML report is the `playwright-report` artifact, merged from the shards' blobs.
+  missing a part. Split a project the same way when its shard passes about 14 minutes: add an
+  `include` entry and renumber that project's parts. The 45-minute limit is headroom for a
+  slow install, not room for a slow suite. The HTML report is the `playwright-report`
+  artifact, merged from the shards' blobs.
 - **A draft pull request runs `build-test` only** (MtgEngine#1044). The shards and the mutation
   gate start when it is marked ready. On a draft no check called `visual` exists, so the required
   check reads "Expected"; `tools/ci-workflows.test.js` holds that. `quality-bar` also runs on

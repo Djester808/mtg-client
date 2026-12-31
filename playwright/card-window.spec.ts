@@ -22,8 +22,10 @@ import { FORUM_POST, forumPost } from './support/forum-post';
 import { FIXTURE_USER } from './support/session';
 import { ROUTES } from './routes';
 import deck from './fixtures/deck-detail.json';
+import binder from './fixtures/collection-detail.json';
+import { sharedTest, pagesFor } from './support/shared-parts';
 
-// Hold the picture, name and printing constant across the ten entry points (#1156).
+// Hold the picture, name and printing constant across the entry points (#1156).
 const oracleId = '4457ed35-7c10-48c8-9776-456485fdf070';
 const scryfallId = 'e768c957-3a1f-42f5-853a-96942f645df5';
 const scan = '/fixture/bolt.jpg';
@@ -62,18 +64,7 @@ const copy = {
   quantityFoil: 0,
   quantityEtched: 0,
 };
-const hosts = [
-  'collection',
-  'deck',
-  'build',
-  'add',
-  'suggestions',
-  'builder',
-  'commander',
-  'explore',
-  'forum',
-  'home',
-];
+const hosts = pagesFor('card window').filter((host) => !host.startsWith('binder '));
 /** Where the row captions, the finish names and the main button start. */
 const edges = (block: Locator) =>
   block.evaluate((el) => {
@@ -125,6 +116,21 @@ async function open(page: Page, host: string, scenario?: Scenario, noPicture = f
       () => [printing],
       (r) => ({ ...r, ...held }),
     );
+  } else if (host.startsWith('binder ')) {
+    const rows = [{ ...binder.cards[0], ...held }, binder.cards[1]];
+    await page.route('**/api/collections/*/query', (r) =>
+      r.fulfill({ json: { ...binder, cards: rows } }),
+    );
+    await page.route('**/api/collections/*/rows', (r) => r.fulfill({ json: rows }));
+    await visit('/collection/' + binder.id, '.card-wrap');
+    if (host === 'binder build') {
+      await openDeckView(page);
+      await page.locator('app-collection-view app-build-toggle button').click();
+    } else await page.getByRole('button', { name: 'Add cards', exact: true }).click();
+    const drawer = page.locator('app-card-search-panel.is-open');
+    await drawer.locator('.search-input').fill(card.name);
+    await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+    await drawer.locator('.card-open').first().press('Enter');
   } else if (host === 'home') {
     await openRoute(page, context, ROUTES.find((r) => r.id === 'home')!);
     await page.locator('app-home .search-input').fill(card.name);
@@ -234,6 +240,90 @@ async function open(page: Page, host: string, scenario?: Scenario, noPicture = f
   await settle(page);
 }
 
+sharedTest('card window', async (page, host) => {
+  await open(page, host);
+  // Some hosts launch by keyboard and others by pointer. The title itself gets
+  // an 8px radius while keyboard-focused. Compare every title at rest.
+  const close = page.locator('.modal-close-btn');
+  await page.keyboard.press('Tab');
+  await close.focus();
+  await expect(close).toBeFocused();
+  return {
+    root: '.card-modal',
+    points: {
+      title: ['.modal-drag-name'],
+      close: ['.modal-close-btn', 'right'],
+      picture: ['.modal-scan', 'center', 'top', '.modal-art-col'],
+      details: ['.modal-info-tab:has-text("Details")', 'left', 'top', '.modal-info-tabs'],
+      rulings: ['.modal-info-tab:has-text("Rulings")', 'left', 'top', '.modal-info-tabs'],
+      prices: ['.modal-info-tab:has-text("Prices")', 'left', 'top', '.modal-info-tabs'],
+      history: ['.modal-info-tab:has-text("History")', 'left', 'top', '.modal-info-tabs'],
+    },
+  };
+});
+
+sharedTest('count stepper', async (page, host) => {
+  await open(page, host, 'main');
+  return {
+    root: '.card-modal .fc-stepper',
+    points: {
+      minus: ['.fc-dec'],
+      copies: ['.fc-num'],
+      plus: ['.fc-inc', 'right'],
+    },
+  };
+});
+
+sharedTest('Undo bar', async (page, host) => {
+  await open(page, host === 'add' ? 'add' : 'build');
+  await page.route('**/api/decks/' + deck.id + '/cards', (r) => {
+    expect(r.request().method()).toBe('POST');
+    expect(r.request().postDataJSON()).toEqual({
+      oracleId,
+      scryfallId,
+      quantity: 1,
+      board: 'main',
+    });
+    return r.fulfill({
+      status: 201,
+      json: {
+        ...deck.cards[1],
+        ...copy,
+        id: 'f0000000-0000-4000-8000-000000000003',
+        board: 'main',
+      },
+      headers: {
+        'X-Compleat-Undo': '00000000-0000-4000-8000-000000000042',
+        'X-Compleat-Undo-Kind': 'add',
+        'X-Compleat-Undo-Collections': deck.id,
+        'X-Compleat-Undo-Expires': '2099-01-01T00:00:00Z',
+      },
+    });
+  });
+  await page.route('**/api/decks/*/legality', (r) =>
+    r.fulfill({ json: { isLegal: true, issues: [], cards: [] } }),
+  );
+  await page.locator('.card-modal .fc-add').click();
+  await page.locator('.collection-undo-banner').first().waitFor({ state: 'attached' });
+  if (host === 'workspace' || host === 'sheet') await page.locator('.modal-close-btn').click();
+  if (host === 'sheet') await page.locator('.workspace .filters').click();
+  const owner =
+    host === 'sheet'
+      ? '.sheet'
+      : host === 'workspace'
+        ? '.workspace'
+        : host === 'preview'
+          ? '.card-modal'
+          : '.app-shell';
+  return {
+    root: owner + ' > app-collection-undo .collection-undo-banner',
+    points: {
+      message: ['span', 'left', 'center'],
+      Undo: ['button', 'right', 'center'],
+    },
+  };
+});
+
 for (const host of hosts)
   test('card window on ' + host, async ({ page }, info) => {
     test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
@@ -267,7 +357,7 @@ for (const host of hosts)
       );
       expect.soft(offset, name).toBeCloseTo(touch && width < 640 ? 12 : 8, 0);
       const block = modal.locator('app-card-actions');
-      const editable = hosts.indexOf(host) < 5;
+      const editable = host === 'suggestions' || pagesFor('count stepper').includes(host);
       expect.soft(await block.count(), name).toBe(Number(editable));
       if (!editable || !(await block.count())) continue;
       const [button] = await tokenDump(block.locator('.fc-add'), name + '-action');
