@@ -64,6 +64,10 @@ function offered(card: InsightCard, saved: Record<string, string>): View {
   return card.views.find((view) => view === saved[card.key]) ?? card.views[0];
 }
 
+/**
+ * The cards are items of the host's own layout, so the host is a wrapping flex row with a gap,
+ * and it or an ancestor is the size container named panel.
+ */
 @Component({
   selector: 'app-insight-cards',
   standalone: true,
@@ -89,12 +93,16 @@ export class InsightCardsComponent implements DoCheck {
   readonly cards = input.required<readonly InsightCard[]>();
   readonly compact = input(false);
   readonly saved = input<Record<string, string>>({});
-  /** False for an available mark, undefined for a mark that only previews. */
+  /**
+   * True for a chosen mark, false for an available one, undefined for a mark that only previews.
+   * Marks cache the answer: pass a new function when the choice changes, or read signals in it.
+   */
   readonly chosen = input<(section: InsightChart, point: InsightPoint) => boolean | undefined>();
   readonly lookup = input<Lookup>();
   readonly copies = input<number>();
   readonly setName = input<(code: string) => string>();
   readonly markChosen = output<InsightMark>();
+  /** Call transition() with this before saving the choice. */
   readonly viewChanged = output<{ key: string; view: View; article: HTMLElement }>();
   readonly cardOpened = output<OpenCard>();
 
