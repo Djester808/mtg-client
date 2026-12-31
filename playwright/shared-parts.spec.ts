@@ -285,7 +285,8 @@ sharedTest('confirm window', async (page, host) => {
     await detail(page, 'deck');
     await pickDeckLayout(page, 'Free arrange');
     await page.locator('app-binder-search input').first().fill('no matches');
-    await page.locator('.col-remove-btn').first().click();
+    await page.locator('.col-options').first().click();
+    await page.getByRole('menuitem', { name: 'Remove column' }).click();
   } else if (host === 'bulk') {
     await detail(page, 'binder');
     await page.locator('.collection-select').press('Enter');

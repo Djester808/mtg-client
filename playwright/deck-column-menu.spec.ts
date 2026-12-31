@@ -257,6 +257,62 @@ test('the rename field has the heading size with a mouse and 16px under a finger
   await expect(page.locator('.col-label-input')).toHaveCSS('font-size', touch ? '16px' : '14px');
 });
 
+test('the name stands still when renaming starts, in a field of the control height', async ({
+  page,
+}, info) => {
+  // Eight columns: the narrow headings of a real board.
+  for (let i = 0; i < 6; i++) await page.locator('.add-col-btn').click();
+  await settle(page);
+  const size = ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width);
+  const field = page.locator('.col-label-input');
+  const cardTop = () =>
+    page
+      .locator('.free-card')
+      .first()
+      .evaluate((card) => card.getBoundingClientRect().top);
+  for (const [lines, name] of [
+    [1, 'Ramp'],
+    [2, longName],
+  ] as const) {
+    await labels(page).first().dblclick();
+    await field.fill(name);
+    await field.press('Enter');
+    await settle(page);
+    const before = await labels(page)
+      .first()
+      .evaluate((label) => {
+        const words = document.createRange();
+        words.selectNodeContents(label);
+        const rows = words.getClientRects();
+        return { x: rows[0].left, y: rows[0].y + rows[0].height / 2, lines: rows.length };
+      });
+    expect(Math.min(before.lines, 2), name).toBe(lines);
+    const card = await cardTop();
+    await labels(page).first().dblclick();
+    await expect(field).toBeFocused();
+    const during = await field.evaluate((input: HTMLInputElement) => {
+      const box = input.getBoundingClientRect();
+      const style = getComputedStyle(input);
+      return {
+        x:
+          box.left +
+          parseFloat(style.borderLeftWidth) +
+          parseFloat(style.paddingLeft) -
+          input.scrollLeft,
+        y: box.y + box.height / 2,
+        height: box.height,
+      };
+    });
+    const where = name + ' ' + JSON.stringify({ before, during });
+    expect.soft(during.height, where).toBe(size);
+    expect.soft(Math.abs(during.x - before.x), where).toBeLessThanOrEqual(1);
+    expect.soft(Math.abs(during.y - before.y), where).toBeLessThanOrEqual(1);
+    expect.soft(await cardTop(), where).toBe(card);
+    await capture(page, 'column-rename-' + lines);
+    await field.press('Escape');
+  }
+});
+
 test('a finger held on a heading and lifted selects nothing', async ({ page, context }, info) => {
   test.skip(!info.project.use.hasTouch);
   const name = (await labels(page).first().boundingBox())!;

@@ -4199,9 +4199,16 @@ app-deck-detail {
 
   .col-label-input {
     position: absolute;
+    // Over the name's first line, so the text stays where it stood: a control's height, and
+    // out to the left by the border and padding.
+    box-sizing: border-box;
     top: 0;
-    left: 0;
-    width: 100%;
+    left: -7px;
+    width: calc(100% + 7px);
+    height: var(--ctl-h);
+    // Large text outgrows the control height, as the heading's own line does.
+    min-height: 1.25em;
+    line-height: 1.25;
     background: var(--bg-surface);
     border: 1px solid rgba(167, 139, 250, 0.5);
     border-radius: 4px;
@@ -4210,14 +4217,14 @@ app-deck-detail {
     // 16px, so a phone does not zoom in on focus. With a mouse, the heading's own size.
     font-size: calc(16px * var(--text-scale, 1));
     font-weight: 700;
-    padding: 3px 6px;
+    padding: 0 6px;
     outline: none;
   }
 
   // The narrow heading's size. After the field's own rule, which it has to beat.
   @container group-head (width < 11em) {
     .col-label-input {
-      @media (hover: hover) and (pointer: fine) {
+      @include can-hover {
         font-size: calc(14px * var(--text-scale, 1));
       }
     }
