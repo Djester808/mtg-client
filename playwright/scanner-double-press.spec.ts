@@ -34,10 +34,7 @@ function doublePresses(size: (typeof SIZES)[number], gap?: number) {
     : `a double press that takes a card adds nothing and leaves the scanner on it at ${size.width}`;
   test(name, async ({ page, context }, info) => {
     test.skip(info.project.name !== size.project);
-    // A card with no picture holds its box (MtgEngine#1114), so at 667 px Add is below the fold,
-    // where no second press reaches it. The timed cases need it in view.
-    const height = gap ? Math.max(size.height, 844) : size.height;
-    await resize(page, { width: size.width, height });
+    await resize(page, size);
     // Thirteen scans, each waiting on the camera: 23 s on an idle machine, over 90 s on a full one.
     test.setTimeout(180_000);
     await page.addInitScript(fakeCamera);
@@ -78,6 +75,7 @@ function doublePresses(size: (typeof SIZES)[number], gap?: number) {
       await rows.first().press('Enter');
       const add = button('Add to Collection');
       await expect(add).toBeEnabled();
+      await expect(add).toBeInViewport({ ratio: 1, timeout: 1500 });
       const box = (await add.boundingBox())!;
       const x = Math.floor(box.x + box.width / 2);
       const y = Math.floor(box.y + box.height / 2);
@@ -128,7 +126,7 @@ function doublePresses(size: (typeof SIZES)[number], gap?: number) {
       await press(target, 2);
       await expect(dialog, name).toBeVisible();
       await expect(dialog.locator('.result-name'), name).toHaveText(name);
-      await expect(button('Add to Collection'), name).toBeVisible();
+      await expect(button('Add to Collection'), name).toBeInViewport({ ratio: 1 });
       await expect(dialog.getByRole('status'), name).not.toContainText(/Add(ed|ing)/);
       await button('Scan again').click();
     };
