@@ -394,17 +394,12 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
     return names;
   }
 
-  commanderName(deck: DeckDetailDto, frontOnly = false): string | null {
+  commanderName(deck: DeckDetailDto): string | null {
     const primary = this.commanderCard(deck)?.cardDetails?.name;
     const partner = deck.secondaryCommanderOracleId
       ? deck.cards.find((c) => c.oracleId === deck.secondaryCommanderOracleId)?.cardDetails?.name
       : null;
-    return (
-      [primary, partner]
-        .filter((name): name is string => !!name)
-        .map((name) => (frontOnly ? name.split(' // ')[0] : name))
-        .join(' + ') || null
-    );
+    return [primary, partner].filter(Boolean).join(' + ') || null;
   }
 
   moreItems(deck: DeckDetailDto): TileMenuItem[] {

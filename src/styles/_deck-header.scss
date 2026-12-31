@@ -95,17 +95,73 @@
   .detail-header:not(.compact) .deck-cmdr-name {
     display: none;
   }
-  .detail-header:not(.compact) .tool-btn--cmdr {
-    @include from($deck-cmdr-named) {
-      padding-block: 0;
-      .deck-cmdr-name {
-        display: block;
-        max-width: 16em;
-        line-height: 1.25;
-        // may-truncate: the button keeps its height; its label and tooltip carry both names.
-        overflow: hidden;
-        white-space: nowrap;
-        text-overflow: ellipsis;
+  .deck-cmdr-space,
+  .deck-cmdr-slot {
+    display: contents;
+  }
+
+  @include from($deck-cmdr-named) {
+    .detail-header.has-commander:not(.compact) {
+      // Give the deck title first claim on a shared row. Large text already
+      // puts the controls on their own row.
+      html:not([data-large-text]) & {
+        flex-wrap: nowrap;
+
+        .deck-identity {
+          flex: 0 1 max-content;
+          min-width: 21rem;
+        }
+      }
+      .deck-controls {
+        flex: 1 1 0;
+        min-width: min-content;
+        flex-wrap: nowrap;
+        align-items: stretch;
+      }
+      .deck-actions {
+        flex: none;
+        align-items: stretch;
+      }
+      // Only the commander can use spare room, growing left from the status.
+      .deck-cmdr-space {
+        container-type: size;
+        display: flex;
+        justify-content: flex-end;
+        flex: 1;
+        min-width: var(--ctl-h);
+        min-height: var(--ctl-h);
+      }
+      .tool-btn--cmdr {
+        padding-block: 0;
+        .deck-cmdr-slot {
+          // Keep the same wrapping width and height even while hidden. Changing
+          // either on fallback would make appHeaderFit measure its own answer.
+          display: flex;
+          align-items: center;
+          max-width: max(
+            0px,
+            calc(100cqi - 2 * var(--ctl-pad-x) - 2px - 1em - var(--ctl-icon-gap))
+          );
+          height: 100%;
+          overflow: clip;
+        }
+        .deck-cmdr-name {
+          display: block;
+          min-width: min-content;
+          overflow-wrap: normal;
+          // Two lines fit between the borders. At large text give one line the
+          // whole interior, including the font ascent at fractional scales.
+          line-height: calc(17px * var(--text-scale, 1));
+          html[data-large-text] & {
+            line-height: max(1.35em, var(--ctl-h) - 2px);
+          }
+        }
+        &.is-spare .deck-cmdr-slot {
+          visibility: hidden;
+          position: absolute;
+          right: 0;
+          width: max-content;
+        }
       }
     }
   }
@@ -395,10 +451,11 @@
     min-width: 0;
     overflow-wrap: anywhere;
     text-align: start;
+    line-height: 1.25;
+    text-wrap: balance;
   }
 
-  // A small tablet (MtgEngine#1113): a long commander pair takes two even lines inside its
-  // button.
+  // Small tablets share the balanced lines above with wide buttons (MtgEngine#1113).
   @include from($bp-phone) {
     @include upto($bp-nav) {
       @include not-short-landscape {
@@ -407,9 +464,7 @@
           padding-block: 0;
         }
         .detail-header.compact .deck-cmdr-name {
-          line-height: 1.25;
           overflow-wrap: break-word;
-          text-wrap: balance;
         }
       }
     }

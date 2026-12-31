@@ -7,7 +7,9 @@ import {
   fonts,
   resize,
   textScale,
-  noCutText,
+  capture,
+  sweep,
+  settleLayout,
   openRoute,
   routeFixtures,
   settle,
@@ -600,38 +602,163 @@ test("the tags' hit area leaves the header's buttons whole", async ({ page, cont
   }
 });
 
-test('two long commanders keep the wide button to one line', async ({ page, context }, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'the words are drawn from 1600 px');
+const commanders = {
+  choose: [],
+  short: ['Isamaru'],
+  word: ['Asmoranomardicadaistinaculdacar'],
+  pair: ['Atraxa, Grand Unifier of the Praetors', 'Thrasios, Triton Hero of the Deep Sea'],
+  faces: ['Esika, God of the Tree // The Prismatic Bridge'],
+};
+
+type CommanderCase = keyof typeof commanders;
+
+// Deliver successive deck reads to the same header, including the one before a choice.
+function commanderDeck(page: Page, name: string) {
+  const names = Object.values(commanders).flat();
   const deck = deck100();
-  deck.cards[0].cardDetails['name'] = 'Atraxa, Grand Unifier of the Praetors';
-  deck.cards[1].cardDetails['name'] = 'Thrasios, Triton Hero of the Deep Sea';
-  await page.route('**/api/decks/' + deck.id, (r) =>
-    r.fulfill({
-      json: {
+  deck.cards.forEach(({ oracleId, cardDetails }, i) => {
+    cardDetails['cardId'] = oracleId;
+    if (names[i]) cardDetails['name'] = names[i];
+  });
+  return async (key: CommanderCase) => {
+    const [first, second] = commanders[key].map((n) => deck.cards[names.indexOf(n)].oracleId);
+    await page.evaluate(
+      (deck) => {
+        const { ng } = window as unknown as {
+          ng: {
+            getComponent(el: Element): { store: { dispatch(action: object): void } };
+            applyChanges(component: object): void;
+          };
+        };
+        const component = ng.getComponent(document.querySelector('app-deck-detail')!);
+        component.store.dispatch({ type: '[Deck] Load Deck Success', deck });
+        ng.applyChanges(component);
+      },
+      {
         ...deck,
         format: 'commander',
-        commanderOracleId: deck.cards[0].oracleId,
-        secondaryCommanderOracleId: deck.cards[1].oracleId,
+        name,
+        commanderOracleId: first ?? null,
+        secondaryCommanderOracleId: second ?? null,
       },
-    }),
-  );
-  await resize(page, { width: 1600, height: 900 });
-  await openRoute(page, context, {
-    id: 'deck',
-    path: DECK,
-    ready: '.tool-btn--cmdr',
-    signedIn: true,
-  });
-  await settle(page);
+    );
+    await settleLayout(page);
+  };
+}
+
+async function commanderLayout(page: Page, key: CommanderCase, where: string) {
   const button = page.locator('.tool-btn--cmdr');
-  const words = button.locator('.deck-cmdr-name');
-  expect((await words.boundingBox())!.height).toBeLessThan(28);
-  expect((await button.boundingBox())!.height).toBeLessThanOrEqual(45);
-  const both = 'Atraxa, Grand Unifier of the Praetors + Thrasios, Triton Hero of the Deep Sea';
-  await expect(button).toHaveAttribute('title', both);
-  await expect(button).toHaveAccessibleName('Commander: ' + both);
-  // The ellipsis is a marked one: the label and tooltip above carry both names.
-  await noCutText(page, '.tool-btn--cmdr');
+  const name = commanders[key].join(' + ');
+  await expect(button).toHaveAccessibleName('Commander: ' + (name || 'none chosen'));
+  await expect(button).toHaveAccessibleDescription('');
+  const result = await button.evaluate((el) => {
+    const words = el.querySelector<HTMLElement>('.deck-cmdr-name')!;
+    const w = words.getBoundingClientRect();
+    const b = el.getBoundingClientRect();
+    const slot = words.parentElement!.getBoundingClientRect();
+    const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect();
+    const range = document.createRange();
+    range.selectNodeContents(words);
+    const lines = Array.from(range.getClientRects());
+    const shown = words.checkVisibility({ checkVisibilityCSS: true, checkOpacity: true });
+    const fixed = Array.from(
+      document.querySelectorAll(
+        '.detail-header button:not(.tool-btn--cmdr), .header-name, .deck-identity',
+      ),
+      (node) => node.getBoundingClientRect().toJSON(),
+    );
+    return {
+      fixed: [...fixed, rect('.detail-body').top],
+      shown,
+      text: words.textContent?.trim(),
+      height: b.height,
+      fits: w.width <= slot.width && w.height <= slot.height,
+      row: ['.deck-status-btn', '.deck-insights-btn', '.deck-more-btn', '.header-add-btn'].map(
+        (s) => [rect(s).top, rect(s).height],
+      ),
+      top: b.top,
+      font: parseFloat(getComputedStyle(words).fontSize),
+      overflow: [words.scrollWidth - words.clientWidth, words.scrollHeight - words.clientHeight],
+      lines: lines.length,
+      inside: lines.every(
+        (r) =>
+          r.left >= Math.max(w.left, b.left, slot.left) - 0.5 &&
+          r.right <= Math.min(w.right, b.right, slot.right) + 0.5 &&
+          r.top >= Math.max(w.top, b.top, slot.top) - 0.5 &&
+          r.bottom <= Math.min(w.bottom, b.bottom, slot.bottom) + 0.5,
+      ),
+      icon: el
+        .querySelector('i')!
+        .checkVisibility({ checkVisibilityCSS: true, checkOpacity: true }),
+    };
+  });
+  const at = where + ' ' + key;
+  expect.soft(result.icon, at).toBe(true);
+  if (page.viewportSize()!.width >= 1600) {
+    expect.soft(result.shown, at).toBe(result.fits);
+    expect.soft(result.row, at).toEqual(Array(4).fill([result.top, result.height]));
+  }
+  if (result.shown) {
+    expect.soft(result.text, at).toBe(name || 'Choose commander');
+    expect.soft(result.overflow, at).toEqual([0, 0]);
+    expect.soft(result.inside, at).toBe(true);
+    expect.soft(result.font, at).toBeGreaterThanOrEqual(12);
+    expect.soft(result.lines, at).toBeGreaterThan(0);
+    expect.soft(result.lines, at).toBeLessThanOrEqual(key === 'word' ? 1 : 2);
+  }
+  return result;
+}
+
+for (const face of ['system', 'dejavu'] as const) {
+  test(`commander name fits without moving the header in ${face}`, async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    test.setTimeout(120000);
+    await fonts(page, face);
+    const show = commanderDeck(
+      page,
+      'The very long tale of two commanders and their unlikely allies',
+    );
+    await sweep(page, {
+      widths: [1600, 1920, 2560],
+      height: 900,
+      scales: [1, 1.25, 1.5, 2],
+      each: async ({ width, scale, where }) => {
+        let before;
+        for (const key of Object.keys(commanders) as CommanderCase[]) {
+          await show(key);
+          if (scale === 1 || scale === 2)
+            await capture(page, `${face}-${width}-${scale}-${key}`, page.locator('.detail-header'));
+          const layout = await commanderLayout(page, key, where);
+          if (width === 2560 || (width === 1920 && scale === 1))
+            expect.soft(layout.shown, where + key).toBe(true);
+          before ??= layout;
+          expect.soft(layout.fixed, where + key).toEqual(before.fixed);
+          expect.soft(layout.height, where + key).toBe(before.height);
+        }
+      },
+    });
+  });
+}
+
+test('commander name fits across the icon switch', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  test.setTimeout(120000);
+  const show = commanderDeck(page, 'Partners');
+  await show('pair');
+  await sweep(page, {
+    widths: [...Array.from({ length: 65 }, (_, i) => 1280 + 20 * i), 1599, 1601],
+    each: async ({ where, width }) => {
+      const layout = await commanderLayout(page, 'pair', where);
+      expect.soft(layout.shown, where).toBe(width >= 1600);
+      if (Math.abs(width - 1600) <= 20) {
+        await show('short');
+        const short = await commanderLayout(page, 'short', where);
+        expect.soft(short.shown, where).toBe(width >= 1600);
+        expect.soft(short.fixed, where).toEqual(layout.fixed);
+        await show('pair');
+      }
+    },
+  });
 });
 
 test('the count, the price and the tags stand on one baseline', async ({ page, context }, info) => {

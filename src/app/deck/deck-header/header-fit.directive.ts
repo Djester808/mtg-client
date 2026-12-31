@@ -3,16 +3,18 @@ import {
   ContentChildren,
   Directive,
   ElementRef,
+  Input,
   OnDestroy,
   QueryList,
   inject,
 } from '@angular/core';
 
-/** Only whole tags fit in the header. Measure the actual labels, including
+/** Only whole labels fit in the header. Measure the actual labels, including
  * the suffix for each possible cut. Hidden parts keep their intrinsic width outside
  * the flow, so one observer also handles font changes without resizing its inputs. */
 @Directive({ selector: '[appHeaderFit]', standalone: true })
 export class HeaderFitDirective implements AfterContentInit, OnDestroy {
+  @Input() appHeaderFit: '' | 'label' = '';
   @ContentChildren('fitPart', { descendants: true }) private parts!: QueryList<
     ElementRef<HTMLElement>
   >;
@@ -36,6 +38,13 @@ export class HeaderFitDirective implements AfterContentInit, OnDestroy {
 
   private fit(): void {
     const parts = this.parts.map((p) => p.nativeElement);
+    if (this.appHeaderFit === 'label') {
+      // A single label has a slot and its natural text box. Neither changes size
+      // when the icon takes over, so the same observer can bring the label back.
+      const [slot, text] = parts.map((part) => part.getBoundingClientRect());
+      this.host.classList.toggle('is-spare', text.width > slot.width || text.height > slot.height);
+      return;
+    }
     const room = this.host.getBoundingClientRect().width;
     // Alternating remaining-count and tag, ending in the add affordance.
     const gap = parseFloat(getComputedStyle(this.host).columnGap);

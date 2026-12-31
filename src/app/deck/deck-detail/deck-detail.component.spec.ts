@@ -4043,8 +4043,8 @@ describe('DeckDetailComponent — where an added card lands', () => {
   });
 
   for (const [names, label] of [
-    [['Front // Back'], 'Front'],
-    [['One // Other', 'Two // Reverse'], 'One + Two'],
+    [['Front // Back'], 'Front // Back'],
+    [['One // Other', 'Two // Reverse'], 'One // Other + Two // Reverse'],
     [['A/B', 'Second'], 'A/B + Second'],
   ] as const) {
     it('shows ' + label + ' and announces the complete commander names', async () => {
