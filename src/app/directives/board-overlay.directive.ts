@@ -38,7 +38,7 @@ export class BoardOverlayDirective implements OnDestroy {
       }
       const next = Array.from(
         this.host.querySelectorAll<HTMLElement>(
-          ':scope > .is-open:not(.is-board), :scope > :is(.groups-area,.grid-area) > :is(.board-row,.free-bar,app-card-grid-filters)',
+          ':scope > .is-open:not(.is-board), :scope > :is(.groups-area,.grid-area) > :is(.board-row,.free-bar,app-card-grid-filters), .groups-list.is-free > .free-col',
         ),
       );
       if (next.length === this.watched.length && next.every((el, i) => this.watched[i] === el))
@@ -74,7 +74,7 @@ export class BoardOverlayDirective implements OnDestroy {
     }
     const origin = this.host.getBoundingClientRect();
     const edge = area.getBoundingClientRect().top;
-    const tools = this.watched.filter((el) => el !== panel);
+    const tools = this.watched.filter((el) => el !== panel && !el.matches('.free-col'));
     // A pinned row is measured where it stays. A row that has scrolled away, a sticky one the
     // board has pushed out included, is measured where it stands with the board at the top,
     // or the panel would cover it once the reader scrolls back up.
@@ -92,10 +92,7 @@ export class BoardOverlayDirective implements OnDestroy {
       row && filter && row.getBoundingClientRect().bottom > filter.getBoundingClientRect().top
         ? row.getBoundingClientRect().width
         : 0;
-    // Asked only before the drawer adds its room: a list that fits must not gain a scrollbar, and
-    // one that was already wider keeps its own.
-    if (!this.host.classList.contains('board-covered'))
-      scroller.classList.toggle('fits-width', scroller.scrollWidth <= scroller.clientWidth);
+    this.markFit(scroller);
     const width = panel.offsetWidth;
     this.reserved = Math.max(this.reserved, width);
     const top = Math.min(bottom, Math.max(0, origin.height - MIN_PANEL_HEIGHT));
@@ -104,6 +101,21 @@ export class BoardOverlayDirective implements OnDestroy {
     this.host.classList.add('board-covered');
     this.host.style.setProperty('--board-cover', width + 'px');
     this.host.style.setProperty('--board-reserve', this.reserved + 'px');
+  }
+
+  /**
+   * A free list whose columns fit must not gain a scrollbar for the drawer's room; a wider one
+   * keeps its own. Read from where the columns end, which that room does not move.
+   */
+  private markFit(list: HTMLElement) {
+    const end = list.querySelector(':scope > .col-insert-line:last-child');
+    if (!end) return;
+    const width =
+      end.getBoundingClientRect().right -
+      list.getBoundingClientRect().left +
+      list.scrollLeft +
+      parseFloat(getComputedStyle(list).paddingRight);
+    list.classList.toggle('fits-width', width <= list.clientWidth + 0.5);
   }
 
   @HostListener('focusin', ['$event.target'])

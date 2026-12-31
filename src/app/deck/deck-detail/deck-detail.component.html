@@ -1146,6 +1146,7 @@
           [attr.aria-labelledby]="
             sideTab === 'notes' || sideTab === 'tags' ? 'side-panel-title' : 'panel-' + sideTab
           "
+          [class.insights-body]="sideTab === 'stats'"
           [class.commander-body]="sideTab === 'commander'"
           [attr.tabindex]="sideTab === 'rules' ? -1 : null"
         >

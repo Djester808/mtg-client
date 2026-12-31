@@ -4807,7 +4807,9 @@ app-deck-detail {
 
     // The Insights switch is the first thing in its tab panel. Stats scroll the body under
     // it; Mana takes the room left and scrolls inside, as it did beside the switch.
-    &:has(> app-deck-insights-tabs) {
+    // A class, not :has(): a :has() before > * restyled every tile the binder drew
+    // (MtgEngine#552).
+    &.insights-body {
       display: flex;
       flex-direction: column;
       > * {
