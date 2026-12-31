@@ -277,6 +277,11 @@ for (const [screen, slots] of Object.entries(screens)) {
         await settleLayout(page);
         if (state !== 'good') {
           await fallback(art, id, kind);
+          if (state === 'large' && (id === 'profile' || id === 'forum-commander')) {
+            await expect(art.getByText("Picture didn't load")).toHaveCSS('display', 'none', {
+              timeout: 1500,
+            });
+          }
           if (id === 'forum-grid')
             expect((await art.locator('b').boundingBox())!.y).toBeGreaterThan(
               await page

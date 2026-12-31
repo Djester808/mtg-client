@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { repaintPage } from './support/repaint-page';
 import { fakeCamera } from './support/fake-camera';
 import {
   capture,
@@ -15,6 +16,8 @@ import {
   readInk,
   resize,
   settle,
+  settleLayout,
+  tokenDump,
   test,
   textScale,
 } from './support/kit';
@@ -72,12 +75,8 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
   await fonts(page, 'dejavu');
   await page.route('**/api/storage-locations', (r) => r.fulfill({ json: [] }));
   await openScreen(page, context, 'binder');
-  if (process.env['CAPTURE_DIR']) {
-    const dir = process.env['SCAN_ART_DIR'];
-    await page.route(art, (r) =>
-      dir ? r.fulfill({ path: join(dir, printing + '.jpg') }) : r.continue(),
-    );
-  }
+  const dir = process.env['SCAN_ART_DIR'];
+  if (dir) await page.route(art, (r) => r.fulfill({ path: join(dir, printing + '.jpg') }));
   const uploads: string[] = [];
   const requests: string[] = [];
   await page.route('**/api/vision/identify-card', (r) => {
@@ -142,11 +141,13 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
       )
       .toBe(true);
     for (const width of size.width === 375 ? [375, 320] : [size.width]) {
-      if (width !== page.viewportSize()!.width) await resize(page, { ...size, width });
+      if (width !== page.viewportSize()!.width)
+        await resize(page, { width, height: width === 320 ? 568 : size.height });
       for (const scale of [1, 2] as const) {
         await textScale(page, scale);
         await settle(page);
         const where = `${state}-${width}-x${scale}`;
+        if (size.width === 1280 && process.env['CAPTURE_DIR']) await repaintPage(page);
         await capture(page, where);
         await noHorizontalScroll(page, where);
         expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
@@ -244,3 +245,207 @@ test('a guess needs confirmation, a miss allows correction and a failed search c
   ]);
   expect(uploads).toEqual([read, miss]);
 });
+
+const doubleName = 'Invasion of New Capenna // Holy Frazzle-Cannon';
+const longBox = 'Long box under the desk, second shelf, binder of trade stock';
+
+for (const failed of [false, true]) {
+  test(
+    'scan review keeps both actions reachable with ' +
+      (failed ? 'a failed two-faced picture' : 'art and offline'),
+    async ({ page, context }, info) => {
+      test.skip(
+        !['se-375', 'phone-landscape', 'desktop-1280', 'forced-colors'].includes(info.project.name),
+      );
+      await page.addInitScript(fakeCamera);
+      await fonts(page, 'dejavu');
+      await page.route('**/api/storage-locations', (r) =>
+        r.fulfill({ json: [{ id: '10000000-0000-4000-8000-000000000000', name: longBox }] }),
+      );
+      await openScreen(page, context, 'binder');
+      const name = failed ? doubleName : bolt.name;
+      const image = '/test-pictures/scan.jpg';
+      const dir = process.env['SCAN_ART_DIR'];
+      let release!: () => void;
+      const pending = new Promise<void>((resolve) => (release = resolve));
+      await page.route('**' + image, async (r) => {
+        await pending;
+        return failed
+          ? r.abort()
+          : r.fulfill({
+              path: dir
+                ? join(dir, printing + '.jpg')
+                : join(__dirname, 'fixtures', 'placeholder.png'),
+            });
+      });
+      const edition = {
+        setCode: failed ? 'mom' : 'm11',
+        setName: failed ? 'March of the Machine' : 'Magic 2011',
+        collectorNumber: failed ? '238' : '149',
+        scryfallId: printing,
+      };
+      await page.route('**/api/vision/identify-card', (r) => {
+        expect(r.request().method()).toBe('POST');
+        expect(r.request().postDataJSON()).toEqual({
+          imageBase64: expect.stringMatching(/^\/9j\//),
+        });
+        return r.fulfill({
+          json: { ...edition, cardName: name, oracleId, verified: true, error: null },
+        });
+      });
+      const face = {
+        ...bolt,
+        ...edition,
+        name,
+        imageUriNormal: image,
+        imageUriSmall: image,
+        ...(failed
+          ? { cardTypes: ['Battle'], manaCost: '{W}{B}' }
+          : { oracleText: 'Lightning Bolt deals 3 damage to any target.' }),
+      };
+      await page.route('**/api/cards/' + oracleId, (r) => r.fulfill({ json: face }));
+      await page.route('**/api/cards/' + oracleId + '/printings', (r) =>
+        r.fulfill({ json: [face] }),
+      );
+      await page.getByRole('button', { name: 'Scan', exact: true }).click();
+      await page.getByRole('button', { name: 'Open Camera' }).click();
+      const modal = page.locator('.scanner-modal');
+      const bar = modal.locator('.result-actions');
+      const buttons = bar.locator('button');
+      await expect(modal.locator('.result-name')).toHaveText(name);
+      await expect(modal.locator('.printing-thumb')).toBeChecked();
+      const touch = !!info.project.use.hasTouch;
+      const size = page.viewportSize()!;
+      // Scroll offsets snap to pixels, while flex content can end between pixels.
+      const barBox = () =>
+        bar.evaluate((el) => {
+          const { x, y, width, height } = el.getBoundingClientRect();
+          return { x, y: Math.round(y), width, height };
+        });
+      const box = await barBox();
+      release();
+      if (failed) await expect(modal.locator('.result-img')).toHaveClass(/no-cover/);
+      else await modal.locator('.result-img img').evaluate((img: HTMLImageElement) => img.decode());
+      await settle(page);
+      expect.soft(await barBox()).toEqual(box);
+      const cdp = await context.newCDPSession(page);
+      const swipe = async () => {
+        const { height } = page.viewportSize()!;
+        const at = (y: number) => [{ x: 22, y }];
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchStart',
+          touchPoints: at(height - 130),
+        });
+        for (let i = 1; i <= 5; i++)
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: at(height - 130 - (i * (height - 180)) / 5),
+          });
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      };
+      // `large` is 320 px at 200% text, where the actions are in the flow. `enlarged` is the app's
+      // largest text setting, where they still stay in view.
+      const check = async (state: string, large = false, enlarged = false) => {
+        const id = 'review-' + state + (large ? '-320' : enlarged ? '-text' : '');
+        await settleLayout(page);
+        if (!touch && process.env['CAPTURE_DIR']) await repaintPage(page);
+        await capture(page, id);
+        await tokenDump(buttons, id);
+        await noHorizontalScroll(page, id);
+        await noCutText(page, '.result-name-row', { where: id });
+        if (touch && !large && !enlarged) {
+          const picture = (await modal.locator('.result-img').boundingBox())!;
+          expect.soft(picture.width).toBe(84);
+          expect
+            .soft((await modal.locator('.result-info').boundingBox())!.x)
+            .toBeGreaterThan(picture.x + picture.width);
+        }
+        await expect(buttons).toHaveCount(2);
+        const hit = () =>
+          buttons.evaluateAll((items) =>
+            items.map((el) => {
+              const b = el.getBoundingClientRect();
+              return (
+                b.top >= 0 &&
+                b.bottom <= innerHeight &&
+                el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2))
+              );
+            }),
+          );
+        const first = await barBox();
+        if (!large) expect.soft(await hit(), id).toEqual([true, true]);
+        expect.soft(await modal.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+        if (!touch) return;
+        // In the flow, the actions start below the window.
+        if (large) expect.soft(first.y, id).toBeGreaterThan(page.viewportSize()!.height);
+        const remaining = () =>
+          modal.evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+        for (let i = 0; i < 6 && (await remaining()) > 1; i++) {
+          await swipe();
+          await page.waitForTimeout(200);
+        }
+        expect.soft(await remaining()).toBeLessThanOrEqual(1);
+        await capture(page, id + '-end');
+        await tokenDump(buttons, id + '-end');
+        expect.soft(await hit(), id + ' end').toEqual([true, true]);
+        if (!large) expect.soft(await barBox()).toEqual(first);
+        const finish = (await modal.locator('.finish-options').boundingBox())!;
+        expect.soft(finish.y + finish.height).toBeLessThanOrEqual((await barBox())!.y);
+      };
+      const state = failed ? 'failed-long' : 'certain';
+      await check(state);
+      if (touch) {
+        const foil = modal.getByRole('radio', { name: 'Foil', exact: true });
+        await foil.click();
+        await expect(foil).toBeChecked();
+        await settleLayout(page);
+        expect.soft(await barBox()).toEqual(box);
+        // 125% is where the app starts to call text large, and 160% is as far as its setting goes.
+        for (const percent of [125, 160]) {
+          await page.evaluate((scale) => {
+            const root = document.documentElement;
+            root.style.setProperty('--text-scale', String(scale));
+            root.setAttribute('data-large-text', '');
+          }, percent / 100);
+          await modal.evaluate((el) => (el.scrollTop = 0));
+          await check(state + '-' + percent, false, true);
+        }
+        await textScale(page, 1);
+        await modal.evaluate((el) => (el.scrollTop = 0));
+        await settleLayout(page);
+      }
+      const large = async (label: string) => {
+        await resize(page, { width: 320, height: 568 });
+        await textScale(page, 2);
+        await modal.evaluate((el) => (el.scrollTop = 0));
+        await check(label, true);
+        await textScale(page, 1);
+        await resize(page, size);
+      };
+      if (size.width === 375) {
+        await large(state);
+        await page.evaluate(() =>
+          document.documentElement.style.setProperty('--safe-bottom', '34px'),
+        );
+        await settleLayout(page);
+        expect.soft((await barBox()).y).toBe(box.y - 34);
+        await page.evaluate(() => document.documentElement.style.removeProperty('--safe-bottom'));
+      }
+      if (!failed) {
+        if (touch) {
+          await modal.getByRole('button', { name: /Filing into/ }).click();
+          await page.getByRole('option', { name: longBox }).click();
+          await expect(
+            modal.getByRole('button', { name: 'Filing into: ' + longBox }),
+          ).toBeVisible();
+          await settleLayout(page);
+          expect.soft(await barBox()).toEqual(box);
+        }
+        await context.setOffline(true);
+        await expect(modal.getByRole('button', { name: /Filing into/ })).toBeDisabled();
+        await check('offline');
+        if (size.width === 375) await large('offline');
+      }
+    },
+  );
+}
