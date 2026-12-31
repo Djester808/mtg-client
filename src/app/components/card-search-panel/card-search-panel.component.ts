@@ -627,6 +627,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   previewPrintings: PrintingDto[] = [];
   previewScryfallId: string | null = null;
   previewFlipped = false;
+  /** The window was opened on a named printing, which the list may leave out. */
+  private previewPinned = false;
 
   // ---- Internal -----------------------------------------------------
 
@@ -679,7 +681,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         if (this.previewCard?.oracleId === oracleId) {
           this.previewPrintings = printings;
           // Build may have opened a saved deck copy outside the returned list.
-          if (!this.previewScryfallId || this.previewScryfallId === this.previewCard.scryfallId)
+          if (!this.previewPinned)
             this.previewScryfallId = shownPrintingId(
               printings,
               this.previewCard,
@@ -1275,9 +1277,15 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return printings?.length === 1 ? printings[0].scryfallId : undefined;
   }
 
-  /** The API lists available finishes in regular, foil, etched order. */
+  /**
+   * The API lists available finishes in regular, foil, etched order. The card's own finishes
+   * speak for its own printing only; another one gets a regular copy until its list tells.
+   */
   defaultFinish(card: CardDto, id?: string | null): CardFinish {
-    return this.counterFinishes(card.oracleId, id)?.[0] ?? card.finishes?.[0] ?? 'nonfoil';
+    const listed = this.counterFinishes(card.oracleId, id)?.[0];
+    if (listed) return listed;
+    const used = id === undefined ? (this.addPrintingId(card.oracleId) ?? card.scryfallId) : id;
+    return (used && used === card.scryfallId ? card.finishes?.[0] : undefined) ?? 'nonfoil';
   }
 
   addCard(card: CardDto, e?: Event, finish: CardFinish = this.defaultFinish(card)): void {
@@ -1374,17 +1382,20 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @ViewChild(CardModalComponent) private previewModal?: CardModalComponent;
 
+  /** `printing` is null for a deck row that saved none: its own card's picture is on the row. */
   openPreview(card: CardDto, printing?: string | null): void {
     this.previewCard = card;
     this.previewFlipped = false;
     const cached = this.printings.cached(card.oracleId);
     this.previewPrintings = cached ?? [];
+    const named = printing === null ? card.scryfallId : printing;
+    this.previewPinned = !!named;
     this.previewScryfallId =
-      printing ??
+      named ||
       shownPrintingId(
         this.previewPrintings,
         card,
-        this.searchSelectedScryfallId.get(card.oracleId),
+        printing === null ? undefined : this.searchSelectedScryfallId.get(card.oracleId),
       );
     if (!cached) this.loadPrintings(card.oracleId);
     this.cdr.markForCheck();

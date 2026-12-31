@@ -1080,6 +1080,79 @@ describe('DeckBuildComponent', () => {
     host.querySelector('.results img')?.dispatchEvent(new Event('load'));
   }));
 
+  const printingsRequest = () =>
+    TestBed.inject(HttpTestingController).expectOne('/api/cards/' + card.oracleId + '/printings');
+
+  /** Opens the card window from the deck list's one row, holding `held`. */
+  function openHeld(held: Record<string, unknown>) {
+    phone.set(false);
+    fixture.componentRef.setInput('deck', { ...deck, cards: [{ ...row, ...held }] });
+    fixture.detectChanges();
+  }
+
+  it('keeps the window on a saved copy that the list leaves out', fakeAsync(() => {
+    const steps = buildSteps();
+    openHeld({ scryfallId: 'digital', cardDetails: { ...card, scryfallId: 'digital' } });
+    searchPage().flush([]);
+    click('.deck-list .details');
+    printingsRequest().flush([{ scryfallId: 'paper', setCode: 'm21', collectorNumber: '1' }]);
+    fixture.detectChanges();
+    expect(build.panel.previewScryfallId).toBe('digital');
+    build.panel.addPreviewCard();
+    expect(steps.map((s) => s.row.scryfallId)).toEqual(['digital']);
+    build.panel.closePreview();
+    flush();
+  }));
+
+  it('opens a held row without a printing on its own picture, not the searched one', fakeAsync(() => {
+    openHeld({
+      scryfallId: null,
+      cardDetails: { ...card, setCode: 'm21', collectorNumber: '1' },
+    });
+    searchPage().flush([{ ...card, scryfallId: 'searched' }]);
+    printingsRequest().flush([
+      { scryfallId: 'searched', setCode: 'slc', collectorNumber: '114' },
+      { scryfallId: 'shown', setCode: 'm21', collectorNumber: '1' },
+    ]);
+    fixture.detectChanges();
+    click('.deck-list .details');
+    expect(build.panel.previewScryfallId).toBe('shown');
+    build.panel.closePreview();
+    flush();
+  }));
+
+  for (const answer of ['late', 'failed'])
+    it(
+      'adds a regular copy to a held printing when the list is ' + answer,
+      fakeAsync(() => {
+        const steps = buildSteps();
+        fixture.detectChanges();
+        searchPage().flush([{ ...printed(), finishes: ['foil'] }]);
+        fixture.detectChanges();
+        if (answer === 'failed')
+          printingsRequest().flush(null, { status: 503, statusText: 'Unavailable' });
+        click('.results .steps button:last-child');
+        expect(steps.map((s) => [s.row.scryfallId, s.finish])).toEqual([['a', undefined]]);
+        if (answer === 'late') printingsRequest().flush([]);
+        host.querySelector('.results img')?.dispatchEvent(new Event('load'));
+        flush();
+      }),
+    );
+
+  for (const finish of ['foil', 'etched'])
+    it(
+      'adds the ' + finish + '-only finish from the deck list',
+      fakeAsync(() => {
+        const steps = buildSteps();
+        openHeld({ cardDetails: { ...card, scryfallId: 'a', finishes: [finish] } });
+        searchPage().flush([]);
+        fixture.detectChanges();
+        click('.deck-list [aria-label="Add one Island to Main"]');
+        expect(steps.map((s) => [s.row.scryfallId, s.finish])).toEqual([['a', finish]]);
+        flush();
+      }),
+    );
+
   it('uses no oracle id as a printing before and after failed printing lookup', fakeAsync(() => {
     const ids: unknown[] = [];
     TestBed.inject(ScannedActionsSubject).subscribe((a) => {

@@ -1103,6 +1103,33 @@ describe('CardSearchPanelComponent — eager printing load & auto-select', () =>
     expect(component.addErrors.has('signet')).toBeFalse();
   }));
 
+  it('adds an etched-only printing as etched', fakeAsync(() => {
+    initComponent(fixture);
+    const etched = { ...result, finishes: ['etched'] as ['etched'] };
+    printings.seed('signet', [usual, { ...match, finishes: ['etched'] }]);
+    const add = spyOn(component.cardAdd, 'emit');
+    search('signet', etched);
+    component.addCard(etched);
+    expect(add).toHaveBeenCalledWith(
+      jasmine.objectContaining({ scryfallId: 'match', foil: false, etched: true }),
+    );
+  }));
+
+  it('shows on a commander result the printing Choose adds', fakeAsync(() => {
+    fixture.componentRef.setInput('commanderFilter', true);
+    initComponent(fixture);
+    printings.seed('signet', [usual]);
+    const add = spyOn(component.cardAdd, 'emit');
+    search('signet', { ...result, imageUriNormal: 'gone.jpg', commanderFormats: ['commander'] });
+    fixture.detectChanges();
+    const shown = fixture.nativeElement.querySelector('.commander-result img') as HTMLImageElement;
+    fixture.nativeElement.querySelector('.commander-result .add-result-btn').click();
+    expect(add).toHaveBeenCalledWith(jasmine.objectContaining({ scryfallId: 'usual' }));
+    expect(shown.getAttribute('src')).toBe('usual.jpg');
+    shown.dispatchEvent(new Event('load'));
+    flush();
+  }));
+
   it('matches the set and number for older search responses without a printing id', fakeAsync(() => {
     initComponent(fixture);
     printings.seed('signet', [usual, match]);

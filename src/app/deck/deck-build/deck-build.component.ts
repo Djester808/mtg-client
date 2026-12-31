@@ -194,7 +194,10 @@ export class DeckBuildComponent implements OnInit {
           ?.focus({ preventScroll: true });
       else this.focusField();
     }
-    this.state.change(row, delta);
+    const { scryfallId, cardDetails } = row;
+    const finish =
+      scryfallId && cardDetails ? this.panel.defaultFinish(cardDetails, scryfallId) : undefined;
+    this.state.change(row, delta, finish);
   }
   /**
    * The deck's row for the result's printing. Until a result without an id has its list,
