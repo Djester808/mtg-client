@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { openPage, pageData } from './support/page-data';
 import { openDeckView, pickDeckLayout } from './support/deck-view';
 import { capture, expect, noCutText, resize, settle, test, textScale } from './support/kit';
@@ -113,6 +113,43 @@ async function measure(page: Page, deck: boolean, list = false) {
   );
 }
 
+async function shoot(page: Page, width: number, name: string) {
+  await settle(page);
+  if (process.env['CAPTURE_DIR']) {
+    await page
+      .locator('img:visible')
+      .evaluateAll((images) =>
+        Promise.all(
+          images
+            .filter((el) => el.getBoundingClientRect().top < innerHeight)
+            .map((el) => (el as HTMLImageElement).decode().catch(() => undefined)),
+        ),
+      );
+  }
+  await capture(page, width + '-' + name);
+  expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+}
+
+/** Each step of the size slider widens the cards and never the page; ends at 100%. */
+async function stepCardSize(page: Page, size: Locator, column: Locator) {
+  await size.press('Home');
+  let previous = 0;
+  for (let step = 50; step <= 200; step += 25) {
+    if (step > 50) await size.press('ArrowRight');
+    await expect(size).toHaveValue(String(step));
+    const card = (await column.boundingBox())!.width;
+    expect.soft(card, step + '% after ' + previous).toBeGreaterThan(previous);
+    expect.soft(card).toBeLessThanOrEqual((260 * step) / 100);
+    expect
+      .soft(await page.locator('.groups-area').evaluate((e) => e.scrollWidth - e.clientWidth))
+      .toBe(0);
+    previous = card;
+  }
+  await size.press('Home');
+  await size.press('ArrowRight');
+  await size.press('ArrowRight');
+}
+
 for (const [project, views] of Object.entries(sizes))
   for (const [width, height] of views) {
     test('Deck and collection share page geometry at ' + width, async ({ page }, info) => {
@@ -120,22 +157,7 @@ for (const [project, views] of Object.entries(sizes))
       test.setTimeout(150000);
       await resize(page, { width, height });
       await pageData(page, 'normal');
-      const photo = async (name: string) => {
-        await settle(page);
-        if (process.env['CAPTURE_DIR']) {
-          await page
-            .locator('img:visible')
-            .evaluateAll((images) =>
-              Promise.all(
-                images
-                  .filter((el) => el.getBoundingClientRect().top < innerHeight)
-                  .map((el) => (el as HTMLImageElement).decode().catch(() => undefined)),
-              ),
-            );
-        }
-        await capture(page, width + '-' + name);
-        expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
-      };
+      const photo = (name: string) => shoot(page, width, name);
       await openPage(page, 'deck', 'normal');
       await pickDeckLayout(page, 'Stacks');
       await photo('stacks');
@@ -218,25 +240,7 @@ for (const [project, views] of Object.entries(sizes))
       }
       const panel = await openDeckView(page);
       await photo('view');
-      if (width >= 1280) {
-        const size = panel.getByRole('slider');
-        await size.press('Home');
-        let previous = 0;
-        for (let step = 50; step <= 200; step += 25) {
-          if (step > 50) await size.press('ArrowRight');
-          await expect(size).toHaveValue(String(step));
-          const card = (await columns.first().boundingBox())!.width;
-          expect.soft(card, step + '% after ' + previous).toBeGreaterThan(previous);
-          expect.soft(card).toBeLessThanOrEqual((260 * step) / 100);
-          expect
-            .soft(await page.locator('.groups-area').evaluate((e) => e.scrollWidth - e.clientWidth))
-            .toBe(0);
-          previous = card;
-        }
-        await size.press('Home');
-        await size.press('ArrowRight');
-        await size.press('ArrowRight');
-      }
+      if (width >= 1280) await stepCardSize(page, panel.getByRole('slider'), columns.first());
       const build = panel.locator('app-build-toggle button');
       const layout = await panel.locator('.layout-line button').evaluateAll((buttons) =>
         buttons.map((button) => {

@@ -26,6 +26,8 @@ export type Screen = keyof typeof screens;
 export const names = {
   words: 'The Grand Archive of Forgotten Ink, Trades and Wants, Vol. 2',
   solid: 'TheGrandArchiveOfForgottenInkTradesAndWantsVolumeTwentySeven',
+  // Full data under the normal page's name, to tell the name's height from everything else.
+  short: 'Layout check',
 };
 export type Name = keyof typeof names;
 const tags = [
@@ -44,7 +46,7 @@ const id = (base: string, i: number) => base.slice(0, -6) + String(i + 1).padSta
 const count = { empty: 0, normal: 100, full: 250 };
 const tileCount = { empty: 0, normal: 1, full: 200 };
 
-export async function pageData(page: Page, size: Size, variant: Name = 'words') {
+export async function pageData(page: Page, size: Size, variant: Name = 'words', tagged = true) {
   await fonts(page, 'dejavu');
   await routeFixtures(page);
   await sweepFixtures(page, 'deck-detail');
@@ -100,7 +102,7 @@ export async function pageData(page: Page, size: Size, variant: Name = 'words') 
     name,
     cards,
     format: 'commander',
-    tags: full ? tags : [],
+    tags: full && tagged ? tags : [],
     commanderOracleId: cards[0]?.oracleId ?? null,
     secondaryCommanderOracleId: full ? cards[1].oracleId : null,
     coverUri: null,
