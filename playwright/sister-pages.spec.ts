@@ -157,6 +157,9 @@ for (const [project, views] of Object.entries(sizes))
       test.setTimeout(150000);
       await resize(page, { width, height });
       await pageData(page, 'normal');
+      // Use the fixture's real printings for captures. CI keeps the kit's isolated images.
+      if (process.env['CAPTURE_DIR'])
+        await page.route('https://cards.scryfall.io/**', (r) => r.continue());
       const photo = (name: string) => shoot(page, width, name);
       await openPage(page, 'deck', 'normal');
       await pickDeckLayout(page, 'Stacks');

@@ -41,6 +41,9 @@ const tags = [
   'Tokens',
   'Spellbook',
 ];
+const twelve = (of: (n: number) => string) => Array.from({ length: 12 }, (_, i) => of(i + 1));
+export const columnNames = twelve((n) => 'Spells and permanent synergies for turn ' + n);
+export const locationNames = twelve((n) => 'Trade binder shelf ' + n);
 const commanders = ['Brinelin, the Moon Kraken', 'Tormod, the Desecrator'];
 const id = (base: string, i: number) => base.slice(0, -6) + String(i + 1).padStart(6, '0');
 const count = { empty: 0, normal: 100, full: 250 };
@@ -55,10 +58,7 @@ export async function pageData(page: Page, size: Size, variant: Name = 'words', 
   const seed = deck100();
   const unitPrice = full ? 1234.56 : 1.25;
   const boxes = full
-    ? Array.from({ length: 12 }, (_, i) => ({
-        id: id(locations[0].id, i),
-        name: 'Trade binder shelf ' + (i + 1),
-      }))
+    ? locationNames.map((name, i) => ({ id: id(locations[0].id, i), name }))
     : locations;
   // Keep all seven nonland buckets and lands in the sister-page stacks. cardId is the oracle id.
   function row(i: number): CollectionCardDto {
@@ -113,6 +113,10 @@ export async function pageData(page: Page, size: Size, variant: Name = 'words', 
     legality: {
       isLegal: false,
       cardCount: cards.length,
+      // Commander has one size, so the header counts against it: "250/100", the widest form.
+      // Normal keeps the bare "100 cards": sister-pages compares that width with the binder's.
+      minCards: full ? 100 : null,
+      maxCards: full ? 100 : null,
       issues: full
         ? ['DeckSize']
         : cards.length
@@ -130,9 +134,9 @@ export async function pageData(page: Page, size: Size, variant: Name = 'words', 
     },
   };
   if (full) {
-    const columns = Array.from({ length: 12 }, (_, i) => ({
+    const columns = columnNames.map((label, i) => ({
       id: 'column-' + i,
-      label: 'Spells and permanent synergies for turn ' + (i + 1),
+      label,
       cardIds: cards.filter((_, j) => j % 12 === i).map((c) => c.id),
     }));
     await page.addInitScript(

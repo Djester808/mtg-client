@@ -17,10 +17,13 @@ import {
   pageData,
   screens,
   names,
+  columnNames,
+  locationNames,
   type Screen,
   type Size,
   type Name,
 } from './support/page-data';
+import { pickDeckLayout } from './support/deck-view';
 import { repaintPage } from './support/repaint-page';
 
 async function controlOverlaps(page: Page) {
@@ -91,6 +94,35 @@ async function geometry(page: Page, screen: Screen) {
   }, screens[screen]);
 }
 
+// What each header must offer, by the name a screen reader says. A control that is gone in
+// every size of data would pass the comparisons, so each one is asked for here.
+const controls: Record<Screen, (string | RegExp)[]> = {
+  deck: [
+    'Back to decks',
+    'Set a cover image',
+    /^Commander ·/,
+    /^Commander:/,
+    'Insights',
+    'More',
+    'Add cards',
+  ],
+  binder: ['Collections', 'Set a cover image', 'Insights', 'Import', 'Export', 'Scan', 'Add cards'],
+  decks: ['Home', 'Import', 'Build with AI', 'New Deck'],
+  collections: ['Home', 'New Collection'],
+};
+
+async function expectControls(page: Page, screen: Screen) {
+  const header = page.locator(screens[screen].header);
+  const wide = screen === 'deck' && page.viewportSize()!.width >= 1280;
+  for (const name of [...controls[screen], ...(wide ? ['Rename deck'] : [])]) {
+    const options = { name, exact: true };
+    await expect(
+      header.getByRole('button', options).or(header.getByRole('link', options)),
+      screen + ' header control ' + name,
+    ).toBeVisible();
+  }
+}
+
 const projects = ['se-375', 'ipad-744', 'desktop-1280', 'desktop-1920'];
 const variants: Name[] = ['words', 'solid'];
 
@@ -105,8 +137,8 @@ async function show(
   await openPage(page, screen, size);
   await settle(page);
   await settleLayout(page);
+  await expectControls(page, screen);
   const boxes = await geometry(page, screen);
-  expect(Object.keys(boxes).length, screen + ' header controls').toBeGreaterThan(4);
   if (size === 'empty') await expect(page.locator(screens[screen].item)).toHaveCount(0);
   else expect(boxes['first card top'], screen + ' first item').toBeDefined();
   return boxes;
@@ -117,7 +149,7 @@ function compare(normal: Record<string, number>, full: Record<string, number>, l
   const diff = Array.from(keys)
     .filter((k) => !(Math.abs(normal[k] - full[k]) <= 1))
     .map((k) => k + ' ' + normal[k] + ' -> ' + full[k]);
-  expect.soft(diff, label + ' normal to full (px)').toEqual([]);
+  expect.soft(diff, label + ' (px)').toEqual([]);
 }
 
 async function check(page: Page, screen: Screen, size: Size, variant: Name) {
@@ -136,7 +168,7 @@ async function check(page: Page, screen: Screen, size: Size, variant: Name) {
       await expect(page.locator('.collection-paging')).toContainText('Page 1 of 100');
     if (screen === 'deck') {
       await expect(page.locator('.deck-status-btn')).toContainText('5 to fix');
-      await expect(page.locator('.deck-count')).toContainText('250 cards');
+      await expect(page.locator('.deck-count')).toContainText('250/100 cards');
       if (page.viewportSize()!.width >= 1280) {
         const summary = page.locator('.deck-tag-summary');
         await expect(summary).toBeVisible();
@@ -167,12 +199,14 @@ async function check(page: Page, screen: Screen, size: Size, variant: Name) {
     scope,
     clamped ? ['.header-title .header-name'] : [],
   );
-  // A wide header cuts a long commander name. The button's hover text is the way to read it.
+  // Known fault, MtgEngine#1186: from 1600 px the header cuts a long commander name. A title
+  // is no way to read a name; only this one entry is let through until #1186 is fixed. The
+  // hover text must still not lose either commander.
   const commanderCut = screen === 'deck' && size === 'full' && page.viewportSize()!.width >= 1600;
   if (commanderCut)
     await expect(page.locator('.detail-header .tool-btn--cmdr')).toHaveAttribute(
       'title',
-      /Brinelin, the Moon Kraken/,
+      'Brinelin, the Moon Kraken + Tormod, the Desecrator',
     );
   const clipped = (
     await findClippedControls(page, scope, ['[inert]', 'app-card-search-panel:not(.is-open)'])
@@ -214,7 +248,7 @@ for (const screen of Object.keys(screens) as Screen[]) {
       const detail = screen === 'deck' || screen === 'binder';
       const normal = !detail && size === 'full' ? await show(page, screen, 'normal') : null;
       const full = await check(page, screen, size, 'words');
-      if (normal) compare(normal, full, screen);
+      if (normal) compare(normal, full, screen + ' normal to full');
       if (detail && size === 'full') await check(page, screen, size, 'solid');
       expect(errors, screen + ' ' + size + ' console').toEqual([]);
     });
@@ -242,9 +276,26 @@ test('deck header grows for a long name only, never for tags', async ({ page }) 
         ([k]) => !/(deck-tag-summary|tool-btn--cmdr) (x|width)$/.test(k),
       ),
     );
+  const normal = await show(page, 'deck', 'normal');
   const plain = await show(page, 'deck', 'full', 'short', false);
   const tagged = await show(page, 'deck', 'full', 'short');
-  compare(fixed(plain), fixed(tagged), '30 tags');
+  // Under the same name: header height, button places and the first card, as on the lists.
+  // A phone has its own case below: a high price takes a line of its own there.
+  if (page.viewportSize()!.width >= 640) {
+    // The commander button is as wide as its name (up to a cap). In the wide header its group
+    // is at the right, so the status button before it starts that much further left (148 px at
+    // 1920). Exactly that much, and nothing else.
+    const key = (end: string) => Object.keys(tagged).find((k) => k.endsWith(end))!;
+    const cmdr = key('tool-btn--cmdr width');
+    const wider = page.viewportSize()!.width >= 1280 ? tagged[cmdr] - normal[cmdr] : 0;
+    const status = key('deck-status-btn x');
+    compare(
+      fixed(normal),
+      fixed({ ...tagged, [status]: tagged[status] + wider }),
+      'deck normal to full',
+    );
+  }
+  compare(fixed(plain), fixed(tagged), 'deck 0 to 30 tags');
   const short = await deckName(page, 'short');
   for (const variant of variants) {
     const long = await show(page, 'deck', 'full', variant);
@@ -259,11 +310,23 @@ test('deck header grows for a long name only, never for tags', async ({ page }) 
   }
 });
 
+// On a phone "250/100 cards" and a six-figure price take two lines: the header is 12 px
+// higher than with normal data. A fault in the app, part of MtgEngine#1163 still open.
+test.fixme('deck header keeps its height on a phone with a high price', async ({ page }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  const normal = await show(page, 'deck', 'normal');
+  compare(normal, await show(page, 'deck', 'full', 'short'), 'deck normal to full');
+});
+
 // The binder's long name and description move its actions and first card (MtgEngine#1170).
 test.fixme('binder keeps header and first card geometry with full data', async ({ page }) => {
   const normal = await show(page, 'binder', 'normal');
   for (const variant of variants)
-    compare(normal, await show(page, 'binder', 'full', variant), 'binder ' + variant);
+    compare(
+      normal,
+      await show(page, 'binder', 'full', variant),
+      'binder normal to full ' + variant,
+    );
 });
 
 test('deck actions remain readable at 320 px with double text', async ({ page }, info) => {
@@ -287,6 +350,92 @@ test.fixme('Collections shows the description at 320 px with double text', async
   await resize(page, { width: 320, height: 568 });
   await textScale(page, 2);
   expect(await findTextLayout(page, 'main.app-content')).toEqual({ cut: [], overlap: [] });
+});
+
+/** The shown name is whole and nothing is drawn over it. Found by its words, not by classes. */
+function nameFaults(page: Page, labels: string[]) {
+  return page.locator('main.app-content').evaluate((main, labels) => {
+    const faults: string[] = [];
+    const shown = (el: Element) => el.checkVisibility({ checkVisibilityCSS: true });
+    const linesOf = (node: Node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return Array.from(range.getClientRects()).filter((r) => r.width > 1 && r.height > 1);
+    };
+    const texts: Text[] = [];
+    const walker = document.createTreeWalker(main, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const el = n.parentElement!;
+      if (n.textContent!.trim() && shown(el) && !el.closest('[inert],.sr-only'))
+        texts.push(n as Text);
+    }
+    const controls = Array.from(
+      main.querySelectorAll('button,input,select,[role=button],[draggable=true]'),
+    ).filter((el) => shown(el) && !el.closest('[inert]'));
+    const hit = (a: DOMRect, b: DOMRect) =>
+      Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
+      Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
+    for (const label of labels) {
+      const found = texts.filter((t) => t.textContent!.trim() === label);
+      if (found.length !== 1) {
+        faults.push(label + ': shown ' + found.length + ' times');
+        continue;
+      }
+      const [text] = found;
+      const lines = linesOf(text);
+      // Inside every box that hides what runs past it, up to the board, which scrolls.
+      for (let a = text.parentElement; a && a !== main; a = a.parentElement) {
+        const style = getComputedStyle(a);
+        if (style.overflowX === 'visible' && style.overflowY === 'visible') continue;
+        if (/auto|scroll/.test(style.overflowX + style.overflowY)) break;
+        const box = a.getBoundingClientRect();
+        // An ellipsis shortens the text's own rectangles, so ask the box what it holds too.
+        if (
+          a.scrollWidth > a.clientWidth + 1 ||
+          a.scrollHeight > a.clientHeight + 1 ||
+          lines.some(
+            (r) =>
+              r.left < box.left - 1 ||
+              r.right > box.right + 1 ||
+              r.top < box.top - 1 ||
+              r.bottom > box.bottom + 1,
+          )
+        )
+          faults.push(label + ': cut by ' + a.className);
+      }
+      const over = [
+        ...texts.filter((t) => t !== text && linesOf(t).some((r) => lines.some((l) => hit(l, r)))),
+        ...controls.filter(
+          (c) => !c.contains(text) && lines.some((l) => hit(l, c.getBoundingClientRect())),
+        ),
+      ];
+      for (const o of over)
+        faults.push(label + ': overlaps ' + (o.textContent?.trim() || o.nodeName).slice(0, 30));
+    }
+    return faults;
+  }, labels);
+}
+
+test('deck full shows all 12 long column names in Free arrange', async ({ page }) => {
+  await show(page, 'deck', 'full');
+  await pickDeckLayout(page, 'Free arrange');
+  await settle(page);
+  await settleLayout(page);
+  expect(await nameFaults(page, columnNames)).toEqual([]);
+});
+
+test('binder full offers all 12 storage locations, each name whole', async ({ page }) => {
+  await show(page, 'binder', 'full');
+  await page.locator('.filters-trigger').click();
+  await page.getByRole('combobox', { name: /^Location:/ }).click();
+  // "Location" in a phone's sheet, "Locations" in the desktop list.
+  const list = page.getByRole('listbox', { name: /^Locations?$/ });
+  for (const location of locationNames) {
+    const option = list.getByRole('option', { name: location, exact: true });
+    await option.scrollIntoViewIfNeeded();
+    await expect(option).toBeInViewport({ ratio: 0.99 });
+  }
+  expect(await findTextLayout(page, '[role=listbox]')).toEqual({ cut: [], overlap: [] });
 });
 
 // The full size of each page as it opens: the first screen, not all 100 or 200 entries.
