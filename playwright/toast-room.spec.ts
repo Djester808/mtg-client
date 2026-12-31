@@ -7,6 +7,7 @@ import {
   noCutText,
   noHorizontalScroll,
   openRoute,
+  openScreen,
   resize,
   settle,
   test,
@@ -124,3 +125,46 @@ for (const [width, height, scale] of [
     await check(box, 'the comment box in use', 'comment');
   });
 }
+
+test('a binder Build error stays above Undo and clear of Insights and the name', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.getByRole('button', { name: /^View:/ }).click();
+  await page
+    .getByRole('dialog', { name: 'View', exact: true })
+    .getByRole('button', { name: 'Build', exact: true })
+    .click();
+  await page.locator('.side-list-row').first().waitFor();
+  await settle(page);
+  await page.evaluate(() => {
+    const ng = (window as unknown as { ng: Record<string, (x: unknown) => unknown> }).ng;
+    const host = ng['getComponent'](document.querySelector('app-collection-undo')) as {
+      username(): string;
+      undo: { show(change: object): void };
+    };
+    host.undo.show({
+      kind: 'edit',
+      owner: host.username(),
+      token: 'edit',
+      expires: Date.now() + 60000,
+      collections: [location.pathname.split('/').pop()],
+    });
+    ng['applyChanges'](host);
+  });
+  const undo = page.locator('.collection-undo-banner');
+  await expect(undo).toBeVisible();
+  await settle(page);
+  await raise(page, 'This card changed. Reload and try again.');
+  const toast = page.locator('.toast');
+  await expect(toast).toBeVisible();
+  await settle(page);
+  await capture(page, 'binder-build-error');
+  await apart(toast, page.locator('main h1'), 'the binder name');
+  await apart(toast, page.getByRole('button', { name: /Insights/ }).first(), 'Insights');
+  const box = (await toast.boundingBox())!;
+  expect(box.y + box.height).toBeCloseTo((await undo.boundingBox())!.y - 8, 0);
+});
