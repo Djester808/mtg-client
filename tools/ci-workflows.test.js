@@ -2,6 +2,7 @@ const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const { spawnSync } = require('node:child_process');
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 const load = (file) =>
@@ -146,6 +147,39 @@ test('a failing Playwright run fails its shard', () => {
   // The step as Actions runs it, with `npx` failing and the matrix values filled with a name.
   const script = `npx() { return 1; }\n${run.replace(/\$\{\{.*?\}\}/g, 'se-375')}`;
   assert.equal(spawnSync('bash', ['-e', '-c', script]).status, 1);
+});
+
+test('every split project has each of its parts, named as its --shard value', () => {
+  const parts = {};
+  for (const { name, project, shard } of ci.jobs['visual-shard'].strategy.matrix.include) {
+    const [n, of] = shard.split('/');
+    assert.equal(name, shard ? `${project}-${n}of${of}` : project);
+    (parts[project] ??= []).push(shard);
+  }
+  for (const [project, shards] of Object.entries(parts)) {
+    const total = shards.length;
+    const all = total === 1 ? [''] : shards.map((_, i) => `${i + 1}/${total}`);
+    assert.deepEqual(shards, all, project);
+  }
+});
+
+test('visual fails when one part of a split project uploaded no report', () => {
+  const { run } = ci.jobs['visual-result'].steps.find(
+    (s) => s.name === 'Every configured project has a shard',
+  );
+  const check = (blobs) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'blobs-'));
+    fs.mkdirSync(path.join(dir, 'all-blob-reports'));
+    for (const blob of blobs) fs.writeFileSync(path.join(dir, 'all-blob-reports', blob), '');
+    // Playwright's project list stands in for the config: one project, se-375.
+    const script = `npx() { :; }\njq() { echo se-375; }\n${run}`;
+    const { status } = spawnSync('bash', ['-e', '-c', script], { cwd: dir });
+    fs.rmSync(dir, { recursive: true });
+    return status;
+  };
+  const all = ['se-375-1of3.zip', 'se-375-2of3.zip', 'se-375-3of3.zip'];
+  assert.equal(check(all), 0);
+  for (const missing of all) assert.equal(check(all.filter((b) => b !== missing)), 1, missing);
 });
 
 test('visual passes only when the shards it waits for succeeded', () => {
