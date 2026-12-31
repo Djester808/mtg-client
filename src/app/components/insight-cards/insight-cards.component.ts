@@ -65,8 +65,9 @@ function offered(card: InsightCard, saved: Record<string, string>): View {
 }
 
 /**
- * The cards are items of the host's own layout, so the host is a wrapping flex row with a gap,
- * and it or an ancestor is the size container named panel.
+ * The cards are items of the host's own layout, so the host is a wrapping flex row with a gap.
+ * It or an ancestor is the size container named panel, and an ancestor with the panel's text
+ * size is the size container named insights.
  */
 @Component({
   selector: 'app-insight-cards',

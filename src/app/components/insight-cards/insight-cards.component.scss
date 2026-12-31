@@ -140,8 +140,8 @@ app-stats-chart.added ::ng-deep .columns {
     flex-basis: 48%;
   }
 }
-// Give two Movers columns room for the picture and the change.
-[data-section='movers'].art {
+// Give two Movers columns room for the picture and the change, in a compact panel too.
+:host [data-section='movers'].art {
   flex-basis: max(48%, 42em);
   align-self: flex-start;
 }
