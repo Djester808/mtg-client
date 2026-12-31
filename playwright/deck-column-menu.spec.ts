@@ -248,8 +248,8 @@ test('hover, open and focus paint a small box on the dots that covers no letter'
 test('the rename field has the heading size with a mouse and 16px under a finger', async ({
   page,
 }, info) => {
-  // Eight columns, so that the wide screen's headings are the small ones.
-  for (let i = 0; i < 6; i++) await page.locator('.add-col-btn').click();
+  // Twelve columns, so that even at 1920 a heading is under 11em and small.
+  for (let i = 0; i < 10; i++) await page.locator('.add-col-btn').click();
   await settle(page);
   const touch = !!info.project.use.hasTouch;
   if (!touch) await expect(labels(page).first()).toHaveCSS('font-size', '14px');
