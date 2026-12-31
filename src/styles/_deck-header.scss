@@ -165,6 +165,15 @@
       .deck-line--actions > .deck-insights-btn {
         flex-basis: max-content;
       }
+      // With display: contents, the empty rows need the same wrapping opportunities
+      // as their labelled controls. Allow two lines for the format and verdict.
+      .deck-line--facts[aria-hidden] > .deck-status-btn {
+        flex-basis: 100%;
+        min-height: max(var(--ctl-h), 2em + 10px);
+      }
+      .deck-line--actions[aria-hidden] > .deck-insights-btn {
+        flex-basis: 7.5em;
+      }
     }
   }
 
@@ -423,12 +432,19 @@
     min-width: var(--ctl-h);
   }
 
-  .detail-header .header-add-btn {
+  .detail-header .header-add-btn:not(.is-secondary) {
     @include ctl-button-variant(primary);
   }
 
-  // The empty board's button says the same words the same way.
-  .detail-body .add-btn-primary {
+  // Reserve the same rows while loading, without putting disabled controls in Tab order.
+  .deck-line--title > .deck-btn[aria-hidden],
+  .deck-meta-line[aria-hidden],
+  .deck-line[aria-hidden] {
+    visibility: hidden;
+  }
+
+  // The suggestions drawer keeps its sentence-case action.
+  .detail-body .sugg-empty-btn {
     text-transform: none;
     letter-spacing: normal;
   }

@@ -9,6 +9,9 @@ import { FORUM_POST, forumPost } from './support/forum-post';
 import { FIXTURE_USER } from './support/session';
 import {
   capture,
+  ctlHeight,
+  resize,
+  textScale,
   expect,
   fonts,
   openDialog,
@@ -21,7 +24,7 @@ import {
   tokenDump,
   COMMANDER_ROUTE,
 } from './support/kit';
-import { sharedTest } from './support/shared-parts';
+import { pagesFor, sharedTest } from './support/shared-parts';
 
 const collection = '/collection/' + binder.id;
 const forum = '/forum/' + FORUM_POST;
@@ -191,7 +194,7 @@ sharedTest('view menu', async (page, host) => {
   };
 });
 
-sharedTest('empty state', async (page, host) => {
+async function openEmpty(page: Page, host: string) {
   await routeFixtures(page);
   const path = { collections: '/collection', decks: '/deck', binder: collection, deck: DECK }[
     host
@@ -223,6 +226,10 @@ sharedTest('empty state', async (page, host) => {
     return r.fulfill({ json });
   });
   await visit(page, path, '.empty-state');
+}
+
+sharedTest('empty state', async (page, host) => {
+  await openEmpty(page, host);
   return {
     root: '.empty-state',
     points: {
@@ -232,6 +239,108 @@ sharedTest('empty state', async (page, host) => {
       action: ['button', 'center'],
     },
   };
+});
+
+test('empty pages show the whole primary action without scrolling', async ({ context }, info) => {
+  test.skip(!['se-375', 'desktop-1280', 'forced-colors'].includes(info.project.name));
+  for (const host of pagesFor('empty state')) {
+    const page = await context.newPage();
+    await fonts(page, 'dejavu');
+    await openEmpty(page, host);
+    await settleLayout(page);
+    const action = page.locator('.empty-state button');
+    await capture(page, 'primary-' + host);
+    await expect.soft(action, host).toBeInViewport({ ratio: 1, timeout: 1500 });
+    const [style] = await tokenDump(action);
+    expect
+      .soft(style.box.height, host)
+      .toBe(ctlHeight(info.project.use.hasTouch, page.viewportSize()!.width));
+    expect.soft(style.fontSize, host).toBe(info.project.use.hasTouch ? '14px' : '13px');
+    if (info.project.use.forcedColors !== 'active') {
+      const duplicate = page.locator(
+        'header .create-btn, .detail-header .add-btn, .header-add-btn',
+      );
+      const [header] = await tokenDump(duplicate);
+      expect.soft(style.background, host).toBe('rgb(184, 0, 224)');
+      expect.soft(header.background, host).toBe('rgb(27, 27, 31)');
+    }
+    if (host === 'deck') {
+      await context.setOffline(true);
+      await expect(action).toBeDisabled();
+      const look = () =>
+        action.evaluate((el) => {
+          const { backgroundColor, borderColor, transform } = getComputedStyle(el);
+          return { backgroundColor, borderColor, transform };
+        });
+      await page.mouse.move(0, 0);
+      await settleLayout(page);
+      const resting = await look();
+      await action.hover({ force: true });
+      await settleLayout(page);
+      expect.soft(await look(), 'a disabled button under the pointer').toEqual(resting);
+      // The pointer must reach the button itself, or its reason is never shown.
+      expect
+        .soft(
+          await action.evaluate((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+            return hit?.closest('[title]')?.getAttribute('title') ?? null;
+          }),
+        )
+        .toBe('Needs a connection');
+      await context.setOffline(false);
+      await expect(action).toBeEnabled();
+    }
+    if (info.project.use.hasTouch) {
+      await resize(page, { width: 667, height: 375 });
+      // As the page opens: the checks above may have scrolled it towards the button.
+      await page.evaluate(() => {
+        for (const el of Array.from(document.querySelectorAll('*'))) el.scrollTop = 0;
+      });
+      await settleLayout(page);
+      await expect.soft(action, host + ' at 667 x 375').toBeInViewport({ ratio: 1, timeout: 1500 });
+      await capture(page, 'primary-667-' + host);
+    }
+    if (info.project.use.hasTouch && (host === 'collections' || host === 'decks')) {
+      await resize(page, { width: 320, height: 568 });
+      await textScale(page, 2);
+      await expect.soft(action, host).toBeInViewport({ ratio: 1, timeout: 1500 });
+    }
+    await page.close();
+  }
+});
+
+test('the header action is purple except while the page is empty', async ({ context }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  const purple = 'rgb(184, 0, 224)';
+  const header = 'header .create-btn, .detail-header .add-btn, .header-add-btn';
+  const cases = [
+    ['collections', '/collection', '**/api/collections', '.collection-card'],
+    ['decks', '/deck', '**/api/decks', '.deck-card'],
+    ['binder', collection, null, '.card-wrap'],
+    ['deck', DECK, null, DECK_READY],
+  ] as const;
+  for (const [host, path, list, filled] of cases) {
+    // Only the two lists show a header button before, or without, an answer.
+    for (const state of list ? (['filled', 'failed', 'loading'] as const) : (['filled'] as const)) {
+      const page = await context.newPage();
+      await routeFixtures(page);
+      if (list && state !== 'filled')
+        await page.route(list, (r) =>
+          state === 'failed' ? r.fulfill({ status: 500, json: {} }) : undefined,
+        );
+      const ready = { filled, failed: 'app-load-error', loading: '.loading-state' }[state];
+      // A held read never lets the network go idle, so wait for the loading view alone.
+      const opening = visit(page, path, ready);
+      if (state === 'loading') opening.catch(() => undefined);
+      else await opening;
+      await page.locator(ready).first().waitFor();
+      await expect
+        .soft(page.locator(header), host + ' ' + state)
+        .toHaveCSS('background-color', purple);
+      await page.close();
+    }
+  }
 });
 
 const failures: Record<string, [string, string]> = {
@@ -331,9 +440,7 @@ sharedTest('confirm window', async (page, host) => {
   };
 });
 
-// MtgEngine#1182: Loading sits below Back on phones, and the missing cover shifts the name
-// on desktop.
-test.fixme('deck title keeps its place while loading', async ({ page }, info) => {
+test('deck title keeps its place while loading', async ({ page }, info) => {
   test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
   await fonts(page, 'dejavu');
   await routeFixtures(page);
@@ -360,9 +467,48 @@ test.fixme('deck title keeps its place while loading', async ({ page }, info) =>
   };
   await page.locator('.header-name.is-loading').waitFor();
   await expect(page.locator('.brand-intro')).toHaveCount(0);
+  await expect(page.locator('.header-name.is-loading')).toHaveText('Loading…');
   const before = await position('loading');
+  const recording = await page.evaluateHandle(() => {
+    const frames: number[][] = [];
+    let id: number;
+    function record() {
+      // Keep sampling even if a whole part goes missing for one frame.
+      const box = (selector: string) => document.querySelector(selector)?.getBoundingClientRect();
+      const title = box('.detail-header h1');
+      const back = box('.detail-header .back-btn');
+      const cover = box('.detail-header .header-cover');
+      frames.push(
+        [
+          performance.now(),
+          title?.x,
+          title?.y,
+          title?.height,
+          back?.x,
+          back?.y,
+          cover?.x,
+          cover?.y,
+          box('.detail-header')?.height,
+          box('.detail-body')?.top,
+        ].map((value) => value ?? -1),
+      );
+      id = requestAnimationFrame(record);
+    }
+    record();
+    return () => {
+      cancelAnimationFrame(id);
+      return frames;
+    };
+  });
   release();
   await opening;
+  await expect(page.locator('.detail-header h1')).toHaveText(deck.name);
   const after = await position('loaded');
+  const frames = await recording.evaluate((stop) => stop());
+  expect(frames.length).toBeGreaterThan(1);
+  const jump = frames.find((frame) =>
+    frame.some((value, i) => i > 0 && (value < 0 || Math.abs(value - frames[0][i]) > 1)),
+  );
+  expect.soft(jump, 'first shifted frame from ' + frames[0]).toBeUndefined();
   expect(before, 'deck title while loading compared with the loaded name').toEqual(after);
 });
