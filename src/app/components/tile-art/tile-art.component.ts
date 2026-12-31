@@ -112,13 +112,20 @@ import { TileRetryQueue } from './tile-retry-queue';
       padding: var(--tile-name-top, 8px) 8px 8px;
     }
     /* A face with room takes the reader's text size; the cap above is for thumbnails. */
-    @container (width >= 150px) {
+    @container (width >= 160px) {
       :host([framed].fixed-face) .message {
         font-size: calc(12px * var(--text-scale, 1));
       }
     }
     @container (width < 150px) {
       :host(.fixed-face) .message span {
+        display: none;
+      }
+    }
+    /* At large text the note can take the last lines of a two-faced
+       name, so only a full-size face keeps it. */
+    @container (width < 240px) {
+      :host-context([data-large-text]).fixed-face .message span {
         display: none;
       }
     }

@@ -74,6 +74,48 @@ describe('Tile art recovery', () => {
   const tiles = (n: number) => Array.from({ length: n }, () => picture());
   const asking = (all: ReturnType<typeof tiles>) => all.filter((a) => a.asked());
 
+  it('gives a small failed face to the whole two-sided name at large text', () => {
+    const a = picture();
+    const name = 'Archangel Avacyn // Avacyn, the Purifier';
+    a.f.componentRef.setInput('name', name);
+    a.f.componentRef.setInput('framed', true);
+    a.el.classList.add('fixed-face', 'scan');
+    a.el.style.cssText = 'width:150px;--text-scale:2;font-family:"DejaVu Sans"';
+    const wrapper = document.createElement('div');
+    wrapper.setAttribute('data-tile-test', '');
+    wrapper.setAttribute('data-large-text', '');
+    document.body.append(wrapper);
+    wrapper.append(a.el);
+    a.fail();
+    const note = a.el.querySelector('.message span')!;
+    expect(getComputedStyle(note).display).toBe('none');
+    const label = a.el.querySelector('b')!;
+    expect(label.textContent).toBe(name);
+    expect(label.getBoundingClientRect().height).toBeGreaterThan(0);
+    expect(a.el.scrollHeight).toBe(a.el.clientHeight);
+    a.el.style.width = '239px';
+    expect(getComputedStyle(note).display).toBe('none');
+    a.el.style.width = '240px';
+    expect(getComputedStyle(note).display).toBe('block');
+    wrapper.removeAttribute('data-large-text');
+    a.el.style.cssText = 'width:150px;--text-scale:1';
+    expect(getComputedStyle(note).display).toBe('block');
+  });
+
+  it('keeps the reader’s text size on a face with room for the whole name', () => {
+    const a = picture();
+    const name = 'Invasion of New Capenna // Holy Frazzle-Cannon';
+    a.f.componentRef.setInput('name', name);
+    a.f.componentRef.setInput('framed', true);
+    a.el.classList.add('fixed-face', 'scan');
+    a.el.style.cssText = 'width:160px;--text-scale:2;font-family:"DejaVu Sans"';
+    a.el.setAttribute('data-large-text', '');
+    a.fail();
+    const message = a.el.querySelector('.message')!;
+    expect(getComputedStyle(message).fontSize).toBe('24px');
+    expect(a.el.scrollHeight).toBe(a.el.clientHeight);
+  });
+
   it('uses the icon below 90px on a fixed face and the card name from 90px, even without a URL', () => {
     const a = picture(null);
     a.el.classList.add('fixed-face');
