@@ -264,18 +264,82 @@ test('empty pages show the whole primary action without scrolling', async ({ con
       expect.soft(style.background, host).toBe('rgb(184, 0, 224)');
       expect.soft(header.background, host).toBe('rgb(27, 27, 31)');
     }
+    if (host === 'deck') {
+      await context.setOffline(true);
+      await expect(action).toBeDisabled();
+      const look = () =>
+        action.evaluate((el) => {
+          const { backgroundColor, borderColor, transform } = getComputedStyle(el);
+          return { backgroundColor, borderColor, transform };
+        });
+      await page.mouse.move(0, 0);
+      await settleLayout(page);
+      const resting = await look();
+      await action.hover({ force: true });
+      await settleLayout(page);
+      expect.soft(await look(), 'a disabled button under the pointer').toEqual(resting);
+      // The pointer must reach the button itself, or its reason is never shown.
+      expect
+        .soft(
+          await action.evaluate((el) => {
+            const { x, y, width, height } = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+            return hit?.closest('[title]')?.getAttribute('title') ?? null;
+          }),
+        )
+        .toBe('Needs a connection');
+      await context.setOffline(false);
+      await expect(action).toBeEnabled();
+    }
+    if (info.project.use.hasTouch) {
+      await resize(page, { width: 667, height: 375 });
+      // As the page opens: the checks above may have scrolled it towards the button.
+      await page.evaluate(() => {
+        for (const el of Array.from(document.querySelectorAll('*'))) el.scrollTop = 0;
+      });
+      await settleLayout(page);
+      await expect.soft(action, host + ' at 667 x 375').toBeInViewport({ ratio: 1, timeout: 1500 });
+      await capture(page, 'primary-667-' + host);
+    }
     if (info.project.use.hasTouch && (host === 'collections' || host === 'decks')) {
       await resize(page, { width: 320, height: 568 });
       await textScale(page, 2);
       await expect.soft(action, host).toBeInViewport({ ratio: 1, timeout: 1500 });
     }
-    if (host === 'deck') {
-      await context.setOffline(true);
-      await expect(action).toBeDisabled();
-      expect.soft(await action.evaluate((el) => getComputedStyle(el).pointerEvents)).toBe('none');
-      await context.setOffline(false);
-    }
     await page.close();
+  }
+});
+
+test('the header action is purple except while the page is empty', async ({ context }, info) => {
+  test.skip(!['se-375', 'desktop-1280'].includes(info.project.name));
+  const purple = 'rgb(184, 0, 224)';
+  const header = 'header .create-btn, .detail-header .add-btn, .header-add-btn';
+  const cases = [
+    ['collections', '/collection', '**/api/collections', '.collection-card'],
+    ['decks', '/deck', '**/api/decks', '.deck-card'],
+    ['binder', collection, null, '.card-wrap'],
+    ['deck', DECK, null, DECK_READY],
+  ] as const;
+  for (const [host, path, list, filled] of cases) {
+    // Only the two lists show a header button before, or without, an answer.
+    for (const state of list ? (['filled', 'failed', 'loading'] as const) : (['filled'] as const)) {
+      const page = await context.newPage();
+      await routeFixtures(page);
+      if (list && state !== 'filled')
+        await page.route(list, (r) =>
+          state === 'failed' ? r.fulfill({ status: 500, json: {} }) : undefined,
+        );
+      const ready = { filled, failed: 'app-load-error', loading: '.loading-state' }[state];
+      // A held read never lets the network go idle, so wait for the loading view alone.
+      const opening = visit(page, path, ready);
+      if (state === 'loading') opening.catch(() => undefined);
+      else await opening;
+      await page.locator(ready).first().waitFor();
+      await expect
+        .soft(page.locator(header), host + ' ' + state)
+        .toHaveCSS('background-color', purple);
+      await page.close();
+    }
   }
 });
 

@@ -1795,11 +1795,12 @@ app-card-grid-filters.ctl-panel .cgf-sort-chips :is(app-filter-chips, .chip-row)
     @include touch {
       font-size: calc(14px * var(--text-scale, 1));
     }
+  }
 
-    &:disabled,
-    &[aria-disabled='true'] {
-      pointer-events: none;
-    }
+  // A phone held sideways has no height to spare above the button.
+  @include short-landscape {
+    --empty-pad: 8px;
+    gap: var(--space-2);
   }
 
   @include upto($bp-phone) {
