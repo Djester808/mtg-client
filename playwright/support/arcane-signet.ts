@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { expect, type BrowserContext, type Page, type Route } from '@playwright/test';
+import { expect, type BrowserContext, type Locator, type Page, type Route } from '@playwright/test';
 import { fonts } from './look';
 import { openFirstCard } from './open-card-modal';
 
@@ -276,3 +276,18 @@ export async function openSignetModal(
   );
   await expect(page.locator('app-card-modal .fc-row')).toHaveCount(3);
 }
+
+/** The buttons under or over the card window's picture that are out of place (MtgEngine#1156):
+ * any that stands before the picture, and any outside the one control block except the two the
+ * picture itself carries, flip and rotate. */
+export const strayButtons = (column: Locator) =>
+  column.evaluate((el) => {
+    const art = el.querySelector('.modal-art')!;
+    return Array.from(el.querySelectorAll('button'))
+      .filter(
+        (button) =>
+          !!(button.compareDocumentPosition(art) & Node.DOCUMENT_POSITION_FOLLOWING) ||
+          !button.closest('app-card-actions, .modal-flip-btn, .modal-rotate-btn'),
+      )
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent!.trim());
+  });

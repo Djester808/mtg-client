@@ -261,7 +261,7 @@ test('the deck puts both copy actions beside the scan', async ({ page, context }
   await resize(page, sizes[0]);
   await openFirstCard(page, context, 'deck');
   await beside(page);
-  const buttons = page.locator('.card-modal .modal-action-btn');
+  const buttons = page.locator('.card-modal .fc-stepper button');
   await expect(buttons).toHaveCount(2);
   for (const button of await buttons.all()) {
     await expect(button).toBeInViewport({ ratio: 1 });
@@ -274,8 +274,9 @@ test('the deck puts both copy actions beside the scan', async ({ page, context }
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await noCutText(page, '.card-modal');
-    await expect(buttons).toHaveText(['Add Another', 'Remove']);
-    for (const label of await buttons.locator('.modal-btn-label').all()) {
+    await expect(buttons.first()).toHaveAccessibleName('Remove a regular copy');
+    await expect(buttons.last()).toHaveAccessibleName('Add a regular copy');
+    for (const label of await page.locator('.card-modal .fc-add span').all()) {
       await expect(label).toHaveCSS('opacity', '1');
       expect(await label.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true);
     }
@@ -287,16 +288,14 @@ test('the deck puts both copy actions beside the scan', async ({ page, context }
   const tops = await buttons.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().top));
   expect.soft(tops[1], 'one row at 640').toEqual(tops[0]);
   await resize(page, sizes[0]);
-  // The words still fit at 200% until the safe edges narrow the column.
+  // Safe edges narrow the column but the stepper still stays together.
   await page.evaluate(() => {
     for (const edge of ['left', 'right'])
       document.documentElement.style.setProperty('--safe-' + edge, '44px');
   });
   await settleLayout(page);
   await noCutText(page, '.card-modal');
-  expect((await buttons.last().boundingBox())!.y).toBeGreaterThan(
-    (await buttons.first().boundingBox())!.y,
-  );
+  expect((await buttons.last().boundingBox())!.y).toBe((await buttons.first().boundingBox())!.y);
 });
 
 test('the binder lines up Language and fits all five tabs with a ruling count', async ({
@@ -447,9 +446,7 @@ for (const host of ['suggestions', 'add']) {
       }
       await page.locator('.card-modal').waitFor();
       await settle(page);
-      const btn = page.locator(
-        '.card-modal ' + (host === 'add' ? '.modal-action-btn' : '.sugg-modal-add-btn'),
-      );
+      const btn = page.locator('.card-modal .fc-add');
       // In the app's face, not the system's (MtgEngine#1012).
       const face = await page.evaluate(() => getComputedStyle(document.body).fontFamily);
       expect.soft(await btn.evaluate((el) => getComputedStyle(el).fontFamily)).toBe(face);
@@ -554,7 +551,7 @@ test('foil rows stay inside the Prices scroller through both turns', async ({ pa
   }
 });
 
-test('missing art stays in its column and leaves Add Another uncovered', async ({
+test('missing art stays in its column and leaves Add to Main uncovered', async ({
   page,
   context,
 }) => {
@@ -563,7 +560,7 @@ test('missing art stays in its column and leaves Add Another uncovered', async (
   await openFirstCard(page, context, 'deck');
   const placeholder = page.locator('.modal-scan.no-cover');
   await expect(placeholder).toBeVisible();
-  const add = page.getByRole('button', { name: 'Add Another' });
+  const add = page.getByRole('button', { name: 'Add to Main' });
   await expect(add).toBeInViewport({ ratio: 1 });
   await capture(page, 'deck-missing-932');
   const art = (await placeholder.boundingBox())!;

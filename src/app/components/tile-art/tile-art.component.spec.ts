@@ -74,6 +74,23 @@ describe('Tile art recovery', () => {
   const tiles = (n: number) => Array.from({ length: n }, () => picture());
   const asking = (all: ReturnType<typeof tiles>) => all.filter((a) => a.asked());
 
+  it('uses the icon below 90px on a fixed face and the card name from 90px, even without a URL', () => {
+    const a = picture(null);
+    a.el.classList.add('fixed-face');
+    a.f.componentRef.setInput('framed', true);
+    a.f.detectChanges();
+    document.body.append(a.el);
+    for (const width of [89, 90]) {
+      a.el.style.width = width + 'px';
+      const message = a.el.querySelector('.message')!;
+      const icon = a.el.querySelector('.bi-image')!;
+      expect(icon).not.toBeNull();
+      expect(getComputedStyle(icon).display).toBe(width < 90 ? 'grid' : 'none');
+      expect(getComputedStyle(message).display).toBe(width < 90 ? 'none' : 'grid');
+      expect(message.textContent).toBe('Sol Ring');
+    }
+  });
+
   it('keeps the frame and shows the failure sentence only from 90px', fakeAsync(() => {
     for (const width of [89, 90]) {
       const a = picture();

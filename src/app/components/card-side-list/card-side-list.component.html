@@ -8,13 +8,20 @@
   >
     <div
       class="side-list-row"
+      [attr.data-tile-key]="card.id"
       [attr.data-oracle-id]="card.oracleId"
       [class.is-pulsed]="pulsedOracleId === card.oracleId"
       [class.is-expanded]="expandedId === card.id"
-      (click)="onRowClick(card)"
+      (click)="onRowClick(card, $event)"
     >
       <app-tile-art class="row-art" [src]="art(card)" />
       <div class="row-scrim"></div>
+
+      <!-- Touch: the deck Build list's row — picture, total with its finish marks, name. -->
+      <app-tile-art class="row-thumb card-face" [src]="fullImage(card)" [lazy]="true">
+        <i class="bi bi-image" aria-hidden="true"></i>
+      </app-tile-art>
+      <span class="row-count"><app-count-tab [row]="card" [compact]="true" /></span>
 
       <span class="row-qty" *ngIf="!foilMode">{{ qty(card) }}x</span>
       <span class="row-qty" *ngIf="foilMode && card.quantity > 0">{{ card.quantity }}x</span>
@@ -26,31 +33,42 @@
       <span class="row-qty row-qty--foil" *ngIf="foilMode && (card.quantityEtched ?? 0) > 0"
         >{{ card.quantityEtched }} {{ ('etched' | finish).short }}</span
       >
-      <span class="row-name">{{ name(card) }}</span>
+      <span class="row-text">
+        <span class="row-name">{{ name(card) }}</span>
 
-      <app-mana-cost
-        *ngIf="card.cardDetails?.manaCost"
-        [cost]="card.cardDetails!.manaCost"
-        class="row-mana"
-      ></app-mana-cost>
+        <app-mana-cost
+          *ngIf="card.cardDetails?.manaCost"
+          [cost]="card.cardDetails!.manaCost"
+          class="row-mana"
+        ></app-mana-cost>
+      </span>
 
-      <div class="row-ctrls" (click)="$event.stopPropagation()">
+      <i class="bi bi-chevron-right row-chevron" aria-hidden="true"></i>
+      <button
+        type="button"
+        class="card-open"
+        [attr.aria-label]="'Edit counts for ' + name(card)"
+        aria-haspopup="dialog"
+        (click)="$event.stopPropagation(); rowCounts.emit(card)"
+      ></button>
+
+      <div class="row-ctrls" (touchend)="checkTap($event)" (click)="$event.stopPropagation()">
         <ng-container *ngIf="!foilMode">
           <button
             class="row-btn row-dec"
             appNeedsConnection
-            (click)="rowDec.emit(card)"
+            (click)="press($event, card, rowDec)"
             title="Remove one"
-            aria-label="Remove one"
+            [attr.aria-label]="'Remove one ' + name(card)"
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <button
             class="row-btn row-inc"
             appNeedsConnection
-            (click)="rowInc.emit(card)"
+            (click)="press($event, card, rowInc)"
             title="Add one"
-            aria-label="Add one"
+            [attr.aria-label]="'Add one ' + name(card)"
           >
             <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
@@ -59,37 +77,44 @@
           <button
             class="row-btn row-dec"
             appNeedsConnection
-            (click)="rowDec.emit(card)"
+            [offButFocusable]="card.quantity === 0"
+            (click)="card.quantity && press($event, card, rowDec)"
             title="Remove regular"
-            aria-label="Remove regular"
+            [attr.aria-label]="
+              'Remove one regular ' + name(card) + (card.quantity ? '' : ': none owned')
+            "
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <button
             class="row-btn row-inc"
             appNeedsConnection
-            (click)="rowInc.emit(card)"
+            (click)="press($event, card, rowInc)"
             title="Add regular"
-            aria-label="Add regular"
+            [attr.aria-label]="'Add one regular ' + name(card)"
           >
             <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>
           <span class="row-ctrl-sep" aria-hidden="true">{{ ('foil' | finish).glyph }}</span>
+          <!-- Touch has one pair, regular copies; foil is in the quantity sheet. -->
           <button
-            class="row-btn row-dec"
+            class="row-btn row-dec row-foil"
             appNeedsConnection
-            (click)="rowDecFoil.emit(card)"
+            [offButFocusable]="card.quantityFoil === 0"
+            (click)="card.quantityFoil && press($event, card, rowDecFoil)"
             title="Remove foil"
-            aria-label="Remove foil"
+            [attr.aria-label]="
+              'Remove one foil ' + name(card) + (card.quantityFoil ? '' : ': none owned')
+            "
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
           <button
-            class="row-btn row-inc"
+            class="row-btn row-inc row-foil"
             appNeedsConnection
-            (click)="rowIncFoil.emit(card)"
+            (click)="press($event, card, rowIncFoil)"
             title="Add foil"
-            aria-label="Add foil"
+            [attr.aria-label]="'Add one foil ' + name(card)"
           >
             <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
           </button>

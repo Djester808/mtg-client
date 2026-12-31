@@ -24,7 +24,7 @@ interface Drawer {
 const DRAWERS: Drawer[] = [
   { name: 'Stats', by: 'insights', region: '.side-panel', close: '.side-panel-close' },
   { name: 'Commander', by: 'commander', region: '.side-panel', close: '.side-panel-close' },
-  { name: 'Mana', by: 'mana', region: '.mana-panel-wrap', close: '.mana-close' },
+  { name: 'Mana', by: 'mana', region: '.mana-panel-wrap', close: '.side-panel-close' },
   { name: 'Suggest', by: 'Suggest cards', region: '.suggestions-panel-wrap', close: '.sugg-close' },
   { name: 'Refine', by: 'Refine with AI', region: '.refine-panel-wrap', close: '.rf-close' },
 ];

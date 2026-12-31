@@ -232,6 +232,9 @@ describe('CollectionBulkToolsComponent, remove one finish', () => {
             body.cardIds.length !== picked.length
           )
             wrong.push(`${merged} ${finish} ${picked.map((r) => r.id)}: ${button} ${body.finish}`);
+          // Answered, or the request's 20 s limit would hold up whenStable() of the next case.
+          sent.flush(answer({ copiesRemoved: goes }));
+          http.match('/api/collections/owned').forEach((r) => r.flush([]));
           fixture.destroy();
         }
     expect(cases).toBe(2 * (13 + 6 + 6 + 5));

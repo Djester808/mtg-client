@@ -286,10 +286,10 @@ test('the facts and tags start on the line of the rows above at 200% text', asyn
   const count = await box('.detail-header .deck-count');
   const tag = await box('.detail-header .deck-tag-summary');
   expect((await box('.detail-header .deck-meta-line')).x).toBe((await box('.back-btn')).x);
-  expect(tag.y + tag.height / 2, 'the first tag is on that line').toBeCloseTo(
-    count.y + count.height / 2,
-    0,
-  );
+  // Since #1157 the tags share the count's baseline, not its middle: their box starts inside
+  // the count's line and no lower.
+  expect(tag.y, 'the first tag is on that line').toBeGreaterThanOrEqual(count.y);
+  expect(tag.y, 'the first tag is on that line').toBeLessThan(count.y + count.height / 2);
 });
 
 test('a deck without tags keeps the tag field on the count’s line at 200% text', async ({
@@ -371,7 +371,9 @@ test('the commander fix leaves focus in the drawer it opens', async ({ page, con
   await openDeck(page, context, tooMany);
   const panel = await openRules(page);
   await panel.getByRole('button', { name: 'Choose commander' }).press('Enter');
-  await expect(page.locator('app-secondary-commander')).toBeVisible();
+  // Without a first commander there is one slot: no second-commander search yet.
+  await expect(page.getByRole('button', { name: 'Choose a commander' })).toBeVisible();
+  await expect(page.locator('app-secondary-commander')).toHaveCount(0);
   await expect.poll(() => focusInDrawer(page)).toBe(true);
 });
 

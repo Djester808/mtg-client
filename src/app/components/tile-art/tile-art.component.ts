@@ -45,9 +45,10 @@ import { TileRetryQueue } from './tile-retry-queue';
             <span>Picture didn't load</span>
           }
         </span>
-      } @else if (framed) {
-        <i class="bi bi-image"></i>
-      } @else {
+      }
+      @if (framed) {
+        <i class="bi bi-image" aria-hidden="true"></i>
+      } @else if (!name) {
         <ng-content />
       }
     }
@@ -94,6 +95,40 @@ import { TileRetryQueue } from './tile-retry-queue';
       display: grid;
       place-items: center;
       color: var(--text-secondary);
+    }
+    /* Reserve a normal scan's intrinsic ratio even before a lazy request starts. */
+    :host([framed].scan) {
+      height: auto;
+      aspect-ratio: 488 / 680;
+      --tile-fit: fill;
+    }
+    /* A fixed face can become a thumbnail as the grid or zoom changes.
+       Keep the name clear of a quantity badge and give it the space before the note. */
+    :host([framed]) .message + i {
+      display: none;
+    }
+    :host([framed].fixed-face) .message {
+      font-size: clamp(12px, 9cqw, calc(12px * var(--text-scale, 1)));
+      padding: var(--tile-name-top, 8px) 8px 8px;
+    }
+    /* A face with room takes the reader's text size; the cap above is for thumbnails. */
+    @container (width >= 150px) {
+      :host([framed].fixed-face) .message {
+        font-size: calc(12px * var(--text-scale, 1));
+      }
+    }
+    @container (width < 150px) {
+      :host(.fixed-face) .message span {
+        display: none;
+      }
+    }
+    @container (width < 90px) {
+      :host([framed].fixed-face) .message {
+        display: none;
+      }
+      :host([framed].fixed-face) .message + i {
+        display: grid;
+      }
     }
     /* A printing may sit on the same surface as its placeholder. */
     :host([framed].no-cover) {

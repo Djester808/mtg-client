@@ -56,6 +56,10 @@ button:not(.partner-row) {
     color: var(--text-secondary);
   }
 }
+// The panel's own rule above Notes follows: the last result draws none (MtgEngine#1158).
+.partner-list > .partner-row:last-child {
+  border-bottom: 0;
+}
 .partner-row:active {
   background: var(--ctl-hover);
 }

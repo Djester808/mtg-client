@@ -74,7 +74,7 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
       imports: [TileHostComponent],
       providers: [
         provideNoopAnimations(),
-        { provide: OfflineNoticeService, useValue: { offline } },
+        { provide: OfflineNoticeService, useValue: { offline, answered: () => false } },
       ],
     });
     fixture = TestBed.createComponent(TileHostComponent);

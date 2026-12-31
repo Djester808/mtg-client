@@ -69,16 +69,6 @@
       "reason": "todo #826"
     }
   },
-  "src/app/components/mana-suggest-panel/mana-suggest-panel.component.scss": {
-    "font-size: calc(10px * var(--text-scale, 1))": {
-      "count": 4,
-      "reason": "todo #826"
-    },
-    "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 3,
-      "reason": "todo #826"
-    }
-  },
   "src/app/components/rule-block/rule-block.component.scss": {
     "font-size: calc(11px * var(--text-scale, 1))": {
       "count": 1,
@@ -121,15 +111,11 @@
   },
   "src/app/home/home.component.scss": {
     "font-size: calc(10px * var(--text-scale, 1))": {
-      "count": 3,
+      "count": 2,
       "reason": "todo #826"
     },
     "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 7,
-      "reason": "todo #826"
-    },
-    "font-size: calc(9px * var(--text-scale, 1))": {
-      "count": 2,
+      "count": 6,
       "reason": "todo #826"
     }
   },
@@ -199,7 +185,7 @@
       "reason": "todo #826"
     },
     "font-size: calc(10px * var(--text-scale, 1))": {
-      "count": 14,
+      "count": 13,
       "reason": "todo #826"
     },
     "font-size: calc(9px * var(--text-scale, 1))": {

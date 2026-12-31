@@ -24,6 +24,8 @@ interface Host {
   header: string;
   title: string;
   close: string;
+  /** The smallest title size at 100 % text; body text unless the title is a control. */
+  floor?: number;
   /** Opens the sheet and returns the API ledger of the page it opened on. */
   open: (page: Page, context: BrowserContext) => ReturnType<typeof openRoute>;
 }
@@ -129,13 +131,25 @@ const HOSTS: Host[] = [
     },
   },
   // The deck page's drawers (MtgEngine#584): all wear drawer-title, so all owe it the floor.
-  deckDrawer('stats drawer', 'stats', 'side-panel'),
-  deckDrawer('commander drawer', 'commander', 'side-panel'),
-  deckDrawer('mana drawer', 'mana', 'mana'),
+  tabbedPanel('stats drawer', 'stats'),
+  tabbedPanel('commander drawer', 'commander'),
+  tabbedPanel('mana drawer', 'mana'),
   deckDrawer('suggestions drawer', 'suggest', 'sugg'),
   deckDrawer('refine drawer', 'refine', 'rf'),
   deckDrawer('add cards drawer', 'add', 'panel'),
 ];
+
+/**
+ * The shared panel (MtgEngine#1158): its chosen tab is its visible title, at the control label
+ * size, which is 13 px with a mouse and 14 px with a finger.
+ */
+function tabbedPanel(name: string, drawer: DeckDrawerName): Host {
+  return {
+    ...deckDrawer(name, drawer, 'side-panel'),
+    title: '.side-panel [role=tab][aria-selected=true]',
+    floor: 13,
+  };
+}
 
 /**
  * A drawer opened from the deck page's header. `prefix` names its header, title and close
@@ -159,7 +173,7 @@ function deckDrawer(name: string, drawer: DeckDrawerName, prefix: string): Host 
         signedIn: true,
       });
       await openDeckDrawer(page, drawer);
-      await expect(page.locator(`.${prefix}-title:visible`).first()).toBeVisible();
+      await expect(page.locator(`.${prefix}-close:visible`).first()).toBeVisible();
       return api;
     },
   };
@@ -304,7 +318,7 @@ async function checkHeader(page: Page, context: BrowserContext, host: Host) {
     expect(seen.title.clipped, `${at}: title is not cut off`).toBe(false);
     // MtgEngine#584: a larger text setting never gives a smaller heading than body text.
     expect(seen.fontSize, `${at}: title is at least body text`).toBeGreaterThanOrEqual(
-      BODY_PX * scale - 0.01,
+      (host.floor ?? BODY_PX) * scale - 0.01,
     );
     expect(seen.brokenWords, `${at}: no word of the title breaks inside`).toEqual([]);
     if (seen.glyph) {

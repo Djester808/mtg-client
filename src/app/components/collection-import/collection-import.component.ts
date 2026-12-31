@@ -35,8 +35,14 @@ import { CollectionCardDto } from '../../models/collection.models';
 import {
   IMPORT_PREVIEW_TIMEOUT_MS,
   ImportRefusal,
-  candidateOptions,
+  ImportFix,
   importAssumedNote,
+  importBulkLabel,
+  importLeftOutNote,
+  importLookupErrorText,
+  importNoPrintingText,
+  importPageOptions,
+  importRowOptions,
   importFileError,
   pickedImportFile,
   importLines,
@@ -60,21 +66,11 @@ import {
 import { finishInfo } from '../../models/card-finishes';
 import { rereadImport } from '../../utils/import-reread';
 import { showRefusedRow } from '../../utils/import-row-focus';
+import { holdImportPlace, ImportRetry, secondRead } from '../../utils/import-retry';
 import { describeHttpError } from '../../utils/http-error.utils';
 
 /** How many matched rows the preview draws; the rest are counted, not rendered. */
 export const READY_ROWS_SHOWN = 100;
-
-/** Added when the API counted more refused lines than it listed (MtgEngine#1048). */
-const MORE_MAY_FOLLOW = ' More may follow.';
-
-/** A not-found row the user is renaming: the name typed, and the printings it found. */
-interface ImportFix {
-  name: string;
-  busy: boolean;
-  error: string;
-  candidates: CollectionImportPrintingDto[];
-}
 
 /**
  * Imports a text list or a collection CSV (#371, #116):
@@ -115,6 +111,7 @@ export class CollectionImportComponent {
    * Escape stay live and drop the request, so a lost connection cannot trap the user.
    */
   readonly reading = signal(false);
+  readonly retry = new ImportRetry();
   private readSub: Subscription | null = null;
   private readonly cancelFixes = new Subject<void>();
   /** A commit is on its way. It locks the sheet: an import half-seen is worse than a wait. */
@@ -153,18 +150,11 @@ export class CollectionImportComponent {
   readonly footerNote = computed(() => {
     if (this.looking()) return 'Looking up a card name. Import waits for it.';
     const taken = this.leftOut();
-    if (!taken) return '';
-    const rows = taken.size === 1 ? 'row' : 'rows';
-    return `Left out ${taken.size} ${rows}.${this.refused()?.unlisted ? MORE_MAY_FOLLOW : ''}`;
+    return taken ? importLeftOutNote(taken.size, this.refused()?.unlisted) : '';
   });
-  /** The footer's one button for the marked rows: take them all, or give them back. */
-  readonly bulkLabel = computed(() => {
-    if (this.leftOut()) return 'Undo';
-    const marked = this.refused()?.lines.size ?? 0;
-    // One row too: a file must import with no row touched, and one can be left after a try.
-    if (!marked) return '';
-    return marked === 1 ? 'Leave out 1 row' : `Leave out ${marked}`;
-  });
+  readonly bulkLabel = computed(() =>
+    importBulkLabel(!!this.leftOut(), this.refused()?.lines.size ?? 0),
+  );
   private readonly rows = computed(() =>
     (this.preview()?.rows ?? []).filter((row) => !this.dropped().has(row.line)),
   );
@@ -175,13 +165,9 @@ export class CollectionImportComponent {
   /** The done step's before and after: the rows and choices stay as they were committed. */
   readonly totals = computed(() => copyTotals(this.comparisons()));
   readonly countPage = signal(0);
-  readonly pageOptions = computed(() => {
-    const length = this.comparisons().length;
-    return Array.from({ length: Math.ceil(length / READY_ROWS_SHOWN) }, (_, index) => ({
-      value: String(index),
-      label: index * READY_ROWS_SHOWN + 1 + '–' + Math.min((index + 1) * READY_ROWS_SHOWN, length),
-    }));
-  });
+  readonly pageOptions = computed(() =>
+    importPageOptions(this.comparisons().length, READY_ROWS_SHOWN),
+  );
   readonly countRows = computed(() => {
     const start = this.countPage() * READY_ROWS_SHOWN;
     return this.comparisons().slice(start, start + READY_ROWS_SHOWN);
@@ -193,7 +179,12 @@ export class CollectionImportComponent {
     importNewLocations(this.preview()?.newLocations, importLines(this.rows(), this.choices())),
   );
   readonly toChoose = computed(() => this.rows().filter((r) => r.status === 'ambiguous'));
-  readonly notFound = computed(() => this.rows().filter((r) => r.status === 'unmatched'));
+  readonly unavailable = computed(() =>
+    this.rows().filter((r) => r.reasonCode === 'printingUnavailable'),
+  );
+  readonly notFound = computed(() =>
+    this.rows().filter((r) => r.status === 'unmatched' && r.reasonCode !== 'printingUnavailable'),
+  );
   readonly invalid = computed(() => this.rows().filter((r) => r.status === 'invalid'));
   private readonly matched = computed(() => this.rows().filter((r) => r.status === 'matched'));
   readonly matchedCount = computed(() => this.matched().length);
@@ -208,12 +199,7 @@ export class CollectionImportComponent {
   );
   readonly readyHidden = computed(() => this.matched().length - this.readyShown().length);
   /** Options per row line, built once per preview or fix rather than on every check. */
-  readonly options = computed(() => {
-    const options = new Map<number, ReturnType<typeof candidateOptions>>();
-    for (const row of this.toChoose()) options.set(row.line, candidateOptions(row.candidates));
-    for (const [line, fix] of this.fixes()) options.set(line, candidateOptions(fix.candidates));
-    return options;
-  });
+  readonly options = computed(() => importRowOptions(this.toChoose(), this.fixes()));
 
   setSource(value: string) {
     this.source = value as CollectionImportSource | '';
@@ -256,6 +242,7 @@ export class CollectionImportComponent {
 
   /** Drops a preview in flight: the request is aborted, and nothing it returns is shown. */
   private endRead() {
+    this.retry.reset();
     this.cancelFixes.next();
     this.countPage.set(0);
     this.readSub?.unsubscribe();
@@ -400,7 +387,7 @@ export class CollectionImportComponent {
   find(row: CollectionImportRowDto) {
     const fix = this.fixes().get(row.line);
     const name = fix?.name.trim() ?? '';
-    if (!fix || fix.busy || this.busy()) return;
+    if (!fix || fix.busy || this.busy() || this.reading()) return;
     if (!name) {
       this.setFix(row.line, { ...fix, error: 'Type the card name.' });
       return;
@@ -420,11 +407,7 @@ export class CollectionImportComponent {
           this.setFix(row.line, {
             ...current,
             busy: false,
-            error: candidates.length
-              ? ''
-              : total
-                ? `No printing of this card comes in ${finishInfo(row.finish).short}. Change the finish in the file and import it again.`
-                : emptyReason,
+            error: candidates.length ? '' : importNoPrintingText(row.finish, total, emptyReason),
             candidates,
           });
           // A lone printing is picked only when the catalogue holds one: after others were left
@@ -436,11 +419,7 @@ export class CollectionImportComponent {
           this.setFix(row.line, {
             ...fix,
             busy: false,
-            error:
-              // The API's own 404 carries no detail, and the shared words for it name nothing.
-              e.status === 404 && !e.error?.detail
-                ? 'No card has this name. Check the spelling.'
-                : describeHttpError(e, "Couldn't look up that name. Try again."),
+            error: importLookupErrorText(e),
             candidates: [],
           }),
       });
@@ -448,7 +427,8 @@ export class CollectionImportComponent {
 
   commit() {
     const lines = importLines(this.rows(), this.choices());
-    if (this.busy() || this.looking() || !lines.length || this.overLimit()) return;
+    if (this.busy() || this.reading() || this.looking() || !lines.length || this.overLimit())
+      return;
     // Taken now: a refusal names lines by their place in this request.
     const sent = importSent(this.rows(), this.choices());
     this.busy.set(true);
@@ -469,6 +449,7 @@ export class CollectionImportComponent {
           }
           // Nothing is left to give back once the rows are saved.
           this.leftOut.set(null);
+          this.retry.reset();
           this.result.set(result);
           this.imported.emit();
           this.focusStep();
@@ -501,12 +482,16 @@ export class CollectionImportComponent {
   }
 
   /**
-   * Reads the same file again after the binder changed under the preview, for its new counts.
+   * Reads the same file again for unavailable printings or after the binder changed.
    * The reader's choices, fixed names, left-out rows and place in the list all stay.
    */
-  previewAgain() {
+  previewAgain(retry = false) {
     const file = this.file();
-    if (!file || this.busy() || this.reading()) return;
+    if (!file || this.busy() || this.reading() || this.looking() || this.retry.holds(retry)) return;
+    const missing = this.unavailable();
+    if (retry && !missing.length) return;
+    this.retry.clearSaid();
+    if (retry) this.quietSummary.set(true);
     this.reading.set(true);
     this.error.set('');
     this.recounted.set(false);
@@ -516,31 +501,36 @@ export class CollectionImportComponent {
       next: ({ preview, cards }) => {
         this.readSub = null;
         this.reading.set(false);
-        this.recount(preview, cards);
+        this.recount(preview, cards, retry ? missing : null);
       },
       error: (e) => {
         this.readSub = null;
         this.reading.set(false);
-        this.error.set(previewErrorText(e));
+        const message = previewErrorText(e);
+        (retry ? this.retry.error : this.error).set(message);
+        this.retry.refused(e, message, () => this.error() === message && this.error.set(''));
       },
     });
   }
 
-  private recount(preview: CollectionImportPreviewDto, cards: CollectionCardDto[]) {
+  private recount(
+    preview: CollectionImportPreviewDto,
+    cards: CollectionCardDto[],
+    missing: CollectionImportRowDto[] | null,
+  ) {
+    const restorePlace = holdImportPlace(this.host.nativeElement);
+    const second = secondRead(this.preview()!, preview, !!missing, this.stale());
+    preview = second.preview;
     const { fixes, choices } = recountChoices(preview.rows, this.fixes(), this.choices(), cards);
     this.fixes.set(fixes);
     this.choices.set(choices);
     this.preview.set(preview);
     this.stale.set(false);
     this.error.set('');
-    this.recounted.set(true);
+    this.recounted.set(!missing || second.changed);
+    if (missing) this.retry.answered(missing, this.unavailable());
     this.cdr.detectChanges();
-    // Without moving the list: the reader goes on from where they were.
-    const host = this.host.nativeElement;
-    (
-      host.querySelector<HTMLElement>('.import-actions .import-primary:not(:disabled)') ??
-      host.querySelector<HTMLElement>('[data-step-focus]')
-    )?.focus({ preventScroll: true });
+    restorePlace(missing && { rowsLeft: !!this.unavailable().length });
   }
 
   undo() {

@@ -103,8 +103,10 @@ for (const host of ['home', 'binder', 'add']) {
             }),
           ),
         ).toEqual([
-          [883.34375, 527.984375, 263.96875, 24],
-          [1182.34375, 527.984375, 81.359375, 24],
+          // The drawer lies over the board and starts below the toolbar, 74 px lower than
+          // when it stood beside a narrowed one (MtgEngine#1158).
+          [883.34375, 601.984375, 263.96875, 24],
+          [1182.34375, 601.984375, 81.359375, 24],
         ]);
       }
       await page.locator(panel + ' .set-trigger').click();
@@ -273,7 +275,7 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
       if (host === 'modal') {
         await page.locator('.result-art').first().click();
         scope = 'app-card-modal';
-        button = '.modal-action-btn';
+        button = '.fc-add';
       }
       if (host === 'commander') button += '.is-labeled';
     }
@@ -392,7 +394,7 @@ for (const host of ['fit', 'rows', 'tile', 'modal', 'commander', 'mana', 'sugges
           }),
         );
         expect(sizes.length).toBeGreaterThanOrEqual(['fit', 'rows', 'tile'].includes(host) ? 2 : 1);
-        const h = host === 'modal' ? 44 : target(width);
+        const h = target(width);
         for (const [w, height] of sizes) {
           expect.soft(height, where).toBe(h);
           if (!['modal', 'commander'].includes(host)) expect.soft(w, where).toBe(h);
@@ -459,7 +461,7 @@ for (const inDeck of [false, true]) {
         if (state === 'unowned') await expect(badge).toBeEmpty();
         else
           await expect(badge).toContainText(
-            'Owned across collections: ' + (state === 'owned' ? 2 : 0),
+            state === 'owned' ? 'Owned across collections: 2' : 'Not in your collections',
           );
         await expect(row.locator('.remove-deck-btn')).toHaveCount(inDeck ? 1 : 0);
         await expect(row.locator('.add-result-btn')).toBeVisible();

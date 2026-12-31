@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -36,6 +37,7 @@ type HistoryMode = 'bar-v' | 'area';
   selector: 'app-commander-charts',
   standalone: true,
   imports: [
+    TileArtComponent,
     CommonModule,
     RouterModule,
     ManaLabelPipe,

@@ -143,7 +143,7 @@
         <app-tile-art
           framed
           #scan
-          class="modal-scan"
+          class="modal-scan fixed-face"
           imageClass="modal-card-img"
           *ngIf="modalImage"
           [src]="modalImage"
@@ -163,7 +163,7 @@
           ⟲
         </button>
       </div>
-      <!-- Collection-specific controls (quantity badge) projected here -->
+      <!-- The same block under the scan for each editable host. -->
       <ng-container *ngIf="!sideways()">
         <ng-container *ngTemplateOutlet="below"></ng-container>
       </ng-container>
@@ -190,7 +190,7 @@
             [cost]="effectiveCard!.manaCost"
           ></app-mana-cost>
           <span class="modal-mv" *ngIf="effectiveCard?.manaValue && !isLand">
-            <span class="modal-mv-label">CMC</span>{{ effectiveCard!.manaValue }}
+            <span class="modal-mv-label">Mana value</span>{{ effectiveCard!.manaValue }}
           </span>
         </div>
       </div>
@@ -199,6 +199,7 @@
         <ng-container *ngTemplateOutlet="above"></ng-container>
         <ng-container *ngTemplateOutlet="below"></ng-container>
       </div>
+      <ng-content select="[action-result]" />
       <app-owned-card-badge *ngIf="card" [oracleId]="card.oracleId" />
       <!-- Info tabs: Details, Rulings, Prices and History always; a host may add one more
            (Owned details). The WAI-ARIA tabs pattern: the shared appTabKeys keyboard model,

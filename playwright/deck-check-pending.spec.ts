@@ -145,6 +145,8 @@ test('a format change says Checking, with no tick, until the server answers', as
   page,
   context,
 }, info) => {
+  // A wide face, so the longest label is as wide here as under CI's Linux fonts.
+  await fonts(page, 'dejavu');
   const { answer, saves } = await open(page, context);
   await expect(status(page)).toHaveText(/ · Legal$/);
   const before = await place(page);
@@ -564,6 +566,7 @@ for (const format of ['modern', 'commander'] as const) {
     page,
     context,
   }) => {
+    await fonts(page, 'dejavu');
     const deck = await markedDeck(page, format);
     await page.route('**/api/decks/' + deck.id, (r) => r.fulfill({ json: deck }));
     await openRoute(page, context, {
@@ -574,13 +577,17 @@ for (const format of ['modern', 'commander'] as const) {
     });
     await pickDeckLayout(page, 'List');
     await expect(page.locator('.card-row .rule-mark')).toHaveCount(40);
-    const looks = await page.locator('.card-row').evaluateAll((rows) =>
-      rows.map((row) => {
-        const style = getComputedStyle(row);
-        return `${style.outlineStyle} ${style.backgroundColor} ${style.borderTopColor}`;
-      }),
-    );
-    expect(new Set(looks).size).toBe(1);
+    // The View menu closed over the list: a resting pointer would give one row its hover look.
+    await page.mouse.move(0, 0);
+    const looks = () =>
+      page.locator('.card-row').evaluateAll((rows) =>
+        rows.map((row) => {
+          const style = getComputedStyle(row);
+          return `${style.outlineStyle} ${style.backgroundColor} ${style.borderTopColor}`;
+        }),
+      );
+    // Polled: the row the pointer left takes 150 ms to lose its hover background.
+    await expect.poll(async () => new Set(await looks()).size).toBe(1);
   });
 }
 

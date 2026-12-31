@@ -34,7 +34,10 @@ function doublePresses(size: (typeof SIZES)[number], gap?: number) {
     : `a double press that takes a card adds nothing and leaves the scanner on it at ${size.width}`;
   test(name, async ({ page, context }, info) => {
     test.skip(info.project.name !== size.project);
-    await resize(page, { width: size.width, height: size.height });
+    // A card with no picture holds its box (MtgEngine#1114), so at 667 px Add is below the fold,
+    // where no second press reaches it. The timed cases need it in view.
+    const height = gap ? Math.max(size.height, 844) : size.height;
+    await resize(page, { width: size.width, height });
     // Thirteen scans, each waiting on the camera: 23 s on an idle machine, over 90 s on a full one.
     test.setTimeout(180_000);
     await page.addInitScript(fakeCamera);

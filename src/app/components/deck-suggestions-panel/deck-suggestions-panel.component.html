@@ -440,36 +440,28 @@
   [primaryScryfallId]="selectedSuggestion!.scryfallId"
   (closed)="closeDetail()"
 >
-  <div extra class="sugg-modal-extra">
-    <!-- Confirmation states shown while the modal plays its exit after Add/Remove. -->
-    <button
-      class="sugg-modal-add-btn sugg-modal-add-btn--confirm"
-      *ngIf="modalCloseAction === 'added'"
-      disabled
-    >
-      <i class="bi bi-check-lg"></i> Added to Deck
-    </button>
-    <button
-      class="sugg-modal-add-btn sugg-modal-add-btn--confirm sugg-modal-add-btn--confirm-remove"
-      *ngIf="modalCloseAction === 'removed'"
-      disabled
-    >
-      <i class="bi bi-check-lg"></i> Removed
-    </button>
-    <button
-      class="sugg-modal-add-btn"
-      *ngIf="!modalCloseAction && !isInDeck(selectedSuggestion!)"
-      [disabled]="!selectedSuggestion!.scryfallId"
-      (click)="addAndClose(selectedSuggestion!)"
-    >
-      <i class="bi bi-plus-lg"></i> Add to Deck
-    </button>
-    <button
-      class="sugg-modal-add-btn sugg-modal-add-btn--remove"
-      *ngIf="!modalCloseAction && isInDeck(selectedSuggestion!)"
-      (click)="removeAndClose(selectedSuggestion!)"
-    >
-      <i class="bi bi-dash-lg"></i> Remove from Deck
-    </button>
-  </div>
+  <!-- Keep the result on the action during the modal's exit. -->
+  <app-card-actions
+    extra
+    [board]="modalCloseAction ? closingBoard : (suggestionBoard(selectedSuggestion!) ?? 'main')"
+    [remove]="modalCloseAction ? modalCloseAction === 'removed' : isInDeck(selectedSuggestion!)"
+    [done]="!!modalCloseAction"
+    [blocked]="
+      !!modalCloseAction || (!isInDeck(selectedSuggestion!) && !selectedSuggestion!.scryfallId)
+    "
+    [label]="
+      modalCloseAction === 'added'
+        ? 'Added to Main'
+        : modalCloseAction === 'removed'
+          ? 'Removed'
+          : isInDeck(selectedSuggestion!)
+            ? removalLabel(selectedSuggestion!)
+            : ''
+    "
+    (action)="
+      isInDeck(selectedSuggestion!)
+        ? removeAndClose(selectedSuggestion!)
+        : addAndClose(selectedSuggestion!)
+    "
+  />
 </app-card-modal>

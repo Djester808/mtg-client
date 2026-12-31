@@ -393,9 +393,7 @@ describe('DeckBuildComponent', () => {
     for (const printing of ['b', 'a']) {
       build.panel.openPreview(card, printing);
       fixture.detectChanges();
-      expect(document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!.disabled).toBe(
-        printing === 'b',
-      );
+      expect(!document.querySelector('.card-modal .fc-dec:enabled')).toBe(printing === 'b');
     }
   });
 
@@ -488,11 +486,69 @@ describe('DeckBuildComponent', () => {
     expect(added).toEqual([]);
   });
 
+  it('places Fit in the title and its answer in the details, keeping the board below the scan', () => {
+    fixture.componentRef.setInput('commander', card);
+    fixture.componentRef.setInput('initialBoard', 'side');
+    fixture.detectChanges();
+    build.panel.openPreview(card, 'a');
+    fixture.detectChanges();
+    const preview = document.querySelector('.card-modal')!;
+    const fit = preview.querySelector<HTMLButtonElement>('.modal-title-actions .modal-title-btn');
+    expect(fit?.textContent?.trim()).toBe('Does it fit?');
+    expect(
+      preview.querySelector('.modal-art + app-card-actions .fc-add')?.textContent?.trim(),
+    ).toBe('Add to Side');
+    const asked: string[] = [];
+    build.fit.subscribe((e) => asked.push(e.card.oracleId));
+    fit?.focus();
+    fit?.click();
+    fixture.detectChanges();
+    expect(asked).toEqual([card.oracleId]);
+    expect(
+      preview.querySelector('.modal-info-col .fit-result[role=status]')?.textContent?.trim(),
+    ).toBe('Checking fit…');
+    build.panel.setSynergyScore(card.oracleId, { score: 0, reason: 'Off color' });
+    fixture.detectChanges();
+    expect(
+      preview.querySelector('.modal-info-col .fit-result[role=status]')?.textContent?.trim(),
+    ).toBe('0% Off color');
+    expect(document.activeElement).toBe(fit);
+  });
+
+  it('removes only the foil in a two-finish preview and keeps its regular copy', () => {
+    const mixed = { ...deck, cards: [{ ...row, quantityFoil: 1 }] };
+    const store = TestBed.inject(Store);
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: mixed }));
+    fixture.componentRef.setInput('deck', mixed);
+    fixture.detectChanges();
+    build.panel.openPreview(card, 'a');
+    fixture.detectChanges();
+    const preview = document.querySelector('.card-modal')!;
+    expect(Array.from(preview.querySelectorAll('.fc-label'), (e) => e.textContent?.trim())).toEqual(
+      ['Regular', '✦Foil'],
+    );
+    preview.querySelector<HTMLButtonElement>('[data-finish=foil] .fc-dec')?.click();
+    expect(store.selectSignal(selectActiveDeck)()?.cards).toEqual([row]);
+  });
+
+  it('adds a foil from the main button when only a foil is held', () => {
+    const foil = { ...row, quantity: 0, quantityFoil: 1 };
+    const held = { ...deck, cards: [foil] };
+    const store = TestBed.inject(Store);
+    store.dispatch(DeckActions.loadDeckSuccess({ deck: held }));
+    fixture.componentRef.setInput('deck', held);
+    fixture.detectChanges();
+    build.panel.openPreview(card, 'a');
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('.card-modal app-card-actions > .fc-add')!.click();
+    expect(store.selectSignal(selectActiveDeck)()?.cards).toEqual([{ ...foil, quantityFoil: 2 }]);
+  });
+
   it('removes the last copy from the preview, where there is no row step to focus', () => {
     fixture.detectChanges();
     click('[aria-controls="build-deck"]');
     click('.deck-list .details');
-    const remove = document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!;
+    const remove = document.querySelector<HTMLButtonElement>('.card-modal .fc-dec')!;
     remove.focus();
     const active = TestBed.inject(Store).selectSignal(selectActiveDeck);
     expect(active()?.cards).toEqual([row]);
@@ -1033,9 +1089,7 @@ describe('DeckBuildComponent', () => {
       for (const printing of ['b', 'a']) {
         build.panel.openPreview(card, printing);
         fixture.detectChanges();
-        expect(
-          document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!.disabled,
-        ).toBe(printing === 'b');
+        expect(!document.querySelector('.card-modal .fc-dec:enabled')).toBe(printing === 'b');
       }
     });
 
@@ -1190,9 +1244,7 @@ describe('DeckBuildComponent', () => {
     fixture.detectChanges();
     click('.results .details');
     expect(build.panel.previewScryfallId).toBe(row.scryfallId);
-    expect(document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!.disabled).toBe(
-      false,
-    );
+    expect(!document.querySelector('.card-modal .fc-dec:enabled')).toBe(false);
   }));
 
   it('lets the preview remove a row that names no printing', () => {
@@ -1200,9 +1252,7 @@ describe('DeckBuildComponent', () => {
     fixture.detectChanges();
     build.panel.openPreview(card, 'a');
     fixture.detectChanges();
-    expect(document.querySelector<HTMLButtonElement>('.modal-action-btn--remove')!.disabled).toBe(
-      false,
-    );
+    expect(!document.querySelector('.card-modal .fc-dec:enabled')).toBe(false);
   });
 
   it('reuses the phone history entry on reload and closes once on Back', () => {

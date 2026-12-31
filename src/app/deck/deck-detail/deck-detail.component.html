@@ -1,6 +1,7 @@
 <div
   class="detail-shell"
   [class.deck-building]="swapMode"
+  [class.has-load-error]="deckLoadFailure()"
   (click)="showFormatMenu = false; showCommanderPicker = false"
 >
   <div class="detail-bg">
@@ -57,6 +58,7 @@
               class="rename-input"
               aria-label="Deck name"
               [(ngModel)]="renameDraft"
+              [maxlength]="limits.name"
               [readonly]="rename.busy"
               [attr.aria-invalid]="rename.error ? true : null"
               [attr.aria-describedby]="rename.error ? 'deck-rename-error' : null"
@@ -142,7 +144,7 @@
           [class.is-legal]="status(deck)?.state === 'legal'"
           [class.is-failed]="status(deck)?.state === 'failed'"
           [attr.aria-expanded]="sidePanelOpen && sideTab === 'rules'"
-          (click)="openSidePanel('rules')"
+          (click)="openRules()"
         >
           <i
             *ngIf="status(deck) as s"
@@ -153,9 +155,12 @@
             [class.bi-question-circle]="s.state === 'unchecked'"
             [class.bi-hourglass-split]="s.state === 'checking'"
           ></i>
+          <!-- A narrow button wraps between the two: the verdict is never cut. -->
           <span
             >{{ formatName(deck.format)
-            }}<ng-container *ngIf="status(deck) as s"> · {{ s.label }}</ng-container></span
+            }}<ng-container *ngIf="status(deck) as s">
+              · <span class="deck-status-verdict">{{ s.label }}</span></ng-container
+            ></span
           >
         </button>
         @if (!buildSpeaks) {
@@ -176,7 +181,10 @@
           (click)="openSidePanel('commander')"
         >
           <i class="bi bi-person-badge" aria-hidden="true"></i>
-          <span class="deck-cmdr-name">{{ commanderName(deck, true) ?? 'Choose commander' }}</span>
+          <!-- may-truncate: the button keeps its height; its label and tooltip carry both names. -->
+          <span class="deck-cmdr-name" data-may-truncate>{{
+            commanderName(deck, true) ?? 'Choose commander'
+          }}</span>
         </button>
       </ng-template>
       <ng-template #totals>
@@ -229,7 +237,8 @@
 
     <ng-template #loadingHeader>
       <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i> Decks
+        <i class="bi bi-arrow-left" aria-hidden="true"></i>
+        <span class="back-word" *ngIf="!compactHeader">Decks</span>
       </button>
       <div class="header-center" *ngIf="!deckLoadFailure()">
         <h1 class="header-name is-loading">Loading…</h1>
@@ -329,12 +338,19 @@
   </div>
 
   <!-- Body -->
-  <div class="detail-body">
+  <div
+    class="detail-body"
+    [appBoardOverlay]="
+      sidePanelOpen ||
+      (showSearchPanel && (!swapMode || commanderSearchMode)) ||
+      showSuggestionsPanel ||
+      showRefinePanel
+    "
+  >
     <!-- Left: card groups -->
     <div
       class="groups-area"
       appPinRoom
-      [class.is-panel-open]="showSearchPanel && !swapMode"
       [class.is-list]="viewMode === 'list'"
       [class.is-text]="textStyle"
       [class.is-visual]="viewMode === 'visual'"
@@ -349,6 +365,13 @@
       (dragleave)="onGroupsAreaDragLeave($event)"
       (drop)="onGroupsAreaDrop($event)"
     >
+      <!-- A saved copy whose reread failed stays up, read-only, with a way on (#1110). One
+           compact line in the scroller, so a short screen keeps its cards. -->
+      <ng-container
+        *ngIf="rereadFailed() && notice.holding() && !swapMode"
+        [ngTemplateOutlet]="staleDeck"
+      />
+
       <!-- Board tabs + deck tools share one line. The tools used to live in the
            validation bar, which only renders for commander decks — so on every other
            format there was no Add Cards button at all. -->
@@ -423,7 +446,11 @@
       <div class="free-bar" *ngIf="viewMode === 'free'">
         <p class="free-bar-text">
           <strong>Your arrangement</strong>
-          <span>Drag cards between columns. Click a column name to change it.</span>
+          <span
+            >Drag cards between columns.
+            <span class="when-mouse">Double-click a column name to change it.</span>
+            <span class="when-touch">Tap a column's pencil to change its name.</span></span
+          >
         </p>
         <div class="free-bar-tools">
           <button type="button" class="add-col-btn" (click)="addFreeColumn()">
@@ -554,7 +581,11 @@
               [attr.data-group-key]="group.key"
             >
               <ng-container
-                *ngFor="let card of getOrderedListCards(group.key, group.cards); let i = index"
+                *ngFor="
+                  let card of getOrderedListCards(group.key, group.cards);
+                  let i = index;
+                  trackBy: trackByCardId
+                "
               >
                 <div
                   class="drop-line"
@@ -663,7 +694,11 @@
               [attr.data-group-key]="group.key"
             >
               <ng-container
-                *ngFor="let card of getOrderedListCards(group.key, group.cards); let i = index"
+                *ngFor="
+                  let card of getOrderedListCards(group.key, group.cards);
+                  let i = index;
+                  trackBy: trackByCardId
+                "
               >
                 <div
                   class="drop-line"
@@ -801,6 +836,8 @@
       <ng-container *ngIf="viewMode === 'free' && (loading$ | async) === false">
         <div
           class="groups-list is-free"
+          [class.has-wide-col]="hasWideColumn"
+          appLevelNames
           appScrollEdges
           [appReorderMotion]="freeColumns"
           (click)="clearFreeColSelection()"
@@ -845,7 +882,8 @@
             >
               <!-- Column header -->
               <div class="group-header free-col-header">
-                <div class="group-heading" *ngIf="editingColumnId !== col.id">
+                <!-- Kept, unseen, under the rename field: the column keeps its height. -->
+                <div class="group-heading" [class.is-renaming]="editingColumnId === col.id">
                   <span
                     class="group-label free-col-label"
                     (dblclick)="startEditColumnLabel(col)"
@@ -895,11 +933,13 @@
                   *ngIf="editingColumnId === col.id"
                   class="col-label-input"
                   [(ngModel)]="columnLabelDraft"
+                  aria-label="Column name"
                   autocomplete="off"
-                  (keydown.enter)="commitColumnLabel()"
-                  (keydown.escape)="cancelColumnLabel()"
+                  (keydown.enter)="
+                    $event.preventDefault(); commitColumnLabel(); focusColumnPencil(col.id)
+                  "
+                  (keydown.escape)="cancelColumnLabel(); focusColumnPencil(col.id)"
                   (blur)="commitColumnLabel()"
-                  autofocus
                 />
               </div>
 
@@ -1046,42 +1086,75 @@
       </ng-container>
     </div>
 
-    <!-- Stats / Commander drawer: a column beside the board. Closed, it is inert at once, so
+    <!-- Deck drawer over the board. Closed, it is inert at once, so
          focus cannot land in it while it is still sliding out (MtgEngine#645). -->
     <aside
       class="side-panel"
       appDialogFocus="inline"
-      [dialogActive]="sidePanelOpen && sideTab === 'commander'"
+      [dialogActive]="sidePanelOpen"
+      [class.mana-panel-wrap]="showManaSuggestPanel"
+      [attr.role]="breakpoints.isNavCollapsed() && sidePanelOpen ? 'dialog' : null"
+      [attr.aria-modal]="breakpoints.isNavCollapsed() && sidePanelOpen ? 'true' : null"
       [trapFocus]="breakpoints.isNavCollapsed()"
       [attr.aria-labelledby]="sidePanelOpen ? 'side-panel-title' : null"
       [class.is-open]="sidePanelOpen"
       [attr.inert]="sidePanelOpen ? null : ''"
-      (keydown.escape)="onDrawerKeydown($event, sideTab)"
+      (keydown.escape)="onDrawerKeydown($event, showManaSuggestPanel ? 'mana' : sideTab)"
     >
       <div class="side-panel-header">
-        <!-- Same glyph as the toolbar button that opened it, so the sheet says which of
-             the four drawers you are looking at the way the other three do. -->
-        <h2 class="side-panel-title" id="side-panel-title">
-          <i class="bi" [ngClass]="drawerIcon" aria-hidden="true"></i>
-          {{ drawerName }}
-        </h2>
+        @if (sideTab === 'tags' || sideTab === 'notes') {
+          <h2 class="side-panel-title" id="side-panel-title">
+            <i class="bi" [ngClass]="drawerIcon" aria-hidden="true"></i>{{ drawerName }}
+          </h2>
+        } @else {
+          <h2 class="sr-only" id="side-panel-title">{{ drawerName }}</h2>
+          <div class="panel-tabs" role="tablist" aria-label="Deck details" appTabKeys>
+            @for (tab of panelTabs; track tab.id) {
+              @if (tab.id !== 'commander' || hasCommander) {
+                <button
+                  type="button"
+                  role="tab"
+                  [id]="'panel-' + tab.id"
+                  [attr.data-tab]="tab.id"
+                  aria-controls="deck-panel-content"
+                  [attr.aria-selected]="sideTab === tab.id"
+                  [attr.tabindex]="sideTab === tab.id ? 0 : -1"
+                  (click)="sideTab === tab.id || openSidePanel(tab.id)"
+                >
+                  {{ tab.label }}
+                </button>
+              }
+            }
+          </div>
+        }
         <button
           type="button"
           class="side-panel-close"
+          autofocus
           [attr.aria-label]="'Close ' + drawerName.toLowerCase()"
-          (click)="closeDrawer(sideTab)"
+          (click)="closeDrawer(showManaSuggestPanel ? 'mana' : sideTab)"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <app-deck-insights-tabs
-        *ngIf="sideTab === 'stats'"
-        active="stats"
-        (pick)="showInsights($event)"
-      />
       <ng-container *ngIf="deck$ | async as deck">
         <!-- A press on a place a fix has just emptied stays in the Rules drawer. -->
-        <div class="side-panel-body" [attr.tabindex]="sideTab === 'rules' ? -1 : null">
+        <div
+          class="side-panel-body"
+          id="deck-panel-content"
+          [attr.role]="sideTab === 'notes' || sideTab === 'tags' ? null : 'tabpanel'"
+          [attr.aria-labelledby]="
+            sideTab === 'notes' || sideTab === 'tags' ? 'side-panel-title' : 'panel-' + sideTab
+          "
+          [class.insights-body]="sideTab === 'stats'"
+          [class.commander-body]="sideTab === 'commander'"
+          [attr.tabindex]="sideTab === 'rules' ? -1 : null"
+        >
+          <app-deck-insights-tabs
+            *ngIf="sideTab === 'stats'"
+            [active]="showManaSuggestPanel ? 'mana' : 'stats'"
+            (pick)="showInsights($event)"
+          />
           <!-- Rules: every check, its cards and the fixes (MtgEngine#848). -->
           <ng-container *ngIf="sideTab === 'rules'">
             <ng-container
@@ -1132,6 +1205,7 @@
                   />
                 </ng-container>
                 <ng-template #noCommander>
+                  <p class="empty-commander">This deck has no commander.</p>
                   <button
                     type="button"
                     class="cp-portrait no-art"
@@ -1141,9 +1215,7 @@
                     title="Choose a commander, or drop a card here"
                     aria-label="Choose a commander"
                   >
-                    <span class="cp-no-cmdr">
-                      <i class="bi bi-person-plus" aria-hidden="true"></i><br />Choose a commander
-                    </span>
+                    <span class="cp-no-cmdr"> Choose a commander </span>
                   </button>
                   <!-- No controls here at all. There is no commander in this slot, so there is
                        nothing to remove, and a button that says otherwise is the app claiming
@@ -1172,6 +1244,7 @@
               ></app-confirm-dialog>
 
               <app-secondary-commander
+                *ngIf="commanderCard(deck) || deck.secondaryCommanderOracleId"
                 [active]="sidePanelOpen"
                 [saving]="addingPartner"
                 [busy]="commanderBusy"
@@ -1297,12 +1370,21 @@
           </ng-container>
 
           <!-- Stats tab -->
-          <div class="stats-section" *ngIf="sideTab === 'stats' && (loading$ | async) === false">
+          <app-mana-suggest-panel
+            *ngIf="showManaSuggestPanel"
+            [deck]="deck"
+            (cardAdd)="addSuggestedCard($event)"
+            (cardRemove)="removeSuggestedCard($event)"
+          />
+          <div
+            class="stats-section"
+            *ngIf="!showManaSuggestPanel && sideTab === 'stats' && (loading$ | async) === false"
+          >
             <ng-container *ngIf="getDeckStats(deck) as stats">
-              <div class="stats-header">Deck Stats</div>
+              <div class="stats-header">Deck stats</div>
 
               <div class="stat-row" *ngIf="deckSize(deck, stats.total) as size">
-                <span class="stat-label">Total Cards</span>
+                <span class="stat-label">Total cards</span>
                 <span class="stat-val" [class.over-limit]="size.wrong">
                   <i
                     *ngIf="size.wrong"
@@ -1319,9 +1401,9 @@
               </div>
 
               <div class="curve-header chart-section-header">
-                Card Types
+                Card types
                 <app-chart-type-toggle
-                  label="Card Types"
+                  label="Card types"
                   [chart]="getChartType('cardTypes')"
                   (chartChange)="setChartType('cardTypes', $event)"
                 />
@@ -1331,14 +1413,14 @@
                 [type]="getChartType('cardTypes')"
               ></app-stats-chart>
 
-              <div class="curve-header">Mana Curve</div>
+              <div class="curve-header">Mana curve</div>
               <app-stats-chart [data]="stats.curve" type="vbar"></app-stats-chart>
 
               <ng-container *ngIf="stats.manaPips.length > 0">
                 <div class="curve-header chart-section-header">
-                  Mana Cost Pips
+                  Mana cost pips
                   <app-chart-type-toggle
-                    label="Mana Cost Pips"
+                    label="Mana cost pips"
                     [chart]="getChartType('manaPips')"
                     (chartChange)="setChartType('manaPips', $event)"
                   />
@@ -1351,9 +1433,9 @@
 
               <ng-container *ngIf="stats.manaProduction.length > 0">
                 <div class="curve-header chart-section-header">
-                  Mana Production
+                  Mana production
                   <app-chart-type-toggle
-                    label="Mana Production"
+                    label="Mana production"
                     [chart]="getChartType('manaProduction')"
                     (chartChange)="setChartType('manaProduction', $event)"
                   />
@@ -1366,9 +1448,9 @@
 
               <ng-container *ngIf="stats.creatureSubtypes.length > 0">
                 <div class="curve-header chart-section-header">
-                  Creature Types
+                  Creature types
                   <app-chart-type-toggle
-                    label="Creature Types"
+                    label="Creature types"
                     [chart]="getChartType('subtypes')"
                     (chartChange)="setChartType('subtypes', $event)"
                   />
@@ -1438,6 +1520,8 @@
       [deckCards]="(deck$ | async)?.cards ?? []"
       [ruleDeck]="deck$ | async"
       [ruleBoard]="activeBoard"
+      [deckId]="(deck$ | async)?.id ?? ''"
+      (boardChange)="changeBoard($event)"
       [isDeckContext]="true"
       [deckFormat]="(deck$ | async)?.format ?? null"
       [class.find-commander]="commanderSearchMode"
@@ -1458,6 +1542,7 @@
       [commander]="commanderCardDetails$ | async"
       (fit)="onFitRequested($event)"
       (closed)="toggleSwapMode()"
+      [notice]="rereadFailed() && notice.holding() ? staleDeck : null"
     />
 
     <!-- Suggestions panel -->
@@ -1493,23 +1578,6 @@
           (panelClose)="closeDrawer('refine')"
         ></app-deck-refine-panel>
       </ng-container>
-    </div>
-
-    <!-- Mana suggestions panel -->
-    <div
-      class="mana-panel-wrap"
-      [class.is-open]="showManaSuggestPanel"
-      (keydown.escape)="onDrawerKeydown($event, 'mana')"
-    >
-      <app-mana-suggest-panel
-        *ngIf="showManaSuggestPanel"
-        [deck]="deck$ | async"
-        (cardAdd)="addSuggestedCard($event)"
-        (cardRemove)="removeSuggestedCard($event)"
-        (panelClose)="closeDrawer('mana')"
-      >
-        <app-deck-insights-tabs active="mana" (pick)="showInsights($event)" />
-      </app-mana-suggest-panel>
     </div>
   </div>
   <!-- /detail-body -->
@@ -1570,26 +1638,13 @@
         [unpinnedIsDefault]="true"
         (closed)="closeCard()"
       >
-        <div extra-top class="modal-extra-wrap modal-extra-wrap--top">
-          @if (legality.rowWarnings(card, modalDeck).join(' · '); as problems) {
-            <strong class="rule-reason">{{ problems }}</strong>
-          }
-          <button class="modal-action-btn" appNeedsConnection (click)="increment(card)">
-            <i class="bi bi-plus-lg" aria-hidden="true"></i
-            ><span class="modal-btn-label"> Add Another</span>
-          </button>
-        </div>
-        <div extra class="modal-extra-wrap">
-          <button
-            class="modal-action-btn modal-action-btn--remove"
-            [appNeedsConnection]="cardCount(card) <= 0"
-            (click)="decrement(card)"
-            title="Remove one from deck"
-          >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i
-            ><span class="modal-btn-label"> Remove</span>
-          </button>
-        </div>
+        <strong
+          extra-top
+          *ngIf="legality.rowWarnings(card, modalDeck).join(' · ') as problems"
+          class="rule-reason"
+          >{{ problems }}</strong
+        >
+        <app-card-actions extra [board]="boardOf(card)" [deckId]="modalDeck.id" [row]="card" />
       </app-card-modal>
     </ng-container>
   </ng-container>
@@ -1670,6 +1725,18 @@
       <i class="bi bi-plus sign-icon" aria-hidden="true"></i>
     </button>
   </div>
+</ng-template>
+
+<!-- A held deck's failed reread, on the board or in Build, which covers the board (#1110). -->
+<ng-template #staleDeck>
+  <app-load-error
+    inline
+    class="stale-rows"
+    heading="This deck didn't load"
+    message="Showing what was last loaded."
+    [busy]="rereading()"
+    (action)="reread()"
+  />
 </ng-template>
 
 <!-- Commander decks have their Add Cards in the validation bar; every other deck had none once
@@ -1827,10 +1894,30 @@
       id="deck-notes"
       class="cp-notes-textarea"
       [(ngModel)]="notesDraft"
+      [maxlength]="limits.notes"
       placeholder="Add deck notes, strategy, combos…"
       [rows]="captioned ? 5 : 12"
+      [readonly]="notice.holding()"
+      [attr.title]="notice.holding() ? needsReason(notice) : null"
+      [attr.aria-describedby]="
+        notice.holding() ? needsReasonId + ' deck-notes-limit' : 'deck-notes-limit'
+      "
       (blur)="saveNotes()"
     ></textarea>
+    <!-- Always in place, so that words put into it are announced. -->
+    <p class="cp-notes-conflict" role="status">{{ notesConflict ? notesConflictWords : '' }}</p>
+    <p
+      class="cp-notes-limit"
+      [class.at-limit]="notesDraft.length >= limits.notes"
+      id="deck-notes-limit"
+      role="status"
+    >
+      {{
+        notesDraft.length >= limits.notes
+          ? 'Notes hold ' + (limits.notes | number) + ' characters. Check the end of your text.'
+          : ''
+      }}
+    </p>
   </div>
 </ng-template>
 
@@ -1851,10 +1938,12 @@
 
 <!-- Shared by all four layouts. The price moves as one amount when the name needs the row. -->
 <ng-template #groupLine let-worth="worth">
-  @if (worth) {
-    <span class="group-line" [title]="worth.note">
-      <span class="group-price" *ngIf="worth.price">{{ worth.price }}</span>
-      <span class="sr-only" *ngIf="worth.note">{{ worth.note }}</span>
+  <!-- A group without cards has no price to speak of; "No price" already says that all of
+       them are unpriced. -->
+  @if (worth && (worth.price || worth.note)) {
+    <span class="group-line" [attr.title]="worth.price && worth.note ? worth.note : null">
+      <span class="group-price">{{ worth.price || 'No price' }}</span>
+      <span class="sr-only" *ngIf="worth.price && worth.note">{{ worth.note }}</span>
     </span>
   }
 </ng-template>

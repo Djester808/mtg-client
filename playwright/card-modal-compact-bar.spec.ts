@@ -204,7 +204,7 @@ test.describe('card modal compact title bar on the sheet', () => {
     await look(page, 2);
     await scrollArtTo(page, -1);
     await barIn(page);
-    const add = page.getByRole('button', { name: 'Add Another' });
+    const add = page.getByRole('button', { name: 'Add to Main' });
     await add.evaluate((e: HTMLElement) => e.focus({ preventScroll: true }));
     await expect(add).toBeFocused();
     await expect(sheet(page)).toHaveClass(/is-title-out/);
@@ -517,7 +517,7 @@ test('deck action labels grow with double text outside landscape', async ({
   await openFirstCard(page, context, 'deck');
   await look(page, 2);
   await settleAnimations(page);
-  const label = page.locator('.card-modal .modal-btn-label').first();
-  await expect(label).toHaveText('Add Another');
+  const label = page.locator('.card-modal .fc-add span').first();
+  await expect(label).toHaveText('Add to Main');
   expect(await label.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
 });
