@@ -95,6 +95,10 @@ jobs:
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: node tools/check-open-state.js
 
+      - name: No new old-style field, select or datalist
+        if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
+        run: node tools/check-fields.js --base "$DIFF_BASE"
+
       - name: No new text below 12px
         if: ${{ !cancelled() && steps.install.outcome == 'success' && steps.base.outcome == 'success' }}
         run: node tools/check-small-text.js --base "$DIFF_BASE"
