@@ -457,7 +457,13 @@ for (const screen of ['cover', 'find'] as const) {
         );
       });
       expect(under, `words cut off at ${width}`).toBeLessThanOrEqual(0.5);
-      expect(await cutWords(art.locator('b')), `words cut at ${width}`).toEqual([]);
+      // The cover picker prints the name under the box, where it has to be whole too.
+      const names =
+        screen === 'cover' ? page.locator(slot + ' .cp-name').first() : art.locator('b');
+      expect(await cutWords(names), `words cut at ${width}`).toEqual([]);
+      if (screen === 'cover') {
+        expect(await cutWords(art.locator('.message span')), `words cut at ${width}`).toEqual([]);
+      }
     }
   });
 }

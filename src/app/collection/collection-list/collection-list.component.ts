@@ -41,6 +41,7 @@ import { focusListCreateButton } from '../../components/confirm-dialog/delete-fo
 import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { flyCardGhost } from '../../shared/fly-card';
+import { coverArt } from '../../utils/cover-art';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { SaveStatusComponent } from '../../components/save-status/save-status.component';
 import { ToastService } from '../../services/toast.service';
@@ -399,7 +400,7 @@ export class CollectionListComponent implements OnInit, OnDestroy {
         land();
         return;
       }
-      void flyCardGhost({ from, to, imageUrl: source.coverUri ?? null }).then(land);
+      void flyCardGhost({ from, to, imageUrl: coverArt(source.coverUri) }).then(land);
     });
   }
 

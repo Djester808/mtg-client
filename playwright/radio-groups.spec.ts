@@ -316,7 +316,7 @@ test('the cover picker results are a radio group; Set cover writes the card chos
   await expect(dialog).toBeVisible();
   expect(written).toEqual([]);
   // expectKeyboard leaves the check on the option one after the mouse's: Goblin Lackey's next.
-  const checked = await group.getByRole('radio', { checked: true }).getAttribute('aria-label');
+  const checked = await group.getByRole('radio', { checked: true }).locator('.cp-name').innerText();
   await dialog.getByRole('button', { name: 'Set cover' }).click();
   await expect(dialog).toBeHidden();
   const chosen = COVER_RESULTS.find((c) => c.name === checked)!;
