@@ -156,17 +156,11 @@
             [search]="true"
             [copies]="search.deckCount(card.oracleId)"
             [tile]="!phone()"
-            [row]="state.byOracle().get(card.oracleId)?.[0]"
-            [printing]="
-              search.selectedPrinting(
-                card.oracleId,
-                state.byOracle().get(card.oracleId)?.[0]?.scryfallId
-              )
-            "
+            [row]="searchRow(card)"
+            [printing]="search.selectedPrinting(card.oracleId, searchRow(card)?.scryfallId)"
             [warnings]="state.warnings(card)"
             (preview)="
-              state.previewRow = null;
-              search.openPreview(card, state.byOracle().get(card.oracleId)?.[0]?.scryfallId)
+              state.previewRow = null; search.openPreview(card, searchRow(card)?.scryfallId)
             "
             (step)="searchEdit(card, $event)"
           />
