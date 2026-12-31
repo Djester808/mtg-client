@@ -268,11 +268,9 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     document.body.appendChild(el);
     const emitted = spyOn(ctx.component.coverSelected, 'emit');
     try {
-      expect(radios(group(el)).map((r) => r.getAttribute('aria-label'))).toEqual([
-        'Llanowar Elves',
-        'Forest',
-        'Swamp',
-      ]);
+      expect(
+        radios(group(el)).map((r) => r.querySelector('.cp-name')!.textContent!.trim()),
+      ).toEqual(['Llanowar Elves', 'Forest', 'Swamp']);
       expect(radioStates(group(el))).toEqual(checkedAt(0, 3));
       radios(group(el))[0].focus();
       for (const [key, at] of [
@@ -448,8 +446,17 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.cp-thumb'),
     );
     expect(thumbs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON']);
-    expect(thumbs.map((t) => t.getAttribute('aria-label'))).toEqual(['Llanowar Elves', 'Forest']);
-    // The name is the button's; the image inside repeats nothing.
+    expect(thumbs.map((t) => t.querySelector('.cp-name')!.textContent!.trim())).toEqual([
+      'Llanowar Elves',
+      'Forest',
+    ]);
+    // The visible words are the name: a label or a tooltip would have it read a second time.
+    expect(thumbs.map((t) => [t.hasAttribute('aria-label'), t.title])).toEqual([
+      [false, ''],
+      [false, ''],
+    ]);
+    // The picture and the words it draws when it fails stay out of the name.
+    expect(thumbs[0].querySelector('app-tile-art')!.getAttribute('aria-hidden')).toBe('true');
     expect(thumbs[0].querySelector('img')!.getAttribute('alt')).toBe('');
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim(),

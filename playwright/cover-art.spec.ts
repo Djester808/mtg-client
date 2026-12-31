@@ -5,8 +5,12 @@ import {
   fonts,
   openRoute,
   openScreen,
+  noCutText,
+  resize,
   routeFixtures,
   settle,
+  sweep,
+  textScale,
   test,
   tokenDump,
 } from './support/kit';
@@ -57,6 +61,17 @@ test.beforeEach(async ({ page }, info) => {
 
 async function checkCover(box: Locator, name: string) {
   await expect(box).toBeVisible();
+  // The pixels below are the picture's only once it has loaded.
+  await expect
+    .poll(
+      () =>
+        box.evaluate((el) => {
+          const pictures = Array.from(el.querySelectorAll('img'));
+          return pictures.length > 0 && pictures.every((i) => i.complete && i.naturalWidth > 0);
+        }),
+      { message: name + ' picture loaded' },
+    )
+    .toBe(true);
   await settle(box);
   await tokenDump(box, name);
   const png = await box.screenshot();
@@ -171,6 +186,83 @@ test('cover search previews art for a result with only a scan', async ({ page, c
   await page.locator('.cp-search-input').fill('Acorn');
   await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 5000));
   await checkCover(page.locator('.cp-thumb app-tile-art'), 'preview');
+});
+
+test('each cover choice has the art shape and its whole name under it', async ({
+  page,
+  context,
+}, info) => {
+  const names = [
+    'Ulvenwald Captive // Ulvenwald Abomination',
+    'Asmoranomardicadaistinaculdacar',
+    'Sol Ring',
+    'Okina, Temple to the Grandfathers',
+  ];
+  await openScreen(page, context, 'binder');
+  const card = binder.cards[0].cardDetails;
+  await page.route('**/api/cards/search*', (r) =>
+    r.fulfill({
+      json: names.map((name, i) => ({
+        ...card,
+        name,
+        oracleId: 'choice-' + i,
+        scryfallId: 'choice-' + i,
+        imageUriNormal: scan,
+        imageUriArtCrop: null,
+      })),
+    }),
+  );
+  await page.locator('.header-cover').click();
+  await page.locator('.cp-search-input').fill('Acorn');
+  await page.clock.setFixedTime(await page.evaluate(() => Date.now() + 5000));
+  const dialog = page.getByRole('dialog', { name: 'Set Cover Image' });
+  const choices = dialog.getByRole('radio');
+  await expect(choices).toHaveCount(names.length);
+  for (const [i, name] of names.entries()) {
+    await expect.soft(choices.nth(i)).toHaveAccessibleName(name);
+    await expect.soft(choices.nth(i)).toHaveAccessibleDescription('');
+  }
+  const phone = info.project.name === 'se-375';
+  await sweep(page, {
+    widths: phone ? [320, 375] : [1280],
+    scales: [1, 2],
+    each: async ({ width, scale, where }) => {
+      await noCutText(page, '.cp-grid', { where });
+      const drawn = await choices.evaluateAll((all) =>
+        all.map((el) => {
+          const art = el.querySelector('app-tile-art')!.getBoundingClientRect();
+          const words = el.querySelector('.cp-name')!;
+          const name = words.getBoundingClientRect();
+          return {
+            ratio: art.width / art.height,
+            under: name.top >= art.bottom - 0.5,
+            seen: words.checkVisibility() && name.height > 0,
+            left: el.getBoundingClientRect().left,
+            height: el.getBoundingClientRect().height,
+          };
+        }),
+      );
+      for (const choice of drawn) {
+        expect.soft(choice.ratio, 'art shape ' + where).toBeCloseTo(626 / 457, 1);
+        expect
+          .soft([choice.under, choice.seen], 'name under the art ' + where)
+          .toEqual([true, true]);
+        expect.soft(choice.height, 'tap target ' + where).toBeGreaterThanOrEqual(44);
+      }
+      const columns = new Set(drawn.map((c) => Math.round(c.left))).size;
+      if (width === 1280 && scale === 1) expect.soft(columns, where).toBeGreaterThan(2);
+      else if (scale === 1) expect.soft(columns, where).toBe(2);
+    },
+  });
+  if (!phone) return;
+  // The smallest screen with the largest text: a whole choice with a short name, and the button
+  // that writes it. A longer name wraps and is scrolled to.
+  await resize(page, { width: 320, height: 568 });
+  await textScale(page, 2);
+  const results = (await dialog.locator('.cp-body').boundingBox())!;
+  const short = (await choices.nth(names.indexOf('Sol Ring')).boundingBox())!;
+  expect.soft(short.height, 'a whole choice fits the results').toBeLessThanOrEqual(results.height);
+  await expect.soft(dialog.getByRole('button', { name: 'Set cover' })).toBeInViewport({ ratio: 1 });
 });
 
 test('the collection picker shows only the destination artwork', async ({ page, context }) => {

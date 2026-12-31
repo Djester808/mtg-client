@@ -157,6 +157,10 @@ import { coverArt } from '../../utils/cover-art';
       color: var(--text-primary);
       font-size: 1.1em;
     }
+    /* The slot prints the name itself; the box says only that the picture failed. */
+    :host(.captioned) b {
+      display: none;
+    }
     @container (width < 90px) {
       :host([framed]) .message span {
         display: none;
