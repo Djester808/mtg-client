@@ -1,22 +1,7 @@
 import type { Page } from '@playwright/test';
-import binder from './fixtures/collection-detail.json';
-import { deck100 } from './support/deck-100';
-import { DECK } from './support/deck-layout-dialogs';
+import { openPage, pageData } from './support/page-data';
 import { openDeckView, pickDeckLayout } from './support/deck-view';
-import {
-  capture,
-  expect,
-  fonts,
-  noCutText,
-  openRoute,
-  openScreen,
-  resize,
-  routeFixtures,
-  settle,
-  sweepFixtures,
-  test,
-  textScale,
-} from './support/kit';
+import { capture, expect, noCutText, resize, settle, test, textScale } from './support/kit';
 
 // The only layout exceptions. The compact deck keeps its three header lines and
 // shorter title. Board tabs precede search, so compare the shared controls from
@@ -31,56 +16,6 @@ const sizes: Record<string, number[][]> = {
   ],
   'desktop-1920': [[1920, 1080]],
 };
-
-async function pages(page: Page) {
-  await fonts(page, 'dejavu');
-  await routeFixtures(page);
-  await sweepFixtures(page, 'deck-detail');
-  // Use the fixture's real printings for captures. CI keeps the kit's isolated images.
-  if (process.env['CAPTURE_DIR'])
-    await page.route('https://cards.scryfall.io/**', (r) => r.continue());
-  const deck = deck100();
-  // Synthetic mana curve with all seven nonland buckets populated.
-  deck.cards.forEach(({ cardDetails, oracleId }, i) => {
-    cardDetails['cardId'] = oracleId;
-    cardDetails['manaValue'] = i < 64 ? 1 + (i % 7) : 0;
-    cardDetails['prices'] = { usd: 1.25 };
-  });
-  const json = {
-    ...deck,
-    name: 'Layout check',
-    format: 'commander',
-    tags: [],
-    commanderOracleId: deck.cards[0].oracleId,
-    legality: { isLegal: false, cardCount: 100, issues: ['IneligibleCommander'], cards: [] },
-  };
-  await page.route('**/api/decks/' + deck.id, (r) => {
-    expect(r.request().method()).toBe('GET');
-    return r.fulfill({ json });
-  });
-  await page.route('**/api/collections/' + binder.id + '/query', (r) => {
-    expect(r.request().method()).toBe('POST');
-    const cards = deck.cards.map((c) => ({ ...binder.cards[0], ...c, quantity: 3 }));
-    return r.fulfill({
-      json: {
-        ...binder,
-        name: json.name,
-        description: null,
-        cards,
-        pageData: {
-          ...binder.pageData,
-          total: 100,
-          totalRows: 100,
-          matchingCopies: 300,
-          valuation: { value: 375, priced: 300, copies: 300 },
-        },
-      },
-    });
-  });
-  await page.route('**/api/preferences', (r) =>
-    r.fulfill({ json: { deckLayout: 'stacks', deckGroup: 'cmc', deckDisplay: 'half' } }),
-  );
-}
 
 async function measure(page: Page, deck: boolean, list = false) {
   return page.evaluate(
@@ -180,11 +115,11 @@ async function measure(page: Page, deck: boolean, list = false) {
 
 for (const [project, views] of Object.entries(sizes))
   for (const [width, height] of views) {
-    test('Deck and collection share page geometry at ' + width, async ({ page, context }, info) => {
+    test('Deck and collection share page geometry at ' + width, async ({ page }, info) => {
       test.skip(info.project.name !== project);
       test.setTimeout(150000);
       await resize(page, { width, height });
-      await pages(page);
+      await pageData(page, 'normal');
       const photo = async (name: string) => {
         await settle(page);
         if (process.env['CAPTURE_DIR']) {
@@ -201,12 +136,7 @@ for (const [project, views] of Object.entries(sizes))
         await capture(page, width + '-' + name);
         expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
       };
-      await openRoute(page, context, {
-        id: 'deck',
-        path: DECK,
-        ready: '.view-trigger',
-        signedIn: true,
-      });
+      await openPage(page, 'deck', 'normal');
       await pickDeckLayout(page, 'Stacks');
       await photo('stacks');
       // A tablet keeps one gutter: the header's edges are the board's (MtgEngine#1098).
@@ -362,7 +292,7 @@ for (const [project, views] of Object.entries(sizes))
       const next = (await tiles.nth(1).boundingBox())!;
       expect.soft(next.y - top.y, 'cards still overlap').toBeLessThan(top.height / 2);
       await handle.dblclick();
-      await openScreen(page, context, 'binder');
+      await openPage(page, 'binder', 'normal');
       await photo('binder');
       if (gutter)
         expect
@@ -386,15 +316,15 @@ for (const [project, views] of Object.entries(sizes))
         // The facts left their own line: 202 px before.
         if (width === 375) expect.soft(deck.height).toBeLessThanOrEqual(180);
       }
-      await openScreen(page, context, 'decks');
+      await openPage(page, 'decks', 'normal');
       await photo('decks');
       const decks = await measure(page, true, true);
-      await openScreen(page, context, 'binders');
+      await openPage(page, 'collections', 'normal');
       await photo('collections');
       const collections = await measure(page, false, true);
       expect.soft(decks).toEqual(collections);
       // A deck's facts start under its name, with or without a price or a folder (MtgEngine#1098).
-      await openScreen(page, context, 'decks');
+      await openPage(page, 'decks', 'normal');
       const indents = await page.locator('.deck-info').evaluateAll((tiles) =>
         tiles.map((tile) => {
           const text = (s: string) => {
@@ -421,5 +351,41 @@ for (const [project, views] of Object.entries(sizes))
         await textScale(page, 2);
         expect.soft(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
       }
+    });
+
+    test('Full deck and collection share controls at ' + width, async ({ page }, info) => {
+      test.skip(info.project.name !== project);
+      await resize(page, { width, height });
+      await pageData(page, 'full');
+      await openPage(page, 'deck', 'full');
+      await settle(page);
+      const deck = await measure(page, true);
+      await pickDeckLayout(page, 'Free arrange');
+      await expect(page.locator('.free-col')).toHaveCount(12);
+      await openPage(page, 'binder', 'full');
+      await settle(page);
+      const binder = await measure(page, false);
+      if (!('toolbar' in deck && 'toolbar' in binder)) throw new Error('Expected both toolbars');
+      // Different copy totals (250 and 10,000), and only the binder has a description.
+      // Compare the shared controls and typography independently of content height.
+      for (const key of [
+        'back',
+        'arrow',
+        'left',
+        'right',
+        'add',
+        'cover',
+        'coverLook',
+        'filters',
+        'view',
+        'field',
+        'viewGap',
+      ] as const)
+        expect.soft(deck[key], key).toEqual(binder[key]);
+      if (width >= 1280) expect.soft(deck.name).toEqual(binder.name);
+      await openPage(page, 'decks', 'full');
+      const decks = await measure(page, true, true);
+      await openPage(page, 'collections', 'full');
+      expect.soft(decks).toEqual(await measure(page, false, true));
     });
   }
