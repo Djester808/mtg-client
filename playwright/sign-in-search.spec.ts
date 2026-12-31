@@ -1,4 +1,4 @@
-import { type Page, type TestInfo } from '@playwright/test';
+import { type Locator, type Page, type TestInfo } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import {
   capture,
@@ -35,12 +35,33 @@ async function login(page: Page) {
   await page.locator('app-login button[type=submit]').click();
 }
 
+/** A button below the first screen is reached with Tab alone, and by a plain scroll. */
+async function reach(page: Page, button: Locator, file: string) {
+  await expect(button).not.toBeInViewport();
+  await page.locator('app-forum-list input').first().focus();
+  for (let presses = 0; presses < 30; presses++) {
+    if (await button.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(button).toBeFocused();
+  await expect(button).toBeInViewport({ ratio: 0.99 });
+  await page.locator('main').evaluate((main) => main.scrollTo(0, 0));
+  await expect(button).not.toBeInViewport();
+  await page.mouse.move(12, 300);
+  await page.mouse.wheel(0, 2000);
+  await expect(button).toBeInViewport({ ratio: 0.99 });
+  await capture(page, file + '-scrolled');
+}
+
 /** The message as it stands and, on the phone, at 320 px with 200% text. */
 async function pictures(page: Page, info: TestInfo, name: string) {
   const button = page.locator('app-load-error:visible button');
   async function picture(file: string) {
     await settleLayout(page);
     await capture(page, file);
+    // Sideways, the forum's heading and filters fill the window before any answer.
+    if (info.project.name === 'phone-landscape' && name === 'forum')
+      await reach(page, button, file);
     await expect(button).toBeInViewport({ ratio: 0.99 });
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(
       info.project.use.hasTouch ? 44 : 36,

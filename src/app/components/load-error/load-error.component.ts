@@ -85,13 +85,6 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     clearTimeout(this.clearAlert);
     this.announcement.set('');
     if (this.busy) return;
-    if (this.signIn) {
-      queueMicrotask(() => {
-        const host = this.host.nativeElement;
-        if (host.isConnected && this.message === SIGN_IN_SEARCH)
-          host.scrollIntoView({ block: 'nearest' });
-      });
-    }
     if (this.reasonOnly) {
       this.restoreFocus();
       // At large text the answer can be below the field's viewport. Keep focus
@@ -106,6 +99,10 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     // Give the empty live region a turn in the accessibility tree, also on repeated failures.
     this.frame = requestAnimationFrame(() => {
       this.frame = requestAnimationFrame(() => {
+        // A search brings its answer into view. Two frames on, because a page that puts
+        // back its scroll place when a search ends (Explore) does it by then.
+        if (this.signIn && this.message === SIGN_IN_SEARCH)
+          this.host.nativeElement.scrollIntoView({ block: 'nearest' });
         this.announcement.set(
           this.reasonOnly ? this.message : [this.title, this.detail].join(' ').trim(),
         );

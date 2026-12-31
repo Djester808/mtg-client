@@ -78,6 +78,27 @@ describe('Read failures', () => {
   }
 });
 
+describe('A search that needs sign-in', () => {
+  it('brings itself into view after the page has put back its scroll place', async () => {
+    const order: string[] = [];
+    const frame = () => new Promise<number>((done) => requestAnimationFrame(done));
+    const fixture = TestBed.createComponent(LoadErrorComponent);
+    spyOn(fixture.nativeElement as HTMLElement, 'scrollIntoView').and.callFake(() => {
+      order.push('show');
+    });
+    document.body.appendChild(fixture.nativeElement);
+    // Explore restores its place two frames after a search ends.
+    requestAnimationFrame(() => requestAnimationFrame(() => order.push('restore')));
+    fixture.componentRef.setInput('heading', "Search didn't work");
+    fixture.componentRef.setInput('message', 'Sign in to search');
+    fixture.detectChanges();
+    for (let i = 0; i < 4; i++) await frame();
+    expect(order).toEqual(['restore', 'show']);
+    fixture.destroy();
+    (fixture.nativeElement as HTMLElement).remove();
+  });
+});
+
 describe('LoadErrorComponent with only a heading', () => {
   it('offers "Try again" and draws no message line', () => {
     TestBed.configureTestingModule({ imports: [BareHostComponent] });
