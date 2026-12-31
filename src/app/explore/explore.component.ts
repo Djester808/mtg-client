@@ -36,6 +36,9 @@ import {
   finalize,
   mergeMap,
   takeUntil,
+  map,
+  filter,
+  withLatestFrom,
 } from 'rxjs/operators';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
 import { DeckApiService, DeckDto } from '../services/deck-api.service';
@@ -128,6 +131,8 @@ export class ExploreComponent {
   readonly suggestions = signal<ExploreEntry[]>([]);
   private searchRequest?: Subscription;
   private readonly typedSearch = new Subject<string>();
+  /** The reader left the list. Only the suggestions on their way are dropped. */
+  private readonly listClosed = new Subject<void>();
   readonly refusal = signal('');
   directoryOpen = false;
   searchText = '';
@@ -177,6 +182,15 @@ export class ExploreComponent {
                   // The older suggestions do not answer these words.
                   return of([]);
                 }),
+                // A closed list stays closed; a refusal of its words is still said.
+                withLatestFrom(
+                  this.listClosed.pipe(
+                    map(() => true),
+                    startWith(false),
+                  ),
+                ),
+                filter(([, closed]) => !closed),
+                map(([rows]) => rows),
               ),
         ),
         takeUntilDestroyed(this.destroy),
@@ -281,6 +295,12 @@ export class ExploreComponent {
     this.searchText = value;
     this.typedSearch.next(value);
   }
+  /** The words stay; nothing is asked until the reader types or searches. */
+  changeKind(kind: string): void {
+    this.searchKind = kind;
+    this.refusal.set('');
+    this.typedSearch.next('');
+  }
   @ViewChild('suggestionsList')
   set suggestionsList(ref: ElementRef<HTMLElement> | undefined) {
     if (!ref) return;
@@ -319,7 +339,8 @@ export class ExploreComponent {
   dismissSuggestions(event?: Event): void {
     if (event)
       (event.currentTarget as HTMLElement).querySelector('input')!.focus({ preventScroll: true });
-    this.typedSearch.next('');
+    this.listClosed.next();
+    this.suggestions.set([]);
   }
   leaveSearch(event: FocusEvent): void {
     if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null))

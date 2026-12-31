@@ -1,6 +1,7 @@
 import { By } from '@angular/platform-browser';
 import { SelectMenuComponent } from '../components/select-menu/select-menu.component';
-import { TestBed } from '@angular/core/testing';
+import { TestBed, fakeAsync, tick, flush, discardPeriodicTasks } from '@angular/core/testing';
+import { HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, convertToParamMap, provideRouter, Router } from '@angular/router';
 import { BehaviorSubject, Subject, of, throwError } from 'rxjs';
 import { provideMockStore } from '@ngrx/store/testing';
@@ -355,4 +356,46 @@ describe('Explore', () => {
     expect(c.suggestions()).toEqual([]);
     expect(c.searchText).toBe('Sol');
   });
+  const leaveBy = {
+    'leaving the field': (field: HTMLElement) =>
+      field.dispatchEvent(new FocusEvent('focusout', { bubbles: true })),
+    Escape: (field: HTMLElement) =>
+      field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })),
+  };
+  for (const [way, leave] of Object.entries(leaveBy)) {
+    it(`still says why a search was refused after ${way} during the pause`, fakeAsync(() => {
+      const f = TestBed.createComponent(ExploreComponent);
+      const c = f.componentInstance;
+      f.detectChanges();
+      const detail = 'Names that long cannot be searched.';
+      api.search.and.returnValue(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { detail } })),
+      );
+      c.searchText = 'Sol';
+      c.search();
+      tick(100);
+      leave(f.nativeElement.querySelector('.explore-search input'));
+      tick(400);
+      expect(c.refusal()).toBe(detail);
+      f.destroy();
+      discardPeriodicTasks();
+      flush();
+    }));
+    it(`does not open the list for an answer that arrives after ${way}`, fakeAsync(() => {
+      const f = TestBed.createComponent(ExploreComponent);
+      const c = f.componentInstance;
+      f.detectChanges();
+      const field = f.nativeElement.querySelector('.explore-search input');
+      c.onSearchInput('So');
+      tick(100);
+      leave(field);
+      tick(200);
+      expect(c.suggestions()).toEqual([]);
+      c.onSearchInput('Sol');
+      tick(200);
+      expect(c.suggestions()).toEqual([entry]);
+      f.destroy();
+      flush();
+    }));
+  }
 });

@@ -388,6 +388,45 @@ test('suggestions leave the form still and Escape returns to the typed name', as
   await expect(input).toBeFocused();
   await expect(input).toHaveValue('');
 });
+test('changing the kind closes the suggestions and asks for none', async ({ page, context }) => {
+  await requests(page);
+  const asked: string[] = [];
+  // Both kinds have an answer, so a second request would open the list again.
+  await page.route('**/api/explore/search?*', (r) => {
+    asked.push(new URL(r.request().url()).search);
+    return r.fulfill({ json: [entry] });
+  });
+  await openRoute(page, context, { id: 'explore', path, ready: '.explore-search' });
+  await page.getByLabel('Card name', { exact: true }).fill('At');
+  const list = page.locator('.suggestions');
+  await expect(list).toBeVisible();
+  const kind = page.locator('.explore-search .asm-btn');
+  await kind.click();
+  await page.getByRole('option', { name: 'Cards', exact: true }).click();
+  await expect(kind).toHaveText('Cards');
+  // Longer than the 200 ms a suggestion request waits.
+  await page.waitForTimeout(500);
+  await expect(list).toHaveCount(0);
+  expect(asked).toEqual(['?q=At&kind=commander']);
+});
+test('pressing a suggestion keeps the field focused and its row plain', async ({
+  page,
+  context,
+}) => {
+  await requests(page);
+  await openRoute(page, context, { id: 'explore', path, ready: '.explore-search' });
+  const input = page.getByLabel('Card name', { exact: true });
+  await input.fill('At');
+  const link = page.locator('.suggestions a');
+  await expect.soft(link).toHaveCSS('text-decoration-line', 'none');
+  await link.hover();
+  await page.mouse.down();
+  // Safari gives a pressed link no focus, so the field must keep it.
+  await expect(input).toBeFocused({ timeout: 1000 });
+  await expect(link).toBeVisible();
+  await page.mouse.up();
+  await expect(page).toHaveURL(new RegExp(subject.oracleId));
+});
 test('Destination closes inside Add and preserves the chosen deck and copy bounds', async ({
   page,
   context,

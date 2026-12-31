@@ -116,7 +116,7 @@
             { value: 'card', label: 'Cards' },
           ]"
           [value]="searchKind"
-          (valueChange)="searchKind = $event; onSearchInput(searchText)"
+          (valueChange)="changeKind($event)"
         />
       </div>
       <div class="fields search-action">
@@ -136,7 +136,13 @@
             (valueChange)="onSearchInput($event)"
           />
           @if (suggestions().length) {
-            <nav #suggestionsList class="suggestions" aria-label="Search suggestions">
+            <!-- Safari gives a pressed link no focus: the field keeps it, so the list stays. -->
+            <nav
+              #suggestionsList
+              class="suggestions"
+              aria-label="Search suggestions"
+              (mousedown)="$event.preventDefault()"
+            >
               @for (entry of suggestions(); track entry.name) {
                 <a [routerLink]="link(entry)">{{ entry.name }}</a>
               }
