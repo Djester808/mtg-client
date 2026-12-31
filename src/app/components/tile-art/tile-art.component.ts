@@ -1,4 +1,5 @@
 import {
+  Attribute,
   booleanAttribute,
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -15,6 +16,7 @@ import {
   ViewChild,
 } from '@angular/core';
 import { TileRetryQueue } from './tile-retry-queue';
+import { coverArt } from '../../utils/cover-art';
 
 /** The surrounding link or card button already supplies the accessible name.
  * One native image request gives both the artwork and a reliable failure signal. */
@@ -112,13 +114,20 @@ import { TileRetryQueue } from './tile-retry-queue';
       padding: var(--tile-name-top, 8px) 8px 8px;
     }
     /* A face with room takes the reader's text size; the cap above is for thumbnails. */
-    @container (width >= 150px) {
+    @container (width >= 160px) {
       :host([framed].fixed-face) .message {
         font-size: calc(12px * var(--text-scale, 1));
       }
     }
     @container (width < 150px) {
       :host(.fixed-face) .message span {
+        display: none;
+      }
+    }
+    /* At large text the note can take the last lines of a two-faced
+       name, so only a full-size face keeps it. */
+    @container (width < 240px) {
+      :host-context([data-large-text]).fixed-face .message span {
         display: none;
       }
     }
@@ -154,6 +163,10 @@ import { TileRetryQueue } from './tile-retry-queue';
     b {
       color: var(--text-primary);
       font-size: 1.1em;
+    }
+    /* The slot prints the name itself; the box says only that the picture failed. */
+    :host(.captioned) b {
+      display: none;
     }
     @container (width < 90px) {
       :host([framed]) .message span {
@@ -221,7 +234,7 @@ export class TileArtComponent implements OnDestroy {
   private image?: HTMLImageElement;
   private timer?: ReturnType<typeof setTimeout>;
 
-  constructor() {
+  constructor(@Attribute('cover') private readonly cover: string | null) {
     this.host.setAttribute('aria-hidden', 'true');
   }
 
@@ -232,6 +245,7 @@ export class TileArtComponent implements OnDestroy {
   /** A changed printing, cover or face gets its own attempt after a failed load. */
   @Input({ required: true }) set src(url: string | null | undefined) {
     this.stop();
+    if (this.cover !== null) url = coverArt(url);
     this.url = url?.trim() ? url : '';
     this.attempts = this.url ? [0] : [];
     this.failed.set(false);

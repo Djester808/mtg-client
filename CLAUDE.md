@@ -180,6 +180,7 @@ the rules now, and a control still on the old look is not a pattern to copy.
   420 px, and as wide as the field on a phone. A longer name wraps.
 - A list wider than its minimum has at most 24 px between the longest name and its details.
   Details line up on the right.
+- A list with a find field is at least as wide as that field, at most 260 px.
 - Rows are `--ctl-h` high. After 8 and a half rows it scrolls. More than 10 options get a find field on top.
 - Border `--ctl-border`, radius `--ctl-popover-radius`, 6 px from its control, above it when there
   is no room below.
@@ -295,17 +296,18 @@ that keep a run from hitting the import rate limit.
   your machine; the `linux` set comes from CI — each `visual-shard` job (one per project) uploads
   the snapshot dir and `test-results/` when it fails, so a missing Linux baseline is collected from
   that project's `playwright-results-<project>` artifact and committed (for a split project, both
-  halves' `playwright-results-<project>-1of2` and `-2of2`).
-- **CI runs one runner per project** (MtgEngine#571), two for a project that outgrew one
-  (MtgEngine#737: desktop-1280 and se-375 run as `--shard=1/2` and `--shard=2/2`): the eleven
-  `visual-shard (<name>)` jobs run in
+  parts' `playwright-results-<project>-1of3` to `-3of3`).
+- **CI runs one runner per project** (MtgEngine#571), three for a project that outgrew one
+  (MtgEngine#737, #1164: desktop-1280 and se-375 run as `--shard=1/3` to `--shard=3/3`): the
+  thirteen `visual-shard (<name>)` jobs run in
   parallel and the `visual` job aggregates them, so `visual` is still the one check name. The whole
   suite on one runner took about 51 CPU-minutes (27 minutes with two workers) and hit the 30-minute
   limit. A new project in `playwright.config.ts` also needs a line in the shard matrix in
   `.github/workflows/ci.yml`; `visual` fails until it has one, and fails if a split project is
-  missing a half. Split a project the same way when its shard passes about 14 minutes: add the
-  second `include` entry. The 45-minute limit is headroom for a slow install, not room for a
-  slow suite. The HTML report is the `playwright-report` artifact, merged from the shards' blobs.
+  missing a part. Split a project the same way when its shard passes about 14 minutes: add an
+  `include` entry and renumber that project's parts. The 45-minute limit is headroom for a
+  slow install, not room for a slow suite. The HTML report is the `playwright-report`
+  artifact, merged from the shards' blobs.
 - **A draft pull request runs `build-test` only** (MtgEngine#1044). The shards and the mutation
   gate start when it is marked ready. On a draft no check called `visual` exists, so the required
   check reads "Expected"; `tools/ci-workflows.test.js` holds that. `quality-bar` also runs on
@@ -470,7 +472,8 @@ on any warning past the 14 already on master. The `visual` job runs `npm run tes
 | Overflow, tap targets and cut-off names do not get worse | `tools/check-ui-audit.js` (in `verify:ui`) |
 | A **new** file is tested; a **changed** file is tested by *something* | `tools/check-new-coverage.js` |
 | Components ≤ 500 lines, complexity ≤ 20 | eslint **warnings** — advisory, and `deck-detail` has been over for a long time |
-| Text fields, dropdowns and lists follow their rules | *nothing* until MtgEngine#888 — you |
+| No new native `<select>`, `<datalist>` or text input without `ctl-field`; the old ones in `tools/baselines/fields.json` only go down (a moved or renamed one is declared in its `moved`, a newly covered screen in its `screens`) | `tools/check-fields.js` |
+| Fields, dropdowns and lists on the main screens keep their height, edge, width and row height, and no list opens on a click (375 and 1280; textareas and screens it does not open are yours) | `playwright/field-rules.spec.ts` (in the `visual` job) |
 | Phone layout stays identical across the four hosts | `e2e/verify-same.js` (in `verify:ui`) |
 | Desktop does not regress | `compare-desktop.js` + `pixdiff.js` against a HEAD worktree |
 | The top 12 routes do not change by accident, at 7 sizes and 2 preferences | `npm run test:visual` (CI job `visual`, advisory until required) |

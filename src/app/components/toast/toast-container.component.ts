@@ -325,7 +325,8 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
   /**
    * Puts the stack at its usual edge (`flipped` false) or the other one (MtgEngine#1066). It
    * stays at `first` unless that covers something the reader needs and the other edge covers
-   * less of it. When neither edge leaves the Undo banner free, it sits directly above it.
+   * less of it. On phones, keep both the title and Undo free when both edges
+   * are occupied. On desktop, move above Undo only if the chosen edge covers it.
    */
   private place(first: boolean): void {
     const layer = this.layer;
@@ -349,16 +350,22 @@ export class ToastContainerComponent implements OnInit, AfterViewChecked {
     if (there && from !== undefined) this.moveToFreest(from, there, drawn, obstacles);
     const banner = undoBanner(this.document);
     this.parkedOn = null;
-    if (banner && drawn.some((t) => covered(t.getBoundingClientRect(), [[banner, 1]]))) {
-      this.parkedOn = this.document.querySelector('.collection-undo-banner');
-      layer.style.top = 'auto';
-      layer.style.bottom = `${this.document.defaultView!.innerHeight - banner.top + 8}px`;
-      // No room above it, as over Select mode's dock at large text: directly under it then.
-      if (layer.getBoundingClientRect().top < navBarBottom(this.document)) {
-        layer.style.top = `${banner.bottom + 8}px`;
-        layer.style.bottom = 'auto';
-      }
+    if (!banner) return;
+    const onBanner = drawn.some((t) => covered(t.getBoundingClientRect(), [[banner, 1]]));
+    if (!onBanner && !(this.atTop && there)) return;
+    const { top, bottom } = layer.style;
+    layer.style.top = 'auto';
+    layer.style.bottom = `${this.document.defaultView!.innerHeight - banner.top + 8}px`;
+    // No room above it, as over Select mode's dock at large text: directly under it then.
+    if (layer.getBoundingClientRect().top < navBarBottom(this.document)) {
+      layer.style.top = `${banner.bottom + 8}px`;
+      layer.style.bottom = 'auto';
     }
+    // Leaving a free banner is only worth it for a better place: the one above it may be a
+    // field, or behind the keyboard.
+    const moved = drawn.reduce((sum, t) => sum + covered(t.getBoundingClientRect(), obstacles), 0);
+    if (!onBanner && moved >= there) Object.assign(layer.style, { top, bottom });
+    else this.parkedOn = this.document.querySelector('.collection-undo-banner');
   }
 
   /**

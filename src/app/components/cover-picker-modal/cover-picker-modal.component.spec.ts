@@ -92,22 +92,36 @@ describe('CoverPickerModalComponent — safe area', () => {
 describe('CoverPickerModalComponent — cardImageUri', () => {
   afterEach(() => TestBed.resetTestingModule());
 
-  it('returns imageUriNormal when available', async () => {
+  it('previews the supplied art even when scans are available', async () => {
     const { component } = await setup();
     const card = makeCardDto({ imageUriNormal: 'n.jpg', imageUriSmall: 's.jpg' });
-    expect(component.cardImageUri(card)).toBe('n.jpg');
+    expect(component.cardImageUri(card)).toBe('art.jpg');
   });
 
-  it('falls back to imageUriSmall when imageUriNormal is null', async () => {
+  it('previews and saves the same crop even for a small scan alone', async () => {
     const { component } = await setup();
-    const card = makeCardDto({ imageUriNormal: null, imageUriSmall: 's.jpg' });
-    expect(component.cardImageUri(card)).toBe('s.jpg');
+    const small = 'https://cards.scryfall.io/small/front/a/b/card.jpg';
+    const art = 'https://cards.scryfall.io/art_crop/front/a/b/card.jpg';
+    const card = makeCardDto({ imageUriArtCrop: null, imageUriNormal: null, imageUriSmall: small });
+    component.results = [card];
+    component.choose(0);
+    const emitted = spyOn(component.coverSelected, 'emit');
+    component.confirm();
+    expect(component.cardImageUri(card)).toBe(art);
+    expect(emitted).toHaveBeenCalledOnceWith(art);
   });
 
-  it('returns null when both image uris are null', async () => {
-    const { component } = await setup();
-    const card = makeCardDto({ imageUriNormal: null, imageUriSmall: null });
-    expect(component.cardImageUri(card)).toBeNull();
+  it('recognises the saved crop and an older scan of the same printing', async () => {
+    const { component } = await setup('https://cards.scryfall.io/large/front/a/b/card.jpg');
+    const card = makeCardDto({
+      imageUriArtCrop: null,
+      imageUriNormal: 'https://cards.scryfall.io/normal/front/a/b/card.jpg',
+    });
+    expect(component.isSelected(card)).toBeTrue();
+    component.currentCoverUri = 'https://cards.scryfall.io/art_crop/front/a/b/card.jpg';
+    expect(component.isSelected(card)).toBeTrue();
+    component.currentCoverUri = 'https://cards.scryfall.io/art_crop/back/a/b/card.jpg';
+    expect(component.isSelected(card)).toBeFalse();
   });
 });
 
@@ -139,10 +153,10 @@ describe('CoverPickerModalComponent — isSelected', () => {
   });
 
   // MtgEngine#648: the current cover opens checked, so "no cover" must not match a card
-  // that has no art crop either.
-  it('returns false with no cover for a card that has no art crop', async () => {
+  // that has no picture either.
+  it('returns false with no cover for a card that has no picture', async () => {
     const { component } = await setup(null);
-    const card = makeCardDto({ imageUriArtCrop: null, imageUriNormal: 'normal.jpg' });
+    const card = makeCardDto({ imageUriArtCrop: null, imageUriNormal: null, imageUriSmall: null });
     expect(component.isSelected(card)).toBeFalse();
   });
 });
@@ -254,11 +268,9 @@ describe('CoverPickerModalComponent — choosing a cover', () => {
     document.body.appendChild(el);
     const emitted = spyOn(ctx.component.coverSelected, 'emit');
     try {
-      expect(radios(group(el)).map((r) => r.getAttribute('aria-label'))).toEqual([
-        'Llanowar Elves',
-        'Forest',
-        'Swamp',
-      ]);
+      expect(
+        radios(group(el)).map((r) => r.querySelector('.cp-name')!.textContent!.trim()),
+      ).toEqual(['Llanowar Elves', 'Forest', 'Swamp']);
       expect(radioStates(group(el))).toEqual(checkedAt(0, 3));
       radios(group(el))[0].focus();
       for (const [key, at] of [
@@ -434,8 +446,17 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
       (fixture.nativeElement as HTMLElement).querySelectorAll<HTMLButtonElement>('.cp-thumb'),
     );
     expect(thumbs.map((t) => t.tagName)).toEqual(['BUTTON', 'BUTTON']);
-    expect(thumbs.map((t) => t.getAttribute('aria-label'))).toEqual(['Llanowar Elves', 'Forest']);
-    // The name is the button's; the image inside repeats nothing.
+    expect(thumbs.map((t) => t.querySelector('.cp-name')!.textContent!.trim())).toEqual([
+      'Llanowar Elves',
+      'Forest',
+    ]);
+    // The visible words are the name: a label or a tooltip would have it read a second time.
+    expect(thumbs.map((t) => [t.hasAttribute('aria-label'), t.title])).toEqual([
+      [false, ''],
+      [false, ''],
+    ]);
+    // The picture and the words it draws when it fails stay out of the name.
+    expect(thumbs[0].querySelector('app-tile-art')!.getAttribute('aria-hidden')).toBe('true');
     expect(thumbs[0].querySelector('img')!.getAttribute('alt')).toBe('');
     expect(
       (fixture.nativeElement as HTMLElement).querySelector('[role="status"]')!.textContent!.trim(),

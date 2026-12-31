@@ -399,7 +399,8 @@
 
 .post-cover {
   height: 140px;
-  background: #1a1612 top center/cover no-repeat;
+  background: #1a1612;
+  --tile-position: center top;
   position: relative;
 }
 
@@ -617,7 +618,7 @@
   flex-shrink: 0;
   width: 110px;
   height: 64px;
-  background: #1a1612 center/cover no-repeat;
+  background: #1a1612;
 }
 
 .pr-main {
