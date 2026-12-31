@@ -326,9 +326,11 @@ for (const screen of SCREENS) {
     await openRoute(page, context, screen);
     const { found, seen } = await measure(page, page.locator('body'), info);
     expect(seen, 'controls on ' + screen.id).toBeGreaterThan(0);
-    // A phone keeps the deck's tag field in More.
-    if (screen.id === 'deck-detail' && page.viewportSize()!.width < 640) {
-      await pickMore(page, 'Tags');
+    // The deck's tag field is in the Tags panel: a phone opens it from More, a desktop from the
+    // tags in the header.
+    if (screen.id === 'deck-detail') {
+      if (page.viewportSize()!.width < 640) await pickMore(page, 'Tags');
+      else await page.locator('.deck-tag-summary').click();
       await settle(page);
       const tags = await measure(page, page.locator('.cp-panel--tags'), info);
       expect(tags.seen, 'controls in Tags').toBeGreaterThan(0);

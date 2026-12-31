@@ -248,8 +248,6 @@
         "New Collection / input create-collection-name: one-border-in-use"
       ],
       "decks": [
-        "Import Deck / input import-deck-name: height",
-        "Import Deck / input import-deck-name: one-border-in-use",
         "New Deck / input create-deck-name: border-contrast",
         "New Deck / input create-deck-name: height",
         "New Deck / input create-deck-name: one-border-in-use"
@@ -360,8 +358,6 @@
         "New Collection / input create-collection-name: one-border-in-use"
       ],
       "decks": [
-        "Import Deck / input import-deck-name: height",
-        "Import Deck / input import-deck-name: one-border-in-use",
         "New Deck / input create-deck-name: border-contrast",
         "New Deck / input create-deck-name: height",
         "New Deck / input create-deck-name: one-border-in-use"
