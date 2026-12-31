@@ -1,0 +1,171 @@
+@for (card of visible(); track card.key; let i = $index) {
+  @if (!compact() && card.heading && (i === 0 || visible()[i - 1].heading !== card.heading)) {
+    <h2>{{ card.heading }}</h2>
+  }
+  <article
+    #article
+    [attr.data-section]="card.key"
+    [class.highlight]="card.title === 'Most valuable'"
+    [class.art]="card.view === 'art' && card.sections[0].points.length"
+    [class.before-pie]="
+      i + 1 < visible().length &&
+      visible()[i + 1].view === 'donut' &&
+      visible()[i + 1].sections.length > 1
+    "
+    [class.paired-charts]="
+      card.view !== 'table' &&
+      card.sections[0].points.length &&
+      lookup()?.title !== card.sections[0].title
+    "
+    [class.pair-bars]="card.view === 'bars'"
+    [class.pair-pie]="card.view === 'donut'"
+    [class.pair-table]="
+      card.view === 'table' &&
+      card.sections[0].points.length &&
+      card.sections.length > 1 &&
+      card.sections[1].points.length
+    "
+    [class.pair]="card.sections.length > 1"
+  >
+    <header>
+      @if (card.sections[0].money) {
+        <h3 tabindex="-1">{{ card.title }}</h3>
+      } @else {
+        <h3>{{ card.title }}</h3>
+      }
+      @if (card.views.length > 1) {
+        <app-view-menu
+          [options]="card.views"
+          [title]="card.title"
+          [current]="current(card)"
+          [reason]="card.key === 'sets' ? tileReason() : ''"
+          (choose)="viewChanged.emit({ key: card.key, view: $event, article: article })"
+        />
+      }
+    </header>
+    @for (section of card.sections; track section.title) {
+      @if (card.sections.length > 1 && (card.view !== 'table' || !section.points.length)) {
+        <h4>{{ section.title }}</h4>
+      }
+      @if (lookup()?.title === section.title) {
+        <div class="lookup" role="status">
+          @if (lookup()?.retry; as retry) {
+            {{ held.text() }}
+            <button
+              type="button"
+              [appRetryHold]="lookup()?.message ?? ''"
+              #held="retryHold"
+              (click)="held.held() || retry()"
+            >
+              Retry
+            </button>
+          } @else {
+            {{ lookup()?.message }}
+          }
+        </div>
+      }
+      @if (
+        section.title !== 'Sets' &&
+        card.view === 'table' &&
+        (section.slices || section.points.length)
+      ) {
+        <app-insight-table [appChart]="section" [actions]="actions()" [rows]="section.rows()" />
+      } @else if (
+        card.view === 'bars' &&
+        section.title !== 'Sets' &&
+        (section.slices || section.points.length)
+      ) {
+        <app-stats-chart
+          [appChart]="section"
+          [actions]="actions()"
+          [class.priced]="section.money"
+          [data]="section.rows()"
+          [insights]="true"
+          type="bar"
+        />
+      } @else if (section.slices) {
+        <app-pie-chart
+          [appChart]="section"
+          [actions]="actions()"
+          [slices]="section.slices"
+          [selectedLabel]="section.selectedLabel()"
+          unit="cards"
+        />
+      } @else if (!section.points.length) {
+        <p>
+          @switch (section.title) {
+            @case ('Most valuable') {
+              No priced cards yet.
+            }
+            @case ('Movers since added') {
+              No price changes since you added these cards.
+            }
+            @case ('Cards added') {
+              No cards added in the last 12 months.
+            }
+            @default {
+              No recorded data available.
+            }
+          }
+        </p>
+      } @else if (card.view === 'icons') {
+        <app-stats-chart
+          [appChart]="section"
+          [actions]="actions()"
+          [data]="section.rows()"
+          [insights]="true"
+          class="icons"
+          type="icons"
+        />
+      } @else if (
+        card.view === 'donut' && (section.title === 'Rarity' || section.title === 'Finish')
+      ) {
+        <app-pie-chart
+          breakdown
+          [appChart]="section"
+          [actions]="actions()"
+          [slices]="section.segments()"
+        />
+      } @else if (section.title === 'Sets') {
+        <app-set-tiles
+          [rows]="section.rows()"
+          [view]="card.view"
+          [model]="sets()!"
+          [appChart]="section"
+          [actions]="actions()"
+          [copies]="copies()"
+        />
+      } @else if (card.view === 'splitBar') {
+        <app-split-bar
+          [appChart]="section"
+          [actions]="actions()"
+          [section]="section"
+          [copies]="copies()"
+        />
+      } @else if (card.view === 'art') {
+        <app-top-cards [appChart]="section" [actions]="actions()" [section]="section" />
+      } @else if (card.view === 'gainsAndLosses') {
+        <app-movers-list [appChart]="section" [actions]="actions()" [section]="section" />
+      } @else if (card.view === 'line' || card.view === 'runningTotal') {
+        <app-insight-line [appChart]="section" [actions]="actions()" [copies]="copies()" />
+      } @else {
+        <app-stats-chart
+          [appChart]="section"
+          [actions]="actions()"
+          [class.six]="section.points.length === 6"
+          [class.added]="section.title === 'Cards added'"
+          [data]="section.points"
+          [copies]="copies()"
+          [insights]="true"
+          [type]="card.view === 'columns' ? 'vbar' : 'bar'"
+        />
+      }
+      @if (section.points.length && section.title === 'Mana curve' && section.lands != null) {
+        <p>0 includes {{ section.lands | number }} {{ section.lands === 1 ? 'land' : 'lands' }}</p>
+      }
+      @if (section.points.length && section.title === 'Types') {
+        <p>A card with two types counts in both.</p>
+      }
+    }
+  </article>
+}
