@@ -188,8 +188,16 @@
     overflow-wrap: anywhere;
   }
 }
+// WITH and WITHOUT with the one hint they share, as close to them as a label is.
+.card-pair {
+  max-width: 100%;
+  @include upto($bp-phone) {
+    width: 100%;
+  }
+}
 #card-filter-hint {
   flex-basis: 100%;
+  margin-top: -6px;
   color: var(--text-dim);
   @include ctl-label;
 }

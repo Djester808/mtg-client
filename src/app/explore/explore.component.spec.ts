@@ -291,6 +291,20 @@ describe('Explore', () => {
     expect(f.componentInstance.advanced().limit).toBe(40);
     expect(f.componentInstance.visibleSections()).toEqual([]);
   });
+  it('names every rarity with a capital and keeps the address value in lower case', () => {
+    const f = TestBed.createComponent(ExploreComponent);
+    f.detectChanges();
+    const menu: SelectMenuComponent = f.debugElement
+      .queryAll(By.directive(SelectMenuComponent))
+      .find((el) => el.componentInstance.ariaLabel === 'Rarity')!.componentInstance;
+    expect(menu.options.map((o) => [o.value, o.label])).toEqual([
+      ['', 'Any rarity'],
+      ['common', 'Common'],
+      ['uncommon', 'Uncommon'],
+      ['rare', 'Rare'],
+      ['mythic', 'Mythic'],
+    ]);
+  });
   it('keeps the same variant button while its replacement loads', () => {
     const query = new BehaviorSubject(convertToParamMap({ variant: '' }));
     const variants = [

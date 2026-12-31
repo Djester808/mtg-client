@@ -38,22 +38,6 @@
         (valueChange)="change('mode', $event)"
       />
     </div>
-    <div class="field">
-      Window
-      <app-select-menu
-        [fitOptions]="true"
-        ariaLabel="Window"
-        [options]="[
-          { value: 'all', label: 'All recorded counts' },
-          { value: 'week', label: 'Past week' },
-          { value: 'month', label: 'Past month' },
-          { value: 'year', label: 'Past year' },
-        ]"
-        [value]="state()['window'] ?? 'all'"
-        [placeholder]="state()['window'] ?? ''"
-        (valueChange)="change('window', $event)"
-      />
-    </div>
     <div class="fields ordering">
       <div class="field">
         Sort
@@ -101,9 +85,6 @@
       </div>
     </div>
   </div>
-  @if (state()['window'] && state()['window'] !== 'all') {
-    <p>Counts are shown only when recorded for this window. Unavailable counts remain unknown.</p>
-  }
   @if (loading()) {
     <p role="status">Loading commanders…</p>
   } @else if (failed() !== null) {

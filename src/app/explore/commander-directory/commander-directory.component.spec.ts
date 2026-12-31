@@ -35,7 +35,7 @@ describe('Commander directory screen', () => {
     expect(navigate).toHaveBeenCalledWith(
       [],
       jasmine.objectContaining({
-        queryParams: { d_identity: 'WU', d_page: null },
+        queryParams: { d_identity: 'WU', d_page: null, d_window: null },
         queryParamsHandling: 'merge',
       }),
     );
@@ -113,7 +113,32 @@ describe('Commander directory screen', () => {
       }),
     );
   }
-  it('sends every directory menu value including a rejected window and preserves an unknown sort', fakeAsync(() => {
+  for (const window of ['all', 'week']) {
+    it(`opens an old d_window=${window} link like any other and drops the key on the next edit`, fakeAsync(() => {
+      const router = TestBed.inject(Router);
+      router.navigate([], { queryParams: { d_window: window, d_sort: 'rank' } });
+      tick();
+      const f = TestBed.createComponent(CommanderDirectoryComponent);
+      const http = TestBed.inject(HttpTestingController);
+      f.detectChanges();
+      http
+        .expectOne('/api/explore/directory?sort=rank')
+        .flush({ commanders: [], total: 0, page: 1, pageSize: 40 });
+      f.detectChanges();
+      const menus = f.debugElement
+        .queryAll(By.directive(SelectMenuComponent))
+        .map((el) => (el.componentInstance as SelectMenuComponent).ariaLabel);
+      expect(menus).toEqual(['Color match', 'Sort', 'Direction', 'Page size']);
+      f.componentInstance.change('dir', 'asc');
+      tick();
+      expect(router.url).toBe('/?d_sort=rank&d_dir=asc');
+      http
+        .expectOne('/api/explore/directory?sort=rank&dir=asc')
+        .flush({ commanders: [], total: 0, page: 1, pageSize: 40 });
+      f.destroy();
+    }));
+  }
+  it('sends every directory menu value and preserves an unknown sort', fakeAsync(() => {
     const router = TestBed.inject(Router);
     router.navigate([], { queryParams: { d_sort: 'other' } });
     tick();
@@ -130,19 +155,18 @@ describe('Commander directory screen', () => {
       ['Direction', 'asc', 'sort=rank&dir=asc'],
       ['Page size', '100', 'sort=rank&dir=asc&pageSize=100'],
       ['Color match', 'exact', 'mode=exact&sort=rank&dir=asc&pageSize=100'],
-      ['Window', 'week', 'mode=exact&window=week&sort=rank&dir=asc&pageSize=100'],
     ]) {
       const menu: SelectMenuComponent = f.debugElement
         .queryAll(By.directive(SelectMenuComponent))
         .find((el) => el.componentInstance.ariaLabel === name)!.componentInstance;
       menu.valueChange.emit(menu.options.find((o) => o.value === value)!.value);
       tick();
-      const request = http.expectOne('/api/explore/directory?' + query);
-      if (value === 'week') request.flush({}, { status: 400, statusText: 'Invalid' });
-      else request.flush({ commanders: [], page: 1, total: 0, pageSize: 100 });
+      http
+        .expectOne('/api/explore/directory?' + query)
+        .flush({ commanders: [], page: 1, total: 0, pageSize: 100 });
       f.detectChanges();
     }
-    expect(f.nativeElement.querySelector('app-load-error')).not.toBeNull();
+    expect(f.nativeElement.querySelector('app-load-error')).toBeNull();
     f.destroy();
   }));
 });

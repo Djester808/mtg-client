@@ -79,16 +79,7 @@ export class CommanderDirectoryComponent {
       .pipe(
         map(([q]) => {
           const p: Record<string, string> = {};
-          for (const key of [
-            'q',
-            'identity',
-            'mode',
-            'window',
-            'sort',
-            'dir',
-            'page',
-            'pageSize',
-          ]) {
+          for (const key of ['q', 'identity', 'mode', 'sort', 'dir', 'page', 'pageSize']) {
             const value = q.get('d_' + key);
             if (value != null) p[key] = value;
           }
@@ -120,7 +111,12 @@ export class CommanderDirectoryComponent {
   change(key: string, value: string): void {
     void this.router.navigate([], {
       relativeTo: this.route,
-      queryParams: { ['d_' + key]: value || null, ...(key !== 'page' ? { d_page: null } : {}) },
+      queryParams: {
+        ['d_' + key]: value || null,
+        ...(key !== 'page' ? { d_page: null } : {}),
+        // The server counts all time only (MtgEngine#892), so an old link loses its window.
+        d_window: null,
+      },
       queryParamsHandling: 'merge',
       replaceUrl: true,
     });

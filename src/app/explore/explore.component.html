@@ -69,7 +69,6 @@
       <div class="field variant-label">
         Deck variant
         <app-select-menu
-          [fitOptions]="true"
           ariaLabel="Deck variant"
           [options]="variants()"
           [value]="variant()"
@@ -318,10 +317,10 @@
           ariaLabel="Rarity"
           [options]="[
             { value: '', label: 'Any rarity' },
-            { value: 'common', label: 'common' },
-            { value: 'uncommon', label: 'uncommon' },
-            { value: 'rare', label: 'rare' },
-            { value: 'mythic', label: 'mythic' },
+            { value: 'common', label: 'Common' },
+            { value: 'uncommon', label: 'Uncommon' },
+            { value: 'rare', label: 'Rare' },
+            { value: 'mythic', label: 'Mythic' },
           ]"
           [value]="advanced().rarity"
           [placeholder]="advanced().rarity"
@@ -348,21 +347,23 @@
           (valueChange)="changeState('type', $event)"
         />
       </div>
-      <span id="card-filter-hint">Names or oracle IDs, separated by commas</span>
-      <label class="field name-field"
-        >WITH cards<input
-          placeholder="Name or ID"
-          aria-describedby="card-filter-hint"
-          [ngModel]="advanced().with"
-          (ngModelChange)="changeState('with', $event)"
-      /></label>
-      <label class="field name-field"
-        >WITHOUT cards<input
-          placeholder="Name or ID"
-          aria-describedby="card-filter-hint"
-          [ngModel]="advanced().without"
-          (ngModelChange)="changeState('without', $event)"
-      /></label>
+      <div class="fields card-pair">
+        <label class="field name-field"
+          >WITH cards<input
+            placeholder="Name or ID"
+            aria-describedby="card-filter-hint"
+            [ngModel]="advanced().with"
+            (ngModelChange)="changeState('with', $event)"
+        /></label>
+        <label class="field name-field"
+          >WITHOUT cards<input
+            placeholder="Name or ID"
+            aria-describedby="card-filter-hint"
+            [ngModel]="advanced().without"
+            (ngModelChange)="changeState('without', $event)"
+        /></label>
+        <span id="card-filter-hint">Names or oracle IDs, separated by commas</span>
+      </div>
     </div>
     @for (s of visibleSections(); track s.tag) {
       <section class="explore-section">
@@ -473,7 +474,6 @@
       <div class="field">
         Destination
         <app-select-menu
-          [fitOptions]="true"
           ariaLabel="Destination"
           [options]="destinations()"
           [value]="destination"

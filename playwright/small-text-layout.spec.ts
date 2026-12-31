@@ -311,8 +311,8 @@ test('Explore explains both card filters and wraps missing art names at double s
       .soft(
         await field.evaluate(
           (el) =>
-            document.getElementById('card-filter-hint')!.getBoundingClientRect().bottom <=
-            el.closest('label')!.getBoundingClientRect().top,
+            document.getElementById('card-filter-hint')!.getBoundingClientRect().top >=
+            el.closest('label')!.getBoundingClientRect().bottom,
         ),
       )
       .toBe(true);
