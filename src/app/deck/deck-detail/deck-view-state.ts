@@ -1,12 +1,12 @@
 import { Injectable, inject } from '@angular/core';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { HostChoices } from '../../components/collection-filters/collection-filters.component';
-import { CardFilters, NO_BROKEN_CARD_HINT } from '../../models/card-filters';
+import { CardFilters, CardFilterState, NO_BROKEN_CARD_HINT } from '../../models/card-filters';
 import { deckStatus } from '../deck-status/deck-status';
 import { CollectionCardDto } from '../../models/card.models';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
-import { CardGridFilterService } from '../../services/card-grid-filter.service';
+import { CardGridFilterService, isLand } from '../../services/card-grid-filter.service';
 import { CollectionChoices } from '../../services/collection-api.service';
 import { DeckCommanders } from '../deck-commanders';
 import { DeckLegalityService } from '../deck-legality.service';
@@ -54,12 +54,17 @@ export class DeckViewState {
     cards: CollectionCardDto[];
   };
 
+  /** The bar's choices as the shared rules read them for a deck. */
+  private state(): CardFilterState {
+    return { ...this.filters.toState(), landsOffCurve: true };
+  }
+
   /**
    * The open board narrowed by the bar. The shared rules are CardGridFilterService's, the
    * collection's too; ownership and rules are things only a deck can ask.
    */
   filtered(deck: DeckDetailDto): CollectionCardDto[] {
-    const base = this.gridFilter.apply(this.boardCards(deck), this.filters.toState());
+    const base = this.gridFilter.apply(this.boardCards(deck), this.state());
     const { owned: want, breaksRule } = this.filters;
     if (!want && !breaksRule) return base;
     const broken = this.broken(deck);
@@ -146,7 +151,7 @@ export class DeckViewState {
                 (c) =>
                   (c.board ?? 'main') === 'main' &&
                   DeckCommanders.isSelected(deck, c) &&
-                  this.gridFilter.matches(c, filters.toState()) &&
+                  this.gridFilter.matches(c, this.state()) &&
                   this.hasOwnership(c, filters.owned) &&
                   (!filters.breaksRule || this.broken(deck).has(c.id)),
               )
@@ -197,7 +202,10 @@ function boardChoices(
   const facets = {
     types: [...present.types],
     colors: [...present.colors],
-    cmc: [...present.cmc],
+    // Mana value 0 is offered only where something other than a land costs 0.
+    cmc: [...present.cmc].filter(
+      (v) => v !== '0' || cards.some((c) => c.cardDetails?.manaValue === 0 && !isLand(c)),
+    ),
     rarities: [...present.rarities],
     set: [...sets]
       .map(([code, name]) => ({ code, name }))
@@ -207,7 +215,7 @@ function boardChoices(
   const has: Record<keyof typeof facets, (c: CollectionCardDto) => boolean> = {
     types: (c) => !!c.cardDetails?.cardTypes?.some((type) => type === facets.types[0]),
     colors: (c) => !!c.cardDetails,
-    cmc: (c) => !!c.cardDetails,
+    cmc: (c) => !!c.cardDetails && !isLand(c),
     rarities: (c) => c.cardDetails?.rarity === facets.rarities[0],
     set: (c) => !!c.cardDetails?.setCode,
   };

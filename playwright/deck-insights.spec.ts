@@ -12,6 +12,7 @@ import {
   noOverlappingText,
   ctlHeight,
   textScale,
+  resize,
 } from './support/kit';
 import { openInsights, DECK_READY } from './support/deck-page';
 import fixture from './fixtures/deck-detail.json';
@@ -159,7 +160,11 @@ test('a focused tip scrolls under the fixed Stats switch and summary', async ({
   await mark.focus();
   const tip = mark.locator('[role=tooltip]');
   await expect(tip).toBeAttached();
-  for (const selector of ['.summary', 'app-deck-insights-tabs']) {
+  // On a short screen the summary scrolls away with the charts; only the switch is pinned.
+  const short = page.viewportSize()!.height <= 540;
+  for (const selector of short
+    ? ['app-deck-insights-tabs']
+    : ['.summary', 'app-deck-insights-tabs']) {
     const covered = await tip.evaluate((hint, selector) => {
       const pinned = hint.closest('.side-panel-body')!.querySelector(selector)!;
       const middle = (e: Element) => {
@@ -181,6 +186,23 @@ test('a focused tip scrolls under the fixed Stats switch and summary', async ({
     }, selector);
     expect.soft(covered, selector).toBe(true);
   }
+});
+test('the summary scrolls away on a short screen', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await start(page, context);
+  // Turned on its side, the pinned switch and summary would leave the charts a third.
+  await resize(page, { width: 667, height: 375 });
+  await settleLayout(page);
+  const tops = () =>
+    page
+      .locator(panel + ' .summary, app-deck-insights-tabs')
+      .evaluateAll((nodes) => nodes.map((e) => e.getBoundingClientRect().top));
+  const before = await tops();
+  await page.locator('.side-panel-body').evaluate((e) => (e.scrollTop = 120));
+  const after = await tops();
+  // The Stats switch stays; the summary goes with the charts.
+  expect(after[0]).toBeCloseTo(before[0], 0);
+  expect(after[1]).toBeCloseTo(before[1] - 120, 0);
 });
 test('arrow through the curve and clear by keyboard', async ({ page, context }) => {
   await start(page, context);
@@ -288,6 +310,48 @@ test('a type chosen in Filters is pressed in Insights and can be cleared there',
   await expect(page.locator('.visual-card').first()).toBeAttached();
 });
 
+test('the 0 column, the board and the 0 chip all leave lands out', async ({ page, context }) => {
+  await start(page, context, (deck) => {
+    const [first] = deck.cards;
+    for (const [i, [name, cardTypes, quantity]] of (
+      [
+        ['Sol Ring', ['Artifact'], 2],
+        ['Wastes', ['Land'], 10],
+        ['Dryad Arbor', ['Land', 'Creature'], 1],
+      ] as const
+    ).entries()) {
+      const id = 'cd000000-0000-4000-8000-00000000000' + i;
+      const card = structuredClone(first);
+      Object.assign(card, { id, oracleId: id, quantity });
+      Object.assign(card.cardDetails, {
+        cardId: id,
+        oracleId: id,
+        name,
+        cardTypes: [...cardTypes],
+        manaValue: 0,
+        manaCost: '{0}',
+      });
+      deck.cards.push(card);
+    }
+  });
+  const column = page.locator(article('manaCurve') + ' [aria-pressed]').first();
+  await column.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await expect(column).toContainText('2');
+  await column.click();
+  await expect(page.locator(panel + ' .selection [role=status] span')).toHaveText('2 cards');
+  // One tile per copy.
+  const shown = page.locator('.visual-card');
+  await expect(shown).toHaveCount(2);
+  await expect(shown.getByRole('button', { name: 'Sol Ring', exact: true })).toHaveCount(2);
+  await expect(page.locator('.filter-token')).toContainText('0');
+  await capture(page, 'zero-column');
+  await page.locator('.side-panel-close').click();
+  await page.locator('.filters-trigger').click();
+  const chip = page.locator('[data-chips=cmc]').getByRole('button', { name: '0', exact: true });
+  await expect(chip).toHaveAttribute('aria-pressed', 'true');
+  await capture(page, 'zero-filters');
+});
+
 const GONE = 'https://cards.scryfall.io/art_crop/gone.jpg';
 function priced(deck: typeof fixture) {
   const [first] = deck.cards;
@@ -353,8 +417,12 @@ test('Most valuable is one row per card, each with its picture place', async ({
     expect(row.price.left).toBeGreaterThanOrEqual(row.name.right);
     if (i) expect(row.top).toBeGreaterThanOrEqual(rows[i - 1].bottom);
   }
+  // Copies are said only from 2; a single name stands centred beside its picture.
+  await expect(card.locator('.copies')).toHaveText(['3 copies']);
   expect(rows[0].copies!.top).toBeGreaterThanOrEqual(rows[0].name.bottom);
   expect(rows[0].copies!.left).toBeCloseTo(rows[0].name.left, 0);
+  for (const { art, name } of rows.slice(1))
+    expect(name.y + name.height / 2).toBeCloseTo(art.y + art.height / 2, 0);
   await noCutText(page, article('mostValuable'));
   await noOverlappingText(page, article('mostValuable'));
   await card.locator('li').nth(3).click();

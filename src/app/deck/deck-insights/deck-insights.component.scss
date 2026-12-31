@@ -45,6 +45,10 @@
       position: static;
     }
   }
+  // A phone on its side has the same too little height at any text size.
+  @include short {
+    position: static;
+  }
 }
 .overview,
 .selection {

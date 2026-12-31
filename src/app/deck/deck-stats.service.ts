@@ -4,6 +4,7 @@ import { Injectable } from '@angular/core';
 import { CollectionCardDto, CardType } from '../models/card.models';
 import { DeckDetailDto } from '../services/deck-api.service';
 import { finishTotal } from '../models/card-finishes';
+import { isLand } from '../services/card-grid-filter.service';
 
 export interface DeckStats {
   total: number;
@@ -52,10 +53,6 @@ export class DeckStatsService {
     return finishTotal(card);
   }
 
-  private isLand(card: CollectionCardDto): boolean {
-    return card.cardDetails?.cardTypes?.includes(CardType.Land) ?? false;
-  }
-
   getDeckStats(deck: DeckDetailDto): DeckStats {
     if (this.cache?.deck === deck) return this.cache.stats;
     const stats = this.compute(deck);
@@ -91,7 +88,7 @@ export class DeckStatsService {
       .filter((c) => !knownTypes.some((t) => c.cardDetails?.cardTypes?.includes(t)))
       .reduce((sum, c) => sum + this.cardCount(c), 0);
 
-    const nonLandCards = cards.filter((c) => !this.isLand(c));
+    const nonLandCards = cards.filter((c) => !isLand(c));
     const totalNL = nonLandCards.reduce((s, c) => s + this.cardCount(c), 0);
     const avgCmcSum = nonLandCards.reduce(
       (s, c) => s + (c.cardDetails?.manaValue ?? 0) * this.cardCount(c),

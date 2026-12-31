@@ -2097,6 +2097,39 @@ describe('DeckDetailComponent — side panel', () => {
       expect(panel.querySelector('.summary')!.textContent).not.toContain('$');
     });
   }
+  const zero = (id: string, cardTypes: CardType[], quantity: number) =>
+    makeDeckCard({
+      id,
+      oracleId: id,
+      quantity,
+      cardDetails: makeCard({ cardTypes, manaValue: 0, manaCost: '{0}' }),
+    });
+  it('leaves lands out of mana value 0, as the curve and the Lands group do', async () => {
+    const { component, fixture, store, panel, card } = await insights();
+    const deck = makeDeck([
+      card,
+      zero('rock', [CardType.Artifact], 2),
+      zero('forest', [CardType.Land], 10),
+      zero('arbor', [CardType.Land, CardType.Creature], 1),
+    ]);
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: deck } });
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    panel.querySelector<HTMLElement>('[data-section=manaCurve] [aria-pressed]')!.click();
+    fixture.detectChanges();
+    expect(component.filters.cmc).toBe('0');
+    expect(component.filteredCards(deck).map((c) => c.id)).toEqual(['rock']);
+    expect(panel.querySelector('.selection [role=status]')!.textContent).toContain('2 cards');
+  });
+  it('offers no mana value 0 where only lands have it, and keeps the choice that drops them', async () => {
+    const { component, card } = await insights();
+    const forest = zero('forest', [CardType.Land], 10);
+    expect(component.view.choices(makeDeck([card, forest])).choices.cmc).toEqual(['3']);
+    expect(component.view.choices(makeDeck([card, forest])).choices.uniform).not.toContain('cmc');
+    expect(component.view.choices(makeDeck([card])).choices.uniform).toContain('cmc');
+    const rock = zero('rock', [CardType.Artifact], 1);
+    expect(component.view.choices(makeDeck([rock, forest])).choices.cmc).toEqual(['0']);
+  });
   for (const [section, facet, value] of [
     ['types', 'types', 'Creature'],
     ['deckRarity', 'rarities', 'rare'],

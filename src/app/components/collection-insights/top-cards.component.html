@@ -11,7 +11,8 @@
       @if (rows()) {
         <div>
           <strong>{{ card.label }}</strong>
-          @if (card.copiesText) {
+          <!-- Decks are mostly singles, where "1 copy" says nothing. -->
+          @if ((card.copies ?? 0) > 1) {
             <span class="copies">{{ card.copiesText }}</span>
           }
         </div>
