@@ -367,6 +367,7 @@ export class CollectionFiltersComponent
     this.scrim?.nativeElement.showPopover();
     this.panel.nativeElement.showPopover();
     this.panel.nativeElement.scrollTop = 0;
+    this.holdButtonEnd();
     this.place();
     this.resize.observe(this.panel.nativeElement);
     this.done.nativeElement.focus({ preventScroll: true });
@@ -382,8 +383,15 @@ export class CollectionFiltersComponent
       if (!this.expanded) return;
       this.left = this.fieldLeft();
       this.cdr.detectChanges();
+      this.holdButtonEnd();
       this.place();
     });
+  }
+
+  /** Taken on opening and on a window resize only: the button grows as filters are chosen. */
+  private holdButtonEnd(): void {
+    const end = this.trigger.nativeElement.getBoundingClientRect().right;
+    this.panel.nativeElement.style.setProperty('--button-end', end + 'px');
   }
 
   private fieldLeft(): number {

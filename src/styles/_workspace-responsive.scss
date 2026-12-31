@@ -979,6 +979,21 @@ $board-full-names: 1100px;
         }
       }
     }
+    // A drawer over the board no longer narrows the bar, so the field and the rule above would
+    // send the window to the far edge, over the drawer. It ends where its button ended when it
+    // opened, which stands still when the button gains its count (MtgEngine#1158).
+    app-deck-detail
+      .detail-body.board-covered
+      .groups-area
+      app-collection-filters
+      section.binder-panel[role='dialog']:not([hidden]) {
+      left: 8px;
+      right: calc(100% - var(--button-end));
+      margin: 0 0 0 auto;
+      min-width: 0;
+      max-width: min(616px, var(--button-end) - 8px);
+      transform-origin: top right;
+    }
   }
 
   // The board and search share the line when the short switch and the tools both fit.

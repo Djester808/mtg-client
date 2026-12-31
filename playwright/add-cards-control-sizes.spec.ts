@@ -103,8 +103,10 @@ for (const host of ['home', 'binder', 'add']) {
             }),
           ),
         ).toEqual([
-          [883.34375, 527.984375, 263.96875, 24],
-          [1182.34375, 527.984375, 81.359375, 24],
+          // The drawer lies over the board and starts below the toolbar, 74 px lower than
+          // when it stood beside a narrowed one (MtgEngine#1158).
+          [883.34375, 601.984375, 263.96875, 24],
+          [1182.34375, 601.984375, 81.359375, 24],
         ]);
       }
       await page.locator(panel + ' .set-trigger').click();
