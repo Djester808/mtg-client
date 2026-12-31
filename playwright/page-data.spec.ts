@@ -246,6 +246,8 @@ for (const screen of Object.keys(screens) as Screen[]) {
       });
       page.on('pageerror', (e) => errors.push(e.message));
       const detail = screen === 'deck' || screen === 'binder';
+      // These check the page twice, once under each long name: about a minute on a busy machine.
+      if (detail && size === 'full') test.setTimeout(150000);
       const normal = !detail && size === 'full' ? await show(page, screen, 'normal') : null;
       const full = await check(page, screen, size, 'words');
       if (normal) compare(normal, full, screen + ' normal to full');
@@ -375,14 +377,9 @@ function nameFaults(page: Page, labels: string[]) {
     const hit = (a: DOMRect, b: DOMRect) =>
       Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 &&
       Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1;
-    // An icon button at rest with no words and no fill may reach under a name: only its icon shows.
-    const painted = (c: Element) => {
-      const icon = c.textContent!.trim() ? null : c.querySelector('i');
-      const clear = /^(transparent|rgba\(.*, 0\))$/.test(getComputedStyle(c).backgroundColor);
-      return (icon && clear ? icon : c).getBoundingClientRect();
-    };
     for (const label of labels) {
-      const found = texts.filter((t) => t.textContent!.trim() === label);
+      // A heading may tie the number to its word with a non-breaking space (MtgEngine#1178).
+      const found = texts.filter((t) => t.textContent!.replace(/\s+/g, ' ').trim() === label);
       if (found.length !== 1) {
         faults.push(label + ': shown ' + found.length + ' times');
         continue;
@@ -411,7 +408,9 @@ function nameFaults(page: Page, labels: string[]) {
       }
       const over = [
         ...texts.filter((t) => t !== text && linesOf(t).some((r) => lines.some((l) => hit(l, r)))),
-        ...controls.filter((c) => !c.contains(text) && lines.some((l) => hit(l, painted(c)))),
+        ...controls.filter(
+          (c) => !c.contains(text) && lines.some((l) => hit(l, c.getBoundingClientRect())),
+        ),
       ];
       for (const o of over)
         faults.push(label + ': overlaps ' + (o.textContent?.trim() || o.nodeName).slice(0, 30));
