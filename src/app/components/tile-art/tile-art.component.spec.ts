@@ -1,4 +1,4 @@
-import { NgZone } from '@angular/core';
+import { Component, NgZone } from '@angular/core';
 import {
   ComponentFixture,
   TestBed,
@@ -7,6 +7,26 @@ import {
   tick,
 } from '@angular/core/testing';
 import { TileArtComponent } from './tile-art.component';
+
+@Component({
+  standalone: true,
+  imports: [TileArtComponent],
+  template: `<app-tile-art cover [src]="url" /><app-tile-art [src]="url" />`,
+})
+class CoverAndCardComponent {
+  url = 'https://cards.scryfall.io/normal/front/a/b/card.jpg';
+}
+
+it('requests art only for the cover and keeps the same printing framed as a card', () => {
+  // Observe the native requests without ever sending them.
+  const src = spyOnProperty(HTMLImageElement.prototype, 'src', 'set');
+  const fixture = TestBed.createComponent(CoverAndCardComponent);
+  fixture.detectChanges();
+  expect(src.calls.allArgs()).toEqual([
+    ['https://cards.scryfall.io/art_crop/front/a/b/card.jpg'],
+    [fixture.componentInstance.url],
+  ]);
+});
 
 describe('Tile art recovery', () => {
   let visible: (el: Element, on: boolean) => void;
