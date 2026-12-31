@@ -228,6 +228,8 @@ test('a menu with nothing beside it fits its own choice, not the longest one', a
   await page.locator('.add-card').first().click();
   const destination = page.getByRole('combobox', { name: /^Destination:/ });
   await expect(destination).toHaveText('Choose a deck');
+  // The dialog still scales in; a box measured on the way is a little too small.
+  await settleLayout(page);
   await capture(page, 'explore-destination-closed', page.locator('.explore-dialog'));
   expect((await destination.boundingBox())!.height).toBeCloseTo(height, 0);
   expect((await destination.boundingBox())!.width).toBeLessThan(200);

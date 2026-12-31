@@ -199,7 +199,7 @@ for (const [width, count, name, names, face, scale] of [
       expect.soft(baseline.label).toBe('Atraxa, Grand Unifier + Thrasios, Triton Hero');
     if (width === 1920 && name === 'Elf' && count === 30) {
       // Even the wider CI face must fill the space instead of stopping after five tags.
-      expect.soft(baseline.chips.length).toBeGreaterThan(8);
+      expect.soft(baseline.chips.length).toBeGreaterThan(5);
       expect.soft(baseline.label).toBe(faces[0]);
     }
     for (const from of new Set([

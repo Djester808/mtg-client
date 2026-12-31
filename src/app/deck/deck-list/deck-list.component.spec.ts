@@ -834,7 +834,8 @@ describe('DeckListComponent — offline', () => {
       const { fixture } = await setup();
       const frame = await styledFrame(1280, 800);
       try {
-        frame.doc.body.innerHTML = fixture.nativeElement.outerHTML;
+        // The shared empty-page rule matches inside the page's own element, which a fixture lacks.
+        frame.doc.body.innerHTML = `<app-deck-list>${fixture.nativeElement.outerHTML}</app-deck-list>`;
         setPointer(frame, kind);
         const link = frame.doc.querySelector<HTMLAnchorElement>('.empty-state a')!;
         const style = frame.win.getComputedStyle(link);
