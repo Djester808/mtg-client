@@ -183,7 +183,7 @@
             [attr.aria-busy]="deleting().has(deck.id) || null"
           >
             <!-- Cover art -->
-            <app-tile-art class="deck-cover" [lazy]="true" [src]="coverUri(deck)">
+            <app-tile-art cover class="deck-cover" [lazy]="true" [src]="coverUri(deck)">
               @if (coverUri(deck)) {
                 <i class="no-cover-icon bi bi-image"></i>
               } @else {
