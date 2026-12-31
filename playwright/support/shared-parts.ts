@@ -406,13 +406,14 @@ export function sharedTest(part: Part, show: (page: Page, host: string) => Promi
       part === 'Undo bar' && info.project.name === 'se-375',
       'Build inherits smaller Undo text in the workspace and filter sheet.',
     );
-    test.setTimeout(150000);
     const hosts = pagesFor(part).filter(
       (host) =>
         part !== 'Undo bar' ||
         (info.project.use.hasTouch ? host !== 'build' : ['add', 'build'].includes(host)),
     );
     expect(hosts.length).toBeGreaterThan(1);
+    // One page load per host. The card window's twelve took 3.8 minutes on a loaded machine.
+    test.setTimeout(Math.max(150000, hosts.length * 30000));
     let reference: Reading | undefined;
     const differences: string[] = [];
     for (const host of hosts) {
