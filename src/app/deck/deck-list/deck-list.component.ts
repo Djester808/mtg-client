@@ -1,3 +1,4 @@
+import { DeckImportDialogComponent } from './deck-import-dialog.component';
 import { DeckListService } from './deck-list.service';
 import { SearchInputComponent } from '../../components/search-input/search-input.component';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
@@ -16,19 +17,19 @@ import {
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
+import { NoArtComponent } from '../../components/tile-art/no-art.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
-import {
-  FormsModule,
-  ReactiveFormsModule,
-  FormBuilder,
-  FormGroup,
-  Validators,
-} from '@angular/forms';
+import { FormsModule, ReactiveFormsModule, FormBuilder, FormGroup } from '@angular/forms';
+import { libraryLimits, nameValidators } from '../../models/library-limits';
 import { Router, RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, filter, take } from 'rxjs';
 import { takeUntil } from 'rxjs/operators';
+import { ActionsSubject } from '@ngrx/store';
+import { ofType } from '@ngrx/effects';
+import { sessionChanges } from '../../store/session-boundary';
+import { toldRename } from '../../store/pending-save';
 import { AppState } from '../../store';
 import { DeckActions } from '../../store/deck/deck.actions';
 import {
@@ -39,16 +40,18 @@ import {
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
 import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
-import { DeckDto, ImportDeckResult } from '../../services/deck-api.service';
+import { DeckDto } from '../../services/deck-api.service';
 import { CoverPickerModalComponent } from '../../components/cover-picker-modal/cover-picker-modal.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { describeDeletion } from '../../components/confirm-dialog/describe-deletion';
 import { focusListCreateButton } from '../../components/confirm-dialog/delete-focus';
-import { NameClampToggleComponent } from '../../components/name-clamp-toggle/name-clamp-toggle.component';
 import { focusTileMenuButton } from '../../components/tile-menu/tile-focus';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
-import { NameClampDirective } from '../../shared/name-clamp.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
+import { SaveStatusComponent } from '../../components/save-status/save-status.component';
+import { ToastService } from '../../services/toast.service';
+import { PendingSave } from '../../store/pending-save';
+import { injectSaveAnswer } from '../../store/save-answer';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { ScrollEdgesDirective } from '../../directives/scroll-edges.directive';
 import { DeckFormatPickerComponent } from './deck-format-picker.component';
@@ -63,6 +66,7 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     SelectMenuComponent,
     CommonModule,
     TileArtComponent,
+    NoArtComponent,
     FormsModule,
     ReactiveFormsModule,
     RouterLink,
@@ -73,17 +77,19 @@ import { DeckFormatPickerComponent } from './deck-format-picker.component';
     TabKeysDirective,
     ScrollEdgesDirective,
     DeckFormatPickerComponent,
-    NameClampDirective,
-    NameClampToggleComponent,
     LoadErrorComponent,
     NeedsConnectionDirective,
+    SaveStatusComponent,
+    DeckImportDialogComponent,
   ],
   templateUrl: './deck-list.component.html',
   styleUrls: ['./deck-list.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class DeckListComponent implements OnInit, OnDestroy {
-  readonly offline = inject(OfflineNoticeService).offline;
+  readonly notice = inject(OfflineNoticeService);
+  readonly rereadFailed = signal(false);
+  readonly offline = this.notice.offline;
   readonly list = inject(DeckListService);
   loading$: Observable<boolean>;
 
@@ -94,6 +100,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   readonly listLoadFailed: Signal<boolean>;
 
   showCreateForm = false;
+  readonly limits = libraryLimits;
   createForm: FormGroup;
 
   showFormatModal = false;
@@ -105,6 +112,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   renameDraft = '';
 
   coverPickerDeck: DeckDto | null = null;
+  removedCoverId: string | null = null;
 
   /** The deck waiting on the delete confirmation, or null when it is closed. */
   deleteTarget: DeckDto | null = null;
@@ -115,16 +123,11 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   private destroy$ = new Subject<void>();
 
-  // ---- Import modal state --------------------------------
-  showImportModal = false;
-  importTab: 'text' | 'url' = 'text';
-  importName = '';
-  importText = '';
-  importUrl = '';
-  importFormat: string | null = null;
-  importState: 'idle' | 'loading' | 'done' | 'error' = 'idle';
-  importResult: ImportDeckResult | null = null;
-  importError = '';
+  private readonly toast = inject(ToastService);
+  private readonly actions = inject(ActionsSubject);
+  private readonly sendSave = injectSaveAnswer();
+  readonly create = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
+  readonly rename = new PendingSave(this.sendSave, () => this.cdr.markForCheck());
 
   constructor(
     private store: Store<AppState>,
@@ -138,7 +141,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.listAdvice = this.store.selectSignal(selectDeckListAdvice);
     this.listLoadFailed = this.store.selectSignal(selectDeckListLoadFailed);
     this.createForm = this.fb.group({
-      name: ['', [Validators.required, Validators.maxLength(256)]],
+      name: ['', nameValidators],
       format: [null as string | null],
     });
   }
@@ -149,13 +152,39 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
+    this.notice.restored.pipe(takeUntil(this.destroy$)).subscribe(() => {
+      this.retry();
+      this.list.loadFolders();
+    });
+    // Saved decks are read-only until a real read, as a saved binder is (MtgEngine#1110).
+    this.actions
+      .pipe(ofType(DeckActions.loadDecksSuccess), takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.rereadFailed.set(false);
+        if (this.notice.cutOff()) this.notice.hold();
+        else this.notice.release();
+      });
+    this.actions
+      .pipe(ofType(DeckActions.loadDecksFailure), takeUntil(this.destroy$))
+      .subscribe(() => this.rereadFailed.set(true));
     this.store.dispatch(DeckActions.loadDecks());
+    sessionChanges(this.actions)
+      .pipe(takeUntil(this.destroy$))
+      .subscribe(() => {
+        this.create.forget();
+        // The focused field can still blur while the old page is being removed.
+        this.renamingDeckId = null;
+        this.removedCoverId = null;
+        this.rename.forget();
+        this.cdr.markForCheck();
+      });
 
     this.list.foldersRead.pipe(takeUntil(this.destroy$)).subscribe(() => this.closeGoneStep());
     this.list.loadFolders();
   }
 
   ngOnDestroy(): void {
+    this.notice.release();
     this.fit.disconnect();
     this.destroy$.next();
     this.destroy$.complete();
@@ -304,27 +333,63 @@ export class DeckListComponent implements OnInit, OnDestroy {
       ?.focus({ preventScroll: true });
   }
 
+  /** While a save is unanswered the window reopens on it, so it is never written twice. */
   openCreateForm(): void {
-    this.createForm.reset({ name: '', format: null });
+    if (!this.create.busy) {
+      // A failure nobody saw comes back with what was typed.
+      if (!this.create.unseen) {
+        this.createForm.reset({ name: '', format: null });
+        this.create.reset();
+      }
+      this.create.unseen = false;
+    }
     this.showCreateForm = true;
   }
 
+  /** Stays while saving, but not for ever: a save that is never answered must not trap anyone. */
   closeCreateForm(): void {
-    this.showCreateForm = false;
+    if (!this.create.busy || this.create.slow) this.closeWindow();
   }
 
   submitCreate(): void {
     if (this.createForm.invalid) return;
-    const { name, format } = this.createForm.value;
-    this.store.dispatch(
-      DeckActions.createDeck({
-        ...(this.list.folder() ? { folderId: this.list.folder() } : {}),
-        name: name.trim(),
-        coverUri: null,
-        format: format ?? null,
-      }),
+    const name = this.createForm.value.name.trim();
+    const format = this.createForm.value.format ?? null;
+    this.create.run(
+      name,
+      (ticket) =>
+        DeckActions.createDeck({
+          ...(this.list.folder() ? { folderId: this.list.folder() } : {}),
+          name,
+          coverUri: null,
+          format,
+          ticket,
+        }),
+      (gone) => {
+        if (gone || !this.showCreateForm) this.toast.show(`Created “${name}”.`, 'success');
+        else this.closeWindow();
+      },
+      false,
+      (error) => {
+        if (this.showCreateForm) return;
+        this.create.unseen = true;
+        this.toast.error(`“${name}” wasn’t created. ${error}`);
+      },
     );
+  }
+
+  /**
+   * The dialog hands focus back as it goes, but the opener is off while the connection is, and
+   * still off when it returns with the answer: once drawn it is offered focus again, and the
+   * page's heading takes it if the opener cannot.
+   */
+  private closeWindow(): void {
     this.showCreateForm = false;
+    this.cdr.detectChanges();
+    if (document.activeElement !== document.body) return;
+    focusListCreateButton(this.host.nativeElement);
+    if (document.activeElement === document.body)
+      this.host.nativeElement.querySelector<HTMLElement>('.list-header h1')?.focus();
   }
 
   // ---- Format modal --------------------------------------
@@ -363,10 +428,15 @@ export class DeckListComponent implements OnInit, OnDestroy {
     this.deleteTarget = deck;
     this.deleteMessage = describeDeletion(
       'deck',
-      deck.cardCount + (deck.sideboardCount ?? 0) + (deck.maybeboardCount ?? 0),
+      this.cardTotal(deck),
       deck.isPublished ? 'its forum post and every comment on it' : undefined,
     );
     this.cdr.markForCheck();
+  }
+
+  /** Every card the deck holds: main, sideboard and maybeboard. */
+  cardTotal(deck: DeckDto): number {
+    return deck.cardCount + (deck.sideboardCount ?? 0) + (deck.maybeboardCount ?? 0);
   }
 
   confirmDelete(): void {
@@ -385,7 +455,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   coverUri(deck: DeckDto): string | null {
-    return deck.coverUri ?? null;
+    return deck.coverUri ?? deck.autoCoverUri ?? null;
   }
 
   goHome(): void {
@@ -447,6 +517,14 @@ export class DeckListComponent implements OnInit, OnDestroy {
 
   startRename(deck: DeckDto): void {
     this.menuDeckId = null;
+    if (this.rename.busy) {
+      if (deck.id === this.renamingDeckId) return;
+      if (!this.freeRename()) {
+        this.toast.showOnce('Wait until the other name is saved.');
+        return;
+      }
+    }
+    this.rename.reset();
     this.renamingDeckId = deck.id;
     this.renameDraft = deck.name;
     // The field replaces the menu item that had focus; `autofocus` only works on page load.
@@ -455,23 +533,40 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   /**
-   * Saves the draft. Focus goes back to the tile's menu button unless the user sent it to
-   * another control (`returnFocus` false, a blur with a target). Enter and Escape move focus
-   * and the field's blur then calls this again: once the rename has ended, that call must not
-   * save (or save twice).
+   * Saves the draft. The field stays, with what was typed, until the server accepts it
+   * (MtgEngine#1091). Focus then goes back to the tile's menu button unless the user sent it to
+   * another control. `left` is a save by blur, and `returnFocus` false a blur with a target.
    */
-  commitRename(deck: DeckDto, returnFocus = true): void {
-    if (this.renamingDeckId !== deck.id) return;
+  commitRename(deck: DeckDto, returnFocus = true, left = false): void {
+    if (this.renamingDeckId !== deck.id || this.rename.busy) return;
     const name = this.renameDraft.trim();
-    if (name && name !== deck.name) {
-      this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, name }));
+    if (!name || name === deck.name) {
+      this.endRename(deck.id, returnFocus);
+      return;
     }
-    this.endRename(deck.id, returnFocus);
+    this.rename.run(
+      name,
+      (ticket) => DeckActions.updateDeckMeta({ id: deck.id, name, ticket }),
+      (gone) => {
+        if (gone) return;
+        const here = document.activeElement;
+        const field = this.host.nativeElement.querySelector('.rename-input');
+        this.endRename(deck.id, returnFocus && (here === field || here === document.body));
+      },
+      left,
+    );
   }
 
+  /** Not while saving, until the save has gone unanswered for 5 seconds. */
   cancelRename(): void {
     // mutation-gate equivalent `true`: with no rename active, endRename(null) renders the list and finds no tile to focus, so nothing a user sees changes.
-    if (this.renamingDeckId !== null) this.endRename(this.renamingDeckId, true);
+    if (this.renamingDeckId !== null && (!this.rename.busy || this.freeRename())) {
+      this.endRename(this.renamingDeckId, true);
+    }
+  }
+
+  private freeRename(): boolean {
+    return this.rename.release(toldRename(this.toast, this.renameDraft.trim()));
   }
 
   private endRename(id: string, returnFocus: boolean): void {
@@ -484,77 +579,15 @@ export class DeckListComponent implements OnInit, OnDestroy {
     focusTileMenuButton(this.host.nativeElement, 'data-deck-id', id);
   }
 
-  // ---- Import deck ----------------------------------------
-
-  openImportModal(): void {
-    this.importName = '';
-    this.importText = '';
-    this.importUrl = '';
-    this.importFormat = null;
-    this.importTab = 'text';
-    this.importState = 'idle';
-    this.importResult = null;
-    this.importError = '';
-    this.showImportModal = true;
-    this.cdr.markForCheck();
-  }
-
-  closeImportModal(): void {
-    this.showImportModal = false;
-    this.cdr.markForCheck();
-  }
-
-  submitImport(): void {
-    const hasText = this.importTab === 'text' && this.importText.trim().length > 0;
-    const hasUrl = this.importTab === 'url' && this.importUrl.trim().length > 0;
-    if (!hasText && !hasUrl) return;
-
-    this.importState = 'loading';
-    this.cdr.markForCheck();
-
-    this.list.importDeck(
-      {
-        name: this.importName.trim() || 'Imported Deck',
-        text: this.importTab === 'text' ? this.importText : undefined,
-        url: this.importTab === 'url' ? this.importUrl.trim() : undefined,
-        format: this.importFormat,
-      },
-      (result) => {
-        this.importResult = result;
-        this.showImportStep('done', '[data-import-outcome-focus]');
-      },
-      (message) => {
-        this.importError = message;
-        this.showImportStep('error', '[data-import-outcome-focus]');
-      },
-    );
-  }
-
-  /** From the error back to the form, at the field that holds the list or link. */
-  backToImportForm(): void {
-    this.showImportStep('idle', '.import-textarea, .import-modal input[type=url]');
-  }
-
-  /**
-   * Swaps the import dialog's body. The control that had focus goes with the old body, so
-   * focus moves to `focusSelector` in the new one rather than dropping out of the dialog.
-   */
-  private showImportStep(state: 'idle' | 'done' | 'error', focusSelector: string): void {
-    this.importState = state;
-    this.cdr.detectChanges();
-    this.host.nativeElement
-      .querySelector<HTMLElement>(`.import-modal :is(${focusSelector})`)
-      ?.focus();
-  }
-
-  goToImportedDeck(): void {
-    if (this.importResult) {
-      this.closeImportModal();
-      this.router.navigate(['/deck', this.importResult.deck.id]);
-    }
-  }
-
   // ---- Cover picker ---------------------------------------
+
+  /** Only the refreshed list knows whether the deck has replacement art. */
+  coverHint(id: string | null): string {
+    const row = id && this.list.decks().find((deck) => deck.id === id);
+    return row && !row.coverUri && row.autoCoverUri
+      ? 'No cover chosen. The deck shows art from one of its cards.'
+      : '';
+  }
 
   openCoverPicker(deck: DeckDto): void {
     this.menuDeckId = null;
@@ -568,6 +601,7 @@ export class DeckListComponent implements OnInit, OnDestroy {
   }
 
   onCoverSelected(deck: DeckDto, uri: string | null): void {
+    this.removedCoverId = uri === null ? deck.id : null;
     this.store.dispatch(DeckActions.updateDeckMeta({ id: deck.id, coverUri: uri }));
     this.closeCoverPicker();
   }

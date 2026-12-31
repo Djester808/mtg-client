@@ -1,7 +1,8 @@
 import { Injectable, inject } from '@angular/core';
 import { BoardKey } from '../../components/board-switch/board-switch.component';
 import { HostChoices } from '../../components/collection-filters/collection-filters.component';
-import { CardFilters } from '../../models/card-filters';
+import { CardFilters, NO_BROKEN_CARD_HINT } from '../../models/card-filters';
+import { deckStatus } from '../deck-status/deck-status';
 import { CollectionCardDto } from '../../models/card.models';
 import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
@@ -28,7 +29,15 @@ export class DeckViewState {
   /** The cards on the open board. */
   boardCards(deck: DeckDetailDto): CollectionCardDto[] {
     const m = this.boardMemo;
-    if (m && m.deck === deck && m.board === this.board) return m.cards;
+    // A new verdict changes the marks, not the order or membership of the open board.
+    if (
+      m &&
+      m.board === this.board &&
+      m.deck.cards === deck.cards &&
+      m.deck.commanderOracleId === deck.commanderOracleId &&
+      m.deck.secondaryCommanderOracleId === deck.secondaryCommanderOracleId
+    )
+      return m.cards;
     let cards = deck.cards.filter((c) => (c.board ?? 'main') === this.board);
     // The commander has its own panel; leaving it in the grid double-counts it.
     if (this.board === 'main' && deck.commanderOracleId)
@@ -72,14 +81,37 @@ export class DeckViewState {
 
   private brokenMemo?: { deck: DeckDetailDto; ids: Set<string> };
 
-  /** Cards the page marks as against a rule of the deck's format. */
+  /** The last list a verdict gave, with the deck and format it was for. */
+  private judged?: { key: string; ids: Set<string> };
+
+  /** Keep the same format's filtered rows in place during an edit. The marks themselves clear. */
   private broken(deck: DeckDetailDto): Set<string> {
     if (this.brokenMemo?.deck === deck) return this.brokenMemo.ids;
-    const ids = new Set(this.legality.formatViolations(deck).map((c) => c.id));
-    for (const card of deck.cards)
-      if (this.legality.cardViolationType(card, deck)) ids.add(card.id);
+    const key = `${deck.id} ${deck.format}`;
+    const ids = this.ruledOut(deck);
+    if (!deck.legalityCheck) this.judged = { key, ids };
+    else if (deck.legalityCheck === 'pending' && this.judged?.key === key)
+      for (const id of this.judged.ids) ids.add(id);
     this.brokenMemo = { deck, ids };
     return ids;
+  }
+
+  /** What the deck as it stands rules out, before any memory of an earlier verdict. */
+  private ruledOut(deck: DeckDetailDto): Set<string> {
+    return new Set(
+      deck.cards.filter((c) => this.legality.cardViolationType(c, deck)).map((c) => c.id),
+    );
+  }
+
+  /**
+   * What stands in for "No card here breaks a rule." when the deck breaks one all the same, or
+   * was not fully checked: the drawer's own words.
+   */
+  ruleNotes(deck: DeckDetailDto): string[] {
+    if (this.filters.filterHint !== NO_BROKEN_CARD_HINT) return [];
+    const status = deckStatus(deck);
+    if (status?.state === 'fix') return status.problems.map((p) => `${p.title}: ${p.note}`);
+    return status?.state === 'unchecked' ? [status.uncheckedNote] : [];
   }
 
   private countMemo?: { cards: CollectionCardDto[]; copies: number };

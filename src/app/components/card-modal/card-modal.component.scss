@@ -82,8 +82,15 @@
     max-height: none;
     border-radius: 0;
     border: none;
-    // The whole screen, above the bar, so .modal-close-btn would sit under the island.
+    // The whole screen, above the bar, so .modal-close-btn would sit under the island, or
+    // under the status line while that is up.
     @include safe-area-padding;
+    @include below-status-line;
+  }
+  // The floating window stays below the status line, wherever it was dragged.
+  &:not(.is-sheet) {
+    top: max(var(--under-line, 0px), var(--modal-y)) !important;
+    max-height: min(94dvh, 100dvh - var(--under-line, 0px));
   }
   background: var(--bg-deep);
   border: 1px solid var(--border-dim);
@@ -391,6 +398,23 @@
   @include wrap-title-bar;
 }
 
+// Keep the full time available to assistive technology and in the tooltip.
+@mixin short-added {
+  .modal-drag .modal-added-full {
+    display: block;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .modal-drag .modal-added-short {
+    display: inline;
+  }
+}
+
 // From 520 px, 100 % text has room for the chip before the actions, so it keeps the name's row:
 // a short screen (568 x 320) keeps the height, and the first Add moves nothing down.
 @include from(520px) {
@@ -414,19 +438,7 @@
         margin: 0 8px 0 0;
       }
 
-      .modal-drag .modal-added-full {
-        display: block;
-        position: absolute;
-        width: 1px;
-        height: 1px;
-        overflow: hidden;
-        clip-path: inset(50%);
-        white-space: nowrap;
-      }
-
-      .modal-drag .modal-added-short {
-        display: inline;
-      }
+      @include short-added;
     }
   }
 }
@@ -615,6 +627,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
 // ---- Body layout -------------------------------------------
 
 .modal-body {
+  --info-inset: 22px;
   // The scrollers are the positioned parents of what they hold: a screen-reader word far down
   // one must not stretch, and so scroll, the window that clips it.
   position: relative;
@@ -684,36 +697,13 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     opacity: 1;
   }
 }
-@keyframes modal-banned-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(220, 38, 38, 0.2),
-      0 0 6px rgba(220, 38, 38, 0.1);
-  }
-  50% {
-    box-shadow:
-      0 0 0 3px rgba(220, 38, 38, 1),
-      0 0 28px rgba(220, 38, 38, 0.8),
-      0 0 50px rgba(220, 38, 38, 0.35);
-  }
-}
-@keyframes modal-banned-icon-pulse {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
 .modal-art {
   flex: 1;
   min-height: 0;
   position: relative;
   display: flex;
-  align-items: center;
+  // Keep the scan on the same line whether there are zero, one or several controls.
+  align-items: flex-start;
   justify-content: center;
   background: var(--bg-void);
   margin: 8px;
@@ -734,7 +724,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     padding: 4px 0 12px;
   }
 
-  &.is-game-changer .modal-card-img {
+  &.is-game-changer .modal-scan {
     animation: modal-gc-pulse 2s ease-in-out infinite;
   }
   &.is-game-changer::before {
@@ -756,28 +746,10 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     pointer-events: none;
     z-index: layers.local(5);
   }
-
-  &.is-banned .modal-card-img {
-    animation: modal-banned-pulse 2s ease-in-out infinite;
-  }
-  &.is-banned::before {
-    font-family: 'bootstrap-icons';
-    content: '\f566';
-    position: absolute;
-    inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(160px * var(--text-scale, 1));
-    line-height: 1;
-    color: rgba(220, 38, 38, 0.5);
-    animation: modal-banned-icon-pulse 2s ease-in-out infinite;
-    pointer-events: none;
-    z-index: layers.local(5);
-  }
 }
 
-.modal-card-img {
+.modal-scan {
+  pointer-events: auto;
   // The largest card-ratio box that fits the art area, reserved before the image
   // arrives (no load jump) and never letterboxed (max-height + object-fit left the
   // box wider than the picture, squaring off the rounded corners). Every MTG scan
@@ -793,12 +765,13 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     }
   }
   aspect-ratio: 488 / 680;
+  height: auto;
   display: block;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.6);
   @include card-corners;
 }
 
-.modal-card-img:hover {
+.modal-scan:hover {
   cursor: crosshair;
 }
 
@@ -821,7 +794,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     inset 0 0 0 1px rgba(255, 255, 255, 0.1);
   z-index: layers.$z-modal + 1;
 
-  img {
+  .lens-scan {
     position: absolute;
     // The offsets are worked out from the lens's outer edge.
     margin: -$rim;
@@ -829,14 +802,14 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   }
 }
 
-.modal-art-placeholder {
+div.modal-art-placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
   font-size: calc(40px * var(--text-scale, 1));
   color: var(--text-dim);
   opacity: 0.2;
-  // The box the scan takes (.modal-card-img): taller than the art area, it lay over the
+  // The box the scan takes (.modal-scan): taller than the art area, it lay over the
   // buttons above and below it.
   width: min(100cqw, calc(100cqh * 488 / 680));
   aspect-ratio: 488 / 680;
@@ -878,7 +851,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   min-width: 160px;
   min-height: 0;
   overflow-y: auto;
-  padding: 18px 22px;
+  padding: 18px var(--info-inset);
   display: flex;
   flex-direction: column;
   gap: 10px;
@@ -1202,6 +1175,20 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   padding-top: 12px;
 }
 
+// Each retry starts under its message. Only the rulings already sit inside the panel inset.
+.modal-rulings > app-load-error,
+app-load-error.modal-printings-failed {
+  flex-flow: column;
+  flex-shrink: 0;
+  align-items: flex-start;
+  text-align: start;
+  padding-inline: 0;
+}
+
+app-load-error.modal-printings-failed {
+  padding-inline: var(--info-inset);
+}
+
 .modal-rulings-empty {
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));
@@ -1264,6 +1251,7 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
   }
 
   .modal-body {
+    --info-inset: 16px;
     flex-direction: row;
     overflow: hidden;
   }
@@ -1289,12 +1277,8 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
     min-width: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 8px 16px 18px;
+    padding: 8px var(--info-inset) 18px;
     gap: 8px;
-  }
-
-  .modal-info-col > .modal-printings-section {
-    margin-inline: -16px;
   }
 
   // The two padded edges leave 12px between words, even with Rulings (12).
@@ -1313,6 +1297,11 @@ $compact-bar-h: max(calc(16px + 22px * var(--text-scale, 1)), calc(var(--ctl-h) 
 
     &:empty {
       display: none;
+    }
+
+    // The column already sets the edge the name and the controls start on.
+    ::ng-deep .fit-result.is-top {
+      padding-inline: 0;
     }
   }
 }
@@ -1347,6 +1336,16 @@ html[data-large-text] :host .card-modal.is-sideways {
   overflow-y: auto;
   scroll-padding-top: $compact-bar-h;
 
+  // Keep a centred control clear of the sticky Undo bar and the home indicator.
+  &:has(.collection-undo-banner) {
+    scroll-padding-bottom: calc(var(--ctl-h) + 16px + var(--safe-bottom));
+
+    // Bring the name and its board, stepper and primary action into view together.
+    .modal-name-row:has(+ .modal-side-actions .board-row) {
+      scroll-margin-bottom: calc(3 * var(--ctl-h) + 24px);
+    }
+  }
+
   .modal-compact {
     display: block;
   }
@@ -1374,7 +1373,7 @@ html[data-large-text] :host .card-modal.is-sideways {
     flex: none;
   }
 
-  .modal-card-img,
+  .modal-scan,
   .modal-art-placeholder {
     width: 100%;
   }
@@ -1463,7 +1462,7 @@ html[data-large-text] :host .card-modal.is-sideways {
 // In the window it closes the information column (MtgEngine#462), at the foot of a short
 // panel and out to the column's edges, as the band does across the sheet.
 .modal-info-col > .modal-printings-section {
-  margin: auto -22px -18px;
+  margin: auto calc(-1 * var(--info-inset)) -18px;
 }
 
 // Owned metadata can be taller than the card art. Keep it in the phone sheet's body scroll.
@@ -1475,5 +1474,20 @@ html[data-large-text] :host .card-modal.is-sideways {
     flex: 0 0 auto;
     min-width: 0;
     overflow: visible;
+  }
+}
+
+// The title and controls grow with text. On short portrait sheets keep the date
+// on one line and leave room for the action under the held finishes.
+@include upto($bp-phone) {
+  html[data-large-text] :host .card-modal:not(.is-sideways) {
+    @include short-added;
+
+    .modal-art-col:has(.modal-counter) .modal-art {
+      width: min(56vw, 30dvh);
+    }
+    .modal-art-col:has(.fc-row) .modal-art {
+      width: min(56vw, 18dvh);
+    }
   }
 }

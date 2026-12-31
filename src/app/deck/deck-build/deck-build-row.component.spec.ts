@@ -27,6 +27,23 @@ describe('DeckBuildRowComponent', () => {
     return { fixture, host, button };
   }
 
+  it('says a reached limit neutrally, with no warning triangle', () => {
+    const { host } = render({ warnings: ['Limit reached'] });
+    const mark = host.querySelector('.warning')!;
+    expect(mark.classList).toContain('neutral');
+    expect(mark.querySelector('.bi-exclamation-triangle')).toBeNull();
+    expect(mark.getAttribute('aria-label')).toBe('Limit reached');
+    expect(mark.textContent?.trim()).toBe('Limit reached');
+  });
+
+  it('keeps the red mark when a fault stands beside a reached limit', () => {
+    const { host } = render({ warnings: ['Off color', 'Limit reached'] });
+    const mark = host.querySelector('.warning')!;
+    expect(mark.classList).not.toContain('neutral');
+    expect(mark.querySelector('.bi-exclamation-triangle')).not.toBeNull();
+    expect(mark.querySelector('.is-limit')?.textContent?.trim()).toBe('Limit reached');
+  });
+
   it('names the card, ownership and warning, and sends relative steps or preview', () => {
     const { host, fixture, button } = render({
       unowned: true,
@@ -43,7 +60,7 @@ describe('DeckBuildRowComponent', () => {
     fixture.componentInstance.step.subscribe((delta) => events.push(delta));
     fixture.componentInstance.preview.subscribe(() => events.push('preview'));
     button('[aria-label="Remove one Island"]').click();
-    button('[aria-label="Add one Island"]').click();
+    button('[aria-label="Add one Island to Main"]').click();
     button('.details').click();
     expect(events).toEqual([-1, 1, 'preview']);
   });
@@ -70,6 +87,8 @@ describe('DeckBuildRowComponent', () => {
     expect(host.querySelector(':scope > .warning')?.textContent?.trim()).toBe(
       'Off color · Too many',
     );
+    // The tile's button already describes itself with the reasons: the label is for eyes.
+    expect(host.querySelector('.warning')?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('.warning + .steps .price')?.textContent).toBe('$1.25');
     expect(host.querySelectorAll('.steps button').length).toBe(2);
     expect(host.querySelector('.steps b')?.textContent).toBe('5');
@@ -80,9 +99,33 @@ describe('DeckBuildRowComponent', () => {
     expect(host.classList.contains('compact')).toBeTrue();
     expect(host.firstElementChild?.textContent).toBe('2');
     expect(host.querySelector('.warning')?.getAttribute('aria-label')).toBe('Too many');
-    expect(host.querySelector('.warning')?.getAttribute('title')).toBe('Too many');
+    // The tip is on the hidden icon, so the named image carries no description.
+    expect(host.querySelector('.warning')?.hasAttribute('title')).toBeFalse();
+    expect(host.querySelector('.warning i')?.getAttribute('title')).toBe('Too many');
+    expect(host.querySelector('.warning i')?.getAttribute('aria-hidden')).toBe('true');
     expect(host.querySelector('.warning')?.textContent?.trim()).toBe('');
     expect(host.querySelector('img,.steps b,.price')).toBeNull();
+  });
+
+  it('adds no line to a list row when its picture fails, and still says so', () => {
+    const { host, fixture, button } = render({ search: true });
+    const words = () => host.querySelector('.text')!.textContent!.replace(/\s+/g, ' ').trim();
+    const before = words();
+    host.querySelector('img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(words()).toBe(before);
+    expect(button('.details').getAttribute('aria-description')).toContain("Picture didn't load");
+    expect(host.querySelector('app-tile-art b')).toBeNull();
+  });
+
+  it('says in a Find Commander tile that its picture did not load', () => {
+    const { host, fixture } = render({ search: true, choosing: true, tile: true });
+    host.querySelector('img')!.dispatchEvent(new Event('error'));
+    fixture.detectChanges();
+    expect(host.querySelector('app-tile-art b')?.textContent).toBe('Island');
+    expect(host.querySelector('app-tile-art .message')?.textContent).toContain(
+      "Picture didn't load",
+    );
   });
 
   it('disables an unknown preview and offers only plus at zero', () => {
@@ -93,6 +136,6 @@ describe('DeckBuildRowComponent', () => {
     expect(host.querySelector('.badges,img,.steps b')).toBeNull();
     expect(
       Array.from(host.querySelectorAll('.steps button'), (b) => b.getAttribute('aria-label')),
-    ).toEqual(['Add one Unknown card']);
+    ).toEqual(['Add one Unknown card to Main']);
   });
 });

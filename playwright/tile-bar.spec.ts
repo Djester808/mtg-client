@@ -9,6 +9,7 @@ import {
   servePrintings,
   signetCard,
   signetRow,
+  strayButtons,
   type Counts,
   type Server,
 } from './support/arcane-signet';
@@ -249,6 +250,28 @@ test('Enter opens the menu on the finish in use, and Escape gives focus back to 
   await expect(middle(bar)).toHaveAttribute('aria-expanded', 'false');
 });
 
+/** A corner of the rendered grid: read by where the tiles stand, not by their number. */
+async function cornerTile(page: Page, row: 'first' | 'last', column: 'first' | 'last') {
+  await page.evaluate((r) => {
+    const all = document.querySelectorAll('.card-wrap');
+    all[r === 'first' ? 0 : all.length - 1].scrollIntoView({
+      block: r === 'first' ? 'start' : 'end',
+    });
+  }, row);
+  await settle(page);
+  const id = await page.evaluate(
+    ([r, c]) => {
+      const all = Array.from(document.querySelectorAll<HTMLElement>('.card-wrap'));
+      const tops = all.map((w) => Math.round(w.getBoundingClientRect().top));
+      const top = r === 'first' ? Math.min(...tops) : Math.max(...tops);
+      const line = all.filter((_, i) => Math.abs(tops[i] - top) < 4);
+      return line[c === 'first' ? 0 : line.length - 1].dataset['cardId'];
+    },
+    [row, column],
+  );
+  return page.locator(`.card-wrap[data-card-id="${id}"] .card-tile`);
+}
+
 test('the menu is whole on screen in the first and last row and column', async ({
   page,
   context,
@@ -264,24 +287,7 @@ test('the menu is whole on screen in the first and last row and column', async (
     for (const row of ['first', 'last'] as const)
       for (const column of ['first', 'last'] as const) {
         const at = `${size.width} px, ${row} row, ${column} column`;
-        await page.evaluate((r) => {
-          const all = document.querySelectorAll('.card-wrap');
-          all[r === 'first' ? 0 : all.length - 1].scrollIntoView({
-            block: r === 'first' ? 'start' : 'end',
-          });
-        }, row);
-        await settle(page);
-        const id = await page.evaluate(
-          ([r, c]) => {
-            const all = Array.from(document.querySelectorAll<HTMLElement>('.card-wrap'));
-            const tops = all.map((w) => Math.round(w.getBoundingClientRect().top));
-            const top = r === 'first' ? Math.min(...tops) : Math.max(...tops);
-            const line = all.filter((_, i) => Math.abs(tops[i] - top) < 4);
-            return line[c === 'first' ? 0 : line.length - 1].dataset['cardId'];
-          },
-          [row, column],
-        );
-        const tile = page.locator(`.card-wrap[data-card-id="${id}"] .card-tile`);
+        const tile = await cornerTile(page, row, column);
         await tile.locator('.card-open').focus();
         await settle(page);
         // The last row ends on the fixture's other card, so the bar is found by its tile.
@@ -322,6 +328,52 @@ test('the menu is whole on screen in the first and last row and column', async (
   }
 });
 
+// MtgEngine#1098: a sideways phone has room for the menu neither over nor under a tile's bar.
+for (const face of ['system', 'dejavu'] as const)
+  for (const scale of [1, 2] as const)
+    test(`every menu row is reached on a sideways phone, ${face}, ${scale}x`, async ({
+      page,
+      context,
+    }, info) => {
+      test.skip(info.project.name !== 'phone-landscape', 'the sideways phone');
+      await openBinder(page, context, THREE, 24);
+      // openBinder reads in DejaVu Sans; this is the machine's own face again.
+      if (face === 'system') await fonts(page, 'system');
+      await textScale(page, scale);
+      for (const size of [
+        { width: 667, height: 375 },
+        { width: 568, height: 320 },
+      ]) {
+        await resize(page, size);
+        await settle(page);
+        for (const end of ['first', 'last'] as const) {
+          const at = `${size.width} px, ${end} tile`;
+          const tile = await cornerTile(page, end, end);
+          await tile.locator('.card-open').focus();
+          await settle(page);
+          await middle(tile.locator('.fc-bar')).focus();
+          await page.keyboard.press('Enter');
+          const menu = page.locator('.tile-menu');
+          await expect(menu, at).toBeVisible();
+          await settle(page);
+          const hidden = await menu.locator('[role^=menuitem]').evaluateAll((rows) =>
+            rows
+              .filter((r) => {
+                r.scrollIntoView({ block: 'nearest' });
+                const b = r.getBoundingClientRect();
+                const x = b.left + b.width / 2;
+                return !r.contains(document.elementFromPoint(x, b.top + b.height / 2));
+              })
+              .map((r) => r.textContent),
+          );
+          expect(hidden, at).toEqual([]);
+          await capture(page, `reach-${face}-x${scale}-${size.width}-${end}`);
+          await page.keyboard.press('Escape');
+          await expect(menu, at).toHaveCount(0);
+        }
+      }
+    });
+
 for (const copies of [0, 4, 99]) {
   for (const foil of [false, true]) {
     const finish = foil ? 'foil' : 'regular';
@@ -361,7 +413,23 @@ for (const copies of [0, 4, 99]) {
       await bar.getByRole('button', { name: `Add a ${finish} copy of Arcane Signet` }).click();
       await expect
         .poll(() => server.writes)
-        .toEqual([{ method: 'PUT', body: { quantity: 0, quantityFoil: 0, [field]: copies + 1 } }]);
+        .toEqual([
+          {
+            method: 'PUT',
+            body: {
+              quantity: 0,
+              quantityFoil: 0,
+              [field]: copies + 1,
+              seen: {
+                board: 'main',
+                quantity: 0,
+                quantityFoil: 0,
+                quantityEtched: 1,
+                [field]: copies,
+              },
+            },
+          },
+        ]);
       await expect.poll(() => shown(bar)).toBe(mark + (copies + 1));
     });
   }
@@ -621,7 +689,7 @@ test('the Add Cards panel’s preview modal adds and removes an etched copy clea
   } else {
     expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
   }
-  await expect(modal.locator('.modal-action-btn')).toHaveCount(0);
+  expect(await strayButtons(modal.locator('.modal-art-col'))).toEqual([]);
   expect(await rowsOf(counter)).toEqual(['nonfoil 2']);
 
   // The art can still be arriving, and a list closes when the page moves under it.
@@ -868,7 +936,15 @@ for (const keys of [false, true]) {
         } else await button.click();
         await expect
           .poll(() => server.writes[i])
-          .toEqual({ method: 'PUT', body: { quantity: 2, quantityFoil: n } });
+          .toEqual({
+            method: 'PUT',
+            body: {
+              quantity: 2,
+              quantityFoil: n,
+              // The foil count before each of the three presses.
+              seen: { board: 'main', quantity: 2, quantityFoil: [1, 2, 3][i], quantityEtched: 2 },
+            },
+          });
         await expect(button).toBeFocused();
         await expect(foil.getByRole('menuitemradio')).toHaveAccessibleName(
           'Foil, ' + n + ' copies',

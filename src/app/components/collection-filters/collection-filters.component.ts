@@ -42,7 +42,7 @@ import { BinderLocations } from '../../services/binder-locations';
 import { BinderSearchComponent } from './binder-search.component';
 import { CollectionCardDto } from '../../models/card.models';
 import { FilterToken, SEARCH_OPTIONS, filterTokens } from './filter-tokens';
-import { fitTop } from '../../shared/menu-placement';
+import { placeUnderTrigger } from '../../shared/menu-placement';
 import { COLLECTION_PAGE_SIZE } from '../../services/collection-query-state';
 import { CollectionChoices } from '../../services/collection-api.service';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -142,10 +142,9 @@ export class CollectionFiltersComponent
   private aligned: unknown;
   private watchedPair: Element | null = null;
   @ViewChild('scrim') private scrim?: ElementRef<HTMLElement>;
-  /** Where the panel's top goes when it fits: 8 px under the trigger. */
-  private start = 0;
-  // The panel grows after it opens (type and tag choices arrive), so it is re-placed then.
-  private readonly resize = new ResizeObserver(() => this.place());
+  // The panel grows after it opens (type and tag choices arrive): the pair is looked at again,
+  // and the panel stays where it is.
+  private readonly resize = new ResizeObserver(() => this.alignPair());
   @ViewChildren(SelectMenuComponent) private menus!: QueryList<SelectMenuComponent>;
   /** Held on a phone or touch screen while the panel is open, for the system Back button. */
   private readonly entry = new BackEntry('filtersPanel');
@@ -223,7 +222,13 @@ export class CollectionFiltersComponent
   }
 
   ngOnChanges(changes: SimpleChanges): void {
-    if (this.expanded && (changes['binderId'] || changes['offline'])) this.close(true);
+    if (this.expanded) {
+      if (changes['binderId'] || (changes['offline'] && this.offline)) this.close(true);
+      else if (changes['offline']) {
+        this.loadChoices();
+        this.follow();
+      }
+    }
     this.refresh();
   }
 
@@ -279,7 +284,6 @@ export class CollectionFiltersComponent
   }
 
   apply(): void {
-    if (!this.choices.waiting()) this.firstOpen = false;
     this.refresh();
     this.changed.emit();
     const focused = document.activeElement;
@@ -341,44 +345,67 @@ export class CollectionFiltersComponent
     this.apply();
   }
 
+  private loadChoices(): void {
+    if (this.variant === 'binder' && !this.offline && this.binderId) {
+      this.choices.open(this.binderId);
+      this.locations?.load();
+    }
+  }
+
   toggle(): void {
     if (this.expanded) {
       this.close(true);
       return;
     }
     this.opening.emit();
-    const rect = this.trigger.nativeElement.getBoundingClientRect();
-    this.start = rect.bottom + 8;
-    const field = this.host.nativeElement.querySelector('app-binder-search input');
-    this.left = field?.getBoundingClientRect().left ?? rect.left;
+    this.left = this.fieldLeft();
     this.expanded = true;
     if (this.takesBack()) this.takeEntry();
-    if (this.variant === 'binder' && !this.offline && this.binderId) {
-      this.choices.open(this.binderId);
-      this.locations?.load();
-    }
+    this.loadChoices();
     this.firstOpen = this.choices.waiting();
     this.cdr.detectChanges();
     this.scrim?.nativeElement.showPopover();
     this.panel.nativeElement.showPopover();
     this.panel.nativeElement.scrollTop = 0;
-    // Observing reports the size once before the first paint, which places the panel.
+    this.holdButtonEnd();
+    this.place();
     this.resize.observe(this.panel.nativeElement);
     this.done.nativeElement.focus({ preventScroll: true });
   }
 
   /**
-   * Under the trigger, lifted only as far as keeps the whole panel on screen: sized by the
-   * viewport, not by the room under the trigger (MtgEngine#406). Its max-height leaves 8 px
-   * above. Set as a top, never a transform: a transform would become the containing block
-   * of the fixed select menus inside the panel and carry them off their fields.
+   * A resized window or a turned iPad moves the button, and the panel with it. A frame later:
+   * across the short-screen height the toolbar changes after the event.
+   */
+  @HostListener('window:resize')
+  follow(): void {
+    requestAnimationFrame(() => {
+      if (!this.expanded) return;
+      this.left = this.fieldLeft();
+      this.cdr.detectChanges();
+      this.holdButtonEnd();
+      this.place();
+    });
+  }
+
+  /** Taken on opening and on a window resize only: the button grows as filters are chosen. */
+  private holdButtonEnd(): void {
+    const end = this.trigger.nativeElement.getBoundingClientRect().right;
+    this.panel.nativeElement.style.setProperty('--button-end', end + 'px');
+  }
+
+  private fieldLeft(): number {
+    const field = this.host.nativeElement.querySelector('app-binder-search input');
+    return (field ?? this.trigger.nativeElement).getBoundingClientRect().left;
+  }
+
+  /**
+   * Set as a top, never a transform: a transform would become the containing block of the
+   * fixed select menus inside the panel and carry them off their fields.
    */
   private place(): void {
-    const panel = this.panel.nativeElement;
-    const top = fitTop(this.start, panel.offsetHeight, window.innerHeight);
-    panel.style.setProperty('--panel-width', panel.offsetWidth + 'px');
-    panel.style.setProperty('--top', top + 'px');
     this.alignPair();
+    placeUnderTrigger(this.panel.nativeElement, this.trigger.nativeElement);
   }
 
   /** CSS cannot tell that a row wrapped, and Finish sits differently once it has. */

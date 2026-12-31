@@ -54,54 +54,19 @@ describe('Deck List — Import, Rename, Delete, Format', () => {
     expect(modal).toBe(true);
   });
 
-  test('import modal has Paste List and From URL tabs', async () => {
-    const tabs = await driver.findElements(By.css('.import-tab'));
-    const texts = (await Promise.all(tabs.map(t => t.getText()))).map(t => t.toLowerCase());
-    expect(texts.some(t => t.includes('paste') || t.includes('list'))).toBe(true);
-    expect(texts.some(t => t.includes('url'))).toBe(true);
+  test('a list or a file is required to import', async () => {
+    expect(await page.isPresent(By.css('.import-textarea'), 2000)).toBe(true);
+    const file = await driver.findElement(By.css('.import-modal input[type=file]'));
+    expect(await file.getAttribute('accept')).toBe('.txt,.csv,.dek');
+    expect(await driver.findElement(By.css('.import-modal .submit-btn')).isEnabled()).toBe(false);
   });
 
-  test('Paste List tab is active by default', async () => {
-    const tabs = await driver.findElements(By.css('.import-tab'));
-    const activeTab = tabs.find(async t => (await t.getAttribute('class')).includes('is-active'));
-    // Check first tab is active
-    const cls = await tabs[0].getAttribute('class');
-    expect(cls).toContain('is-active');
-  });
-
-  test('text area is visible on Paste List tab', async () => {
-    const ta = await page.isPresent(By.css('.import-textarea'), 2000);
-    expect(ta).toBe(true);
-  });
-
-  test('clicking From URL tab shows URL input', async () => {
-    const tabs = await driver.findElements(By.css('.import-tab'));
-    await tabs[1].click();
-    await driver.sleep(300);
-    const urlInput = await page.isPresent(By.css('.form-input[type="url"]'), 2000);
-    expect(urlInput).toBe(true);
-  });
-
-  test('Import button is disabled when URL tab has empty input', async () => {
-    const submitBtn = await driver.findElement(By.css('.import-modal .submit-btn'));
-    const disabled = await submitBtn.getAttribute('disabled');
-    expect(disabled).not.toBeNull();
-  });
-
-  test('switching back to Paste List tab shows textarea again', async () => {
-    const tabs = await driver.findElements(By.css('.import-tab'));
-    await tabs[0].click();
-    await driver.sleep(300);
-    const ta = await page.isPresent(By.css('.import-textarea'), 2000);
-    expect(ta).toBe(true);
-  });
-
-  test('format picker in import modal has No format and Commander options', async () => {
+  test('format picker in import modal has From the list and Commander options', async () => {
     const button = await driver.findElement(By.css('.import-modal app-deck-format-picker .asm-btn'));
     await button.click();
     const opts = await driver.findElements(By.css('.asm-menu [role="option"]'));
     const texts = (await Promise.all(opts.map(o => o.getText()))).map(t => t.toLowerCase());
-    expect(texts.some(t => t.includes('no format'))).toBe(true);
+    expect(texts.some(t => t.includes('from the list'))).toBe(true);
     expect(texts.some(t => t.includes('commander'))).toBe(true);
     await button.click();
   });
@@ -121,7 +86,7 @@ describe('Deck List — Import, Rename, Delete, Format', () => {
     await page.waitForVisible(By.css('.import-modal'), 3000);
 
     // Set deck name
-    const nameInput = await driver.findElement(By.css('.import-modal .form-input:not([type="url"])'));
+    const nameInput = await driver.findElement(By.css('#import-deck-name'));
     await nameInput.clear();
     await nameInput.sendKeys(IMPORT_DECK);
 
@@ -132,28 +97,11 @@ describe('Deck List — Import, Rename, Delete, Format', () => {
     const submitBtn = await driver.findElement(By.css('.import-modal .submit-btn'));
     await submitBtn.click();
 
-    // Wait for result state (success or error)
-    await driver.wait(async () => {
-      const ok = await page.isPresent(By.css('.import-result-ok'), 2000);
-      const err = await page.isPresent(By.css('.import-result-error'), 2000);
-      return ok || err;
-    }, 30000, 'Import did not complete');
-
-    const success = await page.isPresent(By.css('.import-result-ok'), 1000);
-    if (success) {
-      importDeckCreated = true;
-      const title = await driver.findElement(By.css('.import-result-title'));
-      const text = await title.getText();
-      expect(text).toBe(IMPORT_DECK);
-    } else {
-      // Server may not have the cards — error is still a valid result to test
-      const errVisible = await page.isPresent(By.css('.import-result-error'), 1000);
-      expect(errVisible).toBe(true);
-    }
-
-    // Close the modal
-    await page.click(By.css('.import-modal .cancel-btn'));
-    await driver.sleep(300);
+    await page.importedDeckId();
+    importDeckCreated = true;
+    await page.navigate();
+    await page.waitForVisible(page.listContent);
+    expect(await driver.findElement(page.listContent).getText()).toContain(IMPORT_DECK);
   });
 
   // ── Rename ──────────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 import { createReducer, on } from '@ngrx/store';
 import { ForumPostSummary, ForumPostDetail } from '../../models/forum.models';
 import { ForumActions } from './forum.actions';
+import { AuthActions } from '../auth/auth.actions';
 
 export interface ForumState {
   posts: ForumPostSummary[];
@@ -9,13 +10,18 @@ export interface ForumState {
   postLoading: boolean;
   postFailure?: { id?: string; missing: boolean; message: string };
   postsFailure?: { message: string; offset: number };
-  publishLoading: boolean;
+  /** Decks being published, one entry per request, oldest first. */
+  publishing: string[];
   error: string | null;
   postsOffset: number;
   morePosts: boolean;
   commentsOffset: number;
   moreComments: boolean;
   commentsLoading: boolean;
+  /** Posts with a new comment on its way, one entry per request, oldest first. */
+  commentsSending: string[];
+  /** Comments with an edit on its way, one entry per request, oldest first. */
+  editsSending: string[];
 }
 
 const initialState: ForumState = {
@@ -23,17 +29,45 @@ const initialState: ForumState = {
   activePost: null,
   loading: false,
   postLoading: false,
-  publishLoading: false,
+  publishing: [],
   error: null,
   postsOffset: 0,
   morePosts: false,
   commentsOffset: 0,
   moreComments: false,
   commentsLoading: false,
+  commentsSending: [],
+  editsSending: [],
 };
 
 export const forumReducer = createReducer(
   initialState,
+
+  // The effects send with `concatMap`, so answers arrive in the order the requests were made
+  // and each one ends the oldest entry: a failure does not say which request it was.
+  on(ForumActions.addComment, (state, { postId }) => ({
+    ...state,
+    commentsSending: [...state.commentsSending, postId],
+  })),
+  on(ForumActions.addCommentSuccess, ForumActions.addCommentFailure, (state) =>
+    state.commentsSending.length
+      ? { ...state, commentsSending: state.commentsSending.slice(1) }
+      : state,
+  ),
+  on(ForumActions.updateComment, (state, { commentId }) => ({
+    ...state,
+    editsSending: [...state.editsSending, commentId],
+  })),
+  on(ForumActions.updateCommentSuccess, ForumActions.updateCommentFailure, (state) =>
+    state.editsSending.length ? { ...state, editsSending: state.editsSending.slice(1) } : state,
+  ),
+  // A change of session cancels the requests (ForumEffects), so no answer is coming.
+  on(AuthActions.logout, AuthActions.loginSuccess, AuthActions.registerSuccess, (state) => ({
+    ...state,
+    publishing: [],
+    commentsSending: [],
+    editsSending: [],
+  })),
 
   on(ForumActions.loadPosts, ForumActions.loadMorePosts, (state, action) => ({
     ...state,
@@ -109,17 +143,23 @@ export const forumReducer = createReducer(
   on(ForumActions.loadMoreCommentsFailure, (state, { id, error }) =>
     state.activePost?.id !== id ? state : { ...state, commentsLoading: false, error },
   ),
-  on(ForumActions.publishDeck, (state) => ({ ...state, publishLoading: true, error: null })),
+  on(ForumActions.publishDeck, (state, { deckId }) => ({
+    ...state,
+    publishing: [...state.publishing, deckId],
+    error: null,
+  })),
   on(ForumActions.publishDeckSuccess, (state, { post }) => ({
     ...state,
-    publishLoading: false,
+    publishing: state.publishing.slice(1),
+    // An earlier deck's refusal must not read as this one's.
+    error: null,
     posts: state.posts.some((p) => p.id === post.id)
       ? state.posts.map((p) => (p.id === post.id ? post : p))
       : [post, ...state.posts],
   })),
   on(ForumActions.publishDeckFailure, (state, { error }) => ({
     ...state,
-    publishLoading: false,
+    publishing: state.publishing.slice(1),
     error,
   })),
 

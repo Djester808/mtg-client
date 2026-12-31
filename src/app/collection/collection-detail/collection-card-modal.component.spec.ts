@@ -14,6 +14,8 @@ import { Action } from '@ngrx/store';
 import { CollectionCardModalComponent } from './collection-card-modal.component';
 import { FinishCounterComponent } from '../../components/finish-counter/finish-counter.component';
 import { FinishCounts } from '../../models/card-finishes';
+import { ToastService } from '../../services/toast.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 
 /**
  * Stands in for the shared card modal, which needs a Router and the card API. It keeps
@@ -165,6 +167,7 @@ describe('CollectionCardModalComponent', () => {
           LanguagePickerStubComponent,
           MetadataStubComponent,
           FinishCounterComponent,
+          NeedsConnectionDirective,
         ],
       },
     });
@@ -257,6 +260,27 @@ describe('CollectionCardModalComponent', () => {
 
       expect(modal.modalViewScryfallId).toBe('scry-newest');
       expect(printings.get).not.toHaveBeenCalled();
+    });
+
+    // MtgEngine#1174: the price chart follows the printing, so it must be the row's own.
+    it('a card with no printing opens on the printing its row shows, cached or fetched', () => {
+      const list = [
+        { scryfallId: 'scry-newest', setCode: 'new', collectorNumber: '7' },
+        { scryfallId: 'scry-row', setCode: 'old', collectorNumber: '7' },
+      ] as PrintingDto[];
+      const row = makeCollectionCard({
+        scryfallId: null,
+        cardDetails: { setCode: 'old', collectorNumber: '7' } as CollectionCardDto['cardDetails'],
+      });
+      printings.cached.and.returnValue(list);
+
+      modal.open(row);
+      const cached = modal.modalViewScryfallId;
+      printings.cached.and.returnValue(null);
+      printings.get.and.returnValue(of(list));
+      modal.open(row);
+
+      expect([cached, modal.modalViewScryfallId]).toEqual(['scry-row', 'scry-row']);
     });
 
     it('a card with no printing and an empty cached list stays unpicked', () => {
@@ -425,6 +449,24 @@ describe('CollectionCardModalComponent', () => {
       expect(style.fontWeight).toBe(root.getPropertyValue('--ctl-font-weight').trim());
       expect(style.fontSize).toBe(root.getPropertyValue('--ctl-font-size').trim());
       expect(style.minHeight).toBe(root.getPropertyValue('--ctl-h').trim());
+    });
+
+    it('turns Move to… off while the status line is up', () => {
+      const { fixture } = render();
+      show(makeCollection([makeCollectionCard()]));
+      modal.open(makeCollectionCard());
+      fixture.detectChanges();
+      const move = () =>
+        (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+          '.modal-title-btn',
+        )!;
+      expect(move().disabled).toBeFalse();
+
+      TestBed.inject(ToastService).setStatus('Can’t reach the server.');
+      fixture.detectChanges();
+
+      expect(move().disabled).toBeTrue();
+      TestBed.inject(ToastService).setStatus(null);
     });
 
     it('a paged card shows the opened row until the server rows land, then theirs', () => {
@@ -798,6 +840,7 @@ describe('CollectionCardModalComponent', () => {
       expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
         [
           CollectionActions.updateCard({
+            row,
             collectionId: 'col-1',
             cardId: 'c1',
             request: { quantity: 2, quantityFoil: 1 },
@@ -805,6 +848,7 @@ describe('CollectionCardModalComponent', () => {
         ],
         [
           CollectionActions.updateCard({
+            row,
             collectionId: 'col-1',
             cardId: 'c1',
             request: { quantity: 3, quantityFoil: 1, quantityEtched: 3 },
@@ -822,7 +866,11 @@ describe('CollectionCardModalComponent', () => {
       press('Remove a foil copy');
 
       expect(store.dispatch).toHaveBeenCalledWith(
-        CollectionActions.removeCard({ collectionId: 'col-1', cardId: 'c1' }),
+        CollectionActions.removeCard({
+          row,
+          collectionId: 'col-1',
+          cardId: 'c1',
+        }),
       );
       // A lookup read before the remove landed still lists it: the counter does not.
       show(pagedCollection([]));
@@ -1152,6 +1200,7 @@ describe('CollectionCardModalComponent', () => {
       const col = makeCollection([]);
       const save = (notes: string | null) =>
         CollectionActions.updateCard({
+          row: makeCollectionCard({ id: 'r1', notes: 'old', quantity: 2, quantityFoil: 1 }),
           collectionId: 'col-1',
           cardId: 'r1',
           request: { quantity: 2, quantityFoil: 1, notes, updateNotes: true },
@@ -1220,7 +1269,12 @@ describe('CollectionCardModalComponent', () => {
     });
     const col = makeCollection([owned]);
     const update = (request: { quantity: number; quantityFoil: number; quantityEtched?: number }) =>
-      CollectionActions.updateCard({ collectionId: 'col-1', cardId: 'c1', request });
+      CollectionActions.updateCard({
+        row: owned,
+        collectionId: 'col-1',
+        cardId: 'c1',
+        request,
+      });
 
     beforeEach(() => {
       create();

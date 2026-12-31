@@ -19,9 +19,7 @@ const fail = (status: number) => new HttpErrorResponse({ status });
 const text = (f: ComponentFixture<unknown>, selector: string) =>
   (f.nativeElement as HTMLElement).querySelector(selector)?.textContent?.trim();
 const retry = (f: ComponentFixture<unknown>) =>
-  (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
-    'app-load-error button, :scope > button',
-  )!;
+  (f.nativeElement as HTMLElement).querySelector<HTMLButtonElement>('.le-action')!;
 
 // MtgEngine#1010, #982: what a failed read says, and what its Try again does.
 describe('load recovery', () => {

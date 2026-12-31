@@ -53,7 +53,9 @@ describe('Mana Suggest Panel', () => {
 
   afterAll(async () => {
     if (deckCreated) {
-      try { await deckListPage.deleteDeckByName(TEST_DECK_NAME); } catch {}
+      try {
+        await deckListPage.deleteDeckByName(TEST_DECK_NAME);
+      } catch {}
     }
     await driver.quit();
   });
@@ -80,11 +82,13 @@ describe('Mana Suggest Panel', () => {
     expect(visible).toBe(true);
   });
 
-  test('panel header reads "Mana Suggestions"', async () => {
+  test('panel header shows the Insights tab as selected', async () => {
     await page.openManaSuggestPanel();
-    const titleEl = await driver.findElement(By.css('.mana-title'));
-    const text = await titleEl.getText();
-    expect(text.trim().toLowerCase()).toContain('mana suggestions');
+    const tab = await driver.findElement(
+      By.css('.mana-panel-wrap [role="tab"][aria-selected="true"]'),
+    );
+    const text = await tab.getText();
+    expect(text.trim()).toBe('Insights');
   });
 
   test('Insights says it is open while the mana panel is', async () => {
@@ -103,10 +107,7 @@ describe('Mana Suggest Panel', () => {
   test('clicking Mana button while open toggles panel closed', async () => {
     await page.openManaSuggestPanel();
     // Click the button again to toggle closed
-    await driver.executeScript(
-      'arguments[0].click()',
-      await driver.findElement(page.manaBtn),
-    );
+    await driver.executeScript('arguments[0].click()', await driver.findElement(page.manaBtn));
     await driver.sleep(400);
     const gone = !(await page.isPresent(page.manaPanelHeader, 1000));
     expect(gone).toBe(true);
@@ -165,9 +166,9 @@ describe('Mana Suggest Panel', () => {
     expect(rows.length).toBeGreaterThan(0);
 
     for (const row of rows) {
-      const bar  = await row.findElements(By.css('.mana-color-bar'));
-      const pct  = await row.findElements(By.css('.mana-color-pct'));
-      const rec  = await row.findElements(By.css('.mana-color-rec'));
+      const bar = await row.findElements(By.css('.mana-color-bar'));
+      const pct = await row.findElements(By.css('.mana-color-pct'));
+      const rec = await row.findElements(By.css('.mana-color-rec'));
       expect(bar.length).toBe(1);
       expect(pct.length).toBe(1);
       expect(rec.length).toBe(1);
@@ -196,7 +197,7 @@ describe('Mana Suggest Panel', () => {
     const analysis = await page.getManaSuggestAnalysis();
     if (!analysis || analysis.isEmpty || !analysis.colorSources.length) return;
 
-    const pips = analysis.colorSources.map(cs => cs.pips);
+    const pips = analysis.colorSources.map((cs) => cs.pips);
     for (let i = 1; i < pips.length; i++) {
       expect(pips[i]).toBeLessThanOrEqual(pips[i - 1]);
     }
@@ -390,10 +391,14 @@ describe('Mana Suggest Panel', () => {
   test('fineTuneState transitions to done or error within 30s', async () => {
     await page.openManaSuggestPanel();
 
-    await driver.wait(async () => {
-      const state = await page.getManaSuggestFineTuneState();
-      return state === 'done' || state === 'error';
-    }, 35000, 'fineTuneState never left "loading"');
+    await driver.wait(
+      async () => {
+        const state = await page.getManaSuggestFineTuneState();
+        return state === 'done' || state === 'error';
+      },
+      35000,
+      'fineTuneState never left "loading"',
+    );
 
     const finalState = await page.getManaSuggestFineTuneState();
     expect(['done', 'error']).toContain(finalState);
@@ -402,10 +407,14 @@ describe('Mana Suggest Panel', () => {
   test('skeleton is gone after AI response settles', async () => {
     await page.openManaSuggestPanel();
 
-    await driver.wait(async () => {
-      const state = await page.getManaSuggestFineTuneState();
-      return state === 'done' || state === 'error';
-    }, 35000, 'fineTuneState never settled');
+    await driver.wait(
+      async () => {
+        const state = await page.getManaSuggestFineTuneState();
+        return state === 'done' || state === 'error';
+      },
+      35000,
+      'fineTuneState never settled',
+    );
 
     const stillHasSkeleton = await page.isPresent(By.css('.mana-skeleton'), 500);
     expect(stillHasSkeleton).toBe(false);
@@ -414,10 +423,14 @@ describe('Mana Suggest Panel', () => {
   test('on success, advice tips or land suggestions are rendered in the DOM', async () => {
     await page.openManaSuggestPanel();
 
-    await driver.wait(async () => {
-      const state = await page.getManaSuggestFineTuneState();
-      return state === 'done' || state === 'error';
-    }, 35000, 'fineTuneState never settled');
+    await driver.wait(
+      async () => {
+        const state = await page.getManaSuggestFineTuneState();
+        return state === 'done' || state === 'error';
+      },
+      35000,
+      'fineTuneState never settled',
+    );
 
     const state = await page.getManaSuggestFineTuneState();
     if (state !== 'done') return; // AI unavailable in this environment — skip
@@ -426,7 +439,7 @@ describe('Mana Suggest Panel', () => {
     expect(result).not.toBeNull();
 
     const hasAdvice = result.advice && result.advice.length > 0;
-    const hasLands  = result.landSuggestions && result.landSuggestions.length > 0;
+    const hasLands = result.landSuggestions && result.landSuggestions.length > 0;
     expect(hasAdvice || hasLands).toBe(true);
 
     // Verify DOM reflects the result
@@ -443,21 +456,25 @@ describe('Mana Suggest Panel', () => {
   test('on success, each land suggestion has a name and reason', async () => {
     await page.openManaSuggestPanel();
 
-    await driver.wait(async () => {
-      const state = await page.getManaSuggestFineTuneState();
-      return state === 'done' || state === 'error';
-    }, 35000, 'fineTuneState never settled');
+    await driver.wait(
+      async () => {
+        const state = await page.getManaSuggestFineTuneState();
+        return state === 'done' || state === 'error';
+      },
+      35000,
+      'fineTuneState never settled',
+    );
 
     const state = await page.getManaSuggestFineTuneState();
     if (state !== 'done') return;
 
     const suggestions = await driver.findElements(By.css('.mana-land-suggestion'));
     for (const s of suggestions) {
-      const nameEl   = await s.findElements(By.css('.mana-land-suggestion-name'));
+      const nameEl = await s.findElements(By.css('.mana-land-suggestion-name'));
       const reasonEl = await s.findElements(By.css('.mana-land-suggestion-reason'));
       expect(nameEl.length).toBe(1);
       expect(reasonEl.length).toBe(1);
-      const name   = await nameEl[0].getText();
+      const name = await nameEl[0].getText();
       const reason = await reasonEl[0].getText();
       expect(name.trim().length).toBeGreaterThan(0);
       expect(reason.trim().length).toBeGreaterThan(0);
@@ -467,10 +484,14 @@ describe('Mana Suggest Panel', () => {
   test('reopening panel resets fineTuneState to idle then loading', async () => {
     // Wait for a settled state first
     await page.openManaSuggestPanel();
-    await driver.wait(async () => {
-      const s = await page.getManaSuggestFineTuneState();
-      return s === 'done' || s === 'error';
-    }, 30000, 'fineTuneState never settled on first open');
+    await driver.wait(
+      async () => {
+        const s = await page.getManaSuggestFineTuneState();
+        return s === 'done' || s === 'error';
+      },
+      30000,
+      'fineTuneState never settled on first open',
+    );
 
     // Close and reopen — *ngIf destroys and recreates the component
     await page.closeManaSuggestPanel();
@@ -485,10 +506,14 @@ describe('Mana Suggest Panel', () => {
     // This test only verifies DOM when state is error — it may be skipped
     // if the real API is reachable.
     await page.openManaSuggestPanel();
-    await driver.wait(async () => {
-      const s = await page.getManaSuggestFineTuneState();
-      return s === 'done' || s === 'error';
-    }, 35000, 'fineTuneState never settled');
+    await driver.wait(
+      async () => {
+        const s = await page.getManaSuggestFineTuneState();
+        return s === 'done' || s === 'error';
+      },
+      35000,
+      'fineTuneState never settled',
+    );
 
     const state = await page.getManaSuggestFineTuneState();
     if (state !== 'error') return; // API reachable — skip

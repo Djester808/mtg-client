@@ -63,6 +63,19 @@
   }
 }
 
+/// Buttons at their own widths, ending on the right edge. It names the children
+/// `actions-three-over-two` names, so it can override that one's shares.
+@mixin actions-natural-width {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  > *,
+  > :first-child:nth-last-child(n + 5),
+  > :first-child:nth-last-child(n + 5) ~ :nth-child(-n + 3) {
+    flex: none;
+  }
+}
+
 /// A header's title on a row of its own under the back button.
 @mixin title-own-row {
   grid-column: 1 / -1;
@@ -80,7 +93,7 @@
     // A binder without a cover leaves its column empty, so the gaps are the items' own margins.
     grid-template-columns: max-content max-content minmax(0, 1fr);
     align-items: center;
-    padding: 12px 16px;
+    padding: 12px var(--page-x);
     // 12 px keeps the eye's hit area, under the line, clear of the actions.
     gap: 12px 0;
     .header-center {
@@ -89,12 +102,12 @@
     .back-btn {
       grid-column: 1;
       grid-row: 1;
-      margin-right: 12px;
+      margin-right: var(--header-gap);
     }
     .header-cover {
       grid-column: 2;
       grid-row: 1;
-      margin-right: 12px;
+      margin-right: var(--header-gap);
     }
     // A phone keeps its own 8 px gap, so the line under the name fits at 375 px.
     @include upto($bp-phone) {
@@ -222,23 +235,331 @@
   }
 }
 
-/// The deck's one toolbar line: the search field grows, to 860 px at most, and Filters and View
-/// end where the header's Add cards ends.
-@mixin deck-toolbar-line($room: 520px) {
+// Search at its 240px minimum, Filters, the short View label and their gaps.
+$deck-tools-min: 450px;
+// The binder's bar has Select and its gap besides.
+$binder-tools-min: $deck-tools-min + 90px;
+// Large text widens Filters and View.
+$deck-tools-min-large: $deck-tools-min + 120px;
+// From here (an iPad mini upright) a deck header's controls and actions fit one line.
+$deck-one-line: 744px;
+// From here a small tablet's header has room for the usual 12 px sides and gaps.
+$deck-tight: 800px;
+// From here the board switch has room for its full names beside the tools.
+$board-full-names: 1100px;
+
+/// Use the binder toolbar without its Select slot when the board tabs leave room.
+@mixin deck-toolbar-line($room: $deck-tools-min) {
   @container cgf (min-width: #{$room}) {
     .cgf-row {
-      grid-template-areas: 'center . facets view';
-      grid-template-columns: minmax(180px, 860px) minmax(0, 1fr) max-content max-content;
-      gap: 8px;
+      @include workspace-tools($fit: true);
     }
-    // The column sets the field's width here, not the shared search's own 480 px cap.
-    .cgf-row .filter-wrap {
-      max-width: none;
+  }
+}
+
+// The binder can spend the entire workspace on Build, including the space
+// normally occupied by the landscape rail. Its header shrinks to one row, the way out, the
+// name and Insights, so opening Build adds no page scroll; the other actions wait outside Build.
+@mixin binder-build {
+  // Build's side list marks <body> (BodyClassDirective). No `:has()` here: it restyled every
+  // tile that a scroll of the binder drew (MtgEngine#552).
+  body.binder-build .app-shell {
+    display: flex;
+    flex-direction: column;
+    > app-collection-undo > :is(.collection-undo-banner, .collection-undo-error) {
+      position: static;
+      flex: none;
+      align-self: center;
+      margin-bottom: var(--safe-bottom);
+    }
+  }
+  body.binder-build app-collection-detail {
+    height: 100%;
+    overflow: hidden;
+    > .detail-shell.detail-shell {
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      height: 100%;
+      overflow-y: auto;
+      > .detail-body {
+        position: relative;
+        flex: 1 0 0;
+        min-height: 0;
+      }
+      // Insights stands under the header: the panes keep their height and follow it.
+      > app-collection-insights ~ .detail-body {
+        flex-basis: 100%;
+      }
+      > .detail-header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 8px;
+        padding: 6px var(--page-x);
+        .header-cover,
+        .tools-meta,
+        .header-desc,
+        .header-actions > :not(.insights-btn),
+        app-name-clamp-toggle {
+          display: none;
+        }
+        // CLAUDE.md keeps an ellipsis for the last resort, and this is it: a name on two or
+        // three lines pushed "Build", the way out, off a short screen. The heading keeps the
+        // whole text, and the name shows in full outside Build.
+        // may-truncate: one header row keeps "Build" on screen; the full name is outside Build.
+        .header-name {
+          display: block;
+          overflow: hidden;
+          white-space: nowrap;
+          text-overflow: ellipsis;
+        }
+        .back-btn {
+          margin: 0;
+        }
+        .header-center {
+          display: block;
+          flex: 1 1 0;
+          min-width: 0;
+        }
+        .header-right {
+          flex: none;
+          margin: 0 0 0 auto;
+          container-type: normal;
+        }
+        .header-actions {
+          display: flex;
+        }
+        // Large text on a phone: Insights is its icon, its word kept for a screen reader, so
+        // the header stays one row.
+        @include upto($bp-phone) {
+          html[data-large-text] & .insights-btn {
+            min-width: var(--ctl-h);
+            padding-block: 0;
+            font-size: 0;
+            > i.bi {
+              font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+              &.action-caret {
+                display: none;
+              }
+            }
+          }
+        }
+      }
+    }
+    // A tall phone: the search is as high as its controls until it has something to show, and
+    // then the list keeps about four rows. The search is the sized pane either way, so Undo
+    // takes its room from the list and no button moves.
+    @media (min-height: 700px) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open:not(.has-answer) {
+        flex: 0 0 auto;
+        max-height: max(32dvh, 100% - min(45dvh, 356px * var(--text-scale, 1)));
+        > .panel-body {
+          flex: none;
+          min-height: 0;
+          // The one line takes a line, not an empty board.
+          > .search-hint {
+            padding-block: var(--space-2);
+          }
+        }
+      }
+    }
+    // The panel scrolls and the search field stays at its top.
+    app-card-search-panel.is-board.is-open {
+      // The one-row header above stands where this title row stood, and "Build" on the list
+      // closes the panel as its cross did: the panes keep their rows.
+      > .panel-header {
+        display: none;
+      }
+      overflow-y: auto;
+      // A control that takes focus must not land under the field.
+      scroll-padding-top: calc(var(--ctl-h) + 20px);
+      > .search-wrap {
+        position: sticky;
+        top: 0;
+        z-index: layers.local(2);
+        background: var(--bg-deep);
+        // At large text a fraction of the line scrolling under it showed.
+        box-shadow: 0 1px 0 var(--bg-deep);
+      }
+      > .panel-body {
+        min-height: calc(3 * var(--ctl-h));
+      }
+      // Open filters keep their button and count under the field, so a chip low in the
+      // list still shows its answer.
+      &:has(.fx-toggle:not(.is-collapsed)) {
+        scroll-padding-top: calc(2 * var(--ctl-h) + 28px);
+      }
+      .fx-toggle:not(.is-collapsed),
+      .fx-toggle:not(.is-collapsed) ~ .facet-count {
+        position: sticky;
+        top: calc(var(--ctl-h) + 20px);
+        // Over the Includes/Only/Exactly labels and the other chips that pass under.
+        z-index: layers.local(9);
+        background: var(--bg-deep);
+        box-shadow: 0 0 0 4px var(--bg-deep);
+      }
+      // Clear appears with the first filter: last, as in the DOM, so no chip moves down.
+      .panel-filters .clear-btn {
+        order: 8;
+      }
+      // One width, taken as soon as the filters open: the button does not move when the
+      // count arrives.
+      .facet-count.is-shown,
+      .fx-toggle:not(.is-collapsed) ~ .facet-count {
+        display: flex;
+        // A share at most: on a short wide screen at large text it must not wrap under
+        // the button, where the two stick on top of each other.
+        flex: 0 0 min(4.5em, 28%);
+        align-self: stretch;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        // Two lines stay inside the button's height, so the chips do not move: at 200% text
+        // two of 24 px are the button's 48.
+        line-height: 1;
+        font-size: calc(var(--type-min) * var(--text-scale, 1));
+      }
+      .fx-toggle:not(.is-collapsed),
+      .fx-toggle:has(~ .facet-count.is-shown) {
+        flex: 1 1 0;
+        min-width: 0;
+      }
+      // With an answer the body is as high as the room under the field, so it can be
+      // scrolled to stand just there.
+      &.has-answer > .panel-body {
+        flex: 1 0 calc(100% - var(--ctl-h) - 20px);
+        min-height: 0;
+        // At 320 px a result is two lines high: the count takes no padding.
+        .results-count {
+          padding-block: 0;
+        }
+        .results-list {
+          padding-top: 0;
+        }
+      }
+    }
+    // Upright, an answer takes the room down to the list's header and two rows. Large text
+    // takes all but one row. Very short (keyboard up), the field and the answer come first.
+    @media (orientation: portrait) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open.has-answer {
+        flex: 0 1 max(100% - 206px, min(100% - 60px, 290px * var(--text-scale, 1) - 57px));
+        min-height: 0;
+        @media (min-height: 700px) {
+          flex-basis: max(32dvh, 100% - min(45dvh, 356px * var(--text-scale, 1)));
+          html[data-large-text] & {
+            flex-basis: 100%;
+          }
+        }
+        & ~ app-card-side-list {
+          flex: 1 1 0;
+          @media (min-height: 500px) {
+            min-height: auto;
+            overflow: visible;
+            // Its own content sets no floor: the header, and one row.
+            .side-list-rows {
+              contain: size;
+              flex: 1 1 0;
+              min-height: calc(56px + 26px * var(--text-scale, 1));
+              overflow-y: auto;
+            }
+          }
+        }
+      }
+    }
+    .side-list-header {
+      padding-inline: var(--page-x-phone);
+      flex-flow: row wrap;
+      align-items: center;
+      padding-block: 0;
+    }
+    .side-list-title-row {
+      display: contents;
+    }
+    app-build-toggle {
+      order: 1;
+      margin-left: auto;
+    }
+    // At large text the whole side list scrolls (below), except upright on a tall enough
+    // screen with an answer, where only its rows do and the header stays as it is.
+    .detail-body > app-card-search-panel:not(.has-answer) ~ app-card-side-list {
+      @include way-out-row;
+    }
+    @media (orientation: landscape), (max-height: 499px) {
+      .detail-body > app-card-search-panel.has-answer ~ app-card-side-list {
+        @include way-out-row;
+      }
+    }
+    // Keyboard up, the Undo line can leave less room than the search asks for, at any text
+    // size. The search gives way, so the row with "Build" stays above that line.
+    @media (max-height: 499px) {
+      .detail-shell > .detail-body > app-card-search-panel.is-board.is-open.is-open {
+        min-height: 0;
+      }
+      .detail-shell > .detail-body > app-card-search-panel.is-board ~ app-card-side-list {
+        min-height: calc(var(--ctl-h) + 9px);
+      }
+    }
+  }
+}
+
+// A side list that scrolls as a whole keeps the row with "Build": nothing else on screen
+// closes Build. The header's box is dissolved so that row can stick to the list, and the
+// other lines scroll away with the cards.
+@mixin way-out-row {
+  html[data-large-text] & {
+    // With the keyboard up the search gives up room for this row.
+    min-height: calc(var(--ctl-h) + 9px);
+    scroll-padding-top: calc(var(--ctl-h) + 8px);
+    .side-list-header {
+      display: contents;
+    }
+    app-build-toggle {
+      order: -1;
+      position: sticky;
+      top: 0;
+      z-index: layers.local(2);
+      display: flex;
+      flex: none;
+      justify-content: flex-end;
+      margin: 0;
+      padding: 4px var(--page-x-phone);
+      background: var(--bg-deep);
+    }
+    .side-list-title,
+    .side-list-count,
+    .side-saved,
+    .side-list-header app-load-error {
+      padding-inline: var(--page-x-phone);
     }
   }
 }
 
 @mixin workspace-layouts {
+  // Binder Build keeps its one-row header over the two work panes, with no page scroll,
+  // whatever the text size, orientation or Undo line.
+  @include upto($bp-nav) {
+    @include binder-build;
+  }
+  @include short-landscape {
+    @include from($bp-nav) {
+      @include binder-build;
+    }
+  }
+  // A sideways phone has no room for the wide gutter: header, bar and cards all take the
+  // phone's (MtgEngine#1098).
+  @include short-landscape {
+    @include upto($bp-nav) {
+      app-collection-detail > .detail-shell,
+      app-deck-detail > .detail-shell {
+        --page-x: var(--page-x-phone);
+      }
+      app-collection-detail > .detail-shell > .detail-body .grid-area {
+        padding-inline: var(--page-x);
+      }
+    }
+  }
+
   // When a large title and Insights fill the viewport, scroll the shell to
   // keep all controls reachable and reserve a usable area for the cards.
   app-collection-detail > .detail-shell:has(> .detail-header) {
@@ -248,13 +569,49 @@
     }
   }
 
+  // A long name at large text can leave a phone's header no room for a board under it
+  // (MtgEngine#1157). The board keeps a usable height and the shell scrolls, as the binder's.
+  @include upto($bp-phone) {
+    // At large text the board takes the whole screen, as on a short one, so one swipe brings it
+    // up and it does not scroll inside a sliver.
+    // Not when the deck did not load: there is no board, and its height would squeeze the
+    // failure panel and its button out of reach.
+    app-deck-detail > .detail-shell:not(.deck-building):not(.has-load-error) {
+      overflow-y: auto;
+      > .detail-body {
+        min-height: 320px;
+        html[data-large-text] & {
+          flex: 0 0 100%;
+        }
+      }
+      > .validation-bar {
+        flex-shrink: 0;
+      }
+    }
+  }
+
+  // A deck that did not load keeps a scrolling shell, and its panel keeps its own height.
+  // The body under it has no board: left in, it is a screen of nothing to scroll past the
+  // panel's button.
+  @include upto($bp-phone) {
+    app-deck-detail > .detail-shell.has-load-error {
+      overflow-y: auto;
+      > app-load-error {
+        flex: 1 0 auto;
+      }
+      > .detail-body {
+        display: none;
+      }
+    }
+  }
+
   // Short (`$bp-short`) and under `$bp-phone` wide: an upright small phone, or 400% zoom. At
   // 200% text the deck's header took all but 24 px of the screen, so no board or drawer button
   // could be scrolled into it (MtgEngine#844). The header scrolls away with the page and the
   // board then has the whole screen. Short and wider is the rail above.
   @include short {
     @include upto($bp-phone) {
-      app-deck-detail > .detail-shell:has(> .detail-header) {
+      app-deck-detail > .detail-shell:has(> .detail-header):not(.has-load-error) {
         overflow-y: auto;
         > .detail-body {
           flex: 0 0 100%;
@@ -392,53 +749,75 @@
     .detail-body {
       min-width: 0;
     }
-    // One steady card width, 160 px times the size slider, from the left: three cards are as
-    // wide as three hundred, and seven type columns fit at 1280 (MtgEngine#847).
-    --deck-card-w: calc(160px * var(--card-zoom, 1));
-
-    .groups-list.is-visual:not(.is-vert) {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, min(100%, var(--deck-card-w)));
-      .cmc-group {
-        min-width: 0;
-        max-width: none;
-        width: auto;
+    // Resolve zoom on the board that owns it. A sparse row stops at the card cap;
+    // a full row shares every remaining pixel including fractional track widths.
+    .groups-area {
+      --deck-card-w: calc(140px * var(--card-zoom, 1));
+      --deck-card-max: calc(260px * var(--card-zoom, 1));
+      @include upto($bp-phone) {
+        --deck-card-w: calc(132px * var(--card-zoom, 1));
       }
-      .visual-card {
-        width: 100%;
-      }
-    }
-    .groups-list.is-visual.is-vert .visual-stack {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, min(100%, var(--deck-card-w)));
-      gap: 12px;
-      .visual-card {
-        width: 100%;
-      }
-    }
-
-    // Large text widens the column, so a heading's word stays whole over its cards.
-    @include from($bp-phone) {
       html[data-large-text] & {
         --deck-card-w: calc(216px * var(--card-zoom, 1));
       }
+      // At 2560 px eight columns need a little more than 300 px each to fill the row.
+      @media (min-width: 2200px) {
+        --deck-card-max: calc(320px * var(--card-zoom, 1));
+      }
     }
-
-    // A phone shares the row out instead: two columns at the least, down to 320 px. The text
-    // style is rows of names and keeps its wide columns everywhere.
-    @include upto($bp-phone) {
-      --deck-card-w: calc(132px * var(--card-zoom, 1));
-
-      .groups-list.is-visual:not(.is-vert),
-      .groups-list.is-visual.is-vert .visual-stack {
+    // The headings stand as far under the tools as a binder's cards do: 20 px. A phone has
+    // no height to give.
+    @include from($bp-phone) {
+      .groups-list.is-visual {
+        padding-top: 8px;
+      }
+    }
+    .groups-list.is-visual:not(.is-vert),
+    .groups-list.is-visual.is-vert .visual-stack {
+      display: grid;
+      gap: 12px;
+      grid-template-columns: repeat(
+        auto-fit,
+        minmax(min(100%, var(--track, var(--deck-card-w))), 1fr)
+      );
+      .visual-card {
+        width: 100%;
+        max-width: var(--deck-card-max);
+      }
+      // At larger settings reduce the number that can share the first row even
+      // while every group would still fit at the minimum card width.
+      --stack-min: calc(140px * (1 + (var(--card-zoom, 1) - 1) * 0.65));
+      @include upto($bp-phone) {
+        --stack-min: var(--deck-card-w);
+      }
+      html[data-large-text] & {
+        --stack-min: var(--deck-card-w);
+      }
+      --columns: max(1, var(--group-count) * (1 - (var(--card-zoom, 1) - 1) * 0.5));
+      --track: max(
+        var(--stack-min),
+        min(var(--deck-card-max), (100% + 12px) / var(--columns) - 12px)
+      );
+      // Keep the board on a full line even with one or two groups. Capping
+      // the flex item instead lets it move up beside the search field.
+      padding-inline-end: max(
+        0px,
+        100% + 12px - var(--group-count) * (var(--deck-card-max) + 12px)
+      );
+      // Zooming out keeps the extra tracks, otherwise auto-fit collapses them
+      // and the remaining cards grow back to their original size.
+      &.zoomed-out {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--deck-card-w)), 1fr));
+      }
+      > .cmc-group {
+        min-width: 0;
+        width: auto;
+        max-width: var(--deck-card-max);
       }
     }
     .groups-area.is-text .groups-list.is-visual:not(.is-vert) {
-      grid-template-columns: repeat(
-        auto-fill,
-        minmax(min(100%, calc(200px * var(--card-zoom, 1))), 1fr)
-      );
+      --stack-min: var(--deck-card-w);
+      --deck-card-w: calc(200px * var(--card-zoom, 1));
     }
 
     // A heading breaks into even lines, so a number is never left alone on one.
@@ -453,9 +832,172 @@
     }
   }
 
-  // One row on a computer, as the mock-up draws it: the board switch, then search, Filters
-  // and View, also beside an open panel. Large text and narrower windows fold as before.
-  @include from($bp-wide) {
+  // Not on a phone's side: its rail keeps the two halves (MtgEngine#1113).
+  @include from($bp-phone) {
+    @include not-short-landscape {
+      // Keep a usable search beside the controls. Only the binder needs room for Select.
+      html:not([data-large-text]) {
+        app-collection-detail app-card-grid-filters.grid-filters.has-owned {
+          @container cgf (min-width: #{$binder-tools-min}) {
+            .cgf-row {
+              @include workspace-tools($select: true, $fit: true);
+            }
+          }
+        }
+        app-deck-detail .groups-area app-card-grid-filters.filter-bar.has-owned {
+          @include deck-toolbar-line;
+        }
+      }
+      // With enlarged text keep the search modes and the short View label on one line.
+      html[data-large-text] app-deck-detail .groups-area {
+        > .board-row {
+          padding-bottom: 0;
+        }
+        > app-card-grid-filters.filter-bar.has-owned {
+          padding-top: 8px;
+          @include deck-toolbar-line($deck-tools-min-large);
+          // Beside the Add cards panel the taken-back gap would cut View's focus ring.
+          .cgf-row .view-trigger {
+            margin-inline-end: 0;
+          }
+        }
+      }
+      @include upto($bp-nav) {
+        app-deck-detail {
+          .detail-header.compact:not(:has(> .deck-board)) {
+            flex-flow: row wrap;
+            align-items: center;
+
+            .deck-line--title {
+              flex-basis: 100%;
+            }
+            // Format, status and commander join the header's own row beside the actions, so the
+            // commander button can give up width to the rest (MtgEngine#1113).
+            .deck-line--facts {
+              display: contents;
+            }
+            .tool-btn--cmdr:not(.is-icon) {
+              flex: 1 1 12rem;
+              max-width: max-content;
+              // Never narrower than its longest word.
+              min-width: min-content;
+            }
+            .deck-line--actions {
+              margin-inline-start: auto;
+              > * {
+                flex: none;
+              }
+            }
+            // Too narrow for one line: it breaks before the commander button, which starts the
+            // second line at its own width, or in the free width where a long pair needs it.
+            @include upto($deck-one-line) {
+              &:has(.tool-btn--cmdr:not(.is-icon)) {
+                &::after {
+                  content: '';
+                  flex-basis: 100%;
+                  order: 1;
+                  margin-top: -8px;
+                }
+                .tool-btn--cmdr,
+                .deck-line--actions {
+                  order: 2;
+                }
+                .tool-btn--cmdr {
+                  flex: 1 1 10em;
+                }
+              }
+            }
+          }
+        }
+      }
+      // Up to $deck-tight the deck header fits one line only with 8 px sides and gaps. The
+      // binder takes the same, so the two pages stay alike (MtgEngine#1113). Its Insights keeps
+      // 12 px: the binder's actions have the room.
+      app-deck-detail .detail-header.compact .deck-line--title {
+        gap: 12px;
+      }
+      @include upto($deck-tight) {
+        app-deck-detail .detail-header.compact .deck-line--facts .deck-btn,
+        app-deck-detail .detail-header.compact .deck-line--actions > *,
+        app-collection-detail
+          .detail-shell
+          > .detail-header
+          .header-actions
+          > button:not(.insights-btn) {
+          padding-inline: var(--space-2);
+        }
+        app-deck-detail .detail-header.compact .deck-line--title {
+          gap: var(--space-2);
+        }
+        app-collection-detail .detail-shell > .detail-header {
+          --header-gap: var(--space-2);
+        }
+      }
+      // The binder's actions keep their own widths, at the right, up to the wide layout. Large
+      // text and a short screen keep the grid the compact header gives them.
+      @include upto($bp-wide) {
+        @media (min-height: #{$bp-short + 1px}) {
+          html:not([data-large-text])
+            app-collection-detail
+            .detail-shell
+            > .detail-header
+            .header-actions {
+            @include actions-natural-width;
+          }
+        }
+      }
+    }
+  }
+
+  // Filters opens against its button. Browsers without anchors use the search field.
+  @include from($bp-nav) {
+    // Anchor only when the panel fits inside the bar.
+    @supports (anchor-name: --deck-filters) {
+      app-deck-detail app-card-grid-filters .filters-trigger {
+        anchor-name: --deck-filters;
+      }
+      // Through .groups-area, to outweigh the panel's own width for a panel with chips.
+      app-deck-detail
+        .groups-area
+        app-collection-filters
+        section.binder-panel[role='dialog']:not([hidden]) {
+        @container cgf (min-width: 640px) {
+          position-anchor: --deck-filters;
+          // Against the button's left edge, which holds when the button gains its count and
+          // grows (MtgEngine#1098): against the right edge the chips moved under the pointer.
+          // Too near the right edge for the whole width, the panel keeps the width and reaches
+          // back past the button: narrower, "Missing" broke across two lines at 900 px and
+          // 200% text.
+          left: min(anchor(left), 100% - 624px);
+          right: 8px;
+          margin-right: auto;
+          // `auto` fills that room; a percentage width would measure the window.
+          width: auto;
+          max-width: 616px;
+          min-width: 0;
+          transform-origin: top left;
+        }
+      }
+    }
+    // A drawer over the board no longer narrows the bar, so the field and the rule above would
+    // send the window to the far edge, over the drawer. It ends where its button ended when it
+    // opened, which stands still when the button gains its count (MtgEngine#1158).
+    app-deck-detail
+      .detail-body.board-covered
+      .groups-area
+      app-collection-filters
+      section.binder-panel[role='dialog']:not([hidden]) {
+      left: 8px;
+      right: calc(100% - var(--button-end));
+      margin: 0 0 0 auto;
+      min-width: 0;
+      max-width: min(616px, var(--button-end) - 8px);
+      transform-origin: top right;
+    }
+  }
+
+  // The board and search share the line when the short switch and the tools both fit.
+  @include from($bp-phone) {
     html:not([data-large-text]) app-deck-detail .groups-area:not(.is-free):has(> .board-row) {
       display: flex;
       flex-flow: row wrap;
@@ -471,13 +1013,13 @@
         align-content: flex-start;
         align-items: flex-start;
         margin-right: 0;
-        padding: 12px 12px 12px var(--page-x);
+        padding: 10px 8px 12px var(--page-x);
       }
       > app-card-grid-filters.filter-bar {
         --cgf-sticky-top: 0px;
         flex: 1 1 0;
         margin-inline: 0 calc(-1 * var(--page-x));
-        padding: 12px var(--page-x) 12px 0;
+        padding: 10px var(--page-x) 12px 0;
 
         // The search field gives way first. Too narrow even so (the Add cards panel), it
         // takes the line beside the switch, and Filters and View the next.
@@ -488,19 +1030,35 @@
         }
         @include deck-toolbar-line;
       }
-    }
-    // Large text folds the board switch onto its own line; the search line still ends where
-    // the header does.
-    html[data-large-text] app-deck-detail app-card-grid-filters.filter-bar.has-owned {
-      @include deck-toolbar-line(1000px);
+      @include upto($bp-wide) {
+        > .board-row {
+          padding-block: 8px 0;
+
+          app-board-switch {
+            flex: none;
+            width: 40ch;
+            @include from($board-full-names) {
+              width: 54ch;
+            }
+          }
+        }
+        > app-card-grid-filters.filter-bar {
+          flex-basis: calc($deck-tools-min + var(--page-x));
+          padding-top: 8px;
+        }
+      }
     }
     // The switch is as tall as the controls beside it; each option's target reaches over
-    // the frame.
-    app-deck-detail .board-row app-board-switch .board-tabs > .board-tab {
-      margin-block: -3px;
-      min-height: var(--ctl-h);
-      padding-block: 0;
+    // the frame, and the thumb keeps the frame's inset on all four sides.
+    html:not([data-large-text]) app-deck-detail .board-row app-board-switch .board-tabs {
+      > .board-tab {
+        margin-block: -3px;
+        min-height: var(--ctl-h);
+        padding-block: 0;
+      }
     }
+  }
+  @include from($bp-wide) {
     // A List group lays its rows in equal columns, row by row, so each count stays near its
     // name. Large text takes wider columns, and an open drawer leaves fewer.
     app-deck-detail .groups-area.is-list .card-list {
@@ -571,7 +1129,7 @@
       width: 100%;
     }
     // Drawers must escape BOTH pages' header stacking contexts.
-    :is(app-collection-detail, app-deck-detail) .detail-body:has(> .is-open:not(.is-board)) {
+    :is(app-collection-detail, app-deck-detail) .detail-body.has-overlay {
       z-index: layers.$z-sheet-host;
     }
     :is(app-collection-detail, app-deck-detail) .detail-body {
@@ -644,7 +1202,10 @@
         inset: auto;
         width: 100%;
         min-width: 0;
-        flex: 1 1 0;
+        // Anchor both panes at the top when Undo arrives. Shrinking the list
+        // from the bottom keeps the same button under a repeating tap.
+        // Include the Sort line even on a short phone or with enlarged text.
+        flex: 0 1 max(32dvh, calc(4 * var(--ctl-h) + 12px + 24px * var(--text-scale, 1)));
         // Never shorter than its title row, the search box and Filters (three --ctl-h rows
         // and their padding), whatever the page header above takes at large text: there the
         // page scrolls rather than Filters sliding under the side list (MtgEngine#457).
@@ -665,9 +1226,8 @@
         }
       }
       > app-card-side-list {
-        flex: 0 0 28%;
-        min-height: 130px;
-        max-height: 32dvh;
+        flex: 1 1 0;
+        min-height: 0;
         // At large text the board switch alone can fill the split. Scroll
         // the heading with the cards so the rows still have a viewport.
         html[data-large-text] & {
@@ -843,11 +1403,15 @@
         height: calc(100dvh - var(--nav-top));
         min-height: 0;
         > app-card-search-panel.is-board.is-open {
+          flex: 1 1 0;
           height: 100%;
         }
         > app-card-side-list {
-          flex: 0 0 280px;
-          width: 280px;
+          // The row's pair needs a phone's width beside it: the wider half, and less gutter.
+          flex: 0 0 54%;
+          .side-list-rows {
+            padding-inline: var(--space-2);
+          }
           min-height: 0;
           max-height: none;
           border-left: 1px solid var(--border-subtle);
@@ -985,17 +1549,11 @@
     .filter-bar {
       padding-block: 8px 12px;
     }
+    // Saved widths are inflexible. The rest share what remains, then pan together.
     .free-col:not(.has-fixed-width):not(.is-text-style) {
-      flex-basis: clamp(
-        calc(140px * var(--card-zoom, 1)),
-        calc(
-          (100cqi - var(--free-column-count) * 26px - 110px) / var(--free-column-count) *
-            var(--card-zoom, 1)
-        ),
-        calc(260px * var(--card-zoom, 1))
-      );
+      flex: 1 0 calc(var(--deck-card-w) + 10px);
+      max-width: calc(var(--deck-card-max) + 10px);
     }
-    // From a tablet up, a column is the one card width the other layouts draw.
     @include from($bp-phone) {
       // Columns stand as far apart as Stacks: the card, 4 px of the column's own padding and
       // its 1 px edge on each side, and the 2 px drop line. No gap besides.
@@ -1008,9 +1566,6 @@
       .free-col {
         padding-inline: 4px;
       }
-      .free-col:not(.has-fixed-width):not(.is-text-style) {
-        flex-basis: calc(var(--deck-card-w) + 10px);
-      }
     }
   }
 
@@ -1018,7 +1573,7 @@
   @include upto($bp-phone) {
     app-deck-detail .groups-area.is-free .free-col:not(.has-fixed-width):not(.is-text-style) {
       // 48 px is the drop lines and gaps around the two.
-      flex-basis: calc((100cqi - 48px) / 2);
+      flex-basis: calc((100cqi - 48px) / 2 * var(--card-zoom, 1));
     }
   }
 
@@ -1032,7 +1587,7 @@
 
         // Stack overlap is a percentage of the group: cap the group, not the stack.
         .cmc-group {
-          max-width: 260px;
+          max-width: var(--deck-card-max);
         }
       }
       .groups-area.is-free {
@@ -1041,6 +1596,23 @@
 
         > * {
           flex-shrink: 0;
+        }
+        // One wide column at large text needs no reserve for a two-line neighbour.
+        .free-col-header .free-col-label {
+          min-height: 0;
+        }
+        // The tools join the count's line, so a card is still on the first screen. A price
+        // too long to share that line takes its own, at the right.
+        .free-col-header .group-heading {
+          display: flex;
+          flex-wrap: wrap;
+
+          .group-label {
+            flex-basis: 100%;
+          }
+          .group-line {
+            margin-inline-start: auto;
+          }
         }
         // An empty board has no card to make room for: the tools stay above its Add cards.
         &:not(:has(> .empty-state)) > .free-bar {
@@ -1078,7 +1650,7 @@
           position: relative;
           top: auto;
           margin: 0;
-          padding: 12px 0;
+          padding: 10px 0 12px;
         }
         > app-card-grid-filters.filter-bar {
           grid-column: 2;
@@ -1086,7 +1658,7 @@
           position: relative !important;
           top: auto !important;
           margin: 0;
-          padding: 12px 0;
+          padding: 10px 0 12px;
           @include deck-toolbar-line;
         }
         > .free-bar {

@@ -19,6 +19,7 @@
         title-action
         class="modal-title-btn"
         *ngIf="viewedEntry(modalCol, card) as viewed"
+        appNeedsConnection
         (click)="move.emit(viewed)"
         title="Move this card to another collection"
       >
@@ -26,7 +27,7 @@
       </button>
       <!-- Under the art, nothing over it (MtgEngine#636): the language copies are counted in,
            then one row per owned finish and the add row. -->
-      <div extra class="modal-counter">
+      <app-card-actions extra>
         <app-copy-language-picker
           label="Language"
           [row]="true"
@@ -43,7 +44,7 @@
         <ng-template #noScryfallHint>
           <p class="modal-qty-not-owned">Select a printing below</p>
         </ng-template>
-      </div>
+      </app-card-actions>
       <!-- Notes live in a tab beside the card details -->
       <div info-tab class="modal-notes-section" *ngIf="viewedEntry(modalCol, card) as viewed">
         <textarea

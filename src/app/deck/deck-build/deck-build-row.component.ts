@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -7,6 +8,7 @@ import {
   input,
   output,
   computed,
+  viewChild,
 } from '@angular/core';
 import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { ManaCostComponent } from '../../components/mana-cost/mana-cost.component';
@@ -15,11 +17,20 @@ import { CardDto, CollectionCardDto, PrintingDto } from '../../models/card.model
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { unitPrice } from '../../services/card-grid-filter.service';
 import { finishTotal } from '../../models/card-finishes';
+import { LIMIT_REACHED } from '../card-rules';
+import { RuleWordsComponent } from '../rule-words.component';
 
 @Component({
   selector: 'app-deck-build-row',
   standalone: true,
-  imports: [NgTemplateOutlet, ManaCostComponent, CurrencyPipe, NeedsConnectionDirective],
+  imports: [
+    TileArtComponent,
+    NgTemplateOutlet,
+    ManaCostComponent,
+    CurrencyPipe,
+    NeedsConnectionDirective,
+    RuleWordsComponent,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './deck-build-row.component.html',
   styleUrl: './deck-build-row.component.scss',
@@ -28,6 +39,10 @@ export class DeckBuildRowComponent {
   readonly element = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly card = input.required<CardDto | null>();
   readonly row = input<CollectionCardDto>();
+  readonly picture = viewChild(TileArtComponent);
+  readonly failed = computed(() => this.picture()?.failed());
+  readonly board = input('Main');
+  readonly choosing = input(false);
   readonly search = input(false);
   readonly tile = input(false);
   readonly compact = input(false);
@@ -38,6 +53,8 @@ export class DeckBuildRowComponent {
     return this.tile();
   }
   readonly warnings = input.required<string[]>();
+  /** A reached limit alone is information, not a fault. */
+  readonly neutral = computed(() => this.warnings().every((word) => word === LIMIT_REACHED));
   readonly unowned = input(false);
   private readonly touch = inject(BreakpointsService).isTouch;
   readonly showCost = computed(() => this.compact() && !this.touch());

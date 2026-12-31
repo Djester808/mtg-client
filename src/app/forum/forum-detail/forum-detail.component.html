@@ -6,29 +6,29 @@
 
   <div class="detail-content" *ngIf="post$ | async as post; else loadingTpl">
     <!-- Header -->
-    <header
-      class="detail-header"
-      [style.backgroundImage]="post.deckCoverUri ? 'url(' + post.deckCoverUri + ')' : null"
-    >
+    <header class="detail-header">
+      <app-tile-art class="header-art" [src]="post.deckCoverUri" />
       <div class="header-overlay"></div>
       <div class="header-inner">
         <a class="back-btn" routerLink="/community/forum">← Community Decks</a>
 
         <div class="header-flex">
           <!-- Commander card image (shown when deck has a commander) -->
-          <div
+          <button
+            type="button"
             class="fd-commander-wrap"
-            *ngIf="post.commanderImageUri"
+            *ngIf="post.commanderName || post.commanderImageUri"
+            [attr.aria-label]="post.commanderName ?? 'Commander'"
             [title]="'View ' + (post.commanderName ?? 'Commander')"
             (click)="openCommanderCard(post)"
           >
-            <img
-              class="fd-commander-img"
+            <app-tile-art
+              framed
+              class="fd-commander-img scan fixed-face"
               [src]="post.commanderImageUri"
-              [alt]="post.commanderName ?? 'Commander'"
-            />
-            <div class="fd-commander-hint"><i class="bi bi-search"></i></div>
-          </div>
+              [name]="post.commanderName ?? 'Commander'"
+            /><span class="fd-commander-hint"><i class="bi bi-search" aria-hidden="true"></i></span>
+          </button>
 
           <!-- Main header info -->
           <div class="header-text">
@@ -231,15 +231,17 @@
                 *ngFor="let card of group.cards"
                 [title]="card.cardDetails?.name ?? ''"
               >
-                <div
-                  class="visual-card-img"
-                  [style.backgroundImage]="
-                    cardImage(card) ? 'url(' + cardImage(card) + ')' : 'none'
-                  "
-                  [class.no-image]="!cardImage(card)"
-                  (click)="openCard(card)"
-                >
-                  <span class="visual-placeholder" *ngIf="!cardImage(card)">◈</span>
+                <div class="visual-card-img" (click)="openCard(card)">
+                  <app-tile-art
+                    framed
+                    class="fixed-face"
+                    [name]="card.cardDetails?.name ?? ''"
+                    [src]="cardImage(card)"
+                  />
+                  <button
+                    [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
+                    (keyOpen)="openCard(card)"
+                  ></button>
                 </div>
                 <div class="visual-qty-badge" *ngIf="cardCount(card) > 1">
                   ×{{ cardCount(card) }}
@@ -290,14 +292,24 @@
               No comments yet. Be the first!
             </div>
 
-            <div class="comment" *ngFor="let c of post.comments; trackBy: trackComment">
+            <div
+              class="comment"
+              *ngFor="let c of post.comments; trackBy: trackComment"
+              [attr.data-comment]="c.id"
+            >
               <div class="comment-header">
                 <a class="comment-author author-link" [routerLink]="['/u', c.authorUsername]">{{
                   c.authorUsername
                 }}</a>
                 <span class="comment-time">{{ timeAgo(c.createdAt) }}</span>
                 <div class="comment-actions" *ngIf="(username$ | async) === c.authorUsername">
-                  <button class="comment-action-btn" (click)="startEdit(c)">Edit</button>
+                  <button
+                    class="comment-action-btn"
+                    [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                    (click)="startEdit(c)"
+                  >
+                    Edit
+                  </button>
                   <button
                     class="comment-action-btn danger"
                     (click)="askDeleteComment(post.id, c.id)"
@@ -318,19 +330,49 @@
 
               <div *ngIf="editingCommentId !== c.id" class="comment-body">{{ c.content }}</div>
 
-              <div *ngIf="editingCommentId === c.id" class="comment-edit">
-                <textarea
-                  class="comment-textarea"
-                  maxlength="4000"
-                  [(ngModel)]="editDraft"
-                  rows="3"
-                ></textarea>
-                <div class="comment-edit-actions">
-                  <button class="comment-submit-btn" (click)="submitEdit(post.id, c.id)">
-                    Save
-                  </button>
-                  <button class="comment-cancel-btn" (click)="cancelEdit()">Cancel</button>
-                </div>
+              <div [class.comment-edit]="editingCommentId === c.id">
+                @if (editingCommentId === c.id) {
+                  <label class="comment-label" for="edit-comment">Edit your comment</label>
+                  <textarea
+                    id="edit-comment"
+                    class="comment-textarea"
+                    maxlength="4000"
+                    [(ngModel)]="editDraft"
+                    rows="3"
+                  ></textarea>
+                }
+                <!-- The live region must already exist when the editor opens. -->
+                <p class="comment-note" role="status">
+                  @if (editingCommentId === c.id && olderEdit !== null) {
+                    This comment changed after you typed this, so it was not put back:
+                    <span class="comment-older">{{ olderEdit }}</span>
+                  }
+                </p>
+                @if (editingCommentId === c.id) {
+                  <div class="comment-edit-actions">
+                    <button
+                      class="comment-submit-btn comment-save-btn"
+                      [attr.aria-busy]="savingEdit() ? 'true' : null"
+                      [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                      (click)="submitEdit(post.id, c.id)"
+                    >
+                      <span class="save-label">
+                        @if (savingEdit()) {
+                          <span class="copy-spinner" aria-hidden="true"></span> Saving…
+                        } @else {
+                          Save
+                        }
+                      </span>
+                    </button>
+                    <button
+                      class="comment-cancel-btn"
+                      [attr.aria-disabled]="savingEdit() ? 'true' : null"
+                      (click)="savingEdit() || discardEdit()"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                }
               </div>
             </div>
           </div>
@@ -345,30 +387,53 @@
             (cancelled)="cancelDeleteComment()"
           ></app-confirm-dialog>
 
-          <ng-container *ngIf="pagination$ | async as paging">
-            <button
-              class="comment-submit-btn"
-              *ngIf="paging.more"
-              [disabled]="paging.loading"
-              (click)="loadMoreComments(post.id, paging.offset)"
-            >
-              Load more comments
-            </button>
-          </ng-container>
+          <ng-template #moreComments>
+            @if (pagination$ | async; as paging) {
+              @if (paging.more) {
+                <button
+                  class="load-more-comments"
+                  [appLoadMore]="paging.loading"
+                  entries=".comment"
+                  (click)="loadMoreComments(post.id, paging.offset, $event)"
+                >
+                  {{ maybePosted() ? 'Load more' : 'Load more comments' }}
+                </button>
+              }
+            }
+          </ng-template>
+          @if (!maybePosted()) {
+            <ng-container *ngTemplateOutlet="moreComments" />
+          }
           <div class="comment-form" *ngIf="isLoggedIn$ | async; else signInPrompt">
+            <label class="comment-label" for="new-comment">Your comment</label>
             <textarea
+              id="new-comment"
               class="comment-textarea"
               [(ngModel)]="commentDraft"
               placeholder="Leave a comment or suggestion..."
               rows="3"
             >
             </textarea>
+            <p class="comment-note" role="status">
+              {{ maybePosted() ? 'This may already be posted. Check the comments first.' : '' }}
+            </p>
+            @if (maybePosted()) {
+              <ng-container *ngTemplateOutlet="moreComments" />
+            }
+            <!-- aria-disabled, not disabled: a disabled button drops the focus it holds. -->
             <button
               class="comment-submit-btn"
-              [disabled]="!commentDraft.trim()"
+              [attr.aria-busy]="sending.comments.includes(post.id) ? 'true' : null"
+              [attr.aria-disabled]="
+                !commentDraft.trim() || sending.comments.includes(post.id) ? 'true' : null
+              "
               (click)="submitComment(post.id)"
             >
-              Post Comment
+              @if (sending.comments.includes(post.id)) {
+                <span class="copy-spinner" aria-hidden="true"></span> Posting…
+              } @else {
+                Post Comment
+              }
             </button>
           </div>
 

@@ -69,6 +69,15 @@ describe('DeckLegalityService', () => {
   let svc: DeckLegalityService;
   beforeEach(() => (svc = new DeckLegalityService()));
 
+  it('takes the commander from a row the format counts, not a side copy listed first', () => {
+    const side = makeDeckCard({ id: 'side', board: 'side' });
+    const main = makeDeckCard({ id: 'main' });
+    const deck = makeDeck([side, main], { format: 'commander', commanderOracleId: 'oracle-1' });
+    expect(svc.commanderCard(deck)).toBe(main);
+    // With nothing else to draw, the side copy is still the commander's picture.
+    expect(svc.commanderCard({ ...deck, cards: [side] })).toBe(side);
+  });
+
   // ---- the server's verdict, mapped onto rows ----------------------
 
   it('does not flag Relentless Rats x30 when the server finds the deck legal (#129)', () => {
@@ -82,7 +91,6 @@ describe('DeckLegalityService', () => {
 
     expect(svc.singletonViolations(deck)).toEqual([]);
     expect(svc.cardViolationType(rats, deck)).toBeNull();
-    expect(svc.hasCommanderViolations(deck)).toBeFalse();
   });
 
   it('flags a not_legal card the server reports, which the old banned-only check missed (#129)', () => {
@@ -94,9 +102,8 @@ describe('DeckLegalityService', () => {
     const deck = makeDeck([card], { legality: verdict({ x: ['NotLegal'] }) });
 
     expect(svc.notLegalInCommander(deck)).toEqual([card]);
-    expect(svc.cardViolationType(card, deck)).toBe('banned');
+    expect(svc.cardViolationType(card, deck)).toBe('not-legal');
     expect(svc.notLegalNote(card, deck)).toBe('Not legal in Commander');
-    expect(svc.hasCommanderViolations(deck)).toBeTrue();
   });
 
   it('says banned for a banned card and reads each card its own verdict', () => {
@@ -180,7 +187,7 @@ describe('DeckLegalityService', () => {
     expect(svc.colorIdentityViolations(deck)).toEqual([color, both, all]);
     expect(svc.cardViolationType(color, deck)).toBe('color-id');
     expect(svc.cardViolationType(both, deck)).toBe('both');
-    expect(svc.cardViolationClass(both, deck)).toContain('violation-both');
+    expect(svc.gameChangerClass(both, deck)).toBe('');
     expect(svc.cardViolationType(all, deck)).toBe('banned');
   });
 
@@ -196,8 +203,18 @@ describe('DeckLegalityService', () => {
   it('shows no violations on a Commander deck the server has not judged yet', () => {
     const deck = makeDeck([makeDeckCard({ quantity: 3 })]);
 
-    expect(svc.hasCommanderViolations(deck)).toBeFalse();
     expect(svc.commanderProblem(deck)).toBeNull();
+  });
+
+  it('adds no card treatment for a rule: the triangle is the mark', () => {
+    const card = makeDeckCard({ quantity: 5 });
+    const deck = makeDeck([card], {
+      format: 'modern',
+      legality: verdict({ 'oracle-1': ['TooManyCopies'] }),
+    });
+
+    expect(svc.gameChangerClass(card, deck)).toBe('');
+    expect(svc.rowWarnings(card, deck)).toEqual(['Too many']);
   });
 
   it('reports no commander violations outside the commander format', () => {
@@ -206,9 +223,8 @@ describe('DeckLegalityService', () => {
       legality: verdict({ 'oracle-1': ['TooManyCopies'] }, ['NoCommander']),
     });
 
-    expect(svc.hasCommanderViolations(deck)).toBeFalse();
     expect(svc.commanderProblem(deck)).toBeNull();
-    expect(svc.cardViolationType(deck.cards[0], deck)).toBeNull();
+    expect(svc.cardViolationType(deck.cards[0], deck)).toBe('singleton');
   });
 
   // ---- the commander designation -----------------------------------
@@ -229,7 +245,6 @@ describe('DeckLegalityService', () => {
     const deck = makeDeck([], { legality: verdict({}, ['DeckSize']) });
 
     expect(svc.commanderProblem(deck)).toBeNull();
-    expect(svc.hasCommanderViolations(deck)).toBeTrue();
   });
 
   // ---- game changers -----------------------------------------------
@@ -242,29 +257,40 @@ describe('DeckLegalityService', () => {
     expect(svc.gameChangerCards(deck).map((c) => c.id)).toEqual(['gc']);
   });
 
-  // ---- format violations -------------------------------------------
-
-  it('flags cards not legal in a non-commander format', () => {
-    const deck = makeDeck(
-      [makeDeckCard({ id: 'x', cardDetails: makeCard({ legalities: { modern: 'banned' } }) })],
-      { format: 'modern' },
-    );
-    expect(svc.formatViolations(deck).map((c) => c.id)).toEqual(['x']);
-  });
-
-  it('checks Brawl against the Standard pool and skips cards missing that legality', () => {
-    const bolt = makeDeckCard({
-      id: 'bolt',
-      cardDetails: makeCard({ legalities: { standardbrawl: 'not_legal', brawl: 'legal' } }),
+  for (const format of [
+    'commander',
+    'brawl',
+    'standard',
+    'modern',
+    'legacy',
+    'vintage',
+    'pauper',
+    'pioneer',
+    'oathbreaker',
+  ]) {
+    it('marks the verdict on the judged boards in ' + format, () => {
+      const cards = ['main', 'side', 'maybe'].map((board) =>
+        makeDeckCard({ id: board, oracleId: 'x', board }),
+      );
+      const deck = makeDeck(cards, { format, legality: verdict({ x: ['NotLegal'] }) });
+      const side = ['commander', 'brawl'].includes(format) ? null : 'not-legal';
+      expect(cards.map((c) => svc.cardViolationType(c, deck))).toEqual(['not-legal', side, null]);
+      for (const legalityCheck of ['pending', 'failed'] as const)
+        expect(svc.cardViolationType(cards[0], { ...deck, legalityCheck })).toBeNull();
     });
-    const missing = makeDeckCard({
-      id: 'missing',
-      cardDetails: makeCard({ legalities: { brawl: 'not_legal' } }),
+  }
+  it('marks every printing grouped by name for a constructed restriction', () => {
+    const one = makeDeckCard({ id: 'one', oracleId: 'x', cardDetails: makeCard({ name: 'x' }) });
+    const two = { ...one, id: 'two', oracleId: 'y', board: 'side' };
+    const deck = makeDeck([one, two], {
+      format: 'vintage',
+      legality: verdict({ x: ['Restricted'] }),
     });
-    const deck = makeDeck([bolt, missing], { format: 'brawl' });
-    expect(svc.formatViolations(deck).map((c) => c.id)).toEqual(['bolt']);
+    expect(deck.cards.map((c) => svc.cardViolationType(c, deck))).toEqual([
+      'restricted',
+      'restricted',
+    ]);
   });
-
   // ---- brackets -----------------------------------------------------
 
   it('rates a game-changer-heavy deck as bracket 4', () => {
@@ -321,12 +347,16 @@ describe('DeckLegalityService', () => {
   ] as const) {
     it(`deckSize: ${total} cards between ${min} and ${max}`, () => {
       const deck = makeDeck([], {
-        legality: { ...verdict({}), minCards: min, maxCards: max },
+        legality: { ...verdict({}, wrong ? ['DeckSize'] : []), minCards: min, maxCards: max },
       });
       expect(svc.deckSize(deck, total)).toEqual({ text, wrong });
     });
   }
 
+  it('never marks the size wrong just from a local total while unchecked', () => {
+    const deck = makeDeck([], { legality: { ...verdict(), minCards: 60 } });
+    expect(svc.deckSize(deck, 1).wrong).toBeFalse();
+  });
   it('deckSize is a plain number for a deck with no verdict', () => {
     expect(svc.deckSize(makeDeck([], { legality: null }), 101)).toEqual({
       text: '101',

@@ -8,7 +8,6 @@
       ></i>
       {{ commanderFilter ? 'Find Commander' : 'Add Cards' }}
     </span>
-    <span class="panel-cmdr-badge" *ngIf="commanderFilter">Legendary only</span>
   </div>
   <button type="button" class="panel-close" aria-label="Close search" (click)="close()">
     <i class="bi bi-x-lg" aria-hidden="true"></i>
@@ -18,7 +17,7 @@
 <app-collection-undo *ngIf="collectionId" [collectionId]="collectionId" />
 <app-copy-language-picker *ngIf="collectionId" [(value)]="addLanguage" />
 <!-- Search input -->
-<div class="search-wrap" [hidden]="workspace">
+<div class="search-wrap" [hidden]="workspace || commanderFilter">
   <div class="search-input-row">
     <svg
       class="search-icon-inner"
@@ -49,7 +48,7 @@
       (focus)="histOpen = true"
       (input)="histOpen = true"
       (blur)="closeHistSoon()"
-      (keydown.escape)="histOpen = false"
+      (keydown.escape)="dismissHistory($event)"
     />
     <!-- Custom history menu: the native datalist popup cannot be styled. -->
     <div class="app-menu search-hist-menu" *ngIf="histOpen && histSuggestions.length > 0">
@@ -85,153 +84,257 @@
 
 <!-- Filters — the same chip vocabulary the card grids use, so a chip means one thing
      everywhere and there is one set of styles behind it. See filter-chip-sets.ts. -->
-<ng-container *ngTemplateOutlet="workspace || facets; context: { $implicit: facets }" />
-<ng-template #facets>
-  <div class="panel-filters">
-    <!-- Colours, rarity and the set picker: what a printing *is*, on one line. The set
-       picker shares this row rather than holding one of its own, which it looked
-       stranded on. -->
-    <div class="filter-row filter-row-set">
-      <!-- data-chips names each row for the e2e suite. Colours, types, cost and sort all
-         render the same shared chip now, so a class name no longer says which row a chip
-         belongs to; these do, and they do not change when the styling does. -->
-    </div>
-
-    <!-- The shared facet arrangement: colours+rarities / types / CMC. One component, the
-       same one the grid toolbar mounts, so the two cannot drift apart again. -->
-    <app-filter-facets
-      [collapsed]="!workspace"
-      [colors]="colorOptions"
-      [activeColors]="selectedColors"
-      [colorMode]="commanderFilter ? null : filters.colorMode"
-      (colorModeChange)="setColorMode($event)"
-      (colorsToggled)="toggleColor($event)"
-      [rarities]="rarityOptions"
-      [activeRarities]="selectedRarities"
-      (raritiesToggled)="toggleRarity($any($event))"
-      [types]="typeChips"
-      [activeTypes]="selectedTypes"
-      (typesToggled)="toggleType($event)"
-      [cmc]="cmcChips"
-      [activeCmc]="activeCmc"
-      (cmcToggled)="toggleCmc($any($event))"
+@if (commanderFilter) {
+  <app-build-search-tools [search]="this" [facets]="facets" [(sheet)]="commanderSheet" />
+} @else {
+  <ng-container *ngTemplateOutlet="workspace || facets; context: { $implicit: facets }" />
+}
+<ng-template #setPicker>
+  <div class="set-dropdown-wrap">
+    <button
+      type="button"
+      class="set-trigger"
+      [class.is-active]="activeSet"
+      [attr.aria-current]="activeSet ? 'true' : null"
+      [attr.aria-expanded]="setDropOpen"
+      [attr.aria-controls]="setDropOpen ? setDropId : null"
+      (click)="toggleSetDrop()"
     >
-      <span facetActions *ngIf="boardMode && isDeckContext" class="filter-flags">
-        <ng-container *ngTemplateOutlet="flags"></ng-container>
+      <span class="set-trigger-text">
+        <ng-container *ngIf="activeSet">
+          <app-set-icon [setCode]="activeSet" [setName]="activeSetName"></app-set-icon>
+          <span class="set-trigger-code">{{ activeSet.toUpperCase() }}</span>
+          <span class="set-trigger-name">{{ activeSetName }}</span>
+        </ng-container>
+        <span class="set-trigger-placeholder" *ngIf="!activeSet">{{
+          workspace ? 'All sets' : 'All Sets'
+        }}</span>
       </span>
-      <!-- Set picker rides the CMC line, the same slot the deck bar projects into. -->
-      <div class="filter-group filter-group-set" facetTrail>
-        <span class="filter-label">Set</span>
-        <div class="set-dropdown-wrap">
-          <button
-            type="button"
-            class="set-trigger"
-            [class.is-active]="activeSet"
-            [attr.aria-current]="activeSet ? 'true' : null"
-            [attr.aria-expanded]="setDropOpen"
-            [attr.aria-controls]="setDropOpen ? setDropId : null"
-            (click)="toggleSetDrop()"
-          >
-            <span class="set-trigger-text">
-              <ng-container *ngIf="activeSet">
-                <app-set-icon [setCode]="activeSet" [setName]="activeSetName"></app-set-icon>
-                <span class="set-trigger-code">{{ activeSet.toUpperCase() }}</span>
-                <span class="set-trigger-name">{{ activeSetName }}</span>
-              </ng-container>
-              <span class="set-trigger-placeholder" *ngIf="!activeSet">All Sets</span>
-            </span>
-            <span class="set-trigger-arrow"><i class="bi bi-chevron-down"></i></span>
-          </button>
-          <button
-            class="set-clear-btn"
-            *ngIf="activeSet"
-            (click)="clearSet()"
-            title="Clear set filter"
-          >
-            <i class="bi bi-x"></i>
-          </button>
+      <span class="set-trigger-arrow"><i class="bi bi-chevron-down"></i></span>
+    </button>
+    <button class="set-clear-btn" *ngIf="activeSet" (click)="clearSet()" title="Clear set filter">
+      <i class="bi bi-x"></i>
+    </button>
 
-          <div
-            #setMenu
-            class="set-dropdown"
-            [id]="setDropId"
-            *ngIf="setDropOpen"
-            [class.is-up]="setDropUp"
-            [style.maxHeight.px]="setDropMax"
-          >
-            <div class="set-search-wrap">
-              <input
-                class="set-search-input"
-                aria-label="Search sets"
-                type="text"
-                [(ngModel)]="setQuery"
-                placeholder="Search sets…"
-                autocomplete="off"
-                (click)="$event.stopPropagation()"
-              />
-            </div>
-            <div #setList class="set-list">
-              <div
-                class="set-option"
-                *ngFor="let s of filteredSets"
-                [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-                (click)="selectSetFromDrop(s.code)"
-              >
-                <i
-                  class="bi"
-                  [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-                  aria-hidden="true"
-                ></i>
-                <app-set-icon [setCode]="s.code" [setName]="s.name"></app-set-icon>
-                <span class="set-opt-code">{{ s.code }}</span>
-                <span class="set-opt-name">{{ s.name }}</span>
-                <span class="set-opt-count">{{ s.cardCount }}</span>
-              </div>
-              <app-load-error
-                inline
-                *ngIf="setsFailed as failure"
-                [message]="failure.message"
-                heading="Sets didn't load"
-                [busy]="setsLoading"
-                [focusTarget]="setList"
-                (action)="retrySets$.next()"
-              />
-              <div
-                class="set-no-results"
-                *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
-              >
-                {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
-              </div>
-            </div>
-          </div>
+    <div
+      #setMenu
+      class="set-dropdown"
+      [id]="setDropId"
+      *ngIf="setDropOpen"
+      [class.is-up]="setDropUp"
+      [style.maxHeight.px]="setDropMax"
+    >
+      <div class="set-search-wrap">
+        <input
+          class="set-search-input"
+          aria-label="Search sets"
+          type="text"
+          [(ngModel)]="setQuery"
+          placeholder="Search sets…"
+          autocomplete="off"
+          (click)="$event.stopPropagation()"
+        />
+      </div>
+      <div #setList class="set-list">
+        <div
+          class="set-option"
+          *ngFor="let s of filteredSets"
+          [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
+          (click)="selectSetFromDrop(s.code)"
+        >
+          <i
+            class="bi"
+            [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
+            aria-hidden="true"
+          ></i>
+          <app-set-icon [setCode]="s.code" [setName]="s.name"></app-set-icon>
+          <span class="set-opt-code">{{ s.code }}</span>
+          <span class="set-opt-name">{{ s.name }}</span>
+          <span class="set-opt-count">{{ s.cardCount }}</span>
+        </div>
+        <app-load-error
+          inline
+          *ngIf="setsFailed as failure"
+          [message]="failure.message"
+          heading="Sets didn't load"
+          [busy]="setsLoading"
+          [focusTarget]="setList"
+          (action)="retrySets$.next()"
+        />
+        <div
+          class="set-no-results"
+          *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
+        >
+          {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
         </div>
       </div>
-    </app-filter-facets>
-
-    <!-- Order, with Clear at the end of the line -->
-    <div class="filter-row">
-      <app-filter-chips
-        data-chips="sort"
-        label="Sort"
-        radioGroup="Sort"
-        [chips]="offeredSorts"
-        [active]="shownSort"
-        (toggled)="setSortBy($any($event))"
-      ></app-filter-chips>
-      <app-filter-chips
-        data-chips="sort-dir"
-        [toggleable]="false"
-        [narrow]="true"
-        [chips]="sortDirChips"
-        [active]="noneActive"
-        (toggled)="toggleSortDir()"
-      ></app-filter-chips>
-
-      <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">
-        <i class="bi bi-x"></i> Clear
-      </button>
     </div>
-  </div>
+  </div></ng-template
+>
+<ng-template #facets>
+  @if (workspace || commanderFilter) {
+    <div class="facets build-facets">
+      <div class="facet">
+        <span>Type</span>
+        <app-filter-chips
+          role="group"
+          aria-label="Type"
+          data-chips="types"
+          [chips]="commanderFilter ? commanderTypes : typeChips"
+          [active]="selectedTypes"
+          (toggled)="toggleType($event)"
+        />
+      </div>
+      <div class="facet">
+        <span>{{ commanderFilter ? 'Color identity' : 'Color' }}</span>
+        <app-filter-chips
+          role="group"
+          [attr.aria-label]="commanderFilter ? 'Color identity' : 'Color'"
+          data-chips="colors"
+          [chips]="colorOptions"
+          [active]="selectedColors"
+          (toggled)="toggleColor($event)"
+        />
+        @if (!commanderFilter && selectedColors.size) {
+          <app-color-mode [mode]="filters.colorMode" (modeChange)="setColorMode($event)" />
+        }
+      </div>
+      <div class="facet">
+        <span>Mana value</span>
+        <app-filter-chips
+          role="group"
+          aria-label="Mana value"
+          data-chips="cmc"
+          [chips]="cmcChips"
+          [active]="activeCmc"
+          (toggled)="toggleCmc($any($event))"
+        />
+      </div>
+      <div class="facet">
+        <span>Rarity</span>
+        <app-filter-chips
+          role="group"
+          aria-label="Rarity"
+          data-chips="rarities"
+          [chips]="rarityOptions"
+          [active]="selectedRarities"
+          (toggled)="toggleRarity($any($event))"
+        />
+      </div>
+      <div class="facet">
+        <span>Set</span>
+        <app-select-menu
+          #setChoice
+          class="set-choice"
+          ariaLabel="Set"
+          [options]="setOptions"
+          [value]="activeSet ?? ''"
+          [chosen]="chosenSet"
+          [loading]="setsLoading && !allSets.length"
+          [emptyLabel]="setsFailed ? 'Sets didn\'t load' : 'No sets to show'"
+          [emptyAction]="setsFailed ? 'Try again' : ''"
+          (action)="retrySets$.next()"
+          (valueChange)="chooseSet($event)"
+        />
+      </div>
+      @if (!commanderFilter && breakpoints.isNavCollapsed()) {
+        <div class="facet">
+          <span>Sort</span>
+          <div class="sort-options">
+            <app-filter-chips
+              data-chips="sort"
+              radioGroup="Sort"
+              [chips]="offeredSorts"
+              [active]="shownSort"
+              (toggled)="setSortBy($any($event))"
+            />
+            <button
+              type="button"
+              data-chips="sort-dir"
+              aria-label="Descending order"
+              [attr.aria-pressed]="sortDir === 'desc'"
+              (click)="toggleSortDir()"
+            >
+              {{ sortDir === 'asc' ? '↑' : '↓' }}
+            </button>
+          </div>
+        </div>
+      }
+    </div>
+  } @else {
+    <div class="panel-filters">
+      <!-- Colours, rarity and the set picker: what a printing *is*, on one line. The set
+       picker shares this row rather than holding one of its own, which it looked
+       stranded on. -->
+      <div class="filter-row filter-row-set">
+        <!-- data-chips names each row for the e2e suite. Colours, types, cost and sort all
+         render the same shared chip now, so a class name no longer says which row a chip
+         belongs to; these do, and they do not change when the styling does. -->
+      </div>
+
+      <!-- The shared facet arrangement: colours+rarities / types / CMC. One component, the
+       same one the grid toolbar mounts, so the two cannot drift apart again. -->
+      <app-filter-facets
+        [collapsed]="true"
+        [colors]="colorOptions"
+        [activeColors]="selectedColors"
+        [colorMode]="filters.colorMode"
+        (colorModeChange)="setColorMode($event)"
+        (colorsToggled)="toggleColor($event)"
+        [rarities]="rarityOptions"
+        [activeRarities]="selectedRarities"
+        (raritiesToggled)="toggleRarity($any($event))"
+        [types]="typeChips"
+        [activeTypes]="selectedTypes"
+        (typesToggled)="toggleType($event)"
+        [cmc]="cmcChips"
+        [activeCmc]="activeCmc"
+        (cmcToggled)="toggleCmc($any($event))"
+      >
+        <span facetActions *ngIf="boardMode && isDeckContext" class="filter-flags">
+          <ng-container *ngTemplateOutlet="flags"></ng-container>
+        </span>
+        <!-- A sign of a filter's answer where the answer itself is out of sight. Plain
+             text: nothing here announces. Empty until then, so open filters keep its room. -->
+        <span
+          facetActions
+          *ngIf="collectionId && boardMode"
+          class="facet-count"
+          [class.is-shown]="filterCount"
+          >{{ filterCount }}</span
+        >
+        <!-- Set picker rides the CMC line, the same slot the deck bar projects into. -->
+        <div class="filter-group filter-group-set" facetTrail>
+          <span class="filter-label">Set</span>
+          <ng-container *ngTemplateOutlet="setPicker" />
+        </div>
+      </app-filter-facets>
+
+      <!-- Order, with Clear at the end of the line -->
+      <div class="filter-row">
+        <app-filter-chips
+          data-chips="sort"
+          label="Sort"
+          radioGroup="Sort"
+          [chips]="offeredSorts"
+          [active]="shownSort"
+          (toggled)="setSortBy($any($event))"
+        ></app-filter-chips>
+        <app-filter-chips
+          data-chips="sort-dir"
+          [toggleable]="false"
+          [narrow]="true"
+          [chips]="sortDirChips"
+          [active]="noneActive"
+          (toggled)="toggleSortDir()"
+        ></app-filter-chips>
+
+        <button class="clear-btn" *ngIf="hasFilters" (click)="clearFilters()">
+          <i class="bi bi-x"></i> Clear
+        </button>
+      </div>
+    </div>
+  }
 </ng-template>
 <!-- Body: states + results -->
 <div #searchBody class="panel-body" *ngIf="!workspace">
@@ -247,6 +350,7 @@
   <app-load-error
     inline
     *ngIf="searchError as failure"
+    [reasonOnly]="refused"
     [busy]="loading"
     [focusTarget]="searchBody"
     focusNew=".results-count, .search-empty"
@@ -271,15 +375,46 @@
   </div>
 
   <div class="results-count" *ngIf="!loading && results.length > 0">
-    {{ results.length }} result{{ results.length !== 1 ? 's' : ''
-    }}<span *ngIf="hasMore"> so far</span>
+    @if (commanderFilter) {
+      {{ results.length }} commander{{ results.length === 1 ? '' : 's'
+      }}{{ hasMore ? ' shown' : '' }}
+    } @else {
+      {{ results.length }} result{{ results.length !== 1 ? 's' : ''
+      }}<span *ngIf="hasMore"> so far</span>
+    }
   </div>
 
   <div #resultList class="results-list">
     <ng-container *ngFor="let card of results; let i = index; trackBy: trackResult">
+      @if (commanderFilter) {
+        <app-deck-build-row
+          class="commander-result"
+          [card]="card"
+          [warnings]="noWarnings"
+          [search]="true"
+          [choosing]="true"
+          [tile]="!breakpoints.isNavCollapsed()"
+          (preview)="openPreview(card)"
+          draggable="true"
+          (dragstart)="onDragStart(card, $event)"
+        >
+          <app-owned-card-badge [oracleId]="card.oracleId" [compact]="true" />
+          <button
+            type="button"
+            class="add-result-btn is-labeled"
+            (click)="addCard(card, $event)"
+            [attr.aria-label]="'Make commander: ' + card.name"
+          >
+            Choose
+          </button>
+        </app-deck-build-row>
+      }
       <!-- Board mode: full card tile, controls slide up on hover (same language as the deck grid).
            The cell holds the count tab, which hangs off the card's top-left corner (MtgEngine#635). -->
-      <div class="result-cell count-tab-cell" *ngIf="boardMode && !breakpoints.isNavCollapsed()">
+      <div
+        class="result-cell count-tab-cell"
+        *ngIf="!commanderFilter && boardMode && !breakpoints.isNavCollapsed()"
+      >
         <app-count-tab
           class="tile-count"
           *ngIf="countRow(card.oracleId) as row"
@@ -294,14 +429,10 @@
           draggable="true"
           (dragstart)="onDragStart(card, $event)"
         >
-          <div
-            class="tile-art"
-            [style.backgroundImage]="tileImage(card) ? 'url(' + tileImage(card) + ')' : 'none'"
-            (click)="onTileClick(card, $event)"
-          >
-            <div class="art-placeholder" *ngIf="!tileImage(card)">◈</div>
+          <div class="tile-art" (click)="onTileClick(card, $event)">
+            <app-tile-art class="card-face" [src]="tileImage(card)" [name]="card.name" />
             <!-- The tile's one keyboard stop: a key opens the preview -->
-            <button [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
+            <button #tileOpen [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
             <!-- Click-toggled description overlay (double click opens the preview modal) -->
             <div class="card-info-panel" *ngIf="tileInfoId === card.oracleId">
               <div class="info-top">
@@ -336,18 +467,11 @@
               ⟲
             </button>
             <div class="tile-flags">
-              <span
-                class="violation-badge color-violation"
-                *ngIf="isColorViolation(card)"
-                title="Outside commander color identity"
-                >⬡ Color</span
-              >
-              <span
-                class="violation-badge singleton-violation"
-                *ngIf="isSingletonViolation(card)"
-                title="Already in deck (singleton)"
-                >⊕ Copy</span
-              >
+              @if (resultWarnings(card).length) {
+                <span class="violation-badge"
+                  ><app-rule-words [words]="resultWarnings(card)"
+                /></span>
+              }
             </div>
           </div>
           <!-- Hover strip; for a collection, the finish counter's one bar (MtgEngine#741). A
@@ -359,7 +483,10 @@
             (click)="$event.stopPropagation()"
           >
             <ng-container
-              *ngTemplateOutlet="resultControls; context: { $implicit: card, density: 'strip' }"
+              *ngTemplateOutlet="
+                resultControls;
+                context: { $implicit: card, density: 'strip', retryFocus: tileOpen }
+              "
             ></ng-container>
           </div>
         </div>
@@ -368,20 +495,21 @@
       <!-- Drawer mode: compact row -->
       <div
         class="result-row"
-        *ngIf="!boardMode || breakpoints.isNavCollapsed()"
+        *ngIf="!commanderFilter && (!boardMode || breakpoints.isNavCollapsed())"
         draggable="true"
         (dragstart)="onDragStart(card, $event)"
       >
-        <button [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
+        <button #rowOpen [appCardOpen]="card.name" (keyOpen)="openPreview(card)"></button>
         <div class="result-row-main">
           <!-- Card art (click = preview modal) -->
           <div
             class="result-art result-art-clickable"
-            [style.backgroundImage]="cardImage(card) ? 'url(' + cardImage(card) + ')' : 'none'"
             (click)="openPreview(card)"
             title="Preview card"
           >
-            <div class="art-placeholder sm" *ngIf="!cardImage(card)">◈</div>
+            <app-tile-art class="card-face" [src]="cardImage(card)"
+              ><i class="bi bi-image" aria-hidden="true"></i
+            ></app-tile-art>
             <button
               *ngIf="card.imageUriNormalBack"
               class="result-flip-btn"
@@ -401,18 +529,9 @@
                 <ng-container *ngIf="!part.match">{{ part.text }}</ng-container>
               </ng-container>
             </span>
-            <span
-              class="violation-badge color-violation"
-              *ngIf="isColorViolation(card)"
-              title="Outside commander color identity"
-              >⬡ Color</span
-            >
-            <span
-              class="violation-badge singleton-violation"
-              *ngIf="isSingletonViolation(card)"
-              title="Already in deck (singleton)"
-              >⊕ Copy</span
-            >
+            @if (resultWarnings(card).length) {
+              <span class="violation-badge"><app-rule-words [words]="resultWarnings(card)" /></span>
+            }
           </div>
 
           <!-- Set / printing selector — custom menu; open state lives in the component,
@@ -425,7 +544,7 @@
             </span>
             <app-select-menu
               ariaLabel="Printing"
-              emptyLabel="Loading…"
+              [emptyLabel]="printingsEmptyLabel(card.oracleId)"
               *ngIf="!singlePrintingLabel(card.oracleId)"
               class="result-set-menu"
               [options]="printingOptions(card.oracleId)"
@@ -442,7 +561,7 @@
           <div class="result-fit" *ngIf="commanderCard">
             <button
               class="fit-btn"
-              *ngIf="!synergyScores.has(card.oracleId)"
+              *ngIf="!synergyScores.has(card.oracleId) || fitFailed(card.oracleId)"
               (click)="requestFit(card, $event)"
               title="Analyze fit with commander"
             >
@@ -453,7 +572,7 @@
             </span>
             <span
               class="fit-score"
-              *ngIf="getSynergyScore(card.oracleId) as score"
+              *ngIf="scoredFit(card.oracleId) as score"
               [class.score-high]="score.score >= 70"
               [class.score-mid]="score.score >= 40 && score.score < 70"
               [class.score-low]="score.score < 40"
@@ -476,17 +595,12 @@
               [where]="isDeckContext ? 'in deck' : ''"
               [compact]="true"
             ></app-count-tab>
-            <button
-              class="add-result-btn"
-              [class.is-labeled]="commanderFilter"
-              (click)="addCard(card, $event)"
-              [title]="commanderFilter ? 'Add and set as commander' : 'Add to deck'"
-            >
-              <i class="bi bi-plus-lg"></i><span *ngIf="commanderFilter">Commander</span>
+            <button class="add-result-btn" (click)="addCard(card, $event)" title="Add to deck">
+              <i class="bi bi-plus-lg"></i>
             </button>
             <button
               class="remove-deck-btn"
-              *ngIf="isDeckContext && !commanderFilter && isInDeck(card)"
+              *ngIf="isDeckContext && isInDeck(card)"
               (click)="removeFromDeck(card)"
               title="Remove from deck"
             >
@@ -494,6 +608,18 @@
             </button>
           </div>
         </div>
+
+        <!-- As the card window shows it, with its Try again (MtgEngine#1080) -->
+        <app-load-error
+          inline
+          class="result-printings-error"
+          *ngIf="printingsFailure(card.oracleId) as failure"
+          heading="Printings didn't load"
+          [message]="failure.message"
+          [busy]="retryingPrintings.has(card.oracleId)"
+          [focusTarget]="rowOpen"
+          (action)="retryPrintings(card.oracleId)"
+        />
 
         <!-- Reason spans full width below the row -->
         <div class="fit-reason" *ngIf="getSynergyScore(card.oracleId) as score">
@@ -505,15 +631,21 @@
     <app-load-error
       inline
       *ngIf="pageFailed as failure"
+      [reasonOnly]="!!failure.refused"
       [message]="failure.message"
       heading="More cards didn't load"
       [busy]="loadingMore"
       [focusTarget]="resultList"
-      focusNew=".result-cell, .result-row, .load-more-btn"
+      focusNew=".commander-result button, .result-cell, .result-row, .load-more-btn"
       (action)="loadMore()"
     />
     <div class="load-more-row" *ngIf="!pageFailed && (hasMore || loadingMore)">
-      <button class="load-more-btn" (click)="loadMore()" [disabled]="loadingMore">
+      <button
+        [appLoadMore]="loadingMore"
+        entries=".result-cell, .result-row, .commander-result"
+        class="load-more-btn"
+        (click)="loadMore()"
+      >
         {{ loadingMore ? 'Loading…' : 'Load more' }}
       </button>
     </div>
@@ -537,50 +669,53 @@
   @if (workspace && breakpoints.isNavCollapsed()) {
     <app-collection-undo modal-footer [localBanner]="true" />
   }
-  <div extra class="modal-extra-wrap" *ngIf="workspace && commanderCard">
-    <button
-      class="modal-action-btn"
-      [disabled]="isSynergyLoading(previewCard.oracleId)"
-      (click)="requestFit(previewCard, $event)"
-    >
-      Fit?
-    </button>
-    @if (getSynergyScore(previewCard.oracleId); as score) {
-      <span>{{ score.score }}% {{ score.reason }}</span>
-    }
-  </div>
+  <button
+    *ngIf="isDeckContext && commanderCard"
+    title-action
+    type="button"
+    class="modal-title-btn fit-title"
+    [attr.aria-disabled]="isSynergyLoading(previewCard.oracleId) || null"
+    (click)="!isSynergyLoading(previewCard.oracleId) && requestFit(previewCard, $event)"
+  >
+    <span>{{ isSynergyLoading(previewCard.oracleId) ? 'Checking…' : 'Does it fit?' }}</span>
+  </button>
+  <ng-template #fitAnswer>
+    <div #fitResult class="fit-result" [class.is-top]="fitOnTop" role="status">
+      @if (isSynergyLoading(previewCard!.oracleId)) {
+        Checking fit…
+      }
+      @if (getSynergyScore(previewCard!.oracleId); as score) {
+        {{ score.score === null ? '' : score.score + '%' }} {{ score.reason }}
+      }
+    </div>
+  </ng-template>
+  <!-- One answer, in one of two places (see fitOnTop). -->
+  <ng-container *ngIf="isDeckContext && commanderCard && fitOnTop" ngProjectAs="[extra-top]">
+    <ng-container *ngTemplateOutlet="fitAnswer" />
+  </ng-container>
+  <ng-container *ngIf="isDeckContext && commanderCard && !fitOnTop" ngProjectAs="[action-result]">
+    <ng-container *ngTemplateOutlet="fitAnswer" />
+  </ng-container>
   <ng-content select="[buildWarning]" ngProjectAs="[extra-top]" />
-  <!-- Deck: the add rides above the art and the remove below it. -->
-  <div extra-top class="modal-extra-wrap modal-extra-wrap--top" *ngIf="isDeckContext">
-    <button
-      type="button"
-      class="modal-action-btn"
-      [disabled]="!previewScryfallId"
-      (click)="addPreviewCard()"
-    >
-      <i class="bi bi-plus-lg" aria-hidden="true"></i>
-      {{
-        commanderFilter
-          ? 'Add Commander'
-          : deckCount(previewCard!.oracleId)
-            ? 'Add Another'
-            : 'Add to Deck'
-      }}
-    </button>
+  <!-- Build words its own warning above; Add cards says the same as the result did. -->
+  <div extra-top class="rule-reason" *ngIf="!workspace && resultWarnings(previewCard).length">
+    <app-rule-words [words]="resultWarnings(previewCard)" />
   </div>
-  <div extra class="modal-extra-wrap" *ngIf="isDeckContext && isInDeck(previewCard!)">
-    <button
-      type="button"
-      class="modal-action-btn modal-action-btn--remove"
-      [disabled]="!!workspace && !hasPreviewPrinting()"
-      (click)="removePreviewCard()"
-    >
-      <i class="bi bi-dash-lg" aria-hidden="true"></i> Remove
-    </button>
-  </div>
+  <app-card-actions
+    *ngIf="isDeckContext"
+    extra
+    [board]="commanderFilter ? 'main' : ruleBoard"
+    [deckId]="deckId"
+    [row]="previewRow(previewCard)"
+    [chooseBoard]="!commanderFilter"
+    (boardChange)="boardChange.emit($event)"
+    [blocked]="!previewScryfallId && !previewRow(previewCard)"
+    [label]="commanderFilter ? 'Make commander' : ''"
+    (action)="addPreviewCard()"
+  />
   <!-- Collection: the copy's language, then the collection card modal's finish counter under
        the art (MtgEngine#636, #637), for the printing on view. -->
-  <div extra class="modal-extra-wrap" *ngIf="collectionId">
+  <app-card-actions extra *ngIf="collectionId">
     <app-copy-language-picker label="Language" [row]="true" [(value)]="addLanguage" />
     <app-finish-counter
       *ngIf="previewScryfallId"
@@ -589,7 +724,7 @@
       [busy]="counterBusy(previewCard!.oracleId, previewScryfallId)"
       (countChange)="changePreviewFinish($event)"
     ></app-finish-counter>
-  </div>
+  </app-card-actions>
 </app-card-modal>
 
 <!-- Touch: the tapped result's controls at thumb size (MtgEngine#244) -->
@@ -602,16 +737,20 @@
 >
   <!-- On <body>, outside this panel: .result-sheet-controls is what the strip's styles
        answer to there (global.scss). -->
-  <div class="result-sheet-controls">
+  <div #sheetControls class="result-sheet-controls">
     <ng-container
-      *ngTemplateOutlet="resultControls; context: { $implicit: card, density: 'full' }"
+      *ngTemplateOutlet="
+        resultControls;
+        context: { $implicit: card, density: 'full', retryFocus: sheetControls }
+      "
     ></ng-container>
   </div>
 </app-tile-qty-sheet>
 
 <!-- One result's printing picker and quantity buttons: the tile's hover strip and the touch
      sheet both render this, so the two can never drift apart. -->
-<ng-template #resultControls let-card let-density="density">
+<!-- retryFocus: where focus goes when a keyboard Try again takes its line away. -->
+<ng-template #resultControls let-card let-density="density" let-retryFocus="retryFocus">
   <!-- On a collection's bar the printing is a row of the counter's menu (MtgEngine#741) -->
   <ng-container *ngIf="isDeckContext || density === 'full'">
     <!-- One known printing → nothing to pick, plain text instead of a menu -->
@@ -621,7 +760,7 @@
     </span>
     <app-select-menu
       ariaLabel="Printing"
-      emptyLabel="Loading…"
+      [emptyLabel]="printingsEmptyLabel(card.oracleId)"
       *ngIf="!singlePrintingLabel(card.oracleId)"
       class="result-set-menu"
       [options]="printingOptions(card.oracleId)"
@@ -638,7 +777,7 @@
     <ng-container *ngIf="commanderCard">
       <button
         class="fit-btn"
-        *ngIf="!synergyScores.has(card.oracleId)"
+        *ngIf="!synergyScores.has(card.oracleId) || fitFailed(card.oracleId)"
         (click)="requestFit(card, $event)"
         title="Analyze fit with commander"
       >
@@ -649,7 +788,7 @@
       </span>
       <span
         class="fit-score"
-        *ngIf="getSynergyScore(card.oracleId) as score"
+        *ngIf="scoredFit(card.oracleId) as score"
         [class.score-high]="score.score >= 70"
         [class.score-mid]="score.score >= 40 && score.score < 70"
         [class.score-low]="score.score < 40"
@@ -660,23 +799,29 @@
       </span>
     </ng-container>
     <span class="tile-actions-spacer"></span>
-    <button
-      class="add-result-btn"
-      [class.is-labeled]="commanderFilter"
-      (click)="addCard(card, $event)"
-      [title]="commanderFilter ? 'Add and set as commander' : 'Add to deck'"
-    >
-      <i class="bi bi-plus-lg"></i><span *ngIf="commanderFilter">Commander</span>
+    <button class="add-result-btn" (click)="addCard(card, $event)" title="Add to deck">
+      <i class="bi bi-plus-lg"></i>
     </button>
     <button
       class="remove-deck-btn"
-      *ngIf="!commanderFilter && isInDeck(card)"
+      *ngIf="isInDeck(card)"
       (click)="removeFromDeck(card)"
       title="Remove from deck"
     >
       <i class="bi bi-dash-lg"></i>
     </button>
   </div>
+
+  <app-load-error
+    inline
+    class="result-printings-error"
+    *ngIf="printingsFailure(card.oracleId) as failure"
+    heading="Printings didn't load"
+    [message]="failure.message"
+    [busy]="retryingPrintings.has(card.oracleId)"
+    [focusTarget]="retryFocus"
+    (action)="retryPrintings(card.oracleId)"
+  />
 
   <!-- Collection context: the card modal's finish counter, as on the collection grid
        (MtgEngine#637, #741): one bar on the tile, a row per finish in the sheet. -->
@@ -685,6 +830,8 @@
     [density]="density"
     [card]="card.oracleId"
     [printings]="printingOptions(card.oracleId)"
+    [printingsFailed]="!!printingsFailure(card.oracleId)"
+    [printingsLoaded]="printings.has(card.oracleId)"
     [printing]="searchSelectedScryfallId.get(card.oracleId) ?? null"
     [printingError]="addErrors.has(card.oracleId)"
     (menuOpened)="onSelectFocus(card.oracleId)"

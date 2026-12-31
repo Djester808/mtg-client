@@ -1,13 +1,22 @@
 @use '../../../styles/controls' as *;
 :host {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 8px;
   min-width: 0;
   // Vertical rhythm only: the panel supplies the one 16 px left edge.
   margin: 16px 0;
+  scroll-margin-top: 16px;
+}
+:host:has(app-chosen-commander) .problem {
+  // Keep the pictures aligned when the server reports an incompatible pair.
+  order: 1;
 }
 .label {
   @include ctl-caption;
+  &[hidden] {
+    display: none;
+  }
 }
 p {
   margin: 0;
@@ -19,6 +28,68 @@ p {
 }
 // The shared button (36 px with a mouse, 44 px on touch). This hand-rolled copy only showed
 // its edge once its undefined --border-color became --ctl-border (MtgEngine#509).
-button {
+button:not(.partner-row) {
   @include ctl-button;
+  white-space: normal;
+  height: auto;
+  min-height: var(--ctl-h);
+}
+
+.partner-row,
+.placeholder {
+  @include ctl-option;
+  width: 100%;
+  padding: 6px 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-dim);
+  min-height: max(53px, calc(13px + 2.6em));
+  overflow-wrap: anywhere;
+  app-tile-art,
+  &.placeholder::before {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 52px;
+    height: 40px;
+    border-radius: 4px;
+    background: var(--bg-raised);
+    color: var(--text-secondary);
+  }
+}
+// The panel's own rule above Notes follows: the last result draws none (MtgEngine#1158).
+.partner-list > .partner-row:last-child {
+  border-bottom: 0;
+}
+.partner-row:active {
+  background: var(--ctl-hover);
+}
+.copy {
+  min-width: 0;
+}
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  color: var(--text-secondary);
+}
+.field-placeholder,
+.placeholder span {
+  background: var(--bg-raised);
+  border-radius: var(--ctl-radius);
+}
+.field-placeholder {
+  height: var(--ctl-h);
+  margin-bottom: 8px;
+}
+.placeholder {
+  pointer-events: none;
+  &::before {
+    content: '';
+  }
+  span {
+    width: 60%;
+    height: 1em;
+  }
 }

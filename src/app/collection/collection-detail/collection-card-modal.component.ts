@@ -1,3 +1,4 @@
+import { CardActionsComponent } from '../../components/card-actions/card-actions.component';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -24,7 +25,9 @@ import { CopyLanguagePickerComponent } from '../../components/copy-language-pick
 import { CollectionMetadataComponent } from '../../components/collection-metadata/collection-metadata.component';
 import { Actions, ofType } from '@ngrx/effects';
 import { CollectionCopiesService } from './collection-copies.service';
+import { NeedsConnectionDirective } from '../../shared/needs-connection.directive';
 import { FinishCounts, finishTotal, withFinishQuantity } from '../../models/card-finishes';
+import { shownPrintingId } from '../../components/card-modal/card-modal-price.pipe';
 import { CardFinish } from '../../models/collection.models';
 import {
   FinishChange,
@@ -58,9 +61,11 @@ export type GroupedTotals = (oracleId: string) => FinishCounts | null;
   imports: [
     CommonModule,
     CardModalComponent,
+    CardActionsComponent,
     CopyLanguagePickerComponent,
     CollectionMetadataComponent,
     FinishCounterComponent,
+    NeedsConnectionDirective,
   ],
   templateUrl: './collection-card-modal.component.html',
   styleUrls: ['./collection-card-modal.component.scss'],
@@ -140,6 +145,8 @@ export class CollectionCardModalComponent {
           this.removedIds = new Set([...this.removedIds].filter((id) => id !== action.cardId));
         } else if (action.type === CollectionActions.updateCardSuccess.type) {
           const { card, removedIds } = action;
+          if (action.restore)
+            this.removedIds = new Set([...this.removedIds].filter((id) => id !== card.id));
           if (removedIds?.length && this.selectedCard?.oracleId === card.oracleId) {
             this.modalRows = [
               ...this.modalRows.filter((r) => !removedIds.includes(r.id) && r.id !== card.id),
@@ -185,7 +192,7 @@ export class CollectionCardModalComponent {
     this.modalLanguage = card.language ?? 'en';
     this.modalFlipped = false;
     const cached = this.printings.cached(card.oracleId);
-    this.modalViewScryfallId = card.scryfallId ?? cached?.[0]?.scryfallId ?? null;
+    this.modalViewScryfallId = card.scryfallId ?? shownPrintingId(cached ?? [], card.cardDetails);
     if (!cached) this.loadPrintings(card.oracleId);
     this.cdr.markForCheck();
   }
@@ -210,18 +217,14 @@ export class CollectionCardModalComponent {
     this.removedWhileOpen.push(id);
   }
 
-  /** A card opened without a printing shows the newest once the printings land. */
+  /** A card opened without a printing shows its row's once the printings land. */
   private loadPrintings(oracleId: string): void {
     this.printings
       .get(oracleId)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((printings) => {
-        if (
-          this.selectedCard?.oracleId === oracleId &&
-          !this.modalViewScryfallId &&
-          printings.length
-        )
-          this.modalViewScryfallId = printings[0].scryfallId;
+        if (this.selectedCard?.oracleId === oracleId && !this.modalViewScryfallId)
+          this.modalViewScryfallId = shownPrintingId(printings, this.selectedCard.cardDetails);
         this.cdr.markForCheck();
       });
   }
@@ -386,6 +389,7 @@ export class CollectionCardModalComponent {
     }
     this.store.dispatch(
       CollectionActions.updateCard({
+        row: entry,
         collectionId: col.id,
         cardId: entry.id,
         request: {

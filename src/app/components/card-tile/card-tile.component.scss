@@ -42,45 +42,43 @@
     // Keep the whole label above the following card in a deck stack.
     padding-bottom: var(--stack-overlap, 0px);
     display: flex;
-    align-items: center;
-    justify-content: center;
-    background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(30, 27, 75, 0.9));
+    align-items: flex-start;
+    background: var(--bg-raised);
   }
 }
 
+// The words of a failed picture look as they do on Build (the `.message` of app-tile-art).
+// The top padding keeps them below the count tab on the tile's corner.
 .ct-placeholder {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 5px;
-  padding: calc(7px + 19px * var(--card-zoom, 1)) 7px 4px;
-  font-size: calc(13px * var(--text-scale, 1));
-  font-weight: 600;
-  line-height: 1.23;
-  color: var(--text-primary);
-  text-align: center;
+  width: 100%;
+  display: grid;
+  gap: 4px;
+  // 5 px sides and a 13 px name: with more of either, "Fashionable" breaks in two in a
+  // 102 px tile drawn in DejaVu Sans.
+  padding: calc(7px + 19px * var(--card-zoom, 1)) 5px 10px;
+  font-size: calc(12px * var(--text-scale, 1));
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--text-secondary);
+  text-align: left;
   overflow-wrap: anywhere;
-  span {
-    font-size: 16px;
-    line-height: 1;
-    color: var(--text-secondary);
+  span:not(.picture-note) {
+    color: var(--text-primary);
+    font-size: calc(13px * var(--text-scale, 1));
+    font-weight: 700;
   }
 }
 
+// No count tab over these: the words start at the edge of the card.
 :host(.density-name),
 :host(.density-half),
 :host(.free-card) {
-  .card-face.no-cover {
-    align-items: flex-start;
-  }
   .ct-placeholder {
-    width: 100%;
-    flex-direction: row;
-    align-items: baseline;
-    text-align: left;
-    padding: 7px 10px;
-    span {
-      font-size: inherit;
-    }
+    padding: 7px 5px;
   }
+}
+
+// A name strip keeps its height whether its picture loads or not.
+:host(.density-name) .picture-note {
+  display: none;
 }

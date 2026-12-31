@@ -23,9 +23,8 @@
   }
 }
 // The popover's frame is the control system's (MtgEngine#369, #451): the control radius, the
-// popover shadow and the page surface every menu wears. Its top is set by place(): under the
-// trigger, lifted only as far as keeps the whole panel on screen, so Reset view is never
-// below the fold when the screen can hold the panel.
+// popover shadow and the page surface every menu wears. Its top and height are set by
+// placeUnderTrigger: under the button, scrolling in the room there, its head with Done kept.
 .view-panel:popover-open {
   @include ctl-popover-motion;
   box-sizing: border-box;
@@ -39,7 +38,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 12px;
   width: min(360px, 100vw - 16px);
-  max-height: calc(100dvh - 16px);
+  max-height: var(--room, calc(100dvh - 16px));
   padding: 16px;
   border: 1px solid var(--ctl-border);
   border-radius: var(--ctl-radius);
@@ -60,6 +59,25 @@ footer,
   justify-content: space-between;
   gap: 8px;
 }
+// The head stays while the panel scrolls; a phone's sheet has its own, below.
+@include from($bp-phone) {
+  .view-panel:popover-open {
+    // 8 px between sections: at 1280x800 the whole panel shows under View (MtgEngine#1089).
+    gap: 8px;
+    scroll-padding-top: calc(var(--ctl-h) + 24px);
+  }
+  .view-panel footer {
+    padding-top: 8px;
+  }
+  header {
+    position: sticky;
+    top: -16px;
+    z-index: layers.local(2);
+    margin: -16px 0 -4px;
+    padding: 16px 0 4px;
+    background: var(--bg-surface);
+  }
+}
 header {
   font-size: 1.25em;
 }
@@ -75,7 +93,7 @@ footer {
     flex: 1 1 14em;
   }
 }
-// A deck's four layouts, two to a row, so no label breaks and none is cut.
+// Three choices above Free arrange and the independent Build toggle.
 .layout-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -84,12 +102,47 @@ footer {
   > button {
     @include ctl-button;
     @include ctl-wrap;
+    // A block button centres its content, so an icon stays on its label's first line beside
+    // a neighbour that wraps; as a flex item it stood above a one-line label (MtgEngine#1089).
+    display: block;
+    // Room for the icon and "Stacks" on one line at 200% text in the widest system face.
+    padding-inline: 4px;
+    > i {
+      margin-inline-end: 2px;
+    }
   }
 }
-// Four layouts take their own two rows, and Build the one under them.
-.layout-line .layout-grid {
-  flex: 1 1 100%;
-  margin-top: 0;
+.layout-line:has(.layout-grid) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  .layout-grid {
+    margin-top: 0;
+    grid-area: 1 / 1 / 3 / -1;
+    grid-template-columns: subgrid;
+    grid-template-rows: subgrid;
+    button:last-child {
+      grid-column: span 2;
+    }
+  }
+  app-build-toggle {
+    grid-area: 2 / 3;
+  }
+  @include upto($bp-phone) {
+    .layout-grid > button i {
+      display: none;
+    }
+  }
+}
+// At double text the longer words need half the panel each.
+:host-context([data-large-text]) .layout-line:has(.layout-grid) {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  .layout-grid button:last-child {
+    grid-column: auto;
+  }
+  app-build-toggle {
+    grid-area: 3 / 2;
+  }
 }
 // The Layout segment and the shared Build toggle on one line (`.layout-line`, global.scss),
 // the same height: the toggle stretches to the segment's box. The segment takes the spare
@@ -261,6 +314,28 @@ app-select-menu.sort-select-menu {
 }
 .phone-word {
   display: none;
+}
+// The binder's bar holds Select too: below a phone's width of bar its button drops the layout
+// word, which the icon says (MtgEngine#1113).
+// Neither rule is for a phone's side, whose rail halves the bar; a phone keeps the word.
+@include not-short-landscape {
+  @include from($bp-phone) {
+    @container cgf (width < #{$bp-phone}) {
+      .view-trigger > span:not(.full-words) > .layout-word {
+        display: none;
+      }
+    }
+  }
+  // A drawer can leave room for the deck's View button but not its full summary. Under 450 px
+  // the button has its own line beside Filters, with room for all of it.
+  @container cgf (450px <= width < calc(32em + 160px)) {
+    .view-trigger > .full-words {
+      display: none;
+    }
+    .view-trigger > .phone-word {
+      display: inline;
+    }
+  }
 }
 // A short screen at large text has no height for the three lines the summary takes.
 @media (max-height: $bp-short) {

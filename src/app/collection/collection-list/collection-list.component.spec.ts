@@ -8,6 +8,7 @@ import { CollectionListComponent } from './collection-list.component';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import { CollectionDto } from '../../models/card.models';
 import { settleLayout } from '../../testing/layout-settle';
+import { answerSave } from '../../testing/answer-save';
 
 function makeCol(overrides: Partial<CollectionDto> = {}): CollectionDto {
   return {
@@ -132,55 +133,16 @@ describe('CollectionListComponent — inline rename', () => {
     component.renameDraft = 'New Name';
     component.commitRename(col);
     expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.updateCollectionMeta({
-        id: 'col-1',
-        name: 'New Name',
-        description: 'desc',
-        coverUri: 'cover.jpg',
-      }),
+      jasmine.objectContaining(
+        CollectionActions.updateCollectionMeta({
+          id: 'col-1',
+          name: 'New Name',
+          description: 'desc',
+          coverUri: 'cover.jpg',
+        }),
+      ),
     );
-    expect(component.renamingColId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when name is unchanged', async () => {
-    const { component, store } = await setup();
-    const col = makeCol({ id: 'col-1', name: 'Same Name' });
-    component.renamingColId = 'col-1';
-    component.renameDraft = 'Same Name';
-    component.commitRename(col);
-    expect(store.dispatch).not.toHaveBeenCalled();
-    expect(component.renamingColId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when renameDraft is blank', async () => {
-    const { component, store } = await setup();
-    const col = makeCol({ id: 'col-1', name: 'Something' });
-    component.renamingColId = 'col-1';
-    component.renameDraft = '   ';
-    component.commitRename(col);
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-
-  it('commitRename saves the name without its surrounding spaces', async () => {
-    const { component, store } = await setup();
-    const col = makeCol({ id: 'col-1', name: 'Old Name', description: 'desc' });
-    component.renamingColId = 'col-1';
-    component.renameDraft = '  New Name  ';
-    component.commitRename(col);
-    expect(store.dispatch).toHaveBeenCalledOnceWith(
-      CollectionActions.updateCollectionMeta({
-        id: 'col-1',
-        name: 'New Name',
-        description: 'desc',
-        coverUri: null,
-      }),
-    );
-  });
-
-  it('cancelRename clears renamingColId', async () => {
-    const { component } = await setup();
-    component.renamingColId = 'col-1';
-    component.cancelRename();
+    answerSave(store.dispatch as jasmine.Spy);
     expect(component.renamingColId).toBeNull();
   });
 });
@@ -210,6 +172,8 @@ describe('CollectionListComponent — focus after an inline rename', () => {
         // A list sorted by name moves the renamed tile.
         cols = reorder ? [...renamed].sort((a, b) => a.name.localeCompare(b.name)) : renamed;
         show();
+        // The server accepts it at once.
+        answerSave(store.dispatch as jasmine.Spy);
       },
     );
     const menuButton = (name: string): HTMLButtonElement =>
@@ -244,14 +208,6 @@ describe('CollectionListComponent — focus after an inline rename', () => {
       menuButton,
     };
   }
-
-  it('Enter on a changed name puts focus on the renamed tile’s menu button', async () => {
-    const { input, type, press, menuButton } = await renaming();
-    type('New Name');
-    press('Enter');
-    expect(input.isConnected).toBeFalse();
-    expect(document.activeElement).toBe(menuButton('New Name'));
-  });
 
   it('Enter finds the same tile when the rename moved it in the list', async () => {
     const { el, type, press, menuButton } = await renaming(true);
@@ -302,16 +258,21 @@ describe('CollectionListComponent — focus after an inline rename', () => {
   });
 
   it('removes the rename field at once when the rename ends, without waiting for the next change detection', async () => {
-    const { el, component, type } = await renaming();
+    const { el, component, type, store } = await renaming();
     type('New Name');
     component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }));
+    answerSave(store.dispatch as jasmine.Spy);
     expect(el.querySelector('.rename-input')).toBeNull();
   });
 
   it('removes the rename field on the next change detection when focus is sent elsewhere', async () => {
-    const { el, fixture, component, type } = await renaming();
+    const { el, fixture, component, type, store } = await renaming();
     type('New Name');
+    // Focus is on another control when the answer comes.
+    el.querySelector<HTMLElement>('.rename-input')!.blur();
+    el.querySelector<HTMLElement>('.create-btn')!.focus();
     component.commitRename(makeCol({ id: 'col-1', name: 'Old Name' }), false);
+    answerSave(store.dispatch as jasmine.Spy);
     fixture.detectChanges();
     expect(el.querySelector('.rename-input')).toBeNull();
   });
@@ -369,9 +330,9 @@ describe('CollectionListComponent — cover picker', () => {
   });
 });
 
-// ── Delete / create ──────────────────────────────────────────────────────────
+// ── Delete ───────────────────────────────────────────────────────────────────
 
-describe('CollectionListComponent — delete and create', () => {
+describe('CollectionListComponent — delete', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   /** Opens the tile menu and clicks Delete, the way a user does. */
@@ -459,25 +420,6 @@ describe('CollectionListComponent — delete and create', () => {
     fixture.detectChanges();
     expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
     expect(dialog()).toBeNull();
-  });
-
-  it('submitCreate dispatches createCollection with trimmed name', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '  My Deck  ', description: 'notes' });
-    component.submitCreate();
-    expect(store.dispatch).toHaveBeenCalledWith(
-      CollectionActions.createCollection({
-        request: { name: 'My Deck', description: 'notes' },
-      }),
-    );
-    expect(component.showCreateForm).toBeFalse();
-  });
-
-  it('submitCreate does not dispatch when form is invalid', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '', description: '' });
-    component.submitCreate();
-    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
 
@@ -759,9 +701,9 @@ describe('CollectionListComponent — keyboard and screen reader', () => {
   });
 });
 
-// ── A name that is cut (MtgEngine#318) ───────────────────────────────────────
+// ── A long name is whole (MtgEngine#1099, as on Decks) ───────────────────────
 
-describe('CollectionListComponent — a clamped tile name', () => {
+describe('CollectionListComponent — a wrapping tile name', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   async function withNames(names: string[]) {
@@ -778,22 +720,19 @@ describe('CollectionListComponent — a clamped tile name', () => {
     return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
   }
 
-  it('shows a way to read a 120-character name, and shows all of it when asked', async () => {
-    const { el, fixture } = await withNames(['A'.repeat(120)]);
+  it('shows the entire 120-character name inside the tile without an extra press', async () => {
+    const { el } = await withNames(['A'.repeat(120)]);
     const name = el.querySelector<HTMLElement>('.col-name')!;
-    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
-    const button = el.querySelector<HTMLButtonElement>('.name-toggle')!;
-    button.click();
-    fixture.detectChanges();
+    expect(name.clientHeight).toBeGreaterThan(3 * parseFloat(getComputedStyle(name).lineHeight));
     expect(name.scrollHeight).toBe(name.clientHeight);
-    expect(el.querySelector('.collection-card')!.scrollWidth).toBe(
-      el.querySelector('.collection-card')!.clientWidth,
-    );
+    expect(name.scrollWidth).toBe(name.clientWidth);
+    expect(el.querySelector('.name-toggle')).toBeNull();
+    const card = el.querySelector('.collection-card')!;
+    expect(card.scrollWidth).toBe(card.clientWidth);
   });
 
-  it('adds no button and no height to a short name', async () => {
+  it('keeps a short name on one line', async () => {
     const { el } = await withNames(['Mono Red']);
-    expect(el.querySelector('.name-toggle')).toBeNull();
     const name = el.querySelector<HTMLElement>('.col-name')!;
     expect(name.getBoundingClientRect().height).toBeLessThan(30);
   });

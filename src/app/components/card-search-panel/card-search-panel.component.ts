@@ -1,4 +1,14 @@
+import { BoardKey } from '../board-switch/board-switch.component';
+import { CardActionsComponent } from '../card-actions/card-actions.component';
+import { BuildSearchToolsComponent } from './build-search-tools.component';
+import { DeckBuildRowComponent } from '../../deck/deck-build/deck-build-row.component';
+import { DeckCommanders } from '../../deck/deck-commanders';
+import { commanderPages } from './commander-pages';
+import { ColorModeComponent } from '../filter-facets/color-mode.component';
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import { ColorMode } from '../../utils/color-filter';
+import { setOption } from '../collection-filters/filter-rows';
+import type { SetSummaryDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CopyLanguagePickerComponent } from '../copy-language-picker/copy-language-picker.component';
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
@@ -18,10 +28,13 @@ import {
   HostListener,
   ElementRef,
   Injector,
+  NgZone,
   ViewChild,
   TemplateRef,
+  afterNextRender,
 } from '@angular/core';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { largeText } from '../../shared/large-text';
 import { isTouchTap } from '../../shared/touch-tap';
 import { CardOpenDirective } from '../../shared/card-open.directive';
 import { TileQtySheetComponent } from '../tile-qty-sheet/tile-qty-sheet.component';
@@ -35,19 +48,17 @@ import {
   debounceTime,
   distinctUntilChanged,
   switchMap,
-  catchError,
   startWith,
   map,
   takeUntil,
   of,
-  throwError,
   combineLatestWith,
-  tap,
   filter,
 } from 'rxjs';
 import { CardDto, CollectionCardDto, PrintingDto, SynergyScore } from '../../models/card.models';
-import { CardType } from '../../models/enums';
-import { buildTypeLine, colorIdentityViolations } from '../../utils/card.utils';
+import { searchWarnings, SearchDeck } from '../../deck/card-rules';
+import { RuleWordsComponent } from '../../deck/rule-words.component';
+import { buildTypeLine } from '../../utils/card.utils';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
 import { FinishChange, FinishCounterComponent } from '../finish-counter/finish-counter.component';
 import { Actions, ofType } from '@ngrx/effects';
@@ -67,9 +78,10 @@ import { printingOptions as buildPrintingOptions } from '../../utils/printing-op
 import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase, SortBy } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
+import { LoadMoreDirective } from '../load-error/load-more.directive';
 import { HttpErrorResponse } from '@angular/common/http';
 import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
-import { COLOR_CHIPS, RARITY_CHIPS, SORT_CHIPS } from '../filter-chips/filter-chip-sets';
+import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
 interface PanelAdd {
@@ -82,7 +94,16 @@ interface PanelAdd {
 const NOT_BUSY: readonly CardFinish[] = [];
 const NO_COPIES: FinishCounts = { quantity: 0, quantityFoil: 0, quantityEtched: 0 };
 
-const BUILD_SORT_CHIPS = [{ code: 'popular', label: 'Popular' }, ...SORT_CHIPS];
+const BUILD_SORT_CHIPS = [
+  { code: 'popular', label: 'Popular' },
+  { code: 'name', label: 'Name' },
+  { code: 'cmc', label: 'Mana value' },
+];
+const directions = {
+  popular: ['', ' (reverse)'],
+  name: [' (A-Z)', ' (Z-A)'],
+  cmc: [' (low first)', ' (high first)'],
+};
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
 /** What a failed card search says, in place of "No cards found". */
@@ -142,15 +163,22 @@ export function setMenuPlacement(
     FormsModule,
     ManaCostComponent,
     CardModalComponent,
+    CardActionsComponent,
     SelectMenuComponent,
     SetIconComponent,
     FilterChipsComponent,
     FilterFacetsComponent,
+    ColorModeComponent,
+    TileArtComponent,
+    RuleWordsComponent,
     OracleSymbolsPipe,
     FinishCounterComponent,
     TileQtySheetComponent,
     CardOpenDirective,
     LoadErrorComponent,
+    BuildSearchToolsComponent,
+    DeckBuildRowComponent,
+    LoadMoreDirective,
     SearchClearComponent,
     SearchTogglesComponent,
   ],
@@ -241,7 +269,14 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
   @Input() deckCards: CollectionCardDto[] = [];
   @Input() isDeckContext = false;
-  @Input() deckFormat: string | null = null;
+  private format: string | null = null;
+  get deckFormat() {
+    return this.format;
+  }
+  @Input() set deckFormat(value: string | null) {
+    this.format = value;
+    if (this.commanderFilter) this.refreshCommanderSearch();
+  }
 
   /** Pass the commander's CardDto to enable the "Fit?" analysis button. */
   @Input() commanderCard: CardDto | null = null;
@@ -260,9 +295,28 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.fitRequested.emit({ card, commanderCard: this.commanderCard });
   }
 
+  @ViewChild('fitResult') private fitResult?: ElementRef<HTMLElement>;
+
   setSynergyScore(oracleId: string, result: SynergyScore): void {
     this.synergyScores.set(oracleId, result);
     this.cdr.markForCheck();
+    // Keep the title action focused. A short phone can put the answer below the fold.
+    const answer = this.fitResult?.nativeElement;
+    if (answer && this.previewCard?.oracleId === oracleId)
+      requestAnimationFrame(() => {
+        if (answer.isConnected && this.previewCard?.oracleId === oracleId)
+          answer.scrollIntoView({ block: 'nearest' });
+      });
+  }
+
+  /** A score to draw, or null when there is none: not asked, loading or failed. */
+  scoredFit(oracleId: string): (SynergyScore & { score: number }) | null {
+    const fit = this.getSynergyScore(oracleId);
+    return fit && fit.score !== null ? { ...fit, score: fit.score } : null;
+  }
+
+  fitFailed(oracleId: string): boolean {
+    return this.getSynergyScore(oracleId)?.score === null;
   }
 
   isSynergyLoading(oracleId: string): boolean {
@@ -279,9 +333,22 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     return this._commanderFilter;
   }
   @Input() set commanderFilter(v: boolean) {
+    if (this._commanderFilter !== v) {
+      this.commanderSheet = null;
+      // Vehicle and Spacecraft are specific to this picker. Never leave a hidden type active.
+      if (v) this.selectedTypes.clear();
+      else this.clearFilters();
+    }
     this._commanderFilter = v;
+    this.refreshCommanderSearch();
+  }
+
+  private refreshCommanderSearch() {
+    this.resetPageRequests();
+    this.hasMore = false;
     this.results = [];
     this.searched = false;
+    this.searchError = null;
     this.filterChange$.next();
   }
 
@@ -301,6 +368,79 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   @HostBinding('class.is-open') get openClass() {
     return this._isOpen;
+  }
+
+  /** A search is running or answered: the panel makes room for it (MtgEngine#1111), and keeps
+   * the room while the field holds words, so no pane jumps at the key after a refusal. */
+  @HostBinding('class.has-answer') get hasAnswer() {
+    return this.searched || (this.hadAnswer && !!this.searchText.value?.trim());
+  }
+
+  /** The last answer is not the typed one being brought into view: its count shows beside Filters. */
+  answeredByFilter = false;
+
+  get filterCount(): string {
+    if (!this.answeredByFilter || !this.searched || this.loading) return '';
+    if (this.searchError) return 'Search failed';
+    const noun = this.results.length === 1 ? ' result' : ' results';
+    return this.results.length + (this.hasMore ? '+' : '') + noun;
+  }
+
+  /** The pending search was typed, and the reader has not turned to anything else since. */
+  private typedAsk = false;
+  private turnWatch?: AbortController;
+  private readonly zone = inject(NgZone);
+
+  /**
+   * Notes a typed search as pending, and listens for the reader turning away until it is
+   * answered. Outside Angular: a wheel or a touch move must not run change detection.
+   */
+  private awaitTyped(typed: boolean): void {
+    this.turnWatch?.abort();
+    this.typedAsk = typed;
+    if (!typed) return;
+    const watch = (this.turnWatch = new AbortController());
+    const field = this.elRef.nativeElement.querySelector('.search-input');
+    const turned = (e: Event) => {
+      if (e.target === field) return;
+      this.typedAsk = false;
+      watch.abort();
+    };
+    this.zone.runOutsideAngular(() => {
+      for (const type of ['focusin', 'wheel', 'touchmove'])
+        document.addEventListener(type, turned, { passive: true, signal: watch.signal });
+    });
+  }
+
+  /**
+   * Brings a typed search's answer up under the field, in binder Build where the panel
+   * scrolls. A filter's answer moves nothing: the filter stays under the finger.
+   */
+  private showAnswer(): void {
+    if (!this.collectionId || !this.boardMode) return;
+    const host: HTMLElement = this.elRef.nativeElement;
+    this.answeredByFilter = !this.typedAsk;
+    this.awaitTyped(false);
+    if (this.answeredByFilter) return;
+    afterNextRender(
+      () => {
+        const wrap = host.querySelector<HTMLElement>('.search-wrap');
+        const body = host.querySelector('.panel-body');
+        const answer = host.querySelector('.results-count, .search-empty, app-load-error');
+        if (!wrap || !body || !answer) return;
+        const end = host.querySelector('.results-list .result-row') ?? answer;
+        const pane = host.getBoundingClientRect();
+        const start = answer.getBoundingClientRect().top;
+        const floor = Math.min(pane.bottom, body.getBoundingClientRect().bottom);
+        if (
+          start >= wrap.getBoundingClientRect().bottom &&
+          end.getBoundingClientRect().bottom <= floor
+        )
+          return;
+        host.scrollTop += start - pane.top - wrap.offsetHeight;
+      },
+      { injector: this.injector },
+    );
   }
 
   /**
@@ -334,6 +474,31 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     const untyped = (this.searchText.value ?? '').trim().length < 2;
     return this.offersPopular && (this.pickedPopular ?? untyped) ? 'popular' : this.sortBy;
   }
+  readonly buildOrders = BUILD_SORT_CHIPS.flatMap(({ code, label }) =>
+    directions[code as keyof typeof directions].map((suffix, i) => ({
+      value: code + '-' + (i ? 'desc' : 'asc'),
+      label: code === 'popular' && i ? 'Least popular' : label + suffix,
+      buttonPrefix: 'Sort:',
+      buttonLabel: code === 'popular' && i ? 'Least popular' : label + (i ? ' ↓' : ''),
+    })),
+  );
+  readonly commanderOrders = this.buildOrders.filter(
+    (option) => !option.value.startsWith('popular-'),
+  );
+  readonly commanderTypes = ['Creature', 'Planeswalker', 'Vehicle', 'Spacecraft'].map((label) => ({
+    code: label,
+    label,
+  }));
+  commanderSheet: 'Filters' | 'Rules' | null = null;
+  readonly noWarnings: string[] = [];
+  get order() {
+    return this.askedSort + '-' + this.sortDir;
+  }
+  chooseOrder(order: string) {
+    const [field, direction] = order.split('-');
+    this.sortDir = direction === 'desc' ? 'desc' : 'asc';
+    this.setSortBy(field as SortBy | 'popular');
+  }
   get offeredSorts() {
     return this.offersPopular ? BUILD_SORT_CHIPS : this.sortChips;
   }
@@ -352,6 +517,54 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.pickedPopular = null;
     super.clearFilters();
   }
+  /** What narrows the cards themselves. A sort and the match switches do not. */
+  get hasNarrowing(): boolean {
+    return !!(
+      this.selectedColors.size ||
+      this.selectedTypes.size ||
+      this.selectedRarities.size ||
+      this.selectedCmc !== null ||
+      this.activeSet !== null
+    );
+  }
+  /** Everything a phone's Filters holds that differs from how Build opens. */
+  get hasChanges(): boolean {
+    return (
+      this.hasNarrowing ||
+      this.pickedPopular === false ||
+      this.sortDir === 'desc' ||
+      this.matchCase ||
+      this.matchWord ||
+      this.useRegex
+    );
+  }
+  /** Build's Set menu, which its Back closes first. */
+  @ViewChild('setChoice') setChoice?: SelectMenuComponent;
+  private setMemo?: { sets: SetSummaryDto[]; options: SelectMenuOption[] };
+  /** Build's Set list: the shared select menu's rows. Empty after a failure, to offer a retry. */
+  get setOptions(): SelectMenuOption[] {
+    if (this.setsFailed) return [];
+    if (this.setMemo?.sets !== this.allSets)
+      this.setMemo = {
+        sets: this.allSets,
+        options: [
+          { value: '', label: 'All sets' },
+          ...this.allSets.map((s) => ({ ...setOption(s.code, s.name), detail: s.cardCount })),
+        ],
+      };
+    return this.setMemo.options;
+  }
+  /** The closed button's words, also while the list is loading or does not hold the set. */
+  get chosenSet(): SelectMenuOption {
+    const code = this.activeSet;
+    if (!code) return { value: '', label: 'All sets' };
+    return setOption(code, this.activeSetName);
+  }
+  chooseSet(code: string): void {
+    this.activeSet = code || null;
+    this.filterChange$.next();
+    this.cdr.markForCheck();
+  }
 
   @HostBinding('class.is-board') get boardClass() {
     return this.boardMode;
@@ -368,6 +581,8 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     flight?: FlightSource;
   }>();
   @Output() panelClose = new EventEmitter<void>();
+  /** A first page is on its way: a host that draws the rows starts again at their top. */
+  @Output() newSearch = new EventEmitter<void>();
 
   // Filter/query/paging state and toggles live in CardSearchBase.
   readonly PAGE_SIZE = 20;
@@ -417,14 +632,40 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private destroy$ = new Subject<void>();
 
   readonly breakpoints = inject(BreakpointsService);
+  private readonly largeText = largeText();
+
+  /** A collapsed-navbar screen at large text: the fit answer would lie below the picture and
+   * the controls, too far down to see beside its button, so it goes under the title bar. */
+  get fitOnTop(): boolean {
+    return this.largeText() && this.breakpoints.isNavCollapsed();
+  }
 
   constructor(
     private api: CardApiService,
-    private printings: PrintingsService,
+    protected readonly printings: PrintingsService,
     private cdr: ChangeDetectorRef,
     private elRef: ElementRef,
   ) {
     super();
+  }
+
+  /** Cards whose printings are being asked for again, so their Try again shows it. */
+  readonly retryingPrintings = new Set<string>();
+
+  /** Why a result's printings did not load, as the card window says it (MtgEngine#1080). */
+  printingsFailure(oracleId: string): { message: string } | null {
+    return this.printings.failure(oracleId);
+  }
+
+  /** What an open picker with no printings says: not "Loading…" once the load has failed. */
+  printingsEmptyLabel(oracleId: string): string {
+    if (this.printings.has(oracleId)) return 'No printings found';
+    return this.printingsFailure(oracleId) ? "Printings didn't load" : 'Loading…';
+  }
+
+  retryPrintings(oracleId: string): void {
+    this.retryingPrintings.add(oracleId);
+    this.loadPrintings(oracleId);
   }
 
   /** Loads printings through the shared cache and applies this panel's post-load hooks. */
@@ -433,6 +674,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       .get(oracleId)
       .pipe(takeUntil(this.destroy$))
       .subscribe((printings) => {
+        this.retryingPrintings.delete(oracleId);
         if (this.previewCard?.oracleId === oracleId) {
           this.previewPrintings = printings;
           if (!this.previewScryfallId && printings.length)
@@ -482,6 +724,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       menu.popover = 'manual';
       menu.showPopover();
     }
+    // mutation-gate equivalent `menu.querySelector('input').focus`: The Set menu template always creates its search input with the menu.
     menu.querySelector('input')?.focus({ preventScroll: true });
   }
 
@@ -535,6 +778,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         this.cdr.markForCheck();
       });
 
+    this.searchText.valueChanges
+      .pipe(takeUntil(this.destroy$))
+      .subscribe((text) => this.awaitTyped(!!text && !!this.collectionId && this.boardMode));
+    this.filterChange$.pipe(takeUntil(this.destroy$)).subscribe(() => this.awaitTyped(false));
+
     // Main search pipeline
     combineLatest([this.searchText.valueChanges.pipe(startWith('')), this.filterChange$])
       .pipe(
@@ -552,6 +800,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           (a, b) =>
             // Closing clears the results even if the debounce never sees the intervening blank.
             this.searched &&
+            !this.askAgain &&
             a.query === b.query &&
             a.colorMode === b.colorMode &&
             a.sortBy === b.sortBy &&
@@ -563,6 +812,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         combineLatestWith(this.retrySearch$),
         switchMap(([{ query, sortBy, sortDir, matchCase, matchWord, useRegex, colorMode }]) => {
           this.resetPageRequests();
+          this.newSearch.emit();
           if (!query.trim() && !this.workspace) {
             this.searchError = null;
             this.loading = false;
@@ -576,35 +826,25 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.loading = true;
           this.searched = true;
           this.cdr.markForCheck();
-          const ordered = (order: string, offset: number) =>
+          const fetch = (offset: number) =>
             this.api.searchCards(
               query,
               this.PAGE_SIZE,
               offset,
-              order,
+              sortBy,
               sortDir,
               matchCase,
               matchWord,
               useRegex,
               colorMode,
             );
-          this.fetchPage = (offset) =>
-            ordered(sortBy, offset).pipe(
-              // An API that refuses the popular order still lists the cards, by name.
-              catchError((err: HttpErrorResponse) =>
-                sortBy === 'popular' && err.status === 400
-                  ? ordered('name', offset)
-                  : throwError(() => err),
-              ),
-            );
-          return this.fetchPage(0).pipe(
-            takeUntil(this.pageReset$),
-            tap(() => (this.searchError = null)),
-            catchError((err: unknown) => {
-              this.searchError = searchFailure(err);
-              return of<CardDto[]>([]);
-            }),
-          );
+          this.fetchPage = this.commanderFilter
+            ? commanderPages(fetch, this.deckFormat, this.PAGE_SIZE)
+            : fetch;
+          return this.firstPage(this.fetchPage(0), (err) => {
+            this.searchError = err === null ? null : searchFailure(err);
+            this.cdr.markForCheck();
+          });
         }),
         takeUntil(this.destroy$),
       )
@@ -618,6 +858,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
           this.searchSelectedScryfallId.clear();
           this.addErrors.clear();
           res.forEach((c) => this.loadPrintings(c.oracleId));
+          this.showAnswer();
         }
         this.cdr.markForCheck();
       });
@@ -633,6 +874,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   }
 
   ngOnDestroy(): void {
+    this.turnWatch?.abort();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -764,6 +1006,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   // ---- Search history suggestions ------------------------------------
 
   histOpen = false;
+
+  dismissHistory(event: Event) {
+    if (this.histOpen && this.histSuggestions.length) event.preventDefault();
+    this.histOpen = false;
+  }
 
   get histSuggestions(): string[] {
     const q = (this.searchText.value ?? '').trim().toLowerCase();
@@ -969,16 +1216,26 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.cardRemove.emit(card.oracleId);
   }
 
-  isColorViolation(card: CardDto): boolean {
-    if (!this.isDeckContext || !this.commanderCard?.colorIdentity?.length) return false;
-    return colorIdentityViolations(card.colorIdentity, this.commanderCard.colorIdentity).length > 0;
-  }
-
-  isSingletonViolation(card: CardDto): boolean {
-    if (!this.isDeckContext || this.deckFormat !== 'commander') return false;
-    const isBasic =
-      (card.supertypes?.includes('Basic') && card.cardTypes?.includes(CardType.Land)) ?? false;
-    return !isBasic && this.deckCount(card.oracleId) >= 1;
+  @Input() ruleDeck: SearchDeck | null = null;
+  @Input() ruleBoard: BoardKey = 'main';
+  @Input() deckId = '';
+  @Output() boardChange = new EventEmitter<BoardKey>();
+  private prediction?: {
+    deck: SearchDeck;
+    board: string;
+    warnings: ReturnType<typeof searchWarnings>;
+  };
+  /** Proposed additions use the full deck, even when the results show counts on just one board. */
+  resultWarnings(card: CardDto) {
+    const deck = this.ruleDeck;
+    if (!deck || this.commanderFilter) return [];
+    if (this.prediction?.deck !== deck || this.prediction.board !== this.ruleBoard)
+      this.prediction = {
+        deck,
+        board: this.ruleBoard,
+        warnings: searchWarnings(deck, this.ruleBoard),
+      };
+    return this.prediction.warnings(card);
   }
 
   /** The id of the printing an add takes: the result's picked printing, or its only one. */
@@ -997,15 +1254,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       return;
     }
     this.addErrors.delete(card.oracleId);
-    const isLegendary = card.supertypes?.includes('Legendary') ?? false;
-    const isCreatureOrPw =
-      (card.cardTypes?.includes(CardType.Creature) ||
-        card.cardTypes?.includes(CardType.Planeswalker)) ??
-      false;
     this.cardAdd.emit({
       oracleId: card.oracleId,
       scryfallId,
-      isCommanderEligible: isLegendary && isCreatureOrPw,
+      isCommanderEligible: DeckCommanders.eligible(card, this.deckFormat),
       foil: finish === 'foil',
       ...(finish === 'etched' ? { etched: true } : {}),
       ...(this.addLanguage === 'en' ? {} : { language: this.addLanguage }),
@@ -1017,8 +1269,12 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
 
   /** The clicked row's or tile's art, carried on the add event as the flight source. */
   private rowFlight(e: Event | undefined, card: CardDto): FlightSource | undefined {
-    const row = (e?.currentTarget as HTMLElement | null)?.closest('.result-row, .result-tile');
-    const from = row?.querySelector('.result-art, .tile-art')?.getBoundingClientRect();
+    const row = (e?.currentTarget as HTMLElement | null)?.closest(
+      '.result-row, .result-tile, app-deck-build-row',
+    );
+    const from = row
+      ?.querySelector('.result-art, .tile-art, app-tile-art')
+      ?.getBoundingClientRect();
     if (!from) return undefined;
     const imageUrl = card.imageUriArtCrop || card.imageUriSmall || card.imageUriNormal || null;
     return { from, imageUrl };
@@ -1052,12 +1308,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
         'application/x-search-card',
         JSON.stringify({ oracleId: card.oracleId, scryfallId, language: this.addLanguage }),
       );
-      const isLegendary = card.supertypes?.includes('Legendary') ?? false;
-      const isCreatureOrPw =
-        (card.cardTypes?.includes(CardType.Creature) ||
-          card.cardTypes?.includes(CardType.Planeswalker)) ??
-        false;
-      if (isLegendary && isCreatureOrPw) {
+      if (DeckCommanders.eligible(card, this.deckFormat)) {
         event.dataTransfer.setData('application/x-commander-card', '1');
       }
       const artEl = (event.target as HTMLElement)
@@ -1104,16 +1355,11 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       this.printings.cached(this.previewCard.oracleId)?.[0]?.scryfallId ??
       null;
     if (!scryfallId) return;
-    const isLegendary = this.previewCard.supertypes?.includes('Legendary') ?? false;
-    const isCreatureOrPw =
-      (this.previewCard.cardTypes?.includes(CardType.Creature) ||
-        this.previewCard.cardTypes?.includes(CardType.Planeswalker)) ??
-      false;
     const from = this.previewModal?.artRect();
     this.cardAdd.emit({
       oracleId: this.previewCard.oracleId,
       scryfallId,
-      isCommanderEligible: isLegendary && isCreatureOrPw,
+      isCommanderEligible: DeckCommanders.eligible(this.previewCard, this.deckFormat),
       foil: finish === 'foil',
       ...(finish === 'etched' ? { etched: true } : {}),
       ...(this.addLanguage === 'en' ? {} : { language: this.addLanguage }),
@@ -1122,17 +1368,17 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     this.trackAdd(this.previewCard.oracleId, scryfallId, finish);
   }
 
-  hasPreviewPrinting(): boolean {
-    return this.deckCards.some(
-      (row) =>
-        row.oracleId === this.previewCard?.oracleId &&
-        (!row.scryfallId || row.scryfallId === this.previewScryfallId),
+  /** Only a row on the viewed board and printing may supply editable counts.
+   * As in Build, an unpinned row is a fallback after an exact printing. */
+  previewRow(card: CardDto): CollectionCardDto | null {
+    if (this.commanderFilter) return null;
+    const matches = (row: CollectionCardDto) =>
+      row.oracleId === card.oracleId && (row.board ?? 'main') === this.ruleBoard;
+    return (
+      this.deckCards.find((row) => matches(row) && row.scryfallId === this.previewScryfallId) ??
+      this.deckCards.find((row) => matches(row) && !row.scryfallId) ??
+      null
     );
-  }
-
-  removePreviewCard(): void {
-    if (!this.previewCard) return;
-    this.cardRemove.emit(this.previewCard.oracleId);
   }
 
   close(): void {
@@ -1142,6 +1388,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   // ---- Internals ----------------------------------------------------
 
   private resetPanel(): void {
+    this.commanderSheet = null;
     this.resetPageRequests();
     if (this.searchText.value) this.searchText.setValue('');
     this.hasMore = false;
@@ -1175,7 +1422,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
   private buildQuery(text: string): string {
     const base = this.buildNonSetQuery(text);
     const setToken = this.activeSet ? `s:${this.activeSet}` : '';
-    const cmdrToken = this.commanderFilter ? 't:legendary (t:creature OR t:planeswalker)' : '';
+    const cmdrToken = this.commanderFilter
+      ? 't:legendary f:' + (this.deckFormat ?? 'commander')
+      : '';
     return [base, setToken, cmdrToken].filter(Boolean).join(' ');
   }
 }

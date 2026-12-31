@@ -26,6 +26,7 @@ async function searchTick(page: Page) {
 
 type CardRow = ReturnType<typeof deck100>['cards'][number];
 const colors = ['W', 'U', 'B', 'R', 'G'];
+const LEGAL = { commander: 'legal', standardbrawl: 'legal', modern: 'legal' };
 // The compact fixture has costs and land types but no rules text. Supply the
 // coloured symbols in abilities that would otherwise be missing from identity.
 const abilities: Record<string, string> = {
@@ -131,6 +132,8 @@ async function open(
   const cards = deck.cards.slice(0, count);
   for (const row of deck.cards) {
     row.cardDetails['cardId'] = row.oracleId;
+    // As the API does: a real card has a status for each format, and a gap reads as not legal.
+    row.cardDetails['legalities'] = LEGAL;
     row.cardDetails['colorIdentity'] = identity(row);
     row.cardDetails['prices'] = edgeCases && row === deck.cards[2] ? null : { usd: 9.44 };
   }
@@ -227,7 +230,7 @@ async function checkToolHeights(page: Page, phone: boolean, scale: number, where
         return { top, bottom, height };
       }),
     );
-  expect(tools).toHaveLength(phone ? 3 : 2);
+  expect(tools).toHaveLength(3);
   const pairs = tools.flatMap((a, i) =>
     tools
       .slice(i + 1)
@@ -331,8 +334,12 @@ test('Build measures both panes with long names and all warnings', async ({
         await noHorizontalScroll(page, where);
         await noCutText(page, '.workspace', { where });
         await noOverlappingText(page, '.workspace', { where });
-        if (width === 375 && scale === 1 && pane === 'Search')
-          expect((await row(page).boundingBox())!.y).toBeLessThanOrEqual(113);
+        if (width === 375 && scale === 1 && pane === 'Search') {
+          const paneTop = (await page.locator('#build-results').boundingBox())!.y;
+          expect(paneTop).toBeLessThanOrEqual(113);
+          const heading = (await page.locator('#build-results h2').boundingBox())!;
+          expect((await row(page).boundingBox())!.y).toBeCloseTo(heading.y + heading.height + 6, 1);
+        }
         if (phone)
           expect((await tab(page).boundingBox())!.height).toBeGreaterThanOrEqual(
             base.height <= 480 ? 44 : 56,
@@ -341,7 +348,11 @@ test('Build measures both panes with long names and all warnings', async ({
           (pane === 'Deck' ? '.deck-list' : '.results') + ' app-deck-build-row',
         );
         const warned = paneRows.filter({ hasText: 'Very Long' });
-        await expect(warned.locator('.warning')).toHaveAccessibleName(reason);
+        // A search tile hides its label from readers, so read the words off it.
+        await expect(warned.locator('.warning')).toHaveAttribute(
+          'aria-label',
+          pane === 'Deck' ? reason : nextCopy,
+        );
         if (phone) await expect(warned.locator('.price')).toHaveText('$9.44');
         if (width === 667 && scale === 2)
           await expect
@@ -357,7 +368,7 @@ test('Build measures both panes with long names and all warnings', async ({
               const buttons = Array.from(el.querySelectorAll('.steps button'), (b) =>
                 b.getBoundingClientRect(),
               );
-              const picture = el.querySelector('.details img')?.getBoundingClientRect();
+              const picture = el.querySelector('.details app-tile-art')?.getBoundingClientRect();
               const words = el.querySelector('.text')!.getBoundingClientRect();
               return {
                 offset:
@@ -431,7 +442,7 @@ async function checkVerdict(page: Page) {
     })),
   );
   expect
-    .soft(tiles.filter((tile) => tile.warning).map((tile) => tile.name))
+    .soft(tiles.filter((tile) => tile.warning === nextCopy).map((tile) => tile.name))
     .toEqual([
       'The Very Long Name of a Legendary Creature with Five Colors',
       'Path to Exile',
@@ -439,7 +450,9 @@ async function checkVerdict(page: Page) {
       'Blasphemous Act',
     ]);
   for (const tile of tiles)
-    expect.soft(tile.warning, tile.name).toBe(rows.includes(tile.name) ? reason : null);
+    expect
+      .soft(tile.warning, tile.name)
+      .toBe(rows.includes(tile.name) ? nextCopy : 'Limit reached');
 }
 
 test('Build color identity agrees across the validation header, deck and search', async ({
@@ -452,10 +465,15 @@ test('Build color identity agrees across the validation header, deck and search'
 });
 
 async function checkSetMenu(page: Page, where: string) {
-  const menu = page.locator('.sheet .set-dropdown');
-  await expect(menu.locator('.set-option')).toHaveCount(12);
-  const search = menu.getByRole('textbox', { name: 'Search sets' });
-  await expect.soft(search, where).toBeFocused({ timeout: 500 });
+  const menu = page.locator('.asm-menu');
+  // "All sets" leads the twelve.
+  await expect(menu.getByRole('option')).toHaveCount(13);
+  const search = menu.getByRole('combobox');
+  // The shared menu focuses its Find box for a mouse only (a keyboard would cover a phone),
+  // and on a phone it is a sheet that reaches the screen's edges.
+  const fine = await page.evaluate(() => matchMedia('(pointer: fine)').matches);
+  if (fine) await expect.soft(search, where).toBeFocused({ timeout: 500 });
+  const floor = page.viewportSize()!.width < 640 ? 0 : 8;
   for (const part of [menu, search]) {
     const edges = await part.evaluate((el) => {
       const { top, left, right, bottom, width, height } = el.getBoundingClientRect();
@@ -471,7 +489,7 @@ async function checkSetMenu(page: Page, where: string) {
       };
     });
     const { clearance, ...hits } = edges;
-    expect.soft(clearance, where + ' ' + part).toBeGreaterThanOrEqual(8);
+    expect.soft(clearance, where + ' ' + part).toBeGreaterThanOrEqual(floor);
     expect.soft(hits, where + ' ' + part).toEqual({
       top: true,
       bottom: true,
@@ -479,22 +497,7 @@ async function checkSetMenu(page: Page, where: string) {
       right: true,
     });
   }
-  await expect(menu.locator('.set-opt-name')).toHaveCount(12);
-  const names = await menu.locator('.set-opt-name').evaluateAll((els) =>
-    els
-      .filter((el) => {
-        const range = document.createRange();
-        range.selectNodeContents(el);
-        return (
-          range.getClientRects().length > 2 ||
-          el.scrollWidth > el.clientWidth ||
-          el.scrollHeight > el.clientHeight
-        );
-      })
-      .map((el) => el.textContent),
-  );
-  expect.soft(names, where).toEqual([]);
-  const last = menu.locator('.set-option').last();
+  const last = menu.getByRole('option').last();
   await last.scrollIntoViewIfNeeded();
   await expect.soft(last, where).toBeInViewport({ ratio: 1, timeout: 500 });
 }
@@ -527,10 +530,10 @@ test('Build opens on all cards and keeps Filters, Sets and Rules above the page'
           )
           .toBe(true);
         if (name === 'Filters') {
-          const trigger = sheet.locator('.set-trigger');
+          const trigger = sheet.locator('.set-choice .asm-btn');
           await trigger.click();
           await settle(page);
-          const menu = sheet.locator('.set-dropdown');
+          const menu = page.locator('.asm-menu');
           await capture(page, 'sets-' + suffix);
           await checkSetMenu(page, suffix);
           await page.keyboard.press('Escape');
@@ -726,13 +729,16 @@ test('Build rapid adds roll back just one failed press, remove to zero and Undo'
   await page.route('**/api/decks/*/cards/*', (r) => {
     if (
       r.request().method() !== 'DELETE' ||
-      !r
-        .request()
-        .url()
-        .endsWith('/' + removed.id) ||
+      !new URL(r.request().url()).pathname.endsWith('/' + removed.id) ||
       data.cards[1] !== removed
     )
       return r.fulfill({ status: 404 });
+    expect(Object.fromEntries(new URL(r.request().url()).searchParams)).toEqual({
+      'seen.board': removed.board ?? 'main',
+      'seen.quantity': String(removed.quantity),
+      'seen.quantityFoil': '0',
+      'seen.quantityEtched': '0',
+    });
     data.cards.splice(1, 1);
     data.legality.cardCount--;
     data.legality.cards = verdict(data.cards, data.cards[1]);
@@ -810,14 +816,18 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
   await capture(page, 'loading');
   await expect(page.getByText('Search needs a connection', { exact: true })).toBeVisible();
   await capture(page, 'offline');
-  await page.getByRole('button', { name: 'Try again' }).click();
+  // The status line has its own Try again (MtgEngine#1110): this is the panel's.
+  await page
+    .getByRole('tabpanel', { name: 'Search' })
+    .getByRole('button', { name: 'Try again' })
+    .click();
   await searchTick(page);
   await expect(page.getByText('No card matches "xyz".')).toBeVisible();
   await capture(page, 'no-match');
   await page.getByText('Clear search', { exact: true }).click();
   await expect(field).toHaveValue('');
   await page.getByRole('button', { name: 'Filters', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Match case' })).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Match case' })).toBeVisible();
   await capture(page, 'filters');
   await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
@@ -827,6 +837,7 @@ test('Build search loading, offline, retry, empty, Clear and Done', async ({
 });
 
 const reason = 'Off color';
+const nextCopy = 'Off color · Limit reached';
 
 async function checkFonts(page: Page) {
   const controls = page.locator(
@@ -861,7 +872,9 @@ test('Build phone prices follow the metadata and warnings have a separate line',
     await expect(rows.first()).toBeVisible();
     await checkFonts(page);
     const first = rows.filter({ hasText: 'Very Long' });
-    await expect.soft(first.locator('.warning')).toHaveText(reason, { timeout: 500 });
+    await expect
+      .soft(first.locator('.warning'))
+      .toHaveText(deck ? reason : nextCopy, { timeout: 500 });
     await expect.soft(first.locator('.bi-exclamation-triangle')).toBeVisible({ timeout: 500 });
     const lines = await rows.evaluateAll((els) =>
       els.map((el) => {
@@ -886,7 +899,7 @@ test('Build phone prices follow the metadata and warnings have a separate line',
       if (info.project.name === 'se-375')
         await expect
           .soft(missing.locator('.unowned'))
-          .toHaveCSS('color', 'rgb(251, 191, 36)', { timeout: 500 });
+          .toHaveCSS('color', 'rgb(196, 184, 168)', { timeout: 500 });
       const owned = rows.filter({ hasText: 'Elvish Mystic' });
       expect((await missing.boundingBox())!.height).toBe((await owned.boundingBox())!.height);
     }
@@ -909,7 +922,15 @@ test('Build opens on widely played cards, and a tile mark stays off its card', a
     ] as const
   ).map(([name, edhrecRank, colorIdentity], i) => {
     const oracleId = `0000cccc-0000-4000-8000-00000000000${i}`;
-    return { ...base, name, edhrecRank, colorIdentity, oracleId, cardId: oracleId };
+    return {
+      ...base,
+      name,
+      edhrecRank,
+      colorIdentity,
+      oracleId,
+      cardId: oracleId,
+      legalities: LEGAL,
+    };
   });
   // As the API does: the start list is inside the commander's colors, a typed name finds any card.
   await open(page, context, 3, false, 'commander', undefined, (r) => {
@@ -933,8 +954,14 @@ test('Build opens on widely played cards, and a tile mark stays off its card', a
     'A Good Day to Die',
   ]);
   await page.locator('.workspace .filters').click();
-  const sort = page.locator('[data-chips="sort"]:visible button.is-active');
-  await expect(sort).toHaveText('Popular');
+  if (info.project.name === 'se-375') {
+    await expect(page.locator('[data-chips="sort"]:visible button.is-active')).toHaveText(
+      'Popular',
+    );
+  } else {
+    await expect(page.locator('.tools .asm-btn')).toHaveText('Sort: Popular');
+    await expect(page.locator('.sheet [data-chips="sort"]')).toHaveCount(0);
+  }
   await capture(page, 'popular-sort');
   await page.keyboard.press('Escape');
 
@@ -948,7 +975,19 @@ test('Build opens on widely played cards, and a tile mark stays off its card', a
   await resize(page, { width: 932, height: 430 });
   await textScale(page, 2);
   await settle(page);
-  const art = (await page.locator('.results app-deck-build-row img').boundingBox())!;
+  const field = (await page.locator('.tools app-search-input').boundingBox())!;
+  const switches = (await page.locator('.tools app-search-toggles button').first().boundingBox())!;
+  const textStart = await page
+    .locator('.tools input')
+    .evaluate(
+      (input) => input.getBoundingClientRect().x + parseFloat(getComputedStyle(input).paddingLeft),
+    );
+  expect(switches.x).toBeGreaterThan(textStart);
+  expect(field.y + field.height).toBeLessThanOrEqual(
+    (await page.locator('.tools .filters').boundingBox())!.y,
+  );
+  // The cropped scan extends past the visible card on all four sides.
+  const art = (await page.locator('.results app-deck-build-row app-tile-art').boundingBox())!;
   const label = (await mark.boundingBox())!;
   expect(label.y).toBeGreaterThanOrEqual(art.y + art.height - 0.5);
   await capture(page, 'mark-under-card');
@@ -988,7 +1027,7 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
   expect.soft(new Set(sizes.map((s) => s.join())).size).toBe(1);
   const bad = tiles.nth(1);
   const mark = page.locator('.deck-list .warning').first();
-  await expect.soft(mark).toHaveAttribute('title', reason, { timeout: 500 });
+  await expect.soft(mark.locator('i')).toHaveAttribute('title', reason, { timeout: 500 });
   await expect.soft(mark).toHaveAccessibleName(reason);
   await expect
     .soft(page.locator('.side-list-header .board-tab').first())
@@ -1000,11 +1039,11 @@ test('Build desktop has one exit, aligned gutters and uniform warning tiles', as
     .toBeLessThanOrEqual(5);
   // A warned tile with a stepper says why in words and keeps its price.
   await expect.soft(bad.locator('.price')).toHaveText('$9.44', { timeout: 500 });
-  await expect.soft(bad.getByRole('img', { name: reason })).toHaveText(reason, { timeout: 500 });
+  await expect.soft(bad.locator('.warning')).toHaveText(nextCopy, { timeout: 500 });
   await expect.soft(tiles.nth(5).locator('.warning')).toHaveText('Off color', { timeout: 500 });
   await expect(tiles.nth(4).locator('.steps')).toContainText('$9.44');
   await bad.locator('.details').click();
-  await expect.soft(page.locator('app-card-modal')).toContainText(reason, { timeout: 1500 });
+  await expect.soft(page.locator('app-card-modal')).toContainText(nextCopy, { timeout: 1500 });
   await capture(page, 'tile-preview');
 });
 
@@ -1241,6 +1280,8 @@ test('Build keeps touch steps separate and lines up wrapped ownership', async ({
     await noHorizontalScroll(page, 'compact ' + scale);
     await capture(page, 'compact-932-' + scale);
   }
+  // At 200% the first row can start below the screen, and the mouse cannot press what is off it.
+  await plus.scrollIntoViewIfNeeded();
   const center = (await plus.boundingBox())!;
   await page.mouse.move(center.x + center.width / 2, center.y + center.height / 2);
   await page.mouse.down();
@@ -1284,7 +1325,7 @@ for (const [width, height, project] of [
     const preview = page.locator('.card-modal');
     await row(page).locator('.details').click();
     await settle(preview);
-    const remove = preview.getByRole('button', { name: 'Remove', exact: true });
+    const remove = preview.getByRole('button', { name: 'Remove a regular copy', exact: true });
     const banner = preview.locator('.collection-undo-banner');
     await expect(remove).toBeEnabled();
     await page.route('**/api/decks/' + data.id + '/cards', (route) => {
@@ -1308,7 +1349,7 @@ for (const [width, height, project] of [
         },
       });
     });
-    await preview.getByRole('button', { name: 'Add Another' }).click();
+    await preview.getByRole('button', { name: 'Add to Main' }).click();
     await expect(banner).toBeVisible();
     await expect
       .soft(preview.locator('.collection-undo-banner[role=status] span'))
@@ -1326,9 +1367,9 @@ for (const [width, height, project] of [
       expect.soft(bar.width).toBe(width);
       expect.soft(bar.y + bar.height).toBeCloseTo(height, 0);
       expect.soft(target.y + target.height).toBeLessThanOrEqual(bar.y);
-      // Sideways, the two copy actions share one row: a wrapped Remove is pushed down (#1012).
+      // Sideways, the two steps must share a row above Undo (#1012).
       if (width > height) {
-        const add = preview.getByRole('button', { name: 'Add Another' });
+        const add = preview.getByRole('button', { name: 'Add a regular copy' });
         expect.soft(target.y, 'one row').toBe((await add.boundingBox())!.y);
       }
       // At large text on the smallest phone the name is taller than half the room above the

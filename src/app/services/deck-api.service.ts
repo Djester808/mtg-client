@@ -1,3 +1,4 @@
+import { SeenCard, seenParams } from '../utils/seen-cards';
 import { finishTotal } from '../models/card-finishes';
 import { CollectionUndoService } from './collection-undo.service';
 import { inject } from '@angular/core';
@@ -32,11 +33,15 @@ export interface DeckDto {
   priceUsd?: number | null;
   unpricedCount?: number;
   brokenRuleCount?: number | null;
+  /** Set by the store only: a format change is saving and its verdict is not in yet. */
+  legalityChecking?: boolean;
   /** Carried by both list rows and detail responses. */
   legalityComplete?: boolean;
   id: string;
   name: string;
   coverUri: string | null;
+  /** Display only, supplied by GET /api/decks. Never use it as a saved choice. */
+  autoCoverUri?: string | null;
   format: string | null;
   commanderOracleId: string | null;
   secondaryCommanderOracleId?: string | null;
@@ -106,6 +111,10 @@ export interface DeckDetailDto {
   cards: CollectionCardDto[];
   /** Absent for an unsupported or unset format. */
   legality?: DeckLegalityDto | null;
+  /** Set by the store only: the verdict is being asked for again, or that request failed. */
+  legalityCheck?: 'pending' | 'failed';
+  /** Why the check failed, in words. */
+  legalityError?: string;
 }
 
 export interface CreateDeckRequest {
@@ -136,11 +145,17 @@ export interface UpdateDeckRequest {
 /** The list formats `GET /api/decks/{id}/export` writes (MtgEngine CARD_COLLECTION_FEATURE.md, "Deck export"). */
 export type DeckExportFormat = 'text' | 'arena' | 'moxfield' | 'mtgo' | 'csv';
 
-export interface ImportDeckRequest {
-  name: string;
-  text?: string;
-  url?: string;
-  format?: string | null;
+export type ImportDeckRequest = { name?: string; format?: string } & (
+  | { text: string; file?: never }
+  | { file: File; text?: never }
+);
+
+export interface DeckImportIssue {
+  line: number;
+  text: string;
+  reason: string;
+  /** The nearest card name, on an `unmatched` line (MtgEngine#1120). */
+  suggestion?: string | null;
 }
 
 export interface ImportDeckResult {
@@ -148,6 +163,7 @@ export interface ImportDeckResult {
   cardsResolved: number;
   cardsTotal: number;
   unresolvedCards: string[];
+  issues: DeckImportIssue[];
 }
 
 export interface SynergyRequest {
@@ -350,10 +366,13 @@ export class DeckApiService {
       );
   }
 
-  removeCard(deckId: string, cardId: string, name = 'Card'): Observable<void> {
+  removeCard(deckId: string, cardId: string, name = 'Card', seen?: SeenCard): Observable<void> {
     const owner = storedAuth('auth_username');
     return this.http
-      .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, { observe: 'response' })
+      .delete<void>(`${this.base}/${deckId}/cards/${cardId}`, {
+        params: seenParams(seen),
+        observe: 'response',
+      })
       .pipe(
         tap((r) => this.undo.accept(r.headers, owner, name + ' removed', cardId)),
         map(() => undefined),
@@ -370,6 +389,14 @@ export class DeckApiService {
   }
 
   importDeck(req: ImportDeckRequest): Observable<ImportDeckResult> {
+    if (req.file) {
+      const body = new FormData();
+      body.append('file', req.file);
+      const params: Record<string, string> = {};
+      if (req.name) params['name'] = req.name;
+      if (req.format) params['format'] = req.format;
+      return this.http.post<ImportDeckResult>(this.base + '/import/file', body, { params });
+    }
     return this.http.post<ImportDeckResult>(`${this.base}/import`, req);
   }
 

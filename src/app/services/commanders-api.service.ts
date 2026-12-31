@@ -1,3 +1,4 @@
+import { CardDto } from '../models/card.models';
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Observable } from 'rxjs';
@@ -34,6 +35,13 @@ export class CommandersApiService {
     const params: Record<string, string | number> = { limit };
     if (query.trim()) params['q'] = query.trim();
     return this.http.get<CommanderSummary[]>(`${this.base}/search`, { params });
+  }
+
+  partners(oracleId: string, format: string, q: string, offset: number, limit: number) {
+    return this.http.get<{ canPair: boolean; total: number; cards: CardDto[] }>(
+      this.base + '/' + oracleId + '/partners',
+      { params: { format, q: q.trim(), limit, offset } },
+    );
   }
 
   getCommanderProfile(oracleId: string): Observable<CommanderProfile> {

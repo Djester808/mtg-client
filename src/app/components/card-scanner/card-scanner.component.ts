@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
   Output,
@@ -11,9 +12,12 @@ import {
   inject,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { firstValueFrom } from 'rxjs';
+import { Subject, firstValueFrom, takeUntil } from 'rxjs';
+import { PressGuard } from './press-guard';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
+import { LoadErrorComponent } from '../load-error/load-error.component';
 import { ScanFrameService } from '../../services/scan-frame.service';
 import { CardDto, PrintingDto } from '../../models/card.models';
 import { CardFinish } from '../../models/collection.models';
@@ -21,7 +25,9 @@ import { CARD_FINISHES } from '../../models/card-finishes';
 import { ManaCostComponent } from '../mana-cost/mana-cost.component';
 import { SetIconComponent } from '../set-icon/set-icon.component';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
-import { buildTypeLine, normalizeCollectorNumber } from '../../utils/card.utils';
+import { buildTypeLine } from '../../utils/card.utils';
+import { matchPrinting } from './printing-match';
+import { edgeMap } from './edge-map';
 import { describeAiError } from '../../utils/http-error.utils';
 import { freezeFrame } from '../../shared/layer-motion';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
@@ -29,9 +35,11 @@ import { LocationSelectComponent } from '../location-select/location-select.comp
 import { ScanTarget, ScannerSession } from './scanner-session';
 import { CardRegion, drawScanFrame, readAccent, watchAccent } from './scan-overlay';
 import { PrintingCodePipe, PrintingLabelPipe } from './printing-label.pipe';
+import { SearchInputComponent } from '../search-input/search-input.component';
+import { ScanSearch } from './scan-search';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 
-type ScanState = 'idle' | 'previewing' | 'result' | 'error';
+type ScanState = 'idle' | 'previewing' | 'guess' | 'result' | 'error';
 
 /**
  * What the scanner hands back when the user adds the card: the card, the printing to
@@ -58,6 +66,8 @@ const ALPHA = 0.25; // smoothing factor for bounding box
   selector: 'app-card-scanner',
   standalone: true,
   imports: [
+    TileArtComponent,
+    LoadErrorComponent,
     CommonModule,
     ManaCostComponent,
     OracleSymbolsPipe,
@@ -67,8 +77,9 @@ const ALPHA = 0.25; // smoothing factor for bounding box
     PrintingLabelPipe,
     PrintingCodePipe,
     TabKeysDirective,
+    SearchInputComponent,
   ],
-  providers: [ScannerSession],
+  providers: [ScannerSession, ScanSearch],
   templateUrl: './card-scanner.component.html',
   styleUrls: ['./card-scanner.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -82,13 +93,17 @@ export class CardScannerComponent implements OnDestroy {
   @Input() target: ScanTarget = 'collection';
   readonly session = inject(ScannerSession);
 
+  readonly lookup = inject(ScanSearch);
+  // A retry can return to preview while the previous frame is still in flight.
+  private generation = 0;
+
   readonly finishes = CARD_FINISHES;
   /** Where the segmented control's thumb sits for each finish: its place in `CARD_FINISHES`. */
   readonly finishIndex = Object.fromEntries(CARD_FINISHES.map((f, i) => [f.value, i])) as Record<
     CardFinish,
     number
   >;
-  /** Finish of the copy in hand. Kept across Scan Again: it is usually the same card. */
+  /** Finish of the copy in hand. Kept across Scan again: it is usually the same card. */
   finish: CardFinish = 'nonfoil';
 
   @ViewChild('videoEl') videoEl!: ElementRef<HTMLVideoElement>;
@@ -123,7 +138,10 @@ export class CardScannerComponent implements OnDestroy {
   private accent = '';
   private stopWatchingAccent: (() => void) | null = null;
   private stableCount = 0;
-  private scanInFlight = false;
+  private readonly pressGuard = new PressGuard();
+  readonly offline = inject(OfflineNoticeService).offline;
+  /** The scan in flight was left: its upload is ended, not only ignored. */
+  private readonly dropped = new Subject<void>();
 
   constructor(
     private gameApi: CardApiService,
@@ -131,7 +149,39 @@ export class CardScannerComponent implements OnDestroy {
     private frames: ScanFrameService,
     private cdr: ChangeDetectorRef,
     private host: ElementRef<HTMLElement>,
-  ) {}
+  ) {
+    // Capture phase, over the backdrop and every control of the dialog.
+    host.nativeElement.addEventListener('click', this.pressGuard.swallow, true);
+    host.nativeElement.addEventListener('keydown', this.pressGuard.holdKey, true);
+  }
+
+  /** The printing is still unknown: an add now would file the card without one. */
+  get addWaits(): boolean {
+    return this.printingsLoading && !this.detectedScryfallId;
+  }
+
+  /** Why there is no printing to choose. It stays up while its own retry runs. */
+  get printingsFailed(): { message: string } | null {
+    return this.printings.length || !this.matchedCard
+      ? null
+      : this.printingsApi.failure(this.matchedCard.oracleId);
+  }
+
+  /** An add now would file the card with no printing: the API named none either. */
+  get addsWithoutPrinting(): boolean {
+    return !this.detectedScryfallId;
+  }
+
+  /** The list came back empty, with no failure to retry. */
+  get noPrintingsNote(): string {
+    if (this.printingsLoading || this.printings.length || this.printingsFailed) return '';
+    const adds = this.addsWithoutPrinting ? ' The card will be added without a printing.' : '';
+    return 'No printings found.' + adds;
+  }
+
+  retryPrintings(): void {
+    this.loadPrintings(this.matchedCard!.oracleId);
+  }
 
   // ---- display helpers --------------------------------
 
@@ -223,8 +273,7 @@ export class CardScannerComponent implements OnDestroy {
 
     this.detectCtx.drawImage(video, 0, 0, DW, DH);
     const imgData = this.detectCtx.getImageData(0, 0, DW, DH);
-    const gray = this.toGray(imgData.data);
-    const edges = this.sobel(gray, DW, DH);
+    const edges = edgeMap(imgData.data, DW, DH);
 
     const xProj = new Float32Array(DW);
     const yProj = new Float32Array(DH);
@@ -256,37 +305,6 @@ export class CardScannerComponent implements OnDestroy {
     if (rw / DW < 0.1 || rh / DH < 0.1) return null;
 
     return { x: x0 / DW, y: y0 / DH, w: rw / DW, h: rh / DH };
-  }
-
-  private toGray(data: Uint8ClampedArray): Float32Array {
-    const gray = new Float32Array(DW * DH);
-    for (let i = 0; i < DW * DH; i++)
-      gray[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
-    return gray;
-  }
-
-  private sobel(gray: Float32Array, w: number, h: number): Float32Array {
-    const out = new Float32Array(w * h);
-    for (let y = 1; y < h - 1; y++)
-      for (let x = 1; x < w - 1; x++) {
-        const i = y * w + x;
-        const gx =
-          -gray[i - w - 1] +
-          gray[i - w + 1] -
-          2 * gray[i - 1] +
-          2 * gray[i + 1] -
-          gray[i + w - 1] +
-          gray[i + w + 1];
-        const gy =
-          -gray[i - w - 1] -
-          2 * gray[i - w] -
-          gray[i - w + 1] +
-          gray[i + w - 1] +
-          2 * gray[i + w] +
-          gray[i + w + 1];
-        out[i] = Math.sqrt(gx * gx + gy * gy);
-      }
-    return out;
   }
 
   private findBounds(proj: Float32Array, len: number, thresh: number): [number, number] | null {
@@ -344,12 +362,7 @@ export class CardScannerComponent implements OnDestroy {
       this.cdr.markForCheck();
     }
 
-    if (
-      this.cardDetected &&
-      this.stableCount >= STABLE_FRAMES &&
-      !this.scanInFlight &&
-      !this.analyzing
-    ) {
+    if (this.cardDetected && this.stableCount >= STABLE_FRAMES && !this.analyzing) {
       this.stableCount = 0;
       this.triggerScan();
     }
@@ -362,9 +375,9 @@ export class CardScannerComponent implements OnDestroy {
   // ---- scan ------------------------------------------------
 
   private async triggerScan(): Promise<void> {
-    if (!this.active || this.state !== 'previewing' || this.scanInFlight) return;
+    if (!this.active || this.state !== 'previewing' || this.analyzing) return;
 
-    this.scanInFlight = true;
+    const scan = this.generation;
     this.scanCount++;
     this.analyzing = true;
     this.scanHint = '';
@@ -374,33 +387,42 @@ export class CardScannerComponent implements OnDestroy {
       // Shrunk to the scanner's caps first: the model bills by the pixel, and the API
       // refuses a frame past them.
       const imageBase64 = await this.frames.capture(this.videoEl.nativeElement);
-      const result = await firstValueFrom(this.gameApi.identifyCard(imageBase64));
+      if (scan !== this.generation) return;
+      const result = await firstValueFrom(
+        this.gameApi.identifyCard(imageBase64).pipe(takeUntil(this.dropped)),
+        { defaultValue: null },
+      );
 
-      if (!this.active || this.state !== 'previewing') return;
+      if (scan !== this.generation) return;
 
       if (result?.cardName) {
+        if (result.verified === false) {
+          this.state = 'guess';
+          // The number read off the card picks the printing of the card taken.
+          this.detectedCollectorNumber = result.collectorNumber ?? null;
+          this.lookup.start(result.cardName);
+          // Drawn first, to see whether the control with focus went with the camera step. A
+          // control that stays ("Filing into", perhaps open) keeps it.
+          this.cdr.detectChanges();
+          if (this.holdFocus()) this.modalEl.nativeElement.scrollTop = 0;
+          return;
+        }
         // The API resolves the name against Scryfall and returns the oracleId, so the
         // card can be loaded directly instead of looking it up by name a second time.
         const card = result.oracleId
           ? await firstValueFrom(this.gameApi.loadCard(result.oracleId)).catch(() => null)
           : await firstValueFrom(this.gameApi.getCardByName(result.cardName)).catch(() => null);
 
-        if (!this.active || this.state !== 'previewing') return;
+        if (scan !== this.generation) return;
 
         if (card) {
-          this.detectedName = card.name;
-          this.matchedCard = card;
-          this.selectedPrinting = null;
-          this.printings = [];
           this.detectedCollectorNumber = result.collectorNumber ?? null;
           // Null when the API could not pin down the printing. Previously this carried
           // the model's set guess, which was frequently wrong and mis-selected the
           // printing below; no value is better than a wrong one.
           this.detectedSetName = result.setName ?? null;
           this.detectedScryfallId = result.scryfallId ?? null;
-          this.state = 'result';
-          this.cdr.markForCheck();
-          this.loadPrintings(card.oracleId);
+          this.review(card);
           return;
         }
         this.scanHint = `"${result.cardName}" — not found`;
@@ -411,86 +433,85 @@ export class CardScannerComponent implements OnDestroy {
         this.scanHint = 'No card detected';
       }
     } catch (err) {
+      if (scan !== this.generation) return;
       // Provider failures now surface as HTTP errors carrying ProblemDetails rather
       // than a 200 with an `error` field, so read the reason off the response.
       this.scanHint = describeAiError(err, 'Scan failed');
       console.error('[CardScanner] scan failed', err);
     } finally {
-      this.analyzing = false;
-      this.scanInFlight = false;
-      this.stableCount = 0;
-      this.cdr.markForCheck();
+      if (scan === this.generation) {
+        this.analyzing = false;
+        this.stableCount = 0;
+        this.cdr.markForCheck();
+      }
     }
   }
 
   scanNow(): void {
-    if (!this.cardDetected || this.analyzing || this.scanInFlight) return;
+    if (!this.cardDetected || this.analyzing) return;
     this.triggerScan();
+  }
+
+  choose(card: CardDto, press?: MouseEvent): void {
+    this.pressGuard.arm('choose', press);
+    this.review(card);
+    const modal = this.modalEl.nativeElement;
+    modal.scrollTop = 0;
+    modal.focus({ preventScroll: true });
+  }
+
+  /** Keep focus in the dialog, where Escape and Tab work, when its control went away. */
+  private holdFocus(): boolean {
+    const modal = this.modalEl.nativeElement;
+    if (modal.contains(document.activeElement)) return false;
+    // mutation-gate equivalent `{}`: the dialog is on screen whenever it is focused, so nothing scrolls
+    // mutation-gate equivalent `false`: the dialog is on screen whenever it is focused, so nothing scrolls
+    modal.focus({ preventScroll: true });
+    return true;
+  }
+
+  private review(card: CardDto): void {
+    this.detectedName = card.name;
+    this.matchedCard = card;
+    this.state = 'result';
+    this.cdr.markForCheck();
+    this.loadPrintings(card.oracleId);
   }
 
   // ---- printings ----------------------------------------
 
   private async loadPrintings(oracleId: string): Promise<void> {
+    const scan = this.generation;
     this.printingsLoading = true;
     this.cdr.markForCheck();
-    try {
-      const printings = await firstValueFrom(this.printingsApi.get(oracleId));
-      this.printings = printings ?? [];
+    const printings = await firstValueFrom(this.printingsApi.get(oracleId)).catch(() => []);
+    if (scan !== this.generation) return;
+    this.printings = printings ?? [];
+    this.printingsLoading = false;
+    this.cdr.markForCheck();
 
-      // Auto-select the best matching printing
-      if (this.printings.length > 0) {
-        const col = normalizeCollectorNumber(this.detectedCollectorNumber);
-        const setLower = this.detectedSetName?.toLowerCase();
-
-        const nameMatch = (p: PrintingDto) => {
-          if (!setLower || !p.setName) return false;
-          const pn = p.setName.toLowerCase();
-          return pn === setLower || pn.includes(setLower) || setLower.includes(pn);
-        };
-
-        // Best: the API already resolved the exact printing, so trust it outright.
-        const byId = this.detectedScryfallId
-          ? this.printings.find((p) => p.scryfallId === this.detectedScryfallId)
-          : null;
-
-        // Then: set name and collector number agree
-        const exact =
-          !byId && col && setLower
-            ? this.printings.find(
-                (p) => nameMatch(p) && normalizeCollectorNumber(p.collectorNumber) === col,
-              )
-            : null;
-
-        // Fallback: set name alone
-        const bySet = !byId && !exact && setLower ? this.printings.find((p) => nameMatch(p)) : null;
-
-        // Fallback: collector number alone. Normalised on both sides -- the reading off
-        // the card is often zero-padded ("0082") where Scryfall stores "82".
-        const byNum =
-          !byId && !exact && !bySet && col
-            ? this.printings.find((p) => normalizeCollectorNumber(p.collectorNumber) === col)
-            : null;
-
-        // Use best match, fall back to first printing so something is always selected
-        this.selectedPrinting = byId ?? exact ?? bySet ?? byNum ?? this.printings[0];
-      }
-    } catch {
-      this.printings = [];
-    } finally {
-      this.printingsLoading = false;
-      this.cdr.markForCheck();
-      // Let Angular render the strip, then scroll the selected thumb into view
-      setTimeout(() => {
-        this.cdr.detectChanges();
-        this.scrollSelectedIntoView();
-      }, 50);
+    // Auto-select the best matching printing
+    if (this.printings.length > 0) {
+      this.selectedPrinting = matchPrinting(this.printings, {
+        scryfallId: this.detectedScryfallId,
+        setName: this.detectedSetName,
+        collectorNumber: this.detectedCollectorNumber,
+      });
+      this.revealPrinting();
     }
   }
 
   selectPrinting(p: PrintingDto): void {
     this.selectedPrinting = p;
     this.cdr.markForCheck();
+    this.revealPrinting();
+  }
+
+  // Let Angular render the strip, then scroll the selected thumb into view.
+  private revealPrinting(): void {
+    const scan = this.generation;
     setTimeout(() => {
+      if (scan !== this.generation) return;
       this.cdr.detectChanges();
       this.scrollSelectedIntoView();
     }, 50);
@@ -510,19 +531,27 @@ export class CardScannerComponent implements OnDestroy {
 
   // ---- confirm / retry / close -------------------------
 
-  confirm(): void {
-    if (!this.matchedCard) return;
+  confirm(press?: MouseEvent): void {
+    if (!this.matchedCard || this.addWaits) return;
     // The picked printing wins; without a printing list, the one the API identified.
     const scryfallId = this.selectedPrinting?.scryfallId ?? this.detectedScryfallId;
     const { oracleId, name } = this.matchedCard;
     const storageLocationId = this.session.location();
     this.cardFound.emit({ oracleId, scryfallId, finish: this.finish, storageLocationId });
+    // A second press of this one would fall on the backdrop, which closes the scanner.
+    // mutation-gate equivalent `""`: the guard only asks whether the action is 'choose'
+    this.pressGuard.arm('add', press);
     // The session goes on: back to the camera for the next card, into the same location.
     this.session.sent(name, this.target);
     this.retry();
   }
 
   retry(): void {
+    this.generation++;
+    this.dropped.next();
+    this.lookup.reset();
+    this.printingsLoading = false;
+    if (this.rafId !== null) cancelAnimationFrame(this.rafId);
     this.matchedCard = null;
     this.selectedPrinting = null;
     this.printings = [];
@@ -532,19 +561,14 @@ export class CardScannerComponent implements OnDestroy {
     this.detectedName = '';
     this.scanHint = '';
     this.analyzing = false;
-    this.scanInFlight = false;
     this.stableCount = 0;
     this.smoothed = null;
     this.cardDetected = false;
     this.state = 'previewing';
     this.cdr.markForCheck();
     setTimeout(() => {
-      // The button pressed went with the review: keep focus in the dialog, where Escape and
-      // Tab still work, rather than on the page under it.
-      const modal = this.modalEl.nativeElement;
-      // mutation-gate equivalent `{}`: the dialog is on screen whenever it is focused, so nothing scrolls
-      // mutation-gate equivalent `false`: the dialog is on screen whenever it is focused, so nothing scrolls
-      if (!modal.contains(document.activeElement)) modal.focus({ preventScroll: true });
+      // The button pressed went with the review.
+      this.holdFocus();
       if (this.stream && this.videoEl?.nativeElement) {
         this.videoEl.nativeElement.srcObject = this.stream;
         this.videoEl.nativeElement.play().then(() => {
@@ -566,6 +590,9 @@ export class CardScannerComponent implements OnDestroy {
   }
 
   private stopCamera(): void {
+    this.generation++;
+    this.dropped.next();
+    this.lookup.reset();
     this.active = false;
     this.stopWatchingAccent?.();
     this.stopWatchingAccent = null;

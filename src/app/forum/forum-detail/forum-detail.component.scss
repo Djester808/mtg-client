@@ -7,9 +7,13 @@
 // The page's own buttons wear the control system (MtgEngine#500): the back link, Copy to My
 // Decks and Delete Post share one `ctl-button` rule, as the collection page does, and the
 // primary adds only its colours. Each separate include repeats the whole frame in the sheet.
-// A comment's Edit and Delete join them (MtgEngine#532).
+// A comment's Edit and Delete join them (MtgEngine#532), as do the buttons that send one, so
+// Post, Save, Cancel and Load more are one size with one label (MtgEngine#1092).
 .back-btn,
 .copy-deck-btn,
+.load-more-comments,
+.comment-submit-btn,
+.comment-cancel-btn,
 .comment-action-btn {
   @include ctl-button;
   // At 200% text on a 320 px phone "← Community Decks" and "Copy to My Decks" are wider than
@@ -91,6 +95,12 @@ $fd-page-width: 1300px;
 
 // A photo overlay, so it stays translucent: the page's void colour fades from 30% at the top
 // to 85% at the bottom, over whatever art the deck has.
+.header-art {
+  position: absolute;
+  inset: 0;
+  --tile-position: center;
+}
+
 .header-overlay {
   position: absolute;
   inset: 0;
@@ -114,11 +124,15 @@ $fd-page-width: 1300px;
 
 .header-flex {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-end;
   gap: 24px;
 }
 
 .fd-commander-wrap {
+  padding: 0;
+  border: 0;
+  background: none;
   flex-shrink: 0;
   width: 160px;
   position: relative;
@@ -127,16 +141,19 @@ $fd-page-width: 1300px;
   align-self: flex-end;
   cursor: pointer;
 
-  &:hover .fd-commander-hint {
+  &:hover .fd-commander-hint,
+  &:focus-visible .fd-commander-hint {
     opacity: 1;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
   }
 }
 
 .fd-commander-img {
-  width: 100%;
-  display: block;
-  border-radius: 12px;
-  box-shadow: none;
+  border-radius: inherit;
 }
 
 .fd-commander-hint {
@@ -157,7 +174,9 @@ $fd-page-width: 1300px;
 
 .header-text {
   @include title-box;
-  flex: 1;
+  // Narrower than this (in its own text size) the column goes under the card: beside it, at
+  // 320 px and 200% text, words broke and the Copy button was drawn over the card.
+  flex: 1 1 8.5em;
 }
 
 .fd-commander-name {
@@ -261,6 +280,7 @@ $fd-page-width: 1300px;
   display: inline-block;
   width: 12px;
   height: 12px;
+  box-sizing: border-box;
   border: 2px solid currentColor;
   border-right-color: transparent;
   border-radius: 50%;
@@ -514,6 +534,8 @@ app-card-grid-filters.cgf-covering .cgf-group {
 }
 
 .visual-card-img {
+  position: relative;
+  overflow: hidden;
   width: calc(100px * var(--zoom, 1));
   height: calc(140px * var(--zoom, 1));
   border-radius: 7px;
@@ -530,20 +552,10 @@ app-card-grid-filters.cgf-covering .cgf-group {
     border-color: var(--accent-30);
     z-index: layers.local(2);
   }
-
-  &.no-image {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    background: var(--bg-raised);
-  }
 }
 
-// The stand-in glyph on a card with no art. --border-subtle reads at 3:1 on the tile; the
-// brown it was drawn in read at about 1.5:1.
-.visual-placeholder {
-  font-size: calc(22px * var(--text-scale, 1));
-  color: var(--border-subtle);
+.visual-card-wrap:has(.visual-qty-badge) .fixed-face {
+  --tile-name-top: calc(12px + 16px * var(--text-scale, 1));
 }
 
 // Over card art of any colour, so a dark scrim. 80%, not the checkbox's 78% --check-scrim:
@@ -676,6 +688,13 @@ app-card-grid-filters.cgf-covering .cgf-group {
     border-bottom: none;
     padding-bottom: 0;
   }
+
+  // Focus lands on a comment after the last "Load more": the ring stands clear of its words.
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 4px;
+    border-radius: 4px;
+  }
 }
 
 .comment-header {
@@ -761,80 +780,90 @@ app-card-grid-filters.cgf-covering .cgf-group {
   word-break: break-word;
 }
 
-.comment-edit {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
+.comment-label {
+  @include ctl-caption;
+  display: block;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+  margin-bottom: 4px;
+}
+
+.comment-note {
+  margin: 0 0 8px;
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+
+  &:empty {
+    margin: 0;
+  }
+}
+
+.comment-older {
+  display: block;
+  white-space: pre-wrap;
+  color: var(--text-secondary);
 }
 
 .comment-edit-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .comment-textarea {
+  @include ctl-field;
+  // Keep three lines and vertical resize, with the shared field height as the floor.
+  display: block;
   width: 100%;
-  background: var(--bg-raised);
-  // A form field's edge (_form-controls.scss form-edge): --border-subtle reads at 3:1; the
-  // shared --ctl-border is about 1.5:1 until MtgEngine#454.
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  color: var(--text-primary);
-  font-size: calc(13px * var(--text-scale, 1));
-  font-family: inherit;
-  padding: 10px 12px;
+  height: auto;
+  min-height: var(--ctl-h);
+  padding-block: 8px;
+  margin-bottom: 8px;
   resize: vertical;
   line-height: 1.5;
-  box-sizing: border-box;
-  transition: border-color 0.15s;
-
-  // The focus edge is the full accent: at 40% it read at under 2:1 on the field.
-  &:focus {
-    outline: none;
-    border-color: var(--accent);
-  }
-
-  // --text-dim reads at 4.5:1 or better on the field; the brown it was drawn in, about 2.3:1.
-  &::placeholder {
-    color: var(--text-dim);
-  }
+  // The frame's 600 is a label's weight; what the reader types is running text.
+  font-weight: 400;
 }
 
+// Post and Save are the main action: the filled one.
 .comment-submit-btn {
-  padding: 8px 16px;
-  background: var(--accent);
-  border: none;
-  @include ctl-filled-forced(8px, 16px);
-  border-radius: 7px;
-  color: var(--on-accent);
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 700;
-  font-family: var(--font-display);
-  letter-spacing: 0.06em;
-  cursor: pointer;
-  transition: background 0.15s;
-  // The primary's hover fill, darker: the lighter #ca33e9 it used put the white label under 4.5:1.
-  &:hover:not(:disabled) {
-    background: var(--accent-hover);
-  }
-  &:disabled {
-    opacity: 0.4;
-    cursor: not-allowed;
+  @include ctl-button-variant(primary);
+
+  // Busy is held, not off: it keeps its full colour (global.scss).
+  &[aria-busy='true'] {
+    opacity: 1;
+    cursor: progress;
   }
 }
 
-.comment-cancel-btn {
-  padding: 8px 14px;
-  background: transparent;
-  border: 1px solid var(--ctl-border);
-  border-radius: 7px;
-  color: var(--text-dim);
-  font-size: calc(12px * var(--text-scale, 1));
-  cursor: pointer;
-  transition: all 0.15s;
-  &:hover {
-    border-color: var(--ctl-border-hover);
-    color: var(--text-primary);
+.load-more-comments {
+  display: flex;
+  width: max-content;
+  margin-bottom: 8px;
+}
+
+// Save is as wide as it will be while saving, so the row does not move when it starts.
+.comment-save-btn {
+  display: inline-grid;
+  place-content: center;
+  place-items: center;
+
+  .save-label,
+  &::after {
+    grid-area: 1 / 1;
+  }
+  .save-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+  // The spinner and its gap, then the word.
+  &::after {
+    content: 'Saving…';
+    padding-left: 20px;
+    visibility: hidden;
   }
 }
 

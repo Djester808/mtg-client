@@ -1,3 +1,4 @@
+import { CardFinish } from '../../models/collection.models';
 import { createActionGroup, emptyProps, props } from '@ngrx/store';
 import {
   CollectionCardDto,
@@ -30,15 +31,17 @@ export const DeckActions = createActionGroup({
       name: string;
       coverUri: string | null;
       format: string | null;
+      ticket?: number;
     }>(),
-    'Create Deck Success': props<{ deck: DeckDetailDto }>(),
-    'Create Deck Failure': props<{ error: string }>(),
+    'Create Deck Success': props<{ deck: DeckDetailDto; answers?: number }>(),
+    'Create Deck Failure': props<{ error: string; answers?: number }>(),
 
     // Update meta (name / cover / format / commander / tags / notes)
     // A merge patch: only the fields present are sent and changed (see UpdateDeckRequest).
-    'Update Deck Meta': props<{ id: string } & UpdateDeckRequest>(),
-    'Update Deck Meta Success': props<{ deck: DeckDetailDto }>(),
-    'Update Deck Meta Failure': props<{ error: string }>(),
+    // `ticket` and `answers` pair a write with its answer for a caller that waits (save-answer.ts).
+    'Update Deck Meta': props<{ id: string; ticket?: number } & UpdateDeckRequest>(),
+    'Update Deck Meta Success': props<{ deck: DeckDetailDto; answers?: number }>(),
+    'Update Deck Meta Failure': props<{ error: string; answers?: number }>(),
 
     // Delete
     // `name` is what the undo banner says was deleted.
@@ -55,9 +58,17 @@ export const DeckActions = createActionGroup({
 
     // The server's Commander verdict, rechecked after each card edit lands.
     'Refresh Legality Success': props<{ deckId: string; legality: DeckLegalityDto | null }>(),
+    'Refresh Legality Failure': props<{ deckId: string; error: string }>(),
+    // The reader's "Try again" after a check that did not finish.
+    'Recheck Legality': props<{ deckId: string }>(),
 
     // Build sends relative edits, ordered across adds, decrements and removals.
-    'Build Step': props<{ deckId: string; row: CollectionCardDto; delta: 1 | -1 }>(),
+    'Build Step': props<{
+      deckId: string;
+      row: CollectionCardDto;
+      delta: 1 | -1;
+      finish?: CardFinish;
+    }>(),
     'Build Settled': props<{ deckId: string; card: CollectionCardDto | null; error?: string }>(),
 
     'Build Recovery Failed': props<{ deckId: string; error: string }>(),
@@ -73,7 +84,7 @@ export const DeckActions = createActionGroup({
       cardId: string;
       request: UpdateCollectionCardRequest;
     }>(),
-    'Update Card Success': props<{ deckId: string; card: CollectionCardDto }>(),
+    'Update Card Success': props<{ restore?: boolean; deckId: string; card: CollectionCardDto }>(),
     'Update Card Failure': props<{ deckId: string; error: string }>(),
 
     // Remove card

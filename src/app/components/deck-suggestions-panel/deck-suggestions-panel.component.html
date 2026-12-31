@@ -8,18 +8,8 @@
 <!-- Commander context bar -->
 <div class="sugg-commander" *ngIf="commanderCard">
   <div class="sugg-cmdr-id">
-    <div
-      class="sugg-card-art-wrap sugg-cmdr-art-wrap"
-      [class.is-loading]="artOf(commanderCard) && !isImageLoaded(artOf(commanderCard))"
-    >
-      <img
-        class="sugg-card-art"
-        *ngIf="artOf(commanderCard) as src"
-        [src]="src"
-        alt=""
-        (load)="onImageSettled(src)"
-        (error)="onImageSettled(src)"
-      />
+    <div class="sugg-card-art-wrap sugg-cmdr-art-wrap">
+      <app-tile-art framed class="sugg-card-art" *ngIf="artOf(commanderCard) as src" [src]="src" />
     </div>
     <div class="sugg-cmdr-info">
       <span class="sugg-cmdr-name">{{ commanderCard.name }}</span>
@@ -134,17 +124,12 @@
         *ngFor="let s of cardsFor(cat.key); trackBy: trackByCardName"
         (click)="openDetail(s, $event)"
       >
-        <div
-          class="sugg-card-art-wrap"
-          [class.is-loading]="artOf(s.card) && !isImageLoaded(artOf(s.card))"
-        >
-          <img
+        <div class="sugg-card-art-wrap">
+          <app-tile-art
+            framed
             class="sugg-card-art"
             *ngIf="artOf(s.card) as src; else artPlaceholder"
             [src]="src"
-            alt=""
-            (load)="onImageSettled(src)"
-            (error)="onImageSettled(src)"
           />
           <ng-template #artPlaceholder>
             <div class="sugg-art-placeholder">◈</div>
@@ -220,16 +205,17 @@
     (click)="$event.stopPropagation()"
     (keydown.escape)="closeMore()"
   >
-    <div class="sugg-more-header" [style.--accent]="moreCategory.accent">
-      <i class="bi" [ngClass]="moreCategory.icon" aria-hidden="true"></i>
-      <span id="sugg-more-title">{{ moreCategory.label }}</span>
-      <span class="sugg-more-total" *ngIf="moreTotal">
-        {{ moreTotal }} card{{ moreTotal === 1 ? '' : 's'
-        }}<ng-container *ngIf="scoringInFlight"> · scoring…</ng-container>
-      </span>
+    <div class="sugg-more-header">
+      <div class="sugg-more-heading">
+        <h2 id="sugg-more-title">{{ moreCategory.label }}</h2>
+        <span class="sugg-more-total" *ngIf="moreTotal">
+          {{ moreTotal }} card{{ moreTotal === 1 ? '' : 's'
+          }}<ng-container *ngIf="scoringInFlight"> · scoring…</ng-container>
+        </span>
+      </div>
       <button
         type="button"
-        class="sugg-more-close"
+        class="sugg-more-close modal-close-btn"
         (click)="closeMore()"
         title="Close"
         aria-label="Close"
@@ -340,17 +326,12 @@
         *ngFor="let c of displayCards; trackBy: trackCandidate"
         (click)="openCandidateDetail(c, $event)"
       >
-        <div
-          class="sugg-card-art-wrap"
-          [class.is-loading]="artOf(c.card) && !isImageLoaded(artOf(c.card))"
-        >
-          <img
+        <div class="sugg-card-art-wrap">
+          <app-tile-art
+            framed
             class="sugg-card-art"
             *ngIf="artOf(c.card) as src; else morePlaceholder"
             [src]="src"
-            alt=""
-            (load)="onImageSettled(src)"
-            (error)="onImageSettled(src)"
           />
           <ng-template #morePlaceholder><div class="sugg-art-placeholder">◈</div></ng-template>
         </div>
@@ -459,36 +440,28 @@
   [primaryScryfallId]="selectedSuggestion!.scryfallId"
   (closed)="closeDetail()"
 >
-  <div extra class="sugg-modal-extra">
-    <!-- Confirmation states shown while the modal plays its exit after Add/Remove. -->
-    <button
-      class="sugg-modal-add-btn sugg-modal-add-btn--confirm"
-      *ngIf="modalCloseAction === 'added'"
-      disabled
-    >
-      <i class="bi bi-check-lg"></i> Added to Deck
-    </button>
-    <button
-      class="sugg-modal-add-btn sugg-modal-add-btn--confirm sugg-modal-add-btn--confirm-remove"
-      *ngIf="modalCloseAction === 'removed'"
-      disabled
-    >
-      <i class="bi bi-check-lg"></i> Removed
-    </button>
-    <button
-      class="sugg-modal-add-btn"
-      *ngIf="!modalCloseAction && !isInDeck(selectedSuggestion!)"
-      [disabled]="!selectedSuggestion!.scryfallId"
-      (click)="addAndClose(selectedSuggestion!)"
-    >
-      <i class="bi bi-plus-lg"></i> Add to Deck
-    </button>
-    <button
-      class="sugg-modal-add-btn sugg-modal-add-btn--remove"
-      *ngIf="!modalCloseAction && isInDeck(selectedSuggestion!)"
-      (click)="removeAndClose(selectedSuggestion!)"
-    >
-      <i class="bi bi-dash-lg"></i> Remove from Deck
-    </button>
-  </div>
+  <!-- Keep the result on the action during the modal's exit. -->
+  <app-card-actions
+    extra
+    [board]="modalCloseAction ? closingBoard : (suggestionBoard(selectedSuggestion!) ?? 'main')"
+    [remove]="modalCloseAction ? modalCloseAction === 'removed' : isInDeck(selectedSuggestion!)"
+    [done]="!!modalCloseAction"
+    [blocked]="
+      !!modalCloseAction || (!isInDeck(selectedSuggestion!) && !selectedSuggestion!.scryfallId)
+    "
+    [label]="
+      modalCloseAction === 'added'
+        ? 'Added to Main'
+        : modalCloseAction === 'removed'
+          ? 'Removed'
+          : isInDeck(selectedSuggestion!)
+            ? removalLabel(selectedSuggestion!)
+            : ''
+    "
+    (action)="
+      isInDeck(selectedSuggestion!)
+        ? removeAndClose(selectedSuggestion!)
+        : addAndClose(selectedSuggestion!)
+    "
+  />
 </app-card-modal>

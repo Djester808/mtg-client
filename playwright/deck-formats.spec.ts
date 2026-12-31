@@ -18,7 +18,14 @@ import {
 } from './support/kit';
 import { deck100 } from './support/deck-100';
 import deckFixture from './fixtures/deck-detail.json';
-import { DECK_READY, moreItem, openCommander, openInsights, pickMore } from './support/deck-page';
+import {
+  openDeckFormat,
+  DECK_READY,
+  moreItem,
+  openCommander,
+  openInsights,
+  pickMore,
+} from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 
 // MtgEngine#844: a deck without a commander can add cards and keep notes, Stats marks the size
@@ -150,6 +157,18 @@ test('a Modern deck reads and saves its notes', async ({ page, context }) => {
   await expect.poll(() => saved).toContain('Sideboard the sweepers.');
 });
 
+// MtgEngine#1158: one panel for every format; a format without commanders has no Commander tab.
+test('the panel of a Modern deck offers Rules and Insights only', async ({ page, context }) => {
+  await openDeck(page, context, { format: 'modern', count: 61 });
+  await openInsights(page);
+  await expect(page.locator('.side-panel .panel-tabs [role=tab]')).toHaveText([
+    'Rules',
+    'Insights',
+  ]);
+  await settle(page);
+  await capture(page, 'modern-insights-tabs');
+});
+
 test('a deck with no format saves its notes from the keyboard', async ({ page, context }) => {
   const saved = await openDeck(page, context, { format: null, count: 3 });
   await page.locator('.deck-more-btn').press('Enter');
@@ -165,7 +184,7 @@ test('a deck with no format saves its notes from the keyboard', async ({ page, c
 test('a Commander deck keeps its Commander drawer', async ({ page, context }) => {
   await openDeck(page, context, { format: 'commander', count: 100 });
   await openCommander(page);
-  await expect(page.locator('.side-panel-title')).toHaveText(/Commander/);
+  await expect(page.locator('.side-panel [role=tab][aria-selected=true]')).toHaveText('Commander');
   await expect(page.locator('.side-panel .cp-portrait-wrap')).toBeVisible();
   await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible();
   // One button that adds cards, the header's.
@@ -198,18 +217,21 @@ for (const [format, count, says, over] of [
 
 test('the deck page and the list dialogs offer the same formats', async ({ page, context }) => {
   await openDeck(page, context, { format: 'modern', count: 3 });
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await expect(page.locator('.format-menu-item')).toHaveText(['No Format', ...FORMATS]);
 
   await openScreen(page, context, 'decks');
   for (const [opener, dialog] of [
     ['New Deck', /New Deck/],
-    ['Import', /Import Deck/],
+    ['Import', /Import deck/],
   ] as const) {
     await page.getByRole('button', { name: opener }).first().click();
     const open = page.getByRole('dialog', { name: dialog });
-    await formatButton(open, 'No format').click();
-    await expect(page.getByRole('option')).toHaveText(['No format', ...FORMATS]);
+    // A list opened while the window still slides in can close again under a late scroll.
+    await settle(open);
+    const first = opener === 'Import' ? 'From the list' : 'No format';
+    await formatButton(open, first).click();
+    await expect(page.getByRole('option')).toHaveText([first, ...FORMATS]);
     await settle(page);
     await capture(page, `dialog-${opener.replace(' ', '-')}`);
     // Escape closes the list first, then the dialog.
@@ -236,7 +258,7 @@ const formatButton = (dialog: Locator, chosen: string) =>
 
 /** Chooses `label` in the deck page's format menu. */
 async function chooseFormat(page: Page, label: string) {
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   await page.getByRole('menuitemradio', { name: label, exact: true }).click();
 }
 
@@ -252,11 +274,12 @@ for (const fails of [false, true]) {
       // Held: never answered.
     });
     await chooseFormat(page, 'Modern');
+    await page.locator('.side-panel-close').click();
     await openInsights(page);
     const total = page.locator('.stat-row', { hasText: 'Total Cards' }).locator('.stat-val');
     if (fails) {
       // The deck is Commander again, so Commander's limit is the right one.
-      await expect(page.locator('.format-btn')).toHaveText(/Commander/);
+      await expect(page.locator('.deck-status-btn')).toHaveText(/Commander/);
       await expect(total).toHaveText('61 of 100');
       return;
     }
@@ -265,7 +288,7 @@ for (const fails of [false, true]) {
   });
 }
 
-test('the Notes drawer stays open between two formats without a commander', async ({
+test('changing format from Notes switches to Rules and keeps focus on Format', async ({
   page,
   context,
 }, info) => {
@@ -274,7 +297,7 @@ test('the Notes drawer stays open between two formats without a commander', asyn
   await openDeck(page, context, { format: 'modern', count: 3 });
   await pickMore(page, 'Notes');
   await chooseFormat(page, 'Pauper');
-  await expect(page.getByRole('textbox', { name: 'Notes' })).toBeVisible();
+  await expect(page.locator('.side-panel.is-open .format-btn')).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.activeElement?.outerHTML.slice(0, 160)))
     .toContain('format-btn');
@@ -487,7 +510,8 @@ for (const [name, opener] of [
         await capture(page, `closed-${shot}`);
         await button.click();
         const options = page.getByRole('option');
-        await expect(options, where).toHaveText(['No format', ...FORMATS]);
+        const first = name === 'Import Deck' ? 'From the list' : 'No format';
+        await expect(options, where).toHaveText([first, ...FORMATS]);
         await settle(page);
         await capture(page, `open-${shot}`);
         const panel = (await page.locator('.asm-menu section').boundingBox())!;
@@ -515,7 +539,7 @@ for (const [name, opener] of [
         await expect(button).toHaveAccessibleName('Format: Pauper');
         await expect(button).toBeFocused();
         // The longest names are whole on the button: a line may break between words only.
-        for (const label of ['No format', 'Commander', 'Oathbreaker']) {
+        for (const label of [first, 'Commander', 'Oathbreaker']) {
           await button.click();
           await page.getByRole('option', { name: label, exact: true }).click();
           await expect(button).toHaveAccessibleName(`Format: ${label}`);

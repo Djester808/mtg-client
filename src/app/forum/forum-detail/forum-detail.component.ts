@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
   Component,
   OnInit,
@@ -13,8 +14,10 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, Subject, from, of, switchMap, concatMap, toArray, takeUntil } from 'rxjs';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { AppState } from '../../store';
 import { ForumActions } from '../../store/forum/forum.actions';
+import { CommentBoxes } from './comment-boxes';
 import {
   selectActiveForumPost,
   selectForumPostLoading,
@@ -48,6 +51,7 @@ import {
   SelectMenuOption,
 } from '../../components/select-menu/select-menu.component';
 import { CardFilters } from '../../models/card-filters';
+import { libraryLimits } from '../../models/library-limits';
 import {
   BoardKey,
   BoardSwitchComponent,
@@ -64,6 +68,7 @@ import {
   selector: 'app-forum-detail',
   standalone: true,
   imports: [
+    TileArtComponent,
     LoadErrorComponent,
     CommonModule,
     FormsModule,
@@ -79,12 +84,13 @@ import {
     ConfirmDialogComponent,
     CardOpenDirective,
     TabKeysDirective,
+    LoadMoreDirective,
   ],
   templateUrl: './forum-detail.component.html',
   styleUrls: ['./forum-detail.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class ForumDetailComponent implements OnInit, OnDestroy {
+export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDestroy {
   post$: Observable<ForumPostDetail | null>;
   loading$: Observable<boolean>;
   error$: Observable<string | null>;
@@ -92,7 +98,6 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   username$: Observable<string | null>;
 
   readonly failure$ = this.store.select(selectPostFailure);
-  private postId = '';
   recover(missing: boolean): void {
     if (missing) void this.router.navigate(['/community/forum']);
     else this.store.dispatch(ForumActions.loadPost({ id: this.postId }));
@@ -101,14 +106,14 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
   @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
-  loadMoreComments(id: string, offset: number): void {
+  /** `appLoadMore` holds a second press and places the focus after the last page. */
+  loadMoreComments(id: string, offset: number, press: MouseEvent): void {
+    // A click made by a key has no click count.
+    this.pressedByKey = press.detail === 0;
     this.store.dispatch(ForumActions.loadMoreComments({ id, offset }));
   }
 
   currentUsername: string | null = null;
-  commentDraft = '';
-  editingCommentId: string | null = null;
-  editDraft = '';
   activeTab: 'main' | 'side' | 'maybe' = 'main';
   viewMode: 'list' | 'visual' | 'text' = 'list';
   /** Widened from type/cmc/name to the full set now that grouping is the shared one. */
@@ -143,6 +148,7 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
     private prefs: PreferencesApiService,
     private gridFilter: CardGridFilterService,
   ) {
+    super();
     this.post$ = this.store.select(selectActiveForumPost);
     this.loading$ = this.store.select(selectForumPostLoading);
     this.error$ = this.store.select(selectForumError);
@@ -183,19 +189,22 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
 
     this.route.paramMap.pipe(takeUntil(this.destroy$)).subscribe((params) => {
       const id = params.get('id');
-      this.commentDraft = '';
-      this.cancelEdit();
+      this.forgetTyped();
       this.closeCard();
       this.copyState = 'idle';
       if (id) {
         this.postId = id;
+        this.restoreTyped();
         this.store.dispatch(ForumActions.loadPost({ id }));
       }
     });
     this.username$.pipe(takeUntil(this.destroy$)).subscribe((u) => {
+      // What one account typed is never shown to the next.
+      if (this.currentUsername && u !== this.currentUsername) this.forgetTyped();
       this.currentUsername = u;
       this.cdr.markForCheck();
     });
+    this.followSends(this.destroy$);
   }
 
   ngOnDestroy(): void {
@@ -396,7 +405,8 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
 
     this.deckApi
       .createDeck({
-        name: `${post.deckName} (Copy)`,
+        // Room for the suffix, and no half of a two-unit character left at the cut.
+        name: `${post.deckName.slice(0, libraryLimits.name - 7).replace(/[\uD800-\uDBFF]$/, '')} (Copy)`,
         format: post.deckFormat,
         commanderOracleId: post.commanderOracleId,
         secondaryCommanderOracleId: post.secondaryCommanderOracleId ?? null,
@@ -501,30 +511,6 @@ export class ForumDetailComponent implements OnInit, OnDestroy {
   /** Delegates to the shared helper; see `utils/time.ts`. */
   timeAgo(dateStr: string): string {
     return relativeTime(dateStr);
-  }
-
-  submitComment(postId: string): void {
-    const content = this.commentDraft.trim();
-    if (!content) return;
-    this.store.dispatch(ForumActions.addComment({ postId, content }));
-    this.commentDraft = '';
-  }
-
-  startEdit(comment: ForumComment): void {
-    this.editingCommentId = comment.id;
-    this.editDraft = comment.content;
-  }
-
-  cancelEdit(): void {
-    this.editingCommentId = null;
-    this.editDraft = '';
-  }
-
-  submitEdit(postId: string, commentId: string): void {
-    const content = this.editDraft.trim();
-    if (!content) return;
-    this.store.dispatch(ForumActions.updateComment({ postId, commentId, content }));
-    this.cancelEdit();
   }
 
   /** The comment waiting on the Delete confirmation, or null when it is closed. */

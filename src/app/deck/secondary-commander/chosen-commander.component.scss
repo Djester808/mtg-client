@@ -1,0 +1,73 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/add-controls' as *;
+:host {
+  @include ctl-label;
+  display: flex;
+  flex-direction: column;
+  gap: 8px 12px;
+  align-items: stretch;
+  min-width: 0;
+}
+.picture {
+  @include card-surface;
+  width: 100%;
+  height: clamp(96px, 22dvh, 220px);
+  padding: 0;
+  border: 0;
+  background: var(--bg-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+  outline: 1px solid transparent;
+  outline-offset: -1px;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: 2px;
+  }
+}
+app-tile-art {
+  --tile-fit: cover;
+  // Faces sit above the middle of an art crop.
+  --tile-position: center 25%;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+}
+.text {
+  min-width: 0;
+  max-width: 100%;
+}
+.copy {
+  overflow-wrap: break-word;
+  line-height: 1.35;
+}
+strong {
+  font-size: calc(15px * var(--text-scale, 1));
+}
+.meta,
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.actions {
+  margin-top: 8px;
+}
+.meta {
+  margin-top: 4px;
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+  gap: 4px 8px;
+}
+.actions button {
+  @include ctl-button;
+  flex: 1 1 0;
+  min-width: max-content;
+  gap: 4px;
+  padding-inline: 8px;
+}
+.actions .remove {
+  color: var(--danger-text);
+}

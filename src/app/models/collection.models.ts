@@ -38,6 +38,7 @@ export interface CollectionCardDto {
 
 /** Moves copies of one card row to another collection; omit quantities to move it whole. */
 export interface MoveCardRequest {
+  seen?: SeenCard;
   targetCollectionId: string;
   quantity?: number | null;
   quantityFoil?: number | null;

@@ -1,25 +1,29 @@
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
-import { TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { ChangeDetectorRef, NO_ERRORS_SCHEMA, signal } from '@angular/core';
+import { By } from '@angular/platform-browser';
+import { DeckImportDialogComponent } from './deck-import-dialog.component';
 import { ReactiveFormsModule } from '@angular/forms';
 import { Router, provideRouter } from '@angular/router';
 import { provideHttpClient } from '@angular/common/http';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DeckListComponent } from './deck-list.component';
 import { DeckActions } from '../../store/deck/deck.actions';
-import { DeckApiService, DeckDto, ImportDeckResult } from '../../services/deck-api.service';
+import { DeckDto } from '../../services/deck-api.service';
 import { EffectsRunner, provideEffects } from '@ngrx/effects';
-import { provideStore, Store } from '@ngrx/store';
+import { Action, ActionsSubject, provideStore, Store } from '@ngrx/store';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { AuthActions } from '../../store/auth/auth.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
 import { DeckEffects } from '../../store/deck/deck.effects';
-import { firstValueFrom, NEVER, of, throwError } from 'rxjs';
+import { firstValueFrom } from 'rxjs';
 import { setPointer, styledFrame } from '../../testing/styled-frame';
 import { settleLayout } from '../../testing/layout-settle';
 import { ToastService } from '../../services/toast.service';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { pressKey } from '../../testing/radio-group';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { answerSave } from '../../testing/answer-save';
 
 function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
   return {
@@ -39,6 +43,12 @@ function makeDeck(overrides: Partial<DeckDto> = {}): DeckDto {
 const INITIAL_STATE = {
   deck: { decks: [], activeDeck: null, loading: false, error: null },
 };
+
+/** The page's Import window, which keeps its draft while closed. */
+const importWindow = (fixture: ComponentFixture<DeckListComponent>) =>
+  fixture.debugElement.query(By.directive(DeckImportDialogComponent));
+const importer = (fixture: ComponentFixture<DeckListComponent>) =>
+  importWindow(fixture).componentInstance as DeckImportDialogComponent;
 
 async function setup() {
   await TestBed.configureTestingModule({
@@ -104,67 +114,6 @@ describe('DeckListComponent — inline rename', () => {
     expect(component.menuDeckId).toBeNull();
   });
 
-  it('commitRename dispatches updateDeckMeta when name changed', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Old Name', coverUri: 'cover.jpg' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = 'New Name';
-    component.commitRename(deck);
-    expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' }),
-    );
-    expect(component.renamingDeckId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when name is unchanged', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Same' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = 'Same';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-    expect(component.renamingDeckId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when the draft is only spaces', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Something' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '   ';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-    expect(component.renamingDeckId).toBeNull();
-  });
-
-  it('commitRename does not dispatch when the draft is empty', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Something' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-
-  it('commitRename saves the name without its surrounding spaces', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Old Name' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '  New Name  ';
-    component.commitRename(deck);
-    expect(store.dispatch).toHaveBeenCalledOnceWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Name' }),
-    );
-  });
-
-  it('commitRename treats the current name with padding as unchanged', async () => {
-    const { component, store } = await setup();
-    const deck = makeDeck({ id: 'deck-1', name: 'Same' });
-    component.renamingDeckId = 'deck-1';
-    component.renameDraft = '  Same  ';
-    component.commitRename(deck);
-    expect(store.dispatch).not.toHaveBeenCalled();
-  });
-
   it('submitFormat dispatches only the new format', async () => {
     const { component, store } = await setup();
     component.formatModalDeck = makeDeck({ id: 'deck-1', commanderOracleId: 'cmdr' });
@@ -173,13 +122,6 @@ describe('DeckListComponent — inline rename', () => {
     expect(store.dispatch).toHaveBeenCalledWith(
       DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' }),
     );
-  });
-
-  it('cancelRename clears renamingDeckId', async () => {
-    const { component } = await setup();
-    component.renamingDeckId = 'deck-1';
-    component.cancelRename();
-    expect(component.renamingDeckId).toBeNull();
   });
 });
 
@@ -206,6 +148,8 @@ describe('DeckListComponent — focus after an inline rename', () => {
         if (action.type !== DeckActions.updateDeckMeta.type) return;
         decks = decks.map((d) => (d.id === action.id ? { ...d, name: action.name } : d));
         show();
+        // The server accepts it at once.
+        answerSave(store.dispatch as jasmine.Spy);
       },
     );
     const menuButton = (name: string): HTMLButtonElement =>
@@ -240,14 +184,6 @@ describe('DeckListComponent — focus after an inline rename', () => {
       menuButton,
     };
   }
-
-  it('Enter on a changed name puts focus on the renamed tile’s menu button', async () => {
-    const { input, type, press, menuButton } = await renaming();
-    type('New Name');
-    press('Enter');
-    expect(input.isConnected).toBeFalse();
-    expect(document.activeElement).toBe(menuButton('New Name'));
-  });
 
   it('Escape puts focus on the same tile’s menu button and keeps the name', async () => {
     const { store, type, press, menuButton } = await renaming();
@@ -289,16 +225,21 @@ describe('DeckListComponent — focus after an inline rename', () => {
   });
 
   it('removes the rename field at once when the rename ends, without waiting for the next change detection', async () => {
-    const { el, component, type } = await renaming();
+    const { el, component, type, store } = await renaming();
     type('New Name');
     component.commitRename(makeDeck({ id: 'deck-1', name: 'Old Name' }));
+    answerSave(store.dispatch as jasmine.Spy);
     expect(el.querySelector('.rename-input')).toBeNull();
   });
 
   it('removes the rename field on the next change detection when focus is sent elsewhere', async () => {
-    const { el, fixture, component, type } = await renaming();
+    const { el, fixture, component, type, store } = await renaming();
     type('New Name');
+    // Focus is on another control when the answer comes.
+    el.querySelector<HTMLElement>('.rename-input')!.blur();
+    el.querySelector<HTMLElement>('.create-btn')!.focus();
     component.commitRename(makeDeck({ id: 'deck-1', name: 'Old Name' }), false);
+    answerSave(store.dispatch as jasmine.Spy);
     fixture.detectChanges();
     expect(el.querySelector('.rename-input')).toBeNull();
   });
@@ -368,9 +309,9 @@ describe('DeckListComponent — cover picker', () => {
   });
 });
 
-// ── Delete / create ──────────────────────────────────────────────────────────
+// ── Delete ───────────────────────────────────────────────────────────────────
 
-describe('DeckListComponent — delete and create', () => {
+describe('DeckListComponent — delete', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   /** Opens the tile menu and clicks Delete, the way a user does. */
@@ -486,23 +427,6 @@ describe('DeckListComponent — delete and create', () => {
     fixture.detectChanges();
     expect(store.dispatch).not.toHaveBeenCalledWith(deleteAction);
     expect(dialog()).toBeNull();
-  });
-
-  it('submitCreate dispatches createDeck with trimmed name', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '  Aggro  ', format: null });
-    component.submitCreate();
-    expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.createDeck({ name: 'Aggro', coverUri: null, format: null }),
-    );
-    expect(component.showCreateForm).toBeFalse();
-  });
-
-  it('submitCreate does not dispatch when form is invalid', async () => {
-    const { component, store } = await setup();
-    component.createForm.setValue({ name: '', format: null });
-    component.submitCreate();
-    expect(store.dispatch).not.toHaveBeenCalled();
   });
 });
 
@@ -650,71 +574,6 @@ describe('DeckListComponent — keyboard and screen readers', () => {
     expect(document.activeElement).toBe(opener);
   });
 
-  it('a failed import moves focus to the way back, and Back returns it to the list field', async () => {
-    const { el, fixture, component } = await withDecks();
-    spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(
-      throwError(() => new Error('boom')),
-    );
-    component.openImportModal();
-    fixture.detectChanges();
-    component.importText = '1 Llanowar Elves';
-    component.submitImport();
-
-    const alert = el.querySelector<HTMLElement>('.import-modal [role="alert"]')!;
-    expect(alert.querySelector('.import-result-title')!.textContent!.trim()).toBe('Import failed');
-    // A failure with nothing to say for itself still says something.
-    expect(alert.querySelector('.import-result-sub')!.textContent!.trim()).toBe('Import failed.');
-    expect(document.activeElement!.textContent!.trim()).toBe('← Back');
-    // The alert reads the error out; Back must not read it a second time.
-    expect(document.activeElement!.hasAttribute('aria-describedby')).toBeFalse();
-
-    (document.activeElement as HTMLButtonElement).click();
-    fixture.detectChanges();
-    expect(component.importState).toBe('idle');
-    expect(document.activeElement).toBe(el.querySelector('.import-textarea'));
-  });
-
-  it('a finished import announces the deck and puts focus on Open Deck', async () => {
-    const { el, fixture, component, store } = await withDecks();
-    spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(
-      of({
-        deck: { ...makeDeck({ id: 'deck-9', name: 'Imported' }), tags: [], notes: null, cards: [] },
-        cardsResolved: 1,
-        cardsTotal: 1,
-        unresolvedCards: [],
-      } as unknown as ImportDeckResult),
-    );
-    component.openImportModal();
-    fixture.detectChanges();
-    component.importText = '1 Llanowar Elves';
-    component.submitImport();
-
-    expect(el.querySelector('.import-modal [role="status"]')!.textContent).toContain('Imported');
-    // The new deck joins the list behind the dialog.
-    expect(store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
-    const focused = document.activeElement as HTMLElement;
-    expect(focused.textContent).toContain('Open Deck');
-    // A status region that arrives with its text is not read by every screen reader, so the
-    // focused button carries the outcome as its description too.
-    const summary = el.querySelector('#' + focused.getAttribute('aria-describedby'))!;
-    expect(summary.textContent).toContain('1 of 1 cards imported');
-  });
-
-  it('the import source tabs are a tab list that arrow keys move through', async () => {
-    const { el, fixture, component } = await withDecks();
-    component.openImportModal();
-    fixture.detectChanges();
-    const tabs = Array.from(el.querySelectorAll<HTMLElement>('.import-modal [role="tab"]'));
-    expect(tabs.map((t) => t.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-    tabs[0].focus();
-    key(tabs[0], 'ArrowRight');
-    fixture.detectChanges();
-    expect(component.importTab).toBe('url');
-    expect(document.activeElement).toBe(tabs[1]);
-    expect(tabs.map((t) => t.getAttribute('tabindex'))).toEqual(['-1', '0']);
-    expect(el.querySelector('[role="tabpanel"]')!.getAttribute('aria-labelledby')).toBe(tabs[1].id);
-  });
-
   // Enter or Escape in the rename field also blurs it (focus goes back to the menu button),
   // and the blur must not save the draft a second time — or, after Escape, at all.
   it('Escape in the rename field cancels without the blur that follows saving the draft', async () => {
@@ -835,9 +694,9 @@ describe('DeckListComponent — keyboard and screen readers', () => {
   });
 });
 
-// ── A name that is cut (MtgEngine#318) ───────────────────────────────────────
+// ── A long name is whole (MtgEngine#1099) ────────────────────────────────────
 
-describe('DeckListComponent — a clamped tile name', () => {
+describe('DeckListComponent — a wrapping tile name', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   async function withNames(names: string[]) {
@@ -854,18 +713,13 @@ describe('DeckListComponent — a clamped tile name', () => {
     return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
   }
 
-  it('wraps a 120-character name instead of running it off the tile, and shows all of it when asked', async () => {
-    const { el, fixture } = await withNames(['A'.repeat(120)]);
+  it('wraps the entire 120-character name without an extra press', async () => {
+    const { el } = await withNames(['A'.repeat(120)]);
     const name = el.querySelector<HTMLElement>('.deck-name')!;
     expect(name.scrollWidth).toBe(name.clientWidth);
-    expect(name.scrollHeight).toBeGreaterThan(name.clientHeight);
-    el.querySelector<HTMLButtonElement>('.name-toggle')!.click();
-    fixture.detectChanges();
+    expect(name.textContent?.trim()).toBe('A'.repeat(120));
+    expect(name.clientHeight).toBeGreaterThan(2 * parseFloat(getComputedStyle(name).lineHeight));
     expect(name.scrollHeight).toBe(name.clientHeight);
-  });
-
-  it('adds no button to a short name', async () => {
-    const { el } = await withNames(['Elves']);
     expect(el.querySelector('.name-toggle')).toBeNull();
   });
 });
@@ -882,11 +736,64 @@ describe('DeckListComponent — offline', () => {
     return { ...ctx, el: ctx.fixture.nativeElement as HTMLElement };
   }
 
+  it('holds saved decks read-only until a real read, and says when one fails (#1110)', async () => {
+    const ctx = await setup();
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, decks: [makeDeck()] } });
+    ctx.fixture.detectChanges();
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const notice = TestBed.inject(OfflineNoticeService);
+    const answer = (action: Action) => {
+      TestBed.inject(ActionsSubject).next(action);
+      ctx.fixture.detectChanges();
+    };
+    notice.showingSaved(1);
+    answer(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
+    notice.reachedServer();
+    ctx.fixture.detectChanges();
+    expect(notice.holding()).toBeTrue();
+
+    answer(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    const panel = el.querySelector('app-load-error.stale-rows')!;
+    expect(panel.textContent).toContain('Showing what was last loaded.');
+    panel.querySelector('button')!.click();
+    expect(ctx.store.dispatch).toHaveBeenCalledWith(DeckActions.loadDecks());
+
+    answer(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
+    expect(el.querySelector('app-load-error.stale-rows')).toBeNull();
+    expect(notice.holding()).toBeFalse();
+    notice.showingSaved(1);
+    answer(DeckActions.loadDecksSuccess({ decks: [makeDeck()] }));
+    ctx.fixture.destroy();
+    expect(notice.holding()).toBeFalse();
+  });
+
+  it('says it once when a saved list with no decks fails to reread (#1110)', async () => {
+    const ctx = await setup();
+    const notice = TestBed.inject(OfflineNoticeService);
+    notice.showingSaved(1);
+    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksSuccess({ decks: [] }));
+    TestBed.inject(ActionsSubject).next(DeckActions.loadDecksFailure({ error: 'No', status: 500 }));
+    ctx.store.setState({ deck: { ...INITIAL_STATE.deck, listLoadFailed: true } });
+    ctx.fixture.detectChanges();
+
+    expect(ctx.fixture.nativeElement.querySelectorAll('app-load-error').length).toBe(1);
+    ctx.fixture.destroy();
+  });
+
   it('says the decks did not load, never "No decks yet", when the list never arrived', async () => {
     const { el } = await failed();
 
     expect(el.textContent).toContain("Your decks didn't load");
     expect(el.textContent).not.toContain('No decks yet');
+  });
+
+  it('says Checking in place of a verdict while a new format saves (MtgEngine#1024)', async () => {
+    const { el, store, fixture } = await failed();
+    const row = makeDeck({ format: 'modern', brokenRuleCount: 0, legalityChecking: true });
+    store.setState({ deck: { ...INITIAL_STATE.deck, decks: [row] } });
+    fixture.detectChanges();
+    expect(el.querySelector('.verdict')!.textContent!.trim()).toBe('Checking…');
+    expect(el.querySelector('.verdict.legal')).toBeNull();
   });
 
   it('says how long to wait after a 429', async () => {
@@ -994,11 +901,13 @@ for (const phone of [false, true]) {
       fixtureEl = null;
     });
 
-    async function open(act: (c: DeckListComponent) => void) {
+    async function open(
+      act: (c: DeckListComponent, f: ComponentFixture<DeckListComponent>) => void,
+    ) {
       const ctx = await setup();
       const el = ctx.fixture.nativeElement as HTMLElement;
       fixtureEl = document.body.appendChild(el);
-      act(ctx.component);
+      act(ctx.component, ctx.fixture);
       // The header button that opens it marks the OnPush view; calling the method does not.
       ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
       ctx.fixture.detectChanges();
@@ -1051,17 +960,23 @@ for (const phone of [false, true]) {
       ctx.component.createForm.patchValue({ name: 'Atraxa' });
       ctx.component.submitCreate();
       expect(ctx.store.dispatch).toHaveBeenCalledOnceWith(
-        DeckActions.createDeck({ name: 'Atraxa', coverUri: null, format: 'commander' }),
+        jasmine.objectContaining(
+          DeckActions.createDeck({ name: 'Atraxa', coverUri: null, format: 'commander' }),
+        ),
       );
     });
 
-    it('Import Deck: the chosen format is the one the import sends', async () => {
-      const ctx = await open((c) => c.openImportModal());
-      const importDeck = spyOn(TestBed.inject(DeckApiService), 'importDeck').and.returnValue(NEVER);
+    it('Import Deck offers detection before all nine formats and accepts a keyboard choice', async () => {
+      const ctx = await open((_, f) => importer(f).openImportModal());
+      expect(ctx.button().getAttribute('aria-label')).toBe('Format: From the list');
+      ctx.button().click();
+      ctx.fixture.detectChanges();
+      expect(texts()).toEqual(['From the list', ...FORMAT_ROWS.slice(1)]);
+      expect(checked()).toEqual(['From the list']);
+      ctx.button().click();
+      await closed();
       await chooseByKeyboard(ctx, 6);
-      ctx.component.importText = '1 Sol Ring';
-      ctx.component.submitImport();
-      expect(importDeck.calls.mostRecent().args[0].format).toBe('modern');
+      expect(importer(ctx.fixture).importFormat).toBe('modern');
     });
 
     it('Set Format: opens on the deck format and Save writes "No format" as null', async () => {
@@ -1108,9 +1023,9 @@ for (const phone of [false, true]) {
     });
 
     it('Import Deck: the format is out of reach while the import runs', async () => {
-      const ctx = await open((c) => c.openImportModal());
-      ctx.component.importState = 'loading';
-      ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      const ctx = await open((_, f) => importer(f).openImportModal());
+      importer(ctx.fixture).importState = 'loading';
+      importWindow(ctx.fixture).injector.get(ChangeDetectorRef).markForCheck();
       ctx.fixture.detectChanges();
       expect(ctx.button().disabled).toBe(true);
       ctx.button().click();
@@ -1264,7 +1179,7 @@ describe('Deck list organisation', () => {
       providers: [
         provideStore({ deck: deckReducer }),
         provideEffects(DeckEffects),
-        provideRouter([]),
+        provideRouter([{ path: 'deck/:id', children: [] }]),
         provideHttpClient(),
         provideHttpClientTesting(),
       ],
@@ -1403,13 +1318,14 @@ describe('Deck list organisation', () => {
       'reports Import after navigation without reopening the result, success=' + success,
       async () => {
         const t = await live(mixed, 'f');
-        t.component.openImportModal();
-        t.component.importName = 'Forests';
-        t.component.importText = '1 Forest';
-        t.component.submitImport();
+        const window = importer(t.fixture);
+        window.openImportModal();
+        window.importName = 'Forests';
+        window.importText = '1 Forest';
+        window.submitImport();
         const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
         expect(req.request.serializeBody()).toBe(
-          JSON.stringify({ name: 'Forests', text: '1 Forest', format: null }),
+          JSON.stringify({ name: 'Forests', text: '1 Forest' }),
         );
         t.fixture.destroy();
         expect(req.cancelled).toBeFalse();
@@ -1418,7 +1334,7 @@ describe('Deck list organisation', () => {
           req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
           t.get().flush([deck, ...mixed]);
           expect(await t.toast()).toEqual([
-            jasmine.objectContaining({ kind: 'success', message: 'Imported Forests.' }),
+            jasmine.objectContaining({ kind: 'success', message: 'Imported “Forests”.' }),
           ]);
         } else {
           req.flush(
@@ -1432,7 +1348,7 @@ describe('Deck list organisation', () => {
             }),
           ]);
         }
-        expect(t.component.importState).toBe('loading');
+        expect(window.importState).toBe('loading');
         expect(localStorage.getItem('deck-folder')).toBe('f');
         t.http.verify();
       },
@@ -1460,8 +1376,8 @@ describe('Deck list organisation', () => {
       if (action === 'move')
         t.component.list.move(decks[0], 'e', () => fail('closed view callback'));
       else {
-        t.component.importText = '1 Forest';
-        t.component.submitImport();
+        importer(t.fixture).importText = '1 Forest';
+        importer(t.fixture).submitImport();
       }
       const req = t.http.expectOne(
         action === 'move'
@@ -2215,21 +2131,426 @@ describe('Deck list organisation', () => {
     t.draw();
     expect(t.ids()).toBe('anbc');
   });
+
+  async function importing() {
+    const t = await live(mixed);
+    t.click('.list-header button.import-btn');
+    const query = (s: string) => t.el.querySelector<HTMLElement>('.import-modal ' + s)!;
+    const fill = (s: string, value: string) => {
+      const input = query(s) as HTMLInputElement;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+      t.draw();
+    };
+    const pick = (file: File) => {
+      const input = query('input[type=file]') as HTMLInputElement;
+      const files = new DataTransfer();
+      files.items.add(file);
+      input.files = files.files;
+      input.dispatchEvent(new Event('change'));
+      t.draw();
+    };
+    return { ...t, query, fill, pick };
+  }
+  const endpoint = '/api/decks/import';
+  const answer = {
+    deck: { ...detail, name: ' ', cards: [{ quantity: 2, quantityFoil: 1, quantityEtched: 1 }] },
+    cardsResolved: 1,
+    cardsTotal: 1,
+    unresolvedCards: [],
+    issues: [],
+  };
+  it('keeps the pasted draft on Escape and sends the list once with no overrides', async () => {
+    const t = await importing();
+    t.fill('textarea', '  4 Forest');
+    t.fill('#import-deck-name', '  ');
+    t.query('textarea').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }),
+    );
+    t.draw();
+    expect(document.activeElement).toBe(t.el.querySelector('button.import-btn'));
+    t.click('button.import-btn');
+    await t.fixture.whenStable();
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('  4 Forest');
+    t.click('.import-modal .submit-btn');
+    importer(t.fixture).submitImport();
+    t.draw();
+    expect(t.query('.submit-btn').textContent!.trim()).toBe('Importing…');
+    const req = t.http.expectOne(endpoint);
+    expect(req.request.body).toEqual({ text: '  4 Forest' });
+    t.click('.import-modal .modal-close-btn');
+    expect(t.el.querySelector('.import-modal')).toBeNull();
+    req.flush(answer);
+    t.get().flush(mixed);
+    await t.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/');
+    expect(await t.toast()).toContain(
+      jasmine.objectContaining({ message: 'Imported “Imported Deck”.' }),
+    );
+    t.click('button.import-btn');
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('');
+  });
+  it('opens a clean import immediately and submits both overrides', async () => {
+    const t = await importing();
+    importer(t.fixture).importFormat = 'modern';
+    t.fill('#import-deck-name', '  Trees ');
+    t.fill('textarea', '4 Forest');
+    t.click('.import-modal .submit-btn');
+    const req = t.http.expectOne(endpoint);
+    expect(req.request.body).toEqual({ name: 'Trees', format: 'modern', text: '4 Forest' });
+    req.flush({ ...answer, deck: { ...answer.deck, name: 'Trees' } });
+    t.get().flush(mixed);
+    await t.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/deck/' + detail.id);
+  });
+  it('refuses oversized or unsupported files, accepts exactly 2 MB and restores the paste on removal', async () => {
+    const t = await importing();
+    t.fill('textarea', '4 Forest');
+    t.pick(new File(['bad'], 'deck.pdf'));
+    expect(t.query('[role=alert]').textContent).toContain('Choose a TXT, CSV or DEK file.');
+    t.pick(new File([new Uint8Array(2097153)], 'big.txt'));
+    expect(t.query('[role=alert]').textContent).toContain('larger than 2 MB');
+    t.pick(new File([new Uint8Array(2097152)], 'ok.DEK'));
+    expect(t.query('[role=alert]')).toBeNull();
+    expect(t.query('textarea')).toBeNull();
+    expect(document.activeElement).toBe(t.query('.remove-file'));
+    t.click('.remove-file');
+    await t.fixture.whenStable();
+    expect(document.activeElement).toBe(t.query('textarea'));
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('4 Forest');
+    t.http.verify();
+  });
+  const unsure = 'This deck may already be there. Check your decks first.';
+  for (const [status, message] of [
+    [0, unsure],
+    [400, 'The list has no card lines.'],
+    [408, unsure],
+    [504, unsure],
+    [413, 'The file is larger than 2 MB. Split it and import each part.'],
+    [429, 'Too many requests. Try again in 17 seconds.'],
+    [500, 'The server had a fault. Try again in a moment.'],
+  ] as const) {
+    it('keeps the file and retries the exact upload after ' + status, async () => {
+      const t = await importing();
+      const file = new File(['4 Forest'], 'trees.txt');
+      t.pick(file);
+      t.fill('#import-deck-name', 'Trees');
+      importer(t.fixture).importFormat = 'pauper';
+      const post = () =>
+        t.http.expectOne({ method: 'POST', url: endpoint + '/file?name=Trees&format=pauper' });
+      t.click('.import-modal .submit-btn');
+      const req = post();
+      if (status === 0) req.error(new ProgressEvent('error'));
+      else
+        req.flush(
+          { detail: status === 400 ? message : '' },
+          { status, statusText: 'Failed', headers: { 'Retry-After': '17' } },
+        );
+      // The write may have landed, so the list is asked again.
+      if (message === unsure) t.get().flush(mixed);
+      else t.http.expectNone('/api/decks');
+      expect(t.query('[role=alert]').textContent).toContain(message);
+      expect(t.query('[role=alert] strong').textContent).toBe(
+        message === unsure ? 'No answer' : 'Import failed',
+      );
+      expect(document.activeElement).toBe(t.query('.submit-btn'));
+      expect(t.query('.submit-btn').textContent!.trim()).toBe('Try again');
+      t.click('.import-modal .submit-btn');
+      const retry = post();
+      expect(retry.request.body.get('file')).toBe(file);
+      retry.flush({
+        ...answer,
+        issues: [{ reason: 'printingFallback', line: 1, text: '4 Forest' }],
+      });
+      t.get().flush(mixed);
+      expect(t.query('#import-result-summary').textContent).toContain(
+        '4 cards added. 1 line needs a look.',
+      );
+    });
+  }
+  it('counts all finishes and distinct lines, separates changed cards and explains every reason', async () => {
+    const t = await importing();
+    const cases = [
+      [
+        'printingUnavailable',
+        'Added, but changed',
+        "Printings didn't load. Added without this printing.",
+        '4 Spellstutter Sprite (MM3) 50',
+      ],
+      [
+        'finishUnchecked',
+        'Not added',
+        "The finish couldn't be checked. Add this card in the deck.",
+        '1 Island *E*',
+      ],
+      [
+        'printingFallback',
+        'Added, but changed',
+        "That printing doesn't exist. The newest one was used.",
+        '1 Sol Ring (ZZZ) 1',
+      ],
+      [
+        'extraCommander',
+        'Added, but changed',
+        'There are already two commanders. Kept in the main deck.',
+        '1 Krenko, Mob Boss *CMDR*',
+      ],
+      [
+        'commanderNotAllowed',
+        'Added, but changed',
+        'This format has no commanders. Kept in the main deck.',
+        '1 Atraxa, Praetors’ Voice *CMDR*',
+      ],
+      [
+        'sideboardGuess',
+        'Added, but changed',
+        'No sideboard heading. Moved to the sideboard.',
+        '1 Negate (M20) 69',
+      ],
+      ['companion', 'Not added', 'Decks have no companion slot yet.', '1 Kaheera, the Orphanguard'],
+      ['quantity', 'Not added', 'A line takes 1 to 99 copies.', '100 Forest'],
+      [
+        'finish',
+        'Not added',
+        "That finish isn't available for this printing.",
+        '1 Black Lotus *F*',
+      ],
+      ['board', 'Not added', 'The row names an unknown board.', 'Island,1,Reserves'],
+      ['unmatched', 'Not added', 'No card has this name.', '1 Lightning Blot'],
+      ['invalid', 'Not added', 'This line is not a card entry.', '4 ???'],
+      ['other', 'Check in deck', 'Check this line in the deck.', '1 Plains'],
+    ];
+    const issues = cases.map(([reason, , , text], i) => ({ reason, text, line: i + 1 }));
+    // One line whose printing is missing and whose finish no other printing has.
+    const both = ['printingFallback', 'finish'].map((reason) => ({
+      reason,
+      text: '1 Forest *E*',
+      line: 14,
+    }));
+    t.fill('textarea', issues.map((i) => i.text).join('\n'));
+    t.click('.import-modal .submit-btn');
+    // Two entries of one line, as two cards of a .dek row: one sentence is enough.
+    // A .dek line is XML: the reader is shown its count and name.
+    const dek = {
+      reason: 'unmatched',
+      line: 15,
+      text: '<Cards CatID="1" Quantity="4" Sideboard="false" Name="Urza&apos;s Saga" />',
+    };
+    t.http.expectOne(endpoint).flush({ ...answer, issues: [...issues, issues[0], ...both, dek] });
+    t.get().flush(mixed);
+    const summary = t.query('#import-result-summary');
+    expect(summary.textContent).toContain('Imported Deck');
+    expect(summary.textContent).toContain('4 cards added. 15 lines need a look.');
+    expect(t.query('[data-line="15"] strong').textContent).toBe("4 Urza's Saga");
+    expect(document.activeElement).toBe(t.query('.submit-btn'));
+    expect(document.activeElement!.getAttribute('aria-describedby')).toBe(summary.id);
+    cases.forEach(([, heading, why, text], i) => {
+      const row = t.query('[data-line="' + (i + 1) + '"]');
+      expect(row.closest('section')!.querySelector('h3')!.textContent).toBe(heading);
+      expect(row.textContent).toContain('Line ' + (i + 1));
+      expect(row.textContent).toContain(text);
+      expect(row.textContent).toContain(why);
+    });
+    expect(t.el.querySelectorAll('[data-line="1"] div > div').length).toBe(1);
+    const row = t.query('[data-line="14"]');
+    expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
+    expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
+      "That printing doesn't exist, and no other comes in that finish.",
+    ]);
+    const starts = (part: string) =>
+      new Set(
+        Array.from(t.el.querySelectorAll('[data-line] > ' + part), (n) =>
+          Math.round(n.getBoundingClientRect().left),
+        ),
+      );
+    expect(starts('.line-number').size).toBe(1);
+    expect(starts('div').size).toBe(1);
+    expect(t.el.querySelectorAll('[data-line]').length).toBe(15);
+    t.click('.import-modal .submit-btn');
+    await t.fixture.whenStable();
+    expect(TestBed.inject(Router).url).toBe('/deck/' + detail.id);
+  });
+  it('keeps a mixed .dek line under Not added and distinguishes its added and skipped cards', async () => {
+    const t = await importing();
+    const text = '<Cards Quantity="1" Name="Forest" /><Cards Quantity="1" Name="Island" />';
+    t.fill('textarea', text);
+    t.click('.import-modal .submit-btn');
+    const issues = ['printingUnavailable', 'unmatched'].map((reason) => ({
+      reason,
+      line: 1,
+      text,
+    }));
+    t.http.expectOne(endpoint).flush({ ...answer, issues });
+    t.get().flush(mixed);
+    const row = t.query('[data-line="1"]');
+    expect(row.closest('section')!.querySelector('h3')!.textContent).toBe('Not added');
+    expect(row.querySelector('strong')!.textContent).toBe('1 Forest, 1 Island');
+    expect(Array.from(row.querySelectorAll('div > div'), (d) => d.textContent)).toEqual([
+      "Printings didn't load for some added cards.",
+      'No card has this name.',
+    ]);
+  });
+  const blue = {
+    ...answer,
+    deck: { ...answer.deck, name: 'Blue' },
+    issues: [
+      { reason: 'unmatched', line: 1, text: '1 Lightning Blot', suggestion: 'Lightning Blow' },
+      { reason: 'unmatched', line: 2, text: '4 ???', suggestion: null },
+    ],
+  };
+  const notice = 'Imported “Blue”. 2 lines need a look.';
+  async function sent() {
+    const t = await importing();
+    t.fill('textarea', '1 Lightning Blot');
+    t.click('.import-modal .submit-btn');
+    return { ...t, req: t.http.expectOne(endpoint) };
+  }
+  const drop = (target: Element, ...names: string[]) => {
+    const data = new DataTransfer();
+    for (const name of names) data.items.add(new File(['4 Forest'], name));
+    const over = new DragEvent('dragover', { bubbles: true, cancelable: true, dataTransfer: data });
+    const event = new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: data });
+    target.dispatchEvent(over);
+    target.dispatchEvent(event);
+    return over.defaultPrevented && event.defaultPrevented;
+  };
+  it('keeps the review of an import closed before its answer, for the next opening', async () => {
+    const t = await sent();
+    t.click('.import-modal .modal-close-btn');
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    await t.fixture.whenStable();
+    expect(await t.toast()).toContain(jasmine.objectContaining({ message: notice }));
+    t.click('button.import-btn');
+    expect(t.query('#import-result-summary').textContent).toContain('2 lines need a look.');
+    expect(t.query('[data-line="1"]').textContent).toContain(
+      'No card with this name. Did you mean Lightning Blow?',
+    );
+    expect(t.query('[data-line="2"] div > div').textContent).toBe('No card has this name.');
+  });
+  it('says the server was not reached when the device was offline and nothing was sent', async () => {
+    spyOnProperty(navigator, 'onLine').and.returnValue(false);
+    const t = await sent();
+    t.req.error(new ProgressEvent('error'));
+    t.draw();
+    t.http.expectNone('/api/decks');
+    expect(t.query('[role=alert] strong').textContent).toBe('Import failed');
+    expect(t.query('[role=alert]').textContent).toContain(
+      'Cannot reach the server. Check your connection.',
+    );
+  });
+  it('puts focus on Open deck, described by the result, when a kept review is reopened', async () => {
+    const t = await sent();
+    t.click('.import-modal .modal-close-btn');
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    t.click('button.import-btn');
+    await t.fixture.whenStable();
+    expect(document.activeElement).toBe(t.query('.submit-btn'));
+    expect(document.activeElement!.getAttribute('aria-describedby')).toBe('import-result-summary');
+  });
+  it('clears a kept review on signing out', async () => {
+    const t = await sent();
+    t.click('.import-modal .modal-close-btn');
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    TestBed.inject(Store).dispatch(AuthActions.logout());
+    t.click('button.import-btn');
+    expect(t.el.querySelector('#import-result-summary')).toBeNull();
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('');
+  });
+  it('opens an empty form after a review is closed', async () => {
+    const t = await sent();
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    t.click('.import-modal .modal-close-btn');
+    t.click('button.import-btn');
+    await t.fixture.whenStable();
+    expect(t.el.querySelector('#import-result-summary')).toBeNull();
+    expect((t.query('textarea') as HTMLTextAreaElement).value).toBe('');
+  });
+  it('names the lines that need a look when the answer comes after the page is left', async () => {
+    const t = await sent();
+    t.fixture.destroy();
+    t.req.flush(blue);
+    expect(await t.toast()).toContain(jasmine.objectContaining({ message: notice }));
+  });
+  for (const part of ['.modal-header', '.modal-actions', '.modal-body']) {
+    it('takes a file dropped on ' + part, async () => {
+      const t = await importing();
+      expect(drop(t.query(part), 'a.txt')).toBeTrue();
+      t.draw();
+      expect(t.query('.file-row strong').textContent).toBe('a.txt');
+    });
+  }
+  it('takes a file dropped on the backdrop and keeps the window', async () => {
+    const t = await importing();
+    expect(drop(t.el.querySelector('.modal-overlay')!, 'a.txt')).toBeTrue();
+    t.draw();
+    expect(t.query('.file-row strong').textContent).toBe('a.txt');
+  });
+  it('takes neither of two dropped files, and a later one replaces the chosen one', async () => {
+    const t = await importing();
+    drop(t.query('.modal-body'), 'a.txt', 'b.txt');
+    t.draw();
+    expect(t.query('[role=alert]').textContent).toContain('Drop one file at a time.');
+    expect(t.el.querySelector('.remove-file')).toBeNull();
+    drop(t.query('.modal-body'), 'a.txt');
+    t.draw();
+    drop(t.query('.modal-body'), 'b.txt');
+    t.draw();
+    expect(t.query('.file-row strong').textContent).toBe('b.txt');
+    expect(t.query('[role=alert]')).toBeNull();
+  });
+  it('cancels the browser’s own drop over the review and takes nothing', async () => {
+    const t = await sent();
+    t.req.flush(blue);
+    t.get().flush(mixed);
+    expect(drop(t.query('.modal-body'), 'a.txt')).toBeTrue();
+    expect(importer(t.fixture).importFile).toBeNull();
+  });
+  it('names the 50,000 character limit and sends nothing past it', async () => {
+    const t = await importing();
+    t.fill('textarea', 'a'.repeat(50_001));
+    t.click('.import-modal .submit-btn');
+    t.draw();
+    t.http.expectNone(endpoint);
+    expect(t.query('[role=alert]').textContent).toContain(
+      'The list is over 50,000 characters. Split it and import each part.',
+    );
+    t.fill('textarea', 'a'.repeat(50_000));
+    t.click('.import-modal .submit-btn');
+    t.http.expectOne(endpoint);
+  });
+  it('never draws the XML of a .dek line, whole, joined or cut', async () => {
+    const t = await sent();
+    const card = (n: string) =>
+      '<Cards CatID="1" Quantity="4" Sideboard="false" Name="' + n + '"/>';
+    const issues = [
+      { reason: 'unmatched', line: 1, text: card('Opt') + card('Negate') },
+      { reason: 'invalid', line: 2, text: card('Opt') + '<Cards CatID="2" Quantity="1" Na' },
+      { reason: 'invalid', line: 3, text: '<Cards CatID="1" Quantity="4" Sideboard="fal' },
+      { reason: 'invalid', line: 4, text: '<?xml version="1.0"?><Deck><NetDeckID>0</NetDeckID>' },
+    ];
+    t.req.flush({ ...blue, issues });
+    t.get().flush(mixed);
+    const shown = issues.map((i) => t.query('[data-line="' + i.line + '"] strong').textContent);
+    expect(shown).toEqual(['4 Opt, 4 Negate', '4 Opt', 'A .dek entry', 'A .dek entry']);
+  });
   it('reveals an imported deck in All despite the search and folder', async () => {
     const t = await live(mixed, 'f');
     t.component.list.query.set('missing');
     t.draw();
-    t.component.openImportModal();
-    t.component.importText = '1 Forest';
-    t.component.submitImport();
+    const window = importer(t.fixture);
+    window.openImportModal();
+    window.importText = '1 Forest';
+    window.submitImport();
     const req = t.http.expectOne({ method: 'POST', url: '/api/decks/import' });
-    expect(req.request.serializeBody()).toBe(
-      JSON.stringify({ name: 'Imported Deck', text: '1 Forest', format: null }),
-    );
+    expect(req.request.serializeBody()).toBe(JSON.stringify({ text: '1 Forest' }));
     const deck = { ...detail, id: 'i', name: 'Imported Deck', folderId: null, format: null };
     req.flush({ deck, cardsResolved: 1, cardsTotal: 1, unresolvedCards: [] });
     t.get().flush([deck, ...mixed]);
-    t.component.closeImportModal();
+    window.closeImportModal();
     t.draw();
     expect(t.ids()).toBe('iabc');
     expect(t.el.querySelector<HTMLInputElement>('.si-input')!.value).toBe('');

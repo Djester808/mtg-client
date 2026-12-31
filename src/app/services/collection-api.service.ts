@@ -1,11 +1,19 @@
+import { SeenCard, seenParams } from '../utils/seen-cards';
 import { injectCollectionWrite } from '../store/collection/collection-write';
-import { CollectionQueryState, CollectionPageRequest } from './collection-query-state';
+import {
+  COLLECTION_PAGE_SIZE,
+  CollectionQueryState,
+  CollectionPageRequest,
+} from './collection-query-state';
+import { OfflineReadCache } from './offline-read-cache.service';
+import { Store } from '@ngrx/store';
+import { selectUsername } from '../store/auth/auth.selectors';
 import { storedAuth } from './auth-storage';
 import { CollectionUndoService } from './collection-undo.service';
 import { CollectionOwnershipService } from './collection-ownership.service';
 import { inject, Injectable } from '@angular/core';
-import { HttpClient, HttpResponse } from '@angular/common/http';
-import { Observable, tap, map, timeout } from 'rxjs';
+import { HttpClient, HttpRequest, HttpResponse } from '@angular/common/http';
+import { Observable, tap, map, timeout, from, of, catchError } from 'rxjs';
 
 import {
   CollectionDto,
@@ -91,6 +99,8 @@ export class CollectionApiService {
   private readonly queries = inject(CollectionQueryState);
   private readonly ownership = inject(CollectionOwnershipService);
   private readonly undo = inject(CollectionUndoService);
+  private readonly offlineReads = inject(OfflineReadCache);
+  private readonly store = inject(Store, { optional: true });
   /**
    * `undoLabel` replaces the undo banner's generic sentence. `owned` moves the owned-card
    * counts by the answer; without one they reload.
@@ -99,13 +109,15 @@ export class CollectionApiService {
     request: Observable<HttpResponse<T>>,
     undoLabel?: string,
     owned: (response: HttpResponse<T>) => void = () => this.ownership.invalidate(),
+    rowId?: string | ((body: T) => string),
   ): Observable<T> {
     const owner = storedAuth('auth_username');
     return request.pipe(
       tap((response) => {
         if (owner === storedAuth('auth_username')) {
           owned(response);
-          this.undo.accept(response.headers, owner, undoLabel);
+          const id = typeof rowId === 'function' ? rowId(response.body!) : rowId;
+          this.undo.accept(response.headers, owner, undoLabel, undefined, id);
         }
       }),
       map((response) => response.body as T),
@@ -285,6 +297,25 @@ export class CollectionApiService {
     return this.queries.pageSaysFailure?.(id, !!queryNotice) ?? !!queryNotice;
   }
 
+  /**
+   * The saved copy of a binder's plain first page, which the offline read cache keeps from
+   * every unfiltered open, or null. A filtered first read that fails falls back to it (#1081).
+   */
+  savedFirstPage(id: string): Observable<CollectionDetailDto | null> {
+    // The page's account first, as the offline read cache keys it: another tab can replace the
+    // stored one.
+    const owner = this.store
+      ? this.store.selectSignal(selectUsername)()
+      : storedAuth('auth_username');
+    if (!owner) return of(null);
+    const plain: CollectionPageRequest = { page: 1, pageSize: COLLECTION_PAGE_SIZE };
+    const request = new HttpRequest('POST', `${this.base}/${id}/query`, plain);
+    return from(this.offlineReads.get(owner, request)).pipe(
+      map((saved) => (saved?.body as CollectionDetailDto | undefined) ?? null),
+      catchError(() => of(null)),
+    );
+  }
+
   getCollection(id: string): Observable<CollectionDetailDto> {
     // Unsubscribing at the limit cancels the request, so its late answer cannot land.
     return this.queryCollection(id, this.queries.get(id)).pipe(
@@ -343,6 +374,7 @@ export class CollectionApiService {
       }),
       undefined,
       this.rowChanged,
+      (row) => row?.id,
     );
   }
 
@@ -365,6 +397,7 @@ export class CollectionApiService {
       }),
       undefined,
       this.rowChanged,
+      cardId,
     ).pipe(
       map(({ summary, removedIds, ...card }) => ({
         collectionId,
@@ -380,13 +413,19 @@ export class CollectionApiService {
   }
 
   /** The removed id, with the collection's new totals (MtgEngine#115). */
-  removeCard(collectionId: string, cardId: string): Observable<CollectionCardsChangedDto> {
+  removeCard(
+    collectionId: string,
+    cardId: string,
+    seen?: SeenCard,
+  ): Observable<CollectionCardsChangedDto> {
     return this.changed(
       this.http.delete<CollectionCardsChangedDto>(`${this.base}/${collectionId}/cards/${cardId}`, {
+        params: seenParams(seen),
         observe: 'response',
       }),
       undefined,
       (response) => this.ownership.applyChanges(response.body),
+      cardId,
     );
   }
 

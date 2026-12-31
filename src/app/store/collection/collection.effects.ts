@@ -1,6 +1,6 @@
-import { restartOnSessionChange } from '../session-boundary';
+import { CountWrites } from '../../services/count-writes.service';
+import { restartOnSessionChange, sessionChanges } from '../session-boundary';
 import { Injectable } from '@angular/core';
-import { HttpErrorResponse } from '@angular/common/http';
 import { Router } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Actions, createEffect, ofType } from '@ngrx/effects';
@@ -26,70 +26,23 @@ import {
 } from 'rxjs';
 import { AppState } from '..';
 import { ALL_COLLECTIONS, CollectionActions } from './collection.actions';
-import { collectionWriteClock, writesFor } from './collection-write';
+import { failureOf, queryNoticeOf } from './collection-failures';
+import { collectionWriteClock, summaryOf, writesFor } from './collection-write';
+import { editCollectionCard } from './collection-count-edit';
 import {
   selectActiveCollection,
   selectCollectionError,
   selectCollections,
 } from './collection.selectors';
 import { CollectionApiService, STALE_TOAST } from '../../services/collection-api.service';
-import { CollectionSummary } from '../../models/card.models';
+import { CollectionCardDto } from '../../models/card.models';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { ToastService } from '../../services/toast.service';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError } from '../../utils/http-error.utils';
 import { moveFailure } from '../../utils/seen-cards';
 import { deletedLabel } from '../../components/confirm-dialog/describe-deletion';
 
 const WRITE_WAIT_MS = 15_000;
-
-/** The HTTP status of a failed load; 0 when the request never got a response. */
-const statusOf = (err: unknown): number => (err instanceof HttpErrorResponse ? err.status : 0);
-
-function failureOf(err: unknown) {
-  const status = statusOf(err);
-  const { message } = loadFailure(err);
-  return message ? { status, message } : { status };
-}
-
-/** What each query field is called on screen, for a 400 that names the field. */
-const FIELD_NAMES: Record<string, string> = {
-  Query: 'The search',
-  Language: 'The language code',
-  Tag: 'The tag',
-};
-
-/**
- * Why the server refused a collection query — a 400 past a request limit or a 429 — in a
- * sentence for the filter bar; null for any other failure.
- *
- * Only a ProblemDetails object is read, and a non-JSON body (a proxy's HTML page, plain
- * text) is never shown. A `detail` comes from the API's own handler, which writes it for
- * people ("Too many searches. Wait 3 seconds and try again."), so it is shown as sent. A
- * 400 from model validation has no detail, and its field messages are written for
- * developers ("The field Query must be a string with a maximum length of 200."), so a length
- * limit is reworded from the field and the number, and anything else gets a fixed sentence.
- */
-const queryNoticeOf = (err: unknown): string | null => {
-  if (!(err instanceof HttpErrorResponse)) return null;
-  if (err.status === 429) return describeHttpError(err);
-  if (err.status !== 400) return null;
-  const body = (err.error ?? {}) as { detail?: unknown; errors?: Record<string, unknown> };
-  if (typeof body.detail === 'string' && body.detail) return body.detail;
-  for (const [field, messages] of Object.entries(body.errors ?? {})) {
-    const limit = /maximum length of (\d+)/.exec(
-      String(Array.isArray(messages) ? messages[0] : ''),
-    );
-    if (limit) return `${FIELD_NAMES[field] ?? 'A filter'} can be at most ${limit[1]} characters.`;
-  }
-  return 'The server could not run this search. Check the filters and try again.';
-};
-
-/** The collection totals an action carries, if its answer had them. */
-const summaryOf = (action: object): CollectionSummary | null | undefined =>
-  'summary' in action
-    ? (action.summary as CollectionSummary | null)
-    : 'result' in action
-      ? (action.result as { summary?: CollectionSummary | null }).summary
-      : undefined;
 
 @Injectable()
 export class CollectionEffects {
@@ -115,6 +68,7 @@ export class CollectionEffects {
         return this.api.getCollection(id).pipe(
           withLatestFrom(this.store.select((latest) => latest.collection)),
           concatMap(([collection, latest]) => {
+            this.settle(id, collection.cards);
             const success = CollectionActions.loadCollectionSuccess({ collection });
             const after = writesFor(latest, id);
             // A write pending now was pending at the start or has been numbered since; one
@@ -168,6 +122,7 @@ export class CollectionEffects {
           }),
           take(1),
           filter((collection) => collection.id === id),
+          tap((collection) => this.settle(id, collection.cards)),
           map((collection) => CollectionActions.loadCollectionSuccess({ collection })),
           catchError((err) =>
             of(
@@ -220,11 +175,16 @@ export class CollectionEffects {
   createCollection$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.createCollection),
-      concatMap(({ request }) =>
+      concatMap(({ request, ticket: answers }) =>
         this.api.createCollection(request).pipe(
-          map((collection) => CollectionActions.createCollectionSuccess({ collection })),
+          map((collection) => CollectionActions.createCollectionSuccess({ collection, answers })),
           catchError((err) =>
-            of(CollectionActions.createCollectionFailure({ error: describeHttpError(err) })),
+            of(
+              CollectionActions.createCollectionFailure({
+                error: describeHttpError(err),
+                answers,
+              }),
+            ),
           ),
         ),
       ),
@@ -248,11 +208,18 @@ export class CollectionEffects {
   updateCollectionMeta$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.updateCollectionMeta),
-      concatMap(({ id, name, description, coverUri }) =>
+      concatMap(({ id, name, description, coverUri, ticket: answers }) =>
         this.api.updateCollection(id, { name, description, coverUri }).pipe(
-          map((collection) => CollectionActions.updateCollectionMetaSuccess({ collection })),
+          map((collection) =>
+            CollectionActions.updateCollectionMetaSuccess({ collection, answers }),
+          ),
           catchError((err) =>
-            of(CollectionActions.updateCollectionMetaFailure({ error: describeHttpError(err) })),
+            of(
+              CollectionActions.updateCollectionMetaFailure({
+                error: describeHttpError(err),
+                answers,
+              }),
+            ),
           ),
         ),
       ),
@@ -275,103 +242,91 @@ export class CollectionEffects {
     ),
   );
 
-  // concatMap, as updateCard and removeCard: each answer carries the row and the totals, and
+  // CountWrites orders adds, edits and removals: each answer carries the row and the totals, and
   // the page and the owned counts apply the last one to land. Two adds of one card in flight
   // at once could answer newest first and leave the older row on screen. This effect is the
   // only caller of CollectionApiService.addCard, so the owned counts also see rows in order.
   addCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.addCard),
-      concatMap(({ collectionId, request }) =>
-        this.api.addCard(collectionId, request).pipe(
-          map(({ summary, ...card }) =>
-            CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+      withLatestFrom(this.store.select((state) => state?.collection?.activeCollection)),
+      mergeMap(([{ collectionId, request }, active]) =>
+        this.writes
+          .add(
+            collectionId,
+            () => this.api.addCard(collectionId, request),
+            request,
+            active?.id === collectionId ? active.cards : [],
+          )
+          .pipe(
+            map(({ summary, ...card }) =>
+              CollectionActions.addCardSuccess({ collectionId, card, summary: summary ?? null }),
+            ),
+            catchError((err) =>
+              of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
+            ),
           ),
-          catchError((err) =>
-            of(CollectionActions.addCardFailure({ collectionId, error: describeHttpError(err) })),
-          ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  // concatMap, not mergeMap: quantity updates are absolute writes and must land
-  // in dispatch order, or rapid +/- clicks race last-write-wins.
+  // Capture each press immediately. CountWrites orders updates and deletes together.
   updateCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.updateCard),
-      concatMap(({ collectionId, cardId, request }) =>
-        this.store.select(selectActiveCollection).pipe(
-          take(1),
-          switchMap((active) => {
-            // concatMap can still have a second absolute edit queued for a row just absorbed.
-            // Retire its write without sending the old quantity to either row.
-            if (active?.id === collectionId && active.fold?.removedIds.includes(cardId))
-              return of(CollectionActions.writeFinished({ ids: [collectionId] }));
-            const update = this.api.updateCard(collectionId, cardId, request);
-            return update.pipe(map(CollectionActions.updateCardSuccess));
-          }),
-          catchError((err) => {
-            const error = describeHttpError(err);
-            return of(CollectionActions.updateCardFailure({ collectionId, cardId, error }));
-          }),
-        ),
-      ),
+      mergeMap((action) => editCollectionCard(this.writes, this.api, this.toast, action)),
       restartOnSessionChange(this.actions$),
     ),
   );
-
   removeCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.removeCard),
-      concatMap(({ collectionId, cardId }) =>
-        this.api.removeCard(collectionId, cardId).pipe(
-          map((changes) =>
-            CollectionActions.removeCardSuccess({
-              collectionId,
-              cardId,
-              summary: changes?.summary ?? null,
-            }),
-          ),
-          catchError((err) =>
-            of(
-              CollectionActions.removeCardFailure({ collectionId, error: describeHttpError(err) }),
-            ),
-          ),
-        ),
-      ),
+      mergeMap((action) => editCollectionCard(this.writes, this.api, this.toast, action)),
       restartOnSessionChange(this.actions$),
     ),
   );
 
-  // concatMap for the same reason as updateCard: a move is relative arithmetic on both
-  // collections, so two in flight at once could interleave and double-count.
+  // Subscribe at dispatch so later presses cannot jump ahead of a waiting move.
   moveCard$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCard),
-      concatMap(({ collectionId, cardId, request, targetName, cardName }) =>
+      mergeMap(({ collectionId, cardId, request, targetName, cardName }) =>
         // The undo banner is the move's one confirmation, with Undo on it (MtgEngine#441).
-        this.api.moveCard(collectionId, cardId, request, `Moved ${cardName} to ${targetName}`).pipe(
-          map((result) =>
-            CollectionActions.moveCardSuccess({
-              collectionId,
-              cardId,
-              result,
-              targetCollectionId: request.targetCollectionId,
-              targetName,
-            }),
-          ),
-          catchError((err) =>
-            of(
-              CollectionActions.moveCardFailure({
+        this.writes
+          .move(
+            collectionId,
+            cardId,
+            cardName,
+            (seen) =>
+              this.api.moveCard(
                 collectionId,
+                cardId,
+                seen ? { ...request, seen } : request,
+                `Moved ${cardName} to ${targetName}`,
+              ),
+            (result) => result.sourceRemainder,
+          )
+          .pipe(
+            map((result) =>
+              CollectionActions.moveCardSuccess({
+                collectionId,
+                cardId,
+                result,
                 targetCollectionId: request.targetCollectionId,
-                error: describeHttpError(err),
+                targetName,
               }),
             ),
+            catchError((err) =>
+              of(
+                CollectionActions.moveCardFailure({
+                  collectionId,
+                  targetCollectionId: request.targetCollectionId,
+                  error: describeHttpError(err),
+                }),
+              ),
+            ),
           ),
-        ),
       ),
       restartOnSessionChange(this.actions$),
     ),
@@ -380,12 +335,14 @@ export class CollectionEffects {
   moveCards$ = createEffect(() =>
     this.actions$.pipe(
       ofType(CollectionActions.moveCards),
-      concatMap(({ collectionId, cardIds, targetCollectionId, targetName, seen, what }) =>
-        this.api
-          .moveCards(
-            collectionId,
-            { targetCollectionId, cardIds, ...(seen && { seen }) },
-            `Moved ${what ?? `${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
+      mergeMap(({ collectionId, cardIds, targetCollectionId, targetName, seen, what }) =>
+        this.writes
+          .bulk(collectionId, () =>
+            this.api.moveCards(
+              collectionId,
+              { targetCollectionId, cardIds, ...(seen && { seen }) },
+              `Moved ${what ?? `${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
+            ),
           )
           .pipe(
             map((result) =>
@@ -476,7 +433,16 @@ export class CollectionEffects {
         CollectionActions.mergeCollectionsFailure,
       ),
       filter((action) => !('stale' in action && action.stale)),
-      map(({ collectionId }) => CollectionActions.refreshCollection({ id: collectionId })),
+      // A timeout is already past the page's 15 s fallback. Do not let that
+      // fallback publish stale counts while the next press is still saving.
+      mergeMap(({ collectionId }) =>
+        this.writes.busy(collectionId).pipe(
+          filter((busy) => !busy),
+          take(1),
+          takeUntil(sessionChanges(this.actions$)),
+          map(() => CollectionActions.refreshCollection({ id: collectionId })),
+        ),
+      ),
     ),
   );
 
@@ -503,8 +469,11 @@ export class CollectionEffects {
         if (action.type === CollectionActions.updateCardSuccess.type && action.removedIds?.length)
           // mutation-gate equivalent `active.fold.local`: the reducer sets fold for this active id before effects see the success.
           return active?.id === action.collectionId && !active.fold?.local;
+        // A move's totals are the source's, and the open target was not read after it landed.
+        if ('targetCollectionId' in action && active?.id === action.targetCollectionId) return true;
         // The mutation summary has no count for the active query.
         return (
+          (action.type === CollectionActions.updateCardSuccess.type && action.restore) ||
           !summaryOf(action) ||
           (active?.pageData && this.api.hasActiveFilters(active.id)) ||
           (!active?.cards.length && (active?.pageData?.total ?? 0) > 0)
@@ -528,6 +497,8 @@ export class CollectionEffects {
           CollectionActions.moveCardFailure,
           CollectionActions.mergeCollectionsFailure,
         ),
+        // Whoever waits for this write says the reason where the reader is (save-answer.ts).
+        filter((failure) => !('answers' in failure && failure.answers)),
         tap(({ error }) => this.toast.error(error)),
       ),
     { dispatch: false },
@@ -586,7 +557,14 @@ export class CollectionEffects {
     private toast: ToastService,
     private store: Store<AppState>,
     private router: Router,
+    private writes: CountWrites,
+    private notice: OfflineNoticeService,
   ) {}
+
+  // Only rows from the server settle a lost count write: a saved copy says nothing of it (#1110).
+  private settle(id: string, rows: CollectionCardDto[]) {
+    if (!this.notice.cutOff()) this.writes.reloaded(id, rows);
+  }
 
   private onListPage(): boolean {
     return this.router.url.split(/[?#]/)[0] === '/collection';

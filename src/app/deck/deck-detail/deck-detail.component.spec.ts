@@ -12,16 +12,20 @@ import {
 } from '@angular/core';
 import { By } from '@angular/platform-browser';
 import { ActivatedRoute, provideRouter, Router } from '@angular/router';
-import { provideStore, Store } from '@ngrx/store';
+import { ActionsSubject, provideStore, Store } from '@ngrx/store';
+import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { HttpResponse, provideHttpClient } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { of, Subject } from 'rxjs';
+import { CountWrites } from '../../services/count-writes.service';
 import { DeckDetailComponent, FreeColumn } from './deck-detail.component';
 import { ConfirmDialogComponent } from '../../components/confirm-dialog/confirm-dialog.component';
 import { DeckActions } from '../../store/deck/deck.actions';
 import { deckReducer } from '../../store/deck/deck.reducer';
 import { forumReducer } from '../../store/forum/forum.reducer';
+import { ForumActions } from '../../store/forum/forum.actions';
+import { PublishWindow } from '../../store/forum/publish-window';
 import { selectActiveDeck } from '../../store/deck/deck.selectors';
 import { PrintingsService } from '../../services/printings.service';
 import { CardApiService } from '../../services/card-api.service';
@@ -34,14 +38,19 @@ import {
   PrintingDto,
 } from '../../models/card.models';
 import { makeCard } from '../../testing/test-factories';
+import { CardFilters } from '../../models/card-filters';
+import { keepFilters, restoreFilters } from '../../services/kept-filters';
+import { signedInAs } from '../../services/kept-filters.spec';
 import { mountStyled, styledFrame } from '../../testing/styled-frame';
 import { checkedAt, radioGroup, radioStates, radios } from '../../testing/radio-group';
 import { PreferencesApiService, UserPreferences } from '../../services/preferences-api.service';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { ToastService } from '../../services/toast.service';
 import { DeckBuildComponent } from '../deck-build/deck-build.component';
+import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
 import { NEEDS_CONNECTION } from '../../shared/needs-connection.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
+import { answerSave } from '../../testing/answer-save';
 
 function makeDeckCard(overrides: Partial<CollectionCardDto> = {}): CollectionCardDto {
   return {
@@ -80,7 +89,7 @@ const INITIAL_STATE = {
     activePost: null,
     loading: false,
     postLoading: false,
-    publishLoading: false,
+    publishing: [],
     error: null,
   },
 };
@@ -89,12 +98,13 @@ const INITIAL_STATE = {
 function breakpoints(
   isShortLandscape: Signal<boolean>,
   isPhone: Signal<boolean> = signal(false),
+  isNavCollapsed: Signal<boolean> = signal(false),
 ): Provider {
   return {
     provide: BreakpointsService,
     useValue: {
       isPhone,
-      isNavCollapsed: () => false,
+      isNavCollapsed,
       isShortViewport: () => false,
       isTouch: () => false,
       isShortLandscape,
@@ -182,6 +192,220 @@ async function setup(extraProviders: Provider[] = []) {
   (store.dispatch as jasmine.Spy).calls.reset();
   return { component, fixture, store };
 }
+
+// ── Kept filters (MtgEngine#1081) ────────────────────────────────────────────
+
+describe('DeckDetailComponent — kept filters', () => {
+  beforeEach(() => {
+    sessionStorage.clear();
+    signedInAs('ann');
+  });
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    sessionStorage.clear();
+  });
+
+  function keep(change: (f: CardFilters) => void): void {
+    const f = new CardFilters();
+    change(f);
+    keepFilters('ann', 'deck', 'deck-1', f);
+  }
+  function kept(): CardFilters {
+    const f = new CardFilters();
+    restoreFilters('ann', 'deck', 'deck-1', f);
+    return f;
+  }
+  const card = (setCode: string) =>
+    makeDeckCard({ cardDetails: makeCard({ setCode: setCode.toUpperCase() }) });
+
+  /** The page, then its deck arriving from the API. */
+  async function arrive(cards: CollectionCardDto[]) {
+    const fixture = await configure([
+      provideMockStore({
+        initialState: { ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: null } },
+      }),
+      breakpoints(signal(false)),
+    ]);
+    fixture.detectChanges();
+    const deck = { ...makeDeck(cards), id: 'deck-1' };
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: deck },
+    });
+    return fixture.componentInstance;
+  }
+
+  it('opens with this deck as it was left, and keeps each change', async () => {
+    keep((f) => (f.query = 'elf'));
+    const { component } = await setup();
+    expect(component.filters.query).toBe('elf');
+    component.filters.query = 'ogre';
+    component.onFiltersChanged();
+    expect(kept().query).toBe('ogre');
+  });
+
+  it('keeps a set that a card of the deck is from', async () => {
+    keep((f) => f.selectSet('neo'));
+    expect((await arrive([card('m11'), card('neo')])).filters.set).toBe('neo');
+  });
+
+  it('drops a set no card of the deck is from any more', async () => {
+    keep((f) => f.selectSet('zen'));
+    expect((await arrive([card('m11')])).filters.set).toBeNull();
+    expect(kept().set).toBeNull();
+  });
+
+  it('judges no set while a card has no details', async () => {
+    keep((f) => f.selectSet('zen'));
+    const bare = makeDeckCard({ id: 'bare', cardDetails: null });
+    expect((await arrive([card('m11'), bare])).filters.set).toBe('zen');
+  });
+});
+
+describe('DeckDetailComponent — Build and board edits', () => {
+  const island = makeDeckCard({ cardDetails: makeCard({ name: 'Island' }) });
+  const other = makeDeckCard({ id: 'other', oracleId: 'other', scryfallId: 'other-print' });
+  const deck = makeDeck([island, other]);
+  let fixture: ComponentFixture<DeckDetailComponent>;
+  let page: DeckDetailComponent;
+  let root: HTMLElement;
+  const frame = window.frameElement as HTMLElement;
+  let oldWidth: string;
+  const settings = ['deck-swap-mode', 'deck-layout-free-deck-1', 'deck-free-deck-1'];
+  let savedSettings: (string | null)[];
+  let previousEntry: unknown;
+
+  beforeEach(async () => {
+    oldWidth = frame.style.width;
+    savedSettings = settings.map((key) => localStorage.getItem(key));
+    previousEntry = history.state;
+    frame.style.width = '375px';
+    history.replaceState({ deckBuild: true }, '');
+    for (const key of settings) localStorage.removeItem(key);
+    fixture = await configure([
+      CollectionUndoService,
+      DeckApiService,
+      provideStore({ deck: deckReducer, forum: forumReducer }),
+    ]);
+    page = fixture.componentInstance;
+    root = fixture.nativeElement;
+    fixture.detectChanges();
+    TestBed.inject(Store).dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+  });
+  afterEach(() => {
+    frame.style.width = oldWidth;
+    history.replaceState(previousEntry, '');
+    settings.forEach((key, index) => {
+      const value = savedSettings[index];
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    });
+    TestBed.resetTestingModule();
+  });
+
+  it('deletes a selected Free slot even when its card details are missing', () => {
+    page.setViewMode('free', deck);
+    const col = page.freeColumns.find((c) => c.cardIds.includes(other.id))!;
+    page.selectedCardSlots.set(col.id + '/' + col.cardIds.indexOf(other.id), other.id);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete' }));
+    expect(page.currentDeck?.cards).toEqual([island]);
+  });
+
+  it('removes only the suggested card from the open deck', () => {
+    page.removeSuggestedCard(island.oracleId);
+    expect(page.currentDeck?.cards).toEqual([other]);
+  });
+
+  it('removes just the last copy of a row missing details from the board', () => {
+    page.decrement(other);
+    expect(page.currentDeck?.cards).toEqual([island]);
+  });
+
+  it('leaves phone focus on Done when Build opens from the board', () => {
+    expect(innerWidth).toBe(375);
+    page.toggleSwapMode();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(document.activeElement).toBe(root.querySelector('.summary [data-undo-focus]'));
+  });
+
+  it('returns to the saved board scroll position after Build hid the board', () => {
+    const board = root.querySelector<HTMLElement>('.groups-area')!;
+    board.style.cssText = 'height:80px;max-height:80px;overflow:auto;flex:none';
+    const view = root.querySelector<HTMLElement>('app-collection-view')!;
+    view.style.cssText = 'display:block;height:30px;overflow:auto';
+    const viewButton = view.querySelector<HTMLElement>('.view-trigger')!;
+    viewButton.style.marginTop = '180px';
+    expect(viewButton.getBoundingClientRect().top).toBeGreaterThan(
+      view.getBoundingClientRect().bottom,
+    );
+    const spacer = document.createElement('div');
+    spacer.style.minHeight = '600px';
+    board.append(spacer);
+    board.scrollTop = 125;
+    expect(board.scrollTop).toBe(125);
+    page.toggleSwapMode();
+    fixture.detectChanges();
+    board.scrollTop = 0;
+    page.toggleSwapMode();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(board.scrollTop).toBe(125);
+    expect(document.activeElement).toBe(viewButton);
+    expect(view.scrollTop).toBe(0);
+  });
+
+  const commanderCard = makeCard({
+    name: 'Captain',
+    oracleId: 'captain',
+    cardId: 'captain',
+    colorIdentity: [ManaColor.Green],
+  });
+  for (const surface of ['Build', 'Add Cards']) {
+    function openPanel() {
+      if (surface === 'Build') page.toggleSwapMode();
+      else page.toggleSearchPanel();
+      fixture.detectChanges();
+      return surface === 'Build' ? page.build!.panel : page.searchPanel!;
+    }
+
+    it('shows a color identity conflict in ' + surface + ' without requesting a score', () => {
+      const panel = openPanel();
+      const offColor = makeCard({ colorIdentity: [ManaColor.Red] });
+      panel.fitRequested.emit({ card: offColor, commanderCard });
+      expect(panel.getSynergyScore(offColor.oracleId)).toEqual({
+        score: 0,
+        reason: 'Color identity violation — cannot be played in a Captain deck.',
+      });
+      TestBed.inject(HttpTestingController).expectNone('/api/decks/synergy');
+    });
+
+    it('puts a returned fit score on the requested card in ' + surface, () => {
+      const panel = openPanel();
+      const land = makeCard({ name: 'Forest', oracleId: 'forest', cardId: 'forest' });
+      panel.fitRequested.emit({ card: land, commanderCard });
+      const request = TestBed.inject(HttpTestingController).expectOne({
+        method: 'POST',
+        url: '/api/decks/synergy',
+      });
+      expect(request.request.body).toEqual({
+        commanderOracleId: 'captain',
+        commanderName: 'Captain',
+        commanderText: '',
+        cardOracleId: 'forest',
+        cardName: 'Forest',
+        cardText: '',
+        deckCardNames: ['Island'],
+      });
+      request.flush({ score: 7, reason: 'Makes green mana.' });
+      expect(panel.getSynergyScore(land.oracleId)).toEqual({
+        score: 7,
+        reason: 'Makes green mana.',
+      });
+    });
+  }
+});
 
 // ── filteredCards ────────────────────────────────────────────────────────────
 
@@ -521,7 +745,7 @@ describe('DeckDetailComponent — quantity controls', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -806,7 +1030,10 @@ describe('DeckDetailComponent — free column target', () => {
 // ── Rename ───────────────────────────────────────────────────────────────────
 
 describe('DeckDetailComponent — rename', () => {
-  afterEach(() => TestBed.resetTestingModule());
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.removeItem('mtg-tag-history'); // a committed tag is remembered
+  });
 
   it('startRename sets renameDraft and isRenaming', async () => {
     const { component } = await setup();
@@ -821,9 +1048,143 @@ describe('DeckDetailComponent — rename', () => {
     component.renameDraft = 'New Deck Name';
     component.commitRename(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Deck Name' }),
+      jasmine.objectContaining(DeckActions.updateDeckMeta({ id: 'deck-1', name: 'New Deck Name' })),
     );
+    answerSave(store.dispatch as jasmine.Spy);
     expect(component.isRenaming).toBeFalse();
+  });
+
+  it('keeps the rename field, the typed name and the reason when the save is refused', async () => {
+    const { component, fixture, store } = await setup();
+    component.startRename(makeDeck());
+    component.renameDraft = 'New Deck Name';
+    component.commitRename(makeDeck());
+    component.cancelRename();
+    component.commitRename(makeDeck());
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+    fixture.detectChanges();
+    component.commitRename(makeDeck(), true);
+
+    const el: HTMLElement = fixture.nativeElement;
+    expect(component.isRenaming).toBeTrue();
+    expect(component.renameDraft).toBe('New Deck Name');
+    expect(el.querySelector('.header-rename-status [role=alert]')!.textContent!.trim()).toBe(
+      'Server broke',
+    );
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('says Saving only after half a second, and Escape frees the field after 5', async () => {
+    const { component, fixture, store } = await setup();
+    const shown = spyOn(TestBed.inject(ToastService), 'show');
+    jasmine.clock().install();
+    try {
+      component.startRename(makeDeck());
+      component.renameDraft = 'New Deck Name';
+      component.commitRename(makeDeck());
+      const line = () => {
+        fixture.detectChanges();
+        return (fixture.nativeElement as HTMLElement).querySelector('.header-rename-status')!;
+      };
+      jasmine.clock().tick(499);
+      expect(line().textContent!.trim()).toBe('');
+      expect(line().classList).toContain('is-quiet');
+      jasmine.clock().tick(1);
+      expect(line().textContent!.trim()).toBe('Saving…');
+      expect(line().classList).not.toContain('is-quiet');
+      component.cancelRename();
+      expect(component.isRenaming).toBeTrue();
+
+      jasmine.clock().tick(4500);
+      component.cancelRename();
+      expect(component.isRenaming).toBeFalse();
+      answerSave(store.dispatch as jasmine.Spy);
+
+      expect(shown).toHaveBeenCalledOnceWith('Renamed to “New Deck Name”.', 'success');
+    } finally {
+      jasmine.clock().uninstall();
+    }
+  });
+
+  it('puts a refused tag back in its field and says why', async () => {
+    const { component, store } = await setup();
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    component.tagDraft = 'Combo';
+    component.commitTagInput(makeDeck());
+    expect(component.tagDraft).toBe('');
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+
+    expect(component.tagDraft).toBe('combo');
+    expect(toast).toHaveBeenCalledOnceWith('Server broke');
+  });
+
+  const tagged = (tags: string[]) => ({
+    ...INITIAL_STATE,
+    deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck(), tags } },
+  });
+
+  it('does not put back a tag the deck has by the time it is refused', async () => {
+    const { component, store } = await setup();
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    store.setState(tagged(['combo']));
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+
+    expect(component.tagDraft).toBe('');
+  });
+
+  it('gives back both of two refused tags, and Enter sends both', async () => {
+    const { component, store } = await setup();
+    const dispatch = store.dispatch as jasmine.Spy;
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    component.tagDraft = 'ram';
+    component.commitTagInput({ ...makeDeck(), tags: ['combo'] });
+
+    // The second write is still on its way, so the deck shows both.
+    store.setState(tagged(['combo', 'ram']));
+    answerSave(dispatch, 'Server broke', 0);
+    store.setState(tagged([]));
+    answerSave(dispatch, 'Server broke', 1);
+    expect(component.tagDraft).toBe('combo, ram');
+
+    component.commitTagInput(makeDeck());
+
+    expect(dispatch.calls.mostRecent().args[0].tags).toEqual(['combo', 'ram']);
+    expect(component.tagDraft).toBe('');
+  });
+
+  it('puts focus on Rename once the server accepts a name entered with Enter', async () => {
+    const { component, fixture, store } = await setup();
+    store.setState(tagged([]));
+    fixture.detectChanges();
+    component.startRename(makeDeck());
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    document.body.appendChild(el);
+    el.querySelector<HTMLInputElement>('.rename-input')!.focus();
+    component.renameDraft = 'New Deck Name';
+    component.commitRename(makeDeck());
+
+    answerSave(store.dispatch as jasmine.Spy);
+
+    expect(document.activeElement?.matches('.rename-btn, .deck-more-btn')).toBeTrue();
+    el.remove();
+  });
+
+  it('leaves a tag typed since alone when an earlier one is refused', async () => {
+    const { component, store } = await setup();
+    component.tagDraft = 'combo';
+    component.commitTagInput(makeDeck());
+    component.tagDraft = 'ram';
+
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+
+    expect(component.tagDraft).toBe('ram');
   });
 
   it('commitRename does not dispatch when name is unchanged', async () => {
@@ -845,6 +1206,271 @@ describe('DeckDetailComponent — rename', () => {
 
 // ── Offline: read-only, and a deck that did not load (MtgEngine#445, #443, #447) ──
 
+describe('DeckDetailComponent — recovery (MtgEngine#1110)', () => {
+  afterEach(() => {
+    localStorage.removeItem('deck-swap-mode');
+    TestBed.resetTestingModule();
+  });
+
+  const deckWith = (notes: string) => ({ ...makeDeck([makeDeckCard()], 'commander'), notes });
+
+  async function page(notes = 'saved') {
+    const ctx = await setup();
+    const show = (next: string, pendingMeta: unknown[] = []) => {
+      ctx.store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: deckWith(next), pendingMeta },
+      });
+      ctx.fixture.detectChanges();
+    };
+    show(notes);
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const read = (type: 'success' | 'failure', answer = notes) => {
+      TestBed.inject(ActionsSubject).next(
+        type === 'success'
+          ? DeckActions.loadDeckSuccess({ deck: deckWith(answer) })
+          : DeckActions.loadDeckFailure({ id: 'deck-1', status: 500, error: 'No' }),
+      );
+      ctx.fixture.detectChanges();
+    };
+    return { ...ctx, el, show, read };
+  }
+
+  const writes = (store: MockStore) => (store.dispatch as jasmine.Spy).calls.allArgs().flat();
+
+  it('takes newer notes the reader has not touched, and writes nothing on leaving', async () => {
+    const { component, show, store } = await page();
+
+    show('newer');
+
+    expect(component.notesDraft).toBe('newer');
+    component.saveNotes();
+    expect(writes(store)).toEqual([]);
+  });
+
+  it('keeps typed notes when the server’s changed too, and says which would win', async () => {
+    const { component, fixture, el, show, store } = await page();
+    component['openSidePanel']('notes');
+    component.notesDraft = 'mine';
+
+    show('theirs');
+
+    expect(component.notesDraft).toBe('mine');
+    expect(el.querySelector('.cp-notes-conflict')?.textContent?.trim()).toBe(
+      'These notes changed on another device. Yours replace them when you leave this box.',
+    );
+    component.saveNotes();
+    fixture.detectChanges();
+    expect(writes(store)).toContain(
+      DeckActions.updateDeckMeta({ id: 'deck-1', notes: 'mine' }) as never,
+    );
+    expect(el.querySelector('.cp-notes-conflict')!.textContent!.trim()).toBe('');
+  });
+
+  it('does not take a failed save’s rollback for newer notes', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+
+    show('mine', [{ edit: { id: 'deck-1', notes: 'mine' } }]);
+    show('saved');
+
+    expect(component.notesDraft).toBe('mine');
+  });
+
+  it('does not call the reader’s own save a change made elsewhere', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    // Typed again before the answer to the first save came back.
+    component.notesDraft = 'mine, and more';
+
+    show('mine');
+
+    expect(component.notesConflict).toBeFalse();
+    expect(component.notesDraft).toBe('mine, and more');
+  });
+
+  it('ignores the notes of a saved copy that is older than what it has', async () => {
+    const { component, show } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    show('mine');
+    component.notesDraft = 'mine, and more';
+    TestBed.inject(OfflineNoticeService).showingSaved(1);
+
+    show('saved');
+
+    expect(component.notesDraft).toBe('mine, and more');
+    expect(component.notesConflict).toBeFalse();
+  });
+
+  for (const theirs of [false, true])
+    it(
+      'saves text left while held once the real read is in, changed elsewhere: ' + theirs,
+      async () => {
+        const { component, el, show, read, store } = await page();
+        const notice = TestBed.inject(OfflineNoticeService);
+        component['openSidePanel']('notes');
+        component.notesDraft = 'typed before the hold';
+        notice.showingSaved(1);
+        read('success');
+        component.saveNotes();
+        notice.reachedServer();
+
+        show(theirs ? 'theirs' : 'saved');
+        read('success');
+
+        const sent = DeckActions.updateDeckMeta({ id: 'deck-1', notes: 'typed before the hold' });
+        if (theirs) {
+          expect(writes(store)).not.toContain(sent as never);
+          expect(el.querySelector('.cp-notes-conflict')!.textContent).toContain('another device');
+        } else expect(writes(store)).toContain(sent as never);
+      },
+    );
+
+  it('has its conflict line in place, empty, before there is anything to announce', async () => {
+    const { component, fixture, el, show } = await page();
+    component['openSidePanel']('notes');
+    fixture.detectChanges();
+    const line = el.querySelector('.cp-notes-conflict')!;
+    expect(line?.getAttribute('role')).toBe('status');
+    expect(line?.textContent!.trim()).toBe('');
+
+    component.notesDraft = 'mine';
+    show('theirs');
+
+    expect(el.querySelector('.cp-notes-conflict')).toBe(line);
+    expect(line.textContent!.trim()).toBe(
+      'These notes changed on another device. Yours replace them when you leave this box.',
+    );
+  });
+
+  it('does not promise that leaving the box saves while the page is a saved copy', async () => {
+    const { component, el, show, read, store } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    const line = () => el.querySelector('.cp-notes-conflict')!.textContent!.trim();
+    component['openSidePanel']('notes');
+    component.notesDraft = 'mine';
+    show('theirs');
+
+    notice.showingSaved(1);
+    read('success', 'theirs');
+    component.saveNotes();
+
+    expect(line()).toBe('These notes changed on another device. Yours are not saved yet.');
+    expect(writes(store)).toEqual([]);
+
+    notice.reachedServer();
+    read('success', 'theirs');
+
+    expect(line()).toBe(
+      'These notes changed on another device. Yours replace them when you leave this box.',
+    );
+  });
+
+  // The saved copy already said B, so the real read saying B changes nothing in the store.
+  for (const typed of [false, true])
+    it('shows the newer notes a saved copy hid, typed over them: ' + typed, async () => {
+      const { component, el, show, read } = await page();
+      const notice = TestBed.inject(OfflineNoticeService);
+      component['openSidePanel']('notes');
+      if (typed) component.notesDraft = 'mine';
+      notice.showingSaved(1);
+      show('theirs');
+      notice.reachedServer();
+
+      read('success', 'theirs');
+
+      expect(component.notesDraft).toBe(typed ? 'mine' : 'theirs');
+      expect(el.querySelector('.cp-notes-conflict')!.textContent!.includes('another device')).toBe(
+        typed,
+      );
+    });
+
+  it('takes no notes from a read while a notes save is still waiting', async () => {
+    const { component, show, read } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+    show('mine', [{ edit: { id: 'deck-1', notes: 'mine' } }]);
+
+    read('success', 'older');
+
+    expect(component.notesDraft).toBe('mine');
+    expect(component.notesConflict).toBeFalse();
+  });
+
+  it('reads the deck again after a refused notes save', async () => {
+    const { component, store } = await page();
+    component.notesDraft = 'mine';
+    component.saveNotes();
+
+    TestBed.inject(ActionsSubject).next(DeckActions.updateDeckMetaFailure({ error: 'No' }));
+
+    expect(writes(store)).toContain(DeckActions.refreshDeck({ id: 'deck-1' }) as never);
+  });
+
+  it('offers Try again in Build, outside the inert board, when a held deck’s reread fails', async () => {
+    // Build is remembered, so the page opens straight into it.
+    localStorage.setItem('deck-swap-mode', '1');
+    const { component, el, read } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    expect(component.swapMode).toBeTrue();
+    notice.showingSaved(1);
+    read('success');
+    notice.reachedServer();
+    read('failure');
+
+    const again = Array.from(el.querySelectorAll<HTMLButtonElement>('.stale-rows button'));
+    expect(again.length).toBe(1);
+    expect(again[0]?.closest('[inert]')).toBeNull();
+    expect(again[0]?.closest('app-deck-build')).not.toBeNull();
+    const reread = spyOn(component, 'reread');
+    again[0]?.click();
+    expect(reread).toHaveBeenCalled();
+  });
+
+  it('holds a saved copy read-only until a real read, and says when one fails', async () => {
+    const { el, read, fixture, component, store } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    component['openSidePanel']('notes');
+    notice.showingSaved(1);
+    read('success');
+    notice.reachedServer();
+    fixture.detectChanges();
+
+    expect(el.querySelector('.rename-btn')!.getAttribute('title')).toBe('Needs the latest cards');
+    expect(el.querySelector<HTMLTextAreaElement>('#deck-notes')!.readOnly).toBeTrue();
+    component.notesDraft = 'typed before the hold';
+    component.saveNotes();
+    expect(writes(store).map((a) => (a as { type: string }).type)).not.toContain(
+      DeckActions.updateDeckMeta.type,
+    );
+
+    read('failure');
+    const panel = el.querySelector('app-load-error.stale-rows')!;
+    expect(panel.textContent).toContain('Showing what was last loaded.');
+    (store.dispatch as jasmine.Spy).calls.reset();
+    panel.querySelector('button')!.click();
+    expect(writes(store)).toContain(DeckActions.refreshDeck({ id: 'deck-1' }) as never);
+
+    read('success');
+    expect(el.querySelector('app-load-error.stale-rows')).toBeNull();
+    expect(el.querySelector('.rename-btn')!.getAttribute('title')).toBe('Rename deck');
+  });
+
+  it('lets go of the hold when the page is left', async () => {
+    const { read, fixture } = await page();
+    const notice = TestBed.inject(OfflineNoticeService);
+    notice.showingSaved(1);
+    read('success');
+
+    fixture.destroy();
+
+    expect(notice.holding()).toBeFalse();
+  });
+});
+
 describe('DeckDetailComponent — offline', () => {
   afterEach(() => TestBed.resetTestingModule());
 
@@ -863,15 +1489,16 @@ describe('DeckDetailComponent — offline', () => {
   const control = (el: HTMLElement, selector: string) => el.querySelector<HTMLElement>(selector)!;
 
   it('turns off every server write in the header, each saying why', async () => {
-    const { el } = await offline();
-    const writes = [
-      '.rename-btn',
-      '.deck-tag-input',
-      '.format-btn',
-      '.publish-btn',
-      '.deck-cover',
-      '.header-add-btn',
-    ];
+    const { el, fixture } = await offline();
+    control(el, '.deck-status-btn').click();
+    fixture.detectChanges();
+    expect(control(el, '.format-btn').getAttribute('aria-disabled')).toBe('true');
+    expect(control(el, '.format-btn').title).toBe(NEEDS_CONNECTION);
+    control(el, '.side-panel-close').click();
+    fixture.detectChanges();
+    control(el, '.deck-tag-summary').click();
+    fixture.detectChanges();
+    const writes = ['.rename-btn', '.deck-tag-input', '.deck-cover', '.header-add-btn'];
 
     for (const selector of writes) {
       const c = control(el, selector);
@@ -888,7 +1515,7 @@ describe('DeckDetailComponent — offline', () => {
     const off = Array.from(document.querySelectorAll('.tile-menu .menu-item'))
       .filter((i) => i.getAttribute('aria-disabled') === 'true')
       .map((i) => i.getAttribute('data-id'));
-    expect(off).toEqual(['suggest', 'refine', 'export', 'cover']);
+    expect(off).toEqual(['publish', 'suggest', 'refine', 'export', 'cover']);
   });
 
   it('turns off the card steppers', async () => {
@@ -1228,11 +1855,29 @@ describe('DeckDetailComponent — side panel', () => {
     localStorage.clear();
   });
 
+  it('switches the drawer immediately and never reopens a closed tab', async () => {
+    const { component } = await setup();
+    component.openSidePanel('rules');
+    component.openSidePanel('stats');
+    expect(component.sideTab).toBe('stats');
+    expect(component.sidePanelOpen).toBeTrue();
+    component.openSidePanel('stats');
+    expect(component.sidePanelOpen).toBeFalse();
+  });
+
   it('openSidePanel opens the panel', async () => {
     const { component } = await setup();
     component.showSidePanel = false;
     component.openSidePanel('stats');
     expect(component.showSidePanel).toBeTrue();
+  });
+
+  it('asks for the deck check again from "Try again" (MtgEngine#1024)', async () => {
+    const { component } = await setup();
+    component.recheck();
+    expect(TestBed.inject(MockStore).dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.recheckLegality({ deckId: 'deck-1' }),
+    );
   });
 
   it('closeDrawer closes the panel', async () => {
@@ -1246,6 +1891,7 @@ describe('DeckDetailComponent — side panel', () => {
     const { component, fixture } = await setup();
     component.showSidePanel = true;
     component.showSearchPanel = false;
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
     fixture.detectChanges();
     const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
     expect(panel).toBeTruthy();
@@ -1275,6 +1921,7 @@ describe('DeckDetailComponent — side panel', () => {
       component.showSidePanel = side;
       component.showSearchPanel = search;
       component.swapMode = swap;
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
       fixture.detectChanges();
       const panel: HTMLElement = fixture.nativeElement.querySelector('.side-panel');
       expect(panel.classList.contains('is-open')).toBe(open);
@@ -1290,7 +1937,7 @@ describe('DeckDetailComponent — side panel', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -1310,7 +1957,7 @@ describe('DeckDetailComponent — side panel', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -1332,7 +1979,7 @@ describe('DeckDetailComponent — side panel', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -1343,7 +1990,7 @@ describe('DeckDetailComponent — side panel', () => {
     // One chart of three, so a radio group (MtgEngine#588).
     const card = radioGroup(
       fixture.nativeElement.querySelector('.side-panel'),
-      'Card Types chart type',
+      'Card types chart type',
     );
     const buttons = radios(card);
     expect(buttons.map((b) => b.getAttribute('aria-label'))).toEqual([
@@ -2304,6 +2951,27 @@ describe('DeckDetailComponent — detail cover picker', () => {
     expect(component.showDetailCoverPicker).toBeFalse();
   });
 
+  it('removes a chosen cover from the window: the save sends exactly {"coverUri":null}', async () => {
+    const { component, fixture, store } = await setup();
+    store.setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: { ...makeDeck(), coverUri: 'art.jpg' } },
+    });
+    component.openDetailCoverPicker(makeDeck());
+    fixture.detectChanges();
+
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('.cp-remove')!.click();
+
+    const sent = (store.dispatch as jasmine.Spy).calls
+      .allArgs()
+      .map(([action]) => action)
+      .filter((action) => action.type === DeckActions.updateDeckMeta.type);
+    expect(sent.length).toBe(1);
+    const { type, id, ...patch } = sent[0];
+    expect([type, id]).toEqual([DeckActions.updateDeckMeta.type, 'deck-1']);
+    expect(JSON.stringify(patch)).toBe('{"coverUri":null}');
+  });
+
   it('onDetailCoverSelected with null removes cover', async () => {
     const { component, store } = await setup();
     component.onDetailCoverSelected(null);
@@ -2471,7 +3139,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2497,7 +3165,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2532,7 +3200,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2572,7 +3240,7 @@ describe('DeckDetailComponent — Delete key', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2637,7 +3305,7 @@ describe('DeckDetailComponent — Commander format', () => {
         activePost: null,
         loading: false,
         postLoading: false,
-        publishLoading: false,
+        publishing: [],
         error: null,
       },
     });
@@ -2666,7 +3334,7 @@ describe('DeckDetailComponent — Commander format', () => {
       .toBeTruthy();
 
     expect(el.querySelector('.deck-status-btn')).not.toBeNull();
-    expect(el.querySelector('.format-btn')!.textContent!.trim()).toBe('Commander');
+    expect(el.querySelector('.deck-status-btn')!.textContent!).toContain('Commander');
   }, 10000); // extend Jasmine timeout to allow the 2-second wait
 });
 
@@ -2674,6 +3342,60 @@ describe('DeckDetailComponent — Commander format', () => {
 
 describe('DeckDetailComponent — eligibleCommanders', () => {
   afterEach(() => TestBed.resetTestingModule());
+
+  it('says the card stayed when the second commander was refused after the add', async () => {
+    const { component, store } = await setup();
+    component.currentDeck = { ...makeDeck(), commanderOracleId: 'first', format: 'commander' };
+    const row = makeDeckCard({ id: 'new', oracleId: 'partner' });
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(of(row));
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    component.choosePartner(makeCard({ oracleId: 'partner', name: 'Zed' }));
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+    expect(toast).toHaveBeenCalledOnceWith(
+      'Zed was added to the deck, but not made second commander: Server broke',
+    );
+  });
+
+  it('accepts a marked Vehicle drop and explains a refused planeswalker drop', async () => {
+    const fixture = await configure([provideStore({ deck: deckReducer, forum: forumReducer })]);
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    const store = TestBed.inject(Store);
+    const ship = makeDeckCard({
+      id: 'ship',
+      oracleId: 'ship',
+      cardDetails: {
+        ...makeCard({ cardTypes: [CardType.Artifact] }),
+        commanderFormats: ['commander'],
+      },
+    });
+    const walker = makeDeckCard({
+      id: 'walker',
+      oracleId: 'walker',
+      cardDetails: {
+        ...makeCard({ supertypes: ['Legendary'], cardTypes: [CardType.Planeswalker] }),
+        commanderFormats: ['brawl'],
+      },
+    });
+    const deck = makeDeck([ship, walker], 'commander');
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+    let message = '';
+    TestBed.inject(ToastService).toasts$.subscribe(
+      (list) => (message = list.at(-1)?.message ?? ''),
+    );
+    for (const id of ['walker', 'ship']) {
+      page.dragCardId = id;
+      const over = new DragEvent('dragover', { cancelable: true });
+      page.onCpSlotDragOver(over, deck);
+      expect(over.defaultPrevented).toBeTrue();
+      expect(page.cpSlotDragOver).toBe(id === 'ship');
+      page.onCpSlotDrop(deck, new DragEvent('drop'));
+      expect(page.currentDeck?.commanderOracleId).toBe(id === 'ship' ? 'ship' : null);
+    }
+    expect(message).toBe('This card can’t be a commander in this format.');
+    expect(page.eligibleCommanders({ ...deck, format: 'brawl' })).toEqual([walker]);
+  });
 
   it('includes legendary creatures', async () => {
     const { component } = await setup();
@@ -3041,6 +3763,19 @@ describe('DeckDetailComponent — View panel', () => {
     expect(stack.map((c) => c.cardDetails!.name)).toEqual(['Cat', 'Bat', 'Ant']);
   });
 
+  it('draws a dragged stack in the new sort once the reader replaces the order', async () => {
+    const { component, deck } = await page({ deckGroup: 'type' });
+    const stack = () => {
+      const [group] = component.getGroups(deck);
+      return component.getStackCards(group.key, group.cards).map((c) => c.cardDetails!.name);
+    };
+    component['stackOrders'].set(component.getGroups(deck)[0].key, ['b', 'a', 'c']);
+    expect(stack()).toEqual(['Bat', 'Ant', 'Cat']);
+    component.setDeckSort('name');
+    component.confirmReorder();
+    expect(stack()).toEqual(['Ant', 'Bat', 'Cat']);
+  });
+
   it('asks before a new sort replaces a dragged order', async () => {
     const { component, fixture, el, names } = await page({ deckGroup: 'type' });
     component['listOrders'].set('type-creature', ['b', 'a', 'c']);
@@ -3084,15 +3819,40 @@ describe('DeckDetailComponent — View panel', () => {
     expect(trigger(el)).toBe('View: Free arrange');
   });
 
-  it('shows each group its number of cards and its price', async () => {
-    const { el } = await page({ deckGroup: 'type' });
+  it('keeps group prices off until requested, without hiding the deck total', async () => {
+    const { el, fixture } = await page({ deckGroup: 'type' });
+    const toggle = el.querySelector<HTMLButtonElement>('app-collection-view [role=switch]')!;
+    expect(el.querySelector('.group-price')).toBeNull();
+    expect(el.querySelector('app-deck-price')!.textContent).toContain('$2.00');
+    expect(toggle.textContent!.trim()).toBe('Show prices');
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    toggle.click();
+    fixture.detectChanges();
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    expect(localStorage.getItem('deck-show-prices')).toBe('true');
     const header = el.querySelector('.group-header')!.textContent!.replace(/\s+/g, ' ');
     expect(el.querySelector('.group-count')!.textContent).toBe('3');
     expect(el.querySelector('.group-price')!.textContent).toBe('$2.00+');
-    expect(header).toContain('3 · $2.00+');
+    expect(header).toContain('$2.00+');
     expect(el.querySelector<HTMLElement>('.group-line')!.title).toBe('1 without price');
     expect(el.querySelector('.group-line .sr-only')!.textContent!.trim()).toBe('1 without price');
     expect(header).toContain('Creatures');
+    toggle.click();
+    fixture.detectChanges();
+    expect(localStorage.getItem('deck-show-prices')).toBe('false');
+    expect(el.querySelector('.group-price')).toBeNull();
+  });
+
+  it('restores the device price choice on Free arrange and clears it on Reset view', async () => {
+    localStorage.setItem('deck-show-prices', 'true');
+    const { el, fixture, component, deck } = await page();
+    component.setLayout('free', deck);
+    fixture.detectChanges();
+    expect(el.querySelector('.free-col-header .group-price')).not.toBeNull();
+    component.resetView(deck);
+    fixture.detectChanges();
+    expect(el.querySelector('.group-price')).toBeNull();
+    expect(localStorage.getItem('deck-show-prices')).toBe('false');
   });
 
   it('calls mana value by its name in the button, Group by and the headings', async () => {
@@ -3102,10 +3862,27 @@ describe('DeckDetailComponent — View panel', () => {
   });
 
   it('never shows an unknown price as $0', async () => {
+    localStorage.setItem('deck-show-prices', 'true');
     const { el } = await page({ deckGroup: 'type' }, [creature('c', 'Cat', 1, null)]);
     const header = el.querySelector('.group-header')!.textContent!;
-    expect(el.querySelector('.group-price')).toBeNull();
+    expect(el.querySelector('.group-price')!.textContent).toBe('No price');
     expect(header).not.toContain('$');
+    // Said once: the count of unpriced copies would only repeat it.
+    expect(el.querySelector('.group-line .sr-only')).toBeNull();
+    expect(el.querySelector('.group-line')!.getAttribute('title')).toBeNull();
+  });
+
+  it('shows no price text on a column without cards', async () => {
+    localStorage.setItem('deck-show-prices', 'true');
+    const { el, fixture, component, deck } = await page();
+    component.setLayout('free', deck);
+    component.addFreeColumn();
+    fixture.detectChanges();
+    const columns = el.querySelectorAll('.free-col-header');
+    const empty = columns[columns.length - 1];
+    expect(empty.querySelector('.group-count')!.textContent).toBe('0');
+    expect(empty.querySelector('.group-line')).toBeNull();
+    expect(columns[0].querySelector('.group-price')).not.toBeNull();
   });
 
   it('resets the view and nothing else', async () => {
@@ -3233,6 +4010,27 @@ describe('DeckDetailComponent — where an added card lands', () => {
     );
   }
 
+  it('bumps Main for a suggestion even when Side is the active board', async () => {
+    const { component, fixture } = await setup();
+    component.activeBoard = 'side';
+    fixture.detectChanges();
+    component.addSuggestedCard(drop);
+    expect(bumped(fixture, '.board-tab')).toEqual(['Mainboard']);
+  });
+
+  it('gives Add cards the deck and the board its predictions are for', async () => {
+    const { component, fixture } = await setup();
+    component.activeBoard = 'maybe';
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+
+    const panel = fixture.debugElement.query(By.directive(CardSearchPanelComponent))
+      .componentInstance as CardSearchPanelComponent;
+
+    expect(panel.ruleBoard).toBe('maybe');
+    expect(panel.ruleDeck).toEqual(jasmine.objectContaining({ cards: jasmine.any(Array) }));
+  });
+
   it('bumps the active board tab in the board view', async () => {
     const { component, fixture } = await setup();
     component.activeBoard = 'side';
@@ -3244,6 +4042,33 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.destroy();
   });
 
+  for (const [names, label] of [
+    [['Front // Back'], 'Front'],
+    [['One // Other', 'Two // Reverse'], 'One + Two'],
+    [['A/B', 'Second'], 'A/B + Second'],
+  ] as const) {
+    it('shows ' + label + ' and announces the complete commander names', async () => {
+      const { fixture } = await setup();
+      const cards = names.map((name, i) =>
+        makeDeckCard({ id: String(i), oracleId: String(i), cardDetails: makeCard({ name }) }),
+      );
+      const activeDeck = {
+        ...makeDeck(cards, 'commander'),
+        commanderOracleId: '0',
+        secondaryCommanderOracleId: cards[1]?.oracleId ?? null,
+      };
+      TestBed.inject(MockStore).setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck },
+      });
+      fixture.detectChanges();
+      const button = fixture.nativeElement.querySelector('.tool-btn--cmdr');
+      expect(button.textContent.trim()).toBe(label);
+      expect(button.getAttribute('aria-label')).toBe('Commander: ' + names.join(' + '));
+      fixture.destroy();
+    });
+  }
+
   it('bumps the header Commander button when the commander portrait is not on screen', async () => {
     const { component, fixture } = await setup();
     TestBed.inject(MockStore).setState({
@@ -3254,6 +4079,8 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('.cp-portrait-wrap')).toBeNull();
 
+    // The add is still out when this is read.
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(new Subject());
     component.onPanelCardAdd({ ...drop, isCommanderEligible: true });
 
     expect(component.commanderBumped).toBeTrue();
@@ -3389,9 +4216,9 @@ describe('DeckDetailComponent — gameChangerCards', () => {
   });
 });
 
-// ── cardViolationClass (is-game-changer) ──────────────────────────────────────
+// ── gameChangerClass (is-game-changer) ────────────────────────────────────────
 
-describe('DeckDetailComponent — cardViolationClass game changer', () => {
+describe('DeckDetailComponent — gameChangerClass', () => {
   afterEach(() => TestBed.resetTestingModule());
 
   it('adds is-game-changer class for a commander game changer card', async () => {
@@ -3401,17 +4228,17 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
       cardDetails: makeCard({ gameChanger: true, legalities: { commander: 'legal' } }),
     });
     const deck = { ...makeDeck([card]), format: 'commander' };
-    expect(component.cardViolationClass(card, deck)).toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('is-game-changer');
   });
 
   it('does not add is-game-changer for non-commander format', async () => {
     const { component } = await setup();
     const card = makeDeckCard({ id: 'gc1', cardDetails: makeCard({ gameChanger: true }) });
     const deck = { ...makeDeck([card]), format: 'standard' };
-    expect(component.cardViolationClass(card, deck)).not.toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('');
   });
 
-  it('combines violation-banned and is-game-changer when both apply', async () => {
+  it('adds no frame or tint for a banned Game Changer, only the Game Changer mark', async () => {
     const { component } = await setup();
     const card = makeDeckCard({
       id: 'bc1',
@@ -3435,16 +4262,14 @@ describe('DeckDetailComponent — cardViolationClass game changer', () => {
         ],
       },
     };
-    const cls = component.cardViolationClass(card, deck);
-    expect(cls).toContain('violation-banned');
-    expect(cls).toContain('is-game-changer');
+    expect(component.gameChangerClass(card, deck)).toBe('is-game-changer');
   });
 
   it('returns empty string for a clean card in a non-commander deck', async () => {
     const { component } = await setup();
     const card = makeDeckCard({ cardDetails: makeCard({ gameChanger: false }) });
     const deck = { ...makeDeck([card]), format: 'standard' };
-    expect(component.cardViolationClass(card, deck)).toBe('');
+    expect(component.gameChangerClass(card, deck)).toBe('');
   });
 });
 
@@ -3720,6 +4545,8 @@ describe('DeckDetailComponent — removing a suggested card', () => {
 });
 
 describe('DeckDetailComponent — tagHistory', () => {
+  // Tests run in random order: what another one left behind is not this group's history.
+  beforeEach(() => localStorage.removeItem('mtg-tag-history'));
   afterEach(() => {
     TestBed.resetTestingModule();
     localStorage.clear();
@@ -3736,12 +4563,15 @@ describe('DeckDetailComponent — tagHistory', () => {
     expect(component.tagHistory).toEqual(['aggro', 'combo']);
   });
 
-  it('addTag and removeTag dispatch only the new tag list', async () => {
+  it('adding and removing a tag dispatch only the new tag list', async () => {
     const { component, store } = await setup();
     const deck = { ...makeDeck(), tags: ['combo'] };
-    component.addTag(deck, 'Ramp');
+    component.tagDraft = 'Ramp';
+    component.commitTagInput(deck);
     expect(store.dispatch).toHaveBeenCalledWith(
-      DeckActions.updateDeckMeta({ id: 'deck-1', tags: ['combo', 'ramp'] }),
+      jasmine.objectContaining(
+        DeckActions.updateDeckMeta({ id: 'deck-1', tags: ['combo', 'ramp'] }),
+      ),
     );
     component.removeTag(deck, 'combo');
     expect(store.dispatch).toHaveBeenCalledWith(
@@ -3762,9 +4592,10 @@ describe('DeckDetailComponent — tagHistory', () => {
     );
   });
 
-  it('addTag saves tag to localStorage and prepends to tagHistory', async () => {
+  it('adding a tag saves it to localStorage and prepends to tagHistory', async () => {
     const { component } = await setup();
-    component.addTag(makeDeck(), 'ramp');
+    component.tagDraft = 'ramp';
+    component.commitTagInput(makeDeck());
     expect(component.tagHistory[0]).toBe('ramp');
     expect(JSON.parse(localStorage.getItem('mtg-tag-history') || '[]')[0]).toBe('ramp');
   });
@@ -3772,7 +4603,8 @@ describe('DeckDetailComponent — tagHistory', () => {
   it('tagHistory deduplicates: re-adding a tag moves it to front', async () => {
     localStorage.setItem('mtg-tag-history', JSON.stringify(['ramp', 'aggro']));
     const { component } = await setup();
-    component.addTag(makeDeck(), 'aggro');
+    component.tagDraft = 'aggro';
+    component.commitTagInput(makeDeck());
     expect(component.tagHistory[0]).toBe('aggro');
     expect(component.tagHistory.filter((t) => t === 'aggro')).toHaveSize(1);
   });
@@ -3813,20 +4645,120 @@ describe('DeckDetailComponent — the commander slot controls', () => {
     cardDetails: makeCard({ cardTypes: [CardType.Creature], supertypes: ['Legendary'] }),
   });
 
-  // Deliberately structural only. TestBed hosts the component in a plain <div>, so the
-  // "app-deck-detail .cp-portrait-actions" rules in global.scss never match here, and any
-  // getComputedStyle assertion would pass whatever the stylesheet says. That the controls
-  // are visible without a hover is measured in e2e, which renders the real host tag.
-  it('renders all three portrait controls when a commander is set', async () => {
-    const { fixture } = await setup();
-    openCommanderPanel(fixture, { ...makeDeck([CMDR], 'commander'), commanderOracleId: 'o-cmdr' });
+  const partner = makeDeckCard({
+    id: 'c-partner',
+    oracleId: 'o-partner',
+    cardDetails: makeCard({ name: 'Raised by Giants', subtypes: ['Background'] }),
+  });
+  const pair = {
+    ...makeDeck([CMDR, partner], 'commander'),
+    commanderOracleId: CMDR.oracleId,
+    secondaryCommanderOracleId: partner.oracleId,
+  };
 
-    const el: HTMLElement = fixture.nativeElement;
-    expect(el.querySelector('.cp-portrait-actions')).toBeTruthy();
-    const labels = Array.from(el.querySelectorAll('.cp-portrait-actions > button')).map((b) =>
-      b.textContent!.trim(),
+  it('opens the corresponding card from each picture in the shared component', async () => {
+    const { fixture, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const rows = fixture.debugElement.queryAll(By.css('app-chosen-commander'));
+    expect(rows.length).toBe(2);
+    expect(rows[0].componentInstance.constructor).toBe(rows[1].componentInstance.constructor);
+    for (const [index, card] of pair.cards.entries()) {
+      const picture = rows[index].query(By.css('button:has(app-tile-art)')).nativeElement;
+      expect(picture.getAttribute('aria-label')).toBe('View details of ' + card.cardDetails!.name);
+      picture.click();
+      expect(component.selectedCard).toBe(card);
+    }
+  });
+
+  it('says on each commander the rule the server found it breaks', async () => {
+    const { fixture } = await setup();
+    openCommanderPanel(fixture, {
+      ...pair,
+      legality: {
+        isLegal: false,
+        cardCount: 2,
+        issues: [],
+        cards: pair.cards.map((c) => ({
+          oracleId: c.oracleId,
+          name: c.cardDetails!.name,
+          copies: 1,
+          issues: ['Banned'],
+          outsideColors: [],
+        })),
+      },
+    });
+    const root: HTMLElement = fixture.nativeElement;
+
+    const words = Array.from(root.querySelectorAll('app-chosen-commander'), (row) =>
+      row.querySelector('.rule-reason')?.textContent?.trim(),
     );
-    expect(labels).toEqual(['View details', 'Change', 'Remove']);
+
+    expect(words).toEqual(['Banned', 'Banned']);
+  });
+
+  it('changes the partner in place and the primary through Find Commander', async () => {
+    const { fixture, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const root: HTMLElement = fixture.nativeElement;
+    TestBed.inject(HttpTestingController)
+      .expectOne((r) => r.url.endsWith('/partners'))
+      .flush({ canPair: true, total: 0, cards: [] });
+    const change = root.querySelectorAll<HTMLButtonElement>('app-chosen-commander .change');
+    expect(change.length).toBe(2);
+    change[1].click();
+    fixture.detectChanges();
+    TestBed.inject(ApplicationRef).tick();
+    expect(root.querySelector('app-secondary-commander input')).toBe(document.activeElement);
+    expect(component.commanderSearchMode).toBeFalse();
+    change[0].click();
+    expect(component.commanderSearchMode).toBeTrue();
+  });
+
+  it('clears only the second designation and asks before clearing the primary', async () => {
+    const { fixture, store, component } = await setup();
+    openCommanderPanel(fixture, pair);
+    const root: HTMLElement = fixture.nativeElement;
+    const remove = root.querySelectorAll<HTMLButtonElement>('app-chosen-commander .remove');
+    expect(remove.length).toBe(2);
+    (store.dispatch as jasmine.Spy).calls.reset();
+    remove[1].click();
+    fixture.detectChanges();
+    expect(store.dispatch).not.toHaveBeenCalled();
+    document.querySelector<HTMLButtonElement>('app-confirm-dialog .confirm-ok')!.click();
+    expect(store.dispatch).toHaveBeenCalledOnceWith(
+      DeckActions.updateDeckMeta({ id: 'deck-1', secondaryCommanderOracleId: null }),
+    );
+    expect(component.removeCommanderTarget).toBeNull();
+    remove[0].click();
+    expect(component.removeCommanderTarget).toBe(CMDR);
+    expect(store.dispatch).toHaveBeenCalledTimes(1);
+  });
+
+  it('focuses primary Change when the chosen row arrives after the designation', async () => {
+    const { fixture, component, store } = await setup();
+    const deck = { ...makeDeck([CMDR], 'commander'), commanderOracleId: CMDR.oracleId };
+    const show = (activeDeck: DeckDetailDto) => {
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+      fixture.detectChanges();
+    };
+    show(deck);
+    // The add is still out when this is read.
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(new Subject());
+    component.commanderSearchMode = true;
+    component.showSearchPanel = true;
+    component.onPanelCardAdd({
+      oracleId: partner.oracleId,
+      scryfallId: partner.scryfallId!,
+      isCommanderEligible: true,
+    });
+    const picked = { ...deck, commanderOracleId: partner.oracleId };
+    show(picked);
+    show({ ...picked, cards: pair.cards });
+    TestBed.inject(ApplicationRef).tick();
+    expect(component.sidePanelOpen).toBeTrue();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.cp-portrait-wrap .change'),
+    );
   });
 
   // Remove is the danger button, and one tap must not take the commander off the deck: it
@@ -3842,7 +4774,7 @@ describe('DeckDetailComponent — the commander slot controls', () => {
       });
       (ctx.store.dispatch as jasmine.Spy).calls.reset();
       const el: HTMLElement = ctx.fixture.nativeElement;
-      el.querySelector<HTMLButtonElement>('.cp-clear-btn-overlay')!.click();
+      el.querySelector<HTMLButtonElement>('.cp-portrait-wrap .remove')!.click();
       ctx.fixture.detectChanges();
       // The dialog re-parents itself to <body>.
       const dialog = () => document.querySelector<HTMLElement>('app-confirm-dialog [role]');
@@ -3928,6 +4860,18 @@ describe('Publication draft restoration', () => {
 
 // ── Keyboard and screen readers (MtgEngine#92) ───────────────────────────────
 
+function openPublication(fixture: ComponentFixture<DeckDetailComponent>) {
+  const opener = fixture.nativeElement.querySelector('.deck-more-btn') as HTMLButtonElement;
+  opener.focus();
+  opener.click();
+  fixture.detectChanges();
+  Array.from(document.querySelectorAll<HTMLElement>('#deck-more-menu .menu-item'))
+    .find((i) => i.textContent!.trim() === 'Publish')!
+    .click();
+  fixture.detectChanges();
+  return opener;
+}
+
 describe('DeckDetailComponent — keyboard and screen readers', () => {
   afterEach(() => TestBed.resetTestingModule());
 
@@ -3940,12 +4884,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   const press = (target: Element, key: string) =>
     target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
 
-  it('Publish opens a labelled dialog at the description; Escape closes it back to Publish', async () => {
+  it('Publish opens a labelled dialog at the description; Escape closes it back to More', async () => {
     const { el, fixture, component } = await page();
-    const opener = el.querySelector<HTMLButtonElement>('button.publish-btn')!;
-    opener.focus();
-    opener.click();
-    fixture.detectChanges();
+    const opener = openPublication(fixture);
 
     const dialog = el.querySelector<HTMLElement>('.publish-modal')!;
     expect(dialog.getAttribute('role')).toBe('dialog');
@@ -3954,7 +4895,7 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
       el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
     ).toBe('Publish to Forum');
     const description = dialog.querySelector('textarea')!;
-    expect(description.getAttribute('aria-label')).toBe('Description');
+    expect(description.labels[0]?.textContent?.trim()).toBe('Description (optional)');
     expect(document.activeElement).toBe(description);
 
     press(description, 'Escape');
@@ -3963,8 +4904,121 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
     expect(document.activeElement).toBe(opener);
   });
 
+  it('keeps a refused publication open with its draft and clears the error on retry', async () => {
+    const deck = makeDeck([], 'commander');
+    const fixture = await configure([
+      provideStore({ deck: deckReducer, forum: forumReducer }),
+      breakpoints(signal(false)),
+    ]);
+    fixture.detectChanges();
+    const store = TestBed.inject(Store);
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const shown = TestBed.inject(PublishWindow);
+    openPublication(fixture);
+    fixture.detectChanges();
+    expect(shown.deckId).withContext('the window says its own refusal').toBe(deck.id);
+    root.querySelector<HTMLButtonElement>('.publish-modal-cancel')!.click();
+    fixture.detectChanges();
+    expect(shown.deckId).withContext('closed, so the toast says it').toBeNull();
+    openPublication(fixture);
+    fixture.detectChanges();
+    const field = root.querySelector<HTMLTextAreaElement>('.publish-modal textarea')!;
+    field.value = '  Keep these notes  ';
+    field.dispatchEvent(new Event('input'));
+    const submit = root.querySelector<HTMLButtonElement>('.publish-modal-submit')!;
+    const dispatch = spyOn(store, 'dispatch').and.callThrough();
+    submit.click();
+    fixture.detectChanges();
+    submit.click();
+    expect(dispatch).toHaveBeenCalledOnceWith(
+      ForumActions.publishDeck({ deckId: deck.id, description: 'Keep these notes' }),
+    );
+    expect(root.contains(submit)).toBeTrue();
+    expect(field.readOnly).toBeTrue();
+    expect(submit.textContent!.trim()).toBe('Publishing…');
+    const said = () => root.querySelector('.publish-modal p[role=status]')!.textContent!.trim();
+    expect(said()).withContext('a screen reader hears it is being sent').toBe('Publishing…');
+    store.dispatch(ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: deck.id }));
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal [role=alert]')?.textContent?.trim()).toBe(
+      'Deck not found',
+    );
+    expect(field.readOnly).toBeFalse();
+    expect(field.value).toBe('  Keep these notes  ');
+    expect(said()).toBe('');
+    submit.click();
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
+    expect(field.readOnly).toBeTrue();
+    store.dispatch(
+      ForumActions.publishDeckSuccess({
+        post: {
+          id: 'post',
+          deckId: deck.id,
+        } as import('../../models/forum.models').ForumPostSummary,
+      }),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal')).toBeNull();
+    expect(shown.deckId).toBeNull();
+    openPublication(fixture);
+    fixture.destroy();
+    expect(shown.deckId).withContext('the page left with its window open').toBeNull();
+  });
+
+  /** The deck page with the real forum reducer, and its Publish button. */
+  async function publishPage() {
+    const deck = makeDeck([], 'commander');
+    const fixture = await configure([
+      provideStore({ deck: deckReducer, forum: forumReducer }),
+      breakpoints(signal(false)),
+    ]);
+    fixture.detectChanges();
+    const store = TestBed.inject(Store);
+    store.dispatch(DeckActions.loadDeckSuccess({ deck }));
+    fixture.detectChanges();
+    const root: HTMLElement = fixture.nativeElement;
+    const press = (selector: string) => {
+      root.querySelector<HTMLButtonElement>(selector)!.click();
+      fixture.detectChanges();
+    };
+    return { deck, fixture, store, root, press };
+  }
+
+  it("leaves another deck's publication out of this window", async () => {
+    const { fixture, store, root } = await publishPage();
+    store.dispatch(ForumActions.publishDeck({ deckId: 'the-first-deck', description: null }));
+    openPublication(fixture);
+    const field = root.querySelector<HTMLTextAreaElement>('.publish-modal textarea')!;
+    expect(field.readOnly).toBeFalse();
+    expect(root.querySelector('.publish-modal-submit')!.textContent!.trim()).toBe('Publish');
+
+    store.dispatch(
+      ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: 'the-first-deck' }),
+    );
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal')).not.toBeNull();
+    expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
+  });
+
+  it('opens without the refusal of the last attempt', async () => {
+    const { deck, fixture, store, root, press } = await publishPage();
+    openPublication(fixture);
+    press('.publish-modal-submit');
+    store.dispatch(ForumActions.publishDeckFailure({ error: 'Deck not found', deckId: deck.id }));
+    fixture.detectChanges();
+    expect(root.querySelector('.publish-modal [role=alert]')).not.toBeNull();
+    press('.publish-modal-cancel');
+    openPublication(fixture);
+    expect(root.querySelector('.publish-modal [role=alert]')).toBeNull();
+  });
+
   it('the format picker is a menu: focus goes in, arrows move, Escape closes it back to its button', async () => {
     const { el, fixture, component } = await page();
+    el.querySelector<HTMLButtonElement>('.deck-status-btn')!.click();
+    fixture.detectChanges();
     const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
     expect(trigger.getAttribute('aria-haspopup')).toBe('menu');
     // Starts with the label it shows, so voice control can say "CMDR" (WCAG 2.5.3).
@@ -4014,7 +5068,11 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   });
 
   it('names the format button in words, also when the deck has no format', async () => {
-    const { el } = await page(makeDeck([], null));
+    const { el, fixture } = await page(makeDeck([], null));
+    const status = el.querySelector<HTMLButtonElement>('.deck-status-btn')!;
+    expect(status.textContent!.trim()).toBe('No format');
+    status.click();
+    fixture.detectChanges();
     const button = el.querySelector('.format-btn')!;
     expect(button.textContent!.trim()).toBe('No format');
     expect(button.getAttribute('aria-label')).toBe('No format: none chosen');
@@ -4022,6 +5080,8 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
 
   it('choosing a format closes the menu, sends that format, and leaves focus on the button', async () => {
     const { el, fixture, component, store } = await page();
+    el.querySelector<HTMLButtonElement>('.deck-status-btn')!.click();
+    fixture.detectChanges();
     const trigger = el.querySelector<HTMLButtonElement>('.format-btn')!;
     trigger.click();
     fixture.detectChanges();
@@ -4039,7 +5099,9 @@ describe('DeckDetailComponent — keyboard and screen readers', () => {
   });
 
   it('gives every icon-only control in the header a name', async () => {
-    const { el } = await page({ ...makeDeck([], 'commander'), tags: ['tokens'] });
+    const { el, fixture } = await page({ ...makeDeck([], 'commander'), tags: ['tokens'] });
+    el.querySelector<HTMLButtonElement>('.deck-tag-summary')!.click();
+    fixture.detectChanges();
     expect(el.querySelector('.rename-btn')!.getAttribute('aria-label')).toBe('Rename deck');
     expect(el.querySelector('.deck-tag-remove')!.getAttribute('aria-label')).toBe(
       'Remove tag tokens',
@@ -4431,6 +5493,30 @@ describe('DeckDetailComponent — Build toggle', () => {
   });
 });
 
+// ── one voice for the deck check (MtgEngine#1024) ────────────────────────────────────────
+
+describe('DeckDetailComponent — who says the deck check', () => {
+  afterEach(() => TestBed.resetTestingModule());
+
+  for (const phone of [true, false]) {
+    const who = phone ? 'leaves it to Build, a dialog over the page' : 'says it beside Build';
+    it(`${who} (${phone ? 'phone' : 'wide'})`, async () => {
+      localStorage.removeItem('deck-swap-mode');
+      const { fixture } = await setup([breakpoints(signal(false), signal(phone), signal(phone))]);
+      const voices = () =>
+        Array.from(
+          (fixture.nativeElement as HTMLElement).querySelectorAll('app-deck-check-announcer'),
+        ).filter((el) => !el.closest('app-deck-build')).length;
+      expect(voices()).toBe(1);
+      fixture.componentInstance.swapMode = true;
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      expect(voices()).toBe(phone ? 0 : 1);
+      localStorage.removeItem('deck-swap-mode');
+    });
+  }
+});
+
 // ── board switch and drawer buttons on a short landscape screen (MtgEngine#555) ──────────
 
 describe('DeckDetailComponent — board tools on a short landscape screen', () => {
@@ -4576,10 +5662,10 @@ describe('DeckDetailComponent — the phone header', () => {
     const order = () =>
       Array.from(
         el.querySelectorAll<HTMLElement>(
-          '.detail-header :is(.back-btn, .deck-insights-btn, .header-add-btn, .format-btn)',
+          '.detail-header :is(.back-btn, .deck-insights-btn, .header-add-btn, .deck-status-btn)',
         ),
       ).map((b) =>
-        ['back-btn', 'deck-insights-btn', 'header-add-btn', 'format-btn'].find((c) =>
+        ['back-btn', 'deck-insights-btn', 'header-add-btn', 'deck-status-btn'].find((c) =>
           b.classList.contains(c),
         ),
       );
@@ -4588,13 +5674,13 @@ describe('DeckDetailComponent — the phone header', () => {
 
   it('on a phone, Format leads and Insights and Add Cards take the last line', async () => {
     const { el, order } = await render(true);
-    expect(order()).toEqual(['back-btn', 'format-btn', 'deck-insights-btn', 'header-add-btn']);
+    expect(order()).toEqual(['back-btn', 'deck-status-btn', 'deck-insights-btn', 'header-add-btn']);
     expect(el.querySelector('.header-add-btn')!.textContent!.trim()).toBe('Add cards');
   });
 
-  it('on a wider screen the actions are on the title line, above Format', async () => {
+  it('on a wider screen Format precedes the actions in the shared row', async () => {
     const { el, order } = await render(false);
-    expect(order()).toEqual(['back-btn', 'deck-insights-btn', 'header-add-btn', 'format-btn']);
+    expect(order()).toEqual(['back-btn', 'deck-status-btn', 'deck-insights-btn', 'header-add-btn']);
     expect(el.querySelector('.deck-line--actions')).toBeNull();
   });
 
@@ -4603,7 +5689,7 @@ describe('DeckDetailComponent — the phone header', () => {
     expect(el.querySelectorAll('.header-add-btn').length).toBe(1);
   });
 
-  for (const control of ['.format-btn', '.header-add-btn']) {
+  for (const control of ['.deck-status-btn', '.header-add-btn']) {
     it(`keeps focus on ${control} when the screen crosses the phone width`, async () => {
       const { fixture, el, isPhone } = await render(true);
       document.body.appendChild(el);
@@ -4738,6 +5824,7 @@ describe('DeckDetailComponent — closing a drawer returns focus to its opener',
       // The side drawer drawn open, so it is not inert; the three panels are only flagged, never
       // drawn, since each is a component with services of its own.
       opener(OPENER_OF.stats).click();
+      if (drawer === 'mana') fixture.componentInstance.showInsights('mana');
       fixture.detectChanges();
       for (const flag of new Set(Object.values(FLAGS))) component[flag] = true;
       const inside = el
@@ -5345,6 +6432,7 @@ describe('Free arrange — board and filter changes', () => {
 
   for (const [where, index, expected] of [
     ['before', 1, ['stale', 'b', 'a', 's', 'a', 'x']],
+    ['beside', 3, ['stale', 'a', 's', 'b', 'a', 'x']],
     ['between', 3, ['stale', 'a', 's', 'b', 'a', 'x']],
     ['after', 4, ['stale', 'a', 's', 'a', 'b', 'x']],
   ] as const) {
@@ -5352,13 +6440,17 @@ describe('Free arrange — board and filter changes', () => {
       const { c, tiles, ids, root } = await open();
       const source = tiles().find((e) => e.dataset['cardId'] === 'b')!;
       const col = root.querySelector<HTMLElement>('.free-col')!;
+      const wide = where === 'beside';
+      if (wide) col.classList.add('has-fixed-width', 'is-wrapped');
       // Give the pointer deterministic browser geometry, independent of Karma's viewport.
       spyOn(col, 'getBoundingClientRect').and.returnValue(new DOMRect(10, 10, 100, 500));
       tiles()
         .filter((t) => t.dataset['cardId'] === 'a')
         .forEach((t, i) =>
           spyOn(t, 'getBoundingClientRect').and.returnValue(
-            new DOMRect(10, 100 + 100 * i, 100, 100),
+            wide
+              ? new DOMRect(10 + 50 * i, 100, 50, 100)
+              : new DOMRect(10, 100 + 100 * i, 100, 100),
           ),
         );
       c.flippedCardIds.add('R/1');
@@ -5373,7 +6465,7 @@ describe('Free arrange — board and filter changes', () => {
       window.dispatchEvent(
         new PointerEvent('pointermove', {
           clientX: 50,
-          clientY: where === 'before' ? 149 : where === 'between' ? 150 : 250,
+          clientY: wide || where === 'before' ? 149 : where === 'between' ? 150 : 250,
         }),
       );
       expect(c.dragOverIndex).toBe(index);
@@ -5979,18 +7071,26 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
       i.textContent!.replace(/\s+/g, ' ').trim(),
     );
 
+  it('warns before publishing a broken deck and leaves Publish enabled', async () => {
+    const { fixture, text, el } = await page(broken());
+    openPublication(fixture);
+    expect(text('#publish-modal-hint')).toContain('2 rules to fix. You can still publish.');
+    expect(el.querySelector<HTMLButtonElement>('.publish-modal-submit')!.disabled).toBeFalse();
+  });
   it('draws no validation strip or tool row; the status button says Legal', async () => {
     const { el, text } = await page(legalDeck());
     expect(el.querySelector('.validation-bar')).toBeNull();
     expect(el.querySelector('.tool-row')).toBeNull();
-    expect(text('.deck-status-btn')).toBe('Legal');
+    expect(text('.deck-status-btn')).toBe('Commander · Legal');
   });
 
   it('the status button counts the server verdict and its panel lists checks and cards', async () => {
     const { text, click, el } = await page(broken());
-    expect(text('.deck-status-btn')).toBe('2 to fix');
+    expect(text('.deck-status-btn')).toBe('Commander · 2 to fix');
+    expect(el.querySelector('.detail-header .format-btn')).toBeNull();
     click('.deck-status-btn');
     expect(el.querySelector('.side-panel')!.classList).toContain('is-open');
+    expect(el.querySelector('.side-panel .format-btn')!.textContent!.trim()).toBe('Commander');
     expect(text('app-deck-status-panel')).toContain('2 copies. The limit is 1.');
     expect(text('app-deck-status-panel')).toContain('2 cards. Commander needs exactly 100.');
     expect(el.querySelectorAll('.status-check.is-bad').length).toBe(2);
@@ -6055,6 +7155,19 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(api.updateCard).toHaveBeenCalledTimes(2);
   });
 
+  it('leaving during To Maybe does not drop the deck write waiting behind it', async () => {
+    const { click, fixture, reply } = await fixPage();
+    click('.status-fix[data-fix="maybe"]');
+    let saved = 0;
+    TestBed.inject(CountWrites)
+      .add('deck-1', () => of(priced(3)), { oracleId: 'o', scryfallId: 'p', quantity: 1 })
+      .subscribe(() => saved++);
+    fixture.destroy();
+    reply.next(priced(3));
+    reply.complete();
+    expect(saved).toBe(1);
+  });
+
   for (const fix of ['keep', 'remove']) {
     it(`a second press of ${fix} sends nothing until the server judges again`, async () => {
       const { click, store } = await fixPage();
@@ -6098,8 +7211,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     // The same words as the header's button.
     expect(text('.status-fix[data-fix="commander"]')).toBe('Choose commander');
     click('.status-fix[data-fix="commander"]');
-    // The rules drawer closes before the commander's opens.
-    await new Promise((done) => setTimeout(done, 320));
+    // The fix changes the active tab in the same turn.
     fixture.detectChanges();
     expect(
       el.querySelector('.side-panel.is-open [aria-label="Choose a commander"]'),
@@ -6120,10 +7232,23 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(find).toHaveBeenCalled();
   });
 
+  it('opens all tags from the summary and returns keyboard focus to it', async () => {
+    const { el, click } = await page(legalDeck({ tags: ['Budget', 'New'] }));
+    const summary = el.querySelector<HTMLButtonElement>('.deck-tag-summary')!;
+    summary.focus();
+    click('.deck-tag-summary');
+    expect(summary.getAttribute('aria-expanded')).toBe('true');
+    expect(el.querySelectorAll('.side-panel .deck-tag').length).toBe(2);
+    expect(document.activeElement).toBe(el.querySelector('.side-panel-close'));
+    click('.side-panel-close');
+    expect(document.activeElement).toBe(summary);
+  });
+
   it('More holds Notes, Suggest, Refine, Export and the cover', async () => {
     const { click } = await page(legalDeck());
     click('.deck-more-btn');
     expect(menuRows()).toEqual([
+      'Publish',
       'Notes',
       'Suggest cards',
       'Refine with AI',
@@ -6132,12 +7257,65 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     ]);
   });
 
-  it('a phone moves Commander, Publish and Rename into More', async () => {
+  it('a tablet keeps the commander and primary actions and moves the rest into More', async () => {
+    const tablet = signal(true);
+    const { fixture, store } = await setup([breakpoints(signal(false), signal(false), tablet)]);
+    store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck: legalDeck() } });
+    fixture.detectChanges();
+    const el = fixture.nativeElement as HTMLElement;
+    const more = el.querySelector<HTMLElement>('.deck-more-btn')!;
+    expect(el.querySelector('.deck-line--facts .tool-btn--cmdr')).not.toBeNull();
+    expect(el.querySelector('.deck-insights-btn')).not.toBeNull();
+    expect(el.querySelector('.header-add-btn')).not.toBeNull();
+    expect(el.querySelector('.publish-btn')).toBeNull();
+    more.click();
+    fixture.detectChanges();
+    expect(menuRows().slice(0, 3)).toEqual(['Publish', 'Rename', 'Tags']);
+    expect(menuRows()).not.toContain('Commander');
+    tablet.set(false);
+    fixture.detectChanges();
+    expect(el.querySelector('.publish-btn')).toBeNull();
+    expect(menuRows()[0]).toBe('Publish');
+  });
+
+  it('a phone keeps Commander as an icon beside the status and moves Publish into More', async () => {
     const { el, click } = await page(legalDeck(), true);
-    expect(el.querySelector('.tool-btn--cmdr')).toBeNull();
+    const commander = el.querySelector('.deck-line--facts .deck-status-btn ~ .tool-btn--cmdr')!;
+    expect(commander.classList).toContain('is-icon');
+    expect(commander.getAttribute('aria-label')).toMatch(/^Commander: \S/);
     expect(el.querySelector('.publish-btn')).toBeNull();
     click('.deck-more-btn');
-    expect(menuRows().slice(0, 3)).toEqual(['Commander', 'Publish', 'Rename']);
+    expect(menuRows().slice(0, 2)).toEqual(['Publish', 'Rename']);
+    expect(menuRows()).not.toContain('Commander');
+  });
+
+  it('a removed tag hands the keyboard to the next, the one before, then the field', async () => {
+    const { el, click, fixture, store } = await page(legalDeck({ tags: ['a', 'b', 'c'] }));
+    // The store's answer: the deck without the tag.
+    const dispatch = store.dispatch as jasmine.Spy;
+    dispatch.and.callFake((action: { tags: string[] }) => {
+      store.setState({
+        ...INITIAL_STATE,
+        deck: { ...INITIAL_STATE.deck, activeDeck: legalDeck({ tags: action.tags }) },
+      });
+    });
+    dispatch.calls.reset();
+    click('.deck-tag-summary');
+    fixture.detectChanges();
+    const remove = (tag: string) =>
+      el.querySelector<HTMLElement>(`[aria-label="Remove tag ${tag}"]`)!;
+    const focused = () => document.activeElement!.getAttribute('aria-label');
+    const keyboard = (tag: string) => {
+      remove(tag).focus();
+      remove(tag).dispatchEvent(new MouseEvent('click', { detail: 0, bubbles: true }));
+    };
+    keyboard('b');
+    expect(focused()).toBe('Remove tag c');
+    keyboard('c');
+    expect(focused()).toBe('Remove tag a');
+    keyboard('a');
+    expect(focused()).toBe('Add a tag');
+    expect(dispatch).toHaveBeenCalledTimes(3);
   });
 
   it('More opens the notes of a Commander deck on their own', async () => {
@@ -6157,7 +7335,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(component.showSidePanel).toBeTrue();
     click('.side-panel .insights-tab[data-tab="mana"]');
     expect(component.showManaSuggestPanel).toBeTrue();
-    expect(component.showSidePanel).toBeFalse();
+    expect(component.sidePanelOpen).toBeTrue();
   });
 
   for (const phone of [false, true]) {
@@ -6166,7 +7344,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
         legalDeck({ tags: ['graveyard', 'sacrifice'] }),
         phone,
       );
-      expect(el.querySelectorAll('.detail-header .deck-tag').length).toBe(phone ? 0 : 2);
+      expect(el.querySelectorAll('.detail-header .deck-tag-summary').length).toBe(phone ? 0 : 1);
       click('.deck-more-btn');
       const rows = Array.from(document.querySelectorAll<HTMLElement>('.tile-menu .menu-item'));
       const tags = rows.find((r) => r.textContent!.includes('Tags'));
@@ -6197,7 +7375,7 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
           legality: {
             isLegal: false,
             cardCount: 2,
-            issues: [],
+            issues: over ? ['DeckSize'] : [],
             cards: [],
             minCards: 1,
             maxCards: max,
@@ -6208,9 +7386,139 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     });
   }
 
+  /** Two cards over the limit: the one a fix is pressed on, and a neighbour it must leave. */
+  function twoOverLimit(format = 'commander'): DeckDetailDto {
+    const card = (id: string, name: string, board: 'main' | 'side' = 'main') =>
+      makeDeckCard({
+        id,
+        oracleId: `o-${id.split('-')[0]}`,
+        board,
+        quantity: 2,
+        quantityFoil: 1,
+        cardDetails: makeCard({ name }),
+      });
+    const problem = (oracleId: string, name: string) => ({
+      oracleId,
+      name,
+      copies: 3,
+      issues: ['TooManyCopies' as const],
+      outsideColors: [],
+      limit: 1,
+    });
+    const deck = legalDeck({
+      format,
+      cards: [card('first', 'Swan Song'), card('second', 'Sol Ring')],
+    });
+    deck.legality = {
+      ...deck.legality!,
+      isLegal: false,
+      cards: [problem('o-first', 'Swan Song'), problem('o-second', 'Sol Ring')],
+    };
+    return deck;
+  }
+
+  async function pressOnSecond(fix: 'keep' | 'maybe' | 'remove') {
+    const ctx = await page(twoOverLimit());
+    const api = TestBed.inject(DeckApiService) as jasmine.SpyObj<DeckApiService>;
+    api.updateCard.and.returnValue(new Subject<CollectionCardDto>());
+    ctx.click('.deck-status-btn');
+    (ctx.store.dispatch as jasmine.Spy).calls.reset();
+    ctx.click(`[aria-label$="Sol Ring"][data-fix="${fix}"]`);
+    return { api, sent: (ctx.store.dispatch as jasmine.Spy).calls.allArgs() };
+  }
+
+  it('Keep lowers only the card it is pressed on', async () => {
+    const { sent } = await pressOnSecond('keep');
+    expect(sent).toEqual([
+      [
+        DeckActions.updateCard({
+          deckId: 'deck-1',
+          cardId: 'second',
+          request: { quantity: 0, quantityFoil: 1, quantityEtched: 0 },
+        }),
+      ],
+    ]);
+  });
+
+  it('Remove takes every copy of only the card it is pressed on', async () => {
+    const { sent } = await pressOnSecond('remove');
+    expect(sent).toEqual([
+      [DeckActions.removeCard({ deckId: 'deck-1', cardId: 'second', name: 'Sol Ring' })],
+    ]);
+  });
+
+  it('To Maybe moves only the card pressed, with all its copy counts', async () => {
+    const { api } = await pressOnSecond('maybe');
+    const counts = { quantity: 2, quantityFoil: 1, quantityEtched: 0 };
+    expect(api.updateCard.calls.allArgs()).toEqual([
+      ['deck-1', 'second', { ...counts, board: 'maybe', seen: { board: 'main', ...counts } }],
+    ]);
+  });
+
+  it('a restricted card in Vintage offers Keep 1, which leaves one copy', async () => {
+    const deck = twoOverLimit('vintage');
+    deck.cards = [deck.cards[0]];
+    deck.legality = {
+      ...deck.legality!,
+      cards: [{ ...deck.legality!.cards[0], issues: ['Restricted'], limit: undefined }],
+    };
+    const { click, text, store } = await page(deck);
+    click('.deck-status-btn');
+    expect(text('.status-fix[data-fix="keep"]')).toBe('Keep 1');
+    (store.dispatch as jasmine.Spy).calls.reset();
+    click('.status-fix[data-fix="keep"]');
+    expect((store.dispatch as jasmine.Spy).calls.allArgs()).toEqual([
+      [
+        DeckActions.updateCard({
+          deckId: 'deck-1',
+          cardId: 'first',
+          request: { quantity: 0, quantityFoil: 1, quantityEtched: 0 },
+        }),
+      ],
+    ]);
+  });
+
+  it('the header names the chosen commander', async () => {
+    const { el, text } = await page(legalDeck({ commanderOracleId: 'o-priced' }));
+    expect(text('.deck-cmdr-name')).toBe('Swan Song');
+    expect(el.querySelector('.tool-btn--cmdr')!.getAttribute('aria-label')).toBe(
+      'Commander: Swan Song',
+    );
+  });
+
+  for (const [row, phone, opens] of [
+    ['Refine with AI', false, 'app-deck-refine-panel'],
+    ['Deck cover', false, 'app-cover-picker-modal'],
+    ['Publish', true, '#publish-modal-title'],
+  ] as const) {
+    it(`${row} in More opens what it names`, async () => {
+      const { el, click, fixture } = await page(legalDeck(), phone);
+      expect(el.querySelector(opens)).toBeNull();
+      click('.deck-more-btn');
+      Array.from(document.querySelectorAll<HTMLElement>('.tile-menu .menu-item'))
+        .find((i) => i.textContent!.trim() === row)!
+        .click();
+      fixture.detectChanges();
+      expect(el.querySelector(opens)).not.toBeNull();
+    });
+  }
+
+  it('the header price counts the main board alone', async () => {
+    const at = (id: string, board: 'main' | 'side' | 'maybe', usd: number) => ({
+      ...priced(usd),
+      id,
+      oracleId: `o-${id}`,
+      board,
+    });
+    const { text } = await page(
+      legalDeck({ cards: [at('m', 'main', 3), at('s', 'side', 5), at('y', 'maybe', 7)] }),
+    );
+    expect(text('.deck-price')).toBe('$6.00');
+  });
+
   it('shows the count against the format size and the price of the main board', async () => {
     const { text } = await page(legalDeck());
-    expect(text('.deck-count')).toBe('2/100 cards, wrong deck size');
+    expect(text('.deck-count')).toBe('2/100 cards');
     expect(text('.deck-price')).toBe('$6.00');
   });
 
@@ -6356,5 +7664,485 @@ describe('DeckDetailComponent — a Free arrange drag held past an end column', 
     pointer('pointerup', 45, 70);
     component.onTileClick(makeDeckCard({ id: 'c1' }), 'col-1/0', new MouseEvent('click'), 'col-1');
     expect(component.tileInfoKey).toBeNull();
+  });
+});
+
+describe('DeckDetailComponent — designating commanders', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    // Build is remembered on the device, so a later spec would start in it.
+    localStorage.removeItem('deck-swap-mode');
+  });
+
+  const legend = (id: string) =>
+    makeDeckCard({
+      id,
+      oracleId: id,
+      cardDetails: makeCard({
+        name: id,
+        cardTypes: [CardType.Creature],
+        supertypes: ['Legendary'],
+      }),
+    });
+
+  async function deckOf(extra: Partial<DeckDetailDto>) {
+    const ctx = await setup();
+    const deck = { ...makeDeck([legend('old')], 'commander'), ...extra };
+    ctx.component.currentDeck = deck;
+    const added = new Subject<CollectionCardDto>();
+    (TestBed.inject(DeckApiService).addCard as jasmine.Spy).and.returnValue(added);
+    const toast = spyOn(TestBed.inject(ToastService), 'error');
+    const metas = () =>
+      (ctx.store.dispatch as jasmine.Spy).calls
+        .allArgs()
+        .map(([a]) => a)
+        .filter((a) => a.type === DeckActions.updateDeckMeta.type)
+        .map(({ type: _t, ticket: _k, id: _i, ...patch }) => patch);
+    const pick = (oracleId: string) => {
+      ctx.component.commanderSearchMode = true;
+      ctx.component.onPanelCardAdd({ oracleId, scryfallId: 's', isCommanderEligible: true });
+    };
+    return { ...ctx, deck, added, toast, metas, pick };
+  }
+
+  it('designates a new first commander only after its card was added', async () => {
+    const { added, metas, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    expect(metas()).toEqual([]);
+    added.next(legend('new'));
+    expect(metas()).toEqual([{ commanderOracleId: 'new' }]);
+  });
+
+  it('keeps the old commander when the add is refused', async () => {
+    const { added, metas, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    added.error(new Error('no'));
+    expect(metas()).toEqual([]);
+  });
+
+  it('says the card stayed when the designation is refused', async () => {
+    const { added, toast, store, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    added.next(legend('new'));
+    answerSave(store.dispatch as jasmine.Spy, 'Server broke');
+    expect(toast).toHaveBeenCalledOnceWith(
+      'new was added to the deck, but not made commander: Server broke',
+    );
+  });
+
+  it('swaps the two in one write when the second is chosen as first', async () => {
+    const { component, metas } = await deckOf({
+      commanderOracleId: 'old',
+      secondaryCommanderOracleId: 'two',
+      cards: [legend('old'), legend('two')],
+    });
+    component.commanderSearchMode = true;
+    component.onPanelCardAdd({ oracleId: 'two', scryfallId: 's', isCommanderEligible: true });
+    expect(metas()).toEqual([{ commanderOracleId: 'two', secondaryCommanderOracleId: 'old' }]);
+  });
+
+  it('does not designate a partner when the first commander changed during its add', async () => {
+    const { component, deck, added, metas } = await deckOf({ commanderOracleId: 'old' });
+    component.choosePartner(makeCard({ oracleId: 'pal', name: 'Pal' }));
+    component.currentDeck = { ...deck, commanderOracleId: 'other' };
+    added.next(legend('pal'));
+    expect(metas()).toEqual([]);
+  });
+
+  it('shows the add as running and takes no second pick or press', async () => {
+    const { component, fixture, deck, added, pick } = await deckOf({ commanderOracleId: 'old' });
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: deck },
+    });
+    const addCard = TestBed.inject(DeckApiService).addCard as jasmine.Spy;
+    const slot = () => fixture.nativeElement.querySelector('.cp-portrait-wrap') as HTMLElement;
+    const status = () => slot().querySelector('[role=status]')?.textContent?.trim();
+    pick('new');
+    fixture.detectChanges();
+    expect(status()).toBe('Saving…');
+    for (const button of ['.change', '.remove']) {
+      const el = slot().querySelector<HTMLButtonElement>(button)!;
+      expect(el.getAttribute('aria-disabled')).toBe('true');
+      el.click();
+    }
+    expect(component.removeCommanderTarget).toBeNull();
+    expect(component.commanderSearchMode).toBeFalse();
+    pick('other');
+    expect(addCard).toHaveBeenCalledTimes(1);
+    added.next(legend('new'));
+    fixture.detectChanges();
+    expect(status()).toBeUndefined();
+    fixture.destroy();
+  });
+
+  for (const [what, change] of [
+    ['commander', { commanderOracleId: 'other' }],
+    ['format', { format: 'brawl' }],
+  ] as const) {
+    it('says the card stayed when the ' + what + ' changed during its add', async () => {
+      const { component, deck, added, metas, toast, pick } = await deckOf({
+        commanderOracleId: 'old',
+      });
+      pick('new');
+      component.currentDeck = { ...deck, ...change };
+      added.next(legend('new'));
+      expect(metas()).toEqual([]);
+      expect(toast).toHaveBeenCalledOnceWith('new was added to the deck, but not made commander.');
+    });
+  }
+
+  it('takes another pick after a refused add', async () => {
+    const { added, pick } = await deckOf({ commanderOracleId: 'old' });
+    pick('new');
+    added.error(new Error('no'));
+    pick('other');
+    expect(TestBed.inject(DeckApiService).addCard).toHaveBeenCalledTimes(2);
+  });
+
+  async function panelOf(extra: Partial<DeckDetailDto>) {
+    const ctx = await deckOf(extra);
+    TestBed.inject(MockStore).setState({
+      ...INITIAL_STATE,
+      deck: { ...INITIAL_STATE.deck, activeDeck: ctx.deck },
+    });
+    ctx.component.openSidePanel('commander');
+    const off = (selector: string) =>
+      ctx.fixture.nativeElement.querySelector(selector)?.getAttribute('aria-disabled');
+    return { ...ctx, off, addCard: TestBed.inject(DeckApiService).addCard as jasmine.Spy };
+  }
+
+  it('takes no first commander while a partner add runs', async () => {
+    const { component, fixture, pick, off, addCard } = await panelOf({ commanderOracleId: 'old' });
+    component.choosePartner(makeCard({ oracleId: 'pal', name: 'Pal' }));
+    fixture.detectChanges();
+    expect(off('.cp-portrait-wrap .change')).toBe('true');
+    pick('pal');
+    expect(addCard).toHaveBeenCalledTimes(1);
+    fixture.destroy();
+  });
+
+  it('holds the second slot while the first commander is added', async () => {
+    const { fixture, pick, off } = await panelOf({
+      commanderOracleId: 'old',
+      secondaryCommanderOracleId: 'two',
+      cards: [legend('old'), legend('two')],
+    });
+    pick('new');
+    fixture.detectChanges();
+    expect(off('app-secondary-commander .remove')).toBe('true');
+    fixture.destroy();
+  });
+
+  for (const [count, calls] of [
+    [1, 1],
+    [2, 0],
+  ] as const) {
+    it('makes ' + calls + ' commander from ' + count + ' cards dragged onto the slot', async () => {
+      const { component } = await deckOf({ commanderOracleId: null });
+      component.selectedCardSlots = new Map(
+        Array.from({ length: count }, (_, i) => ['col-1/' + i, 'c' + i]),
+      );
+      spyOn(component as never, 'overCommanderSlot' as never).and.returnValue(true as never);
+      // The release lands at once: the glide is a timer of its own.
+      spyOn(component as never, 'animateGhostDrop' as never).and.callFake(((...args: unknown[]) =>
+        (args[5] as () => void)()) as never);
+      const set = spyOn(component, 'setCommander');
+      const el = document.createElement('div');
+      component.onFreeCardPointerDown(legend('c0'), 'col-1', 0, {
+        target: el,
+        currentTarget: el,
+        clientX: 0,
+        clientY: 0,
+        preventDefault: () => {},
+      } as unknown as PointerEvent);
+      window.dispatchEvent(new PointerEvent('pointermove', { clientX: 40, clientY: 40 }));
+      window.dispatchEvent(new PointerEvent('pointerup', { clientX: 40, clientY: 40 }));
+      expect(set).toHaveBeenCalledTimes(calls);
+    });
+  }
+
+  /** A drag held over the lit or unlit commander slot, its release glide kept to be run by hand. */
+  async function slotDrag(view: 'stack' | 'free') {
+    const ctx = await deckOf({ commanderOracleId: null });
+    const internals = ctx.component as never;
+    let land = () => {};
+    spyOn(internals, 'overCommanderSlot' as never).and.returnValue(true as never);
+    spyOn(internals, 'glideGhostTo' as never).and.callFake(
+      ((...args: unknown[]) => (land = args[3] as () => void)) as never,
+    );
+    spyOn(internals, 'animateGhostDrop' as never).and.callFake(
+      ((...args: unknown[]) => (land = args[5] as () => void)) as never,
+    );
+    const set = spyOn(ctx.component, 'setCommander');
+    const el = document.createElement('div');
+    const down = {
+      target: el,
+      currentTarget: el,
+      clientX: 0,
+      clientY: 0,
+      preventDefault: () => {},
+    } as unknown as PointerEvent;
+    const pointer = (type: string) =>
+      window.dispatchEvent(new PointerEvent(type, { clientX: 40, clientY: 40 }));
+    ctx.component.addingPartner = true;
+    if (view === 'stack') ctx.component.onStackPointerDown('g', 0, legend('c0'), down);
+    else ctx.component.onFreeCardPointerDown(legend('c0'), 'col-1', 0, down);
+    pointer('pointermove');
+    return { ...ctx, set, release: () => pointer('pointerup'), land: () => land() };
+  }
+
+  it('keeps a stack drop refused when the add ends during the glide', async () => {
+    const { component, set, release, land } = await slotDrag('stack');
+    release();
+    component.addingPartner = false;
+    land();
+    expect(set).not.toHaveBeenCalled();
+  });
+
+  for (const view of ['stack', 'free'] as const) {
+    it('takes no ' + view + ' drop on a slot unlit since before its add ended', async () => {
+      const { component, set, release, land } = await slotDrag(view);
+      component.addingPartner = false;
+      release();
+      land();
+      expect(set).not.toHaveBeenCalled();
+    });
+  }
+
+  it('puts the lit commander slot out when an add starts', async () => {
+    const { component, pick } = await deckOf({ commanderOracleId: 'old' });
+    component.cpSlotDragOver = true;
+    pick('new');
+    expect(component.cpSlotDragOver).toBeFalse();
+  });
+
+  it('gives the entry back on Forward in a format without commanders', async () => {
+    const { component, fixture } = await deckOf({ format: 'modern' });
+    spyOnProperty(history, 'state').and.returnValue({ deckCommander: true });
+    const back = spyOn(history, 'back');
+    component.backFromCommander();
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(component.showSidePanel).toBeFalse();
+    dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
+  });
+
+  it('gives back the drawer entry when Build takes the drawer', async () => {
+    const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+    component.openSidePanel('commander');
+    const back = spyOn(history, 'back');
+    component.toggleSwapMode();
+    expect(back).toHaveBeenCalledTimes(1);
+    dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
+  });
+
+  it('gives the entry back when Build is left with Find commander open', async () => {
+    const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+    component.toggleSwapMode();
+    component.openSidePanel('commander');
+    component.openCommanderSearch();
+    const back = spyOn(history, 'back');
+    component.toggleSwapMode();
+    expect(back).toHaveBeenCalledTimes(1);
+    dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
+  });
+
+  for (const [saved, open] of [
+    ['mana', { side: false, mana: true, tab: 'stats' }],
+    ['rules', { side: true, mana: false, tab: 'rules' }],
+    ['nonsense', null],
+  ] as const) {
+    it('reopens from a phone history entry that says ' + saved, async () => {
+      const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+      spyOnProperty(history, 'state').and.returnValue({
+        deckCommander: true,
+        deckPanelTab: saved,
+      });
+      const back = spyOn(history, 'back');
+      component.backFromCommander();
+      expect(component.sidePanelOpen).toBe(!!open);
+      expect(back).toHaveBeenCalledTimes(open ? 0 : 1);
+      if (open) {
+        expect({
+          side: component.showSidePanel,
+          mana: component.showManaSuggestPanel,
+          tab: component.sideTab,
+        }).toEqual(open);
+      }
+      dispatchEvent(new PopStateEvent('popstate'));
+      fixture.destroy();
+    });
+  }
+
+  it('records Mana in the phone history entry, and Stats again', async () => {
+    const ctx = await setup([breakpoints(signal(false), signal(true), signal(true))]);
+    spyOnProperty(history, 'state').and.returnValue({ deckCommander: true });
+    const replace = spyOn(history, 'replaceState');
+    ctx.component.currentDeck = makeDeck([legend('old')], 'commander');
+    ctx.component.openSidePanel('stats');
+    ctx.component.showInsights('mana');
+    ctx.component.showInsights('stats');
+    expect(replace.calls.allArgs().map(([state]) => state.deckPanelTab)).toEqual([
+      'stats',
+      'mana',
+      'stats',
+    ]);
+    ctx.fixture.destroy();
+  });
+
+  it('stops a drag target at the panel over the board, and at the board without one', async () => {
+    const { component, fixture } = await setup();
+    const body = document.createElement('div');
+    body.className = 'detail-body';
+    const card = body.appendChild(document.createElement('div'));
+    const edge = (right: number) =>
+      (component as unknown as { boardEdge(el: HTMLElement, right: number): number }).boardEdge(
+        card,
+        right,
+      );
+    expect(edge(innerWidth - 10)).toBe(innerWidth - 10);
+    body.style.setProperty('--board-cover', '300px');
+    expect(edge(innerWidth - 10)).toBe(innerWidth - 300);
+    expect(edge(100)).toBe(100);
+    fixture.destroy();
+  });
+
+  it('gives back the drawer history entry when a format change closes it', async () => {
+    const { component, fixture } = await deckOf({ commanderOracleId: 'old' });
+    component.openSidePanel('commander');
+    const back = spyOn(history, 'back');
+    component.setFormat('modern');
+    expect(back).toHaveBeenCalled();
+    dispatchEvent(new PopStateEvent('popstate'));
+    fixture.destroy();
+  });
+
+  it('focuses Choose a commander once the first is removed', async () => {
+    const { component, fixture, store } = await setup();
+    const deck = { ...makeDeck([legend('old')], 'commander'), commanderOracleId: 'old' };
+    const show = (activeDeck: DeckDetailDto) => {
+      store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+      fixture.detectChanges();
+    };
+    show(deck);
+    component.openSidePanel('commander');
+    fixture.detectChanges();
+    component.askRemoveCommander(deck.cards[0]);
+    component.confirmRemoveCommander();
+    show({ ...deck, commanderOracleId: null });
+    TestBed.inject(ApplicationRef).tick();
+    expect(document.activeElement).toBe(
+      fixture.nativeElement.querySelector('.cp-portrait-wrap button.cp-portrait'),
+    );
+  });
+});
+
+// ── The calm header's controls (MtgEngine#1157) ──────────────────────────────
+
+describe('DeckDetailComponent — column rename, tag removal and header menus', () => {
+  afterEach(() => {
+    TestBed.resetTestingModule();
+    localStorage.clear();
+  });
+
+  async function page(deck: DeckDetailDto = makeDeck([makeDeckCard()], 'commander')) {
+    const ctx = await setup();
+    const show = (activeDeck: DeckDetailDto) => {
+      ctx.store.setState({ ...INITIAL_STATE, deck: { ...INITIAL_STATE.deck, activeDeck } });
+      ctx.fixture.detectChanges();
+    };
+    show(deck);
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    document.body.appendChild(el);
+    const find = <T extends HTMLElement = HTMLElement>(selector: string) =>
+      el.querySelector<T>(selector)!;
+    const press = (target: Element, key: string) =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+    return { ...ctx, el, deck, show, find, press };
+  }
+
+  for (const key of ['Enter', 'Escape']) {
+    it(`a column rename takes focus, and ${key} gives it back to the pencil`, async () => {
+      const { component, fixture, deck, find, press, el } = await page();
+      component.setViewMode('free', deck);
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+      const name = component.freeColumns[0].label;
+      find('.col-edit-hint').click();
+
+      const field = find<HTMLInputElement>('.col-label-input');
+      expect(document.activeElement).toBe(field);
+      expect(field.getAttribute('aria-label')).toBe('Column name');
+      expect([field.selectionStart, field.selectionEnd]).toEqual([0, name.length]);
+
+      const passedOn = press(field, key);
+      // Enter left to the browser would press the pencil that just took focus, and reopen.
+      expect(passedOn).toBe(key !== 'Enter');
+      expect(el.querySelector('.col-label-input')).toBeNull();
+      expect(document.activeElement).toBe(find('.col-edit-hint'));
+      el.remove();
+    });
+  }
+
+  /** The Tags drawer of a deck with three tags; `remove` presses a tag's X and draws the rest. */
+  async function tags() {
+    const ctx = await page({ ...makeDeck(), tags: ['one', 'two', 'three'] });
+    ctx.component.openSidePanel('tags');
+    ctx.fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    ctx.fixture.detectChanges();
+    const button = (tag: string) => ctx.find(`[aria-label="Remove tag ${tag}"]`);
+    // The mock store does not reduce: draw the shorter list as the reducer would.
+    (ctx.store.dispatch as jasmine.Spy).and.callFake((action: { tags?: string[] }) => {
+      if (action.tags) ctx.show({ ...ctx.deck, tags: action.tags });
+    });
+    const remove = (tag: string, detail: number) => {
+      button(tag).focus();
+      button(tag).dispatchEvent(new MouseEvent('click', { bubbles: true, detail }));
+    };
+    return { ...ctx, button, remove };
+  }
+
+  it('leaves focus alone when a tag is removed with a pointer', async () => {
+    const { button, remove, el } = await tags();
+    remove('two', 1);
+    expect(document.activeElement).not.toBe(button('three'));
+    expect(document.activeElement).not.toBe(button('one'));
+    el.remove();
+  });
+
+  it('offers a published deck its Published link, also offline, and no Publish', async () => {
+    const { fixture, find, el } = await page({ ...makeDeck(), isPublished: true });
+    TestBed.inject(ToastService).setStatus('You’re offline.');
+    fixture.detectChanges();
+    find('.deck-more-btn').click();
+    fixture.detectChanges();
+    const item = document.querySelector('.tile-menu [data-id="published"]')!;
+    expect(item.textContent!.trim()).toBe('Published');
+    expect(item.getAttribute('aria-disabled')).toBeNull();
+    expect(document.querySelector('.tile-menu [data-id="publish"]')).toBeNull();
+    el.remove();
+  });
+
+  it('closes an open format menu when another drawer opens', async () => {
+    const { component, fixture, find, el } = await page();
+    const draw = () => {
+      fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+      fixture.detectChanges();
+    };
+    find('.deck-status-btn').click();
+    draw();
+    find('.format-btn').click();
+    draw();
+    expect(el.querySelector('.format-menu')).not.toBeNull();
+    component.openSidePanel('commander');
+    draw();
+    component.openSidePanel('rules');
+    draw();
+    expect(el.querySelector('.format-btn')).not.toBeNull();
+    expect(el.querySelector('.format-menu')).toBeNull();
+    el.remove();
   });
 });

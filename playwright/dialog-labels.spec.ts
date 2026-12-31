@@ -159,11 +159,7 @@ test('the deck New and Import modals draw the control label', async ({ page, con
   const modal = page.getByRole('dialog', { name: 'Import Deck' });
   await expect(modal).toBeVisible();
   await settle(page);
-  const tabs = modal.locator('.import-tab');
-  expect(await tabs.count(), 'the import modal has its tabs').toBeGreaterThan(1);
-  for (let i = 0; i < (await tabs.count()); i++) {
-    expect(await labelOf(tabs.nth(i)), `import tab ${i}`).toEqual(want);
-  }
+  expect(await labelOf(modal.getByRole('button', { name: 'Choose a file' }))).toEqual(want);
 });
 
 test('the forum board tabs and the report dialog draw the control label', async ({

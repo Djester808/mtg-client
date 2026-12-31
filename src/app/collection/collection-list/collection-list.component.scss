@@ -68,112 +68,16 @@
 // The collection page's header, the same one as every other detail page. Its hand-written
 // copy had drifted on padding, background and z-index; the shared one also wraps the
 // action cluster under the title on a phone, so New Collection stays on screen.
-.list-header {
-  justify-content: space-between;
-  @include detail-header;
-
-  // The detail page's 24px gap wrapped the title and New Collection onto two lines each
-  // on a 667px landscape phone; space-between already spaces the three groups.
-  & {
-    gap: 12px;
-  }
-
-  @include upto($bp-phone) {
-    .header-actions,
-    .create-btn {
-      flex-wrap: wrap;
-    }
-  }
-}
-
+@include library-list;
 .back-btn {
-  background: none;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
-  color: var(--text-secondary);
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  padding: 10px 18px;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    border-color: var(--gold);
-    color: var(--accent-text);
-  }
+  @include controls.ctl-button;
 }
-
-:host-context([data-large-text]) .list-header {
-  flex-wrap: wrap;
-  @include large-list-heading;
-}
-
-.header-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.header-mark {
-  color: var(--accent-text);
-  font-size: calc(20px * var(--text-scale, 1));
-  filter: drop-shadow(0 0 8px rgba(184, 0, 224, 0.5));
-}
-
-.header-title h1 {
-  font-family: var(--font-display);
-  font-size: calc(22px * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-primary);
-  margin: 0;
-}
-
 .create-btn {
-  padding: 10px 22px;
-  background: var(--gold);
-  border: none;
-  @include controls.ctl-filled-forced(10px, 22px);
-  border-radius: 8px;
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #ffffff;
-  cursor: pointer;
-  transition: all 0.2s;
-
-  &:hover {
-    background: #ca33e9;
-    box-shadow: 0 4px 20px rgba(184, 0, 224, 0.3);
-    transform: translateY(-1px);
-  }
+  @include controls.ctl-button(primary);
 }
-
-// ---- Content ---------------------------------------------
-
 .list-content {
   position: relative;
   z-index: layers.local(1);
-  flex: 1;
-  overflow-y: auto;
-  padding: 40px;
-
-  &::-webkit-scrollbar {
-    width: 6px;
-  }
-  &::-webkit-scrollbar-track {
-    background: transparent;
-  }
-  &::-webkit-scrollbar-thumb {
-    background: var(--border-subtle);
-    border-radius: 3px;
-  }
 }
 
 .loading-state {
@@ -223,44 +127,18 @@
 // ---- Collection grid -------------------------------------
 
 .collection-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 24px;
+  @include library-grid;
   animation: fade-up 0.3s ease;
 }
 
 .collection-card {
-  background: var(--bg-surface);
-  border: 1px solid var(--border-dim);
-  border-radius: 14px;
+  @include library-tile;
   cursor: pointer;
-  transition: all 0.2s;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-
-  &:hover {
-    border-color: rgba(184, 0, 224, 0.4);
-    box-shadow:
-      0 8px 32px rgba(0, 0, 0, 0.5),
-      0 0 0 1px rgba(184, 0, 224, 0.15);
-    transform: translateY(-3px);
-
-    .col-cover {
-      transform: scale(1.04);
-    }
-  }
 
   // The landing acknowledgement for a merge: the destination tile takes the copies and
   // says so. Prefixed to keep the keyframe out of the global namespace.
   &.is-merged-into {
     animation: cl-merge-land 0.45s cubic-bezier(0.22, 1, 0.36, 1);
-  }
-
-  // Its delete is in flight: dimmed and inert, so a late tap cannot open it (MtgEngine#27).
-  &.is-pending {
-    opacity: 0.55;
-    pointer-events: none;
   }
 }
 
@@ -278,52 +156,24 @@
 }
 
 .col-cover {
-  width: 100%;
-  aspect-ratio: 4/3;
-  transition: transform 0.35s ease;
-  flex-shrink: 0;
-
-  &.no-cover {
-    background: linear-gradient(135deg, rgba(184, 0, 224, 0.2) 0%, rgba(30, 27, 15, 0.8) 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-}
-
-.no-cover-icon {
-  font-size: calc(42px * var(--text-scale, 1));
-  color: rgba(184, 0, 224, 0.3);
+  @include library-cover;
 }
 
 .col-info {
-  padding: 14px 16px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  // Fills the tile, so the card count sits on the same line across a grid row whether the
-  // name above it took one line or three.
+  @include library-info;
   flex: 1;
 }
 
-// A name is never cut to one line (MtgEngine#209). It wraps, breaking inside a word only
-// when the word alone is wider than the tile, and is clamped only past three lines: that
-// shows a 60-character name in full on the 187 px desktop tile. The link keeps the full
-// name as its accessible name.
 .col-name {
   @include tile-name;
-}
-
-// "Show full name" lifts the cut (MtgEngine#318).
-.collection-card.is-name-expanded .col-name {
-  @include tile-name-expanded;
+  @include library-name;
 }
 
 .col-desc {
   font-family: var(--font-body);
   font-size: calc(12px * var(--text-scale, 1));
   color: var(--text-secondary);
-  margin: 0;
+  margin: 4px 0 0;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -331,58 +181,41 @@
 }
 
 .col-meta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-top: auto;
+  display: flow-root;
+  margin-top: 4px;
 }
 
 .card-count {
-  font-family: var(--font-display);
-  font-size: calc(var(--type-min) * var(--text-scale, 1));
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--text-dim);
+  @include facts-type;
 }
 
 .col-actions {
-  position: relative;
-  display: flex;
-  align-items: center;
+  @include library-tile-actions;
 }
 
 .menu-btn {
-  background: none;
-  border: none;
-  color: var(--text-dim);
-  cursor: pointer;
-  font-size: calc(18px * var(--text-scale, 1));
-  line-height: 1;
-  padding: 2px 6px;
-  transition:
-    color 0.15s,
-    background 0.15s;
+  @include controls.ctl-button;
+  @include controls.ctl-square;
+  @include library-menu-button;
+}
 
-  &:hover {
-    color: var(--text-primary);
-    background: var(--bg-raised);
+@include upto($bp-phone) {
+  // As the deck's tile: the menu's 44px target ends at the facts.
+  .col-info .col-actions {
+    margin-top: -16px;
   }
 }
 
+// The shared field, as the deck list's: its height, 16 px on touch and the red edge of a refusal.
 .rename-input {
+  @include controls.ctl-field;
+  // The shared height is the least here: large text is taller, and must not be cut.
+  height: auto;
+  min-height: var(--ctl-h);
   width: 100%;
-  background: var(--bg-raised);
-  border: 1px solid rgba(184, 0, 224, 0.5);
-  border-radius: 6px;
-  color: var(--text-primary);
   font-family: var(--font-display);
-  font-size: calc(13px * var(--text-scale, 1));
   font-weight: 600;
   letter-spacing: 0.04em;
-  padding: 5px 8px;
-  outline: none;
-  box-sizing: border-box;
 }
 
 // ---- Create modal ----------------------------------------
@@ -445,6 +278,19 @@
   min-height: 72px;
 }
 
+.limit-note {
+  @include controls.ctl-limit-note;
+}
+
+// A short screen holds no lines free: at 200% text on 320x568 they pushed Create past the
+// window before anything was typed. The margin takes back the field's gap.
+@media (max-height: 599px) {
+  .limit-note:empty {
+    min-height: 0;
+    margin-top: -8px;
+  }
+}
+
 .modal-actions {
   @include dialog.dialog-actions-pair;
   // The form's own gap sits above the row.
@@ -457,13 +303,6 @@
 
 .submit-btn {
   @include controls.ctl-button(primary);
-}
-
-.back-btn,
-.create-btn,
-.menu-btn {
-  min-height: 44px;
-  min-width: 44px;
 }
 
 // ---- Keyboard and screen-reader access ---------------------------------------

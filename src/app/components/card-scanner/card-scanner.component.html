@@ -1,5 +1,5 @@
 <div class="scanner-overlay" (click)="close()">
-  <!-- tabindex -1: where focus goes when the step it was on goes (an add, Scan Again). -->
+  <!-- tabindex -1: where focus goes when the step it was on goes (an add, Scan again). -->
   <div
     #modal
     class="scanner-modal"
@@ -36,11 +36,17 @@
     <p
       class="session-note"
       role="status"
+      aria-atomic="false"
       [class.is-on]="session.note()"
       [class.is-error]="session.reason()"
     >
       {{ session.note()
       }}<span *ngIf="session.reason() as reason" aria-hidden="true"> {{ reason }}</span>
+      @if (state === 'guess' && lookup.announcement()) {
+        <span class="sr-only">{{ lookup.announcement() }}</span>
+      } @else if (state === 'result' && noPrintingsNote) {
+        <span class="sr-only">{{ noPrintingsNote }}</span>
+      }
     </p>
 
     <!-- ── Idle ── -->
@@ -75,11 +81,19 @@
       <div class="preview-actions">
         <p class="scanner-hint scan-status" *ngIf="scanHint">{{ scanHint }}</p>
         <p class="scanner-hint" *ngIf="!scanHint">
-          Hold card up to the camera — border appears when detected
+          {{
+            analyzing
+              ? 'Reading the card…'
+              : 'Hold card up to the camera — border appears when detected'
+          }}
         </p>
+        <button *ngIf="analyzing" type="button" class="scan-btn" (click)="retry()">
+          Scan again
+        </button>
         <button
+          *ngIf="!analyzing"
           class="scan-btn primary scan-now-btn"
-          [disabled]="!cardDetected || analyzing"
+          [disabled]="!cardDetected"
           (click)="scanNow()"
         >
           <i class="bi bi-camera"></i> Scan Now
@@ -87,17 +101,85 @@
       </div>
     </div>
 
+    @if (state === 'guess') {
+      <div class="scanner-body guess-body">
+        <p class="session-note">Read as “{{ lookup.read() }}”</p>
+        @if (lookup.guess(); as best) {
+          <div class="guess-card">
+            <app-tile-art
+              framed
+              class="fixed-face"
+              [name]="best.card.name"
+              [src]="best.card.imageUriNormal || best.card.imageUriSmall"
+            />
+            <div class="guess-info">
+              <span>Best guess</span>
+              <strong class="result-name">{{ best.card.name }}</strong>
+              <span>{{ best.type }}</span>
+              <button class="scan-btn primary" type="button" (click)="choose(best.card, $event)">
+                Use this card
+              </button>
+            </div>
+          </div>
+        }
+        <form (submit)="$event.preventDefault(); lookup.search()">
+          <app-search-input
+            class="is-field"
+            [debounceMs]="0"
+            ariaLabel="Card name"
+            placeholder="Card name"
+            [value]="lookup.query()"
+            (valueChange)="lookup.edit($event)"
+          />
+          <div class="guess-actions">
+            <button
+              class="scan-btn"
+              type="submit"
+              [class.primary]="!lookup.rows().length"
+              [disabled]="!lookup.query().trim()"
+              [attr.aria-disabled]="lookup.refused() || lookup.result() === 'searching'"
+            >
+              {{ lookup.failed() ? 'Try again' : 'Search' }}
+            </button>
+            <button class="scan-btn" type="button" (click)="retry()">Scan again</button>
+          </div>
+        </form>
+        @if (!lookup.guess() && lookup.message()) {
+          <p class="session-note" [class.is-error]="lookup.failed() || lookup.refused()">
+            {{ lookup.message() }}
+          </p>
+        }
+        @if (lookup.others().length) {
+          <div class="guess-options">
+            @for (item of lookup.others(); track item.card.oracleId) {
+              <button type="button" (click)="choose(item.card, $event)">
+                <span class="guess-thumb">
+                  <app-tile-art
+                    framed
+                    [src]="item.card.imageUriSmall || item.card.imageUriNormal"
+                  />
+                </span>
+                <span class="guess-name"
+                  >{{ item.card.name }}<small>{{ item.type }}</small></span
+                >
+              </button>
+            }
+          </div>
+        }
+      </div>
+    }
+
     <!-- ── Result ── -->
     <div class="scanner-body result-body" *ngIf="state === 'result' && matchedCard">
-      <div class="result-row">
-        <img
-          class="result-img"
-          *ngIf="displayImage"
+      <div class="result-row" [class.from-guess]="lookup.read()">
+        <app-tile-art
+          framed
+          class="result-img fixed-face scan"
           [src]="displayImage"
-          [alt]="matchedCard.name"
+          [name]="matchedCard.name"
         />
         <div class="result-info">
-          <p class="result-detected">
+          <p class="result-detected" *ngIf="!lookup.read()">
             Identified: <em>"{{ detectedName }}"</em>
           </p>
           <div class="result-name-row">
@@ -117,41 +199,59 @@
       </div>
 
       <!-- Printing picker -->
-      <div class="printing-section">
-        <p class="printing-label" id="scan-printing-label">
-          <i class="bi bi-layers" aria-hidden="true"></i> Select your printing:
-        </p>
-        <div class="printing-loading" *ngIf="printingsLoading">
-          <i class="bi bi-hourglass-split"></i> Loading printings…
-        </div>
-        <!-- One printing of N, so a radio group (MtgEngine#648). The Tab stop is the chosen
-             printing, or the first while none is; the choice is always one of this list. -->
-        <div
-          class="printing-strip"
-          role="radiogroup"
-          aria-labelledby="scan-printing-label"
-          appTabKeys
-          *ngIf="!printingsLoading && printings.length > 0"
-        >
-          <button
-            *ngFor="let p of printings; let i = index"
-            type="button"
-            role="radio"
-            class="printing-thumb"
-            [class.selected]="selectedPrinting === p"
-            [attr.aria-checked]="selectedPrinting === p"
-            [attr.tabindex]="selectedPrinting === p || (!selectedPrinting && i === 0) ? 0 : -1"
-            (click)="selectPrinting(p)"
-            [attr.aria-label]="p | printingLabel"
-            [title]="p | printingLabel"
+      <div class="printing-section" #printingSection>
+        @if (printingsFailed; as failure) {
+          <!-- Offline, the status line already says why, and that nothing will save. -->
+          <app-load-error
+            inline
+            heading="Printings didn't load"
+            [message]="offline() ? '' : failure.message"
+            [busy]="printingsLoading"
+            [focusTarget]="printingSection"
+            focusNew=".printing-thumb.selected"
+            (action)="retryPrintings()"
+          />
+          @if (!offline() && addsWithoutPrinting) {
+            <p class="scanner-hint">The card will be added without a printing.</p>
+          }
+        } @else if (printingsLoading || printings.length) {
+          <p class="printing-label" id="scan-printing-label">
+            <i class="bi bi-layers" aria-hidden="true"></i> Select your printing:
+          </p>
+          <div class="printing-loading" *ngIf="printingsLoading">
+            <i class="bi bi-hourglass-split"></i> Loading printings…
+          </div>
+          <!-- One printing of N, so a radio group (MtgEngine#648). The Tab stop is the chosen
+               printing, or the first while none is; the choice is always one of this list. -->
+          <div
+            class="printing-strip"
+            role="radiogroup"
+            aria-labelledby="scan-printing-label"
+            appTabKeys
+            *ngIf="!printingsLoading && printings.length > 0"
           >
-            <img *ngIf="p.imageUriSmall" [src]="p.imageUriSmall" alt="" />
-            <span class="printing-set">
-              <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
-              {{ p | printingCode }}
-            </span>
-          </button>
-        </div>
+            <button
+              *ngFor="let p of printings; let i = index"
+              type="button"
+              role="radio"
+              class="printing-thumb"
+              [class.selected]="selectedPrinting === p"
+              [attr.aria-checked]="selectedPrinting === p"
+              [attr.tabindex]="selectedPrinting === p || (!selectedPrinting && i === 0) ? 0 : -1"
+              (click)="selectPrinting(p)"
+              [attr.aria-label]="p | printingLabel"
+              [title]="p | printingLabel"
+            >
+              <app-tile-art framed [src]="p.imageUriSmall" />
+              <span class="printing-set">
+                <app-set-icon [setCode]="p.setCode" [setName]="p.setName"></app-set-icon>
+                {{ p | printingCode }}
+              </span>
+            </button>
+          </div>
+        } @else {
+          <p class="scanner-hint">{{ noPrintingsNote }}</p>
+        }
       </div>
 
       <div class="finish-section">
@@ -179,9 +279,14 @@
 
       <div class="result-actions">
         <button class="scan-btn secondary" (click)="retry()">
-          <i class="bi bi-arrow-repeat"></i> Scan Again
+          <i class="bi bi-arrow-repeat"></i> Scan again
         </button>
-        <button class="scan-btn primary" (click)="confirm()">
+        <button
+          class="scan-btn primary"
+          data-scan-add
+          [disabled]="addWaits"
+          (click)="confirm($event)"
+        >
           <i class="bi bi-plus-circle"></i> Add to
           {{ target === 'wishlist' ? 'Wishlist' : 'Collection' }}
         </button>

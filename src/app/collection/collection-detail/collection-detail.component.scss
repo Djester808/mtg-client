@@ -22,6 +22,22 @@
   .detail-shell:has(.select-bar) > .detail-body {
     min-height: calc(100% - var(--selection-height, 0px));
   }
+  // At 320 x 568 the dock and the Undo line leave one line under the filter bar: the heading
+  // that says why the list is empty takes it (MtgEngine#1077).
+  .detail-shell:has(.select-bar) .no-results {
+    gap: 4px;
+    padding: 0 4px 16px;
+
+    .empty-title {
+      margin: 0;
+      // Capped, so the words take less of a small screen at 200% text (#1087).
+      font-size: min(calc(15px * var(--text-scale, 1)), 20px);
+    }
+
+    .empty-sub {
+      margin: 0;
+    }
+  }
 }
 
 // Keep the same scroll range when Clear removes the strip above the cards.
@@ -42,35 +58,21 @@
 
 // One row (MtgEngine#366): back, cover, the title column, then the labelled actions.
 .detail-header {
-  @include detail-header;
-  // The gap between the back button, the cover and the title column, the binder name's type
-  // (its size and line box), the line under it, and the cover, which is as high as both
-  // (MtgEngine#1022). From $bp-nav the header sizes the title column and centres its controls on
-  // the block from these (styles/_workspace-responsive).
-  --header-gap: 12px;
-  --title-size: calc(19px * var(--text-scale, 1));
-  --title-line: calc(26px * var(--text-scale, 1));
-  --meta-line: calc(20px * var(--text-scale, 1));
-  --cover-size: 48px;
-  gap: var(--header-gap);
-  padding: 16px 32px;
-
-  @include upto($bp-phone) {
-    --cover-size: #{$tap-min};
-  }
-
-  @include touch {
-    --cover-size: #{$tap-min};
-  }
+  @include workspace-header;
 }
 
-// On a phone, upright or on its side, the way back is its arrow in a --ctl-h square; the word
-// stays in the button's name (MtgEngine#1022).
+// Below $bp-nav and on a phone's side, the way back is its arrow in a --ctl-h square; the word
+// stays in the button's name (MtgEngine#1022, #1113).
 @mixin back-arrow-only {
   // Outranks `ctl-wrap`, further down, which lets a labelled button shrink.
   .detail-header .back-btn {
     min-width: var(--ctl-h);
     padding: 0;
+
+    // Outranks `ctl-wrap`'s first-line rule: there is no label beside this arrow.
+    > .bi {
+      align-self: center;
+    }
   }
 
   .back-word {
@@ -83,7 +85,7 @@
   }
 }
 
-@include upto($bp-phone) {
+@include upto($bp-nav) {
   @include back-arrow-only;
 }
 
@@ -109,13 +111,7 @@
 
 .header-name {
   @include name-clamp(3);
-  font-size: var(--title-size);
-  letter-spacing: normal;
-  line-height: var(--title-line);
-  // A Japanese name never starts a line with a small kana or a prolonged sound mark.
-  line-break: strict;
-  // No last line of one short fragment ("…-big-box-" then "xyz").
-  text-wrap: pretty;
+  @include workspace-name;
 }
 
 .header-title.is-name-expanded .header-name {
@@ -358,7 +354,8 @@ app-collection-insights {
   // The tile lifts while its bar is up, and stays lifted under the bar's open menu, so the menu
   // keeps its gap to the bar. A tap does not lift it: a touched tile never keeps a stuck lift.
   @include can-hover {
-    &:is(:hover, :focus-within, :has(.fc-menu-open)) {
+    // The card-open target receives focus back from the touch sheet. Only the controls lift.
+    &:is(:hover, :has(.card-bottom:focus-within), :has(.fc-menu-open)) {
       transform: translateY(-3px);
       box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
     }
@@ -732,4 +729,39 @@ app-collection-insights {
 .add-btn,
 .back-btn {
   @include ctl-wrap;
+}
+
+// The Undo line comes up over the foot of the list (MtgEngine#1087). An empty list keeps room
+// for it under its words at all times, so they can be scrolled clear of it and nothing moves
+// when it comes or goes. Sideways the Select dock lies over the cards too, hence its height.
+// A filtered list already ends with 84px under its words, so it needs that much less.
+.detail-shell .empty-state.empty-state {
+  --undo-room: calc(100px * var(--text-scale, 1));
+  padding-bottom: var(--undo-room);
+
+  &.no-results {
+    padding-bottom: calc(var(--undo-room) - 84px);
+  }
+
+  @include short-landscape {
+    // Wide enough here for the line to stay one row, so the room does not grow with the text:
+    // a scaled one took the button off the top of the list at the end of the scroll.
+    --undo-room: 100px;
+    padding-bottom: calc(var(--undo-room) + var(--selection-height, 0px));
+
+    // The dock and the line leave 166px of a sideways screen. At 200% text in DejaVu the
+    // heading was 218px, hence the upright phone's cap, and the sentence a fraction over
+    // 166px, hence the closer rows.
+    .empty-title {
+      font-size: min(calc(15px * var(--text-scale, 1)), 20px);
+    }
+
+    .empty-sub {
+      line-height: 1.3;
+    }
+
+    &.no-results {
+      padding-bottom: calc(var(--undo-room) - 84px + var(--selection-height, 0px));
+    }
+  }
 }

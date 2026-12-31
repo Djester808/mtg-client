@@ -113,6 +113,26 @@ describe('AuthEffects', () => {
     expect(localStorage.getItem('auth_token')).toBeNull();
   }));
 
+  // Kept filters go with the session, and with a change of account (MtgEngine#1081).
+  for (const [name, action] of [
+    ['sign-out', AuthActions.logout()],
+    ['sign-in', AuthActions.loginSuccess({ token: 'jwt', username: 'Bob' })],
+  ] as const)
+    it(`drops the kept filters on ${name}`, fakeAsync(() => {
+      auth.logout.and.returnValue(of(undefined));
+      sessionStorage.setItem('compleat.filters.v1.ann.binder.b1', '{"query":"elf"}');
+      actions$ = of(action);
+      const effects = TestBed.inject(AuthEffects);
+
+      const effect: Observable<unknown> =
+        name === 'sign-out' ? effects.clearOnLogout$ : effects.persistOnSuccess$;
+      effect.subscribe();
+      tick();
+
+      expect(sessionStorage.getItem('compleat.filters.v1.ann.binder.b1')).toBeNull();
+      clearAuth();
+    }));
+
   describe('offline copy', () => {
     const lists = new HttpRequest('GET', '/api/collections');
     const settle = () => new Promise((resolve) => setTimeout(resolve, 50));

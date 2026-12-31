@@ -1,5 +1,6 @@
 import { focusHeading } from '../../shared/route-focus.service';
 import {
+  AfterViewInit,
   ElementRef,
   inject,
   OnChanges,
@@ -12,6 +13,7 @@ import {
   Output,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { takeLoadMoreFocus } from './load-more.directive';
 import { RetryHold } from './retry-hold';
 
 /**
@@ -35,7 +37,7 @@ import { RetryHold } from './retry-hold';
   styleUrls: ['./load-error.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
-export class LoadErrorComponent implements OnChanges, OnDestroy {
+export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
   @Input() focusTarget?: Element | null;
   /** Within focusTarget, prefer the first match that appeared with the retry. */
   @Input() focusNew = '';
@@ -52,6 +54,11 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
   readonly ready = signal('');
   private heldFor = '';
 
+  /** A ProblemDetails sentence can repeat both the heading and the action verbatim. */
+  get detail(): string {
+    return this.message === this.heading + '. ' + this.actionLabel + '.' ? '' : this.message;
+  }
+
   get shown(): string {
     return this.heldFor === this.message ? this.hold.text() : this.message;
   }
@@ -59,7 +66,7 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
   ngOnChanges(): void {
     // A new wait starts with a new failure, not while its retry is in flight.
     if (!this.busy) {
-      this.heldFor = this.actionLabel === 'Try again' ? this.message : '';
+      this.heldFor = !this.reasonOnly && this.actionLabel === 'Try again' ? this.message : '';
       this.ready.set('');
       this.hold.start(this.heldFor, () => this.ready.set('You can try again now.'));
     }
@@ -67,14 +74,51 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
     clearTimeout(this.clearAlert);
     this.announcement.set('');
     if (this.busy) return;
+    if (this.reasonOnly) {
+      this.restoreFocus();
+      // At large text the answer can be below the field's viewport. Keep focus
+      // in the field and scroll only far enough to read the whole sentence. A later
+      // page's reader is not typing, and may have scrolled away.
+      queueMicrotask(() => {
+        const { activeElement } = this.host.nativeElement.ownerDocument;
+        if (activeElement instanceof HTMLInputElement) this.showReason();
+      });
+    }
     this.retryRoot = undefined;
     // Give the empty live region a turn in the accessibility tree, also on repeated failures.
     this.frame = requestAnimationFrame(() => {
       this.frame = requestAnimationFrame(() => {
-        this.announcement.set([this.heading, this.message].join(' ').trim());
+        this.announcement.set(
+          this.reasonOnly ? this.message : [this.heading, this.detail].join(' ').trim(),
+        );
         // Keep only the visible copy in the reading order once the alert has fired.
         this.clearAlert = setTimeout(() => this.announcement.set(''), 1000);
       });
+    });
+  }
+
+  /** A failure that took the place of the reader's "Load more" takes its focus too. */
+  ngAfterViewInit(): void {
+    // The button goes, or goes off, later in the same pass.
+    queueMicrotask(() => {
+      const host = this.host.nativeElement;
+      const place = takeLoadMoreFocus(host);
+      if (!place) return;
+      if (this.reasonOnly) {
+        // Focus reads the sentence, so the alert would say it a second time.
+        cancelAnimationFrame(this.frame);
+        focusHeading(host, { preventScroll: true });
+        if (place === 'show') this.showReason();
+        return;
+      }
+      const retry = host.querySelector('button')!;
+      retry.focus({ preventScroll: true });
+      // The reader scrolled away while it loaded: the page stays where they are.
+      if (place === 'keep') return;
+      // The failure is taller than the button was: move only as far as it takes to show all of
+      // it, and the button even where the whole does not fit.
+      host.scrollIntoView({ block: 'nearest' });
+      retry.scrollIntoView({ block: 'nearest' });
     });
   }
 
@@ -82,6 +126,15 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
     this.hold.stop();
     cancelAnimationFrame(this.frame);
     clearTimeout(this.clearAlert);
+    this.restoreFocus();
+  }
+
+  /** The words alone: the panel's own padding would push the field above them off a phone. */
+  private showReason(): void {
+    this.host.nativeElement.querySelector('.le-text')!.scrollIntoView({ block: 'nearest' });
+  }
+
+  private restoreFocus(): void {
     const root = this.retryRoot;
     if (!root) return;
     // Let the replacement render. Angular normally removes the button first, but a
@@ -113,10 +166,15 @@ export class LoadErrorComponent implements OnChanges, OnDestroy {
   @Input({ required: true }) heading = '';
   /** How to recover. */
   @Input() message = '';
+  /** A refused search needs an edit. The reason stands alone. */
+  @Input() reasonOnly = false;
   @Input() actionLabel = 'Try again';
   /** The action is in flight. */
   @Input() busy = false;
   @Output() action = new EventEmitter<void>();
+  /** A second way out, drawn beside the action when it has a label. */
+  @Input() secondLabel = '';
+  @Output() second = new EventEmitter<void>();
 
   press(): void {
     if (this.busy || this.held()) return;

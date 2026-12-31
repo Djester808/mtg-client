@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
   Input,
@@ -75,14 +76,13 @@ function countPips(manaCost: string): Partial<Record<ManaColor, number>> {
 @Component({
   selector: 'app-mana-suggest-panel',
   standalone: true,
-  imports: [CommonModule, LoadErrorComponent],
+  imports: [TileArtComponent, CommonModule, LoadErrorComponent],
   templateUrl: './mana-suggest-panel.component.html',
   styleUrls: ['./mana-suggest-panel.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
 export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   @Input() deck: DeckDetailDto | null = null;
-  @Output() panelClose = new EventEmitter<void>();
 
   /** Same contract as the suggestions panel: the parent owns the fly-to-deck landing. */
   @Output() cardAdd = new EventEmitter<{
@@ -199,7 +199,8 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   get landDeltaLabel(): string {
     const d = this.analysis.landDelta;
     if (d === 0) return 'Land count looks good';
-    return d > 0 ? `+${d} more lands suggested` : `${Math.abs(d)} fewer lands suggested`;
+    const n = Math.abs(d);
+    return `${n} ${d > 0 ? 'more' : 'fewer'} ${n === 1 ? 'land' : 'lands'} suggested`;
   }
 
   get landDeltaClass(): string {
@@ -216,10 +217,6 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
   retry(): void {
     this.retrying = true;
     this.retry$.next();
-  }
-
-  close(): void {
-    this.panelClose.emit();
   }
 
   // ---- Actionable land suggestions -----------------------------------

@@ -109,7 +109,11 @@ describe('CollectionMoveFlow', () => {
         cardId: 'b',
         targetName: 'Trades',
         cardName: 'Card',
-        request: { targetCollectionId: 'trade', ...counts },
+        request: {
+          targetCollectionId: 'trade',
+          ...counts,
+          seen: { board: 'main', quantity: 3, quantityFoil: 1, quantityEtched: 0 },
+        },
       }),
     );
     expect(flow.moveCard).toBeNull();
@@ -143,7 +147,10 @@ describe('CollectionMoveFlow', () => {
         cardId: 'a',
         targetName: 'Trades',
         cardName: 'Card',
-        request: { targetCollectionId: 'trade' },
+        request: {
+          targetCollectionId: 'trade',
+          seen: { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+        },
       }),
     );
   });
@@ -359,13 +366,23 @@ describe('CollectionMoveFlow', () => {
       document.documentElement.classList.toggle('reduce-motion', reduced);
       ghosts.forEach((g) => g.remove());
     });
-    function tile(id: string, left: number) {
+    function tile(id: string, left: number, shown = true) {
       const wrap = document.createElement('div');
       wrap.className = 'card-wrap';
       wrap.dataset['cardId'] = id;
       const art = document.createElement('div');
       art.className = 'ct-art';
-      art.style.backgroundImage = 'url("' + image + '")';
+      // The tile's picture as app-tile-art draws it: loaded, or failed and kept out of sight.
+      const host = document.createElement('app-tile-art');
+      const img = document.createElement('img');
+      img.src = image;
+      img.classList.toggle('pending', !shown);
+      Object.defineProperties(img, {
+        complete: { value: true },
+        naturalWidth: { value: shown ? 100 : 0 },
+      });
+      host.appendChild(img);
+      art.appendChild(host);
       wrap.appendChild(art);
       row.after(wrap);
       spyOn(art, 'getBoundingClientRect').and.returnValue(new DOMRect(left, 220, 100, 70));
@@ -389,6 +406,17 @@ describe('CollectionMoveFlow', () => {
       tick(1000);
       expect(animations).toHaveBeenCalledTimes(12);
     }));
+    it('flies the plain card shape for a tile whose picture failed', fakeAsync(() => {
+      tile(card.id, 100, false);
+      flow.selectAll([card]);
+      flow.confirmBulkMove('trade');
+      succeed();
+      tick(0);
+      expect(ghosts.length).toBe(1);
+      expect(ghosts[0].style.backgroundImage).toBe('');
+      expect(ghosts[0].style.backgroundColor).toBe('rgb(26, 23, 40)');
+      tick(1000);
+    }));
     it('skips flight if the destination link is hidden', fakeAsync(() => {
       tile(card.id, 140);
       row.parentElement!.querySelector('.nav-link')!.remove();
@@ -408,7 +436,10 @@ describe('CollectionMoveFlow', () => {
           cardId: 'a',
           targetName: 'Trades',
           cardName: 'Card',
-          request: { targetCollectionId: 'trade' },
+          request: {
+            targetCollectionId: 'trade',
+            seen: { board: 'main', quantity: 1, quantityFoil: 0, quantityEtched: 0 },
+          },
         }),
       );
       const normal = { name: 'Bolt', imageUriNormal: image + '#normal' };

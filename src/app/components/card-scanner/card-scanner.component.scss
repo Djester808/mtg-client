@@ -282,6 +282,17 @@
   width: 100%;
 }
 
+// At large text a phone has no room for a name beside the card's box, so the box goes above.
+@media (width <= 480px) {
+  :host-context(html[data-large-text]) .result-row {
+    flex-wrap: wrap;
+
+    .result-info {
+      flex-basis: 100%;
+    }
+  }
+}
+
 .result-img {
   width: 140px;
   border-radius: 8px;
@@ -375,6 +386,10 @@
 .printing-section {
   width: 100%;
   margin: 8px 0 4px;
+
+  .scanner-hint {
+    margin-inline: auto;
+  }
 }
 
 // The caption over the printings and over Finish (MtgEngine#559): the shared caption, at the
@@ -420,10 +435,9 @@
     outline-offset: 2px;
   }
 
-  img {
+  app-tile-art {
     width: 46px;
     height: 64px;
-    object-fit: cover;
     border-radius: 3px;
     display: block;
   }
@@ -503,5 +517,116 @@
     @include upto($bp-phone) {
       flex-grow: 1;
     }
+  }
+}
+
+// The guess is a choice before the printing review. Keep its confirmation
+// next to the name, ahead of the correction field and the other matches.
+.guess-body {
+  align-items: stretch;
+  gap: 12px;
+  padding-block: 16px;
+  font-size: var(--scan-text);
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  .session-note:not(.is-error) {
+    color: var(--text-secondary);
+  }
+
+  .scan-btn {
+    @include ctl-wrap;
+  }
+
+  form {
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  app-search-input {
+    max-width: 480px;
+  }
+}
+
+.guess-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+
+  app-tile-art {
+    --tile-fit: fill;
+    height: auto;
+    width: min(32%, 112px);
+    min-width: min(20%, 112px);
+    aspect-ratio: 5 / 7;
+    border-radius: var(--ctl-radius);
+    flex: 0 1 auto;
+    // The card's place while its art loads.
+    background: var(--bg-raised);
+  }
+}
+
+.guess-info {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1 0 min-content;
+  max-width: calc(80% - 16px);
+  overflow-wrap: break-word;
+  gap: 4px;
+
+  .scan-btn {
+    margin-top: 8px;
+  }
+}
+
+// Keep the chosen name whole beside the printing photo, or move it below.
+.from-guess {
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+
+  .result-info {
+    flex-basis: 12em;
+  }
+}
+
+.guess-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.guess-options {
+  @include ctl-list;
+
+  button {
+    @include ctl-option;
+    width: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  small {
+    display: block;
+    font-size: var(--scan-small);
+    color: var(--text-secondary);
+  }
+}
+
+// A card-shaped place, there before the art is and when there is none.
+.guess-thumb {
+  flex: none;
+  align-self: center;
+  width: 22px;
+  aspect-ratio: 5 / 7;
+  border-radius: 2px;
+  background: var(--border-dim);
+
+  app-tile-art {
+    --tile-fit: fill;
+    // The fallback glyph must fit the 22px thumbnail at every text size.
+    font-size: min(1em, 18px);
+    border-radius: inherit;
   }
 }

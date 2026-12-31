@@ -1,25 +1,289 @@
 @use 'breakpoints' as *;
 @use 'controls' as *;
 @use 'detail-page' as *;
+@use 'layers';
 
-/// The top of the deck page (MtgEngine#848): two short lines on a wide screen; on a phone or
+/// The top of the deck page (MtgEngine#848): one wrapping line on a wide screen; on a phone or
 /// its side rail, title and More, then format, status, count and price, then Insights and Add
 /// cards. Spacing is the approved mock-up's. Included under `app-deck-detail` in global.scss.
 @mixin deck-header {
+  // From here the wide header has room to name the commander beside its icon.
+  $deck-cmdr-named: 1600px;
+
   // The shared page chrome (rule, fill, stacking over the board), laid out as lines.
   .detail-header {
-    @include detail-header;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    align-items: stretch;
-    gap: 8px;
-    padding: 14px var(--page-x);
-
-    @include upto($bp-phone) {
+    @include workspace-header;
+    &.compact {
+      flex-direction: column;
       flex-wrap: nowrap;
+      align-items: stretch;
       gap: 8px;
-      padding-block: 12px;
+      // The count under the name takes a line: the foot and that line's box (below) give
+      // height back, so at 200% text the first card still starts on a 375 x 667 screen
+      // (MtgEngine#1098). The mock-up's gaps between the lines stay.
+      padding-block: 12px 8px;
     }
+  }
+
+  .deck-controls,
+  .deck-actions,
+  .deck-identity {
+    display: contents;
+  }
+  .detail-header:not(.compact) {
+    .deck-line--title {
+      display: contents;
+    }
+    // Format with status, Commander and the actions are one group at the right, as wide as its
+    // buttons: the title block and its tags take all the rest, so there is one gap only.
+    .deck-controls {
+      display: flex;
+      flex: 0 1 auto;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      align-items: center;
+      gap: 8px;
+      margin-inline-start: auto;
+      min-width: 0;
+      max-width: 100%;
+      // Over the tags' hit area, which reaches down under a wrapped row of buttons.
+      button {
+        position: relative;
+        z-index: layers.local(1);
+      }
+    }
+    .deck-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      margin-inline-start: auto;
+      max-width: 100%;
+    }
+    .deck-identity {
+      display: block;
+      margin-top: 0;
+      flex: 1 1 21rem;
+      min-width: 0;
+      max-width: 100%;
+      // At large text the name takes its own line, under the way back. Not in a low window,
+      // where that line left the Add cards drawer less than one card row.
+      html[data-large-text] & {
+        @media (min-height: 601px) {
+          flex-basis: 100%;
+        }
+      }
+    }
+    .header-name-wrap {
+      gap: 4px;
+    }
+    // The target's overhang goes up, off the tags' line under the title; the pencil stays
+    // centred on the title.
+    .rename-btn {
+      margin-block: min(0px, calc(var(--title-line) - var(--ctl-h))) 0;
+      padding-top: max(0px, calc(var(--ctl-h) - var(--title-line)));
+    }
+  }
+
+  // The commander is its icon where the name has no room: a phone, its rail, and a wide header
+  // below $deck-cmdr-named, whose title block and tags need the width.
+  .detail-header.compact .tool-btn--cmdr.is-icon {
+    @include ctl-square;
+    flex: none;
+  }
+  .detail-header.compact .tool-btn--cmdr.is-icon .deck-cmdr-name,
+  .detail-header:not(.compact) .deck-cmdr-name {
+    display: none;
+  }
+  .detail-header:not(.compact) .tool-btn--cmdr {
+    @include from($deck-cmdr-named) {
+      padding-block: 0;
+      .deck-cmdr-name {
+        display: block;
+        max-width: 16em;
+        line-height: 1.25;
+        // may-truncate: the button keeps its height; its label and tooltip carry both names.
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+    }
+  }
+  // A phone or its rail: the status takes what the commander's icon leaves of the row.
+  .detail-header.compact .deck-line--facts.is-filled .deck-status-btn {
+    flex: 1 1 0;
+    // Never narrower than a word: the icon goes under it first.
+    min-width: min-content;
+    // The rail is too narrow to share: the verdict stays one line and the icon goes under it.
+    @include short {
+      flex-basis: max-content;
+    }
+  }
+
+  // A phone's side rail and a phone at large text have no room for the status beside all three
+  // buttons: facts and actions wrap as one row, so the commander's icon never stands alone.
+  @include short-landscape {
+    .detail-header.compact {
+      flex-flow: row wrap;
+      align-items: center;
+      > .deck-board,
+      .deck-line--title {
+        flex-basis: 100%;
+      }
+      .deck-line--facts,
+      .deck-line--actions {
+        display: contents;
+      }
+      // The line's own 2 px under the title stays with its buttons.
+      .deck-line--facts.is-filled .deck-status-btn {
+        margin-top: 2px;
+        flex-basis: 100%;
+      }
+      .deck-line--actions > .deck-insights-btn {
+        flex: 1 1 0;
+      }
+      .deck-line--actions > .header-add-btn {
+        flex-basis: 100%;
+      }
+    }
+  }
+  @include upto($bp-phone) {
+    html[data-large-text] & .detail-header.compact {
+      flex-flow: row wrap;
+      align-items: center;
+      > .deck-board,
+      .deck-line--title {
+        flex-basis: 100%;
+      }
+      .deck-line--facts,
+      .deck-line--actions {
+        display: contents;
+      }
+      .deck-line--facts > .deck-status-btn {
+        margin-top: 2px;
+      }
+      .deck-line--actions > .deck-insights-btn {
+        flex-basis: max-content;
+      }
+    }
+  }
+
+  // Hidden tags add nothing to the width of the header.
+  .deck-tag-summary {
+    position: relative;
+    white-space: nowrap;
+    .is-spare {
+      visibility: hidden;
+      position: absolute;
+      right: 0;
+      width: max-content;
+    }
+  }
+
+  .detail-header .deck-tag-summary {
+    display: flex;
+    // The chips stand at the top, on the facts' baseline; only the hit area reaches down.
+    align-items: baseline;
+    gap: 6px;
+    flex: 1 1 7em;
+    min-width: 7em;
+    height: max(36px, var(--meta-line));
+    // Its overhang goes down, away from Rename above.
+    margin-block: 0 min(0px, calc(var(--meta-line) - 36px));
+    @include touch-capable {
+      height: max(44px, var(--meta-line));
+      margin-bottom: min(0px, calc(var(--meta-line) - 44px));
+    }
+    padding: 0;
+    background: transparent;
+    border: none;
+    font: inherit;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-secondary);
+    cursor: pointer;
+    .deck-tag,
+    .tag-more {
+      flex: none;
+      min-height: 0;
+      line-height: 1.25;
+      padding: 1px 6px;
+    }
+    .tag-more {
+      border: 1px solid var(--border-subtle);
+      border-radius: var(--ctl-radius);
+    }
+    &:hover .tag-more {
+      background: var(--ctl-hover);
+      color: var(--text-primary);
+    }
+  }
+
+  .detail-header.compact .back-btn {
+    @include ctl-square;
+    > i {
+      align-self: center;
+    }
+  }
+  // A phone keeps the name and its facts together between the cover and More (MtgEngine#1098).
+  .detail-header.compact .deck-identity {
+    display: block;
+    flex: 1 1 6rem;
+    min-width: 0;
+  }
+  // A rename moves nothing (MtgEngine#1091): the name and its facts keep their place, unseen,
+  // and the field, taller than one line, lies over them.
+  .detail-header .deck-identity {
+    position: relative;
+
+    .is-renaming,
+    .is-renaming ~ .deck-meta-line {
+      visibility: hidden;
+    }
+  }
+
+  .header-rename-field {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+  }
+
+  // A short name leaves a field too narrow for a long one (MtgEngine#1098). The block takes up
+  // to 20rem of its row's free room and no more, so nothing wraps and Format stays clear.
+  .detail-header:not(.compact) .deck-identity:has(.header-rename-field) {
+    flex-grow: 1000;
+    min-width: fit-content;
+    max-width: 20rem;
+  }
+  // A phone has no free room beside the name: the field grows left over the cover, never
+  // over Back or More. Large text hides the cover, so there it stays on the name.
+  @include upto($bp-phone) {
+    .detail-header.compact:has(.header-cover) .deck-identity .header-rename-field {
+      html:not([data-large-text]) & {
+        // At least as high as the cover, centred on the name block as the cover is.
+        top: min(0px, calc((100% - var(--cover-size)) / 2));
+        bottom: min(0px, calc((100% - var(--cover-size)) / 2));
+        left: calc(-1 * (var(--cover-size) + var(--space-2)));
+        // The header's own colour, so only the cover goes.
+        background: var(--bg-void);
+      }
+    }
+    // Under the field it is not to be reached by Tab either; its place is kept.
+    .detail-header.compact:has(.header-rename-field) .header-cover {
+      html:not([data-large-text]) & {
+        visibility: hidden;
+      }
+    }
+  }
+
+  // The line under the name, on every width.
+  .deck-meta-line {
+    @include facts-type;
+    display: flex;
+    flex-wrap: wrap;
+    // The count, the price and the tags read as one line of text.
+    align-items: baseline;
+    gap: 8px;
   }
 
   // The More menu floats over the page: its host takes no line, and so no gap, of the column.
@@ -70,11 +334,17 @@
     }
   }
 
+  // Count and price, drawn as the binder draws its own (app-collection-tools' .tools-meta).
   .deck-totals {
-    display: inline-flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 8px;
+    @include dotted-facts;
+
+    @include upto($bp-phone) {
+      font-size: calc(12px * var(--text-scale, 1));
+      line-height: calc(16px * var(--text-scale, 1));
+    }
+  }
+  .detail-header.compact .deck-meta-line {
+    line-height: calc(16px * var(--text-scale, 1));
   }
 
   // Every button of the header is the one outlined control.
@@ -98,14 +368,27 @@
   }
 
   .deck-status-btn {
-    &.is-fix {
+    .deck-status-verdict {
+      white-space: nowrap;
+    }
+    @include from($bp-nav) {
+      // No percentage: it counts as nothing when the group is sized, which then wraps.
+      // The longest label, "Oathbreaker · Not checked", in a wide face (241.6 px at 13 px).
+      min-width: 18.6em;
+    }
+    &.is-failed i {
+      color: var(--warning-yellow);
+    }
+    &.is-fix i {
       color: var(--danger-text);
-      border-color: var(--danger-text);
     }
-    &.is-legal {
+    &.is-legal i {
       color: var(--value-up);
-      border-color: var(--value-up);
     }
+  }
+
+  .tool-btn--cmdr {
+    min-width: var(--ctl-h);
   }
 
   .deck-cmdr-name {
@@ -114,8 +397,22 @@
     text-align: start;
   }
 
-  .publish-btn.is-published {
-    color: var(--value-up);
+  // A small tablet (MtgEngine#1113): a long commander pair takes two even lines inside its
+  // button.
+  @include from($bp-phone) {
+    @include upto($bp-nav) {
+      @include not-short-landscape {
+        // Room for two lines inside a --ctl-h button.
+        .detail-header.compact .tool-btn--cmdr {
+          padding-block: 0;
+        }
+        .detail-header.compact .deck-cmdr-name {
+          line-height: 1.25;
+          overflow-wrap: break-word;
+          text-wrap: balance;
+        }
+      }
+    }
   }
 
   // The way out and the main action are the binder header's controls (collection-detail):
@@ -137,24 +434,6 @@
   }
 
   .deck-cover {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    flex: none;
-    width: 52px;
-    height: var(--ctl-h);
-    padding: 0;
-    border: 1px solid var(--border-subtle);
-    border-radius: var(--ctl-radius);
-    background: var(--bg-raised) center / cover no-repeat;
-    color: var(--text-secondary);
-    cursor: pointer;
-
-    &:focus-visible {
-      outline: 2px solid var(--focus);
-      outline-offset: 2px;
-    }
-
     // Forced colours drop background images; the frame still says it is a button.
     @media (forced-colors: active) {
       forced-color-adjust: none;
@@ -163,7 +442,7 @@
   }
 
   .header-name-wrap {
-    @include title-box;
+    min-width: 0;
     flex: 1 1 8rem;
     display: flex;
     align-items: center;
@@ -171,25 +450,29 @@
 
     // Back, cover, name and More share one line at 320 px.
     @include upto($bp-phone) {
+      @include title-box;
       flex-basis: 6rem;
     }
-    // At large text the header buttons give way before the name does.
-    @include from($bp-wide) {
-      html[data-large-text] & {
-        flex-basis: 22rem;
-      }
+  }
+
+  // Last and full width, so it wraps under the line.
+  .header-rename-status {
+    order: 1;
+    flex: 0 0 100%;
+
+    // With nothing to show it takes no line, and so no gap, but stays there to be announced.
+    &.is-quiet {
+      position: absolute;
     }
   }
 
   .header-name {
-    @include header-name;
-    @include title-fit(19px, $rename-reserve);
-    white-space: normal;
-    line-height: 1.25;
+    @include workspace-name;
     cursor: default;
 
     @include upto($bp-phone) {
       @include title-fit(16px, 0px);
+      line-height: 1.25;
       // The mock-up never draws the name under 16 px; the fit's floor is the body size.
       font-size: max(
         16px,
@@ -199,8 +482,6 @@
   }
 
   .deck-count {
-    font-size: calc(13px * var(--text-scale, 1));
-    color: var(--text-primary);
     white-space: nowrap;
 
     &.is-over {
@@ -209,8 +490,7 @@
   }
 
   .deck-price {
-    font-size: calc(13px * var(--text-scale, 1));
-    font-weight: 700;
+    font-weight: 600;
     color: var(--text-primary);
     white-space: nowrap;
   }
@@ -225,9 +505,9 @@
     gap: 16px;
   }
 
-  // In the header the chips start on the lines' own edge.
-  .detail-header .deck-tags-row {
-    padding-left: 0;
+  .deck-tags-row .deck-tag {
+    overflow-wrap: anywhere;
+    max-width: 100%;
   }
 
   .deck-tag-remove {

@@ -229,6 +229,57 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     expect(style('.report-error').marginTop).toBe('8px');
   });
 
+  // MtgEngine#1098: the offline line can shrink the window long after the reason landed.
+  describe('when the window gets shorter after the reason landed', () => {
+    const frames = () => new Promise((resolve) => setTimeout(resolve, 80));
+    let body: HTMLElement;
+    const inView = () => {
+      const view = body.getBoundingClientRect();
+      const reason = el.querySelector('.report-error')!.getBoundingClientRect();
+      return reason.bottom > view.top && reason.top < view.bottom;
+    };
+    const resize = async (height: number) => {
+      body.style.height = `${height}px`;
+      await frames();
+    };
+
+    beforeEach(async () => {
+      body = el.querySelector('.report-body')!;
+      body.style.flex = 'none';
+      await resize(300);
+      fixture.componentInstance.error = 'The report did not send.';
+      fixture.componentRef.setInput('subject', 'bob');
+      fixture.detectChanges();
+      await frames();
+      expect(inView()).withContext('the reason on arrival').toBeTrue();
+    });
+
+    it('keeps the reason in view if it was', async () => {
+      await resize(200);
+      expect(inView()).toBeTrue();
+    });
+
+    it('leaves a person who has scrolled to the top where they are', async () => {
+      body.scrollTop = 0;
+      await frames();
+      await resize(200);
+      expect(body.scrollTop).toBe(0);
+    });
+
+    it('does not move the note while it is being typed', async () => {
+      el.querySelector('textarea')!.focus({ preventScroll: true });
+      const at = body.scrollTop;
+      await resize(150);
+      expect(body.scrollTop).toBe(at);
+    });
+
+    it('stops watching when the dialog goes', () => {
+      const stop = spyOn(ResizeObserver.prototype, 'disconnect').and.callThrough();
+      fixture.destroy();
+      expect(stop).toHaveBeenCalled();
+    });
+  });
+
   it('tells a profile report it will not hide anything', () => {
     fixture.componentRef.setInput('kind', 'Profile');
     fixture.detectChanges();

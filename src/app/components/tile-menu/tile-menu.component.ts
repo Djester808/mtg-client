@@ -20,7 +20,7 @@ import { MenuKeysDirective } from '../../shared/menu-keys.directive';
 import { placeMenu, PlaceMenuOptions } from '../../shared/menu-placement';
 import { navBarBottom, safeAreaBox } from '../../shared/shell-metrics';
 import { ToBodyDirective } from '../../shared/to-body.directive';
-import { NEEDS_CONNECTION, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
+import { needsReason, NEEDS_CONNECTION_ID } from '../../shared/needs-connection.directive';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 
 /** The space between a tile's bar and the menu standing on it (the approved design's 6 px). */
@@ -169,8 +169,11 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
    * Off while the server cannot be reached. The items keep focus (aria-disabled, as a menu's
    * disabled items do), so arrow keys still walk them and a reader hears why each is off.
    */
-  readonly offline = inject(OfflineNoticeService).offline;
-  readonly needsConnection = NEEDS_CONNECTION;
+  private readonly notice = inject(OfflineNoticeService);
+  readonly offline = this.notice.offline;
+  get needsConnection(): string {
+    return needsReason(this.notice);
+  }
   readonly needsConnectionId = NEEDS_CONNECTION_ID;
 
   /** The rows changed, or are new: the menu is placed once it is drawn at its size. */
@@ -210,10 +213,17 @@ export class TileMenuComponent implements AfterViewInit, AfterViewChecked, OnCha
     this.placedAt = { top: anchorBox.top, left: anchorBox.left };
     const anchor = this.bar?.getBoundingClientRect() ?? anchorBox;
     const safe = safeAreaBox(document);
-    if (this.belowNav) safe.top = Math.max(safe.top, navBarBottom(document));
+    // A menu on a bar stays under the navbar too: it would be drawn beneath it (z-index).
+    if (this.belowNav || this.bar) safe.top = Math.max(safe.top, navBarBottom(document));
     // mutation-gate equivalent `""`: placeMenu reads any align but 'start' as 'end'
     const options: PlaceMenuOptions = this.bar
-      ? { align: 'start', gap: BAR_GAP, prefer: 'above' }
+      ? {
+          align: 'start',
+          gap: BAR_GAP,
+          prefer: 'above',
+          // A sideways phone has room for the menu on neither side of a tile's bar.
+          cover: true,
+        }
       : { align: 'end' };
 
     // Start fresh on resize or a change of count. The printing can wrap at the safe width.

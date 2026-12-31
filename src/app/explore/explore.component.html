@@ -8,9 +8,7 @@
   <a routerLink="/community/explore" class="back-link">← Explore</a>
   @if (page(); as p) {
     <header class="explore-hero">
-      @if (p.subject.imageUriArtCrop) {
-        <img [src]="p.subject.imageUriArtCrop" alt="" />
-      }
+      <app-tile-art framed [src]="p.subject.imageUriArtCrop" />
       <div>
         <p class="eyebrow">
           EDHREC ·
@@ -110,7 +108,11 @@
     </header>
     <form class="explore-search" (ngSubmit)="search()">
       <label
-        >Search for<select [(ngModel)]="searchKind" name="kind">
+        >Search for<select
+          [(ngModel)]="searchKind"
+          (ngModelChange)="onSearchInput(searchText)"
+          name="kind"
+        >
           <option value="commander">Commanders</option>
           <option value="card">Cards</option>
         </select></label
@@ -125,6 +127,14 @@
       /></label>
       <button type="submit" [disabled]="loading()">Search</button>
     </form>
+    @if (refusal()) {
+      <app-load-error
+        inline
+        heading="Search didn't work"
+        [reasonOnly]="true"
+        [message]="refusal()"
+      />
+    }
     @if (suggestions().length) {
       <nav class="page-links" aria-label="Search suggestions">
         @for (entry of suggestions(); track entry.name) {
@@ -145,7 +155,7 @@
     }
     @if (daily(); as featured) {
       <section class="explore-hero">
-        <img *ngIf="featured.card?.imageUriArtCrop" [src]="featured.card!.imageUriArtCrop" alt="" />
+        <app-tile-art framed [src]="featured.card?.imageUriArtCrop" />
         <div>
           <h2>Commander of the day</h2>
           <a [routerLink]="link(featured)">{{ featured.name }}</a>
@@ -307,11 +317,13 @@
                   (click)="viewedCard.set(card)"
                   [attr.aria-label]="'View ' + entry.name"
                 >
-                  @if (card.imageUriNormal) {
-                    <img [src]="card.imageUriNormal" [alt]="entry.name" loading="lazy" />
-                  } @else {
-                    <span>{{ entry.name }}</span>
-                  }
+                  <app-tile-art
+                    framed
+                    class="scan fixed-face"
+                    [src]="card.imageUriNormal"
+                    [name]="entry.name"
+                    [lazy]="true"
+                  />
                 </button>
               }
               <div class="entry-info">

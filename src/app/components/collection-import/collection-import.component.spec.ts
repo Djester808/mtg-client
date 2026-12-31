@@ -1,6 +1,10 @@
 import { ComponentFixture, TestBed, fakeAsync, flush, tick } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  TestRequest,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { CollectionImportComponent, READY_ROWS_SHOWN } from './collection-import.component';
 import {
   CollectionImportPreviewDto,
@@ -8,6 +12,7 @@ import {
 } from '../../models/collection-import.models';
 import { clearAuth, saveAuth } from '../../services/auth-storage';
 import { CollectionUndoService } from '../../services/collection-undo.service';
+import { PrintingsService } from '../../services/printings.service';
 import { NO_OWNER_FIELDS, importPrinting, importRow } from '../../utils/collection-import.spec';
 import { IMPORT_MAX_FILE_BYTES, IMPORT_PREVIEW_TIMEOUT_MS } from '../../utils/collection-import';
 
@@ -97,6 +102,335 @@ describe('Collection import sheet', () => {
     fixture.detectChanges();
     return request.request;
   }
+
+  describe('unavailable printings', () => {
+    const missing = (line: number) => ({
+      ...importRow({ line, status: 'unmatched', reason: 'Different wording.', quantity: 2 }),
+      reasonCode: 'printingUnavailable',
+    });
+    const url = '/api/collections/c1/import/preview';
+    // A click in a test moves no focus, a press does.
+    const retry = () => {
+      button('Try again')?.focus();
+      click('Try again');
+      return http.expectOne((r) => r.url === url);
+    };
+    const group = () =>
+      fixture.nativeElement.querySelector('[aria-labelledby="import-unavailable"]');
+    const ready = importRow({ line: 2, match: clb });
+    const partial = preview({ rows: [ready, missing(3)] });
+
+    it('separates by code alone, counts skipped rows and names them in the result', () => {
+      const old = importRow({
+        line: 4,
+        status: 'unmatched',
+        oracleId: null,
+        reason: "Printings didn't load. Try again.",
+      });
+      const ordinary = { ...old, line: 5, reasonCode: null };
+      readFile('', preview({ rows: [...partial.rows, old, ordinary] }));
+      expect(sheet.notFound().map((r) => r.line)).toEqual([4, 5]);
+      expect(group()?.querySelector('button')?.textContent.trim()).toBe('Try again');
+      expect(group()?.querySelectorAll('button').length).toBe(1);
+      expect(group()?.textContent).toContain(
+        'The names are right. Try again, or this card is skipped.',
+      );
+      expect(group()?.textContent).toContain('Line 3 · 2×');
+      expect(text()).toContain("Skipped: 1 with printings that didn't load, 2 not found.");
+      click('Import 1 card');
+      const sent = http.expectOne('/api/collections/c1/import');
+      expect(sent.request.body.lines.length).toBe(1);
+      sent.flush({ created: 1, updated: 0, unchanged: 0, copies: 1 });
+      fixture.detectChanges();
+      // Copies, as "Saved N cards" counts them: the one row holds two.
+      expect(text()).toContain("Left out 2 cards because their printings didn't load.");
+    });
+
+    it('re-reads the same file and source with a choice, a fixed name and a dropped row intact', () => {
+      const body = preview({ rows: [...preview().rows, missing(6)] });
+      const first = readFile('moxfield', body);
+      sheet.choose(body.rows[1], 'm11');
+      sheet.leaveOut(body.rows[0]);
+      sheet.fixes.set(
+        new Map([[4, { name: 'Lightning Bolt', busy: false, error: '', candidates: [clb] }]]),
+      );
+      sheet.choose(body.rows[2], 'clb');
+      fixture.detectChanges();
+      const request = retry();
+      expect(request.request.urlWithParams).toBe(first.urlWithParams);
+      expect(request.request.body.get('file').name).toBe(first.body.get('file').name);
+      request.flush(preview({ rows: [...preview().rows, importRow({ line: 6, match: m11 })] }));
+      http.expectOne('/api/collections/c1/rows').flush([]);
+      fixture.detectChanges();
+      expect(sheet.choices().get(3)?.scryfallId).toBe('m11');
+      expect(sheet.choices().get(4)?.scryfallId).toBe('clb');
+      expect(sheet.fixes().get(4)?.name).toBe('Lightning Bolt');
+      expect(sheet.dropped().has(2)).toBeTrue();
+      expect(sheet.tally().copies).toBe(4);
+      expect(document.activeElement?.id).toBe('import-missing');
+    });
+
+    it('blocks another retry and Import while reading, and Close aborts it', () => {
+      readFile('', partial);
+      const request = retry();
+      expect(button('Import 1 card')?.disabled).toBeTrue();
+      sheet.commit();
+      sheet.previewAgain();
+      http.expectNone(url);
+      http.expectNone('/api/collections/c1/import');
+      const closed = spyOn(sheet.closed, 'emit');
+      fixture.nativeElement.querySelector('[aria-label="Close import"]').click();
+      expect(closed).toHaveBeenCalledTimes(1);
+      expect(request.cancelled).toBeTrue();
+      expect(sheet.reading()).toBeFalse();
+    });
+
+    it('holds for exactly 15 seconds after partial recovery without blocking Import', fakeAsync(() => {
+      readFile('', preview({ rows: [missing(2), missing(3)] }));
+      retry().flush(partial);
+      fixture.detectChanges();
+      expect(text()).toContain('Try again in 15 s');
+      expect(text()).toContain('2 cards loaded, 2 still missing');
+      expect(button('Import 1 card')?.disabled).toBeFalse();
+      tick(14999);
+      fixture.detectChanges();
+      expect(text()).toContain('Try again in 1 s');
+      const held = group().querySelector('button');
+      expect(held.getAttribute('aria-disabled')).toBe('true');
+      held.click();
+      http.expectNone(url);
+      tick(1);
+      fixture.detectChanges();
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+      retry().flush(preview({ rows: [ready, importRow({ line: 3, match: m11 })] }));
+      fixture.detectChanges();
+      expect(group()).toBeNull();
+      expect(document.activeElement?.tagName).toBe('SUMMARY');
+      expect(document.activeElement?.closest('.import-ready')).not.toBeNull();
+      expect(text()).toContain('2 cards loaded, 0 still missing');
+      expect(text()).not.toContain('Counts updated');
+    }));
+
+    it('shows the 429 detail and respects Retry-After even if its sentence rounds up', fakeAsync(() => {
+      readFile('', partial);
+      const detail = 'Too many imports. Try again in a minute.';
+      retry().flush(
+        { detail },
+        { status: 429, statusText: 'Slow down', headers: { 'Retry-After': '23' } },
+      );
+      fixture.detectChanges();
+      expect(group().querySelector('[role="alert"]')?.textContent.trim()).toBe('Too many imports.');
+      tick(22999);
+      fixture.detectChanges();
+      group().querySelector('button').click();
+      http.expectNone(url);
+      tick(1);
+      fixture.detectChanges();
+      expect(text()).not.toContain('Too many imports.');
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+    }));
+
+    it('keeps the advice to choose a printing while a row still needs one', () => {
+      const footnote = () =>
+        fixture.nativeElement.querySelector('.import-footnote')?.textContent.trim();
+      const open = importRow({ line: 4, status: 'ambiguous', candidates: [clb, m11] });
+      readFile('', preview({ rows: [missing(3), open] }));
+      expect(footnote()).toBe(
+        'Nothing to import yet. Choose a printing for a row, or go back and pick another file.',
+      );
+      sheet.preview.set(
+        preview({ rows: [missing(3), importRow({ line: 5, status: 'unmatched' })] }),
+      );
+      fixture.detectChanges();
+      expect(footnote()).toBe('Nothing to import yet.');
+    });
+
+    it('ties the countdown to the held button as its description', fakeAsync(() => {
+      readFile('', partial);
+      const held = () => group().querySelector('button') as HTMLButtonElement;
+      expect(held().hasAttribute('aria-describedby')).toBeFalse();
+      retry().flush(partial);
+      fixture.detectChanges();
+      const note = fixture.nativeElement.querySelector(
+        '#' + held().getAttribute('aria-describedby'),
+      );
+      expect(note?.textContent.trim()).toBe('in 15 s');
+      tick(15000);
+      fixture.detectChanges();
+      expect(held().hasAttribute('aria-describedby')).toBeFalse();
+    }));
+
+    it('clears the hold when the sheet closes', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      fixture.detectChanges();
+      expect(text()).toContain('0 cards loaded, 2 still missing');
+      sheet.close();
+      fixture.detectChanges();
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+      expect(text()).not.toContain('still missing');
+    }));
+
+    it('clears the hold on Back, so the next preview can try at once', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      fixture.detectChanges();
+      click('Back');
+      click('Preview import');
+      http.expectOne((r) => r.url === url).flush(partial);
+      fixture.detectChanges();
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+      expect(text()).not.toContain('Try again in');
+    }));
+
+    it('keeps a chosen and a matched row that fail to load on the second read', () => {
+      const open = importRow({ line: 4, status: 'ambiguous', candidates: [clb, m11] });
+      readFile('', preview({ rows: [ready, open, missing(6)] }));
+      sheet.choose(open, 'm11');
+      fixture.detectChanges();
+      retry().flush(preview({ rows: [missing(2), missing(4), missing(6)] }));
+      fixture.detectChanges();
+      expect(sheet.unavailable().map((r) => r.line)).toEqual([6]);
+      expect(sheet.choices().get(4)?.scryfallId).toBe('m11');
+      expect(sheet.tally().ready).toBe(2);
+    });
+
+    it('keeps the new-location notice of a kept row, naming each location once', () => {
+      const at = (line: number, location: string) => ({
+        ...importRow({ line, match: clb }),
+        location,
+      });
+      const rows = [at(2, 'Garage box A'), at(4, 'Garage box B'), missing(3)];
+      readFile('', { ...preview({ rows }), newLocations: ['Garage box A', 'Garage box B'] });
+      retry().flush({
+        ...preview({ rows: [{ ...missing(2) }, at(4, 'Garage box B'), missing(3)] }),
+        newLocations: ['garage BOX a', 'Garage box B'],
+      });
+      fixture.detectChanges();
+      expect(
+        fixture.nativeElement
+          .querySelector('.import-locations')
+          ?.textContent.replace(/\s+/g, ' ')
+          .trim(),
+      ).toBe('Creates 2 new locations: Garage box A, Garage box B.');
+    });
+
+    const conflict = () => {
+      click('Import 1 card');
+      http
+        .expectOne('/api/collections/c1/import')
+        .flush(
+          { detail: 'The binder changed. Preview the file again.' },
+          { status: 409, statusText: 'Conflict' },
+        );
+      fixture.detectChanges();
+    };
+    const limited = (request: TestRequest, headers: Record<string, string> = {}) => {
+      request.flush(
+        { detail: 'Too many imports. Try again in 20 seconds.' },
+        { status: 429, statusText: 'Slow down', headers },
+      );
+      fixture.detectChanges();
+    };
+
+    it('leaves Preview again open while only Try again waits', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      fixture.detectChanges();
+      conflict();
+      expect(button('Preview again')?.hasAttribute('aria-disabled')).toBeFalse();
+      click('Preview again');
+      http.expectOne((r) => r.url === url).flush(partial);
+      fixture.detectChanges();
+      // The hold still runs: Preview again did not end it.
+      expect(text()).toContain('Try again in 15 s');
+      expect(text()).toContain('Counts updated. Check them, then import.');
+      tick(15000);
+    }));
+
+    it('holds both buttons after a 429 and clears its sentence when the wait ends', fakeAsync(() => {
+      readFile('', preview({ rows: [ready] }));
+      conflict();
+      click('Preview again');
+      limited(http.expectOne((r) => r.url === url));
+      expect(button('Preview again')?.getAttribute('aria-disabled')).toBe('true');
+      // No countdown on this screen, so the sentence says how long.
+      expect(text()).toContain('Too many imports. Try again in 20 seconds.');
+      tick(20000);
+      fixture.detectChanges();
+      expect(button('Preview again')?.hasAttribute('aria-disabled')).toBeFalse();
+      expect(text()).not.toContain('Too many imports.');
+    }));
+
+    it('leaves the wait to the countdown in the sentence of a refused retry', fakeAsync(() => {
+      readFile('', partial);
+      limited(retry(), { 'Retry-After': '20' });
+      const alert = group().querySelector('[role="alert"]');
+      expect(alert.textContent.trim()).toBe('Too many imports.');
+      expect(text()).toContain('Try again in 20 s');
+      conflict();
+      expect(button('Preview again')?.getAttribute('aria-disabled')).toBe('true');
+      tick(20000);
+    }));
+
+    it('waits for the time in the sentence when a 429 has no Retry-After', fakeAsync(() => {
+      readFile('', partial);
+      limited(retry());
+      expect(text()).toContain('Try again in 20 s');
+      tick(20000);
+    }));
+
+    it('does not wait longer because the clock was set back', fakeAsync(() => {
+      readFile('', partial);
+      retry().flush(partial);
+      let now = Date.now() - 60000;
+      spyOn(Date, 'now').and.callFake(() => now);
+      tick(1000);
+      fixture.detectChanges();
+      expect(text()).toContain('Try again in 15 s');
+      now += 15000;
+      tick(1000);
+      fixture.detectChanges();
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+    }));
+
+    it('says why a retry failed, keeps the rows and offers it again at once', () => {
+      readFile('', partial);
+      retry().flush({ detail: 'The server is busy.' }, { status: 500, statusText: 'Error' });
+      fixture.detectChanges();
+      expect(group().querySelector('[role="alert"]')?.textContent).toContain('The server is busy.');
+      expect(sheet.tally().copies).toBe(1);
+      expect(button('Try again')?.hasAttribute('aria-disabled')).toBeFalse();
+    });
+
+    it('keeps an open section open when its count passes eight', () => {
+      const eight = Array.from({ length: 8 }, (_, i) => importRow({ line: i + 10, match: clb }));
+      readFile('', preview({ rows: [...eight, missing(3)] }));
+      retry().flush(preview({ rows: [...eight, importRow({ line: 3, match: m11 })] }));
+      fixture.detectChanges();
+      expect(sheet.matchedCount()).toBe(9);
+      expect(fixture.nativeElement.querySelector('.import-ready').open).toBeTrue();
+    });
+
+    it('leaves focus where the reader moved it while the retry was read', () => {
+      readFile('', preview({ rows: [ready, missing(3)] }));
+      const request = retry();
+      const back = button('Back')!;
+      back.focus();
+      request.flush(preview({ rows: [ready, importRow({ line: 3, match: m11 })] }));
+      fixture.detectChanges();
+      expect(document.activeElement).toBe(back);
+    });
+
+    it('asks for a check when a retry finds other counts than the first read', () => {
+      const owned = (nonfoil: number) =>
+        importRow({ line: 2, match: { ...clb, owned: { nonfoil, foil: 0, etched: 0 } } });
+      readFile('', preview({ rows: [owned(1), missing(3)] }));
+      retry().flush(preview({ rows: [owned(2), missing(3)] }));
+      fixture.detectChanges();
+      expect(text()).toContain('Counts updated. Check them, then import.');
+    });
+  });
 
   it('asks for a file before reading, then uploads it with the source the user named', () => {
     expect(text()).toContain('TCGplayer Mass Entry');
@@ -716,6 +1050,67 @@ describe('Collection import sheet', () => {
     expect(sheet.fixes().get(4)?.candidates.length).toBe(2);
     expect(text()).not.toContain('No printing of this card is in the catalogue.');
   });
+
+  it('distinguishes failed printings from an empty catalogue and retries Find card', () => {
+    readFile();
+    click('Fix name');
+    sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+    const find = () => {
+      click('Find card');
+      http
+        .expectOne('/api/cards/by-name?name=Lightning%20Bolt')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      const rows = http.expectOne('/api/collections/c1/rows');
+      expect(rows.request.body).toEqual(['bolt']);
+      rows.flush([]);
+      return http.expectOne('/api/cards/bolt/printings');
+    };
+    const detail = "Printings didn't load. Try again.";
+    find().flush({ detail }, { status: 502, statusText: 'Bad Gateway' });
+    fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('.import-row-error').textContent.trim()).toBe(
+      detail,
+    );
+    expect(text()).not.toContain('No printing of this card is in the catalogue.');
+    expect(sheet.choices().has(4)).toBeFalse();
+    find().flush([
+      { scryfallId: 'm11', setCode: 'm11', setName: 'Magic 2011', collectorNumber: '149' },
+    ]);
+    fixture.detectChanges();
+    expect(text()).not.toContain(detail);
+    expect(sheet.choices().get(4)?.scryfallId).toBe('m11');
+  });
+
+  // The counts answer last, by when another screen's retry has cleared the noted failure.
+  for (const [name, status, detail, shown] of [
+    [
+      'the failure that came with the list',
+      429,
+      'Too many requests. Try again in 3 seconds.',
+      'Too many requests. Try again in 3 seconds.',
+    ],
+    ['the standard words for a failure with none', 400, '', "Printings didn't load. Try again."],
+  ] as const) {
+    it(`keeps ${name} after a later lookup succeeds`, () => {
+      readFile();
+      click('Fix name');
+      sheet.rename(sheet.notFound()[0], 'Lightning Bolt');
+      click('Find card');
+      http
+        .expectOne('/api/cards/by-name?name=Lightning%20Bolt')
+        .flush({ oracleId: 'bolt', name: 'Lightning Bolt' });
+      const rows = http.expectOne('/api/collections/c1/rows');
+      http.expectOne('/api/cards/bolt/printings').flush({ detail }, { status, statusText: 'x' });
+      TestBed.inject(PrintingsService).get('bolt').subscribe();
+      http.expectOne('/api/cards/bolt/printings').flush([{ ...m11, scryfallId: 'found' }]);
+      expect(TestBed.inject(PrintingsService).failure('bolt')).toBeNull();
+      rows.flush([]);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.querySelector('.import-row-error').textContent.trim()).toBe(
+        shown,
+      );
+    });
+  }
 
   it('says so when the catalogue holds no printing of the card', () => {
     readFile();

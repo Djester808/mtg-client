@@ -2,7 +2,7 @@ import type { BrowserContext, Page } from '@playwright/test';
 import { DECK } from './support/deck-layout-dialogs';
 import { DECK_READY, openInsights } from './support/deck-page';
 import { pickDeckLayout } from './support/deck-view';
-import { expect, openRoute, routeFixtures, settle, test } from './support/kit';
+import { capture, expect, openRoute, routeFixtures, settle, test } from './support/kit';
 
 // MtgEngine#1086: a board that scrolls sideways pans its end column out from under a pointer
 // held at the edge, and the card went back to where it was.
@@ -59,6 +59,17 @@ const past = async (page: Page, side: 'start' | 'end') => {
 };
 
 const phones = (project: string) => ['se-375', 'phone-landscape'].includes(project);
+
+test('Free arrange shows rename and remove before a touch', async ({ page, context }, info) => {
+  test.skip(!info.project.use.hasTouch);
+  await open(page, context, 0);
+  await capture(page, 'free-controls');
+  for (const selector of ['.col-edit-hint', '.col-remove-btn']) {
+    const button = cols(page).first().locator(selector);
+    await expect(button).toBeInViewport();
+    expect.soft(await button.evaluate((el) => getComputedStyle(el).opacity)).toBe('1');
+  }
+});
 
 for (const width of [320, 375]) {
   test(`a card held at either edge lands in the end column, ${width} px`, async ({
@@ -122,6 +133,9 @@ test('a board that does not scroll ignores a release beside its columns', async 
   // Wide enough that two columns leave no overflow.
   test.skip(info.project.name !== 'phone-landscape');
   await open(page, context, 0);
+  // Unsaved columns fill the board (MtgEngine#1098), so the test leaves the margin itself.
+  await board(page).evaluate((b) => (b.style.paddingInlineEnd = '48px'));
+  await settle(page);
   expect(await board(page).evaluate((b) => b.scrollWidth - b.clientWidth)).toBeLessThan(1);
   const before = await counts(page);
   const y = await pick(page, 0);
@@ -164,8 +178,11 @@ test('a release over an open drawer moves nothing', async ({ page, context }, in
   const before = await counts(page);
   const y = await pick(page, 0);
   const drawer = (await page.locator('.side-panel.is-open').boundingBox())!;
-  // Panned to its end, the board has its last column behind the pointer.
-  await hold(page, drawer.x + 20, y, 'end');
+  // Pan to the end at the panel's edge, then carry the card on over the panel, past the last
+  // column (MtgEngine#1158: the panel lies over the board and does not pan it).
+  await hold(page, drawer.x - 8, y, 'end');
+  await page.mouse.move(drawer.x + 20, y, { steps: 6 });
+  await settle(page);
   await expect(board(page).locator('.free-col.is-drag-over')).toHaveCount(0);
   await page.mouse.up();
   await settle(page);
@@ -196,4 +213,21 @@ test('a finger held at the edge lands the card in the end column', async ({
     .toBeLessThan(1);
   await touch('touchEnd');
   await expect.poll(() => counts(page)).toEqual([before[0] - 1, before[1], 0, 1]);
+});
+
+test('drag into the last column behind Insights', async ({ page, context }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await open(page, context, 8);
+  const before = await counts(page);
+  await openInsights(page);
+  await settle(page);
+  const edge = (await page.locator('.side-panel').boundingBox())!.x;
+  expect((await board(page).boundingBox())!.width).toBeGreaterThan(1150);
+  const y = await pick(page, 0);
+  await hold(page, edge - 8, y, 'end');
+  await expect(cols(page).last()).toHaveClass(/is-drag-over/);
+  await page.mouse.up();
+  await expect
+    .poll(() => counts(page))
+    .toEqual(before.map((n, i) => (i === 0 ? n - 1 : i === 9 ? n + 1 : n)));
 });

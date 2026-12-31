@@ -19,7 +19,7 @@ import { selectIsLoggedIn } from '../../../store/auth/auth.selectors';
 import { SearchInputComponent } from '../../../components/search-input/search-input.component';
 import { prepareImage } from '../../../utils/avatar-image';
 import { LoadErrorComponent } from '../../../components/load-error/load-error.component';
-import { loadFailure } from '../../../utils/http-error.utils';
+import { afterSearchPause, LoadFailure, loadFailure } from '../../../utils/http-error.utils';
 
 /** What the picker hands back. */
 export interface ChosenArt {
@@ -74,10 +74,17 @@ export class BackgroundPickerComponent implements OnDestroy {
   /** A picture from the device that could not be used. */
   error: string | null = null;
   /** The card search that did not answer. */
-  searchFailed: { message: string } | null = null;
+  searchFailed: LoadFailure | null = null;
   preparing = false;
 
   currentQuery = '';
+  private readonly edits = new Subject<void>();
+  /** The field debounces onQuery, but an edit invalidates the answer immediately. */
+  editing(): void {
+    this.edits.next();
+    if (this.searchFailed?.refused) this.searchFailed = null;
+  }
+
   private readonly queries = new Subject<string>();
   private readonly destroyed = new Subject<void>();
 
@@ -90,11 +97,13 @@ export class BackgroundPickerComponent implements OnDestroy {
             ? of([] as CardDto[])
             : timer(300).pipe(
                 switchMap(() => this.search(query)),
+                afterSearchPause(),
+                takeUntil(this.edits),
                 catchError((err) => {
                   this.searching = false;
                   this.searched = false;
                   this.results = [];
-                  this.searchFailed = loadFailure(err);
+                  this.searchFailed = loadFailure(err, 'search');
                   this.cdr.markForCheck();
                   return EMPTY;
                 }),

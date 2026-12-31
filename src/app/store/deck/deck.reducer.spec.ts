@@ -73,6 +73,18 @@ describe('deckReducer', () => {
       expect(state.decks[0].secondaryCommanderOracleId).toBe(secondaryCommanderOracleId);
     }
   });
+  it('does not copy the save ticket into the deck (MtgEngine#1091)', () => {
+    const base: DeckState = { ...initialState(), activeDeck: makeDeckDetail() };
+
+    const state = deckReducer(
+      base,
+      DeckActions.updateDeckMeta({ id: base.activeDeck!.id, name: 'Renamed', ticket: 7 }),
+    );
+
+    expect(state.activeDeck!.name).toBe('Renamed');
+    expect('ticket' in state.activeDeck!).toBeFalse();
+  });
+
   // ---- legality (#129) ----------------------------------------------
 
   const ILLEGAL = { isLegal: false, cardCount: 1, issues: ['DeckSize' as const], cards: [] };
@@ -131,7 +143,8 @@ describe('deckReducer', () => {
       DeckActions.updateDeckMeta({ id: base.activeDeck!.id, format: 'modern' }),
     );
     const refused = deckReducer(pending, DeckActions.updateDeckMetaFailure({ error: 'Failed' }));
-    expect(refused.activeDeck!.legality).withContext('after a refused save').toBe(legality);
+    expect(refused.activeDeck!.legalityCheck).toBeUndefined();
+    expect(refused.activeDeck!.legality).toBe(legality);
   });
 
   // ---- did not load (MtgEngine#447) ---------------------------------
@@ -505,7 +518,9 @@ describe('list metadata reconciliation', () => {
     expect(next.decks[0].format).toBe('commander');
     const restored = deckReducer(next, DeckActions.updateDeckMetaFailure({ error: 'Failed' }));
     expect(restored.decks).toEqual(base.decks);
-    expect(restored.activeDeck).toEqual(base.activeDeck);
+    expect(restored.activeDeck?.format).toBe('modern');
+    expect(restored.activeDeck?.legalityCheck).toBeUndefined();
+    expect(restored.activeDeck?.legality).toEqual(base.activeDeck.legality);
     expect(
       deckReducer(base, DeckActions.updateDeckMeta({ id: 'deck-1', format: 'modern' })).decks[0]
         .brokenRuleCount,
@@ -572,6 +587,53 @@ describe('Build pending copies', () => {
   const settle = (s: DeckState, saved: CollectionCardDto | null, error?: string) =>
     deckReducer(s, DeckActions.buildSettled({ deckId, card: saved, error }));
   const cards = (s: DeckState) => selectActiveDeck.projector(s)!.cards;
+  it('keeps other rows intact while projecting and confirming a count change', () => {
+    const neighbor = { ...card, id: 'another', oracleId: 'other', scryfallId: 'other-print' };
+    const before = { ...start, activeDeck: makeDeckDetail({ cards: [neighbor, card] }) };
+    const pending = press(before);
+    expect(cards(pending)).toEqual([neighbor, { ...card, quantity: 2 }]);
+    expect(cards(settle(pending, { ...card, quantity: 3 }))).toEqual([
+      neighbor,
+      { ...card, quantity: 3 },
+    ]);
+  });
+
+  for (const finish of ['quantityFoil', 'quantityEtched'] as const)
+    it(`adds only a board press’s ${finish} difference under a waiting Build minus`, () => {
+      const held = { ...card, quantity: 0, quantityFoil: 0, quantityEtched: 0, [finish]: 3 };
+      const before = { ...start, activeDeck: makeDeckDetail({ cards: [held] }) };
+      const waiting = press(before, -1, held);
+      const pressed = deckReducer(
+        waiting,
+        DeckActions.updateCard({
+          deckId,
+          cardId: held.id,
+          request: { quantity: 0, quantityFoil: 0, quantityEtched: 0, [finish]: 3 },
+        }),
+      );
+      expect(cards(pressed)).toEqual([{ ...held, [finish]: 3 }]);
+      expect(pressed.activeDeck!.cards).toEqual([{ ...held, [finish]: 4 }]);
+    });
+
+  it('drops only the failed deck’s presses and leaves other decks ready to settle', () => {
+    const other = DeckActions.buildStep({ deckId: 'other', row: card, delta: 1 });
+    const pending = press(deckReducer(press(start), other));
+    const failed = deckReducer(
+      pending,
+      DeckActions.buildRecoveryFailed({ deckId, error: 'Offline' }),
+    );
+    expect(failed.buildSteps).toEqual([other]);
+    expect(cards(failed)).toEqual([]);
+  });
+
+  it('leaves an untouched deck alone when an Undo reload fails before the first step', () => {
+    const failed = deckReducer(
+      { ...start, activeDeck: makeDeckDetail({ cards: [card] }) },
+      DeckActions.buildRecoveryFailed({ deckId, error: 'Offline' }),
+    );
+    expect(cards(failed)).toEqual([card]);
+  });
+
   it('projects three immediate presses, replacing only the failed delta after earlier replies', () => {
     let s = press(press(press(start)));
     expect(cards(s)).toEqual([{ ...card, quantity: 3 }]);

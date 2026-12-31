@@ -1,7 +1,19 @@
+import { groupedByName, judgedBoard, reason } from './card-rules';
+import { DeckCommanders } from './deck-commanders';
 import { Injectable } from '@angular/core';
-import { BRAWL_LEGALITY_KEY, CollectionCardDto, CardType } from '../models/card.models';
+import { CollectionCardDto } from '../models/card.models';
 import { CardLegalityIssue, DeckDetailDto, DeckLegalityIssue } from '../services/deck-api.service';
 import { finishTotal } from '../models/card-finishes';
+
+const NO_WARNINGS: string[] = [];
+function markType(issues: CardLegalityIssue[]) {
+  if (issues.includes('Banned')) return 'banned';
+  if (issues.includes('NotLegal')) return 'not-legal';
+  if (issues.includes('Restricted')) return 'restricted';
+  if (issues.includes('ColorIdentity'))
+    return issues.includes('TooManyCopies') ? 'both' : 'color-id';
+  return 'singleton';
+}
 
 /** What the Commander check says when the designation itself is the problem. */
 export const COMMANDER_PROBLEMS = {
@@ -30,7 +42,7 @@ export class DeckLegalityService {
     colorId: CollectionCardDto[];
     banned: CollectionCardDto[];
     gameChangers: CollectionCardDto[];
-    formatViolations: CollectionCardDto[];
+    warnings: Map<string, string[]>;
     typeByCardId: Map<string, string | null>;
     oracleCounts: Map<string, number>;
     outsideColors: Map<string, string>;
@@ -42,58 +54,45 @@ export class DeckLegalityService {
 
   commanderCard(deck: DeckDetailDto): CollectionCardDto | null {
     if (!deck.commanderOracleId) return null;
-    return deck.cards.find((c) => c.oracleId === deck.commanderOracleId) ?? null;
+    // A side or maybe copy carries no verdict, so a row the format counts speaks first.
+    const rows = deck.cards.filter((c) => c.oracleId === deck.commanderOracleId);
+    return rows.find((c) => judgedBoard(deck.format, c.board)) ?? rows[0] ?? null;
   }
 
   private compute(deck: DeckDetailDto): NonNullable<typeof this.cache> {
     if (this.cache?.deck === deck) return this.cache;
 
-    const isCommander = deck.format === 'commander';
-    const mainCards = deck.cards.filter((c) => (c.board ?? 'main') === 'main');
-
-    // Commander legality is the server's verdict (deck.legality, CR 903): singleton with the
-    // card-text copy exceptions, colour identity across both commanders, banned and not-legal
-    // cards. The client only maps it onto the rows; it never re-derives a rule.
-    const issuesByOracle = new Map(
-      (deck.legality?.cards ?? []).map((card) => [card.oracleId, card.issues]),
+    const entries = deck.legalityCheck ? [] : (deck.legality?.cards ?? []);
+    const byOracle = new Map(entries.map((e) => [e.oracleId, e]));
+    const byName = new Map(
+      groupedByName(deck.format) ? entries.map((e) => [e.name.toLowerCase(), e]) : [],
     );
-    const outsideColors = new Map(
-      (deck.legality?.cards ?? []).map((card) => [card.oracleId, card.outsideColors.join('')]),
+    const outsideColors = new Map<string, string>();
+    const typeByCardId = new Map<string, string>();
+    const warnings = new Map<string, string[]>();
+    const singleton: CollectionCardDto[] = [],
+      colorId: CollectionCardDto[] = [],
+      banned: CollectionCardDto[] = [];
+    const gameChangers = deck.cards.filter(
+      (c) => (c.board ?? 'main') === 'main' && c.cardDetails?.gameChanger === true,
     );
-    const withIssue = (...wanted: CardLegalityIssue[]) =>
-      mainCards.filter((c) =>
-        (issuesByOracle.get(c.oracleId) ?? []).some((issue) => wanted.includes(issue)),
+    for (const c of deck.cards) {
+      if (!judgedBoard(deck.format, c.board)) continue;
+      const entry = byOracle.get(c.oracleId) ?? byName.get(c.cardDetails?.name.toLowerCase() ?? '');
+      if (!entry?.issues.length) continue;
+      const issues = entry.issues;
+      warnings.set(
+        c.id,
+        issues.map((i) => reason[i]),
       );
-    const singleton = withIssue('TooManyCopies');
-    const colorId = withIssue('ColorIdentity');
-    const banned = withIssue('Banned', 'NotLegal');
-    const gameChangers = mainCards.filter((c) => c.cardDetails?.gameChanger === true);
-
-    const fmt = deck.format === 'brawl' ? BRAWL_LEGALITY_KEY : deck.format;
-    const formatViolations =
-      !fmt || fmt === 'commander'
-        ? []
-        : mainCards.filter((c) => {
-            const leg = c.cardDetails?.legalities?.[fmt];
-            return !!leg && leg !== 'legal';
-          });
-
-    const bannedIds = new Set(banned.map((c) => c.id));
-    const singletonIds = new Set(singleton.map((c) => c.id));
-    const colorIdIds = new Set(colorId.map((c) => c.id));
-    const typeByCardId = new Map<string, string | null>();
-    if (isCommander) {
-      for (const c of mainCards) {
-        if (bannedIds.has(c.id)) {
-          typeByCardId.set(c.id, 'banned');
-          continue;
-        }
-        const s = singletonIds.has(c.id);
-        const ci = colorIdIds.has(c.id);
-        typeByCardId.set(c.id, s && ci ? 'both' : s ? 'singleton' : ci ? 'color-id' : null);
-      }
+      outsideColors.set(c.id, entry.outsideColors.join(''));
+      const copies = issues.includes('TooManyCopies');
+      const color = issues.includes('ColorIdentity');
+      if (copies) singleton.push(c);
+      if (color) colorId.push(c);
+      if (issues.includes('Banned') || issues.includes('NotLegal')) banned.push(c);
+      typeByCardId.set(c.id, markType(issues));
     }
-
     const oracleCounts = new Map<string, number>();
     for (const c of deck.cards) {
       const key = `${c.oracleId}|${c.board ?? 'main'}`;
@@ -106,7 +105,7 @@ export class DeckLegalityService {
       colorId,
       banned,
       gameChangers,
-      formatViolations,
+      warnings,
       typeByCardId,
       oracleCounts,
       outsideColors,
@@ -129,7 +128,7 @@ export class DeckLegalityService {
    * judged them (CR 903.5c, 903.5d, 702.124c), e.g. "R". Empty when the verdict lists none.
    */
   outsideColors(card: CollectionCardDto, deck: DeckDetailDto): string {
-    return this.compute(deck).outsideColors.get(card.oracleId) ?? '';
+    return this.compute(deck).outsideColors.get(card.id) ?? '';
   }
 
   /** Cards that are banned in Commander or not legal in it at all. */
@@ -142,8 +141,9 @@ export class DeckLegalityService {
     return this.compute(deck).gameChangers;
   }
 
-  formatViolations(deck: DeckDetailDto): CollectionCardDto[] {
-    return this.compute(deck).formatViolations;
+  /** All reasons on a saved row, in the verdict's order. */
+  rowWarnings(card: CollectionCardDto, deck: DeckDetailDto) {
+    return this.compute(deck).warnings.get(card.id) ?? NO_WARNINGS;
   }
 
   /** Total copies of a card across all records with the same oracleId on the same board. */
@@ -157,16 +157,9 @@ export class DeckLegalityService {
       .join(', ');
   }
 
-  /** Cards eligible to be commander: legendary creatures or planeswalkers. */
+  /** Cards the deck's format allows as primary commander. */
   eligibleCommanders(deck: DeckDetailDto): CollectionCardDto[] {
-    return deck.cards.filter((c) => {
-      const d = c.cardDetails;
-      if (!d) return false;
-      const legendary = d.supertypes?.includes('Legendary') ?? false;
-      const creature = d.cardTypes?.includes(CardType.Creature) ?? false;
-      const pw = d.cardTypes?.includes(CardType.Planeswalker) ?? false;
-      return legendary && (creature || pw);
-    });
+    return deck.cards.filter((c) => DeckCommanders.eligible(c.cardDetails, deck.format));
   }
 
   /** Cards that grant an extra turn. */
@@ -245,7 +238,7 @@ export class DeckLegalityService {
    */
   deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
     const { minCards: min, maxCards: max } = deck.legality ?? {};
-    const wrong = (min != null && total < min) || (max != null && total > max);
+    const wrong = !deck.legalityCheck && !!deck.legality?.issues.includes('DeckSize');
     if (min == null) return { text: `${total}`, wrong };
     return { text: min === max ? `${total} of ${min}` : `${total} (at least ${min})`, wrong };
   }
@@ -265,15 +258,6 @@ export class DeckLegalityService {
     return format ? (labels[format] ?? format.toUpperCase()) : 'FORMAT';
   }
 
-  hasFormatViolations(deck: DeckDetailDto): boolean {
-    return this.hasCommanderViolations(deck) || this.formatViolations(deck).length > 0;
-  }
-
-  /** The server's verdict; a Commander deck it has not judged yet shows no violations. */
-  hasCommanderViolations(deck: DeckDetailDto): boolean {
-    return deck.format === 'commander' && deck.legality?.isLegal === false;
-  }
-
   /** Why the commander designation is not legal, in words; null when it is. */
   commanderProblem(deck: DeckDetailDto): string | null {
     if (deck.format !== 'commander') return null;
@@ -288,18 +272,13 @@ export class DeckLegalityService {
     return issues.includes('Banned') ? 'Banned in Commander' : 'Not legal in Commander';
   }
 
-  /** Returns 'banned', 'singleton', 'color-id', 'both', or null. Not legal takes highest priority. */
+  /** The primary mark; the accessible label lists every issue. */
   cardViolationType(card: CollectionCardDto, deck: DeckDetailDto): string | null {
-    if (deck.format !== 'commander') return null;
     return this.compute(deck).typeByCardId.get(card.id) ?? null;
   }
 
-  cardViolationClass(card: CollectionCardDto, deck: DeckDetailDto): string {
-    const classes: string[] = [];
-    const type = this.cardViolationType(card, deck);
-    if (type) classes.push(`violation-${type}`);
-    if (deck.format === 'commander' && card.cardDetails?.gameChanger)
-      classes.push('is-game-changer');
-    return classes.join(' ');
+  /** A Commander Game Changer keeps its own look. A broken rule is the triangle alone. */
+  gameChangerClass(card: CollectionCardDto, deck: DeckDetailDto): string {
+    return deck.format === 'commander' && card.cardDetails?.gameChanger ? 'is-game-changer' : '';
   }
 }

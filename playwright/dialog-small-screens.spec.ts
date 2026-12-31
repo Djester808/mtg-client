@@ -22,6 +22,7 @@ import {
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { answerWithLongList } from './support/long-list';
 import { DECK_READY, pickMore } from './support/deck-page';
+import { deck100 } from './support/deck-100';
 
 // Every centred dialog with a title bar, on the smallest screens and at 200% text (MtgEngine#709).
 // New Collection's panel was narrower than its content at 320 px: Close sat off the screen, the
@@ -104,11 +105,15 @@ const HOSTS: Host[] = [
     actions: ['Cancel', 'Import'],
   },
   {
-    name: 'Import Deck, from a URL',
+    name: 'Import Deck, with a file',
     open: async (page, context) => {
       await openScreen(page, context, 'decks');
       const dialog = await openDialog(page, 'Import Deck');
-      await dialog.getByRole('tab', { name: 'From URL' }).click();
+      await dialog.locator('input[type=file]').setInputFiles({
+        name: 'blue.txt',
+        mimeType: 'text/plain',
+        buffer: Buffer.from('1 Island'),
+      });
       return dialog;
     },
     actions: ['Cancel', 'Import'],
@@ -119,17 +124,17 @@ const HOSTS: Host[] = [
       await page.route('**/api/decks/import*', (r) =>
         r.fulfill({
           status: 400,
-          json: { title: 'Bad request', detail: 'No cards were found in that list.' },
+          json: { title: 'Bad request', detail: 'The list has no card lines.' },
         }),
       );
       await openScreen(page, context, 'decks');
       const dialog = await openDialog(page, 'Import Deck');
-      await dialog.locator('textarea').fill('1 Sol Ring');
+      await dialog.locator('textarea').fill('// comment');
       await dialog.getByRole('button', { name: 'Import', exact: true }).click();
       await expect(dialog.getByRole('alert')).toBeVisible();
       return dialog;
     },
-    actions: ['← Back', 'Close'],
+    actions: ['Cancel', 'Try again'],
   },
   {
     name: 'Set Format',
@@ -242,7 +247,8 @@ for (const { screen, name, width, height, scale, action } of [
     // Enable the action without scrolling it into view as a locator click would.
     if (name === 'New Collection') await dialog.getByLabel('Name').fill('Modern');
     else await dialog.getByLabel('Deck List').fill('1 Sol Ring');
-    const button = body.getByRole('button', { name: action, exact: true });
+    // New Collection keeps its action in the body, the import window in the footer.
+    const button = dialog.getByRole('button', { name: action, exact: true });
     await expect(button).toBeEnabled();
     expect(await body.evaluate((el) => el.scrollTop)).toBe(0);
     expect(await pressable(button)).toBe(true);
@@ -463,9 +469,15 @@ test('secondary actions match New Collection across ten dialogs', async ({
   }
 });
 
-async function checkError(page: Page, scope: string, name: string, action?: Locator) {
+async function checkError(
+  page: Page,
+  scope: string,
+  name: string,
+  action?: Locator,
+  phones = SIZES.slice(0, 2),
+) {
   await sweep(page, {
-    widths: test.info().project.use.hasTouch ? SIZES.slice(0, 2) : [SIZES[3]],
+    widths: test.info().project.use.hasTouch ? phones : [SIZES[3]],
     scales: [1, 2],
     each: async ({ where }) => {
       await page.locator(scope).first().scrollIntoViewIfNeeded();
@@ -542,6 +554,9 @@ for (const size of [1, 2] as const) {
   );
 }
 
+// The deck's failures also on a short phone (320 x 308: half the screen, or large zoom).
+const DECK_FAILURE_PHONES = [SIZES[0], SIZES[1], SIZES[4]];
+
 test('a deleted deck leads back to the deck list', async ({ page, context }) => {
   await routeFixtures(page);
   const id = 'd0000000-0000-4000-8000-000000000101';
@@ -557,11 +572,70 @@ test('a deleted deck leads back to the deck list', async ({ page, context }) => 
   const panel = page.locator('app-load-error');
   await expect(panel).toContainText('Deck not found');
   const back = panel.getByRole('button', { name: 'Back to decks' });
-  await checkError(page, 'app-load-error', 'deck-missing', back);
+  await checkError(page, 'app-load-error', 'deck-missing', back, DECK_FAILURE_PHONES);
   await back.press('Enter');
   await expect(page.locator('.deck-card').first()).toBeVisible();
   // The panel is gone with the page; focus lands on the list's heading, not on <body>.
   await expect(page.locator('main h1')).toBeFocused();
+});
+
+// The states without a board: the board's full height at large text must not push them away.
+test('a deck that did not load keeps Try again in reach', async ({ page, context }) => {
+  await routeFixtures(page);
+  const id = 'd0000000-0000-4000-8000-000000000101';
+  await page.route('**/api/decks/' + id, (r) =>
+    r.fulfill({ status: 500, json: { detail: 'Unexpected' } }),
+  );
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + id,
+    ready: 'app-load-error',
+    signedIn: true,
+  });
+  const panel = page.locator('app-load-error');
+  await expect(panel).toContainText("This deck didn't load");
+  await checkError(
+    page,
+    'app-load-error',
+    'deck-failed',
+    panel.getByRole('button', { name: 'Try again' }),
+    DECK_FAILURE_PHONES,
+  );
+  // The header without a deck draws the same way back as with one: no word spilling out of
+  // the phone's square button.
+  await resize(page, SIZES[0]);
+  await textScale(page, 2);
+  await settle(page);
+  const spill = await page.locator('.detail-header .back-btn').evaluate((button) => {
+    const words = document.createRange();
+    words.selectNodeContents(button);
+    const box = button.getBoundingClientRect();
+    const drawn = words.getBoundingClientRect();
+    return Math.max(box.left - drawn.left, drawn.right - box.right);
+  });
+  expect(spill).toBeLessThanOrEqual(0.5);
+});
+
+test('an empty deck keeps its Add cards button in reach', async ({ page, context }) => {
+  await routeFixtures(page);
+  const id = 'd0000000-0000-4000-8000-000000000101';
+  await page.route('**/api/decks/' + id, (r) => r.fulfill({ json: { ...deck100(), cards: [] } }));
+  await openRoute(page, context, {
+    id: 'deck-detail',
+    path: '/deck/' + id,
+    ready: DECK_READY,
+    signedIn: true,
+  });
+  const add = page.locator('.detail-body .add-btn-primary');
+  await sweep(page, {
+    widths: test.info().project.use.hasTouch ? SIZES.slice(0, 2) : [SIZES[3]],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      await add.scrollIntoViewIfNeeded();
+      await noHorizontalScroll(page, where);
+      await expect.poll(() => pressable(add), { message: where }).toBe(true);
+    },
+  });
 });
 
 test('secondary actions match on deck exports with both Copy and Download', async ({

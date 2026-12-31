@@ -6,7 +6,7 @@ import { expect, fonts, openRoute, routeFixtures, settle, test } from './support
 // 0 to 300 px. Every frame laid its header and body out again at the drawer's current width,
 // so the body wrapped into a column a few px wide and the close button sat outside the drawer,
 // past the screen's edge. The drawer now keeps its open width and slides on `transform`; the
-// board beside it resizes once. Each claim is measured on every frame of a transition slowed
+// board underneath stays still. Each claim is measured on every frame of a transition slowed
 // through CDP `Animation.setPlaybackRate`, in DejaVu Sans (the face CI draws).
 
 const DECK = 'd0000000-0000-4000-8000-000000000103';
@@ -14,10 +14,9 @@ const DECK = 'd0000000-0000-4000-8000-000000000103';
 const SLOW = 0.1;
 /**
  * The fastest the drawer may move, in px per ms of animation time (the document timeline,
- * which SLOW scales, so it does not depend on how late a frame is drawn). It travels 300 px in
- * 300 ms: 1 px/ms on average, and `--ease-drawer` peaks at 4.2 on the close and on the reversed
- * open alike, on every run, loaded or not. The drawer is 300 px wide at every width it slides
- * at, so that peak is the same on desktop-1280 and desktop-1920. 5 leaves 19% over it and is
+ * which SLOW scales, so it does not depend on how late a frame is drawn). It travels 360 px in
+ * 300 ms: 1.2 px/ms on average, and `--ease-drawer` peaks at about 5 on the close and on the reversed
+ * open alike at the default text scale. The two desktop widths use the same drawer. 5 is
  * still far below a snap, which covers 100 px or more in one frame.
  */
 const MAX_PX_PER_MS = 5;
@@ -38,7 +37,7 @@ interface Frame {
   drawer: { left: number; right: number; width: number };
   close: { left: number; right: number; top: number; bottom: number };
   header: { top: number; bottom: number };
-  /** The board's right edge: it moves when the drawer takes or gives back its room. */
+  /** The board keeps its entire width under the drawer. */
   boardRight: number;
   /** The drawer draws (computed visibility), whether or not it is on screen. */
   shown: boolean;
@@ -175,7 +174,9 @@ test.describe('the deck side drawer beside the board', () => {
     }) => {
       const cdp = await openDeck(page, context);
       // The open layout, measured once at rest: the width and body height every frame keeps.
+      const full = (await framesOf(page, null))[0].boardRight;
       const rest = await openAtRest(page, tab.open);
+      expect(rest.boardRight).toBe(full);
 
       await slow(cdp, SLOW);
       const frames = await framesOf(page, tab.open);
@@ -198,27 +199,19 @@ test.describe('the deck side drawer beside the board', () => {
           off.push(`${at}: body ${f.bodyHeight} px tall, open is ${rest.bodyHeight} (rewrapped)`);
       }
       expect(off).toEqual([]);
-      // The board gave up the drawer's room once, before the slide, not a pixel per frame.
+      // The board keeps its closed width throughout.
       expect(new Set(frames.map((f) => f.boardRight)), 'board right edges seen').toEqual(
         new Set([rest.boardRight]),
       );
     });
 
-  // The close is the open played back, and the board takes its room back as it starts: no
-  // empty column is left beside the board while the drawer slides away, and nothing moves
-  // once it has gone.
-  test('closing gives the board its room back on the click and slides out over it', async ({
-    page,
-    context,
-  }) => {
+  test('closing slides out over the full board', async ({ page, context }) => {
     const cdp = await openDeck(page, context);
     const full = await page.evaluate(
       () => document.querySelector('app-deck-detail .groups-area')!.getBoundingClientRect().right,
     );
     const rest = await openAtRest(page, '.deck-insights-btn');
-    expect(rest.boardRight, 'open, the board gives the drawer its room').toBe(
-      full - rest.drawer.width,
-    );
+    expect(rest.boardRight).toBe(full);
     await page.locator('.deck-insights-btn').click();
     await settle(page.locator('app-deck-detail .side-panel'));
 

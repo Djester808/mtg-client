@@ -1,3 +1,4 @@
+import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 import { BuilderDraftService } from '../../services/builder-draft.service';
 import { storedAuth } from '../../services/auth-storage';
@@ -102,6 +103,7 @@ function stackCards(cards: PlannedCard[]): StackedCard[] {
   selector: 'app-ai-deck-builder',
   standalone: true,
   imports: [
+    TileArtComponent,
     CommonModule,
     FormsModule,
     RouterModule,

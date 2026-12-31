@@ -6,6 +6,14 @@ export const NEEDS_CONNECTION = 'Needs a connection';
 /** The id of the hidden node that carries {@link NEEDS_CONNECTION}, in the toast container. */
 export const NEEDS_CONNECTION_ID = 'needs-connection-reason';
 
+/** A saved binder whose server has answered waits for its rows, not for a connection (#1110). */
+export const NEEDS_REREAD = 'Needs the latest cards';
+
+/** Why such a control is off, as things stand. */
+export function needsReason(notice: OfflineNoticeService): string {
+  return notice.answered() ? NEEDS_REREAD : NEEDS_CONNECTION;
+}
+
 /**
  * The one offline rule for a control that writes to, or reads live from, the server
  * (MtgEngine#445, #449): while the status line is up it is disabled, its tooltip says why,
@@ -18,7 +26,8 @@ export const NEEDS_CONNECTION_ID = 'needs-connection-reason';
  */
 @Directive({ selector: '[appNeedsConnection]', standalone: true })
 export class NeedsConnectionDirective {
-  private readonly offline = inject(OfflineNoticeService).offline;
+  private readonly notice = inject(OfflineNoticeService);
+  private readonly offline = this.notice.offline;
 
   /** True when the control is off for a reason of its own as well. */
   // mutation-gate equivalent `"Stryker was here!"`: only `true` disables; any other value is the bare attribute
@@ -48,7 +57,7 @@ export class NeedsConnectionDirective {
   }
 
   @HostBinding('attr.title') get tooltip(): string | null {
-    return this.cut ? NEEDS_CONNECTION : this.title;
+    return this.cut ? needsReason(this.notice) : this.title;
   }
 
   @HostBinding('attr.aria-describedby') get describedBy(): string | null {

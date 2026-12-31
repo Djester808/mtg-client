@@ -35,7 +35,7 @@ describe('Full-screen phone sheets and the home indicator', () => {
     ],
     [
       'mana suggestions drawer',
-      '<app-deck-detail><div class="mana-panel-wrap is-open"></div></app-deck-detail>',
+      '<app-deck-detail><div class="side-panel mana-panel-wrap is-open"></div></app-deck-detail>',
     ],
     [
       'refine drawer',

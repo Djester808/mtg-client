@@ -14,7 +14,9 @@ import {
   SimpleChanges,
   ViewChild,
 } from '@angular/core';
+import { FinishInfo } from '../../models/card-finishes';
 import {
+  finishTake,
   isStaleSelection,
   MAX_BULK_ROWS,
   leftOutFinishes,
@@ -59,6 +61,21 @@ const TABS: readonly Tab[] = [
 ];
 const UNFILED_TABS = TABS.filter((t) => t.id !== 'location');
 
+/** "2 foil copies". */
+function finishCopies(n: number, finish: FinishInfo): string {
+  return `${n} ${finish.short} ${n === 1 ? 'copy' : 'copies'}`;
+}
+
+/**
+ * What the banner says after a remove of one finish. An answer with no count is from an API that
+ * ignored the finish and removed the whole rows, which `what` names.
+ */
+function removedFinish(copies: number | undefined, finish: FinishInfo, what: string): string {
+  return copies === undefined
+    ? `Removed ${what}, every finish`
+    : `Removed ${finishCopies(copies, finish)}`;
+}
+
 @Component({
   selector: 'app-collection-bulk-tools',
   standalone: true,
@@ -86,6 +103,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   @Input() merged = false;
   /** A filter may hide some of a selected card's rows, which this window leaves alone. */
   @Input() mayHideCopies = false;
+  /** A filter besides Finish may hide printings, so copies of the shown finish with them. */
+  @Input() otherFiltersHide = false;
+  /** The Finish filter as the window opened, like the rows it counted. */
+  private shownFinish = '';
   /** The filters that work on each finish of a row. */
   @Input() finishFilter = '';
   @Input() conditionFilter = '';
@@ -148,6 +169,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
       this.choose('tag');
       // The counts the reader saw: a re-read behind the dialog does not move them (#997).
       this.shown = this.cards;
+      this.shownFinish = this.finishFilter;
     }
     // The parent updates selection in place. Rebuild from the visible rows on every opening.
     const tags = new Map<string, string>();
@@ -251,10 +273,35 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   }
 
   get removeButtonLabel(): string {
-    return 'Remove ' + this.buttonCount;
+    const take = this.take;
+    return 'Remove ' + (take ? finishCopies(take.copies, take.finish) : this.buttonCount);
+  }
+
+  /** Remove under a Finish filter takes that finish alone, merged or not (MtgEngine#1087). */
+  private get take() {
+    return finishTake(this.selectedIds, this.shown, this.shownFinish);
+  }
+
+  get removeHeading(): string {
+    const take = this.take;
+    return take ? `Remove ${finishCopies(take.copies, take.finish)}?` : this.removeLabel + '?';
+  }
+
+  /** The heading above it names the finish, so the confirm's button does not. */
+  get confirmLabel(): string {
+    const take = this.take;
+    if (!take) return this.removeLabel;
+    return `Remove ${take.copies} ${take.copies === 1 ? 'copy' : 'copies'}`;
   }
 
   get removeMessage(): string {
+    const take = this.take;
+    if (take) {
+      const hidden = this.otherFiltersHide
+        ? ` ${take.finish.label} copies hidden by other filters stay too.`
+        : '';
+      return `Only ${take.finish.label} copies are removed. Other finishes of these cards stay.${hidden} You can undo this for 5 seconds.`;
+    }
     const out = this.leftOut;
     let gone = this.mayHideCopies
       ? 'Only the copies shown are removed. Copies hidden by filters stay.'
@@ -271,7 +318,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     const out = this.leftOut;
     const hidden = this.mayHideCopies ? 'Copies hidden by filters are not changed.' : '';
     if (!out) return hidden;
-    const reach = `Every copy is changed, including ${out} copies your filters leave out.`;
+    // Beside a Remove that takes one finish, "every copy" must say it is about edits (#1077).
+    const reach = this.take
+      ? `Tags, condition and location change on every copy, including the ${out} copies your filters leave out.`
+      : `Every copy is changed, including ${out} copies your filters leave out.`;
     return hidden ? `${reach} Other printings hidden by filters are not changed.` : reach;
   }
 
@@ -345,6 +395,9 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
     const ids = [...this.selectedIds];
     // Counted now: the rows may have left the page by the time the answer comes.
     const what = this.selection;
+    const take = action === 'remove' ? this.take : null;
+    // Read now: another account may be signed in by the time the answer comes.
+    const owner = storedAuth('auth_username') ?? '';
     this.api
       .bulk(
         this.collectionId,
@@ -354,6 +407,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
         action === 'condition' ? this.condition || null : null,
         action === 'location' ? (this.locationId ?? null) : null,
         action === 'remove' ? seenCards(ids, this.shown) : undefined,
+        ...(take ? ([take.finish.value] as const) : []),
       )
       .subscribe({
         next: (result) => {
@@ -365,8 +419,10 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
             expires: Date.parse(result.expiresAt),
             collections: [this.collectionId],
             kind: action === 'remove' ? 'remove' : 'edit',
-            owner: storedAuth('auth_username') ?? '',
-            label: this.describe(action, what),
+            owner,
+            label: take
+              ? removedFinish(result.copiesRemoved, take.finish, what)
+              : this.describe(action, what),
             undoneLabel: 'Bulk edit undone.',
           });
           this.changed.emit(result.changes ?? null);
@@ -378,6 +434,8 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
           this.working.set(null);
           this.error.set(describeHttpError(e, 'The bulk edit could not be applied.'));
           this.stale.set(isStaleSelection(e));
+          // No answer in time: it may have happened, so the page is read again.
+          if (e.status === 504 || e.status === 0) this.changed.emit(null);
         },
       });
   }

@@ -7,13 +7,19 @@
 
   <!-- Header -->
   <header class="list-header">
-    <button class="back-btn" (click)="goHome()">← Home</button>
+    <button aria-label="Home" class="back-btn" (click)="goHome()">
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> <span>Home</span>
+    </button>
     <div class="header-title">
-      <span class="header-mark">✦</span>
-      <h1>My Collections</h1>
+      <h1 tabindex="-1">My collections</h1>
     </div>
-    <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
-      + New Collection
+    <button
+      class="create-btn"
+      aria-label="New Collection"
+      appNeedsConnection
+      (click)="openCreateForm()"
+    >
+      <i class="bi bi-plus" aria-hidden="true"></i> <span>New <span>collection</span></span>
     </button>
   </header>
 
@@ -40,7 +46,7 @@
         <p class="empty-title">No collections yet</p>
         <p class="empty-sub">Create your first collection to start tracking your cards.</p>
         <button class="create-btn" appNeedsConnection (click)="openCreateForm()">
-          + New Collection
+          + New collection
         </button>
       </div>
 
@@ -48,8 +54,6 @@
       <div class="collection-grid" *ngIf="view === 'ready'">
         <div
           class="collection-card"
-          appNameClamp=".col-name"
-          #nameClamp="appNameClamp"
           *ngFor="let col of collections$ | async; trackBy: trackById"
           [attr.data-col-id]="col.id"
           [class.is-merged-into]="mergedIntoId === col.id"
@@ -58,10 +62,40 @@
         >
           <!-- Cover art -->
           <app-tile-art class="col-cover" [src]="coverUri(col)">
-            <i class="no-cover-icon bi bi-image"></i>
+            @if (coverUri(col)) {
+              <i class="no-cover-icon bi bi-image"></i>
+            } @else {
+              <app-no-art [cards]="col.cardCount"></app-no-art>
+            }
           </app-tile-art>
 
           <div class="col-info">
+            <div class="col-actions" (click)="$event.stopPropagation()">
+              <button
+                #menuBtn
+                type="button"
+                class="menu-btn"
+                [disabled]="deleting().has(col.id)"
+                (click)="toggleMenu($event, col.id)"
+                [attr.aria-label]="'Options for ' + col.name"
+                aria-haspopup="menu"
+                [attr.aria-expanded]="menuColId === col.id"
+                [attr.aria-controls]="menuColId === col.id ? 'col-menu-' + col.id : null"
+              >
+                <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
+              </button>
+
+              <!-- The shared tile menu (MtgEngine#181), the same one the deck list uses. -->
+              <app-tile-menu
+                *ngIf="menuColId === col.id"
+                [anchor]="menuBtn"
+                [menuId]="'col-menu-' + col.id"
+                [label]="'Options for ' + col.name"
+                [items]="menuItems"
+                (pick)="onMenuPick($event, col)"
+                (closed)="closeMenu()"
+              ></app-tile-menu>
+            </div>
             <!-- Name or rename input -->
             <h2 class="col-name" *ngIf="renamingColId !== col.id">
               <a
@@ -72,17 +106,26 @@
                 >{{ col.name }}</a
               >
             </h2>
-            <app-name-clamp-toggle *ngIf="nameClamp.clamped()" [clamp]="nameClamp" />
             <input
               *ngIf="renamingColId === col.id"
               class="rename-input"
               aria-label="Collection name"
               [(ngModel)]="renameDraft"
+              [maxlength]="limits.name"
+              [readonly]="rename.busy"
+              [attr.aria-invalid]="rename.error ? true : null"
+              [attr.aria-describedby]="rename.error ? 'col-rename-error' : null"
               (click)="$event.stopPropagation()"
               (keydown.enter)="$event.preventDefault(); commitRename(col)"
               (keydown.escape)="cancelRename()"
-              (blur)="commitRename(col, $event.relatedTarget === null)"
+              (blur)="commitRename(col, $event.relatedTarget === null, true)"
               autofocus
+            />
+            <app-save-status
+              *ngIf="renamingColId === col.id"
+              errorId="col-rename-error"
+              [busyText]="rename.busy ? 'Saving…' : ''"
+              [error]="rename.error"
             />
             <p class="col-desc" *ngIf="col.description && renamingColId !== col.id">
               {{ col.description }}
@@ -93,33 +136,6 @@
                 >{{ col.cardCount }} card{{ col.cardCount !== 1 ? 's' : '' }}</span
               >
               <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
-
-              <div class="col-actions" (click)="$event.stopPropagation()">
-                <button
-                  #menuBtn
-                  type="button"
-                  class="menu-btn"
-                  [disabled]="deleting().has(col.id)"
-                  (click)="toggleMenu($event, col.id)"
-                  [attr.aria-label]="'Options for ' + col.name"
-                  aria-haspopup="menu"
-                  [attr.aria-expanded]="menuColId === col.id"
-                  [attr.aria-controls]="menuColId === col.id ? 'col-menu-' + col.id : null"
-                >
-                  <i class="bi bi-three-dots-vertical" aria-hidden="true"></i>
-                </button>
-
-                <!-- The shared tile menu (MtgEngine#181), the same one the deck list uses. -->
-                <app-tile-menu
-                  *ngIf="menuColId === col.id"
-                  [anchor]="menuBtn"
-                  [menuId]="'col-menu-' + col.id"
-                  [label]="'Options for ' + col.name"
-                  [items]="menuItems"
-                  (pick)="onMenuPick($event, col)"
-                  (closed)="closeMenu()"
-                ></app-tile-menu>
-              </div>
             </div>
           </div>
         </div>
@@ -144,12 +160,18 @@
           type="button"
           class="modal-close-btn"
           aria-label="Close"
+          [disabled]="create.busy && !create.slow"
           (click)="closeCreateForm()"
         >
           <i class="bi bi-x-lg" aria-hidden="true"></i>
         </button>
       </div>
-      <form [formGroup]="createForm" (ngSubmit)="submitCreate()" class="modal-body">
+      <form
+        [formGroup]="createForm"
+        (ngSubmit)="submitCreate()"
+        class="modal-body"
+        [attr.aria-busy]="create.busy"
+      >
         <div class="form-field">
           <label class="form-label" for="create-collection-name">Name</label>
           <input
@@ -157,7 +179,9 @@
             class="form-input"
             type="text"
             formControlName="name"
+            [maxlength]="limits.name"
             placeholder="e.g. Modern"
+            [readonly]="create.busy"
             autofocus
           />
         </div>
@@ -169,13 +193,48 @@
             id="create-collection-desc"
             class="form-input form-textarea"
             formControlName="description"
+            [maxlength]="limits.description"
             placeholder="What's in this collection?"
             rows="3"
+            [readonly]="create.busy"
+            aria-describedby="create-collection-desc-limit"
           ></textarea>
+          <!-- textContent, not {{ }}: the empty line must match :empty on a short screen. -->
+          <p
+            class="limit-note"
+            id="create-collection-desc-limit"
+            role="status"
+            [textContent]="
+              (createForm.value.description?.length ?? 0) >= limits.description
+                ? 'Description holds ' +
+                  (limits.description | number) +
+                  ' characters. Check the end of your text.'
+                : ''
+            "
+          ></p>
         </div>
+        <app-save-status
+          [error]="create.error"
+          [busyText]="create.busy && create.slow ? 'Still saving. You can close this window.' : ''"
+        />
         <div class="modal-actions">
-          <button type="button" class="cancel-btn" (click)="closeCreateForm()">Cancel</button>
-          <button type="submit" class="submit-btn" [disabled]="createForm.invalid">Create</button>
+          <button
+            type="button"
+            class="cancel-btn"
+            [disabled]="create.busy && !create.slow"
+            (click)="closeCreateForm()"
+          >
+            Cancel
+          </button>
+          <button
+            type="submit"
+            class="submit-btn"
+            [disabled]="createForm.invalid"
+            [attr.title]="createForm.value.name?.trim() ? null : 'Enter a name.'"
+            [attr.aria-disabled]="create.busy || null"
+          >
+            {{ create.busy ? 'Creating…' : 'Create' }}
+          </button>
         </div>
       </form>
     </div>

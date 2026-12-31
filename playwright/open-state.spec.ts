@@ -854,6 +854,7 @@ test.describe('mouse including folded layouts', () => {
       });
       if (name === 'Grid') await phone(page);
       if (name === 'Build') await openDeckView(page);
+      if (name === 'Format') await page.locator('.deck-status-btn').click();
       if (name === 'Bracket') await openCommander(page);
       if (name === 'Keep') {
         await page.route('**/api/decks/*/ai-refine', (r) =>
@@ -949,9 +950,10 @@ test.describe('mouse including folded layouts', () => {
       await openRoute(page, context, { id: 'builder', path: '/deck/build', ready, signedIn: true });
       await check(page.locator(ready).first(), findings ? 'findings' : 'builder-color');
     });
-  test('long tile name', async ({ page, context }) => {
+  // The binder's title: the tiles show their whole name since MtgEngine#1099.
+  test('long binder title', async ({ page, context }) => {
     await fonts(page, 'dejavu');
-    await openScreen(page, context, 'binders', { worstCase: true });
+    await openScreen(page, context, 'binder', { worstCase: true });
     await phone(page);
     await textScale(page, 2);
     await check(page.locator('.name-toggle').first(), 'name');

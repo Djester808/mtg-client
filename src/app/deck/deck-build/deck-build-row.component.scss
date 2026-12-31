@@ -1,14 +1,13 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/list-row' as *;
 :host {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
   align-items: center;
-  min-height: 74px;
-  padding: 5px 0;
-  border-bottom: 1px solid var(--border-dim);
-  font-size: calc(14px * var(--text-scale, 1));
+  @include phone-card-row;
+  @include phone-row-type;
   color: var(--text-secondary);
 }
 .details {
@@ -29,13 +28,10 @@
   overflow-wrap: anywhere;
   min-height: 60px;
 }
-img {
+app-tile-art {
   grid-column: 1;
   grid-row: 1/4;
-  width: 44px;
-  height: 60px;
-  border-radius: 4px;
-  object-fit: cover;
+  @include phone-row-thumb;
 }
 .text {
   display: contents;
@@ -46,7 +42,7 @@ img {
     display: flex;
     gap: 8px;
   }
-  img {
+  app-tile-art {
     flex: none;
   }
   .text {
@@ -82,10 +78,20 @@ app-mana-cost {
   }
 }
 .warning {
+  // The sign keeps its own column, so a second line starts under the words.
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
   color: var(--danger-text);
+  &.neutral {
+    color: var(--text-secondary);
+  }
 }
 .unowned {
-  color: var(--warning-yellow);
+  color: var(--text-secondary);
+}
+.quantity {
+  display: contents;
 }
 .steps {
   display: flex;
@@ -134,29 +140,56 @@ button:focus-visible {
     grid-template-columns: minmax(0, 1fr);
     width: 100%;
   }
-  img,
-  .row-name {
+  app-tile-art {
     grid-area: 1/1;
     width: 100%;
     height: auto;
     aspect-ratio: 5/7;
+    position: relative;
     border-radius: var(--ctl-radius);
+    &.no-cover {
+      display: block;
+      // Large text grows the card shape instead of cutting the words.
+      overflow: visible;
+      text-align: left;
+      box-shadow: inset 0 0 0 1px var(--border-subtle);
+    }
   }
   .row-name {
-    display: grid;
-    place-items: center;
-  }
-  img:not([hidden]) + .text .row-name {
     display: none;
+  }
+  .quantity {
+    display: flex;
+    align-items: center;
+    background: var(--bg-raised);
+    box-shadow: inset 0 0 0 1px var(--ctl-border);
+    border-radius: var(--ctl-radius);
+    gap: 0;
+    button {
+      background: transparent;
+      border-color: transparent;
+      @include can-hover {
+        &:hover:not(:disabled) {
+          background: var(--ctl-hover);
+        }
+      }
+    }
+    @media (forced-colors: active) {
+      outline: 1px solid ButtonText;
+    }
   }
   .details,
   > .warning {
     grid-area: 1/1;
   }
   > .warning {
+    // The art is positioned, so an unpositioned mark was painted underneath it.
+    position: relative;
     align-self: end;
     justify-self: start;
     pointer-events: none;
+    margin: 6px;
+    max-width: calc(100% - 12px);
     background: var(--bg-deep);
     padding: 2px 4px;
     border-radius: var(--ctl-radius);
@@ -181,6 +214,9 @@ button:focus-visible {
   > .warning {
     grid-area: 2/1;
     align-self: start;
+    // Under the card, not on it: the whole column is its own.
+    margin: 0;
+    max-width: 100%;
   }
   .steps {
     grid-row: 3;
@@ -274,5 +310,47 @@ button:focus-visible {
   .steps,
   .cost {
     grid-area: 2/2;
+  }
+}
+
+.choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px 8px;
+}
+:host(.tile) .choice {
+  justify-content: space-between;
+}
+
+// Keep the name available even if the printing is a placeholder, and the action below it.
+:host(.commander-result) .details {
+  font-size: inherit;
+}
+:host(.tile.commander-result) {
+  display: flex;
+  flex-direction: column;
+  .details {
+    flex: none;
+  }
+  .details {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    align-items: stretch;
+    justify-content: flex-start;
+  }
+  app-tile-art {
+    flex: none;
+  }
+  .row-name {
+    display: block;
+  }
+  // The owned count stands over the button, so every button in the grid is as wide.
+  .choice {
+    margin-top: auto;
+    flex-direction: column;
+    align-items: stretch;
   }
 }

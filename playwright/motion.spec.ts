@@ -293,7 +293,8 @@ for (const [host, selector, panel] of [
         ready: DECK_READY,
         signedIn: true,
       });
-      if (['select', 'route'].includes(host)) await openDeckView(page);
+      if (host === 'format') await page.locator('.deck-status-btn').click();
+      else await openDeckView(page);
     } else if (['view', 'choose', 'reopen'].includes(host)) {
       await openScreen(page, context, 'binder');
       await page.getByRole('button', { name: /^View:/ }).click();

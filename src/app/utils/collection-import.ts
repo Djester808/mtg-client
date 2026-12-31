@@ -27,6 +27,7 @@ export interface ImportTally {
   open: number;
   /** Rows whose card the server could not find; they are skipped unless fixed. */
   notFound: number;
+  unavailable: number;
   invalid: number;
 }
 
@@ -74,7 +75,7 @@ export function importLines(
 }
 
 /** Letters A to Z folded and nothing else, the API's match for location names (SQLite NOCASE). */
-const foldName = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
+export const foldName = (name: string) => name.trim().replace(/[A-Z]/g, (c) => c.toLowerCase());
 
 /**
  * The new locations the commit of these lines would create (MtgEngine#440): the preview's
@@ -100,6 +101,7 @@ export function importTally(
     copies: 0,
     open: 0,
     notFound: 0,
+    unavailable: 0,
     invalid: 0,
   };
   for (const row of rows) {
@@ -109,7 +111,8 @@ export function importTally(
       tally.ready++;
       if (row.finishAssumed) tally.assumed[lineFinish(row, printing)]++;
       tally.copies += row.quantity;
-    } else if (row.status === 'unmatched') tally.notFound++;
+    } else if (row.reasonCode === 'printingUnavailable') tally.unavailable++;
+    else if (row.status === 'unmatched') tally.notFound++;
     else tally.open++;
   }
   return tally;
@@ -240,6 +243,7 @@ export function importRefusal(
 export function importSkipNote(tally: ImportTally, leftOut = 0): string {
   const parts = [
     tally.open && `${tally.open} ${tally.open === 1 ? 'needs' : 'need'} a printing`,
+    tally.unavailable && `${tally.unavailable} with printings that didn't load`,
     tally.notFound && `${tally.notFound} not found`,
     tally.invalid && `${tally.invalid} bad`,
     leftOut && `${leftOut} left out`,
@@ -260,6 +264,42 @@ export function importRefusalNote({ lines, unlisted }: ImportRefusal): string {
   return lines.size === 1
     ? `Nothing imported. See line ${first}.`
     : `Nothing imported. ${lines.size} rows need a change, from line ${first}.`;
+}
+
+/** What one press of "Leave out all" took. */
+export function importLeftOutNote(taken: number, unlisted?: number): string {
+  // The API counted more refused lines than it listed (MtgEngine#1048).
+  const more = unlisted ? ' More may follow.' : '';
+  return `Left out ${taken} ${taken === 1 ? 'row' : 'rows'}.${more}`;
+}
+
+/** The footer's one button for the marked rows: take them all, or give them back. */
+export function importBulkLabel(leftOut: boolean, marked: number): string {
+  if (leftOut) return 'Undo';
+  // One row too: a file must import with no row touched, and one can be left after a try.
+  if (!marked) return '';
+  return marked === 1 ? 'Leave out 1 row' : `Leave out ${marked}`;
+}
+
+/** Why a fixed name offers no printing: `total` counts the card's printings in every finish. */
+export function importNoPrintingText(finish: CardFinish, total: number, emptyReason: string) {
+  if (!total) return emptyReason;
+  return `No printing of this card comes in ${finishInfo(finish).short}. Change the finish in the file and import it again.`;
+}
+
+/** A fixed name that could not be looked up. */
+export function importLookupErrorText(err: HttpErrorResponse): string {
+  // The API's own 404 carries no detail, and the shared words for it name nothing.
+  if (err.status === 404 && !err.error?.detail) return 'No card has this name. Check the spelling.';
+  return describeHttpError(err, "Couldn't look up that name. Try again.");
+}
+
+/** The ranges the copy counts are paged in: "1–100", "101–150". */
+export function importPageOptions(length: number, size: number): SelectMenuOption[] {
+  return Array.from({ length: Math.ceil(length / size) }, (_, index) => ({
+    value: String(index),
+    label: index * size + 1 + '–' + Math.min((index + 1) * size, length),
+  }));
 }
 
 /** A row's reason without the finish it was counted as: said of a refused or unmatched row, it misleads. */
@@ -366,6 +406,25 @@ export function candidateOptions(
   });
 }
 
+/** A not-found row the user is renaming: the name typed, and the printings it found. */
+export interface ImportFix {
+  name: string;
+  busy: boolean;
+  error: string;
+  candidates: CollectionImportPrintingDto[];
+}
+
+/** Each picker's options by row line: the rows to choose for, and the rows with a fixed name. */
+export function importRowOptions(
+  toChoose: readonly CollectionImportRowDto[],
+  fixes: ReadonlyMap<number, ImportFix>,
+): Map<number, SelectMenuOption[]> {
+  const options = new Map<number, SelectMenuOption[]>();
+  for (const row of toChoose) options.set(row.line, candidateOptions(row.candidates));
+  for (const [line, fix] of fixes) options.set(line, candidateOptions(fix.candidates));
+  return options;
+}
+
 /** The file formats the sheet offers, and each one's name in the summary. */
 export const IMPORT_SOURCES: { value: CollectionImportSource | ''; label: string }[] = [
   { value: '', label: 'Find out from the file' },
@@ -397,6 +456,15 @@ export const IMPORT_TOO_LARGE = 'The file is larger than 2 MB. Split it and impo
  * "Reading file…" for minutes.
  */
 export const IMPORT_PREVIEW_TIMEOUT_MS = 60_000;
+
+/** Native file inputs handle both the picker and drops. A deck can also be dropped on its list. */
+export function pickedImportFile(files: FileList | null, deck = false) {
+  const file = files?.[0] ?? null;
+  const error = file ? importFileError(file) : '';
+  if (deck && file && !error && file.name.includes('.') && !/\.(txt|csv|dek)$/i.test(file.name))
+    return { file, error: 'Choose a TXT, CSV or DEK file.' };
+  return { file, error };
+}
 
 /** Why this file cannot be previewed before it is sent, or '' when it can. */
 export function importFileError(file: File | null): string {

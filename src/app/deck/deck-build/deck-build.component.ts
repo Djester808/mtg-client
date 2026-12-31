@@ -1,3 +1,4 @@
+import { BuildSearchToolsComponent } from '../../components/card-search-panel/build-search-tools.component';
 import { CollectionUndoComponent } from '../../components/collection-undo/collection-undo.component';
 import {
   afterNextRender,
@@ -13,6 +14,7 @@ import {
   DestroyRef,
   Output,
   signal,
+  TemplateRef,
   ViewChild,
 } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -21,10 +23,9 @@ import {
   BoardSwitchComponent,
 } from '../../components/board-switch/board-switch.component';
 import { CardSearchPanelComponent } from '../../components/card-search-panel/card-search-panel.component';
-import { SearchInputComponent } from '../../components/search-input/search-input.component';
-import { SearchTogglesComponent } from '../../components/search-toggles/search-toggles.component';
 import { SelectMenuComponent } from '../../components/select-menu/select-menu.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../../components/load-error/load-more.directive';
 import { BreakpointsService } from '../../shared/breakpoints.service';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -33,6 +34,8 @@ import { DeckDetailDto } from '../../services/deck-api.service';
 import { finishTotal } from '../../models/card-finishes';
 import { DeckBuildService } from './deck-build.service';
 import { DeckBuildRowComponent } from './deck-build-row.component';
+import { DeckCheckAnnouncerComponent } from '../deck-status/deck-check-announcer.component';
+import { RuleWordsComponent } from '../rule-words.component';
 
 @Component({
   selector: 'app-deck-build',
@@ -42,14 +45,16 @@ import { DeckBuildRowComponent } from './deck-build-row.component';
     CommonModule,
     BoardSwitchComponent,
     CardSearchPanelComponent,
-    SearchInputComponent,
-    SearchTogglesComponent,
+    BuildSearchToolsComponent,
     SelectMenuComponent,
     LoadErrorComponent,
+    LoadMoreDirective,
     DialogFocusDirective,
     TabKeysDirective,
     DeckBuildRowComponent,
     CollectionUndoComponent,
+    DeckCheckAnnouncerComponent,
+    RuleWordsComponent,
   ],
   providers: [DeckBuildService],
   templateUrl: './deck-build.component.html',
@@ -73,6 +78,8 @@ export class DeckBuildComponent implements OnInit {
     this.state.board.set(value);
   }
   @Input() commander: CardDto | null = null;
+  /** What the page behind has to say, and what to press: Build covers its own panel. */
+  @Input() notice: TemplateRef<unknown> | null = null;
   readonly counts = signal<Readonly<Record<BoardKey, number>>>({ main: 0, side: 0, maybe: 0 });
   @Input() set boardCounts(value: Readonly<Record<BoardKey, number>>) {
     this.counts.set(value);
@@ -81,6 +88,11 @@ export class DeckBuildComponent implements OnInit {
   @Output() fit = new EventEmitter<{ card: CardDto; commanderCard: CardDto }>();
   @ViewChild(CardSearchPanelComponent) panel!: CardSearchPanelComponent;
   @ViewChild(SelectMenuComponent) private boardMenu?: SelectMenuComponent;
+  @ViewChild('resultsPane') private resultsPane?: ElementRef<HTMLElement>;
+  /** The rows of the last search stay until the answer: a new one is read from its start. */
+  resultsToTop(): void {
+    this.resultsPane?.nativeElement.scrollTo({ top: 0 });
+  }
   readonly boards = { main: 'Main', side: 'Side', maybe: 'Maybe' };
   readonly options = computed(() =>
     Object.entries(this.boards).map(([value, name]) => {
@@ -98,16 +110,7 @@ export class DeckBuildComponent implements OnInit {
       if (!this.phone()) this.focusField();
     });
   }
-  private dialog?: HTMLDialogElement;
-  @ViewChild('shade') set shade(ref: ElementRef<HTMLDialogElement> | undefined) {
-    this.dialog = ref?.nativeElement;
-    this.dialog?.showModal();
-  }
-  closeSheet() {
-    // Release native modal focus before appDialogFocus returns it to the opener.
-    this.dialog?.close();
-    this.sheet.set(null);
-  }
+  @ViewChild(BuildSearchToolsComponent) private tools?: BuildSearchToolsComponent;
   ngOnInit() {
     if (this.phone()) this.pushEntry();
     const view = window.visualViewport;
@@ -124,12 +127,13 @@ export class DeckBuildComponent implements OnInit {
   }
   @HostListener('window:resize') resize() {
     this.narrow.set(innerWidth < 360);
+
     if (this.phone() && !this.pushed) this.pushEntry();
   }
   private dismissLayer() {
     if (this.boardMenu?.open) this.boardMenu.dismiss();
-    else if (this.panel.setDropOpen) this.panel.closeSetDrop();
-    else if (this.sheet()) this.closeSheet();
+    else if (this.panel.setChoice?.open) this.panel.setChoice.dismiss();
+    else if (this.sheet()) this.tools?.closeSheet();
     else if (this.panel.previewCard) this.panel.closePreview();
     else return false;
     return true;
@@ -174,6 +178,7 @@ export class DeckBuildComponent implements OnInit {
     this.focusField();
   }
   edit(row: CollectionCardDto, delta: 1 | -1, element: HTMLElement) {
+    // mutation-gate equivalent `delta <= 0`: The only caller forwards the row buttons' -1 and 1. Neither emits zero.
     if (delta < 0 && finishTotal(row) === 1) {
       const rows = Array.from(
         this.host.nativeElement.querySelectorAll<HTMLElement>('.deck-list app-deck-build-row'),
@@ -193,12 +198,14 @@ export class DeckBuildComponent implements OnInit {
   }
   searchEdit(card: CardDto, delta: 1 | -1, printing?: string) {
     const current = this.state.byOracle().get(card.oracleId)?.[0];
+    // mutation-gate equivalent `delta <= 0`: Search row steps and the two preview bindings pass only -1 or 1.
     if (delta < 0 && this.panel.deckCount(card.oracleId) === 1) {
       const button = document.activeElement
         ?.closest('.steps')
         ?.querySelector<HTMLElement>('button:last-child');
       button?.focus({ preventScroll: true });
     }
+    // mutation-gate equivalent `delta >= 0`: The preview passes 1 or -1 and the row emits the same two steps.
     if (delta > 0) this.panel.saveSearchTerm(card.name);
     this.state.fromSearch(
       card,

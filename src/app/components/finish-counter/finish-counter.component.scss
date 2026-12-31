@@ -39,12 +39,21 @@
   line-height: 1.25;
 }
 
-// One width in every row, so the names share a left edge whether a finish has a mark or not.
 .fc-glyph {
   flex: none;
   width: 1em;
   text-align: center;
   color: var(--text-secondary);
+}
+
+// In a row the mark follows the name, so every name starts on the block's one left edge, with
+// the Language or Board caption and the main button (MtgEngine#1156). Regular has no mark.
+.fc-row .fc-glyph {
+  order: 1;
+
+  &:empty {
+    display: none;
+  }
 }
 
 [data-finish='foil'] .fc-glyph {
@@ -104,6 +113,14 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--text-primary);
+
+  // At double text the three-digit minimum alone pushes a one-digit stepper
+  // onto a second line. Keep all three targets together on the narrow sheet.
+  @include upto($bp-phone) {
+    html[data-large-text] .modal-counter :host .fc-row & {
+      min-width: 1ch;
+    }
+  }
 
   // Busy: a spinner in the count's place, the width kept.
   &.is-busy {

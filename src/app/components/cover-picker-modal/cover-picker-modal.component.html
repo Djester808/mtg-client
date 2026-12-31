@@ -35,9 +35,10 @@
       <div role="status">
         <div
           class="font-body text-[length:calc(13px*var(--text-scale,1))] text-parchment-faint text-center py-10 italic"
+          [class.text-balance]="coverHint"
           *ngIf="!searched && !loading"
         >
-          Type a card name to search.
+          {{ coverHint || 'Type a card name to search.' }}
         </div>
         <div
           class="cp-loading font-display text-[length:calc(11px*var(--text-scale,1))] font-bold tracking-[0.12em] uppercase text-parchment-faint text-center py-10"
@@ -61,6 +62,7 @@
       <app-load-error
         inline
         *ngIf="searchFailed as failure"
+        [reasonOnly]="!!failure.refused"
         [message]="failure.message"
         heading="Search didn't work"
         [busy]="loading"
@@ -68,11 +70,18 @@
         (action)="retry()"
       />
 
+      @if (allowRemoval && currentCoverUri && !searched && !loading) {
+        <div class="flex justify-center">
+          <button type="button" class="cp-cancel cp-remove" (click)="coverSelected.emit(null)">
+            Remove cover
+          </button>
+        </div>
+      }
+
       <!-- One cover of the results, so a radio group (MtgEngine#648). A radio checks as focus
            moves, so a pick only checks; Set cover, or Enter on a card, writes it. -->
       <div
-        class="grid gap-2.5"
-        style="grid-template-columns: repeat(auto-fill, minmax(100px, 1fr))"
+        class="cp-grid grid gap-2.5"
         role="radiogroup"
         aria-label="Cards found"
         appTabKeys
@@ -91,7 +100,13 @@
           [title]="card.name"
           [attr.aria-label]="card.name"
         >
-          <img *ngIf="cardImageUri(card)" [src]="cardImageUri(card)" alt="" />
+          <app-tile-art
+            framed
+            class="grows"
+            *ngIf="cardImageUri(card) as src"
+            [name]="card.name"
+            [src]="src"
+          />
           <div
             class="w-full aspect-[5/7] flex items-center justify-center bg-raised rounded-[6px] text-[length:calc(28px*var(--text-scale,1))] text-parchment-faint opacity-30"
             *ngIf="!cardImageUri(card)"

@@ -1,4 +1,6 @@
+import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { loadFailure } from '../utils/http-error.utils';
+import { CardOpenDirective } from '../shared/card-open.directive';
 import {
   Component,
   ChangeDetectionStrategy,
@@ -9,6 +11,7 @@ import {
   ElementRef,
 } from '@angular/core';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
+import { LoadMoreDirective } from '../components/load-error/load-more.directive';
 import { CommonModule } from '@angular/common';
 import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { Subject, combineLatest } from 'rxjs';
@@ -16,13 +19,11 @@ import {
   debounceTime,
   distinctUntilChanged,
   switchMap,
-  catchError,
   startWith,
   map,
   takeUntil,
   of,
   combineLatestWith,
-  tap,
 } from 'rxjs';
 import { TabKeysDirective } from '../shared/tab-keys.directive';
 import { CardDto, PrintingDto } from '../models/card.models';
@@ -40,7 +41,10 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
   selector: 'app-home',
   standalone: true,
   imports: [
+    TileArtComponent,
+    CardOpenDirective,
     LoadErrorComponent,
+    LoadMoreDirective,
     CommonModule,
     ReactiveFormsModule,
     FormsModule,
@@ -127,6 +131,7 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
         })),
         distinctUntilChanged(
           (a, b) =>
+            !this.askAgain &&
             a.query === b.query &&
             a.sortBy === b.sortBy &&
             a.sortDir === b.sortDir &&
@@ -160,13 +165,10 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
               matchWord,
               useRegex,
             );
-          return this.fetchPage(0).pipe(
-            tap(() => (this.searchFailed = null)),
-            catchError((err) => {
-              this.searchFailed = loadFailure(err);
-              return of<CardDto[]>([]);
-            }),
-          );
+          return this.firstPage(this.fetchPage(0), (err) => {
+            this.searchFailed = err === null ? null : loadFailure(err, 'search');
+            this.cdr.markForCheck();
+          });
         }),
         takeUntil(this.destroy$),
       )

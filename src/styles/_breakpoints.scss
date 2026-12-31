@@ -25,6 +25,7 @@
 // Use the mixins rather than raw queries — `upto()` subtracts a hair so a rule and its
 // `from()` counterpart can never both match at exactly the boundary width.
 
+$bp-commander-pair: 600px; // Two chosen cards fit across the full-width sheet.
 $bp-phone: 640px;
 $bp-nav: 900px;
 $bp-wide: 1200px;
@@ -126,6 +127,14 @@ $finish-step-width: 30px;
   }
 }
 
+/// Every window but one `short-landscape` could match: where a detail page keeps its header
+/// and toolbar above the cards.
+@mixin not-short-landscape {
+  @media (min-height: #{$bp-short + 1px}), (orientation: portrait) {
+    @content;
+  }
+}
+
 /// Devices with no hovering pointer — phones, tablets, the packaged build's target.
 ///
 /// Anything a `:hover` rule reveals needs a counterpart in here or it does not exist on
@@ -134,6 +143,14 @@ $finish-step-width: 30px;
 /// phone they did not exist at all.
 @mixin touch {
   @media (hover: none) {
+    @content;
+  }
+}
+
+/// A mouse makes any-hover: hover true even when the next press can be a finger.
+/// Keep actions visible for either primary no-hover or a secondary touchscreen.
+@mixin touch-capable {
+  @media (hover: none), (any-pointer: coarse) {
     @content;
   }
 }

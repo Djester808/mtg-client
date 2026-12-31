@@ -30,7 +30,7 @@
   // its title bar and its actions do not both fit (MtgEngine#709).
   @include short {
     top: 0;
-    @include safe-area-padding(top, $gap: 16px);
+    @include below-status-line(16px);
   }
 }
 
@@ -157,7 +157,7 @@ app-select-menu {
   margin-top: 20px;
 
   // Every group heading is one 44 px row, whether it is a plain section's or a collapsible
-  // group's summary, so all five share one left edge and one top offset (MtgEngine#414).
+  // group's summary, so all share one left edge and one top offset (MtgEngine#414).
   h3 {
     display: flex;
     align-items: center;
@@ -175,6 +175,19 @@ app-select-menu {
       color: var(--text-secondary);
       font-weight: 600;
     }
+
+    // Focus is sent here when a retry empties its section. The box reaches 8 px past the words
+    // on each side, which stay put, and the ring is drawn inside it: clear of the words, and
+    // of the first row right below.
+    &[tabindex] {
+      margin-inline: -8px;
+      padding-inline: 8px;
+      border-radius: 4px;
+
+      &:focus-visible {
+        outline-offset: -2px;
+      }
+    }
   }
 
   ul {
@@ -189,6 +202,40 @@ app-select-menu {
   // While the import is sent the rows take no press, and they look it (MtgEngine#1048).
   ul[inert] {
     opacity: 0.45;
+  }
+}
+
+.import-retry {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 8px;
+
+  .import-retry-action {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    font-variant-numeric: tabular-nums;
+  }
+
+  // Size to the resting label even while reading, without moving keyboard focus.
+  button {
+    display: grid;
+
+    // Held for its countdown, it is not working on anything, unlike while it reads.
+    &[aria-disabled='true']:not([aria-busy]) {
+      cursor: not-allowed;
+    }
+
+    span {
+      grid-area: 1 / 1;
+    }
+
+    &[aria-busy] span:first-child {
+      visibility: hidden;
+    }
   }
 }
 
@@ -262,7 +309,8 @@ app-select-menu {
 }
 
 // One button: it takes its own width, so the card's name gets the rest of the row.
-.import-ready .import-row-actions {
+.import-ready .import-row-actions,
+.import-row-actions.import-lone {
   flex: 0 0 auto;
 }
 
@@ -279,6 +327,10 @@ app-select-menu {
   margin: 8px 0 0;
   color: #ff8a5b;
   font-size: calc(12px * var(--text-scale, 1));
+}
+
+.import-retry + .import-row-error {
+  margin-bottom: 8px;
 }
 
 // Three counts, always three: one row of three tiles, and on a phone one line each, label

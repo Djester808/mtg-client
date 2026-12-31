@@ -9,9 +9,10 @@
   [style.top.px]="lens.y"
   aria-hidden="true"
 >
-  <img
+  <app-tile-art
+    class="lens-scan"
     [src]="modalImage"
-    alt=""
+    [name]="displayName"
     [style.left.px]="lens.bgX"
     [style.top.px]="lens.bgY"
     [style.width.px]="lens.bgWidth"
@@ -37,6 +38,7 @@
   [class.is-title-out]="titleOut"
   [style.left.px]="box.x"
   [style.top.px]="box.y"
+  [style.--modal-y]="box.y + 'px'"
   [style.width.px]="box.width"
   [style.height.px]="box.height"
   (click)="$event.stopPropagation()"
@@ -137,13 +139,16 @@
       <ng-container *ngIf="!sideways()">
         <ng-container *ngTemplateOutlet="above"></ng-container>
       </ng-container>
-      <div class="modal-art" [class.is-game-changer]="isGameChanger" [class.is-banned]="isBanned">
-        <img
-          class="modal-card-img"
+      <div class="modal-art" [class.is-game-changer]="isGameChanger">
+        <app-tile-art
+          framed
+          #scan
+          class="modal-scan fixed-face"
+          imageClass="modal-card-img"
           *ngIf="modalImage"
           [src]="modalImage"
-          (error)="onImageError()"
-          [alt]="card?.name ?? ''"
+          [name]="displayName"
+          (loadFailed)="hideLens()"
           (pointermove)="onArtPointerMove($event)"
           (pointerleave)="hideLens()"
         />
@@ -158,7 +163,7 @@
           ⟲
         </button>
       </div>
-      <!-- Collection-specific controls (quantity badge) projected here -->
+      <!-- The same block under the scan for each editable host. -->
       <ng-container *ngIf="!sideways()">
         <ng-container *ngTemplateOutlet="below"></ng-container>
       </ng-container>
@@ -185,7 +190,7 @@
             [cost]="effectiveCard!.manaCost"
           ></app-mana-cost>
           <span class="modal-mv" *ngIf="effectiveCard?.manaValue && !isLand">
-            <span class="modal-mv-label">CMC</span>{{ effectiveCard!.manaValue }}
+            <span class="modal-mv-label">Mana value</span>{{ effectiveCard!.manaValue }}
           </span>
         </div>
       </div>
@@ -194,6 +199,7 @@
         <ng-container *ngTemplateOutlet="above"></ng-container>
         <ng-container *ngTemplateOutlet="below"></ng-container>
       </div>
+      <ng-content select="[action-result]" />
       <app-owned-card-badge *ngIf="card" [oracleId]="card.oracleId" />
       <!-- Info tabs: Details, Rulings, Prices and History always; a host may add one more
            (Owned details). The WAI-ARIA tabs pattern: the shared appTabKeys keyboard model,

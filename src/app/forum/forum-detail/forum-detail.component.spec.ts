@@ -77,7 +77,7 @@ const INITIAL_STATE = {
     activePost: null,
     loading: false,
     postLoading: false,
-    publishLoading: false,
+    publishing: [],
     error: null,
   },
   auth: { isLoggedIn: false, user: null, token: null, loading: false, error: null },
@@ -442,6 +442,15 @@ describe('ForumDetailComponent — formatLabel', () => {
 });
 
 describe('Forum copy finish preservation', () => {
+  it('shortens a long deck name to fit the limit with (Copy), without splitting a character', async () => {
+    const { component } = await setup();
+    const create = spyOn(TestBed.inject(DeckApiService), 'createDeck').and.returnValue(
+      new Subject<any>(),
+    );
+    component.copyDeck(makePost({ deckName: 'd'.repeat(192) + '😀' + 'tail' }));
+    expect(create.calls.first().args[0].name).toBe('d'.repeat(192) + ' (Copy)');
+  });
+
   it('copies etched counts and starts each add only after the previous one completes', async () => {
     const { component } = await setup();
     const api = TestBed.inject(DeckApiService),

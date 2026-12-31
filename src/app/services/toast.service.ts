@@ -58,6 +58,11 @@ export class ToastService {
     return toast.id;
   }
 
+  /** Shows `message` unless it is already up: a second press says nothing new. */
+  showOnce(message: string): void {
+    if (!this._toasts$.value.some((t) => t.message === message)) this.show(message, 'info');
+  }
+
   /** Puts `message` on the status line, or takes the line down with null. */
   setStatus(message: string | null): void {
     this._status.set(message);
@@ -71,6 +76,12 @@ export class ToastService {
     this.stopClock(id);
     this._toasts$.next(this._toasts$.value.filter((t) => t.id !== id));
     this.runClocks();
+  }
+
+  /** Takes down the toasts whose message begins with `start`, shown or waiting, and no other. */
+  dismissStarting(start: string): void {
+    for (const toast of this._toasts$.value)
+      if (toast.message.startsWith(start)) this.dismiss(toast.id);
   }
 
   /** Whether the toast at `index` of `count` is waiting for its turn rather than shown. */

@@ -1,3 +1,5 @@
+import { OfflineNoticeService } from '../shared/offline-notice.service';
+import { TileArtComponent } from '../components/tile-art/tile-art.component';
 import { ExploreScrollDirective } from '../shared/explore-scroll.directive';
 import { ExploreInsightsComponent } from './explore-insights/explore-insights.component';
 import { CommanderDirectoryComponent } from './commander-directory/commander-directory.component';
@@ -18,21 +20,36 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { combineLatest, of, Subject, debounceTime, Subscription } from 'rxjs';
-import { catchError, switchMap, tap, startWith, distinctUntilChanged } from 'rxjs/operators';
+import { combineLatest, of, Subject, timer, throwError, EMPTY, Subscription } from 'rxjs';
+import {
+  catchError,
+  switchMap,
+  tap,
+  startWith,
+  distinctUntilChanged,
+  finalize,
+  mergeMap,
+  takeUntil,
+} from 'rxjs/operators';
 import { ExploreApiService, ExploreEntry, ExplorePage } from '../services/explore-api.service';
 import { DeckApiService, DeckDto } from '../services/deck-api.service';
 import { CardDto } from '../models/card.models';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { DialogFocusDirective } from '../shared/dialog-focus.directive';
-import { loadFailure } from '../utils/http-error.utils';
+import {
+  afterSearchPause,
+  loadFailure,
+  refusedQuery,
+  searchPause,
+} from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 @Component({
   selector: 'app-explore',
   standalone: true,
   imports: [
+    TileArtComponent,
     ExploreScrollDirective,
     ExploreInsightsComponent,
     CommanderDirectoryComponent,
@@ -88,6 +105,7 @@ export class ExploreComponent {
   readonly suggestions = signal<ExploreEntry[]>([]);
   private searchRequest?: Subscription;
   private readonly typedSearch = new Subject<string>();
+  readonly refusal = signal('');
   directoryOpen = false;
   searchText = '';
   searchKind = 'commander';
@@ -114,14 +132,29 @@ export class ExploreComponent {
 
   constructor() {
     this.visit.restore();
+    inject(OfflineNoticeService)
+      .restored.pipe(takeUntilDestroyed())
+      .subscribe(() => {
+        if (this.pending()) this.readDestinations();
+      });
     this.typedSearch
       .pipe(
-        debounceTime(200),
-        distinctUntilChanged(),
         switchMap((q) =>
           q.trim().length < 2
             ? of([])
-            : this.api.search(q.trim(), this.searchKind).pipe(catchError(() => of([]))),
+            : timer(200).pipe(
+                switchMap(() => this.api.search(q.trim(), this.searchKind)),
+                afterSearchPause(),
+                catchError((err) => {
+                  const failure = loadFailure(err, 'search');
+                  if (!failure.refused) return of([]);
+                  // One message at a time: an older failed search gives way.
+                  if (this.failedSearch) this.clearFailure();
+                  this.refusal.set(failure.message);
+                  // The older suggestions do not answer these words.
+                  return of([]);
+                }),
+              ),
         ),
         takeUntilDestroyed(this.destroy),
       )
@@ -212,7 +245,13 @@ export class ExploreComponent {
     this.retrying = true;
     this.reload.next(Date.now());
   }
+  private clearFailure(): void {
+    this.failedSearch = undefined;
+    this.error.set('');
+    this.errorReason.set('');
+  }
   onSearchInput(value: string): void {
+    this.refusal.set('');
     this.searchText = value;
     this.typedSearch.next(value);
   }
@@ -221,32 +260,66 @@ export class ExploreComponent {
     this.runSearch(this.searchText.trim(), this.searchKind);
   }
   private runSearch(query: string, kind: string, retrying = false): void {
+    this.typedSearch.next('');
+    this.refusal.set('');
     this.searchRequest?.unsubscribe();
+    const directoryError = this.error();
+    const directoryReason = this.errorReason();
     this.loading.set(true);
     if (!retrying) {
       this.error.set('');
       this.errorReason.set('');
     }
+    // A directory that failed to load stays failed unless this search brings an answer.
+    const directory =
+      !retrying && !this.failedSearch && directoryError
+        ? { heading: directoryError, reason: directoryReason }
+        : undefined;
+    let answered = false;
     this.failedSearch = undefined;
     if (retrying) this.failedSearch = { query, kind };
     this.searchRequest = this.api
       .search(query, kind)
-      .pipe(takeUntilDestroyed(this.destroy))
+      .pipe(
+        // A refusal is about the words as they were asked: an edit drops it, held or not.
+        catchError((err) => {
+          if (!refusedQuery(err)) return throwError(() => err);
+          // These words will fail again, so no older failure offers to retry them.
+          this.clearFailure();
+          if (query !== this.searchText.trim() || kind !== this.searchKind) return EMPTY;
+          return searchPause().pipe(
+            takeUntil(this.typedSearch),
+            mergeMap(() => throwError(() => err)),
+          );
+        }),
+        finalize(() => {
+          this.loading.set(false);
+          if (directory && !answered && !this.error()) {
+            this.error.set(directory.heading);
+            this.errorReason.set(directory.reason);
+          }
+        }),
+        takeUntilDestroyed(this.destroy),
+      )
       .subscribe({
         next: (cards) => {
+          answered = true;
           this.home.remember(query, kind);
           this.suggestions.set([]);
           this.directoryTitle.set('Search results');
           this.directory.set(cards);
           this.failedSearch = undefined;
           this.error.set('');
-          this.loading.set(false);
         },
         error: (err) => {
+          const failure = loadFailure(err, 'search');
+          if (failure.refused) {
+            this.refusal.set(failure.message);
+            return;
+          }
           this.failedSearch = { query, kind };
           this.error.set("Search didn't work");
-          this.errorReason.set(loadFailure(err).message);
-          this.loading.set(false);
+          this.errorReason.set(failure.message);
         },
       });
   }
@@ -290,6 +363,10 @@ export class ExploreComponent {
     this.quantity = entry.quantity;
     this.destination = this.visit.deck();
     this.notice.set('');
+    this.readDestinations();
+  }
+
+  private readDestinations(): void {
     this.deckApi
       .getDecks()
       .pipe(takeUntilDestroyed(this.destroy))

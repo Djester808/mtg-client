@@ -1,5 +1,7 @@
+import { Action } from '@ngrx/store';
 import { forumReducer, ForumState } from './forum.reducer';
 import { ForumActions } from './forum.actions';
+import { AuthActions } from '../auth/auth.actions';
 import { ForumPostSummary, ForumPostDetail, ForumComment } from '../../models/forum.models';
 
 function initialState(): ForumState {
@@ -8,13 +10,15 @@ function initialState(): ForumState {
     activePost: null,
     loading: false,
     postLoading: false,
-    publishLoading: false,
+    publishing: [],
     error: null,
     postsOffset: 0,
     morePosts: false,
     commentsOffset: 0,
     moreComments: false,
     commentsLoading: false,
+    commentsSending: [],
+    editsSending: [],
   };
 }
 
@@ -141,13 +145,30 @@ describe('forumReducer', () => {
 
   // ── publishDeck ───────────────────────────────────────────────────────────
 
-  it('sets publishLoading on publishDeck', () => {
-    const s = forumReducer(
-      initialState(),
-      ForumActions.publishDeck({ deckId: 'deck-1', description: null }),
+  it('holds each deck being published, oldest first, and ends one per answer', () => {
+    const two = [
+      ForumActions.publishDeck({ deckId: 'a', description: null }),
+      ForumActions.publishDeck({ deckId: 'b', description: null }),
+    ].reduce(forumReducer, { ...initialState(), error: 'old' });
+    expect(two.publishing).toEqual(['a', 'b']);
+    expect(two.error).toBeNull();
+
+    const refused = forumReducer(
+      two,
+      ForumActions.publishDeckFailure({ error: 'no', deckId: 'a' }),
     );
-    expect(s.publishLoading).toBeTrue();
-    expect(s.error).toBeNull();
+    expect(refused.publishing).toEqual(['b']);
+    const published = forumReducer(
+      refused,
+      ForumActions.publishDeckSuccess({ post: makePost({ deckId: 'b' }) }),
+    );
+    expect(published.publishing).toEqual([]);
+    expect(published.error).withContext("a's refusal is not b's").toBeNull();
+  });
+
+  it('forgets what was being published when the session changes', () => {
+    const s = forumReducer({ ...initialState(), publishing: ['a'] }, AuthActions.logout());
+    expect(s.publishing).toEqual([]);
   });
 
   it('prepends new post on publishDeckSuccess when not already in list', () => {
@@ -157,7 +178,7 @@ describe('forumReducer', () => {
       { ...initialState(), posts: [existing] },
       ForumActions.publishDeckSuccess({ post: newPost }),
     );
-    expect(s.publishLoading).toBeFalse();
+    expect(s.publishing).toEqual([]);
     expect(s.posts[0].id).toBe('new-post');
     expect(s.posts).toHaveSize(2);
   });
@@ -173,12 +194,12 @@ describe('forumReducer', () => {
     expect(s.posts[0].cardCount).toBe(100);
   });
 
-  it('stores error and clears publishLoading on publishDeckFailure', () => {
+  it('stores the error and ends the request on publishDeckFailure', () => {
     const s = forumReducer(
-      { ...initialState(), publishLoading: true },
-      ForumActions.publishDeckFailure({ error: 'unauthorized' }),
+      { ...initialState(), publishing: ['deck-1'] },
+      ForumActions.publishDeckFailure({ error: 'unauthorized', deckId: 'deck-1' }),
     );
-    expect(s.publishLoading).toBeFalse();
+    expect(s.publishing).toEqual([]);
     expect(s.error).toBe('unauthorized');
   });
 
@@ -365,4 +386,42 @@ describe('forum pagination and late writes', () => {
       ),
     ).toBe(state);
   });
+});
+
+describe('forumReducer: what is on its way (MtgEngine#1090)', () => {
+  const run = (...actions: Action[]) =>
+    actions.reduce(forumReducer, forumReducer(undefined, { type: 'init' }));
+  const add = (postId: string) => ForumActions.addComment({ postId, content: 'x' });
+  const edit = (commentId: string) =>
+    ForumActions.updateComment({ postId: 'p', commentId, content: 'x' });
+  const comment = { id: 'c', authorUsername: 'a', content: 'x', createdAt: '', updatedAt: '' };
+
+  it('ends the oldest new comment on each answer, success or failure', () => {
+    const two = [add('p1'), add('p2')];
+    expect(run(...two).commentsSending).toEqual(['p1', 'p2']);
+    const failed = run(...two, ForumActions.addCommentFailure({ error: 'no' }));
+    expect(failed.commentsSending).toEqual(['p2']);
+    const posted = run(...two, ForumActions.addCommentSuccess({ postId: 'p1', comment }));
+    expect(posted.commentsSending).toEqual(['p2']);
+  });
+
+  it('ends the oldest edit on each answer, apart from the new comments', () => {
+    const sent = [add('p1'), edit('c1'), edit('c2')];
+    const failed = run(...sent, ForumActions.updateCommentFailure({ error: 'no' }));
+    expect(failed.editsSending).toEqual(['c2']);
+    expect(failed.commentsSending).toEqual(['p1']);
+    const saved = run(...sent, ForumActions.updateCommentSuccess({ postId: 'p', comment }));
+    expect(saved.editsSending).toEqual(['c2']);
+  });
+
+  for (const change of [
+    AuthActions.logout(),
+    AuthActions.loginSuccess({ token: 't', username: 'u' }),
+    AuthActions.registerSuccess({ token: 't', username: 'u' }),
+  ]) {
+    it('waits for nothing after ' + change.type, () => {
+      const state = run(add('p1'), edit('c1'), change);
+      expect([state.commentsSending, state.editsSending]).toEqual([[], []]);
+    });
+  }
 });

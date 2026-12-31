@@ -12,7 +12,7 @@
   <header class="detail-header">
     <!-- Below $bp-phone the arrow stands alone, 44 px square; the word stays in the name. -->
     <button type="button" class="back-btn" (click)="goBack()">
-      ← <span class="back-word">Collections</span>
+      <i class="bi bi-arrow-left" aria-hidden="true"></i> <span class="back-word">Collections</span>
     </button>
 
     <ng-container *ngIf="collection() as col; else loadingHeader">
@@ -24,16 +24,7 @@
         [attr.aria-label]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
         [title]="col.coverUri ? 'Change cover image' : 'Set a cover image'"
       >
-        <div
-          class="header-cover-art"
-          [style.backgroundImage]="col.coverUri ? 'url(' + col.coverUri + ')' : 'none'"
-          [class.no-cover]="!col.coverUri"
-        >
-          <span class="header-cover-placeholder" *ngIf="!col.coverUri"
-            ><i class="bi bi-pencil" aria-hidden="true"></i
-          ></span>
-          <div class="header-cover-overlay"><i class="bi bi-pencil" aria-hidden="true"></i></div>
-        </div>
+        <app-header-cover-art [uri]="col.coverUri" />
       </button>
 
       <app-collection-tools
@@ -113,7 +104,7 @@
       [collectionId]="col.kind === 'wishlist' ? null : col.id"
       [summary]="col.pageData?.insights ?? null"
       [actions]="swapMode ? undefined : chartActions"
-      [count]="paging.pending ? undefined : col.pageData?.matchingCopies"
+      [count]="paging.pending || savedUnfiltered ? undefined : col.pageData?.matchingCopies"
       [rows]="col.pageData?.total"
       [lookup]="lookup"
       [failed]="paging.failed"
@@ -123,14 +114,13 @@
   </ng-container>
 
   <!-- Body: grid + optional search panel -->
-  <div class="detail-body">
+  <div class="detail-body" [appBoardOverlay]="showSearchPanel && !swapMode">
     <!-- Card grid area -->
     <div
       #results
       tabindex="-1"
       class="grid-area"
       (focusin)="revealSelection($event)"
-      [class.is-panel-open]="showSearchPanel"
       *ngIf="!swapMode || (load$ | async)?.failure"
       [style.--card-zoom]="zoomLevel"
       (dragover)="onAreaDragOver($event)"
@@ -145,18 +135,20 @@
         ></ng-container>
       </ng-container>
 
-      <!-- The cards below answer an older search. The selection bar says it for merged tiles. -->
+      <!-- The cards below answer an older search. The selection bar says it where it holds. -->
       <app-load-error
         *ngIf="
           paging.hold === 'failed' &&
-          !(moves.selectMode && groupSameCard) &&
-          (queryNotice$ | async) === ''
+          !(moves.selectMode && selectionHold) &&
+          (savedUnfiltered || (queryNotice$ | async) === '')
         "
         class="stale-rows"
         heading="Cards didn't load"
         [message]="staleMessage"
         [focusTarget]="results"
         (action)="paging.retry()"
+        [secondLabel]="savedUnfiltered && filters.hasAny ? 'Clear filters' : ''"
+        (second)="clearFilters()"
       />
 
       <ng-container *ngIf="load$ | async as load">
@@ -180,6 +172,8 @@
               "
               [busy]="load.loading"
               (action)="retryLoad()"
+              [secondLabel]="canClearKept ? 'Clear filters' : ''"
+              (second)="clearKeptAndReload()"
             />
           </ng-template>
         </ng-container>
@@ -385,23 +379,8 @@
               </div>
             </div>
           </div>
-
-          <!-- Touch: the tapped tile's controls, at thumb size. Looked up in the page that
-               is showing, so the counts stay live and a removed card closes its sheet. -->
-          <app-tile-qty-sheet
-            *ngIf="qtySheetCard(pageGroups) as card"
-            [heading]="card.cardDetails?.name ?? 'Card'"
-            [tileKey]="card.id"
-            (closed)="closeQtySheet()"
-            (details)="openCardFromSheet(card)"
-          >
-            <div class="qty-sheet-controls">
-              <ng-container
-                *ngTemplateOutlet="tileControls; context: { $implicit: card, density: 'full' }"
-              ></ng-container>
-            </div>
-          </app-tile-qty-sheet> </ng-container
-      ></ng-container>
+        </ng-container>
+      </ng-container>
     </div>
 
     <!-- Cover sidebar -->
@@ -421,16 +400,28 @@
     <!-- Swap mode: the collection itself as a compact side list -->
     <ng-container *ngIf="swapMode && collection() as col">
       <app-card-side-list
+        appBodyClass="binder-build"
         [cards]="filteredCards(col)"
         [foilMode]="true"
         emptyText="No cards yet"
         (rowOpen)="openCard($event)"
+        (rowCounts)="qtySheetId = $event.id"
         (rowInc)="incrementNormal($event)"
         (rowDec)="decrementNormal($event)"
         (rowIncFoil)="incrementFoil($event)"
         (rowDecFoil)="decrementFoil($event)"
       >
         <div side-list-header class="side-list-header">
+          <!-- Build draws no grid, so the failed reread's way on stands here (#1110): first, so
+               that it is on a 375 px phone's screen without a scroll. -->
+          <app-load-error
+            inline
+            *ngIf="savedRows && paging.hold === 'failed'"
+            class="stale-rows"
+            heading="Cards didn't load"
+            message="Showing what was last loaded."
+            (action)="paging.retry()"
+          />
           <div class="side-list-title-row">
             <span class="side-list-title">Collection</span>
             <app-build-toggle [active]="true" (toggled)="toggleSwapMode()" />
@@ -438,10 +429,29 @@
           <span class="side-list-count">
             {{ totalCopies() | number }} {{ totalCopies() === 1 ? 'card' : 'cards' }}
           </span>
+          <p class="side-saved" role="status" *ngIf="savedRows">Saved copy. Changes won’t save.</p>
         </div>
       </app-card-side-list>
     </ng-container>
   </div>
+
+  <!-- Touch: the tapped tile or narrow Build row's controls, at thumb size. Looked up
+       in the current page so counts stay live and a removed card closes its sheet. -->
+  <ng-container *ngIf="qtySheetId && collection() as col">
+    <app-tile-qty-sheet
+      *ngIf="qtySheetCard(getGroups(col)) as card"
+      [heading]="card.cardDetails?.name ?? 'Card'"
+      [tileKey]="card.id"
+      (closed)="closeQtySheet()"
+      (details)="openCardFromSheet(card)"
+    >
+      <div class="qty-sheet-controls">
+        <ng-container
+          *ngTemplateOutlet="tileControls; context: { $implicit: card, density: 'full' }"
+        ></ng-container>
+      </div>
+    </app-tile-qty-sheet>
+  </ng-container>
 
   <!-- Detail cover picker modal -->
   <ng-container *ngIf="collection() as col">
@@ -532,6 +542,7 @@
   [cards]="toolsCollection.cards"
   [merged]="groupSameCard"
   [mayHideCopies]="mayHideCopies"
+  [otherFiltersHide]="filters.splitsBeyondFinish"
   [finishFilter]="filters.finish"
   [conditionFilter]="filters.condition"
   [tagFilter]="filters.tag"
@@ -560,7 +571,13 @@
     [panelBar]="true"
     [binderId]="col.id"
     [offline]="offline()"
-    [matchingCopies]="paging.pending ? null : (col.pageData?.matchingCopies ?? undefined)"
+    [matchingCopies]="
+      savedUnfiltered
+        ? undefined
+        : paging.pending
+          ? null
+          : (col.pageData?.matchingCopies ?? undefined)
+    "
     [copies]="totalCopies()"
     [languages]="languages$ | async"
     [setOptions]="setFilterOptions(col)"
@@ -595,7 +612,7 @@
       class="collection-select"
       type="button"
       [attr.aria-pressed]="moves.selectMode"
-      (click)="moves.toggleSelectMode()"
+      (click)="toggleSelect()"
       appNeedsConnection
       [keepOnOffline]="moves.selectMode"
       title="Select several cards to move at once"
@@ -618,7 +635,7 @@
     </span>
     <app-select-menu
       ariaLabel="Printing"
-      emptyLabel="Loading…"
+      [emptyLabel]="printingsEmptyLabel(card)"
       *ngIf="!singlePrintingLabel(card)"
       class="set-select-menu"
       [disabled]="offline()"
@@ -635,6 +652,8 @@
     [density]="density"
     [card]="card.id"
     [printings]="printingOptions(card)"
+    [printingsFailed]="printingsFailed(card)"
+    [printingsLoaded]="printingsLoaded(card)"
     [printing]="pickerValue(card)"
     (menuOpened)="onSelectFocus(card)"
     (printingChange)="onSetChange(card, $event)"

@@ -164,6 +164,20 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
     { trigger: 'button.insights-btn', host: '.detail-shell' },
     { trigger: 'button.fx-toggle', host: 'app-card-search-panel.is-open' },
   ];
+  // A drawer lies over the board, and the board gains that much sideways room, so every card can
+  // be panned out from under it (MtgEngine#1158). Only the board, only behind an open drawer, and
+  // no further than the drawer is wide.
+  const drawerRoom = (el: Element, width: number) => {
+    const body = el.parentElement;
+    if (!body?.matches('.detail-body') || !el.matches('.grid-area, .groups-area')) return false;
+    const widest = Math.max(
+      0,
+      ...Array.from(body.children)
+        .filter((c) => c !== el && getComputedStyle(c).position === 'absolute' && visible(c))
+        .map((c) => c.getBoundingClientRect().width),
+    );
+    return widest > 0 && width - el.clientWidth <= widest + 1;
+  };
   const checkScroll = (after: ReturnType<typeof snapshot>, phase: string, scrollbar: string[]) => {
     for (const [el, now] of after.boxes) {
       const was = before.boxes.get(el);
@@ -181,11 +195,13 @@ function probes({ scope, rails, skipControls }: ProbeOptions) {
         inlineDisclosures.some(
           ({ trigger, host }) => button.matches(trigger) && button.closest(host) === el,
         );
+      const room = !!was && now.w > was.w && drawerRoom(el, now.w);
       const changed = was
-        ? (!reflow && was.w !== now.w) ||
+        ? (!reflow && !room && was.w !== now.w) ||
           (phase !== 'open' && was.h !== now.h) ||
           Array.from(now.bars).some(
-            (bar) => !was.bars.includes(bar) && !(inlineGrowth && bar === 'y'),
+            (bar) =>
+              !was.bars.includes(bar) && !(inlineGrowth && bar === 'y') && !(room && bar === 'x'),
           )
         : now.bars.includes('x') || (phase !== 'open' && !!now.bars);
       if (changed)

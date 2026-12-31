@@ -93,9 +93,8 @@
 
 <ng-template #rows>
   <div class="fc" [@.disabled]="reducedMotion">
-    <!-- One row per owned finish, in registry order. The glyph is drawn beside the label; the
-         label carries the meaning, so the glyph is hidden from assistive tech. Regular has none
-         and keeps its slot, so the names share one left edge. -->
+    <!-- One row per owned finish, in registry order. The glyph is drawn after the label; the
+         label carries the meaning, so the glyph is hidden from assistive tech. -->
     <div
       class="fc-row"
       *ngFor="let info of owned; trackBy: trackFinish"

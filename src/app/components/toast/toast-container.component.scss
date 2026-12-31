@@ -1,11 +1,27 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/layers';
+@use '../../../styles/controls' as *;
 
 :host {
+  display: contents;
+}
+
+// The layer is a plain fixed box, a popover while something else is in the top layer, and a
+// child of an open modal dialog (toast-layer.ts). The resets undo the browser's popover box.
+.toast-layer {
   position: fixed;
+  inset: auto;
   // Above the undo banner, which rises by the same inset, and off a landscape corner.
   bottom: calc(130px + var(--safe-bottom));
   right: calc(16px + var(--safe-right));
+  width: auto;
+  height: auto;
+  margin: 0;
+  border: 0;
+  padding: 0;
+  overflow: visible;
+  background: transparent;
+  color: inherit;
   // Over every dialog: a card added from Show more that fails says so here, and at 600 the
   // message was drawn under the dialog's backdrop (MtgEngine#700).
   z-index: layers.$z-toast;
@@ -14,7 +30,7 @@
 
 // Phones (`$bp-phone`, through BreakpointsService.isPhone): just under the navbar, centred.
 // --nav-top already carries the notch inset; the sides keep off a landscape corner.
-:host(.at-top) {
+.toast-layer.at-top {
   top: calc(var(--nav-top) + 8px);
   bottom: auto;
   left: calc(8px + var(--safe-left));
@@ -33,12 +49,12 @@
 
 // The other edge, taken only when the usual one would cover the field in use, the page title
 // or a comment box (MtgEngine#1066, `place` in the component).
-:host(.is-flipped:not(.at-top)) {
+.toast-layer.is-flipped:not(.at-top) {
   top: calc(var(--nav-top) + 8px);
   bottom: auto;
 }
 
-:host(.at-top.is-flipped) {
+.toast-layer.at-top.is-flipped {
   top: auto;
   bottom: calc(16px + var(--safe-bottom) + var(--selection-dock, 0px));
 }
@@ -50,13 +66,14 @@
 // The standing status line (MtgEngine#152): under the bar, full width, at every size. Its
 // height becomes --status-h and so part of --nav-top, which is where the page starts, so it
 // never sits over the page header. Empty, it has no padding or border and takes no room.
-// Under the navbar's own z-index, so the phone menu still drops over it.
+// Over every window's backdrop, so it can be read with one open; a menu of the bar lowers it
+// again to drop over it (global.scss).
 .status-line {
   position: fixed;
   top: calc(var(--nav-h) + var(--safe-top));
   left: 0;
   right: 0;
-  z-index: layers.$z-status-line;
+  z-index: layers.$z-toast;
 
   // The page column's inset, so the icon starts where the page header's back button does.
   // Pixel padding, not rem: --status-h follows the box whatever the text size.
@@ -73,6 +90,13 @@
   // Body text, not the toasts' tracked caption: this sentence is the only place the page
   // explains why its controls are off (MtgEngine#448). 13 px, 14 px on a phone (#92).
   .status-msg {
+    // Try again sits beside the words, or under them on the same left edge (MtgEngine#1110).
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 8px;
+    min-width: 0;
+    overflow-wrap: anywhere;
     font-family: var(--font-body);
     font-size: calc(13px * var(--text-scale, 1));
     line-height: 1.4;
@@ -83,11 +107,52 @@
     }
   }
 
+  .status-stamp {
+    display: inline-block;
+    max-width: 100%;
+  }
+
+  .status-retry {
+    @include ctl-button;
+    margin-block: 4px;
+    border-color: var(--border-subtle);
+
+    @include can-hover {
+      &:hover:not(:disabled):not([aria-disabled='true']) {
+        border-color: var(--ctl-field-border-hover);
+      }
+    }
+  }
+
   .status-icon {
     flex-shrink: 0;
     color: var(--warn);
     font-size: calc(16px * var(--text-scale, 1));
     line-height: 1;
+  }
+
+  // Large text on a phone: a column for the icon alone costs a line or two of a small screen,
+  // so the words wrap under it (MtgEngine#1110).
+  @include upto($bp-phone) {
+    :host-context([data-large-text]) &.is-up {
+      display: block;
+
+      .status-icon {
+        float: left;
+        margin-inline-end: 8px;
+      }
+
+      .status-msg {
+        display: block;
+        line-height: 1.3;
+      }
+
+      // In the run of the words: beside the last one where it fits, else at their left edge.
+      .status-retry {
+        vertical-align: middle;
+        margin-block: 4px 0;
+      }
+    }
   }
 }
 
@@ -98,7 +163,12 @@
   @apply flex items-center rounded-lg border border-solid border-subtle bg-raised shadow-[0_4px_20px_rgba(0,0,0,0.5)] cursor-default pointer-events-none;
   // Pixels, not rem: room around the words must not grow with them.
   gap: 8px;
-  padding: 8px var(--toast-pad, 12px);
+  padding: var(--toast-pad-y, 8px) var(--toast-pad, 12px);
+  // Large text makes a tall toast: less room above and below it, so it fits between a
+  // window's title and its actions on a phone turned sideways (MtgEngine#1078).
+  :host-context([data-large-text]) & {
+    --toast-pad-y: 4px;
+  }
   // Widens with the reader's text, so large text does not run down the screen in short lines.
   max-width: min(calc(280px * var(--text-scale, 1)), 100%);
   font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
@@ -111,7 +181,8 @@
   // padding, so the toast does not grow to hold it.
   .toast-close {
     @apply flex items-center justify-center shrink-0 bg-transparent border-0 text-parchment-muted cursor-pointer rounded-lg;
-    margin: -8px calc(-1 * var(--toast-pad, 12px)) -8px 0;
+    margin: calc(-1 * var(--toast-pad-y, 8px)) calc(-1 * var(--toast-pad, 12px))
+      calc(-1 * var(--toast-pad-y, 8px)) 0;
     padding: 0;
     font: inherit;
     min-width: $tap-min;

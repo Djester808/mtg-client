@@ -9,6 +9,7 @@ import {
   serve,
   servePrintings,
   signetRow,
+  strayButtons,
   type Counts,
   type Json,
   type Server,
@@ -101,7 +102,7 @@ test('one stepper per held finish clear of the art, then the add row', async ({
   } else {
     expect(box!.y).toBeGreaterThanOrEqual(art!.y + art!.height - 0.5);
   }
-  await expect(page.locator('app-card-modal .modal-action-btn')).toHaveCount(0);
+  expect(await strayButtons(page.locator('app-card-modal .modal-art-col'))).toEqual([]);
   await expect(counter).toMatchAriaSnapshot(`
     - group "Regular":
       - button "Remove a regular copy"
@@ -131,7 +132,15 @@ test('the menu offers foil and etched; adding one gives it a row and moves focus
   await counter.getByRole('button', { name: 'Add an etched copy' }).click();
   await expect.poll(() => rowsOf(counter)).toEqual(['Regular 2', '◆Etched 1']);
   expect(server.writes).toEqual([
-    { method: 'PUT', body: { quantity: 2, quantityFoil: 0, quantityEtched: 1 } },
+    {
+      method: 'PUT',
+      body: {
+        quantity: 2,
+        quantityFoil: 0,
+        quantityEtched: 1,
+        seen: { board: 'main', quantity: 2, quantityFoil: 0, quantityEtched: 0 },
+      },
+    },
   ]);
   await expect(counter.getByRole('button', { name: 'Add an etched copy' })).toBeFocused();
   // Only foil is left: no menu, the button names it.

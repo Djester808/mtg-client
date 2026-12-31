@@ -171,8 +171,9 @@ describe('Global collection ownership', () => {
       { oracleId: 'o', scryfallId: null, language: 'en', quantity: 1, quantityFoil: 0 },
     ]);
     f.detectChanges();
-    expect(f.nativeElement.textContent).toContain(
-      'Owned across collections: 7 (6 regular, 1 foil, 0 etched)',
+    // A finish with no copies is not listed.
+    expect(f.nativeElement.textContent.trim()).toBe(
+      'Owned across collections: 7 (6 regular, 1 foil)',
     );
     expect(s.count('o', 'p')).toEqual({ normal: 5, foil: 1, etched: 0 });
     expect(s.count('o', null)).toEqual({ normal: 1, foil: 0, etched: 0 });
@@ -182,6 +183,8 @@ describe('Global collection ownership', () => {
     s.invalidate();
     http.expectOne('/api/collections/owned').flush([]);
     expect(s.count('o')).toEqual({ normal: 0, foil: 0, etched: 0 });
+    f.detectChanges();
+    expect(f.nativeElement.textContent.trim()).toBe('Not in your collections');
     f.destroy();
   });
   it('ignores in-flight results from a different account and allows retry after failure', () => {

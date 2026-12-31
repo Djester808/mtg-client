@@ -1,7 +1,6 @@
 import { TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { collectionValuation } from '../../models/collection-valuation';
 import { DeckDetailDto } from '../../services/deck-api.service';
-import { hasCommanders } from '../deck-status/deck-status';
 
 /**
  * The main board's price for the header, counted as the deck list's is. Null when no copy
@@ -14,20 +13,19 @@ export function deckPrice(deck: DeckDetailDto): { value: number; unpriced: numbe
 }
 
 /**
- * The More menu (MtgEngine#848). A phone has no room for Commander, Publish, Rename and the
- * tags.
+ * The More menu (MtgEngine#848). It holds Publish on every width; the compact header has no
+ * room for Rename and the tags either.
  */
-export function deckMoreItems(deck: DeckDetailDto, phone: boolean): TileMenuItem[] {
+export function deckMoreItems(deck: DeckDetailDto, compact: boolean): TileMenuItem[] {
   const items: TileMenuItem[] = [];
-  if (phone) {
+  items.push(
+    deck.isPublished
+      ? { id: 'published', label: 'Published', icon: 'bi-check2-circle', offlineOk: true }
+      : { id: 'publish', label: 'Publish', icon: 'bi-share' },
+  );
+  if (compact) {
     const tags = deck.tags?.length ?? 0;
-    if (hasCommanders(deck.format)) {
-      items.push({ id: 'commander', label: 'Commander', icon: 'bi-person-badge', offlineOk: true });
-    }
     items.push(
-      deck.isPublished
-        ? { id: 'published', label: 'Published', icon: 'bi-check2-circle', offlineOk: true }
-        : { id: 'publish', label: 'Publish', icon: 'bi-share' },
       { id: 'rename', label: 'Rename', icon: 'bi-pencil' },
       {
         id: 'tags',
@@ -44,7 +42,7 @@ export function deckMoreItems(deck: DeckDetailDto, phone: boolean): TileMenuItem
       label: 'Notes',
       icon: 'bi-journal-text',
       offlineOk: true,
-      divider: phone,
+      divider: compact,
     },
     { id: 'suggest', label: 'Suggest cards', icon: 'bi-stars' },
     { id: 'refine', label: 'Refine with AI', icon: 'bi-wrench-adjustable' },

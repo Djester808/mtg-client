@@ -1,5 +1,4 @@
 [
-  "src/app/collection/collection-detail/collection-detail.component.scss::.modal-title-btn::dialog-action-btn",
   "src/app/collection/collection-list/collection-list.component.scss::.back-btn::back-btn",
   "src/app/collection/collection-list/collection-list.component.scss::.back-btn::header-count",
   "src/app/collection/collection-list/collection-list.component.scss::.card-count::header-count",
@@ -20,9 +19,6 @@
   "src/app/deck/deck-list/deck-list.component.scss::.form-input::filter-field",
   "src/app/deck/deck-list/deck-list.component.scss::.format-opt::back-btn",
   "src/app/deck/deck-list/deck-list.component.scss::.format-opt::header-count",
-  "src/app/deck/deck-list/deck-list.component.scss::.import-tab::header-count",
-  "src/app/deck/deck-list/deck-list.component.scss::.import-textarea::filter-field",
-  "src/app/deck/deck-list/deck-list.component.scss::.import-unresolved-label::header-count",
   "src/app/deck/deck-list/deck-list.component.scss::.submit-btn::page-add-btn",
   "src/app/forum/forum-list/forum-list.component.scss::.posts-empty::empty-state",
   "src/app/home/home.component.scss::.search-input::filter-field",

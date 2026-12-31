@@ -114,7 +114,6 @@ for (const failed of [false, true]) {
             (row) => row.querySelector('span')!.textContent,
           ),
           status: el.querySelector('.choices-status')?.textContent?.trim(),
-          row: el.querySelector<HTMLButtonElement>('.done')!.offsetHeight,
         }));
       const start = await read();
       await capture(page, 'pending-' + (failed ? 'failure' : 'success'));
@@ -131,11 +130,11 @@ for (const failed of [false, true]) {
       expect.soft(samples.every((sample) => sample.height === start.height)).toBe(true);
       expect.soft(samples.map((sample) => sample.rows)).toEqual([[], [], [], []]);
       expect.soft(start.status).toBe('Loading choices…');
-      // A failure brings the full form: it may grow, but never scroll while the screen has room.
+      // The answer never grows the panel; how much of the held room it gives back depends on
+      // its content (MtgEngine#1083). A failure brings the full form: it may grow, but never
+      // scroll while the screen has room.
       if (!failed)
-        expect
-          .soft(Math.abs(end.height - start.height), JSON.stringify({ start, end }))
-          .toBeLessThanOrEqual(start.row + 10);
+        expect.soft(end.height, JSON.stringify({ start, end })).toBeLessThanOrEqual(start.height);
       else if (page.viewportSize()!.width >= 640 && page.viewportSize()!.height >= 640)
         expect.soft(await panel.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
       expect(end.rows).toEqual(
@@ -148,6 +147,103 @@ for (const failed of [false, true]) {
     },
   );
 }
+
+// The panel was as wide as "Loading choices…" and widened with the answer, so Done moved from
+// under a finger already on its way to it (MtgEngine#1083). Across, it stays at every size.
+// Down, it stays where the panel hangs from its button with room to spare: a phone's sheet
+// grows from the bottom and a short window lifts a tall panel, so there Done follows the
+// loaded panel's height.
+for (const [name, answer] of [
+  ['many filters', large],
+  ['one card’s filters', one],
+] as const)
+  test(`Done stays put while ${name} load`, async ({ page, context }) => {
+    await fonts(page, 'dejavu');
+    // Room for the height is held only for a binder of more than one page.
+    await page.route('**/api/collections/*/query', (r) =>
+      r.fulfill({
+        json: {
+          ...binder,
+          pageData: {
+            ...binder.pageData,
+            total: 300,
+            matchingCopies: 300,
+            totalRows: 300,
+            valuation: { ...binder.pageData.valuation, copies: 300 },
+          },
+        },
+      }),
+    );
+    await openScreen(page, context, 'binder');
+    const panel = page.locator('.binder-panel');
+    const trigger = page.locator('.filters-trigger:visible').first();
+    for (const size of [
+      { width: 375, height: 667 },
+      { width: 667, height: 375 },
+      { width: 744, height: 1133 },
+      { width: 1280, height: 800 },
+    ]) {
+      await resize(page, size);
+      // Each size opens a fresh page, so the choices are asked for again.
+      await page.unroute(endpoint);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => (release = resolve));
+      await page.route(endpoint, async (route) => {
+        await gate;
+        await route.fulfill({ json: answer });
+      });
+      await page.reload();
+      await trigger.click();
+      await expect(panel.locator('.choices-status')).toHaveText('Loading choices…');
+      await settleLayout(page);
+      const loading = (await panel.locator('.done').boundingBox())!;
+      release();
+      await expect(panel.locator('.choices-status')).toHaveCount(0);
+      await settleLayout(page);
+      const loaded = (await panel.locator('.done').boundingBox())!;
+      const where = `${size.width}x${size.height}`;
+      await capture(page, `1083-loaded-${where}`);
+      expect.soft(Math.abs(loaded.x - loading.x), `${where}: across`).toBeLessThanOrEqual(1);
+      if (size.width >= 640 && size.height >= 640)
+        expect.soft(Math.abs(loaded.y - loading.y), `${where}: down`).toBeLessThanOrEqual(1);
+      else console.log(`${where}: Done moved ${Math.round(loaded.y - loading.y)} down`);
+      // A touch screen keeps a shade over the page while the panel is open.
+      await panel.locator('.done').click();
+      await expect(panel).toBeHidden();
+    }
+  });
+
+// The room held for "Loading choices…" stayed after the answer: a large binder with one shared
+// line opened a panel 616 x 414 with nothing under it (MtgEngine#1083).
+test('a loaded panel is only as large as what it holds', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await page.route('**/api/collections/*/query', (r) =>
+    r.fulfill({
+      json: {
+        ...binder,
+        pageData: {
+          ...binder.pageData,
+          total: 300,
+          matchingCopies: 300,
+          totalRows: 300,
+          valuation: { ...binder.pageData.valuation, copies: 300 },
+        },
+      },
+    }),
+  );
+  await openScreen(page, context, 'binder');
+  await page.route(endpoint, (r) => r.fulfill({ json: one }));
+  await resize(page, { width: 1280, height: 800 });
+  const panel = page.locator('.binder-panel');
+  await page.locator('.filters-trigger:visible').first().click();
+  await expect(panel.locator('.same')).toBeVisible();
+  await settleLayout(page);
+  const box = (await panel.boundingBox())!;
+  const last = (await panel.locator('.same').boundingBox())!;
+  // The panel's own 16 px inset and its border stand under the last line.
+  expect(box.y + box.height - last.y - last.height).toBeLessThanOrEqual(18);
+  expect(box.width).toBeCloseTo(360, 0);
+});
 
 for (const backwards of [true, false]) {
   test('panel boundary ' + (backwards ? 'Shift+Tab' : 'Tab'), async ({ page, context }) => {
@@ -607,9 +703,10 @@ for (const [count, choices] of [
         const initialId = 'b84ec361-ad1e-4f8c-95cc-000000000000';
         if (width >= 1280) {
           const field = page.locator('app-binder-search input:visible').first();
-          expect
-            .soft((await panel.boundingBox())!.x, where)
-            .toBeCloseTo((await field.boundingBox())!.x, 0);
+          // The panel ends where the widest one from the field would, so Done holds its place
+          // (MtgEngine#1083). A narrow panel starts further right.
+          const at = (await panel.boundingBox())!;
+          expect.soft(at.x + at.width, where).toBeCloseTo((await field.boundingBox())!.x + 616, 0);
         }
         if (count > 1) {
           await capture(page, 'open-' + name);

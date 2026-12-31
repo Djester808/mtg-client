@@ -106,7 +106,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     ]) {
       const row = document.querySelector(selector)!;
       expect(row.querySelector('.sugg-cmdr-name, .sugg-card-name')?.textContent).toBe(name);
-      expect(row.querySelector('img.sugg-card-art')?.getAttribute('alt'))
+      expect(row.querySelector('app-tile-art.sugg-card-art img')?.getAttribute('alt'))
         .withContext(selector)
         .toBe('');
     }
@@ -327,6 +327,7 @@ describe('DeckSuggestionsPanelComponent — empty state', () => {
     expect(
       document.getElementById(dialog.getAttribute('aria-labelledby')!)!.textContent!.trim(),
     ).toBe(component.categories[0].label);
+    expect(dialog.querySelector('h2')?.id).toBe('sugg-more-title');
     expect(dialog.contains(document.activeElement)).toBeTrue();
     expect(dialog.querySelector('.sugg-more-close')!.getAttribute('aria-label')).toBe('Close');
     // Types are many-of-N, so each is a toggle; mana value and sort are radio groups (#648).

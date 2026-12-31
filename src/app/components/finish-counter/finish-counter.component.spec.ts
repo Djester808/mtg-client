@@ -43,7 +43,7 @@ describe('FinishCounterComponent', () => {
       imports: [HostComponent],
       providers: [
         provideNoopAnimations(),
-        { provide: OfflineNoticeService, useValue: { offline } },
+        { provide: OfflineNoticeService, useValue: { offline, answered: () => false } },
       ],
     });
     fixture = TestBed.createComponent(HostComponent);
@@ -345,4 +345,34 @@ describe('FinishCounterComponent', () => {
     show(counts(1, 0));
     expect(select()!.getAttribute('aria-label')).toBe('Finish to add: Etched');
   });
+});
+
+// MtgEngine#1080: a tile whose printings did not load says so in its menu, not "Loading…".
+describe('FinishCounterComponent bar with no printings', () => {
+  for (const [failed, loaded, value] of [
+    [true, false, "Didn't load"],
+    [false, false, 'Loading…'],
+    [false, true, 'None found'],
+  ] as const) {
+    it(`says ${value} in the Printing row`, () => {
+      TestBed.configureTestingModule({
+        imports: [FinishCounterComponent],
+        providers: [provideNoopAnimations()],
+      });
+      const fixture = TestBed.createComponent(FinishCounterComponent);
+      fixture.componentRef.setInput('density', 'strip');
+      fixture.componentRef.setInput('card', 'o');
+      fixture.componentRef.setInput('subject', 'Arcane Signet');
+      fixture.componentRef.setInput('row', null);
+      fixture.componentRef.setInput('printings', []);
+      fixture.componentRef.setInput('printingsFailed', failed);
+      if (loaded) fixture.componentRef.setInput('printingsLoaded', true);
+      fixture.detectChanges();
+      fixture.componentInstance.toggleMenu();
+      fixture.detectChanges();
+      const row = document.querySelector('.tile-menu [data-id="printing"]')!;
+      expect(row.getAttribute('aria-label')).toBe(`Printing: ${value}`);
+      fixture.destroy();
+    });
+  }
 });

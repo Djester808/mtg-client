@@ -55,7 +55,7 @@ describe('CardScannerComponent session location', () => {
             loadCard: () => of(card as unknown as CardDto),
           },
         },
-        { provide: PrintingsService, useValue: { get: () => of([]) } },
+        { provide: PrintingsService, useValue: { get: () => of([]), failure: () => null } },
         { provide: ScanFrameService, useValue: { capture: () => Promise.resolve('frame') } },
       ],
     });
@@ -239,7 +239,7 @@ describe('CardScannerComponent session location', () => {
     expect(noteLine().classList).not.toContain('is-error');
   }));
 
-  for (const step of ['Add to Collection', 'Scan Again'])
+  for (const step of ['Add to Collection', 'Scan again'])
     it(`keeps focus in the dialog when ${step} takes its review away`, fakeAsync(() => {
       openScanner();
       scanAndAdd(step, true);

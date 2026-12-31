@@ -3,10 +3,16 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Actions, ofType } from '@ngrx/effects';
 import { Observable, filter, map, take } from 'rxjs';
-import { MAX_BULK_ROWS, TOO_MANY_ROWS, seenCards, selectionWords } from '../../utils/seen-cards';
+import {
+  MAX_BULK_ROWS,
+  TOO_MANY_ROWS,
+  seenCard,
+  seenCards,
+  selectionWords,
+} from '../../utils/seen-cards';
 import { CollectionCardDto, CollectionDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
-import { flyCardGhost, FlightSource, visibleRect } from '../../shared/fly-card';
+import { flyCardGhost, FlightSource, shownArt, visibleRect } from '../../shared/fly-card';
 import { AppState } from '../../store';
 import { CollectionActions } from '../../store/collection/collection.actions';
 import {
@@ -126,6 +132,7 @@ export class CollectionMoveFlow {
         cardId: entry.id,
         request: {
           targetCollectionId: target.id,
+          seen: seenCard(entry),
           ...(options?.quantity != null
             ? {
                 quantity: options.quantity,
@@ -295,17 +302,17 @@ export class CollectionMoveFlow {
     if (!to) return;
     // Stagger so the batch reads as several cards travelling, not one blur.
     flights.slice(0, 12).forEach((f, i) => {
-      setTimeout(() => void flyCardGhost({ from: f.from, to, imageUrl: f.img }), i * 70);
+      setTimeout(
+        () => void flyCardGhost({ from: f.from, to, imageUrl: f.img, plain: true }),
+        i * 70,
+      );
     });
   }
 
   private tileImageFor(cardId: string): string | null {
-    const el = this.host.nativeElement.querySelector<HTMLElement>(
-      `.card-wrap[data-card-id="${cardId}"] .ct-art`,
+    return shownArt(
+      this.host.nativeElement.querySelector(`.card-wrap[data-card-id="${cardId}"] .ct-art`),
     );
-    const bg = el?.style.backgroundImage ?? '';
-    const match = /url\(["']?(.*?)["']?\)/.exec(bg);
-    return match ? match[1] : null;
   }
 
   /** The art rect of a card's tile in the grid, for the flight's starting point. */

@@ -19,14 +19,11 @@
     "suggestions-1",
     "suggestions-8"
   ],
-  "moved": {
-    "source|src/app/deck/deck-detail/deck-detail.component.html|input aria-label=Deck name": "source|src/app/deck/deck-detail/deck-detail.component.html|input class=rename-input"
-  },
   "split": {
     "source|src/app/commanders/commander-list/commander-list.component.html|input app-search-input placeholder=Search all commanders…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/community/players-list/players-list.component.html|input app-search-input class=pf-search-wrap": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html|input app-search-input placeholder=Search by name, creature type or rules text…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
-    "source|src/app/deck/deck-build/deck-build.component.html|input app-search-input [placeholder]= narrow() || (!phone() && bp.isShortLandscape()) ? 'Search' : deckTab() ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/components/card-search-panel/build-search-tools.component.html|input app-search-input [placeholder]= search.commanderFilter || narrow || (!phone() && bp.isShortLandscape()) ? 'Search' : deckQuery !== null ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ":"source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/forum/forum-list/forum-list.component.html|input app-search-input placeholder=Search decks or players…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/kb/kb.component.html|input app-search-input placeholder=Search the rules…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/tools/life-counter/background-picker/background-picker.component.html|input app-search-input placeholder=Search cards for art…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel"
@@ -71,6 +68,9 @@
     "src/app/components/card-grid-filters/card-grid-filters.component.html": {
       "input [attr.aria-label]=searchLabel || null": 1
     },
+    "src/app/components/card-search-panel/build-search-tools.component.html": {
+      "input app-search-input [placeholder]= search.commanderFilter || narrow || (!phone() && bp.isShortLandscape()) ? 'Search' : deckQuery !== null ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": 1
+    },
     "src/app/components/card-search-panel/card-search-panel.component.html": {
       "input aria-label=Search sets": 1
     },
@@ -97,18 +97,12 @@
     "src/app/components/email-verification/email-verification.component.html": {
       "input name=code": 1
     },
-    "src/app/deck/deck-build/deck-build.component.html": {
-      "input app-search-input [placeholder]= narrow() || (!phone() && bp.isShortLandscape()) ? 'Search' : deckTab() ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": 1
-    },
     "src/app/deck/deck-detail/deck-detail.component.html": {
-      "input aria-label=Deck name": 1,
       "input aria-label=Add a tag": 1,
-      "input class=col-label-input": 1
+      "input aria-label=Column name": 1
     },
     "src/app/deck/deck-list/deck-list.component.html": {
-      "input id=create-deck-name": 1,
-      "input id=import-deck-name": 1,
-      "input id=import-deck-url": 1
+      "input id=create-deck-name": 1
     },
     "src/app/explore/commander-directory/commander-directory.component.html": {
       "input [ngmodel]=state()['q'] ?? ''": 1,

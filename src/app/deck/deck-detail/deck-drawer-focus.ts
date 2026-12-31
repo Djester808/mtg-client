@@ -23,11 +23,11 @@ const MORE = '.deck-more-btn';
 /** Each drawer's element on the page and the buttons that open it, best first. */
 const DECK_DRAWERS: Readonly<Record<DeckDrawer, { region: string; openers: string[] }>> = {
   stats: { region: '.side-panel', openers: [INSIGHTS] },
-  // A phone has no commander button: its More menu opens the drawer.
+  // The commander's button is drawn at every width, an icon on a phone; More is the fallback.
   commander: { region: '.side-panel', openers: ['.tool-btn--cmdr', MORE] },
   notes: { region: '.side-panel', openers: [MORE] },
   rules: { region: '.side-panel', openers: ['.deck-status-btn'] },
-  tags: { region: '.side-panel', openers: [MORE] },
+  tags: { region: '.side-panel', openers: ['.deck-tag-summary', MORE] },
   mana: { region: '.mana-panel-wrap', openers: [INSIGHTS] },
   suggest: { region: '.suggestions-panel-wrap', openers: [MORE] },
   refine: { region: '.refine-panel-wrap', openers: [MORE] },
@@ -58,7 +58,7 @@ const OWNS_ESCAPE = [
   'input',
   'textarea',
   'select',
-  '[role="dialog"]',
+  '[role="dialog"]:not(.side-panel)',
   '[role="alertdialog"]',
   '[role="menu"]',
   '[role="listbox"]',

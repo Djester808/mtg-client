@@ -5,7 +5,7 @@ import deck from './fixtures/deck-detail.json';
 import { ROUTES } from './routes';
 import { openAddCardsPanel } from './support/add-cards-panel';
 import { COMMANDER_ROUTE, routeCommanderPage } from './support/commander-page';
-import { DECK_READY, openAddCards } from './support/deck-page';
+import { DECK_READY, openAddCards, openDeckFormat } from './support/deck-page';
 import { closeDeckView, openDeckView, pickDeckLayout } from './support/deck-view';
 import { FORUM_POST } from './support/forum-post';
 import {
@@ -161,16 +161,6 @@ test('the chosen rules reference list is solid', async ({ page, context }) => {
   await solidChoice(page, page.locator('.kb-tabs'), 'reference tabs');
 });
 
-test('the chosen import source is solid', async ({ page, context }) => {
-  await routeFixtures(page);
-  await openRoute(page, context, ROUTES.find((r) => r.id === 'deck')!);
-  await page
-    .getByRole('button', { name: /Import/ })
-    .first()
-    .click();
-  await solidChoice(page, page.getByRole('dialog', { name: 'Import Deck' }), 'import source');
-});
-
 test('the chosen Build with AI review tab is solid', async ({ page, context }) => {
   const card = {
     oracleId: 'oracle-1',
@@ -258,13 +248,32 @@ test('the chosen deck format row carries the check mark', async ({ page, context
   await openRoute(page, context, {
     id: 'deck-detail',
     path: `/deck/${deck.id}`,
-    ready: '.format-btn',
+    ready: '.deck-status-btn',
     signedIn: true,
   });
-  await page.locator('.format-btn').click();
+  await openDeckFormat(page);
   const rows = page.locator('.format-menu-item');
   await checkMarks(page, rows, rows.and(page.locator('[aria-checked="true"]')), 'format');
 });
+
+// A late filter change can restart the debounce after openRoute froze Date.now (#1108).
+// Open once, then advance only the clock until the list has something to choose.
+async function openSetList(page: Page, scope: Locator) {
+  const trigger = scope.locator('.set-trigger');
+  await trigger.click();
+  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
+  const rows = scope.locator('.set-option');
+  await expect
+    .poll(
+      async () => {
+        await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+        return rows.first().isVisible();
+      },
+      { message: 'the open set list shows a choice' },
+    )
+    .toBe(true);
+  return rows;
+}
 
 for (const host of ['home', 'card-search']) {
   test(`the chosen set row carries the check mark on ${host}`, async ({ page, context }) => {
@@ -289,16 +298,18 @@ for (const host of ['home', 'card-search']) {
       context,
       host === 'home'
         ? ROUTES.find((r) => r.id === 'home')!
-        : { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.format-btn', signedIn: true },
+        : {
+            id: 'deck-detail',
+            path: `/deck/${deck.id}`,
+            ready: '.deck-status-btn',
+            signedIn: true,
+          },
     );
     if (host === 'card-search') await openAddCards(page);
     const scope = page.locator(host === 'home' ? 'app-home' : 'app-card-search-panel.is-open');
     const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
     if (await toggle.isVisible()) await toggle.click();
-    // The clock is frozen, so the set list's debounce needs it moved on.
-    await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-    const rows = scope.locator('.set-option');
-    await scope.locator('.set-trigger').click();
+    const rows = await openSetList(page, scope);
     await rows.first().click();
     await scope.locator('.set-trigger').click();
     await checkMarks(page, rows, rows.and(scope.locator('.is-active')), `set-${host}`);
@@ -359,13 +370,11 @@ for (const host of ['home', 'add-cards']) {
       }
       const toggle = scope.locator('.filter-toggle, .fx-toggle').first();
       if (await toggle.isVisible()) await toggle.click();
-      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
-      const row = scope.locator('.set-option').first();
+      const row = (await openSetList(page, scope)).first();
       const height = async () => {
         await settle(row);
         return (await row.boundingBox())!.height;
       };
-      await scope.locator('.set-trigger').click();
       const before = await height();
       await row.click();
       await scope.locator('.set-trigger').click();
@@ -479,7 +488,7 @@ test('no button takes a chosen look without saying so', async ({ page, context }
     at('players'),
     at('kb'),
     { id: 'build', path: '/deck/build', ready: '.ab-title', signedIn: true },
-    { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.format-btn', signedIn: true },
+    { id: 'deck-detail', path: `/deck/${deck.id}`, ready: '.deck-status-btn', signedIn: true },
   ];
   for (const route of screens) {
     await sweepFixtures(page, route.id);

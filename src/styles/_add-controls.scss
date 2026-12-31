@@ -50,20 +50,6 @@
   }
 }
 
-// A dedicated add button: green-accented from the start, the mirror of the remove
-// accent below. Used where add and remove sit apart (the card modal's flanking buttons)
-// and the resting color carries the meaning.
-@mixin icon-action-btn-add-accent {
-  border-color: rgba(74, 222, 128, 0.4);
-  color: #4ade80;
-
-  &:hover:not(:disabled) {
-    background: rgba(74, 222, 128, 0.12);
-    border-color: #4ade80;
-    color: #4ade80;
-  }
-}
-
 // A dedicated remove button: red-accented from the start.
 @mixin icon-action-btn-remove {
   border-color: rgba(248, 113, 113, 0.4);
@@ -74,18 +60,6 @@
     border-color: #f87171;
     color: #f87171;
   }
-}
-
-// Labeled variant for modal CTAs and named actions ("Add Another", "+ Commander"):
-// the same family, sized for a text label beside the icon.
-@mixin icon-action-btn-labeled {
-  width: auto;
-  min-height: var(--ctl-h);
-  gap: 6px;
-  padding: 0 12px;
-  font-size: calc(12px * var(--text-scale, 1));
-  font-weight: 600;
-  white-space: nowrap;
 }
 
 // ---- The card surface (single source of truth) -----------------------------
@@ -192,124 +166,6 @@
   }
 }
 
-/// The card modal's projected action chrome (adds above the art, removes below).
-/// Emits .modal-extra-wrap / .modal-action-btn / .modal-btn-pair / .modal-btn-label.
-/// Previously declared per host, and the copies had drifted: only the deck host had
-/// the container-query label collapse, and the resting button color differed.
-@mixin modal-extra-chrome {
-  .modal-extra-wrap {
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    align-self: stretch;
-    container-type: inline-size;
-    container-name: modal-extra;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 6px;
-    padding: 10px 16px 8px;
-    border-top: 1px solid var(--border-dim);
-    background: var(--bg-raised);
-    flex-shrink: 0;
-
-    .modal-action-btn {
-      min-height: 44px;
-      width: 100%;
-      justify-content: center;
-    }
-
-    &--top {
-      border-top: none;
-      border-bottom: 1px solid var(--border-dim);
-      padding: 8px 16px 10px;
-    }
-  }
-
-  // Keep finish actions in the art column when larger text pushes Etched onto another row.
-  .modal-btn-pair {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-
-    .modal-action-btn {
-      flex: 1;
-      justify-content: center;
-    }
-  }
-
-  // Green add mirrors the red remove — resting color carries the action's meaning.
-  .modal-action-btn {
-    @include icon-action-btn;
-    @include icon-action-btn-labeled;
-    @include icon-action-btn-add-accent;
-    // A bare button takes the system's face, not the app's (MtgEngine#1012).
-    font-family: var(--font-body);
-    // The control label size, as every other button in the modal (MtgEngine#471).
-    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-
-    &--remove {
-      @include icon-action-btn-remove;
-    }
-  }
-
-  .modal-btn-label {
-    display: inline-block;
-    max-width: calc(120px * var(--text-scale, 1));
-    overflow: hidden;
-    opacity: 1;
-    transition:
-      max-width 0.25s ease,
-      opacity 0.2s ease;
-    white-space: nowrap;
-  }
-
-  // Sideways slots share one row while both labels fit. With no size
-  // containment the words determine when to wrap, and stay visible.
-  .card-modal .modal-side-actions > .modal-extra-wrap,
-  .card-modal .modal-side-actions > .modal-counter {
-    flex: 1 0 auto;
-    width: auto;
-    max-width: 100%;
-    container-type: normal;
-    padding: 0;
-    border: none;
-    background: none;
-  }
-
-  // At large text the plus and minus go (the words say it): with them the buttons wrapped
-  // on a 640 px screen on its side, and Remove went under the Undo bar.
-  html[data-large-text]
-    .card-modal
-    .modal-side-actions
-    > .modal-extra-wrap
-    .modal-action-btn
-    > .bi {
-    display: none;
-  }
-
-  .card-modal .modal-side-actions > .sugg-modal-extra {
-    width: 100%;
-    padding: 0;
-
-    .sugg-modal-add-btn {
-      width: 100%;
-      justify-content: center;
-    }
-  }
-
-  // A narrow art column collapses the labels down to their icons.
-  @container modal-extra (max-width: 260px) {
-    .modal-btn-label {
-      max-width: 0;
-      opacity: 0;
-    }
-    .modal-action-btn {
-      padding: 6px 10px;
-    }
-  }
-}
-
 // The strip at rest: below the art, invisible and unclickable. Also what a host applies
 // to keep it down while something else owns the tile (an open description, a touch tap).
 @mixin tile-hover-strip-hidden {
@@ -375,5 +231,20 @@
       > .tile-count {
       --count-tab-tip: hidden;
     }
+  }
+}
+
+// Build and the commander drawer size search tiles by the results pane's width.
+@mixin build-results-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(calc(91px + 4.6em), 100%), 1fr));
+  gap: 20px 12px;
+  align-content: start;
+  grid-auto-rows: max-content;
+  @include short-landscape {
+    grid-template-columns: repeat(auto-fill, minmax(min(140px, 100%), 1fr));
+  }
+  > :not(app-deck-build-row) {
+    grid-column: 1/-1;
   }
 }

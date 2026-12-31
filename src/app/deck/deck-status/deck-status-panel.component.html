@@ -1,4 +1,12 @@
-<div class="status-body">
+<div class="status-body" #body>
+  <app-load-error
+    *ngIf="status.state === 'failed'"
+    heading="Deck check didn't finish"
+    [message]="status.uncheckedNote"
+    [focusTarget]="body"
+    (action)="retry.emit()"
+  />
+  <p class="status-lead" *ngIf="status.state === 'checking'">{{ status.uncheckedNote }}</p>
   <p class="status-lead" *ngIf="status.state === 'fix'">
     Nothing is blocked. You can save and publish while you fix these.
   </p>
@@ -14,7 +22,7 @@
         [attr.aria-label]="'View ' + p.title"
         (click)="openCard.emit(p.card!)"
       >
-        <img [src]="src" alt="" />
+        <app-tile-art framed [src]="src" />
       </button>
       <ng-template #mark>
         <span class="status-mark" aria-hidden="true"
@@ -57,15 +65,23 @@
   <ng-container *ngIf="status.checks.length">
     <h3 class="status-heading">What is checked</h3>
     <ul class="status-checks">
-      <li class="status-check" *ngFor="let c of status.checks" [class.is-bad]="!c.ok">
+      <li
+        class="status-check"
+        *ngFor="let c of status.checks"
+        [class.is-bad]="c.ok === false"
+        [class.is-open]="c.ok === null"
+      >
         <i
           class="bi"
-          [class.bi-check-circle-fill]="c.ok"
-          [class.bi-x-circle-fill]="!c.ok"
+          [class.bi-check-circle-fill]="c.ok === true"
+          [class.bi-x-circle-fill]="c.ok === false"
+          [class.bi-dash-circle]="c.ok === null"
           aria-hidden="true"
         ></i>
         <span>{{ c.label }}</span>
-        <span class="sr-only">{{ c.ok ? ': passed' : ': broken' }}</span>
+        <span class="sr-only">{{
+          c.ok === null ? ': not checked' : c.ok ? ': passed' : ': broken'
+        }}</span>
       </li>
     </ul>
   </ng-container>
@@ -74,10 +90,4 @@
     <i class="bi bi-fire" aria-hidden="true"></i>
     Game Changers ({{ gameChangers.length }}): {{ gameChangers.join(', ') }}
   </p>
-  <ul class="status-legend" *ngIf="commander && status.problems.length" aria-label="Card marks">
-    <li><span class="status-dot dot-singleton"></span>Too many</li>
-    <li><span class="status-dot dot-color-id"></span>Wrong color</li>
-    <li><span class="status-dot dot-both"></span>Both</li>
-    <li><span class="status-dot dot-banned"></span>Not legal</li>
-  </ul>
 </div>

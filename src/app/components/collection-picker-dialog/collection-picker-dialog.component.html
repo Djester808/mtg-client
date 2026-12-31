@@ -55,11 +55,9 @@
         appTabKeys
       >
         <ng-template #destination let-t>
-          <span
-            class="picker-target-cover"
-            [style.backgroundImage]="t.coverUri ? 'url(' + t.coverUri + ')' : null"
-            [class.no-cover]="!t.coverUri"
-            ><i *ngIf="bulk && !t.coverUri" class="bi bi-collection" aria-hidden="true"></i
+          <span class="picker-target-cover" [class.no-cover]="!t.coverUri">
+            <app-tile-art *ngIf="t.coverUri" framed [src]="t.coverUri" />
+            <i *ngIf="bulk && !t.coverUri" class="bi bi-collection" aria-hidden="true"></i
           ></span>
           <span class="picker-target-text">
             <span class="picker-target-name">{{ t.name }}</span>
@@ -119,7 +117,7 @@
       <label class="picker-field" *ngIf="allowCreate"
         ><span>New collection</span
         ><input
-          maxlength="100"
+          [maxlength]="limits.name"
           placeholder="Collection name"
           [(ngModel)]="newName"
           (ngModelChange)="select('__new__')"
@@ -164,9 +162,9 @@
           *ngIf="!stale; else reloading"
           type="button"
           class="picker-confirm"
-          [attr.title]="bulk && selectedId ? actionLabel : null"
-          [disabled]="blocked || !selectedId || (!bulk && busy)"
-          [attr.aria-disabled]="blocked || busy || !selectedId"
+          [attr.title]="invalidNewName ? 'Enter a name.' : bulk && selectedId ? actionLabel : null"
+          [disabled]="blocked || !selectedId || invalidNewName || (!bulk && busy)"
+          [attr.aria-disabled]="blocked || busy || !selectedId || invalidNewName"
           (click)="confirm()"
         >
           <span>{{ bulk && busy ? 'Moving…' : actionLabel }}</span>

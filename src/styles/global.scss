@@ -313,6 +313,9 @@ details[open] > summary.disclosure-row {
   // Where the page starts: the bottom edge of the bar and its status line. Everything pinned
   // under the bar (the shell, sheets, the rail, the drawer) insets by this, not by --nav-h.
   --nav-top: calc(var(--nav-h) + var(--safe-top) + var(--status-h));
+  // Where a window has to start so that the status line, which lies over every window, takes
+  // nothing from it: --nav-top while the line is up, 0 while it is empty.
+  --under-line: min(var(--status-h) * 1000, var(--nav-top));
   // A detail page's header rail on a short landscape screen (styles/_detail-page
   // `detail-rail-grid`, MtgEngine#534): a back button and a two-word title on one row, and
   // two actions side by side under them.
@@ -843,6 +846,11 @@ app-filter-chips .text-chip[role='radio'].is-active {
   z-index: layers.$z-skip-link;
 }
 
+// The standing status line lies over every window; the bar's own menus still drop over it.
+:root:has(.mobile-nav, .account-dropdown) .status-line {
+  z-index: layers.$z-status-line;
+}
+
 // An add-to-deck flight (shared/fly-card.ts): over a dialog and a card modal raised over it.
 .fly-card-ghost {
   z-index: layers.$z-flight;
@@ -1245,33 +1253,6 @@ app-filter-chips .text-chip[role='radio'].is-active {
   // own top padding instead, so its background covers it once stuck.
   padding: 0 32px 64px;
 
-  // With the search panel open beside it, that right-hand gutter reads as a gap between
-  // the cards and the panel rather than as breathing room at the edge of the page. Only
-  // the *grid* gives it up: taking it off the area itself stripped the filter bar's
-  // padding too, which left the bar's controls jammed against the panel.
-  &.is-panel-open .card-grid {
-    margin-right: -32px;
-  }
-
-  // And the last 6px of that strip is the scrollbar, which sits outside the scrollport
-  // and so cannot be reached by any margin. Against the panel it reads as a gap rather
-  // than as a scrollbar, so it goes overlay while the panel is open.
-  &.is-panel-open {
-    scrollbar-width: none;
-
-    &::-webkit-scrollbar {
-      width: 0;
-      height: 0;
-    }
-
-    // The cards give up the right gutter, so the bar above them gives up most of its inset on
-    // that side too rather than stopping short of the panel. It keeps one --space-2 step: at 0
-    // the last control (Select) ended on the panel's border (MtgEngine#523).
-    .grid-filters {
-      padding-right: var(--space-2);
-    }
-  }
-
   &::-webkit-scrollbar {
     width: 6px;
   }
@@ -1620,7 +1601,12 @@ app-collection-filters .filter-scrim {
   background: var(--scrim-60);
   touch-action: none;
 }
-app-collection-filters .binder-panel {
+// Build's Set button says it in the chips' letter size, also where a field takes 16px.
+app-card-search-panel .build-facets app-select-menu.set-choice button.asm-btn[aria-expanded] {
+  font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
+}
+app-collection-filters .binder-panel,
+app-card-search-panel .build-facets {
   app-filter-chips {
     display: block;
     min-width: 0;
@@ -1994,6 +1980,11 @@ app-card-search-panel {
 // The result tile's strip controls also render in the touch quantity sheet, which sits on
 // <body>, outside this panel (MtgEngine#244). The rules they need answer to the sheet's
 // wrapper there as well; for the panel itself they compile exactly as before.
+// Shown only where the panel scrolls (binder Build on a phone).
+app-card-search-panel .facet-count {
+  display: none;
+}
+
 app-card-search-panel,
 .result-sheet-controls {
   .tile-actions-row {
@@ -2059,19 +2050,33 @@ app-card-search-panel {
     @include drawer-title(#a78bfa);
   }
 
-  .panel-cmdr-badge {
-    font-family: var(--font-display);
-    font-size: calc(9px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: #a78bfa;
-    background: rgba(167, 139, 250, 0.12);
-    border: 1px solid rgba(167, 139, 250, 0.3);
-    border-radius: 4px;
-    padding: 2px 6px;
+  &.find-commander {
+    // Fill the space allocated to Sort when the toolbar wraps on a narrow sheet.
+    .tools .sort button.asm-btn[aria-expanded] {
+      width: 100%;
+      max-width: 100%;
+    }
+    .commander-result .choice .add-result-btn {
+      flex: 1;
+    }
+    .results-count {
+      font-size: calc(var(--type-min) * var(--text-scale, 1));
+      text-transform: none;
+      letter-spacing: normal;
+    }
+    .results-list {
+      padding-inline: 16px;
+      @include from($bp-nav) {
+        @include build-results-grid;
+      }
+    }
+    app-owned-card-badge:empty {
+      display: none;
+    }
+    .load-more-btn {
+      @include ctl-button;
+    }
   }
-
   .panel-close {
     @include drawer-close;
   }
@@ -2675,15 +2680,13 @@ app-card-search-panel {
     }
   }
 
-  .art-placeholder {
+  :is(.result-art, .tile-art) > app-tile-art {
     position: absolute;
     inset: 0;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: calc(16px * var(--text-scale, 1));
-    color: var(--text-dim);
-    opacity: 0.25;
+    &.no-cover:not(:has(.message)) {
+      display: grid;
+      place-items: center;
+    }
   }
 
   .result-info {
@@ -2853,12 +2856,11 @@ app-card-search-panel,
 
     // Commander mode carries a label — the action sets the commander, not just an add.
     &.is-labeled {
+      @include ctl-button;
       width: auto;
-      gap: 5px;
-      padding: 0 10px;
-      font-size: calc(11px * var(--text-scale, 1));
-      font-weight: 600;
-      white-space: nowrap;
+      height: auto;
+      min-height: var(--ctl-h);
+      white-space: normal;
     }
   }
 
@@ -2884,11 +2886,11 @@ app-card-search-panel,
       color 0.15s,
       border-color 0.15s;
 
-    &:hover:not(:disabled) {
+    &:hover:not([aria-disabled='true']) {
       color: var(--accent-text);
       border-color: var(--gold-dim);
     }
-    &:disabled {
+    &[aria-disabled='true'] {
       opacity: 0.4;
       cursor: default;
     }
@@ -2901,27 +2903,23 @@ app-card-search-panel,
 }
 
 app-card-search-panel {
+  .result-info .violation-badge {
+    padding-inline: 0;
+    background: transparent;
+  }
+  // In a list row the column beside the picture shrinks to its longest word, so a reason
+  // would break there with room to spare. A tile keeps the break (rule-words).
+  .result-info app-rule-words span {
+    white-space: nowrap;
+  }
   .violation-badge {
     display: inline-block;
-    font-size: calc(9px * var(--text-scale, 1));
+    font-size: calc(12px * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.04em;
-    border-radius: 4px;
-    padding: 1px 5px;
-    margin-left: 4px;
-    vertical-align: middle;
-
-    &.color-violation {
-      background: rgba(251, 191, 36, 0.15);
-      border: 1px solid rgba(251, 191, 36, 0.4);
-      color: var(--warning-yellow);
-    }
-
-    &.singleton-violation {
-      background: rgba(248, 113, 113, 0.12);
-      border: 1px solid rgba(248, 113, 113, 0.35);
-      color: #f87171;
-    }
+    color: var(--danger-text);
+    background: var(--bg-deep);
+    border-radius: var(--ctl-radius);
+    padding: 2px 4px;
   }
 
   .modal-foil-toggle {
@@ -2948,12 +2946,6 @@ app-card-search-panel {
       color: var(--accent-text);
     }
   }
-
-  // ---- Preview modal extra ------------------------------------------
-
-  // Actions flanking the art in both contexts: adds above (green), removes below (red),
-  // counts beside the card name via card-modal's badges.
-  @include modal-extra-chrome;
 }
 
 @keyframes panel-pulse {
@@ -2980,6 +2972,24 @@ app-card-search-panel {
 // Scoped by the host element, so behaviour is unchanged; it simply no longer
 // counts against that component's CSS budget, which it was well over.
 app-deck-detail {
+  .rule-mark {
+    color: var(--danger-text);
+  }
+  .list-name .rule-mark {
+    margin-inline-end: 4px;
+  }
+  // Under the title strip, which holds the name and the cost, and wholly on the card (a card
+  // is 1.4 times as tall as it is wide).
+  app-card-tile .rule-mark {
+    position: absolute;
+    inset-block-start: 12%;
+    inset-inline-end: 6px;
+    z-index: layers.local(20);
+    padding: 2px 4px;
+    background: var(--bg-deep);
+    border-radius: var(--ctl-radius);
+    line-height: 1;
+  }
   & {
     display: block;
     height: 100%;
@@ -3028,20 +3038,18 @@ app-deck-detail {
   }
 
   .rename-input {
+    @include ctl-field;
+    // The shared height is the least here: large text is taller, and must not be cut.
+    height: auto;
+    min-height: var(--ctl-h);
     flex: 1;
     // A field's own width would run it under More on a phone.
     min-width: 0;
     width: 100%;
-    background: var(--bg-raised);
-    border: 1px solid rgba(167, 139, 250, 0.5);
-    border-radius: 6px;
-    color: var(--text-primary);
     font-family: var(--font-display);
     font-size: calc(17px * var(--text-scale, 1));
     font-weight: 700;
     letter-spacing: 0.07em;
-    padding: 6px 12px;
-    outline: none;
   }
 
   .header-center {
@@ -3123,112 +3131,56 @@ app-deck-detail {
   // header has it (#848). Sized as its neighbours are.
 
   .publish-modal-backdrop {
-    position: fixed;
-    inset: 0;
-    background: rgba(0, 0, 0, 0.7);
-    // The dialog layer, so toasts and what opens over a dialog stay above it (it was 2000).
-    z-index: layers.$z-dialog;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    backdrop-filter: blur(4px);
+    @include dialog.dialog-overlay;
     // Above the bar and edge to edge, so the modal is centred in what the insets leave.
     @include safe-area-padding($gap: 16px);
+    @include below-status-line(16px);
   }
 
   .publish-modal {
-    background: #111113;
-    border: 1px solid rgba(184, 0, 224, 0.3);
-    border-radius: 14px;
-    padding: 28px;
-    width: 440px;
-    max-width: calc(100vw - 40px);
-    // Inside the backdrop's padding, so a landscape phone scrolls it rather than clip it.
+    @include dialog.dialog-panel;
     max-height: 100%;
-    overflow-y: auto;
-    box-shadow: 0 16px 64px rgba(0, 0, 0, 0.7);
   }
 
-  .publish-modal-title {
-    font-family: var(--font-display);
-    font-size: calc(16px * var(--text-scale, 1));
-    font-weight: 700;
-    letter-spacing: 0.08em;
-    color: var(--accent-text);
-    margin: 0 0 6px;
+  .publish-modal-header {
+    @include dialog.dialog-header;
+  }
+
+  .publish-modal-body {
+    @include dialog.dialog-form;
+
+    label {
+      @include ctl-caption;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      color: var(--text-secondary);
+    }
+
+    .publish-modal-textarea {
+      @include ctl-field;
+      height: auto;
+      min-width: 0;
+      padding-block: 8px;
+      resize: vertical;
+    }
   }
 
   .publish-modal-hint {
-    font-size: calc(12px * var(--text-scale, 1));
-    color: var(--text-dim);
-    margin: 0 0 16px;
-    line-height: 1.5;
-  }
-
-  .publish-modal-textarea {
-    width: 100%;
-    background: #1a1816;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: var(--text-primary);
-    font-size: calc(13px * var(--text-scale, 1));
-    font-family: inherit;
-    padding: 10px 12px;
-    resize: vertical;
-    line-height: 1.5;
-    box-sizing: border-box;
-    margin-bottom: 16px;
-    transition: border-color 0.15s;
-
-    &:focus {
-      outline: none;
-      border-color: rgba(184, 0, 224, 0.4);
-    }
-
-    &::placeholder {
-      color: #5a5048;
-    }
+    @include dialog.dialog-lead;
+    margin: 0;
   }
 
   .publish-modal-actions {
-    display: flex;
-    gap: 10px;
-  }
+    @include dialog.dialog-actions-pair;
+    margin-top: 0;
 
-  .publish-modal-submit {
-    padding: 9px 20px;
-    background: #b800e0;
-    border: none;
-    @include ctl-filled-forced(9px, 20px);
-    border-radius: 8px;
-    color: #ffffff;
-    font-size: calc(12px * var(--text-scale, 1));
-    font-weight: 700;
-    font-family: var(--font-display);
-    letter-spacing: 0.08em;
-    cursor: pointer;
-    transition: background 0.15s;
-    &:hover:not(:disabled) {
-      background: #ca33e9;
+    button {
+      @include ctl-button;
     }
-    &:disabled {
-      opacity: 0.5;
-      cursor: not-allowed;
-    }
-  }
 
-  .publish-modal-cancel {
-    padding: 9px 16px;
-    background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    border-radius: 8px;
-    color: var(--text-dim);
-    font-size: calc(12px * var(--text-scale, 1));
-    cursor: pointer;
-    transition: all 0.15s;
-    &:hover {
-      border-color: rgba(255, 255, 255, 0.2);
-      color: var(--text-primary);
+    .publish-modal-submit {
+      @include ctl-button-variant(primary);
     }
   }
 
@@ -3262,38 +3214,6 @@ app-deck-detail {
     // The sides are the page gutter in every view and at every width, so the board tabs,
     // the filter bar and the cards start where the header's back button does (MtgEngine#599).
     padding: 0 var(--page-x) 64px;
-
-    // With the search panel open beside it, that right-hand gutter is the strip of empty
-    // board people read as a gap between the deck and the panel. Only the card groups
-    // give it up: taking it off the area itself stripped the filter bar's padding too,
-    // which left the bar's controls jammed against the panel.
-    &.is-panel-open .groups-list {
-      margin-right: calc(-1 * var(--page-x));
-    }
-
-    // The last 6px of that strip is the scrollbar, which sits *outside* the scrollport
-    // and so cannot be reached by any margin — measured: cards end at the client edge,
-    // the scrollbar runs from there to the panel. Against the page edge it reads as a
-    // scrollbar; against the panel it reads as a gap, so it goes overlay while the panel
-    // is open. The board still scrolls; it just stops reserving a column to say so.
-    &.is-panel-open,
-    &.is-panel-open .groups-list.is-free {
-      scrollbar-width: none;
-
-      &::-webkit-scrollbar {
-        width: 0;
-        height: 0;
-      }
-
-      // Drop the inset only beside the panel. A phone sheet covers the board,
-      // so opening it must not widen the controls underneath.
-      @include from($bp-phone) {
-        .board-row,
-        .filter-bar {
-          padding-right: 0;
-        }
-      }
-    }
 
     &::-webkit-scrollbar {
       width: 6px;
@@ -3440,6 +3360,13 @@ app-deck-detail {
     gap: 20px;
     animation: fade-up 0.25s ease;
     padding-bottom: 20px;
+
+    // With the search row's own 8 px on a phone, the headings stand 16 px under it.
+    @include upto($bp-phone) {
+      &:not(.is-free) {
+        padding-top: 8px;
+      }
+    }
   }
 
   .cmc-group {
@@ -3483,29 +3410,100 @@ app-deck-detail {
     min-width: unset;
   }
 
-  // A group's name with one muted line under it, on the left (MtgEngine#847).
+  // Every heading of a board takes one arrangement, by the width of its column alone: the
+  // name over the count and price, or all three on one line where the column is wide.
   .group-header {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-start;
-    gap: 2px;
-    margin-bottom: 8px;
+    container: group-head / inline-size;
+    // The em of the queries below, so they grow with the text.
+    font-size: calc(16px * var(--text-scale, 1));
+    border-bottom: 1px solid var(--ctl-border);
+    padding-bottom: 2px;
+    margin-bottom: 4px;
+  }
+
+  .group-heading {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    grid-template-areas:
+      'name name'
+      'count price'
+      'tools tools';
+    align-items: baseline;
+    column-gap: 6px;
   }
 
   .group-label {
-    font-size: calc(14px * var(--text-scale, 1));
+    grid-area: name;
+    min-width: 0;
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 700;
-    // Whole pixels, here and on the line, so the rows below them are not drawn between two.
-    line-height: calc(18px * var(--text-scale, 1));
+    line-height: 1.2;
     overflow-wrap: anywhere;
     color: var(--text-primary);
   }
 
+  .group-count,
   .group-line {
     font-size: calc(var(--type-min) * var(--text-scale, 1));
-    line-height: calc(16px * var(--text-scale, 1));
+    line-height: 1.25;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
     color: var(--text-secondary);
-    overflow-wrap: anywhere;
+  }
+  .group-count {
+    grid-area: count;
+    justify-self: start;
+    padding: 0 4px;
+    border-radius: 999px;
+    background: var(--bg-raised);
+    font-weight: 600;
+  }
+  .group-line {
+    grid-area: price;
+    justify-self: end;
+  }
+  @mixin one-line-heading {
+    // The name gives way first: the count and the price keep their whole width.
+    grid-template-columns: minmax(0, max-content) auto 1fr;
+    grid-template-areas:
+      'name count price'
+      'tools tools tools';
+  }
+  // 11em holds "Mana value 7+" and its count, 16em a price of $1,234.56+ too.
+  // A widened Free arrange column would be the one wide column: its board keeps the two lines,
+  // so every column still starts its cards on the same line.
+  $even-board: '.groups-list:not(.has-wide-col)';
+  @container group-head (min-width: 11em) {
+    .groups-area:not(.has-prices) #{$even-board} .group-heading {
+      @include one-line-heading;
+    }
+  }
+  @container group-head (min-width: 16em) {
+    .groups-area.has-prices #{$even-board} .group-heading {
+      @include one-line-heading;
+    }
+  }
+  @media (forced-colors: active) {
+    .group-count {
+      outline: 1px solid CanvasText;
+    }
+    app-collection-view .ctl-switch-knob {
+      outline: 2px solid ButtonText;
+      outline-offset: -2px;
+    }
+  }
+  @supports (grid-template-rows: subgrid) {
+    .groups-list.is-visual:not(.is-vert) .cmc-group {
+      display: grid;
+      grid-row: span 2;
+      grid-template-rows: subgrid;
+      row-gap: 0;
+      align-self: stretch;
+      align-items: start;
+      .group-header {
+        align-self: stretch;
+      }
+    }
   }
 
   .card-list {
@@ -3560,25 +3558,6 @@ app-deck-detail {
   }
 
   .card-row {
-    &.violation-banned {
-      background: rgba(180, 0, 0, 0.45);
-      animation: banned-pulse 2s ease-in-out infinite;
-    }
-    &.violation-singleton {
-      background: rgba(230, 120, 0, 0.3);
-      outline: 2px solid #f97316;
-      outline-offset: -1px;
-    }
-    &.violation-color-id {
-      background: rgba(129, 140, 248, 0.2);
-      outline: 2px solid #818cf8;
-      outline-offset: -1px;
-    }
-    &.violation-both {
-      background: rgba(140, 0, 200, 0.3);
-      outline: 2px solid #a855f7;
-      outline-offset: -1px;
-    }
     &.is-game-changer {
       background: rgba(184, 0, 224, 0.07);
       animation: gc-pulse 2s ease-in-out infinite;
@@ -3661,7 +3640,7 @@ app-deck-detail {
 
     // A touch screen has no hover, so the buttons are drawn at rest there; a mouse shows them on
     // hover, and a key shows them while focus is in the row (.list-row:focus-within, below).
-    @include touch {
+    @include touch-capable {
       opacity: 1;
     }
   }
@@ -3692,8 +3671,6 @@ app-deck-detail {
     width: calc(40px * var(--card-zoom, 1));
     height: calc(56px * var(--card-zoom, 1));
     @include card-corners;
-    @include card-art-crop;
-    background-position: center top;
     flex-shrink: 0;
     cursor: pointer;
     position: relative;
@@ -3903,6 +3880,18 @@ app-deck-detail {
     margin: 0;
     font-size: calc(var(--type-min) * var(--text-scale, 1));
     color: var(--text-dim);
+    // A finger renames with the pencil, a mouse with a double click too.
+    .when-touch {
+      display: none;
+    }
+    @include touch {
+      .when-touch {
+        display: inline;
+      }
+      .when-mouse {
+        display: none;
+      }
+    }
     strong {
       color: var(--text-primary);
     }
@@ -3951,31 +3940,6 @@ app-deck-detail {
     @include free-bar-compact;
   }
 
-  // A Free arrange column's name shares its row with the column's buttons; the line takes
-  // the row under them.
-  .free-col-header .group-line {
-    order: 1;
-    flex: 1 0 60%;
-  }
-
-  // The name has the row beside its drag handle to itself, so a narrow column does not
-  // break it; rename sits with the line under it.
-  .free-col-header .free-col-label {
-    flex: 1 1 calc(100% - 3em);
-    min-width: 0;
-  }
-  .free-col-header .col-edit-hint {
-    order: 2;
-  }
-  // Remove sits on the second row, so the name also gets the room it kept at the top.
-  .free-col-header .free-col-label {
-    margin-inline-end: -14px;
-  }
-  .free-col-header .col-remove-btn {
-    top: auto;
-    bottom: 0;
-  }
-
   .groups-list.is-free {
     overflow-x: auto;
     overflow-y: hidden;
@@ -4012,6 +3976,14 @@ app-deck-detail {
     }
   }
 
+  // One card's width, for the component to read; it draws nothing and takes no room.
+  .free-card-probe {
+    position: absolute;
+    visibility: hidden;
+    pointer-events: none;
+    width: var(--deck-card-w);
+  }
+
   .free-col {
     flex: 0 0 calc(260px * var(--card-zoom, 1));
     min-width: calc(80px * var(--card-zoom, 1));
@@ -4022,6 +3994,34 @@ app-deck-detail {
 
     &.has-fixed-width {
       flex: 0 0 auto;
+      min-width: 0;
+      // A column widened to hold two cards side by side is a grid; a narrower one stays a
+      // stack. Drop markers sit on the insertion edge of a card and never consume a track
+      // (including the final marker).
+      &.is-wrapped:has(.free-card) {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(min(100%, var(--deck-card-w)), 1fr));
+        // No row gap: it would start this column's first card lower than its neighbours'.
+        column-gap: 8px;
+        align-content: start;
+        .free-col-header {
+          grid-column: 1 / -1;
+        }
+        .free-card {
+          min-width: 0;
+          margin-bottom: 8px;
+          --stack-overlap: 0px;
+        }
+        .drop-line {
+          display: none;
+        }
+        .drop-line.active + .free-card {
+          box-shadow: -3px 0 var(--accent-text);
+        }
+        .free-card:has(+ .drop-line.active + .col-resize-handle) {
+          box-shadow: 3px 0 var(--accent-text);
+        }
+      }
     }
     &.is-text-style {
       flex: 0 0 auto;
@@ -4088,104 +4088,74 @@ app-deck-detail {
   }
 
   .free-col-header {
-    flex-direction: row;
-    align-items: center;
-    column-gap: 4px;
-    padding-inline: 0 14px;
+    flex-shrink: 0;
     position: relative;
-    flex-shrink: 0;
-    flex-wrap: wrap;
-  }
-
-  .free-col-label {
-    cursor: default;
-    border-bottom: 1px dotted rgba(255, 255, 255, 0.15);
-    padding-bottom: 1px;
-    flex: 1 1 max-content;
-    min-width: 0;
-  }
-
-  .col-edit-hint {
-    font-size: calc(10px * var(--text-scale, 1));
-    color: var(--text-dim);
-    opacity: 0;
-    cursor: pointer;
-    transition:
-      opacity 0.15s,
-      color 0.15s;
-    flex-shrink: 0;
-    padding: 0 1px;
-    line-height: 1;
-    // A <button> (MtgEngine#92): no button chrome, and shown whenever it has keyboard focus.
-    background: none;
-    border: 0;
-    margin: 0;
-
-    .free-col-header:hover &,
-    &:focus-visible {
-      opacity: 1;
+    // Every column keeps the room of the board's tallest name (appLevelNames), so the pills,
+    // prices and first cards stay level.
+    .free-col-label {
+      min-height: calc(var(--col-name-lines, 1) * 1.2em);
     }
+    // A rename moves no card: the field lies over the heading.
+    .group-heading.is-renaming {
+      visibility: hidden;
+    }
+  }
+
+  .col-tools {
+    grid-area: tools;
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .col-edit-hint,
+  .col-remove-btn,
+  .col-drag-handle {
+    color: var(--text-dim);
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    flex-shrink: 0;
+    transition: color 0.15s;
+
     &:hover {
       color: var(--accent-text);
     }
+  }
+
+  // Real buttons with no chrome (MtgEngine#92), reachable by touch and keyboard.
+  .col-edit-hint,
+  .col-remove-btn {
+    background: none;
+    border: 0;
+    padding: 0;
+    line-height: 1;
+    cursor: pointer;
+    min-width: var(--ctl-h);
+    min-height: var(--ctl-h);
   }
 
   .col-drag-handle {
     cursor: grab;
-    color: var(--text-dim);
-    font-size: calc(11px * var(--text-scale, 1));
-    padding: 0 2px;
-    margin-right: 2px;
-    opacity: 0.3;
-    transition:
-      opacity 0.15s,
-      color 0.15s;
-    flex-shrink: 0;
+    padding-inline: 2px;
     user-select: none;
-
-    .free-col-header:hover & {
-      opacity: 1;
-    }
-    &:hover {
-      color: var(--accent-text);
-    }
   }
 
-  .col-remove-btn {
-    position: absolute;
-    right: 0;
-    top: 0;
-    background: none;
-    border: none;
-    color: var(--text-dim);
-    cursor: pointer;
-    font-size: calc(11px * var(--text-scale, 1));
-    padding: 0 2px;
-    line-height: 1;
-    opacity: 0;
-    transition:
-      opacity 0.15s,
-      color 0.15s;
-
-    .free-col-header:hover & {
-      opacity: 1;
-    }
-    &:hover {
-      color: #f87171;
-    }
+  .col-remove-btn:hover {
+    color: var(--danger-text);
   }
 
   .col-label-input {
+    position: absolute;
+    top: 0;
+    left: 0;
     width: 100%;
     background: var(--bg-surface);
     border: 1px solid rgba(167, 139, 250, 0.5);
     border-radius: 4px;
     color: var(--text-primary);
     font-family: var(--font-display);
-    font-size: calc(10px * var(--text-scale, 1));
+    // The heading's own size and case, so a rename does not change what it shows.
+    font-size: calc(16px * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
     padding: 3px 6px;
     outline: none;
   }
@@ -4252,62 +4222,6 @@ app-deck-detail {
       outline: 2px dashed rgba(184, 0, 224, 0.3);
       outline-offset: -2px;
     }
-    &.violation-banned {
-      outline: 2px solid #dc2626;
-      outline-offset: -1px;
-      animation: banned-pulse 2s ease-in-out infinite;
-      &::before {
-        font-family: 'bootstrap-icons';
-        content: '\f566';
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(120px * var(--text-scale, 1));
-        line-height: 1;
-        color: rgba(220, 38, 38, 0.5);
-        animation: banned-icon-pulse 2s ease-in-out infinite;
-        z-index: layers.local(20);
-        pointer-events: none;
-      }
-    }
-    &.violation-singleton {
-      outline: 2px solid #f97316;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(230, 120, 0, 0.4);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
-    &.violation-color-id {
-      outline: 2px solid #818cf8;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(129, 140, 248, 0.3);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
-    &.violation-both {
-      outline: 2px solid #a855f7;
-      outline-offset: -1px;
-      &::after {
-        content: '';
-        position: absolute;
-        inset: 0;
-        background: rgba(140, 0, 200, 0.4);
-        pointer-events: none;
-        z-index: layers.local(10);
-      }
-    }
     &.is-game-changer {
       animation: gc-pulse 2s ease-in-out infinite;
     }
@@ -4370,6 +4284,11 @@ app-deck-detail {
   .free-card.density-name,
   .visual-card.density-name {
     --stack-overlap: calc(140% - 32px);
+  }
+  // A marked name strip shows enough below the title bar to hold its triangle.
+  .visual-card.density-name:has(.rule-mark),
+  .free-card.density-name:has(.rule-mark) + .drop-line + .free-card.density-name {
+    --stack-overlap: calc(123% - 8px - 16px * var(--text-scale, 1));
   }
 
   // Negative margin on the TOP of subsequent stacked cards so the last card's
@@ -4459,26 +4378,13 @@ app-deck-detail {
   .groups-list.is-visual {
     flex-direction: row;
     align-items: flex-start;
-    // Never centre this row. It is the content of a horizontal scroller, and centring an
-    // overflowing flex line pushes the overflow out of *both* ends — the left one being
-    // unreachable, because scrollLeft cannot go below zero. The columns grow instead
-    // (see .cmc-group below), which fills the width without moving the start of the row.
+    // Derived groups reflow, authored Free arrange columns pan.
     justify-content: flex-start;
     gap: 12px;
     padding-bottom: 24px;
 
-    // Grow, never shrink. Growing shares out whatever width is left so the columns meet
-    // the right-hand edge instead of stopping short of it — the strip of empty board
-    // beside an open search panel was that leftover. Shrinking is off so a deck with more
-    // columns than fit still scrolls at full card size rather than squeezing them.
-    // The cap keeps a two-column board from stretching cards to absurd widths.
-    .cmc-group {
-      flex: 1 0 calc(140px * var(--card-zoom, 1));
-      max-width: calc(260px * var(--card-zoom, 1));
-    }
-
     .group-header {
-      margin-bottom: 8px;
+      margin-bottom: 4px;
     }
   }
 
@@ -4490,55 +4396,11 @@ app-deck-detail {
       flex: none;
       min-width: unset;
       width: 100%;
-      // The 260px cap on .groups-list.is-visual .cmc-group is a COLUMN cap: it stops a
-      // two-column board stretching its cards absurdly wide. Once the groups are stacked
-      // there are no columns for it to cap, and it leaves every full-width row ending far
-      // short of the board's right edge — measured at 260px inside a 1,210px list, so four
-      // fifths of a desktop screen sat empty.
-      //
-      // This used to be lifted only under $bp-phone, which was the same reasoning stopping
-      // one breakpoint too early: a phone reaches this arrangement because it defaults to
-      // vertical groups, not because it is narrow, and asking for vertical groups on a wide
-      // screen asks for exactly the same thing.
-      max-width: none;
-    }
-
-    .visual-stack {
-      flex-direction: row;
-      flex-wrap: wrap;
-      gap: 6px;
     }
 
     .visual-card {
-      flex: 0 0 auto;
-      width: calc(140px * var(--card-zoom, 1));
       --stack-overlap: 0px;
       margin-bottom: 0;
-    }
-
-    // Phone only, and deliberately so. The grid below fills a row exactly, but it only
-    // works because of how the stack is built at this size: tried on a wide board it
-    // produced eight tracks and collapsed seven of them, giving one card the full 1,210px.
-    // The wrapping row above already reaches both edges now that the cap is gone.
-    @include upto($bp-phone) {
-      // A grid, not a wrapping flex row: at a fixed 140px a card left 213px of the 353px
-      // group empty beside it, and wrapping only ever fills the width by accident. The
-      // track is the zoom size as a MINIMUM — as many cards as fit, then they share out
-      // what is left, so a row always reaches both edges.
-      //
-      // auto-FIT, not auto-fill: fit collapses the tracks a group has no card for, so a
-      // group holding one card gives that card the whole section instead of parking it in
-      // a 174px cell beside 174px of nothing. Groups with more cards than tracks are
-      // unaffected — a short last row keeps its cell size rather than stretching.
-      .visual-stack {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(calc(140px * var(--card-zoom, 1)), 1fr));
-        gap: 6px;
-      }
-
-      .visual-card {
-        width: auto;
-      }
     }
   }
 
@@ -4589,54 +4451,6 @@ app-deck-detail {
       transform: translateY(14px);
     }
 
-    &.violation-singleton .ct-art::after,
-    &.violation-color-id .ct-art::after,
-    &.violation-both .ct-art::after {
-      content: '';
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-      z-index: layers.local(10);
-    }
-    &.violation-banned {
-      outline: 2px solid #dc2626;
-      &::before {
-        font-family: 'bootstrap-icons';
-        content: '\f566';
-        position: absolute;
-        inset: 0;
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        font-size: calc(120px * var(--text-scale, 1));
-        line-height: 1;
-        color: rgba(220, 38, 38, 0.25);
-        text-shadow:
-          0 0 20px rgba(255, 80, 80, 1),
-          0 0 50px rgba(220, 38, 38, 0.9),
-          0 0 90px rgba(180, 20, 20, 0.6);
-        z-index: layers.local(20);
-        pointer-events: none;
-      }
-    }
-    &.violation-singleton {
-      outline: 2px solid #f97316;
-      .ct-art::after {
-        background: rgba(230, 120, 0, 0.4);
-      }
-    }
-    &.violation-color-id {
-      outline: 2px solid #818cf8;
-      .ct-art::after {
-        background: rgba(129, 140, 248, 0.3);
-      }
-    }
-    &.violation-both {
-      outline: 2px solid #a855f7;
-      .ct-art::after {
-        background: rgba(140, 0, 200, 0.4);
-      }
-    }
     &.is-game-changer {
       animation: gc-pulse 2s ease-in-out infinite;
     }
@@ -4838,51 +4652,6 @@ app-deck-detail {
     }
   }
 
-  // ---- Mana suggestions panel ------------------------------
-
-  .mana-panel-wrap {
-    width: 0;
-    flex-shrink: 0;
-    overflow: hidden;
-    background: var(--bg-surface);
-    display: flex;
-    flex-direction: column;
-    transition:
-      width 0.3s cubic-bezier(0.22, 1, 0.36, 1),
-      border-color 0.3s;
-    // Zero-width when closed: a transparent 1px border still occupies a column, and
-    // three closed drawers side by side read as a broken seam beside the board.
-    border-left: 0 solid transparent;
-
-    &.is-open {
-      width: 320px;
-      border-left: 1px solid var(--border-dim);
-      overflow-y: hidden;
-
-      // Full-screen sheet on a phone — see the card search panel for the reasoning.
-      @include upto($bp-phone) {
-        position: fixed;
-        inset: var(--nav-top) 0 0;
-        width: auto;
-        max-width: none;
-        z-index: layers.$z-drawer;
-        border-left: none;
-        box-shadow: 0 -8px 40px rgba(0, 0, 0, 0.6);
-        // Runs to the bottom edge, so its last row has to scroll clear of the home indicator.
-        @include safe-area-padding((bottom));
-      }
-    }
-
-    app-mana-suggest-panel {
-      width: 320px;
-      height: 100%;
-
-      @include upto($bp-phone) {
-        width: 100%;
-      }
-    }
-  }
-
   .refine-panel-wrap {
     width: 0;
     flex-shrink: 0;
@@ -4926,10 +4695,10 @@ app-deck-detail {
     }
   }
 
-  // ---- Side panel (collapsible column) ---------------------
+  // ---- Side panel (overlay) ---------------------
 
   .side-panel {
-    width: 300px;
+    width: min(46vw, calc(360px * var(--text-scale, 1)));
     flex-shrink: 0;
     overflow: hidden;
     background: var(--bg-deep);
@@ -4942,13 +4711,8 @@ app-deck-detail {
     visibility: hidden;
     // The drawer slides on transform only, always laid out at its open width (MtgEngine#645).
     // Its width used to tween from 0, so each frame laid the header and body out again at a
-    // few px and the close button sat outside the drawer. Open, it is a column beside the
-    // board; closed (and closing), it is out of the flow, over the board's right edge, where
-    // the open column stands. So the board gives up its room in one step as the drawer opens
-    // and takes it back in one step as the close starts, both on the click, and no empty
-    // column is left behind while the drawer slides out. The slide starts and ends one open
-    // width to the right, past `.detail-body`'s clipped edge. Visibility steps at the end of
-    // the close. Reduced motion needs nothing here: `html.reduce-motion` lets only opacity
+    // few px and the close button sat outside the drawer. The board keeps its full width.
+    // Visibility steps at the end of the close. Reduced motion needs nothing here: `html.reduce-motion` lets only opacity
     // tween. Sheets ease on `--ease-drawer` (the motion table, mtg-client#92).
     position: absolute;
     top: 0;
@@ -4966,7 +4730,6 @@ app-deck-detail {
     }
 
     &.is-open {
-      position: static;
       visibility: visible;
       transform: none;
       transition-delay: 0s;
@@ -4991,6 +4754,34 @@ app-deck-detail {
 
   .side-panel-header {
     @include drawer-header;
+    padding: 8px;
+  }
+
+  .panel-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1;
+    min-width: 0;
+    gap: 4px;
+
+    @container (width < 19em) {
+      flex-direction: column;
+    }
+    > button {
+      @include ctl-button;
+      @include ctl-tab-edge-forced('[aria-selected="true"]', 4px);
+      background: transparent;
+      padding: 4px 6px;
+      border: 0;
+      border-bottom: 2px solid transparent;
+      border-radius: 0;
+      flex: 1 0 max-content;
+      color: var(--text-secondary);
+      &[aria-selected='true'] {
+        color: var(--accent-text);
+        border-bottom-color: var(--accent);
+      }
+    }
   }
 
   // Only the body scrolls (MtgEngine#547). The whole drawer used to, so once the content ran
@@ -4998,6 +4789,7 @@ app-deck-detail {
   // other drawers (mana, suggest): a fixed header over a body that takes the rest. A scroll
   // container's automatic minimum height is 0, so the body shrinks to the drawer unasked.
   .side-panel-body {
+    overscroll-behavior: contain;
     flex: 1 1 auto;
     overflow-y: auto;
     scrollbar-color: var(--border-subtle) transparent;
@@ -5011,6 +4803,23 @@ app-deck-detail {
     &::-webkit-scrollbar-thumb {
       background: var(--border-subtle);
       border-radius: 2px;
+    }
+
+    // The Insights switch is the first thing in its tab panel. Stats scroll the body under
+    // it; Mana takes the room left and scrolls inside, as it did beside the switch.
+    // A class, not :has(): a :has() before > * restyled every tile the binder drew
+    // (MtgEngine#552).
+    &.insights-body {
+      display: flex;
+      flex-direction: column;
+      > * {
+        flex-shrink: 0;
+      }
+      > app-mana-suggest-panel {
+        flex: 1 1 0;
+        min-height: 0;
+        height: auto;
+      }
     }
   }
 
@@ -5042,17 +4851,14 @@ app-deck-detail {
     gap: 4px 8px;
   }
 
-  // A section title is the type floor, as the chart labels under it are (MtgEngine#731): its
-  // weight, capitals and tracking keep it above them.
+  // A section title stands above the chart labels under it (MtgEngine#731): sentence case on
+  // the control type scale, as the Mana view's headings are.
   .stats-header,
   .curve-header {
-    font-family: var(--font-display);
-    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    @include ctl-label;
     font-weight: 700;
-    letter-spacing: 0.18em;
-    text-transform: uppercase;
-    color: var(--text-dim);
-    margin-bottom: 10px;
+    color: var(--text-primary);
+    margin: 0 0 12px;
   }
 
   .curve-header {
@@ -5136,20 +4942,21 @@ app-deck-detail {
     color: #fff;
   }
 
-  // ============================================================
-  // Modal quantity controls
-  // ============================================================
-
-  // Deck actions flanking the art: Add Another rides above the image (extra-top slot),
-  // Remove sits below it. The in-deck count lives beside the card name (countRow).
-  @include modal-extra-chrome;
-
-  // ---- Format selector (header) ----------------------------
+  // ---- Format selector (Rules) ----------------------------
 
   .format-wrap {
+    margin: 16px 16px 0;
     position: relative;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .format-label {
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-secondary);
   }
 
   .format-caret {
@@ -5328,131 +5135,55 @@ app-deck-detail {
     flex-shrink: 0;
   }
 
+  .commander-body {
+    display: flex;
+    flex-direction: column;
+    > .cp-panel {
+      flex: 1 0 auto;
+      padding-top: 16px;
+      gap: 12px;
+    }
+    .cp-notes {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    app-secondary-commander {
+      margin-block: 0;
+    }
+    .cp-notes-limit:not(.at-limit) {
+      min-height: 0;
+    }
+    .cp-notes-textarea {
+      flex: 1 0 5lh;
+    }
+  }
+
   .cp-portrait-wrap {
     position: relative;
     transition: box-shadow 0.2s;
 
-    // No clip and no radius here any more: both existed to shape the overlay that used to
-    // cover the portrait. The portrait carries its own corners via `card-surface`, and the
-    // actions are now flow content below it, which a clip would shave.
-
-    &.is-cmdr-drop-target .cp-portrait {
+    &.is-cmdr-drop-target :is(.cp-portrait, .picture) {
       outline: 3px solid rgba(167, 139, 250, 0.9);
       box-shadow: 0 0 0 4px rgba(167, 139, 250, 0.2);
     }
-
-    // At full sheet width the card is 371 × 517 and fills a phone screen on its own, which
-    // pushed the controls to y=662 of a 667px viewport. Capped, the label, the card, its
-    // buttons and the notes all land above the fold.
-    // The card is capped and centred; the buttons under it keep the panel's one left edge.
-    @include upto($bp-phone) {
-      .cp-portrait {
-        max-width: 240px;
-        margin-inline: auto;
-      }
-    }
   }
 
-  .cp-portrait {
-    width: 100%;
-    @include card-surface;
-    @include card-art-crop;
-    background-position: center top;
-    cursor: pointer;
-    display: block;
-    transition: box-shadow 0.2s;
-
-    &:hover {
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
-    }
-
-    &.no-art {
-      background: linear-gradient(135deg, rgba(124, 58, 237, 0.2), rgba(30, 27, 75, 0.9));
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      cursor: pointer;
-    }
-
-    // The empty slot is a <button> (it opens the commander search): drawn as the card it was.
-    &:is(button) {
-      padding: 0;
-      margin: 0;
-      border: 0;
-      font: inherit;
-      color: inherit;
-
-      &:focus-visible {
-        outline: 2px solid var(--focus);
-        outline-offset: 2px;
-      }
-    }
+  .cp-saving {
+    margin: 8px 0 0;
+    font-size: calc(var(--type-min) * var(--text-scale, 1));
+    color: var(--text-secondary);
   }
 
-  // Under the card, always visible, on every device.
-  //
-  // These three were an overlay across the whole portrait, revealed on `:hover`, and that
-  // was wrong twice over. The reveal never fired at all: once the block moved under the
-  // `app-deck-detail` wrapper, `.cp-portrait-wrap:hover &` compiled to
-  // `.cp-portrait-wrap:hover app-deck-detail .cp-portrait-actions` — `&` is the *whole*
-  // parent selector, so the prefix landed in front of the component tag and the rule asked
-  // for the wrap to contain the component. It matched nothing, anywhere, on any device.
-  // And had it worked it still would not exist on touch, where nothing hovers.
-  //
-  // Meanwhile the invisible box kept `pointer-events: auto` over the entire card, so every
-  // click on the art hit a button nobody could see — dead centre was "Change", a few pixels
-  // lower was "Remove". Hence commanders coming off when you meant to look at the card.
-  // A control you cannot see is not a control, so these stopped being a hover affordance.
-  .cp-portrait-actions {
-    // View details on its own row, Change and Remove as a pair under it: no control alone
-    // on a row with room beside it, and the destructive one next to its own opposite.
-    // The pair shares the row in equal halves while both labels fit; when they do not (large
-    // text, a wide face, a narrow phone) the row wraps and each takes the full width, so a
-    // label never runs past its button (MtgEngine#547). A button grows from 0 but never
-    // shrinks below its own label, which is what makes the row wrap instead of clip. Just
-    // before they stack, the wider label keeps its own width and the other takes the rest.
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    padding: 8px 0 0;
-
-    > * {
-      flex: 1 1 0;
-      min-width: max-content;
-
-      @include touch {
-        min-height: $tap-min;
-      }
-    }
-
-    > :first-child {
-      flex-basis: 100%;
-    }
+  .empty-commander {
+    @include ctl-label;
+    margin: 0 0 8px;
   }
 
-  // The commander's three actions are the shared button: the control label at --ctl-h, one
-  // frame with the second commander's button under it (MtgEngine#521).
-  .cp-search-btn,
-  .cp-detail-btn-overlay,
-  .cp-clear-btn-overlay {
+  .cp-portrait.no-art {
     @include ctl-button;
-  }
-
-  .cp-clear-btn-overlay {
-    @include ctl-button-variant(danger);
-  }
-
-  // A menu button, not a typed field: its words are a button's size on touch too, where
-  // ctl-field takes 16 px. The repeated class outranks app-select-menu's own rule.
-  app-secondary-commander button.asm-btn.asm-btn.asm-btn[aria-expanded] {
-    font-size: calc(var(--ctl-font-size) * var(--text-scale, 1));
-  }
-
-  .cp-no-cmdr {
-    @include ctl-caption;
-    color: var(--text-dim);
-    text-align: center;
-    line-height: 1.8;
+    white-space: normal;
+    max-width: 100%;
   }
 
   .cp-name {
@@ -5657,6 +5388,27 @@ app-deck-detail {
     &::placeholder {
       color: var(--text-dim);
     }
+
+    // A saved copy's notes, until the latest arrive (MtgEngine#1110): readable, not writable.
+    &:read-only {
+      opacity: 0.6;
+      cursor: not-allowed;
+    }
+  }
+
+  .cp-notes-conflict {
+    margin: 8px 0 0;
+    font-size: calc(13px * var(--text-scale, 1));
+    color: var(--text-primary);
+
+    &:empty {
+      margin: 0;
+    }
+  }
+
+  .cp-notes-limit {
+    @include ctl-limit-note;
+    margin-top: 4px;
   }
 
   .cp-bracket-wrapper {
@@ -5678,8 +5430,9 @@ app-deck-detail {
     user-select: none;
     transition: filter 0.15s;
     // A <button> (it toggles the bracket guide, MtgEngine#92), drawn as the badge it was:
-    // full width, as the flex span was.
-    width: 100%;
+    // sized to its caption.
+    width: fit-content;
+    min-height: var(--ctl-h);
     margin: 0;
     line-height: inherit;
 
@@ -5936,31 +5689,6 @@ app-deck-detail {
   }
 }
 
-@keyframes banned-icon-pulse {
-  0%,
-  100% {
-    opacity: 0;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-@keyframes banned-pulse {
-  0%,
-  100% {
-    box-shadow:
-      0 0 0 1px rgba(220, 38, 38, 0.2),
-      0 0 6px rgba(220, 38, 38, 0.1);
-  }
-  50% {
-    box-shadow:
-      0 0 0 3px rgba(220, 38, 38, 1),
-      0 0 28px rgba(220, 38, 38, 0.8),
-      0 0 50px rgba(220, 38, 38, 0.35);
-  }
-}
-
 @keyframes gc-icon-pulse {
   0%,
   100% {
@@ -6093,6 +5821,17 @@ app-deck-detail {
 
 // ---- Card flip button -----------------------------------------
 //
+// Why a card breaks a rule, in the card window and the touch sheet (both may sit on <body>).
+.rule-reason {
+  color: var(--danger-text);
+  font-weight: 700;
+  text-align: center;
+}
+// Beside the art the actions share a row. The reason takes its own line, not part of theirs.
+.card-modal .modal-side-actions > :is(.rule-reason, [buildWarning]) {
+  flex: 1 0 100%;
+}
+
 // One definition for every flip button in the app. The collection grid called it
 // `.flip-btn` and the deck called it `.thumb-flip`, with rules that had already drifted
 // (a fixed corner radius against a zoom-scaled one). Top level rather than inside
@@ -6251,24 +5990,11 @@ app-collection-detail .card-tile {
   pointer-events: none;
 }
 
-// ---- Deck's card-modal controls -------------------------------
-//
-// Projected into <app-card-modal>, which ToBodyDirective re-parents to <body> — so these
-// nodes are NOT descendants of app-deck-detail and must not be nested under it.
-
-// ---- Deck's card-modal controls (top level, deliberately) -----
-//
-// These are projected into <app-card-modal>, which ToBodyDirective re-parents to <body>.
-// The projected nodes are therefore NOT descendants of app-deck-detail, so nesting them
-// under it — as the rest of that component's styles are — silently drops them.
-
-// ---- Card-modal projected chrome ------------------------------
-//
-// The add/remove controls the deck and search panels project into <app-card-modal> land
-// inside a modal that ToBodyDirective re-parents to <body> — so they are not descendants
-// of the projecting component, and a host-scoped @include never matches them. Emitted
-// once at top level, where the projected nodes actually live.
-@include modal-extra-chrome;
+.card-modal .modal-side-actions > .modal-counter {
+  padding: 0;
+  border: none;
+  background: none;
+}
 
 // ============================================================
 // Filter bars on a phone — the light touch
@@ -6376,6 +6102,12 @@ app-collection-detail .card-tile {
 
   app-card-search-panel .result-info {
     min-width: 56px;
+
+    // A reason takes the line, so the printing and add controls drop under it together
+    // instead of splitting around the words.
+    &:has(app-rule-words) {
+      flex-basis: calc(100% - 60px);
+    }
   }
 
   app-card-search-panel .set-static {
@@ -6410,6 +6142,11 @@ app-collection-detail .card-tile {
       order: 4;
       min-width: 0;
     }
+    // A failed reread and its Try again come first, at their own height (MtgEngine#1110).
+    > app-load-error.stale-rows {
+      order: 0;
+      flex: none;
+    }
 
     // The card columns must not widen the column beyond the screen: making .groups-area
     // a flex container let .groups-list size to its content, which pushed it off the
@@ -6426,7 +6163,7 @@ app-collection-detail .card-tile {
   // first block of its content (the mana panel's Current/Recommended comparison). While
   // a sheet is open the body takes the higher layer instead. Direct children only: the
   // side panel has its own `.is-open` sections nested inside it.
-  app-deck-detail .detail-body:has(> .is-open) {
+  app-deck-detail .detail-body.has-overlay {
     z-index: layers.$z-page-header-open;
   }
 
@@ -6587,7 +6324,6 @@ app-deck-detail .deck-building .detail-body {
 // Build stands over the page on computers; a drawer opened from its header stays on top.
 @include from($bp-nav) {
   app-deck-detail .deck-building .detail-body .side-panel.is-open {
-    position: relative;
     z-index: layers.$z-page-header-open;
   }
 }
@@ -6601,6 +6337,33 @@ app-deck-detail .deck-building .detail-body {
     }
   }
 }
+// The windows that hide the navbar take the offline line to the top of the screen.
+:root:has(.card-modal.is-sheet, app-keyword-sheet .kws-panel, app-seat-sheet) {
+  @include line-at-top;
+}
+@include upto($bp-phone) {
+  :root:has(app-background-picker) {
+    @include line-at-top;
+  }
+}
+@include short {
+  :root:has(app-collection-import .import-backdrop) {
+    @include line-at-top;
+  }
+}
+// Import deck, and the card search's filters sheet, fill the screen on a phone, upright or on
+// its side.
+@include upto($bp-phone) {
+  :root:has(app-deck-import-dialog .modal-overlay, app-build-search-tools .filter-sheet) {
+    @include line-at-top;
+  }
+}
+@include short-landscape {
+  :root:has(app-deck-import-dialog .modal-overlay, app-build-search-tools .filter-sheet) {
+    @include line-at-top;
+  }
+}
+
 @include upto($bp-nav) {
   app-deck-detail .deck-building > .detail-body {
     z-index: layers.$z-sheet-host;
@@ -6610,16 +6373,15 @@ app-deck-detail .deck-building .detail-body {
     > app-collection-undo {
       display: none;
     }
-    app-toast-container.at-top {
+    app-toast-container .toast-layer.at-top {
       top: auto;
       bottom: calc(var(--safe-bottom) + 74px);
     }
-    &:has(app-deck-build .collection-undo-banner) app-toast-container {
+    &:has(app-deck-build .collection-undo-banner) app-toast-container .toast-layer {
       bottom: calc(var(--safe-bottom) + 156px);
     }
-    app-toast-container .status-line {
-      top: var(--safe-top);
-    }
+    // Not under its container: an open dialog takes the line in (toast-layer.ts).
+    @include line-at-top;
     app-navbar {
       visibility: hidden;
     }
@@ -6659,6 +6421,19 @@ app-deck-list .deck-tools app-select-menu.sort-select-menu button.asm-btn[aria-e
 :where(app-deck-build) :where(button, select) {
   font: inherit;
 }
+// Build's Sort stands beside Filters: the same text and, at rest, the same edge.
+app-build-search-tools app-select-menu.sort button.asm-btn[aria-expanded] {
+  font-size: calc(13px * var(--text-scale, 1));
+  font-weight: 600;
+  &:not(.is-open) {
+    border-color: var(--ctl-border);
+  }
+}
+// The full hint fits the narrow drawer even when touch fields scale from 16 px.
+html[data-large-text] app-secondary-commander .si-input::placeholder {
+  font-size: calc(var(--type-min) * var(--text-scale, 1));
+}
+app-card-search-panel.find-commander,
 app-deck-build app-card-search-panel.workspace-panel {
   .tools .search-flag-btn {
     font-family: inherit;
@@ -6769,5 +6544,123 @@ app-deck-build app-card-search-panel.workspace-panel {
     flex-direction: column;
     max-height: none;
     overflow: visible;
+  }
+}
+
+// A saved copy's failed reread (MtgEngine#1110), on the deck and in the binder's Build: words and
+// button on one line while the words have room, so the cards start high on a short phone.
+:is(app-deck-detail, app-collection-detail) .detail-shell app-load-error[inline].stale-rows {
+  align-content: center;
+  padding: 4px 0;
+  // In a column (Build's head, the binder's side list) it keeps its own height.
+  flex: none;
+  width: 100%;
+
+  // From the left edge of what is under it, the button straight after the words: nothing floats.
+  justify-content: flex-start;
+  column-gap: 8px;
+
+  // The words take no more than they need. Without 190 px of room for them (one line) the
+  // button goes below, as in the binder's side list at desktop width.
+  .le-text {
+    flex: 1 1 calc(190px * var(--text-scale, 1));
+    max-width: max-content;
+    gap: 0;
+    text-align: left;
+    text-wrap: wrap;
+    line-height: 1.3;
+  }
+
+  // The meta size and 12 px sides leave the words one line beside the button on a 375px phone.
+  .empty-sub {
+    font-size: calc(12px * var(--text-scale, 1));
+  }
+  .le-action {
+    padding-inline: 12px;
+  }
+
+  @include from($bp-nav) {
+    column-gap: 16px;
+  }
+
+  // Large text on a small upright phone leaves some 120px under the header: the button comes
+  // first there, so it is on the screen as the page comes.
+  @media (max-height: 600px) and (orientation: portrait) {
+    [data-large-text] & .le-actions {
+      order: -1;
+    }
+  }
+}
+
+// A drawer covers the right of the cards only. Its space is overflow, outside the
+// row that distributes the width among the cards. Build has its own workspace.
+@include from($bp-nav) {
+  :is(app-deck-detail, app-collection-detail) .detail-body {
+    overflow: clip;
+    > :is(
+      .side-panel,
+      app-card-search-panel:not(.is-board),
+      .suggestions-panel-wrap,
+      .refine-panel-wrap
+    ) {
+      position: absolute;
+      top: var(--overlay-top, 0px);
+      bottom: 0;
+      right: 0;
+      z-index: layers.$z-drawer;
+      &.is-open {
+        box-shadow: var(--ctl-popover-shadow);
+        border-left: 1px solid var(--border-subtle);
+      }
+    }
+
+    > :is(app-card-search-panel:not(.is-board), .suggestions-panel-wrap, .refine-panel-wrap) {
+      transition: none;
+    }
+    > app-card-search-panel:not(.is-board):not(.is-open) {
+      visibility: hidden;
+    }
+    &.board-covered {
+      > :is(.grid-area, .groups-area:not(.is-free)) {
+        scroll-padding-right: var(--board-cover);
+        &::after {
+          content: '';
+          display: block;
+          flex: none;
+          width: calc(100% + var(--board-reserve));
+          height: 0;
+        }
+        > .board-row,
+        > app-card-grid-filters {
+          position: sticky;
+          left: calc(-1 * var(--page-x));
+        }
+        > app-card-grid-filters {
+          left: calc(var(--filter-left) - var(--page-x));
+        }
+        // Those rows are pinned, so focus on their controls must not pan the board to clear
+        // the drawer's scroll padding.
+        > .board-row *,
+        > app-card-grid-filters * {
+          scroll-margin-right: calc(-1 * var(--board-cover));
+        }
+      }
+      // That room is panned by wheel, touch and focus. Its scrollbar would take 15 px of the
+      // board's height for as long as the drawer is open.
+      > :is(.grid-area, .groups-area:not(.is-free))::-webkit-scrollbar:horizontal,
+      .groups-list.is-free.fits-width::-webkit-scrollbar:horizontal {
+        height: 0;
+      }
+      .groups-list.is-free > .col-insert-line:last-child {
+        position: relative;
+        &::after {
+          content: '';
+          position: absolute;
+          left: 100%;
+          width: var(--board-reserve);
+          height: 1px;
+        }
+      }
+    }
   }
 }

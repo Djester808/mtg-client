@@ -323,7 +323,8 @@ describe('CollectionBulkToolsComponent dialog', () => {
     removeButton().click();
     await settle();
     confirmButton('.confirm-ok').click();
-    await settle();
+    // Not settle(): the request's 20 s limit is a pending timer until it is answered.
+    fixture.detectChanges();
     expect(removeButton().classList).toContain('is-loading');
     expect(submit().classList).not.toContain('is-loading');
     expect(removeButton().getAttribute('aria-label')).toBe('Removing…');
