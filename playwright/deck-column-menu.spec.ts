@@ -207,14 +207,12 @@ test('hover, open and focus paint a small box on the dots that covers no letter'
       expect.soft(Math.abs(col.offCentre), where).toBeLessThanOrEqual(1);
       expect.soft(col.covered, where).toBeLessThanOrEqual(0);
       expect.soft(col.box[0], where).toBeLessThan(28);
-      expect
-        .soft(col.button, where)
-        .toEqual({
-          fill: expect.stringMatching(/, 0\)$/),
-          border: 0,
-          shadow: 'none',
-          ring: 'none',
-        });
+      expect.soft(col.button, where).toEqual({
+        fill: expect.stringMatching(/, 0\)$/),
+        border: 0,
+        shadow: 'none',
+        ring: 'none',
+      });
     }
   };
   await trigger.focus();
