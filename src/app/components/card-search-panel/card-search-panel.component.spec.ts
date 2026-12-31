@@ -954,31 +954,160 @@ describe('CardSearchPanelComponent — eager printing load & auto-select', () =>
     expect(component.searchSelectedScryfallId.get('oracle-2')).toBe('scry-for-oracle-2');
   }));
 
-  it('auto-selects the first printing (newest set) when card has multiple printings', fakeAsync(() => {
-    initComponent(fixture);
-    printings.fetch.and.returnValue(of([makePrinting('scry-1'), makePrinting('scry-2')]));
+  const usual = { ...makePrinting('usual', 'm3c'), imageUriSmall: 'usual.jpg' };
+  const match = {
+    ...makePrinting('match', 'sld'),
+    imageUriSmall: 'match.jpg',
+    imageUriNormal: 'large.jpg',
+    prices: { usd: 2.5 } as PrintingDto['prices'],
+  };
+  const result = { ...makeCard(), ...match, manaCost: '{2}', oracleText: '', oracleId: 'signet' };
 
-    component.searchText.setValue('rat');
+  function search(query: string, card: CardDto = result) {
+    gameApi.searchCards.and.returnValue(of([card]));
+    component.searchText.setValue(query);
     tick(400);
+  }
 
-    // The server orders printings newest set first, so [0] is the most recent.
-    expect(component.searchSelectedScryfallId.get('oracle-0')).toBe('scry-1');
+  it('keeps the second printing on the row, tile and preview without sorting the picker', fakeAsync(() => {
+    initComponent(fixture);
+    printings.seed('signet', [usual, match]);
+    search('signet');
+    expect(component.cardImage(result)).toBe('match.jpg');
+    expect(component.tileImage(result)).toBe('large.jpg');
+    expect(component.selectedPrinting('signet')?.prices?.usd).toBe(2.5);
+    expect(component.printingOptions('signet').map((p) => p.value)).toEqual(['usual', 'match']);
+    component.openPreview(result);
+    expect(component.previewScryfallId).toBe('match');
   }));
 
-  it('replaces old auto-selections when a new search starts', fakeAsync(() => {
+  it('takes the new set for the same card even with cached printings', fakeAsync(() => {
     initComponent(fixture);
-    printings.fetch.and.returnValue(of([makePrinting('scry-only')]));
-    component.searchText.setValue('rat');
-    tick(400);
-    expect(component.searchSelectedScryfallId.get('oracle-0')).toBe('scry-only');
+    printings.seed('signet', [usual, match]);
+    const prior = { ...result, ...usual, manaCost: '{2}', oracleText: '' };
+    search('signet s:m3c', prior);
+    expect(component.cardImage(component.results[0])).toBe('usual.jpg');
+    search('signet s:sld');
+    expect(component.cardImage(component.results[0])).toBe('match.jpg');
+  }));
 
-    printings.fetch.and.returnValue(of([makePrinting('scry-1'), makePrinting('scry-2')]));
-    component.searchText.setValue('bolt');
+  it('keeps a picked printing through Load more and opens it from the sheet', fakeAsync(() => {
+    initComponent(fixture);
+    const picked = makePrinting('picked');
+    printings.seed('signet', [usual, match, picked]);
+    const more = { ...result, oracleId: 'more' };
+    printings.seed('more', [usual, match]);
+    gameApi.searchCards.and.returnValues(
+      of([result, ...makeCards(component.PAGE_SIZE - 1)]),
+      of([more]),
+    );
+    component.searchText.setValue('s:sld or s:m3c');
     tick(400);
+    component.onSetChange('signet', 'picked');
+    component.loadMore();
+    tick(10);
+    expect(component.results.length).toBe(component.PAGE_SIZE + 1);
+    expect(component.selectedPrinting('signet')).toBe(picked);
+    expect(component.selectedPrinting('more')).toBe(match);
+    component.openPreviewFromSheet(result);
+    expect(component.previewScryfallId).toBe('picked');
+  }));
 
-    // The selection map was cleared, then re-defaulted. oracle-0's printings are already
-    // cached from the first search, so its default comes from that cache — not a refetch.
-    expect(component.searchSelectedScryfallId.get('oracle-0')).toBe('scry-only');
+  it('uses the row for Add, drag and the open window until a list missing it supplies a fallback', fakeAsync(() => {
+    initComponent(fixture);
+    const answer = new Subject<PrintingDto[]>();
+    printings.fetch.and.returnValue(answer);
+    const add = spyOn(component.cardAdd, 'emit');
+    search('signet r:rare');
+    component.addCard(result);
+    expect(add).toHaveBeenCalledWith(jasmine.objectContaining({ scryfallId: 'match' }));
+    const dataTransfer = new DataTransfer();
+    const source = document.createElement('div');
+    source.ondragstart = (e) => component.onDragStart(result, e);
+    source.dispatchEvent(new DragEvent('dragstart', { dataTransfer }));
+    expect(dataTransfer.getData('application/x-search-card')).toContain('"scryfallId":"match"');
+    component.openPreview(result);
+    expect(component.previewScryfallId).toBe('match');
+    component.addPreviewCard();
+    expect(add.calls.count()).toBe(2);
+    answer.next([usual, makePrinting('third')]);
+    expect(component.previewScryfallId).toBe('usual');
+    expect(component.cardImage(result)).toBe('usual.jpg');
+    component.addCard(result);
+    expect(add.calls.mostRecent().args[0]?.scryfallId).toBe('usual');
+  }));
+
+  it('counts and adds only the foil printing before and after the list arrives', fakeAsync(() => {
+    initComponent(fixture);
+    const foil = { ...result, finishes: ['foil'] as ['foil'] };
+    const answer = new Subject<PrintingDto[]>();
+    printings.fetch.and.returnValue(answer);
+    const add = spyOn(component.cardAdd, 'emit');
+    component.ownedCards = [usual, match].map(
+      (p, i) =>
+        ({
+          oracleId: 'signet',
+          scryfallId: p.scryfallId,
+          quantity: 0,
+          quantityFoil: i + 1,
+          language: 'en',
+        }) as CollectionCardDto,
+    );
+    search('s:sld', foil);
+    for (const loaded of [false, true]) {
+      if (loaded) answer.next([usual, { ...match, finishes: ['foil'] }]);
+      expect(component.counterFinishes('signet')).toEqual(['foil']);
+      expect(component.counterRow('signet')?.quantityFoil).toBe(2);
+      component.addCard(foil);
+      expect(add).toHaveBeenCalledWith(
+        jasmine.objectContaining({ scryfallId: 'match', foil: true }),
+      );
+      add.calls.reset();
+    }
+  }));
+
+  it('flies the row art of an older response whose own printing is added', fakeAsync(() => {
+    initComponent(fixture);
+    printings.seed('signet', [usual, match]);
+    const old = makeCard({
+      oracleId: 'signet',
+      setCode: 'sld',
+      collectorNumber: '1',
+      imageUriArtCrop: 'crop.jpg',
+    });
+    search('signet', old);
+    const add = spyOn(component.cardAdd, 'emit');
+    const row = document.createElement('div');
+    row.className = 'result-row';
+    row.innerHTML = '<div class="result-art"></div>';
+    component.addCard(old, { currentTarget: row } as unknown as Event);
+    expect(add.calls.mostRecent().args[0]?.flight?.imageUrl).toBe('crop.jpg');
+    component.onSetChange('signet', 'usual');
+    component.addCard(old, { currentTarget: row } as unknown as Event);
+    expect(add.calls.mostRecent().args[0]?.flight?.imageUrl).toBe('usual.jpg');
+  }));
+
+  it('files nothing and marks the picker until a response without an id has its list', fakeAsync(() => {
+    initComponent(fixture);
+    const answer = new Subject<PrintingDto[]>();
+    printings.fetch.and.returnValue(answer);
+    const add = spyOn(component.cardAdd, 'emit');
+    const old = makeCard({ oracleId: 'signet', setCode: 'sld', collectorNumber: '1' });
+    search('signet', old);
+    component.addCard(old);
+    expect(add).not.toHaveBeenCalled();
+    expect(component.addErrors.has('signet')).toBeTrue();
+    answer.next([usual, match]);
+    component.addCard(old);
+    expect(add).toHaveBeenCalledOnceWith(jasmine.objectContaining({ scryfallId: 'match' }));
+    expect(component.addErrors.has('signet')).toBeFalse();
+  }));
+
+  it('matches the set and number for older search responses without a printing id', fakeAsync(() => {
+    initComponent(fixture);
+    printings.seed('signet', [usual, match]);
+    search('signet', makeCard({ oracleId: 'signet', setCode: 'sld', collectorNumber: '1' }));
+    expect(component.selectedPrinting('signet')).toBe(match);
   }));
 });
 

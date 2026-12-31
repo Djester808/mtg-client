@@ -196,8 +196,23 @@ export class DeckBuildComponent implements OnInit {
     }
     this.state.change(row, delta);
   }
+  /**
+   * The deck's row for the result's printing. Until a result without an id has its list,
+   * no printing is known yet, so the first held row stands for it.
+   */
+  searchRow(card: CardDto) {
+    const rows = this.state.byOracle().get(card.oracleId);
+    // A result that names neither an id nor a number says nothing about its printing.
+    if (!card.scryfallId && !card.collectorNumber) return rows?.[0];
+    const id = this.panel.searchSelectedScryfallId.get(card.oracleId) ?? card.scryfallId;
+    return id ? rows?.find((row) => row.scryfallId === id) : rows?.[0];
+  }
+
   searchEdit(card: CardDto, delta: 1 | -1, printing?: string) {
-    const current = this.state.byOracle().get(card.oracleId)?.[0];
+    // The count is the deck's, so minus takes a held copy when this printing is not held.
+    const current =
+      this.searchRow(card) ??
+      (delta < 0 ? this.state.byOracle().get(card.oracleId)?.[0] : undefined);
     // mutation-gate equivalent `delta <= 0`: Search row steps and the two preview bindings pass only -1 or 1.
     if (delta < 0 && this.panel.deckCount(card.oracleId) === 1) {
       const button = document.activeElement
@@ -207,13 +222,12 @@ export class DeckBuildComponent implements OnInit {
     }
     // mutation-gate equivalent `delta >= 0`: The preview passes 1 or -1 and the row emits the same two steps.
     if (delta > 0) this.panel.saveSearchTerm(card.name);
-    this.state.fromSearch(
-      card,
-      delta,
+    const id =
       printing ??
-        current?.scryfallId ??
-        this.panel.searchSelectedScryfallId.get(card.oracleId) ??
-        null,
-    );
+      current?.scryfallId ??
+      this.panel.searchSelectedScryfallId.get(card.oracleId) ??
+      card.scryfallId ??
+      null;
+    this.state.fromSearch(card, delta, id, this.panel.defaultFinish(card, id));
   }
 }

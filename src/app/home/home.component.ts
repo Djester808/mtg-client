@@ -30,6 +30,7 @@ import { CardDto, PrintingDto } from '../models/card.models';
 import { CardApiService } from '../services/card-api.service';
 import { PrintingsService } from '../services/printings.service';
 import { ManaCostComponent } from '../components/mana-cost/mana-cost.component';
+import { shownPrintingId } from '../components/card-modal/card-modal-price.pipe';
 import { CardModalComponent } from '../components/card-modal/card-modal.component';
 import { CardSearchBase } from '../components/card-search-base';
 import { FilterFacetsComponent } from '../components/filter-facets/filter-facets.component';
@@ -216,16 +217,15 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
     this.modalFlipped = false;
     const cached = this.printings.cached(card.oracleId);
     this.modalPrintings = cached ?? [];
-    this.modalViewScryfallId = cached?.[0]?.scryfallId ?? null;
+    this.modalViewScryfallId = shownPrintingId(this.modalPrintings, card);
     if (!cached) {
       this.printings
         .get(card.oracleId)
         .pipe(takeUntil(this.destroy$))
         .subscribe((printings) => {
-          if (this.selectedCard?.oracleId === card.oracleId) {
+          if (this.selectedCard === card) {
             this.modalPrintings = printings;
-            if (!this.modalViewScryfallId && printings.length)
-              this.modalViewScryfallId = printings[0].scryfallId;
+            this.modalViewScryfallId = shownPrintingId(printings, card, this.modalViewScryfallId);
           }
           this.cdr.markForCheck();
         });
