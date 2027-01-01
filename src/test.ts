@@ -7,16 +7,17 @@ import {
 } from '@angular/platform-browser-dynamic/testing';
 import { forgetWaits } from './app/utils/http-error.utils';
 import { endPress } from './app/utils/held-while-pressed';
-import { keepPage } from './testing/page-left-clean';
+import { hideRunReport, keepPage } from './testing/page-left-clean';
 
 getTestBed().initTestEnvironment(BrowserDynamicTestingModule, platformBrowserDynamicTesting());
+hideRunReport(document, location.pathname);
 
 // TestBed can destroy a fixture after the spec's own afterEach. Its exit copy
 // then loses its scoped positioning and pushes the next fixture down the page.
 // Finish the real exit so its timer, pending entry and any wrapper go too.
 // A reporter hears of the end after every afterEach and TestBed's teardown, so the page is
 // put back last.
-let restorePage: () => Element[];
+let restorePage: () => void;
 jasmine.getEnv().addReporter({
   specStarted() {
     restorePage = keepPage(document);
