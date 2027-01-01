@@ -188,13 +188,15 @@ export function setLayouts({ bars, points, total, tailCount, rest }: TileModel, 
       tries.push([...points.slice(0, keep), rest(points.slice(keep))]);
     const maps = tries.map((tiles) => tileLayout(tiles, aspect));
     // Last, for a name that no side by side map has room for: a tall aspect stacks the leader over
-    // the other group, or over the rest of them, each across the whole width.
-    if (points.length === 2 || folds) {
+    // the others (or over the rest of them, where they fold), each across the whole width.
+    if (points.length > 1) {
       const [leader, ...others] = points;
-      const lower = others.length > 1 ? rest(others) : others[0];
       const size = (p: TilePoint) => p.area ?? p.value;
-      const area = Math.max(size(lower), STACKED * size(leader));
-      maps.push(tileLayout([leader, { ...lower, area }], 0.1));
+      const lower = (folds ? [rest(others)] : others).map((p) => ({
+        ...p,
+        area: Math.max(size(p), STACKED * size(leader)),
+      }));
+      maps.push(tileLayout([leader, ...lower], 0.1));
     }
     return maps;
   }

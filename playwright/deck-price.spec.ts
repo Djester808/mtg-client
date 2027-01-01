@@ -529,15 +529,11 @@ for (const [deck, rows] of Object.entries(lopsided))
         await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
         await capture(page, `price-lopsided-${deck.replace(' ', '-')}-${face}-${scale}`);
         const where = `${face} ${scale * 100}%`;
-        // Three groups never fold: a map that cannot name them all gives way to Bars, as all do at
-        // 200% text on a phone. Elsewhere it depends on the face and the width.
-        const three = deck === 'three groups';
-        const phoneLarge = scale === 2 && info.project.name === 'se-375';
-        if (three && (phoneLarge || !(await page.locator(tiles).count())))
-          await barsInstead(page, where);
-        else {
-          await expect.poll(() => page.locator(tiles).count(), where).toBeGreaterThan(1);
+        // Three groups never fold. At 100% all are tiles. At 200% a map that cannot name them all
+        // gives way to Bars; whether it can depends on the face and the width.
+        if (scale === 1 || (await page.locator(tiles).count())) {
+          await expect(page.locator(tiles), where).toHaveCount(rows.length);
           await wholeWords(page, where);
-        }
+        } else await barsInstead(page, where);
       }
     });

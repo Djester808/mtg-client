@@ -129,7 +129,29 @@ describe('Insights set areas', () => {
     }));
     const rest = () => ({ ...p('Rest', 46), key: 'Rest', tail: true, name: '' });
     const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
-    expect(layouts.map((l) => l.map((t) => t.label))).toEqual([['G0', 'G1', 'G2']]);
+    expect(layouts.map((l) => l.map((t) => t.label))).toEqual([
+      ['G0', 'G1', 'G2'],
+      ['G0', 'G1', 'G2'],
+    ]);
+  });
+
+  it('stacks three money groups, each across the whole width, as the last map', () => {
+    const points = [97, 2, 1].map((value, i) => ({
+      ...p('G' + i, value),
+      key: 'G' + i,
+      tail: false,
+      name: 'G' + i,
+    }));
+    const rest = () => ({ ...p('Rest', 3), key: 'Rest', tail: true, name: '' });
+    const layouts = setLayouts({ bars: false, total: 100, tailCount: 0, points, rest }, 1);
+    const stacked = layouts[layouts.length - 1];
+    expect(stacked.map((t) => [t.label, t.w])).toEqual([
+      ['G0', 100],
+      ['G1', 100],
+      ['G2', 100],
+    ]);
+    // The small ones keep the height the lower tile of two has: room for a name and its amount.
+    for (const lower of stacked.slice(1)) expect(lower.h / stacked[0].h).toBeCloseTo(0.45, 9);
   });
 
   it('offers a last money map with the leader across the whole width', () => {
