@@ -328,6 +328,10 @@ tbody th span {
     min-width: 0;
     margin: 0;
   }
+  // The room trails the count, so a share that drops under it starts at the edge.
+  td b {
+    margin-inline-end: 0.4em;
+  }
 }
 .stats-extra-row {
   display: flex;

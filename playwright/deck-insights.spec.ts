@@ -346,7 +346,9 @@ for (const face of ['system', 'dejavu'] as const) {
               const a = words(count);
               const b = words(share);
               const gap = parseFloat(getComputedStyle(td).fontSize);
-              return b.top >= a.bottom - 1 && a.width + b.width + gap <= td.clientWidth;
+              const under = b.top >= a.bottom - 1;
+              // Side by side, the two must not read as one number.
+              return under ? a.width + b.width + gap <= td.clientWidth : b.left - a.right < gap / 4;
             }).length,
         );
         expect(parted, where).toBe(0);
