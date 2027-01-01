@@ -8,6 +8,7 @@ import { provideStore, Store } from '@ngrx/store';
 import { appMetaReducers, appReducers, AuthActions } from '..';
 import { authInterceptor } from '../../interceptors/auth.interceptor';
 import { clearAuth, saveAuth } from '../../services/auth-storage';
+import { OfflineReadCache } from '../../services/offline-read-cache.service';
 import { AuthEffects } from './auth.effects';
 
 // MtgEngine#1206: Ann's page signs out once, while another tab keeps Bob signed in.
@@ -30,6 +31,8 @@ describe('A second sign-out of one page', () => {
         provideHttpClientTesting(),
         provideStore(appReducers, { metaReducers: appMetaReducers }),
         provideEffects(AuthEffects),
+        // The real one keeps its database open, and a later spec then waits on it.
+        { provide: OfflineReadCache, useValue: { clear: () => Promise.resolve() } },
       ],
     });
     http = TestBed.inject(HttpTestingController);
