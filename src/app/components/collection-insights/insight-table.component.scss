@@ -30,16 +30,17 @@ td {
     white-space: nowrap;
   }
 }
-// In em: rem and the text scale both grow the type, and the two together took the names' room.
+// rem alone: the root type already carries the text scale, and scaling these twice took the
+// names' room.
 @container figures (width >= 17em) {
   table {
     table-layout: fixed;
   }
   th:not(:first-child) {
-    width: 5em;
+    width: 4rem;
   }
   .money th:last-child {
-    width: 7.5em;
+    width: 6rem;
   }
 }
 tbody tr {
