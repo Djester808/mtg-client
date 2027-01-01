@@ -46,15 +46,17 @@
 
   // A short, wide window has no height for that at 200% text: 88 px at 100% and the text's
   // share, which still holds the field whole and leaves the actions and a refusal in view.
-  @media (max-height: 599px) and (min-width: $bp-phone) {
-    min-height: calc(48px + 40px * var(--text-scale, 1));
-  }
+  @include height-upto($bp-dialog-short) {
+    @include from($bp-phone) {
+      min-height: calc(48px + 40px * var(--text-scale, 1));
+    }
 
-  // A short, narrow window stacks the three actions, 240 px at 200% text, and 320x568 leaves
-  // the form 360: a taller body pushed Remove and half of the action under the dialog's foot
-  // until the form was scrolled.
-  @media (max-height: 599px) and (max-width: #{$bp-phone - 1px}) {
-    min-height: calc(40px + 36px * var(--text-scale, 1));
+    // A short, narrow window stacks the three actions, 240 px at 200% text, and 320x568 leaves
+    // the form 360: a taller body pushed Remove and half of the action under the dialog's foot
+    // until the form was scrolled.
+    @include upto($bp-phone) {
+      min-height: calc(40px + 36px * var(--text-scale, 1));
+    }
   }
 }
 
@@ -76,12 +78,14 @@
 
   // A short, wide window (667x375) has width for one row and no height for three: stacked
   // at 200% text, the actions and a whole field did not both fit.
-  @media (max-height: 599px) and (min-width: $bp-phone) {
-    flex-wrap: nowrap;
-    padding-block: 8px;
+  @include height-upto($bp-dialog-short) {
+    @include from($bp-phone) {
+      flex-wrap: nowrap;
+      padding-block: 8px;
 
-    button {
-      flex: 1 1 auto;
+      button {
+        flex: 1 1 auto;
+      }
     }
   }
 }
