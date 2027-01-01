@@ -52,25 +52,34 @@
           <summary class="disclosure-row">
             Read chart values<i class="bi bi-chevron-down disclosure-marker" aria-hidden="true"></i>
           </summary>
-          <dl>
-            @for (point of model.scatter; track point.entry.name) {
-              <div>
-                <dt>
-                  @if (point.entry.card; as card) {
-                    <button type="button" class="scatter-card" (click)="preview.emit(card)">
-                      {{ point.entry.name }}
-                    </button>
-                  } @else {
-                    {{ point.entry.name }}
-                  }
-                </dt>
-                <dd>
-                  {{ point.entry.synergy | percent: '1.0-1' }} synergy ·
-                  {{ point.entry.inclusion | percent: '1.0-1' }} inclusion
-                </dd>
-              </div>
-            }
-          </dl>
+          <div class="values">
+            <table aria-label="Synergy and inclusion">
+              <thead class="sr-only">
+                <tr>
+                  <th scope="col">Card</th>
+                  <th scope="col">Synergy</th>
+                  <th scope="col">Inclusion</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (point of model.scatter; track point.entry.name) {
+                  <tr>
+                    <td>
+                      @if (point.entry.card; as card) {
+                        <button type="button" class="scatter-card" (click)="preview.emit(card)">
+                          {{ point.entry.name }}
+                        </button>
+                      } @else {
+                        {{ point.entry.name }}
+                      }
+                    </td>
+                    <td>{{ point.entry.synergy | percent: '1.0-1' }} synergy</td>
+                    <td>{{ point.entry.inclusion | percent: '1.0-1' }} inclusion</td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
         </details>
       </section>
     }

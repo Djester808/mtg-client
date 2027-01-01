@@ -153,8 +153,8 @@ function faults(page: Page) {
     }
     for (const link of Array.from(document.querySelectorAll('.related a')))
       broken(link, document.querySelector('.related')!.clientWidth);
-    for (const term of Array.from(document.querySelectorAll('.scatter dt'))) {
-      broken(term, term.closest('dl')!.clientWidth);
+    for (const term of Array.from(document.querySelectorAll('.scatter td:first-child'))) {
+      broken(term, term.closest('table')!.clientWidth);
     }
     return found;
   });
@@ -190,6 +190,8 @@ for (const [kind, path] of Object.entries(PAGES)) {
       if (await page.locator('.community-charts').count()) {
         await page.locator('.community-charts > summary').click();
         await page.locator('.scatter summary').click();
+        // The chart values are checked below, so there must be some to check.
+        await expect(page.locator('.scatter td:first-child')).toHaveCount(NAMES.length);
       }
       for (const view of ['rows', 'grid']) {
         if (view === 'grid') {
@@ -294,7 +296,8 @@ test('the Add dialog buttons are as tall as its fields, before and after a card 
   });
 });
 
-/** The weaker of the border's contrasts with the button's fill and with the dialog's. */
+/** The weaker of the border's contrasts with the button's fill and with the dialog's. A filled
+ * button, whose border is its fill, has its edge against the dialog only. */
 function edgeContrast(button: Locator) {
   return button.evaluate((el) => {
     const light = (color: string) => {
@@ -311,9 +314,12 @@ function edgeContrast(button: Locator) {
       return (high + 0.05) / (low + 0.05);
     };
     const style = getComputedStyle(el);
-    return Math.min(
-      ratio(style.borderTopColor, style.backgroundColor),
-      ratio(style.borderTopColor, getComputedStyle(el.closest('.explore-dialog')!).backgroundColor),
+    const outside = ratio(
+      style.borderTopColor,
+      getComputedStyle(el.closest('.explore-dialog')!).backgroundColor,
     );
+    return style.borderTopColor === style.backgroundColor
+      ? outside
+      : Math.min(ratio(style.borderTopColor, style.backgroundColor), outside);
   });
 }

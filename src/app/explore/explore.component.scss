@@ -320,6 +320,21 @@
     button {
       @include ctl-button;
     }
+    button.main-action {
+      @include ctl-button-variant(primary);
+    }
+  }
+}
+// A card's button, signed in or out: one shared control, as high as the fields
+// (MtgEngine#1199).
+.explore-page {
+  button.add-card,
+  a.add-card {
+    @include form-edge;
+    @include ctl-button;
+    @include ctl-wrap;
+    text-decoration: none;
+    color: var(--text-primary);
   }
 }
 @include upto($bp-phone) {
@@ -418,6 +433,11 @@
   }
   .entry-body {
     column-gap: 10px;
+  }
+  // At large text the button goes under the name, so the figures have the width for two a line
+  // (MtgEngine#1199). In the card grid the column sets the width, not this.
+  .entries:not(.card-grid) .entry-info {
+    flex-basis: 16ch;
   }
   .card-grid {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(12ch + 18px), 46%)), 1fr));

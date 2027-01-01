@@ -1,20 +1,18 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/figure-table' as *;
 :host {
   container: figures / inline-size;
 }
+@include figure-table;
 table {
   width: 100%;
   max-width: calc(17rem * var(--text-scale, 1));
   &.money {
     max-width: 34rem;
   }
-  border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
 }
 th,
 td {
-  text-align: left;
-  padding: 6px 4px;
   .money &:not(:first-child) {
     text-align: right;
   }
@@ -23,12 +21,6 @@ th {
   color: var(--text-secondary);
   font-weight: 500;
   overflow-wrap: normal;
-}
-td {
-  border-top: 1px solid var(--border-dim);
-  &:not(:first-child) {
-    white-space: nowrap;
-  }
 }
 @container figures (width >= 17em) {
   table {
@@ -43,7 +35,6 @@ td {
 }
 tbody tr {
   position: relative;
-  height: var(--ctl-h);
   &:has(.chart-action) {
     cursor: pointer;
     @include can-hover {

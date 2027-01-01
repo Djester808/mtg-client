@@ -1,4 +1,5 @@
 @use '../../../styles/breakpoints' as *;
+@use '../../../styles/figure-table' as *;
 .community-charts {
   margin: 18px 0;
   border: 1px solid var(--border-subtle);
@@ -17,10 +18,19 @@ h2 {
   font-size: calc(16px * var(--text-scale, 1));
   margin: 10px 0;
 }
+// Charts stay together at the left, each as narrow as the collection's count table, so a value
+// stands close to its name (MtgEngine#1199).
 .chart-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  grid-template-columns: repeat(
+    auto-fill,
+    minmax(min(100%, 240px), calc(17rem * var(--text-scale, 1)))
+  );
   gap: 20px;
+  // A phone has one column and fills it.
+  @include upto($bp-phone) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 section {
   min-width: 0;
@@ -91,13 +101,68 @@ circle:focus {
   max-height: 360px;
 }
 
+
+// The chart values: the collection's figure table. It is only as wide as its words, so the
+// figures follow the longest name.
+.values {
+  container: values / inline-size;
+  max-height: 300px;
+  overflow: auto;
+  font-size: calc(12px * var(--text-scale, 1));
+}
+@include figure-table;
+table {
+  max-width: 34rem;
+}
+td {
+  padding-block: 0;
+  overflow-wrap: break-word;
+  &:not(:first-child) {
+    padding-left: 12px;
+    text-align: right;
+    color: var(--text-secondary);
+  }
+}
 .scatter-card {
+  display: flex;
+  align-items: center;
   min-width: $tap-min;
+  min-height: var(--ctl-h);
+  padding: 0;
   background: none;
   border: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   font: inherit;
-  min-height: $tap-min;
-  padding: 6px 0;
   text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+}
+// Where the name would get no room, it takes the row and the figures wrap under it in pairs.
+@container values (width < 24em) {
+  table,
+  tbody {
+    display: block;
+  }
+  tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 12px;
+    height: auto;
+    border-top: 1px solid var(--border-dim);
+  }
+  td {
+    border: 0;
+    padding-inline: 0;
+    &:first-child {
+      flex: 0 0 100%;
+    }
+    &:not(:first-child) {
+      padding: 0 0 6px;
+    }
+  }
 }
