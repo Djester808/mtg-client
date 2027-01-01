@@ -78,10 +78,26 @@ describe('AccountSafetyComponent (MtgEngine#139)', () => {
     );
   });
 
-  it('says so when nothing is blocked or hidden', () => {
+  it('says in one line that nothing is blocked or hidden (MtgEngine#1200)', () => {
     load([], []);
+    expect(el.textContent).toContain("You haven't blocked or hidden anything.");
+    expect(el.querySelector('h3')).toBeNull();
+  });
+
+  it('keeps both headings when only one list is empty', () => {
+    load([], HIDDEN);
     expect(el.textContent).toContain("You haven't blocked anyone.");
+    fixture.destroy();
+  });
+
+  it('puts focus on that one line when the last row of all leaves', () => {
+    load([BLOCKS[0]], []);
     expect(el.textContent).toContain('Nothing hidden.');
+    button('Unblock alice').focus();
+    button('Unblock alice').click();
+    http.expectOne('/api/safety/blocks/alice').flush(null);
+    fixture.detectChanges();
+    expect(document.activeElement).toBe(el.querySelector('.safety-none p'));
   });
 
   it('unblocks one player and drops only that row', () => {

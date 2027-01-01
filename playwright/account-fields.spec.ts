@@ -66,24 +66,43 @@ async function sized(page: Page, field: Locator, desktop: number) {
   } else expect(await widthOf(field)).toBe(desktop);
 }
 
+/** In a window a field takes the window's whole line, on every screen (MtgEngine#1200). */
+async function filled(field: Locator) {
+  const line = await field.evaluate((n) => n.parentElement!.getBoundingClientRect().width);
+  expect(await widthOf(field), 'fills the line').toBe(Math.round(line));
+}
+
+/** Opens the window behind a row's button, once it has grown in. */
+async function openWindow(page: Page, which: 'username' | 'password' | 'email' | 'delete') {
+  await page.locator(which === 'delete' ? '.delete-account' : `.change-${which}`).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await settle(page);
+}
+
+const noteOf = (page: Page, id: string) => page.locator(`#${id}-note [role=alert]`);
+
 test('a refused password change is said under the current password', async ({ page, context }) => {
   await security(page, context);
   await refuse(page, '**/api/account/password', 'Current password is incorrect.');
+  await openWindow(page, 'password');
   await page.locator('#current-password').fill('fixture-only-1');
   await page.locator('#new-password').fill('fixture-only-2');
   await page.locator('#new-password').press('Enter');
   await saidUnder(page, page.locator('#current-password'), 'Current password is incorrect.');
   await expect(page.locator('#current-password'), 'typed text stays').toHaveValue('fixture-only-1');
-  await sized(page, page.locator('#current-password'), 260);
-  await sized(page, page.locator('#new-email'), 320);
+  await filled(page.locator('#current-password'));
+  await filled(page.locator('#new-password'));
 });
 
 test('a field says its own rule once it is left', async ({ page, context }) => {
   await security(page, context);
+  await openWindow(page, 'password');
   await page.locator('#new-password').fill('short');
-  await expect(page.locator('#new-password-error'), 'not while still typing').toHaveCount(0);
+  await expect(noteOf(page, 'new-password'), 'not while still typing').toHaveText('');
   await page.locator('#new-password').blur();
   await saidUnder(page, page.locator('#new-password'), 'Use at least 8 characters.');
+  await page.keyboard.press('Escape');
+  await openWindow(page, 'email');
   await page.locator('#new-email').fill('nope');
   await page.locator('#new-email').blur();
   await saidUnder(
@@ -139,9 +158,12 @@ test('the email code is a small box with its error under it', async ({ page, con
   await openRoute(page, context, {
     id: 'verify',
     path: '/account/security',
-    ready: '#verification-code',
+    ready: '.enter-code',
     signedIn: true,
   });
+  await page.locator('.enter-code').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await settle(page);
   const code = page.locator('#verification-code');
   await sized(page, code, 88);
   await code.fill('123456');
@@ -271,9 +293,12 @@ test('Send new code takes a press that leaves half a code behind', async ({ page
   await openRoute(page, context, {
     id: 'verify',
     path: '/account/security',
-    ready: '#verification-code',
+    ready: '.enter-code',
     signedIn: true,
   });
+  await page.locator('.enter-code').click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await settle(page);
   await page.locator('#verification-code').fill('12');
   const resend = page.locator('.verification-resend');
   // A finger moves focus on the emulated mousedown, after its own pointerup: tap for real.
@@ -301,29 +326,23 @@ test('the terms box takes a press that leaves a short password behind', async ({
   ).toBeVisible();
 });
 
-test('the deck privacy button takes a press that leaves a short name behind', async ({
-  page,
-  context,
-}) => {
-  test.skip(phone(page), 'on one column the button is too far down to move: proves nothing there');
+test('Cancel takes a press that leaves a short name behind', async ({ page, context }) => {
   await security(page, context);
-  let saved = 0;
-  await page.route('**/api/account/deck-privacy', (r) => {
-    if (r.request().method() === 'GET') return r.fallback();
-    saved++;
-    return r.fulfill({ json: { hideProfileDecks: true } });
-  });
+  await openWindow(page, 'username');
   await page.locator('#new-username').fill('ab');
-  await press(page, page.locator('#deck-privacy'));
-  await expect.poll(() => saved).toBe(1);
-  await expect(page.locator('#new-username-error')).toBeVisible();
+  // The sentence grows the window under the finger.
+  await press(page, page.getByRole('button', { name: 'Cancel' }));
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 test('the keyboard hears the sentence as it leaves the field', async ({ page, context }) => {
   await security(page, context);
+  await openWindow(page, 'password');
   await page.locator('#new-password').fill('short');
   await page.keyboard.press('Tab');
-  await expect(page.locator('#new-password-error')).toBeVisible({ timeout: 1000 });
+  await expect(noteOf(page, 'new-password')).toHaveText('Use at least 8 characters.', {
+    timeout: 1000,
+  });
 });
 
 test('a server answer leaves when its field is typed in again', async ({ page, context }) => {
@@ -332,21 +351,24 @@ test('a server answer leaves when its field is typed in again', async ({ page, c
     r.fulfill({ json: { available: false } }),
   );
   await refuse(page, '**/api/account/password', 'Current password is incorrect.');
+  await openWindow(page, 'username');
   const name = page.locator('#new-username');
   await name.fill('taken_name');
   await page.getByRole('button', { name: 'Check availability' }).click();
-  await expect(page.locator('#new-username-error')).toHaveText('That username is taken.');
+  await expect(noteOf(page, 'new-username')).toHaveText('That username is taken.');
   await name.fill('free_name');
-  await expect(page.locator('#new-username-error')).toHaveCount(0);
+  await expect(noteOf(page, 'new-username')).toHaveText('');
   await expect(name).not.toHaveAttribute('aria-invalid', 'true');
+  await page.keyboard.press('Escape');
 
+  await openWindow(page, 'password');
   const current = page.locator('#current-password');
   await current.fill('fixture-only-1');
   await page.locator('#new-password').fill('fixture-only-2');
   await page.locator('#new-password').press('Enter');
-  await expect(page.locator('#current-password-error')).toBeVisible();
+  await expect(noteOf(page, 'current-password')).toHaveText('Current password is incorrect.');
   await current.fill('fixture-only-3');
-  await expect(page.locator('#current-password-error')).toHaveCount(0);
+  await expect(noteOf(page, 'current-password')).toHaveText('');
   await expect(current).not.toHaveAttribute('aria-invalid', 'true');
 });
 
@@ -359,18 +381,19 @@ for (const username of ['a+b', 'C++', 'nissa (r)']) {
     await openRoute(page, context, {
       id: 'security',
       path: '/account/security',
-      ready: '#delete-confirmation',
+      ready: '.delete-account',
       signedIn: true,
     });
+    await openWindow(page, 'delete');
     await page.locator('#delete-password').fill('fixture-only-1');
     const confirm = page.locator('#delete-confirmation');
     await confirm.fill('someone else');
     await confirm.blur();
-    await expect(page.locator('#delete-confirmation-error')).toHaveText(
+    await expect(noteOf(page, 'delete-confirmation')).toHaveText(
       `Type ${username} exactly, capitals included.`,
     );
     await confirm.fill(username);
-    await expect(page.locator('#delete-confirmation-error')).toHaveCount(0);
+    await expect(noteOf(page, 'delete-confirmation')).toHaveText('');
     await expect(page.getByRole('button', { name: 'Delete my account' })).toBeEnabled();
     expect(thrown).toEqual([]);
   });
@@ -450,12 +473,21 @@ test('password managers still find every field', async ({ page, context }) => {
     'confirmPassword|password||new-password',
   ]);
   await security(page, context);
-  expect(await contract(page)).toEqual([
+  expect(await contract(page), 'no password field until one is asked for').toEqual([]);
+  const windows: string[] = [];
+  for (const which of ['username', 'password', 'email', 'delete'] as const) {
+    await openWindow(page, which);
+    windows.push(...(await contract(page)));
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  }
+  expect(windows).toEqual([
     'new-username||username|username',
     'username-password|password|password|current-password',
     'current-password|password|currentPassword|current-password',
     'new-password|password|newPassword|new-password',
     'new-email|email|email|email',
+    'email-password|password|currentPassword|current-password',
     'delete-password|password|deletePassword|current-password',
   ]);
 });

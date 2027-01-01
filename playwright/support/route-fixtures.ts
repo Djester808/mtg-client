@@ -267,6 +267,11 @@ export async function sweepFixtures(page: Page, screen: string) {
           r.request().method() === 'PUT' ? r.request().postDataJSON() : { hideProfileDecks: false },
       }),
     );
+    await page.route('**/api/profile/me/collection-visibility', (r) =>
+      r.request().method() === 'PUT'
+        ? r.fulfill({ status: 204 })
+        : r.fulfill({ json: { public: false } }),
+    );
   }
   for (const path of [
     'cards/search*',

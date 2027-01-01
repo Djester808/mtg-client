@@ -3,8 +3,8 @@ import { HttpClient, provideHttpClient, withInterceptors } from '@angular/common
 import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
-import { AccountSecurityComponent } from '../../account/account-security.component';
-import { AccountIdentityComponent } from '../../components/account-identity/account-identity.component';
+import { AccountDevicesComponent } from '../../account/account-devices.component';
+import { UsernameDialogComponent } from '../../account/dialogs/username-dialog.component';
 import { Actions, EffectsRunner, ofType, provideEffects } from '@ngrx/effects';
 import { provideStore, Store } from '@ngrx/store';
 import { appMetaReducers, appReducers, AuthActions } from '..';
@@ -158,18 +158,17 @@ describe('A second sign-out of one page', () => {
     [
       'Sign out everywhere',
       () => {
-        TestBed.createComponent(AccountSecurityComponent).componentInstance.signOutAll();
+        TestBed.createComponent(AccountDevicesComponent).componentInstance.signOutAll();
         return '/api/account/sign-out-all';
       },
     ],
     [
       'a change of name',
       () => {
-        const identity = TestBed.createComponent(AccountIdentityComponent).componentInstance;
-        identity.username = 'anne';
-        identity.password = 'fixture-password';
-        identity.available.set('anne');
-        identity.changeUsername();
+        const window = TestBed.createComponent(UsernameDialogComponent).componentInstance;
+        window.username.control.setValue('anne');
+        window.password.control.setValue('fixture-password');
+        window.submit();
         return '/api/account/username';
       },
     ],

@@ -7,7 +7,7 @@ import { provideMockStore } from '@ngrx/store/testing';
 import { of } from 'rxjs';
 import { AccountSafetyComponent } from '../../account/account-safety.component';
 import { AccountSecurityComponent } from '../../account/account-security.component';
-import { AccountIdentityComponent } from '../account-identity/account-identity.component';
+import { AccountVisibilityComponent } from '../../account/account-visibility.component';
 import { CardCommunityComponent } from '../card-community/card-community.component';
 import { CardHistoryPanelComponent } from '../card-history-panel/card-history-panel.component';
 import { CollectionValueChartComponent } from '../collection-value-chart/collection-value-chart.component';
@@ -15,7 +15,6 @@ import { CommanderDirectoryComponent } from '../../explore/commander-directory/c
 import { PublicCollectionComponent } from '../../community/public-collection/public-collection.component';
 import { CommanderListComponent } from '../../commanders/commander-list/commander-list.component';
 import { ExploreComponent } from '../../explore/explore.component';
-import { EmailVerificationComponent } from '../email-verification/email-verification.component';
 import { LocationManagerComponent } from '../location-manager/location-manager.component';
 import { KeywordSheetComponent } from '../keyword-sheet/keyword-sheet.component';
 
@@ -38,7 +37,7 @@ const HOSTS: {
   },
   {
     name: 'deck privacy',
-    type: AccountIdentityComponent,
+    type: AccountVisibilityComponent,
     own: "Privacy settings didn't load",
   },
   {
@@ -67,11 +66,6 @@ const HOSTS: {
   { name: 'public collection', type: PublicCollectionComponent, own: "Counts didn't load" },
   { name: 'commander list', type: CommanderListComponent, own: "Commanders didn't load" },
   { name: 'explore', type: ExploreComponent, own: "Community data didn't load" },
-  {
-    name: 'email status',
-    type: EmailVerificationComponent,
-    own: "Your email status didn't load",
-  },
   {
     name: 'manage locations',
     type: LocationManagerComponent,
@@ -102,6 +96,7 @@ describe('reads with their own retry (MtgEngine#982, #1010)', () => {
             snapshot: { data: {}, paramMap: convertToParamMap({}) },
             paramMap: of(convertToParamMap({ username: 'u' })),
             queryParamMap: of(convertToParamMap({})),
+            fragment: of(null),
           },
         },
       ],
