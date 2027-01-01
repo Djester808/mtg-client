@@ -166,8 +166,9 @@ for (const face of ['system', 'dejavu'] as const)
           await page.locator(card).evaluate((e) => e.scrollIntoView({ block: 'start' }));
           for (const view of ['Tiles', 'Bars', 'Table']) {
             const at = where + ' ' + view;
-            // In a wide face "Subtype number 0" is wider than the whole card at 320px, 200% text.
-            const narrow = view === 'Tiles' && name === 'many' && /^320 .* 200%/.test(where);
+            // In a wide face a long subtype name, such as "Subtype number 10", is wider than the
+            // whole card at 320px and 667x375 at 200% text: no map may leave its group out.
+            const narrow = view === 'Tiles' && name === 'many' && /^(320|667) .* 200%/.test(where);
             if (narrow && (await wideFace(page))) {
               await barsInstead(page, at);
               await capture(page, `price-${name}-${face}-narrow-${where.replace(/\W+/g, '-')}`);
