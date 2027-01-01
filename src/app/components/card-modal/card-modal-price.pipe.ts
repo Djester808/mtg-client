@@ -35,13 +35,19 @@ export function isDefaultPrinting(printing: PrintingDto, card: CardDto): boolean
 }
 
 /**
- * The printing a card with none named opens on: the one its tile shows (MtgEngine#1012,
- * #1174), else the first of the list.
+ * Keep a selected or searched ID while loading. A nonempty list missing it supplies
+ * the first entry. Older cards identify their printing by set and number (#1012, #1174).
  */
 export function shownPrintingId(
   printings: readonly PrintingDto[],
   card: CardDto | null | undefined,
+  selected = card?.scryfallId,
 ): string | null {
+  if (selected) {
+    return !printings.length || printings.some((p) => p.scryfallId === selected)
+      ? selected
+      : printings[0].scryfallId;
+  }
   const shown = card && printings.find((p) => isDefaultPrinting(p, card));
   return (shown ?? printings[0])?.scryfallId ?? null;
 }
