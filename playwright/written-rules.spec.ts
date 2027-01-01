@@ -14,10 +14,9 @@ import deck from './fixtures/deck-detail.json';
 import collection from './fixtures/collection-detail.json';
 import { ORACLE, PRINTINGS, servePrintings, signetCard } from './support/arcane-signet';
 import { ROUTES } from './routes';
-import { openAddCards, openDeckFormat, pickMore, DECK_READY } from './support/deck-page';
+import { openAddCards, DECK_READY } from './support/deck-page';
 import { openDeckView } from './support/deck-view';
 import { exploreApi } from './support/explore-api';
-import { openFirstCard } from './support/open-card-modal';
 import { forumPost, FORUM_POST } from './support/forum-post';
 import {
   ctlHeight,
