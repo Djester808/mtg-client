@@ -27,12 +27,22 @@ async function endSessionOnWrites(page: Page, write: string) {
   );
 }
 
-/** The one Sign in button, with the keyboard on it; then at 320 px and 200% text. */
-async function offered(page: Page, info: TestInfo, words: string, name: string) {
+/**
+ * The one Sign in button, with the keyboard on it; then at 320 px and 200% text. `was` is the
+ * control the panel replaced: its words start where that stood. A dialog's panel ends in one
+ * row, Cancel and then Sign in.
+ */
+async function offered(page: Page, info: TestInfo, words: string, name: string, was?: number) {
   const panel = page.locator('app-load-error:visible');
   const button = panel.getByRole('button', { name: 'Sign in' });
   await expect(panel.locator('.empty-title')).toHaveText(words);
-  await expect(panel.locator('button')).toHaveText(['Sign in']);
+  await expect(panel.locator('button')).toHaveText(
+    was === undefined ? ['Cancel', 'Sign in'] : ['Sign in'],
+  );
+  if (was !== undefined) {
+    const left = (await panel.locator('.empty-title').boundingBox())!.x;
+    expect(Math.abs(left - was), 'words start where the button did').toBeLessThanOrEqual(1);
+  }
   await expect(page.getByText(/please retry|Failed to copy|did not go through/i)).toHaveCount(0);
   await expect(button).toBeFocused();
   async function picture(file: string) {
@@ -107,8 +117,9 @@ for (const face of ['dejavu', 'system'] as const) {
       ready: '.copy-deck',
       signedIn: true,
     });
+    const was = (await page.locator('.copy-deck').boundingBox())!.x;
     await page.getByRole('button', { name: 'Copy to my decks' }).click();
-    await offered(page, info, 'Sign in to copy this deck', 'copy-average-' + face);
+    await offered(page, info, 'Sign in to copy this deck', 'copy-average-' + face, was);
     await expect(page.locator('.copy-deck')).toHaveCount(0);
   });
 
@@ -133,6 +144,7 @@ for (const face of ['dejavu', 'system'] as const) {
           ready: '.post-menu',
           signedIn: true,
         });
+        const was = (await page.locator('.copy-deck-btn').boundingBox())!.x;
         if (action === 'copy') await page.locator('.copy-deck-btn').click();
         else {
           await page.locator('.post-menu .content-menu-btn').click();
@@ -147,6 +159,7 @@ for (const face of ['dejavu', 'system'] as const) {
           info,
           'Sign in to ' + action + ' this deck',
           'shared-' + action + '-' + face,
+          was,
         );
         await expect(page.locator('.header-title')).toHaveText('Orb and Chill');
       },

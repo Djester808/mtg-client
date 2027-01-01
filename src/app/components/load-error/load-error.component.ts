@@ -151,7 +151,7 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     const { activeElement, body } = host.ownerDocument;
     const dialog = host.closest('[role="dialog"]');
     if (activeElement && activeElement !== body && !dialog?.contains(activeElement)) return;
-    host.querySelector('button')!.focus({ preventScroll: true });
+    host.querySelector<HTMLElement>('.le-action')!.focus({ preventScroll: true });
     host.scrollIntoView({ block: 'nearest' });
   }
 
@@ -207,6 +207,8 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
   /** The action is in flight. */
   @Input() busy = false;
   @Output() action = new EventEmitter<void>();
+  /** A dialog's way out, drawn before Sign in, which is then its main button. Emits `second`. */
+  @Input() cancelLabel = '';
   /** A second way out, drawn beside the action when it has a label. */
   @Input() secondLabel = '';
   @Output() second = new EventEmitter<void>();

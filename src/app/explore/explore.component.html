@@ -94,7 +94,7 @@
         <a appSignInLink class="copy-deck">Sign in to copy this deck</a>
       }
       @if (ended() === 'copy') {
-        <app-load-error inline takeFocus heading="Deck not copied" [failure]="offers.copy" />
+        <app-load-error inline start takeFocus heading="Deck not copied" [failure]="offers.copy" />
       }
     }
     @if (p.commanders.length) {
@@ -526,9 +526,12 @@
       @if (offers[ended()]; as offer) {
         <app-load-error
           inline
+          dialog
           [heading]="ended() === 'add' ? 'Card not added' : 'Decks didn\'t load'"
           [failure]="offer"
           [takeFocus]="ended() === 'add'"
+          cancelLabel="Cancel"
+          (second)="pending.set(null)"
         />
       } @else {
         <div class="field">
@@ -550,9 +553,9 @@
           <p role="alert">{{ notice() }}</p>
         }
       }
-      <footer>
+      <footer *ngIf="!offers[ended()]">
         <button (click)="pending.set(null)" [disabled]="saving()">Cancel</button
-        ><button *ngIf="!offers[ended()]" (click)="add()" [disabled]="!destination || saving()">
+        ><button (click)="add()" [disabled]="!destination || saving()">
           {{ saving() ? 'Adding…' : 'Add card' }}
         </button>
       </footer>

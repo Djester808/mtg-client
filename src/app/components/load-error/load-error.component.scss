@@ -36,6 +36,31 @@
   }
 }
 
+// A refused action's panel stands where its button was: at the left edge, not in the middle.
+:host([inline][start]) {
+  justify-content: flex-start;
+  align-self: stretch;
+  padding: 8px 0;
+  text-align: start;
+}
+
+// In a dialog: the words under its heading, then one row that ends in the main button.
+:host([inline][dialog]) {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 8px 0 0;
+  text-align: start;
+
+  .le-actions {
+    justify-content: flex-end;
+    gap: 12px;
+  }
+
+  .le-action {
+    @include ctl-button-variant(primary);
+  }
+}
+
 .le-text {
   display: flex;
   flex-direction: column;
