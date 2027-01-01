@@ -186,6 +186,38 @@ describe('A search that needs sign-in', () => {
     expect(sessionStorage.getItem('auth_ended')).toBeNull();
   });
 
+  it('leaves the page where it is when a later page of Home is refused', fakeAsync(() => {
+    const http = TestBed.inject(HttpTestingController);
+    const fixture = TestBed.createComponent(SearchHostComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.appendChild(host);
+    const paint = () => {
+      tick(50);
+      fixture.detectChanges();
+      tick(50);
+    };
+    fixture.detectChanges();
+    void TestBed.inject(Router).navigateByUrl('/');
+    paint();
+    const input = host.querySelector<HTMLInputElement>('.search-input')!;
+    input.value = 'Sprite';
+    input.dispatchEvent(new Event('input'));
+    tick(350);
+    const search = () => http.expectOne((r) => r.url === '/api/cards/search');
+    search().flush(Array.from({ length: 60 }, (_, i) => makeCard({ name: 'Sprite ' + i })));
+    paint();
+    const more = host.querySelector<HTMLButtonElement>('.load-more-btn')!;
+    more.click();
+    const scroll = spyOn(Element.prototype, 'scrollIntoView');
+    search().flush(null, failure401);
+    paint();
+    expect(host.querySelector('app-load-error button')?.textContent?.trim()).toBe('Sign in');
+    expect(scroll).not.toHaveBeenCalled();
+    fixture.destroy();
+    host.remove();
+    tick(1200);
+  }));
+
   it('sends a guest to sign in with the address the guard stopped', fakeAsync(() => {
     const router = TestBed.inject(Router);
     void router.navigateByUrl('/deck?sort=name');
