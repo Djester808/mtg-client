@@ -574,14 +574,6 @@ async function addCards(page: Page, context: BrowserContext) {
   return panel;
 }
 
-async function expectLevel(controls: Locator, count: number, where: string) {
-  await expect(controls).toHaveCount(count);
-  const tops = await controls.evaluateAll((items) =>
-    items.map((item) => item.getBoundingClientRect().top),
-  );
-  expect.soft(Math.max(...tops) - Math.min(...tops), where + ' ' + tops).toBeLessThanOrEqual(1);
-}
-
 test('binder filter menus that share a row line up at 375px', async ({ page, context }) => {
   await fonts(page, 'dejavu');
   await resize(page, { width: 375, height: 667 });
