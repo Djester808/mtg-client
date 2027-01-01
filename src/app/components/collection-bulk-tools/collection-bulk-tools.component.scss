@@ -1,5 +1,6 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
+@use '../../../styles/form-controls' as *;
 
 // The page's dialog frame (styles/_dialog.scss), the one the Move picker wears beside it.
 :host {
@@ -108,14 +109,23 @@
   }
 }
 
-label {
+label,
+.bulk-field {
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
+// The shared dropdown is as wide as what it says.
+app-select-menu {
+  @include form-select;
+  align-self: flex-start;
+  max-width: 100%;
+}
+
 p,
-label {
+label,
+.bulk-field {
   font-size: calc(14px * var(--text-scale, 1));
   line-height: 1.45;
 }
@@ -124,20 +134,6 @@ p {
   margin: 0 0 8px;
   color: var(--text-secondary);
   overflow-wrap: anywhere;
-}
-
-input {
-  @include ctl-field;
-}
-
-select {
-  @include ctl-select;
-}
-
-input,
-select {
-  width: 100%;
-  min-width: 0;
 }
 
 .choices {

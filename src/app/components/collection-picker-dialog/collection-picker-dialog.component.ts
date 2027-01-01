@@ -20,6 +20,7 @@ import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { FinishPipe } from '../../pipes/finish.pipe';
+import { SearchInputComponent } from '../search-input/search-input.component';
 
 /**
  * Picks a destination collection and confirms. Both transfers ask the same question —
@@ -39,6 +40,7 @@ import { FinishPipe } from '../../pipes/finish.pipe';
     DialogFocusDirective,
     FinishPipe,
     TabKeysDirective,
+    SearchInputComponent,
   ],
   templateUrl: './collection-picker-dialog.component.html',
   styleUrls: ['./collection-picker-dialog.component.scss'],

@@ -47,23 +47,22 @@
         <p role="alert" *ngIf="tooMany">{{ tooManyText }}</p>
         <p #alert role="alert" *ngIf="error()">{{ error() }}</p>
         <div role="tabpanel" id="bulk-panel" [attr.aria-labelledby]="'bulk-' + action">
-          <label *ngIf="action === 'tag'"
-            >Tag name
-            <input
+          <div class="bulk-field" *ngIf="action === 'tag'">
+            <label for="bulk-tag">Tag name</label>
+            <app-suggest-field
+              inputId="bulk-tag"
               name="tag"
-              list="bulk-tags"
-              autocomplete="off"
-              [disabled]="busy()"
-              [(ngModel)]="tag"
-              (ngModelChange)="choices.prefix($event)"
+              listName="Saved tags"
               placeholder="e.g. Trade"
-              required
-              maxlength="64"
+              [maxLength]="64"
+              [disabled]="busy()"
+              [value]="tag"
+              [options]="choices.tags()"
+              [loading]="choices.loading()"
+              [failed]="choices.unavailable() ? choices.tagStatus() : ''"
+              (valueChange)="tag = $event; choices.prefix($event)"
             />
-            <datalist id="bulk-tags">
-              <option *ngFor="let item of choices.tags()" [value]="item"></option>
-            </datalist>
-          </label>
+          </div>
           <ng-container *ngIf="action === 'untag'">
             <p>
               {{
@@ -86,17 +85,16 @@
               </button>
             </div>
           </ng-container>
-          <label *ngIf="action === 'condition'"
-            >Condition{{ condition ? ' · ' + condition : '' }}
-            <select name="condition" [disabled]="busy()" [(ngModel)]="condition">
-              <option value="NM">Near mint</option>
-              <option value="LP">Lightly played</option>
-              <option value="MP">Moderately played</option>
-              <option value="HP">Heavily played</option>
-              <option value="DMG">Damaged</option>
-              <option value="">Unspecified</option>
-            </select>
-          </label>
+          <div class="bulk-field" *ngIf="action === 'condition'">
+            <span aria-hidden="true">Condition{{ condition ? ' · ' + condition : '' }}</span>
+            <app-select-menu
+              ariaLabel="Condition"
+              [options]="conditions"
+              [value]="condition"
+              [disabled]="busy()"
+              (valueChange)="condition = $event"
+            />
+          </div>
           <!-- The page's one location picker: find, choose, create, or No location to clear. -->
           <label *ngIf="action === 'location'"
             >Location

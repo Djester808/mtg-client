@@ -42,6 +42,8 @@ import { BinderLocations } from '../../services/binder-locations';
 import { StorageLocationsService } from '../../services/storage-locations.service';
 import { LocationSelectComponent } from '../location-select/location-select.component';
 import { ConfirmDialogComponent } from '../confirm-dialog/confirm-dialog.component';
+import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
+import { SuggestFieldComponent } from '../suggest-field/suggest-field.component';
 
 /**
  * Where focus goes when the dialog closes: back to Edit…, or to Done once an edit emptied the
@@ -86,6 +88,8 @@ function removedFinish(copies: number | undefined, finish: FinishInfo, what: str
     TabKeysDirective,
     LocationSelectComponent,
     ConfirmDialogComponent,
+    SelectMenuComponent,
+    SuggestFieldComponent,
   ],
   providers: [BinderChoices],
   hostDirectives: [ToBodyDirective],
@@ -143,6 +147,14 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   get tabs(): readonly Tab[] {
     return this.binder?.enabled() ? TABS : UNFILED_TABS;
   }
+  readonly conditions: SelectMenuOption[] = [
+    { value: 'NM', label: 'Near mint' },
+    { value: 'LP', label: 'Lightly played' },
+    { value: 'MP', label: 'Moderately played' },
+    { value: 'HP', label: 'Heavily played' },
+    { value: 'DMG', label: 'Damaged' },
+    { value: '', label: 'Unspecified' },
+  ];
   selectedTags: string[] = [];
   tag = '';
   condition = 'NM';

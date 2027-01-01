@@ -24,7 +24,7 @@
     "source|src/app/commanders/commander-list/commander-list.component.html|input app-search-input placeholder=Search all commanders…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/community/players-list/players-list.component.html|input app-search-input class=pf-search-wrap": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html|input app-search-input placeholder=Search by name, creature type or rules text…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
-    "source|src/app/components/card-search-panel/build-search-tools.component.html|input app-search-input [placeholder]= search.commanderFilter || narrow || (!phone() && bp.isShortLandscape()) ? 'Search' : deckQuery !== null ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ":"source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
+    "source|src/app/components/card-search-panel/build-search-tools.component.html|input app-search-input [placeholder]= search.commanderFilter || narrow || (!phone() && bp.isShortLandscape()) ? 'Search' : deckQuery !== null ? 'Search deck' : phone() ? 'Search cards' : 'Search every card' ": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/forum/forum-list/forum-list.component.html|input app-search-input placeholder=Search decks or players…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/kb/kb.component.html|input app-search-input placeholder=Search the rules…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel",
     "source|src/app/tools/life-counter/background-picker/background-picker.component.html|input app-search-input placeholder=Search cards for art…": "source|src/app/components/search-input/search-input.component.ts|input [attr.aria-label]=ariaLabel"
@@ -45,19 +45,8 @@
     "src/app/components/card-search-panel/card-search-panel.component.html": {
       "input aria-label=Search sets": 1
     },
-    "src/app/components/collection-bulk-tools/collection-bulk-tools.component.html": {
-      "datalist id=bulk-tags": 1,
-      "select name=condition": 1
-    },
     "src/app/components/collection-import/collection-import.component.html": {
       "input [ngmodel]=fix.name": 1
-    },
-    "src/app/components/collection-picker-dialog/collection-picker-dialog.component.html": {
-      "input aria-label=Search collections": 1,
-      "input placeholder=Collection name": 1,
-      "input [(ngmodel)]=normal": 1,
-      "input [(ngmodel)]=foil": 1,
-      "input [(ngmodel)]=etched": 1
     },
     "src/app/components/deck-suggestions-panel/deck-suggestions-panel.component.html": {
       "input app-search-input placeholder=Search by name, creature type or rules text…": 1

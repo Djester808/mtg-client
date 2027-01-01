@@ -1,5 +1,7 @@
 @use '../../../styles/controls' as *;
 @use '../../../styles/dialog' as *;
+@use '../../../styles/breakpoints' as *;
+@use '../../../styles/form-controls' as *;
 
 // Prefixed class names: the frame itself comes from styles/_dialog.scss.
 :host {
@@ -29,38 +31,13 @@
   @include dialog-lead;
 }
 
+// The shared search field; a phone fills the line (MtgEngine#889).
 .picker-search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  flex-shrink: 0;
   margin-bottom: 8px;
-  background: var(--bg-raised);
-  border: 1px solid var(--border-dim);
-  border-radius: 8px;
 
-  i {
-    color: var(--text-dim);
-    font-size: calc(11px * var(--text-scale, 1));
-  }
-
-  input {
-    flex: 1;
-    min-width: 0;
-    background: none;
-    border: none;
-    outline: none;
-    color: var(--text-primary);
-    font-family: var(--font-body);
-    font-size: calc(12px * var(--text-scale, 1));
-
-    &::placeholder {
-      color: var(--text-dim);
-    }
-  }
-
-  &:focus-within {
-    border-color: var(--gold-dim);
+  @include from($bp-phone) {
+    max-width: 480px;
   }
 }
 
@@ -193,15 +170,19 @@
   color: var(--text-secondary);
   min-width: 0;
   input {
-    min-height: 44px;
-    width: 100%;
-    min-width: 0;
-    box-sizing: border-box;
-    background: var(--bg-raised);
-    color: var(--text-primary);
-    border: 1px solid var(--border-dim);
-    border-radius: 8px;
-    padding: 8px;
+    @include ctl-field;
+    align-self: flex-start;
+  }
+  // A name is 260 px on a desktop and fills a phone's line; a number is a number's size.
+  input.picker-name {
+    @include field-size(260px);
+  }
+  // Not `field-size`: a number keeps its width on a phone too.
+  input[type='number'] {
+    width: calc(88px * var(--text-scale, 1));
+    max-width: 100%;
+    height: auto;
+    min-height: var(--ctl-h);
   }
 }
 .picker-quantities {
@@ -224,12 +205,6 @@
     display: flex;
     flex-direction: column;
     min-height: 0;
-  }
-  .picker-search {
-    min-height: 44px;
-    input {
-      font-size: calc(16px * var(--text-scale, 1));
-    }
   }
   .picker-targets {
     max-height: 340px;

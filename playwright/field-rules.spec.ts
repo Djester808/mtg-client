@@ -758,3 +758,139 @@ for (const [kind, count, title] of [
     },
   );
 }
+
+// MtgEngine#889, second slice: the bulk tools and the Move window.
+const TAG_NAMES = ['Trade', 'Ramp', 'Card draw with the commander out'];
+
+test('the bulk tools follow the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  await page.route('**/api/collections/*/filter-choices', (r) =>
+    r.fulfill({ json: { types: ['Creature'], tags: TAG_NAMES } }),
+  );
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/api/collections/*/cards/bulk', (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ status: 500, json: {} });
+  });
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  const dialog = page.locator('.bulk-panel');
+  await expect(dialog).toBeVisible();
+  await settle(page);
+
+  const phone = page.viewportSize()!.width < 640;
+  const tag = dialog.locator('input[name="tag"]');
+  await expect(dialog.locator('datalist')).toHaveCount(0);
+  const add = await measure(page, dialog, info);
+  expect(add.found).toEqual([]);
+  expect(add.seen).toBe(1);
+  expect(await wide(tag)).toBe(phone ? await line(tag.locator('xpath=..')) : 260);
+
+  // Suggestions open on what is typed, and only then.
+  const list = page.getByRole('listbox', { name: 'Saved tags' });
+  await tag.click();
+  await expect(list).toHaveCount(0);
+  await tag.press('r');
+  await expect(list.getByRole('option')).toHaveCount(3);
+  expect(await suggestionRules(list, tag, info)).toEqual([]);
+  await tag.press('ArrowDown');
+  await tag.press('ArrowDown');
+  await tag.press('Enter');
+  await expect(tag).toHaveValue('Ramp');
+  await expect(list).toHaveCount(0);
+  expect(sent, 'Enter on a suggestion takes it and sends nothing').toEqual([]);
+  // Escape closes the list alone and keeps the text.
+  await tag.press('ArrowDown');
+  await expect(list).toBeVisible();
+  await tag.press('Escape');
+  await expect(list).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await expect(tag).toHaveValue('Ramp');
+  // A click takes a suggestion, and Enter with the list shut saves as before.
+  await tag.fill('tra');
+  await list.getByRole('option', { name: 'Trade' }).click();
+  await expect(tag).toHaveValue('Trade');
+  await expect(tag).toBeFocused();
+  await tag.press('Enter');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]['tag']).toBe('Trade');
+
+  await dialog.getByRole('tab', { name: 'Set condition' }).click();
+  await settle(page);
+  const condition = await measure(page, dialog, info);
+  expect(condition.found).toEqual([]);
+  expect(condition.seen).toBe(1);
+  await expect(dialog.locator('select')).toHaveCount(0);
+  // Measuring gave the dropdown its own options: open the tab again for the real ones.
+  await dialog.getByRole('tab', { name: 'Add tag' }).click();
+  await dialog.getByRole('tab', { name: 'Set condition' }).click();
+  await dialog.getByRole('combobox', { name: 'Condition: Near mint' }).click();
+  await page.getByRole('option', { name: 'Lightly played' }).click();
+  await dialog.locator('.bulk-apply').click();
+  await expect.poll(() => sent.length).toBe(2);
+  expect(sent[1]['condition']).toBe('LP');
+  // Escape in the dropdown closes the dropdown alone.
+  await dialog.getByRole('combobox', { name: 'Condition: Lightly played' }).press('ArrowDown');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('option')).toHaveCount(0);
+  await expect(dialog).toBeVisible();
+  await dialog.locator('.bulk-cancel').click();
+  await expect(dialog).toBeHidden();
+});
+
+test('the Move Card window follows the field rules', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.locator('.modal-title-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Move Card' });
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  const phone = page.viewportSize()!.width < 640;
+  const name = dialog.getByLabel('New collection');
+  const counts = dialog.locator('input[type=number]');
+  const found = await measure(page, dialog, info);
+  expect(found.found).toEqual([]);
+  expect(found.seen).toBe(1 + (await counts.count()));
+  expect(await wide(name)).toBe(phone ? await line(name) : 260);
+  for (const count of await counts.all()) expect(await wide(count)).toBe(88);
+  await expect(name).toHaveAttribute('placeholder', /^e\.g\. /);
+});
+
+test('a long Move window searches with the shared field', async ({ page, context }, info) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const rows = collections as unknown as Record<string, unknown>[];
+  await page.route('**/api/collections', (r) =>
+    r.fulfill({
+      json: Array.from({ length: 10 }, (_, i) => ({
+        ...rows[0],
+        id: i ? 'extra-' + i : rows[0]['id'],
+        name: 'Binder ' + i,
+      })),
+    }),
+  );
+  await page.reload();
+  await page.locator('.intro-skip').press('Enter');
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-move-btn').press('Enter');
+  const dialog = page.locator('.picker-modal');
+  const search = dialog.getByRole('textbox', { name: 'Search collections' });
+  await expect(search).toBeFocused();
+  await settle(page);
+  const found = await measure(page, dialog, info);
+  expect(found.found).toEqual([]);
+  const phone = page.viewportSize()!.width < 640;
+  expect(await wide(search)).toBeLessThanOrEqual(phone ? 400 : 480);
+  await search.fill('Binder 3');
+  await expect(dialog.getByRole('radio')).toHaveCount(1);
+  await dialog.getByRole('button', { name: 'Clear search' }).click();
+  await expect(search).toHaveValue('');
+  await expect(search).toBeFocused();
+  await expect(dialog.getByRole('radio')).toHaveCount(9);
+  await dialog.locator('.picker-cancel').click();
+  await expect(dialog).toBeHidden();
+});

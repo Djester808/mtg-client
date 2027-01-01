@@ -33,19 +33,17 @@
       <p class="picker-lead" *ngIf="lead"><ng-content></ng-content>{{ lead }}</p>
 
       <!-- Search appears only once the list is long enough to need it. -->
-      <div class="picker-search" *ngIf="showSearch">
-        <i class="bi bi-search"></i>
-        <input
-          type="text"
-          [value]="search"
-          (input)="onSearch($any($event.target).value)"
-          placeholder="Search collections…"
-          aria-label="Search collections"
-          autofocus
-          [disabled]="bulk && busy"
-          autocomplete="off"
-        />
-      </div>
+      <app-search-input
+        class="picker-search is-field"
+        *ngIf="showSearch"
+        ariaLabel="Search collections"
+        placeholder="e.g. Trade"
+        [autofocus]="true"
+        [disabled]="bulk && busy"
+        [value]="search"
+        [debounceMs]="0"
+        (valueChange)="onSearch($event)"
+      />
 
       <div
         class="picker-targets"
@@ -117,8 +115,9 @@
       <label class="picker-field" *ngIf="allowCreate"
         ><span>New collection</span
         ><input
+          class="picker-name"
           [maxlength]="limits.name"
-          placeholder="Collection name"
+          placeholder="e.g. Trade binder"
           [(ngModel)]="newName"
           (ngModelChange)="select('__new__')"
       /></label>
