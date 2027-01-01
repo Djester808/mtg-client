@@ -175,13 +175,8 @@ export abstract class CardSearchBase {
     );
   }
 
-  // ---- Set dropdown ----
+  // ---- Sets, for the set picker ----
   allSets: SetSummaryDto[] = [];
-  setQuery = '';
-  private static nextSetDropId = 0;
-  // mutation-gate equivalent `CardSearchBase.nextSetDropId--`: Counting either way keeps each list ID unique.
-  readonly setDropId = 'set-dropdown-' + CardSearchBase.nextSetDropId++;
-  setDropOpen = false;
 
   // ---- Filter option lists shared verbatim (colorOptions/rarityOptions differ per view) ----
   // Derived from the shared vocabulary rather than re-listed — see filter-chip-sets.ts.
@@ -263,30 +258,6 @@ export abstract class CardSearchBase {
     this.loadingMore = false;
   }
 
-  // Memoized: read on every change-detection pass while the dropdown is open, but the
-  // filtered list only changes with the sets or the query.
-  private filteredSetsMemo: { sets: SetSummaryDto[]; q: string; value: SetSummaryDto[] } | null =
-    null;
-
-  get filteredSets(): SetSummaryDto[] {
-    const q = this.setQuery.trim().toLowerCase();
-    const m = this.filteredSetsMemo;
-    if (m && m.sets === this.allSets && m.q === q) return m.value;
-    const value = !q
-      ? this.allSets
-      : this.allSets.filter(
-          (s) => s.name.toLowerCase().includes(q) || s.code.toLowerCase().includes(q),
-        );
-    this.filteredSetsMemo = { sets: this.allSets, q, value };
-    return value;
-  }
-
-  get activeSetName(): string {
-    return (
-      this.allSets.find((s) => s.code.toLowerCase() === this.activeSet?.toLowerCase())?.name ?? ''
-    );
-  }
-
   get hasFilters(): boolean {
     return (
       this.selectedColors.size > 0 ||
@@ -328,25 +299,9 @@ export abstract class CardSearchBase {
     this.filterChange$.next();
   }
 
-  toggleSetDrop(): void {
-    if (this.setDropOpen) this.setDropOpen = false;
-    else this.openSetDrop();
-  }
-
-  openSetDrop(): void {
-    this.setQuery = '';
-    this.setDropOpen = true;
-  }
-
-  selectSetFromDrop(code: string): void {
-    this.activeSet = this.activeSet === code ? null : code;
-    this.setDropOpen = false;
-    this.filterChange$.next();
-  }
-
-  clearSet(): void {
-    this.activeSet = null;
-    this.setDropOpen = false;
+  /** The set picker's answer; null means all sets. */
+  chooseSet(code: string | null): void {
+    this.activeSet = code;
     this.filterChange$.next();
   }
 
@@ -375,7 +330,6 @@ export abstract class CardSearchBase {
 
   clearFilters(): void {
     this.filters.clear();
-    this.setDropOpen = false;
     this.matchCase = false;
     this.matchWord = false;
     this.useRegex = false;

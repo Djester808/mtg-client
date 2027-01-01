@@ -215,24 +215,6 @@
     flex: none;
     width: 100%;
   }
-
-  .set-dropdown-wrap,
-  .set-trigger {
-    max-width: 100%;
-  }
-
-  .set-trigger-text {
-    flex-wrap: wrap;
-    overflow: visible;
-  }
-
-  .set-trigger-name {
-    text-align: left;
-    white-space: normal;
-    overflow-wrap: anywhere;
-    overflow: visible;
-    text-overflow: clip;
-  }
 }
 
 // Search at its 240px minimum, Filters, the short View label and their gaps.
@@ -1489,7 +1471,7 @@ $board-full-names: 1100px;
       width: 80px;
       min-width: 0;
     }
-    app-filter-facets [facetTrail] :is(.set-filter-menu, .set-dropdown-wrap, .set-trigger) {
+    app-filter-facets [facetTrail] .set-filter-menu {
       width: 100%;
       min-width: 0;
       max-width: 80px;
@@ -1505,7 +1487,7 @@ $board-full-names: 1100px;
 
   @include from($bp-phone + 1px) {
     @container (max-width: #{$bp-phone}) {
-      app-card-search-panel app-filter-facets .fx-last:has(.set-trigger.is-active),
+      app-card-search-panel app-filter-facets .fx-last:has(.set-clear),
       :root[data-large-text] app-card-search-panel app-filter-facets .fx-last {
         @include stack-add-cards-set;
       }

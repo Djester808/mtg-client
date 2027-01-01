@@ -134,7 +134,12 @@
         </div>
       }
     </div>
-    <div class="app-menu-empty" *ngIf="!rows.length && !customFind" role="status">
+    <!-- A host that says nothing here says it itself, in its own content above the list. -->
+    <div
+      class="app-menu-empty"
+      *ngIf="!rows.length && !customFind && (loading || failed || query || emptyLabel)"
+      role="status"
+    >
       {{ loading ? 'Loading…' : failed || (query ? 'No match' : emptyLabel) }}
       <button
         *ngIf="emptyAction && !query && !loading && !failed"

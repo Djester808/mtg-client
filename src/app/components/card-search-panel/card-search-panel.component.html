@@ -89,88 +89,6 @@
 } @else {
   <ng-container *ngTemplateOutlet="workspace || facets; context: { $implicit: facets }" />
 }
-<ng-template #setPicker>
-  <div class="set-dropdown-wrap">
-    <button
-      type="button"
-      class="set-trigger"
-      [class.is-active]="activeSet"
-      [attr.aria-current]="activeSet ? 'true' : null"
-      [attr.aria-expanded]="setDropOpen"
-      [attr.aria-controls]="setDropOpen ? setDropId : null"
-      (click)="toggleSetDrop()"
-    >
-      <span class="set-trigger-text">
-        <ng-container *ngIf="activeSet">
-          <app-set-icon [setCode]="activeSet" [setName]="activeSetName"></app-set-icon>
-          <span class="set-trigger-code">{{ activeSet.toUpperCase() }}</span>
-          <span class="set-trigger-name">{{ activeSetName }}</span>
-        </ng-container>
-        <span class="set-trigger-placeholder" *ngIf="!activeSet">{{
-          workspace ? 'All sets' : 'All Sets'
-        }}</span>
-      </span>
-      <span class="set-trigger-arrow"><i class="bi bi-chevron-down"></i></span>
-    </button>
-    <button class="set-clear-btn" *ngIf="activeSet" (click)="clearSet()" title="Clear set filter">
-      <i class="bi bi-x"></i>
-    </button>
-
-    <div
-      #setMenu
-      class="set-dropdown"
-      [id]="setDropId"
-      *ngIf="setDropOpen"
-      [class.is-up]="setDropUp"
-      [style.maxHeight.px]="setDropMax"
-    >
-      <div class="set-search-wrap">
-        <input
-          class="set-search-input"
-          aria-label="Search sets"
-          type="text"
-          [(ngModel)]="setQuery"
-          placeholder="Search sets…"
-          autocomplete="off"
-          (click)="$event.stopPropagation()"
-        />
-      </div>
-      <div #setList class="set-list">
-        <div
-          class="set-option"
-          *ngFor="let s of filteredSets"
-          [class.is-active]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-          (click)="selectSetFromDrop(s.code)"
-        >
-          <i
-            class="bi"
-            [class.bi-check-lg]="activeSet?.toLowerCase() === s.code.toLowerCase()"
-            aria-hidden="true"
-          ></i>
-          <app-set-icon [setCode]="s.code" [setName]="s.name"></app-set-icon>
-          <span class="set-opt-code">{{ s.code }}</span>
-          <span class="set-opt-name">{{ s.name }}</span>
-          <span class="set-opt-count">{{ s.cardCount | number }}</span>
-        </div>
-        <app-load-error
-          inline
-          *ngIf="setsFailed as failure"
-          [message]="failure.message"
-          heading="Sets didn't load"
-          [busy]="setsLoading"
-          [focusTarget]="setList"
-          (action)="retrySets$.next()"
-        />
-        <div
-          class="set-no-results"
-          *ngIf="!setsFailed && !setsLoading && filteredSets.length === 0"
-        >
-          {{ setQuery.trim() ? 'No sets match "' + setQuery + '"' : 'No sets to show' }}
-        </div>
-      </div>
-    </div>
-  </div></ng-template
->
 <ng-template #facets>
   @if (workspace || commanderFilter) {
     <div class="facets build-facets">
@@ -223,18 +141,16 @@
       </div>
       <div class="facet">
         <span>Set</span>
-        <app-select-menu
+        <app-set-picker
           #setChoice
           class="set-choice"
-          ariaLabel="Set"
-          [options]="setOptions"
-          [value]="activeSet ?? ''"
-          [chosen]="chosenSet"
-          [loading]="setsLoading && !allSets.length"
-          [emptyLabel]="setsFailed ? 'Sets didn\'t load' : 'No sets to show'"
-          [emptyAction]="setsFailed ? 'Try again' : ''"
-          (action)="retrySets$.next()"
+          [codeOnly]="true"
+          [sets]="allSets"
+          [value]="activeSet"
+          [loading]="setsLoading"
+          [failed]="setsFailed"
           (valueChange)="chooseSet($event)"
+          (retry)="retrySets$.next()"
         />
       </div>
       @if (!commanderFilter && breakpoints.isNavCollapsed()) {
@@ -306,7 +222,15 @@
         <!-- Set picker rides the CMC line, the same slot the deck bar projects into. -->
         <div class="filter-group filter-group-set" facetTrail>
           <span class="filter-label">Set</span>
-          <ng-container *ngTemplateOutlet="setPicker" />
+          <app-set-picker
+            [sets]="allSets"
+            [value]="activeSet"
+            [loading]="setsLoading"
+            [failed]="setsFailed"
+            [clearable]="true"
+            (valueChange)="chooseSet($event)"
+            (retry)="retrySets$.next()"
+          />
         </div>
       </app-filter-facets>
 

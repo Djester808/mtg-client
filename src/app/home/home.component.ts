@@ -8,13 +8,11 @@ import {
   ChangeDetectorRef,
   OnInit,
   OnDestroy,
-  HostListener,
-  ElementRef,
 } from '@angular/core';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 import { LoadMoreDirective } from '../components/load-error/load-more.directive';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormsModule } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
 import { Subject, combineLatest } from 'rxjs';
 import {
   debounceTime,
@@ -38,6 +36,7 @@ import { FilterFacetsComponent } from '../components/filter-facets/filter-facets
 import { COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chip-sets';
 import { SearchClearComponent } from '../components/search-clear/search-clear.component';
 import { SearchTogglesComponent } from '../components/search-toggles/search-toggles.component';
+import { SetPickerComponent } from '../components/set-picker/set-picker.component';
 
 @Component({
   selector: 'app-home',
@@ -49,12 +48,12 @@ import { SearchTogglesComponent } from '../components/search-toggles/search-togg
     LoadMoreDirective,
     CommonModule,
     ReactiveFormsModule,
-    FormsModule,
     ManaCostComponent,
     CardModalComponent,
     FilterFacetsComponent,
     SearchClearComponent,
     SearchTogglesComponent,
+    SetPickerComponent,
     TabKeysDirective,
   ],
   templateUrl: './home.component.html',
@@ -90,7 +89,6 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
     private api: CardApiService,
     private printings: PrintingsService,
     private cdr: ChangeDetectorRef,
-    private elRef: ElementRef,
     login: SignInReturn,
   ) {
     super();
@@ -100,26 +98,14 @@ export class HomeComponent extends CardSearchBase implements OnInit, OnDestroy {
       matchCase: this.matchCase,
       matchWord: this.matchWord,
       useRegex: this.useRegex,
-      setQuery: this.setQuery,
-      setDropOpen: this.setDropOpen,
     }));
     if (saved) {
       Object.assign(this.filters, saved.filters);
       this.matchCase = saved.matchCase;
       this.matchWord = saved.matchWord;
       this.useRegex = saved.useRegex;
-      this.setQuery = saved.setQuery;
-      this.setDropOpen = saved.setDropOpen;
       this.searchText.setValue(saved.text);
     }
-  }
-
-  @HostListener('document:click', ['$event'])
-  onDocClick(e: MouseEvent): void {
-    // The wrapper itself counts as outside: at large text on a phone it is the backdrop.
-    const wrap = this.elRef.nativeElement.querySelector('.set-dropdown-wrap');
-    if (this.setDropOpen && (e.target === wrap || !wrap?.contains(e.target)))
-      this.setDropOpen = false;
   }
 
   ngOnInit(): void {

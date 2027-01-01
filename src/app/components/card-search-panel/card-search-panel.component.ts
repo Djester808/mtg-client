@@ -8,8 +8,6 @@ import { commanderPages } from './commander-pages';
 import { ColorModeComponent } from '../filter-facets/color-mode.component';
 import { TileArtComponent } from '../tile-art/tile-art.component';
 import { ColorMode } from '../../utils/color-filter';
-import { setOption } from '../collection-filters/filter-rows';
-import type { SetSummaryDto } from '../../models/card.models';
 import { CollectionApiService } from '../../services/collection-api.service';
 import { CopyLanguagePickerComponent } from '../copy-language-picker/copy-language-picker.component';
 import { CardGridFilterService } from '../../services/card-grid-filter.service';
@@ -42,7 +40,8 @@ import { TileQtySheetComponent } from '../tile-qty-sheet/tile-qty-sheet.componen
 import { SearchClearComponent } from '../search-clear/search-clear.component';
 import { SearchTogglesComponent } from '../search-toggles/search-toggles.component';
 import { CommonModule } from '@angular/common';
-import { ReactiveFormsModule, FormsModule } from '@angular/forms';
+import { ReactiveFormsModule } from '@angular/forms';
+import { SetPickerComponent } from '../set-picker/set-picker.component';
 import { escapeRegExp } from '../../utils/regex.utils';
 import { Subject, combineLatest, forkJoin } from 'rxjs';
 import {
@@ -132,26 +131,6 @@ export function searchFailure(err: unknown): SearchFailure {
       };
 }
 
-const SET_MENU_MARGIN = 8;
-/** Below this there is not enough menu left below the trigger to be worth opening into. */
-const SET_MENU_MIN = 180;
-
-/**
- * Where the set menu fits inside the panel: how tall it may be, and whether it belongs
- * above the trigger rather than below. The panel clips its overflow, so the room it leaves
- * is all the menu has — see the `.set-dropdown` note in global.scss. Pure, so the
- * arithmetic is tested without a layout.
- */
-export function setMenuPlacement(
-  panel: { top: number; bottom: number },
-  trigger: { top: number; bottom: number },
-): { up: boolean; max: number } {
-  const below = panel.bottom - trigger.bottom - SET_MENU_MARGIN;
-  const above = trigger.top - panel.top - SET_MENU_MARGIN;
-  const up = below < SET_MENU_MIN && above > below;
-  return { up, max: Math.max(0, Math.round(up ? above : below)) };
-}
-
 @Component({
   selector: 'app-card-search-panel',
   standalone: true,
@@ -162,7 +141,7 @@ export function setMenuPlacement(
     CountTabComponent,
     CommonModule,
     ReactiveFormsModule,
-    FormsModule,
+    SetPickerComponent,
     ManaCostComponent,
     CardModalComponent,
     CardActionsComponent,
@@ -541,30 +520,9 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     );
   }
   /** Build's Set menu, which its Back closes first. */
-  @ViewChild('setChoice') setChoice?: SelectMenuComponent;
-  private setMemo?: { sets: SetSummaryDto[]; options: SelectMenuOption[] };
-  /** Build's Set list: the shared select menu's rows. Empty after a failure, to offer a retry. */
-  get setOptions(): SelectMenuOption[] {
-    if (this.setsFailed) return [];
-    if (this.setMemo?.sets !== this.allSets)
-      this.setMemo = {
-        sets: this.allSets,
-        options: [
-          { value: '', label: 'All sets' },
-          ...this.allSets.map((s) => ({ ...setOption(s.code, s.name), detail: s.cardCount })),
-        ],
-      };
-    return this.setMemo.options;
-  }
-  /** The closed button's words, also while the list is loading or does not hold the set. */
-  get chosenSet(): SelectMenuOption {
-    const code = this.activeSet;
-    if (!code) return { value: '', label: 'All sets' };
-    return setOption(code, this.activeSetName);
-  }
-  chooseSet(code: string): void {
-    this.activeSet = code || null;
-    this.filterChange$.next();
+  @ViewChild('setChoice') setChoice?: SetPickerComponent;
+  override chooseSet(code: string | null): void {
+    super.chooseSet(code);
     this.cdr.markForCheck();
   }
 
@@ -695,64 +653,10 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
       });
   }
 
-  // ---- Set menu placement -------------------------------------------
-
-  /** Height cap for the open set menu, px. `null` before the first open. */
-  setDropMax: number | null = null;
-  /** The menu opens upward when the room below the trigger is not worth using. */
-  setDropUp = false;
-
-  /**
-   * Measured on open, while the trigger is on screen and the menu is not yet: the panel
-   * clips its overflow, so a menu that ignores the panel's bottom edge is simply cut.
-   */
-  override openSetDrop(): void {
-    super.openSetDrop();
-    const host = this.elRef.nativeElement as HTMLElement;
-    const trigger = host.querySelector('.set-trigger');
-    if (trigger) {
-      const { up, max } = setMenuPlacement(
-        (trigger.closest('.shade') ?? host).getBoundingClientRect(),
-        trigger.getBoundingClientRect(),
-      );
-      this.setDropUp = up;
-      // Build's fixed list needs room at the viewport edge as well as at the trigger.
-      this.setDropMax = this.workspace ? Math.max(0, max - SET_MENU_MARGIN) : max;
-    }
-    this.cdr.markForCheck();
-  }
-
-  // Keep the picker in the dialog's focus trap, above its clipping and sticky header.
-  // The shade spans the viewport. Include the outer margin in the offset so the
-  // trigger gap stays the same even when the list is shorter than its cap.
-  @ViewChild('setMenu') set setMenu(ref: ElementRef<HTMLElement> | undefined) {
-    const menu = ref?.nativeElement;
-    if (!menu || !this.workspace) return;
-    const room = this.setDropMax! + SET_MENU_MARGIN;
-    menu.style[this.setDropUp ? 'bottom' : 'top'] = `calc(100% - ${room}px)`;
-    if (menu.showPopover) {
-      menu.popover = 'manual';
-      menu.showPopover();
-    }
-    // mutation-gate equivalent `menu.querySelector('input').focus`: The Set menu template always creates its search input with the menu.
-    menu.querySelector('input')?.focus({ preventScroll: true });
-  }
-
   @HostListener('document:click', ['$event'])
   onDocClick(e: MouseEvent): void {
-    if (
-      this.setDropOpen &&
-      !this.elRef.nativeElement.querySelector('.set-dropdown-wrap')?.contains(e.target)
-    )
-      this.setDropOpen = false;
     if (this.previewCard && !this.elRef.nativeElement.contains(e.target as Node))
       this.closePreview();
-  }
-
-  closeSetDrop() {
-    this.setDropOpen = false;
-    this.elRef.nativeElement.querySelector('.set-trigger')?.focus({ preventScroll: true });
-    this.cdr.markForCheck();
   }
 
   private get searchColorMode(): ColorMode | undefined {

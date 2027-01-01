@@ -1,0 +1,16 @@
+@use '../../../styles/controls' as *;
+
+:host {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
+}
+app-select-menu {
+  min-width: 0;
+}
+.set-clear {
+  @include ctl-in-field;
+  flex: none;
+}
