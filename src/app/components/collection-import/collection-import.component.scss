@@ -309,10 +309,14 @@ app-select-menu {
   flex: 0 0 auto;
 }
 
-// The fix has its own line under the card's name: beside it a 260 px field and its button do
-// not both fit (MtgEngine#889).
+// A 260 px field and its button need this much. Beside the card's name they stay there; where
+// they cannot (a phone, large text) they take a line of their own (MtgEngine#889).
 .import-fix {
-  flex-basis: 100%;
+  flex-basis: calc(368px * var(--text-scale, 1));
+}
+
+.import-row:has(.import-fix) .import-row-text {
+  flex-basis: 190px;
 }
 
 // The name stays readable at large text: the button drops under the field instead of
