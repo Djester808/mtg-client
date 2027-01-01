@@ -5,7 +5,6 @@ import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
   ElementRef,
-  HostListener,
   Signal,
   inject,
 } from '@angular/core';
@@ -281,12 +280,6 @@ export class CollectionListComponent implements OnInit, OnDestroy {
   }
 
   // ---- Inline rename -------------------------------------
-
-  /** The rename field is placed by the name's height, which a resize or a turned phone changes. */
-  @HostListener('window:resize')
-  onResize(): void {
-    // The listener alone marks this view for another check.
-  }
 
   startRename(col: CollectionDto): void {
     this.menuColId = null;

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from '@playwright/test';
-import { textScale } from './support/kit';
+import { settleLayout, textScale } from './support/kit';
 import { expectAtLeastPx } from './support/min-size';
 import { noUnansweredApi, openRoute } from './support/open-route';
 import { resize } from './support/sweep';
@@ -52,7 +52,9 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
   const trigger = page.getByRole('button', { name: 'Location: Box 0' });
   const search = page.getByRole('combobox', { name: 'Find or create a location' });
   const last = page.getByRole('option', { name: locations[199].name });
-  // A one-line name keeps the trigger at exactly --ctl-h (MtgEngine#513).
+  // A one-line name keeps the trigger at exactly --ctl-h (MtgEngine#513). The window opens
+  // scaled, so measure it at rest.
+  await settleLayout(page);
   expect(await trigger.evaluate((el) => el.getBoundingClientRect().height)).toBe(desktop ? 36 : 44);
   for (const width of desktop ? [1280] : [375, 320]) {
     await resize(page, { width, height: desktop ? 800 : width === 320 ? 568 : 667 });
@@ -72,6 +74,7 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
     await search.press('ArrowUp');
     await expect(last).toBeInViewport({ ratio: 0.99 });
     const list = page.getByRole('listbox', { name: 'Locations' });
+    await settleLayout(page);
     expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
     expectAtLeastPx(
       await last.evaluate((el) => el.getBoundingClientRect().height),
@@ -89,6 +92,7 @@ test('Owned details lets a keyboard user file the card at the end of a full loca
   // MtgEngine#513: the 64-character name wraps on the trigger instead of ending in "…", and
   // the chevron stays inside. A touch screen never shows the title tooltip.
   const chosen = page.getByRole('button', { name: 'Location: ' + locations[199].name });
+  await settleLayout(page);
   const fit = await chosen.evaluate((button) => {
     const label = button.querySelector('span')!;
     const chevron = button.querySelector('.bi-chevron-down')!.getBoundingClientRect();

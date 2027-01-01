@@ -10,7 +10,9 @@ async function open(driver,url){await driver.get(baseUrl+url);await driver.wait(
     try{
       await open(driver,'/register');
       for(const [name,value]of Object.entries({username,email,password}))await driver.findElement(By.css(`[formcontrolname="${name}"]`)).sendKeys(value);
-      await driver.findElement(By.css('form button[type="submit"], form button')).click();
+      await driver.findElement(By.id('confirmPassword')).sendKeys(password);
+      await driver.findElement(By.css('[formcontrolname="acceptedTerms"]')).click();
+      await driver.findElement(By.css('form button[type="submit"]')).click();
       await driver.wait(async()=>driver.executeScript('return !!localStorage.getItem("auth_token")'),15000);
       const refresh=await driver.executeAsyncScript(`const done=arguments[0]; fetch('/api/auth/refresh',{method:'POST',credentials:'include'}).then(async r=>{const b=await r.json();if(r.ok){localStorage.setItem('auth_token',b.token);localStorage.setItem('auth_username',b.username);}done(r.status);}).catch(()=>done(0));`);
       assert.equal(refresh,200,'Secure HttpOnly refresh cookie should rotate through the dev proxy');
@@ -27,7 +29,7 @@ async function open(driver,url){await driver.get(baseUrl+url);await driver.wait(
       await driver.executeScript('document.querySelector(".account-danger button").scrollIntoView({block:"center"})');
       await driver.findElement(By.css('.account-danger button')).click();await driver.wait(until.urlContains('/login'),10000);
       await open(driver,'/recover-account');await driver.findElement(By.id('recovery-email')).sendKeys(email);await driver.findElement(By.css('form button')).click();
-      await driver.wait(until.elementLocated(By.id('reset-code')),10000);assert((await driver.findElement(By.css('.account-notice')).getText()).includes('If that address has an account'));
+      await driver.wait(until.elementLocated(By.id('reset-code')),10000);assert((await driver.findElement(By.css('.recovery-notice')).getText()).includes('If that address has an account'));
       fs.writeFileSync(path.join(out,device.id+'-recovery.png'),await driver.takeScreenshot(),'base64');
       console.log(device.id+': registration, refresh cookie, verification, account controls, deletion and recovery passed');
     }finally{await driver.quit();}

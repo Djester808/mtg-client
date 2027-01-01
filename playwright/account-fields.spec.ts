@@ -10,6 +10,7 @@ import {
   settle,
   fonts,
   textScale,
+  resize,
 } from './support/kit';
 
 test.beforeEach(async ({ page }, info) => {
@@ -46,9 +47,9 @@ async function security(page: Page, context: Parameters<typeof openRoute>[1]) {
 async function saidUnder(page: Page, field: Locator, sentence: string) {
   await expect(field, 'the field names its error').toHaveAttribute('aria-describedby', /.+/);
   const id = await field.getAttribute('aria-describedby');
-  const error = page.locator('#' + id);
+  // The named element is the alert, or (the sign-in frame's field note) holds it.
+  const error = page.locator(`#${id}[role=alert], #${id} [role=alert]`);
   await expect(error).toHaveText(sentence);
-  await expect(error).toHaveAttribute('role', 'alert');
   await expect(field).toHaveAttribute('aria-invalid', 'true');
   await expect(error.locator('i.bi'), 'an icon, not colour alone').toBeVisible();
   const [f, e] = [(await field.boundingBox())!, (await error.boundingBox())!];
@@ -105,7 +106,8 @@ test('recovery says a wrong code under the code', async ({ page, context }) => {
     '**/api/auth/password/reset',
     'That code is incorrect or expired. Request a new code.',
   );
-  await sized(page, page.locator('#recovery-email'), 320);
+  // A desktop card is 384 px: 350 px of field inside its padding and border.
+  await sized(page, page.locator('#recovery-email'), 350);
   await page.locator('#recovery-email').fill('nissa@example.test');
   await page.locator('#recovery-email').press('Enter');
   await page.locator('#reset-code').fill('123456');
@@ -117,7 +119,8 @@ test('recovery says a wrong code under the code', async ({ page, context }) => {
     'That code is incorrect or expired. Request a new code.',
   );
   await sized(page, page.locator('#reset-code'), 88);
-  await sized(page, page.locator('#reset-password'), 260);
+  // Full width like its sister fields (the owner's decision, MtgEngine#1200).
+  await sized(page, page.locator('#reset-password'), 350);
 });
 
 test('the email code is a small box with its error under it', async ({ page, context }) => {
@@ -158,11 +161,12 @@ test('login says a refusal under the password and keeps its first line on screen
   await page.locator('#username').fill('nissa');
   await page.locator('#password').fill('fixture-only-1');
   await page.locator('#password').press('Enter');
-  const id = 'login-error';
+  const id = 'password-note';
   await expect(page.locator('#password')).toHaveAttribute('aria-describedby', id);
+  await expect(page.locator(`#${id} .field-error`)).toBeVisible();
   const [field, error] = [
     (await page.locator('#password').boundingBox())!,
-    (await page.locator('#' + id).boundingBox())!,
+    (await page.locator(`#${id} .field-error`).boundingBox())!,
   ];
   expect(error.y - (field.y + field.height)).toBeGreaterThan(0);
   expect(error.y - (field.y + field.height)).toBeLessThanOrEqual(16);
@@ -292,7 +296,10 @@ test('the terms box takes a press that leaves a short password behind', async ({
   const terms = page.locator('input[formcontrolname=acceptedTerms]');
   await press(page, terms);
   await expect(terms).toBeChecked();
-  await expect(page.locator('#password-error'), 'said once the press is over').toBeVisible();
+  await expect(
+    page.locator('#password-note .field-error'),
+    'said once the press is over',
+  ).toBeVisible();
 });
 
 test('the deck privacy button takes a press that leaves a short name behind', async ({
@@ -384,7 +391,7 @@ test('at 200% text register keeps every error and its heading in the card', asyn
   await page.locator('#username').fill('a b');
   await page.locator('#email').fill('nope');
   await page.locator('#email').blur();
-  await expect(page.locator('#email-error')).toBeVisible();
+  await expect(page.locator('#email-note .field-error')).toBeVisible();
   await settle(page);
   const out = await page.locator('app-register > div').evaluate((wrap) => {
     const card = wrap.firstElementChild!.getBoundingClientRect();
@@ -452,4 +459,44 @@ test('password managers still find every field', async ({ page, context }) => {
     'new-email|email|email|email',
     'delete-password|password|deletePassword|current-password',
   ]);
+});
+
+// MtgEngine#1200: the e-mail example reads as the message under it does, and is never cut.
+// DejaVu is the widest face the app is drawn in.
+test('the e-mail example is shown whole or not at all', async ({ page, context }) => {
+  await openRoute(page, context, { id: 'register', path: '/register', ready: '#email' });
+  const email = page.locator('#email');
+  await expect(email).toHaveAttribute('placeholder', 'you@example.com');
+  const shown: Record<string, boolean> = {};
+  for (const width of [320, 375, 1280]) {
+    for (const scale of [1, 1.25, 1.5, 1.6, 2] as const) {
+      await resize(page, { width, height: 700 });
+      await textScale(page, scale);
+      await settle(page);
+      const m = await email.evaluate((n: HTMLInputElement) => {
+        const drawn = getComputedStyle(n, '::placeholder');
+        const ink = document.createElement('canvas').getContext('2d')!;
+        ink.font = `${drawn.fontWeight} ${drawn.fontSize} ${drawn.fontFamily}`;
+        const box = getComputedStyle(n);
+        // From the border box: an input's `clientWidth` is not its padding box here.
+        const room = [
+          box.borderLeftWidth,
+          box.borderRightWidth,
+          box.paddingLeft,
+          box.paddingRight,
+        ].reduce((left, side) => left - parseFloat(side), n.offsetWidth);
+        return {
+          visible: drawn.color !== 'rgba(0, 0, 0, 0)',
+          need: ink.measureText(n.placeholder).width,
+          room,
+        };
+      });
+      const where = `${width} px at ${scale}`;
+      if (m.visible) expect.soft(m.need, `cut at ${where}`).toBeLessThanOrEqual(m.room);
+      shown[where] = m.visible;
+    }
+  }
+  expect(shown['320 px at 1'], 'shown where it fits').toBe(true);
+  expect(shown['375 px at 1.5'], 'shown where it fits').toBe(true);
+  expect(shown['1280 px at 2'], 'shown where it fits').toBe(true);
 });

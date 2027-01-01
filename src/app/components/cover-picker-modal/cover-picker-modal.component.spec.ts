@@ -417,7 +417,7 @@ describe('CoverPickerModalComponent — keyboard and screen readers', () => {
     expect(dialog.getAttribute('aria-modal')).toBe('true');
     expect(
       el.querySelector('#' + dialog.getAttribute('aria-labelledby'))!.textContent!.trim(),
-    ).toBe('Set Cover Image');
+    ).toBe('Set cover image');
     const search = el.querySelector<HTMLInputElement>('.cp-search input')!;
     expect(search.getAttribute('aria-label')).toBe('Search any card by name');
     expect(document.activeElement).toBe(search);

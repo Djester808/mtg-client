@@ -116,6 +116,7 @@
       >
       <a
         class="nav-btn py-[7px] px-4 bg-gold rounded-[7px] font-display font-bold tracking-[0.1em] uppercase text-[#ffffff] no-underline transition-[background,box-shadow] duration-150 hover:bg-[#ca33e9] hover:shadow-[0_2px_16px_rgba(184,0,224,0.3)]"
+        [class.is-quiet]="onAccountForm()"
         routerLink="/register"
         routerLinkActive
         ariaCurrentWhenActive="page"

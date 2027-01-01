@@ -109,7 +109,6 @@
     margin-bottom: 16px;
   }
   @include upto($bp-phone) {
-    padding: 16px;
     .settings-layout {
       display: block;
     }

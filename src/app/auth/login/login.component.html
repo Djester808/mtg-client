@@ -1,35 +1,22 @@
-<div class="flex justify-center min-h-full bg-void">
-  <div
-    class="my-auto h-fit w-full max-w-[calc(400px*var(--text-scale,1))] px-4 min-[640px]:px-10 py-12 bg-surface border border-solid border-dim rounded-2xl animate-fade-up"
-  >
-    <img class="compleat-auth-logo" src="assets/brand/logo.png" alt="Compleat" />
-    <h1
-      class="font-display text-[length:min(calc(28px*var(--text-scale,1)),11vw)] font-bold tracking-[0.1em] uppercase text-parchment text-center mb-2"
-    >
-      Sign In
-    </h1>
-    <p class="text-[length:calc(13px*var(--text-scale,1))] text-parchment-muted text-center mb-8">
-      Welcome back to Compleat
-    </p>
-
-    <p class="text-center mb-5">
-      <a routerLink="/recover-account" class="text-gold recovery-link">Forgot your password?</a>
-    </p>
-    <form
-      [formGroup]="form"
-      (ngSubmit)="submit()"
-      class="auth-form flex flex-col gap-5"
-      *ngIf="{ error: error$ | async } as server"
-    >
+<div class="auth-page">
+  <div class="auth-card animate-fade-up">
+    <h1>Sign in</h1>
+    <form [formGroup]="form" (ngSubmit)="submit()" class="auth-form">
       <div class="field-group">
-        <label class="field-label" for="username">Email or Username</label>
+        <label class="field-label" for="username">Email or username</label>
         <input
           id="username"
           class="auth-field"
           type="text"
           formControlName="username"
           autocomplete="username"
-          [attr.aria-describedby]="server.error ? 'login-error' : null"
+          aria-describedby="username-note"
+          [attr.readonly]="loading() ? '' : null"
+          [attr.aria-invalid]="missing('username') ? 'true' : null"
+        />
+        <app-field-note
+          id="username-note"
+          [error]="missing('username') ? 'Enter your email or username.' : null"
         />
       </div>
 
@@ -41,31 +28,38 @@
           type="password"
           formControlName="password"
           autocomplete="current-password"
-          [attr.aria-describedby]="server.error ? 'login-error' : null"
+          aria-describedby="password-note"
+          [attr.readonly]="loading() ? '' : null"
+          [attr.aria-invalid]="missing('password') || faults.bad('password') ? 'true' : null"
         />
-        <p class="auth-error field-error" id="login-error" role="alert" *ngIf="server.error">
-          <i class="bi bi-exclamation-circle" aria-hidden="true"></i>
-          <span>{{ server.error }}</span>
-        </p>
+        <app-field-note
+          id="password-note"
+          [error]="missing('password') ? 'Enter your password.' : faults.text('password') || null"
+        />
       </div>
 
-      <label class="remember-choice"
-        ><input type="checkbox" formControlName="rememberMe" /> Remember me</label
-      >
+      <div class="auth-split">
+        <label class="auth-check remember-choice"
+          ><input type="checkbox" formControlName="rememberMe" /> Remember me</label
+        >
+        <a routerLink="/recover-account" class="auth-text-link recovery-link">Forgot password?</a>
+      </div>
+
+      <app-field-note class="form-note" id="form-note" [error]="faults.formText() || null" />
 
       <button
-        class="btn-gold submit-btn mt-1"
+        class="submit-btn"
         type="submit"
-        [disabled]="(loading$ | async) || form.invalid"
+        [class.is-loading]="loading()"
+        [attr.aria-busy]="loading() || null"
+        [attr.aria-label]="loading() ? 'Signing in' : null"
       >
-        <span *ngIf="(loading$ | async) === false">Sign In</span>
-        <span *ngIf="loading$ | async">Signing in…</span>
+        <span>Sign in</span>
       </button>
     </form>
 
-    <p class="text-[length:calc(13px*var(--text-scale,1))] text-parchment-muted text-center mt-6">
-      No account?
-      <a routerLink="/register" class="text-gold no-underline hover:underline">Create one</a>
+    <p class="auth-link">
+      No account? <a routerLink="/register" class="auth-text-link">Create one</a>
     </p>
   </div>
 </div>

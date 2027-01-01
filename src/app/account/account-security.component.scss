@@ -82,8 +82,8 @@
   .account-danger {
     border-color: #ff8a5b;
   }
+  // The page's own padding stays, so the tabs stand at the same place on all three pages.
   @include upto($bp-phone) {
-    padding: 16px;
     section {
       padding: 16px;
     }

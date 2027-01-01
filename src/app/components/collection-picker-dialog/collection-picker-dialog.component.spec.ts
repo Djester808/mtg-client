@@ -1,4 +1,4 @@
-import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { NO_ERRORS_SCHEMA } from '@angular/core';
 import { CollectionPickerDialogComponent } from './collection-picker-dialog.component';
 import { CollectionDto } from '../../models/card.models';
@@ -110,6 +110,139 @@ describe('CollectionPickerDialogComponent', () => {
       quantityEtched: 2,
     });
   });
+  /** Types into a count and presses Move, as a person does. */
+  function moveWith(typed: string[]): HTMLInputElement[] {
+    const el: HTMLElement = fixture.nativeElement;
+    const inputs = Array.from(el.querySelectorAll<HTMLInputElement>('input[type=number]'));
+    typed.forEach((value, i) => {
+      inputs[i].value = value;
+      inputs[i].dispatchEvent(new Event('input'));
+    });
+    fixture.detectChanges();
+    el.querySelector<HTMLButtonElement>('.picker-confirm')!.click();
+    fixture.detectChanges();
+    tick();
+    return inputs;
+  }
+
+  /** Inside fakeAsync: ngModel writes a field's value in a microtask. */
+  function openCounts(quantity: number, quantityFoil: number, quantityEtched?: number): void {
+    fixture.componentRef.setInput('quantities', { quantity, quantityFoil, quantityEtched });
+    component.select('b');
+    fixture.detectChanges();
+    tick();
+  }
+
+  const refusals = () =>
+    Array.from(
+      (fixture.nativeElement as HTMLElement).querySelectorAll('.picker-count-error'),
+      (line) => line.textContent!.trim(),
+    );
+
+  it('asks for each held finish in order, with its own name, id and message', fakeAsync(() => {
+    const el: HTMLElement = fixture.nativeElement;
+    openCounts(3, 2, 1);
+    const inputs = moveWith(['9', '9', '9']);
+    const names = inputs.map((i) => i.getAttribute('aria-label'));
+    expect(names).toEqual(['Regular, 3 available', 'Foil, 2 available', 'Etched, 1 available']);
+    expect(inputs.map((i) => i.getAttribute('aria-describedby'))).toEqual(
+      ['normal', 'foil', 'etched'].map((key) => component.titleId + '-' + key),
+    );
+    expect(refusals()).toEqual(['Enter 0 to 3.', 'Enter 0 to 2.', 'Enter 0 to 1.']);
+    expect(document.activeElement).toBe(inputs[0]);
+    expect(el.querySelectorAll('.picker-count').length).toBe(3);
+  }));
+
+  it('says just the one number where only one will do', fakeAsync(() => {
+    openCounts(1, 0);
+    moveWith(['5']);
+    expect(refusals()).toEqual(['Enter 1.']);
+  }));
+
+  it('says what a wrong count needs, focuses it and sends nothing', fakeAsync(() => {
+    const emit = spyOn(component.confirmed, 'emit');
+    openCounts(5, 0);
+    for (const typed of ['6', '0', '', '1.5', '-1']) {
+      const [input] = moveWith([typed]);
+      const line = (fixture.nativeElement as HTMLElement).querySelector('.picker-count-error')!;
+      expect(input.getAttribute('aria-invalid')).withContext(typed).toBe('true');
+      expect(refusals()).withContext(typed).toEqual(['Enter 1 to 5.']);
+      expect(input.getAttribute('aria-describedby')).withContext(typed).toBe(line.id);
+      expect(document.activeElement).withContext(typed).toBe(input);
+    }
+    expect(emit).not.toHaveBeenCalled();
+    const [input] = moveWith(['2']);
+    expect(input.getAttribute('aria-invalid')).toBeNull();
+    expect(refusals()).toEqual([]);
+    expect(emit).toHaveBeenCalledTimes(1);
+  }));
+
+  it('marks only the wrong count of two, and asks for one copy when both are nought', fakeAsync(() => {
+    const emit = spyOn(component.confirmed, 'emit');
+    openCounts(5, 3);
+    let [regular, foil] = moveWith(['1', '4']);
+    expect([regular.getAttribute('aria-invalid'), foil.getAttribute('aria-invalid')]).toEqual([
+      null,
+      'true',
+    ]);
+    expect(refusals()).toEqual(['Enter 0 to 3.']);
+    expect(document.activeElement).toBe(foil);
+    [regular, foil] = moveWith(['0', '0']);
+    expect(refusals()).toEqual(['Enter 1 to 5.']);
+    expect(document.activeElement).toBe(regular);
+    expect(emit).not.toHaveBeenCalled();
+  }));
+
+  it('sends every copy of one finish, and none of the other', fakeAsync(() => {
+    const emit = spyOn(component.confirmed, 'emit');
+    openCounts(5, 3);
+    moveWith(['0', '3']);
+    expect(refusals()).toEqual([]);
+    expect(emit).toHaveBeenCalledOnceWith(
+      jasmine.objectContaining({ quantity: 0, quantityFoil: 3 }),
+    );
+  }));
+
+  it('sends no move for a card with no copies in any finish', fakeAsync(() => {
+    const emit = spyOn(component.confirmed, 'emit');
+    openCounts(0, 0);
+    component.confirm();
+    expect(emit).not.toHaveBeenCalled();
+  }));
+
+  it('asks for nothing before there are quantities', () => {
+    expect(component.countRows).toEqual([]);
+  });
+
+  it('keeps its rows until the counts change, and each field with its finish', fakeAsync(() => {
+    openCounts(5, 3);
+    const rows = component.countRows;
+    const foil = () => fixture.nativeElement.querySelector('[data-count=foil]') as HTMLInputElement;
+    const field = foil();
+    fixture.detectChanges();
+    expect(component.countRows).toBe(rows);
+    fixture.componentRef.setInput('quantities', { quantity: 0, quantityFoil: 2 });
+    fixture.detectChanges();
+    tick();
+    expect(component.countRows).not.toBe(rows);
+    expect(foil()).toBe(field);
+    expect(field.value).toBe('2');
+  }));
+
+  it('shows a refusal asked for without a press, and drops it when a count changes', fakeAsync(() => {
+    openCounts(5, 0);
+    component.setAmount('normal', 6);
+    component.confirm();
+    fixture.detectChanges();
+    expect(refusals()).toEqual(['Enter 1 to 5.']);
+    moveWith([]);
+    const input: HTMLInputElement = fixture.nativeElement.querySelector('[data-count=normal]');
+    input.value = '2';
+    input.dispatchEvent(new Event('input'));
+    fixture.detectChanges();
+    expect(refusals()).toEqual([]);
+  }));
+
   it('can choose a new destination without an existing collection', () => {
     component.allowCreate = true;
     component.newName = 'New binder';

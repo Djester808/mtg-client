@@ -88,7 +88,7 @@
   gap: 8px;
   // The body gives way on a short screen, never the title and Close (MtgEngine#709).
   flex-shrink: 0;
-  // For the title's own query below.
+  // A long title wraps inside the header and never widens a panel sized by its content.
   container-type: inline-size;
   padding: 14px 18px 12px;
   background: var(--bg-raised);
@@ -98,20 +98,12 @@
     min-width: 0;
     margin: 0;
     font-family: var(--font-display);
-    font-size: calc(13px * var(--text-scale, 1));
+    font-size: calc(15px * var(--text-scale, 1));
     font-weight: 700;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--text-secondary);
+    color: var(--text-primary);
     overflow-wrap: anywhere;
     // A counted title wraps in even lines, never "card" on its own (MtgEngine#1033).
     text-wrap: balance;
-
-    // Under ten body-text ems (a 320 px phone at 200% text, as in drawer-title) the tracking
-    // goes, so "COLLECTION" stays whole beside Close.
-    @container (width < 10em) {
-      letter-spacing: 0;
-    }
   }
 
   // Close (`.modal-close-btn`, a control's height) sets the bar's height, not the padding.

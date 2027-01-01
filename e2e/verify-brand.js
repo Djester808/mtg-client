@@ -41,7 +41,7 @@ async function run() {
         }
         const metrics = await driver.executeScript(`
           const style = getComputedStyle(document.documentElement);
-          const images = [...document.querySelectorAll('.compleat-brand img, .compleat-auth-logo')];
+          const images = [...document.querySelectorAll('.compleat-brand img')];
           return { width: innerWidth, scrollWidth: document.documentElement.scrollWidth,
             accent: style.getPropertyValue('--accent').trim(), background: style.getPropertyValue('--bg-void').trim(),
             imagesLoaded: images.length > 0 && images.every(i => i.complete && i.naturalWidth > 0),

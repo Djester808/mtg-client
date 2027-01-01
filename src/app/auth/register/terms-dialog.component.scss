@@ -1,0 +1,54 @@
+@use '../../../styles/controls' as *;
+@use '../../../styles/dialog' as *;
+
+:host {
+  display: contents;
+}
+
+@include dialog-keyframes;
+
+.terms-overlay {
+  @include dialog-overlay;
+}
+
+.terms-panel {
+  @include dialog-panel;
+}
+
+.terms-header {
+  @include dialog-header;
+}
+
+.terms-body {
+  @include scroll-edge-fade-y;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 18px;
+  font-size: calc(13px * var(--text-scale, 1));
+  line-height: 1.5;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+
+  &:focus-visible {
+    outline: 2px solid var(--focus);
+    outline-offset: -2px;
+  }
+
+  p,
+  ul {
+    margin: 0 0 12px;
+  }
+
+  ul {
+    padding-left: 20px;
+    list-style: disc;
+  }
+
+  h3 {
+    margin: 16px 0 8px;
+    font-size: calc(14px * var(--text-scale, 1));
+    font-weight: 700;
+    color: var(--text-primary);
+  }
+}

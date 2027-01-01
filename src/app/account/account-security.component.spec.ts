@@ -2,7 +2,7 @@ import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse } from '@angular/common/http';
 import { provideRouter } from '@angular/router';
 import { MockStore, provideMockStore } from '@ngrx/store/testing';
-import { of, throwError } from 'rxjs';
+import { of, Subject, throwError } from 'rxjs';
 import { AccountSecurityComponent } from './account-security.component';
 import { AccountRecoveryComponent } from './account-recovery.component';
 import { AccountApiService } from '../services/account-api.service';
@@ -171,5 +171,73 @@ describe('Account management screens', () => {
     expect(page.done()).toBeTrue();
     expect(page.password).toBe('');
     fixture.destroy();
+  });
+  it('sends no recovery request for a missing field, says which and goes to it', async () => {
+    const fixture = TestBed.createComponent(AccountRecoveryComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    document.body.append(host);
+    const press = async (id: string) => {
+      fixture.detectChanges();
+      await fixture.whenStable();
+      host.querySelector<HTMLElement>(`#${id}`)!.closest('form')!.requestSubmit();
+      fixture.detectChanges();
+    };
+    const said = (id: string) =>
+      host.querySelector(`#${id}-note [role="alert"]`)!.textContent!.trim();
+
+    await press('recovery-email');
+    expect(api.forgot).not.toHaveBeenCalled();
+    expect(said('recovery-email')).toBe('Enter an email like you@example.com.');
+    expect(document.activeElement!.id).toBe('recovery-email');
+
+    // Typed, not set on the component: it is OnPush and would not draw a value set from outside.
+    const type = (id: string, value: string) => {
+      const input = host.querySelector<HTMLInputElement>(`#${id}`)!;
+      input.value = value;
+      input.dispatchEvent(new Event('input'));
+    };
+    type('recovery-email', 'nissa@example.test');
+    await press('recovery-email');
+    expect(api.forgot).toHaveBeenCalled();
+
+    await press('reset-code');
+    expect(said('reset-code')).toBe('Enter all six digits.');
+    expect(document.activeElement!.id).toBe('reset-code');
+
+    type('reset-code', '123456');
+    await press('reset-code');
+    expect(said('reset-password')).toBe('Use at least 8 characters.');
+    expect(document.activeElement!.id).toBe('reset-password');
+    expect(api.reset).not.toHaveBeenCalled();
+    host.remove();
+    fixture.destroy();
+  });
+
+  it('says a lost connection over the button, not under the address', () => {
+    api.forgot.and.returnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+    const fixture = TestBed.createComponent(AccountRecoveryComponent);
+    const host = fixture.nativeElement as HTMLElement;
+    fixture.detectChanges();
+    fixture.componentInstance.send();
+    fixture.detectChanges();
+    expect(host.querySelector('#form-note')!.textContent!.trim()).toBe(
+      'Cannot reach the server. Try again in a moment.',
+    );
+    expect(host.querySelector('#recovery-email-note')!.textContent!.trim()).toBe('');
+  });
+
+  it('marks the recovery button busy only while it sends', () => {
+    const answer = new Subject<void>();
+    api.forgot.and.returnValue(answer);
+    const fixture = TestBed.createComponent(AccountRecoveryComponent);
+    const button = () => (fixture.nativeElement as HTMLElement).querySelector('.submit-btn')!;
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-busy')).toBeNull();
+    fixture.componentInstance.send();
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-busy')).toBe('true');
+    answer.next();
+    fixture.detectChanges();
+    expect(button().getAttribute('aria-busy')).toBeNull();
   });
 });

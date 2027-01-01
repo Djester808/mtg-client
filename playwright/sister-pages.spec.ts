@@ -193,9 +193,17 @@ for (const [project, views] of Object.entries(sizes))
         const tools = (await page.locator('.cgf-row').boundingBox())!;
         const heading = (await page.locator('.cmc-group .group-header').first().boundingBox())!;
         expect.soft(heading.y - tools.y - tools.height, 'space above the headings').toBe(20);
-        expect
-          .soft((await page.locator('app-binder-search').boundingBox())!.width, 'search width')
-          .toBeCloseTo(480, 0);
+        // Search has its 480 px, or has given up only what the filter chips' room takes beside
+        // it: in a wide face at 1280 the deck keeps that room open (MtgEngine#1202).
+        const spare = await page.locator('.cgf-row').evaluate((row) => {
+          const ink = document.createElement('canvas').getContext('2d')!;
+          ink.font = getComputedStyle(row).font;
+          const [search, , , chips] = getComputedStyle(row)
+            .gridTemplateColumns.split(' ')
+            .map(parseFloat);
+          return Math.min(480 - search, chips - 20 * ink.measureText('0').width);
+        });
+        expect.soft(spare, 'search width').toBeCloseTo(0, 0);
       }
       const deck = await measure(page, true);
       if (!('toolbar' in deck)) throw new Error('Expected deck toolbar');

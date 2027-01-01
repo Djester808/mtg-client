@@ -1,25 +1,19 @@
-:host {
-  display: block;
-  height: 100%;
+@use '../../../styles/auth-frame' as *;
+
+@include auth-frame;
+
+// The e-mail example is shown whole or not at all. The box's `em` is the phone field's own
+// font size; the example is 9.6em of DejaVu Sans, the widest face, beside 26 px of padding
+// and border.
+.email-box {
+  display: flex;
+  flex-direction: column;
+  container-type: inline-size;
+  font-size: calc(16px * var(--text-scale, 1));
 }
 
-.auth-terms {
-  color: var(--text-secondary);
-  min-width: 0;
-  pre {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-    font: inherit;
-    max-height: 20rem;
-    overflow: auto;
+@container (max-width: calc(9.6em + 26px)) {
+  #email::placeholder {
+    color: transparent;
   }
-}
-.terms-choice {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  min-height: 44px;
-}
-.terms-choice {
-  color: var(--text-secondary);
 }

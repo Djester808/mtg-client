@@ -98,22 +98,10 @@
               ></app-tile-menu>
             </div>
             <!-- Name or rename input -->
-            <!-- The name keeps its room while the field stands in its place: nothing moves. -->
+            <!-- The name keeps its room while the field floats over it: nothing moves. The
+                 field comes first, so the name wraps as if it were not there. -->
             <div class="col-name-slot" [class.is-renaming]="renamingColId === col.id">
-              <h2 class="col-name" #nameEl>
-                <a
-                  class="col-link"
-                  [routerLink]="['/collection', col.id]"
-                  [attr.aria-disabled]="deleting().has(col.id) || null"
-                  [attr.tabindex]="deleting().has(col.id) ? -1 : null"
-                  >{{ col.name }}</a
-                >
-              </h2>
-              <div
-                class="col-rename"
-                *ngIf="renamingColId === col.id"
-                [style.--name-h.px]="nameEl.getBoundingClientRect().height"
-              >
+              <div class="col-rename" *ngIf="renamingColId === col.id">
                 <input
                   class="rename-input"
                   aria-label="Collection name"
@@ -135,6 +123,15 @@
                   [error]="rename.error"
                 />
               </div>
+              <h2 class="col-name">
+                <a
+                  class="col-link"
+                  [routerLink]="['/collection', col.id]"
+                  [attr.aria-disabled]="deleting().has(col.id) || null"
+                  [attr.tabindex]="deleting().has(col.id) ? -1 : null"
+                  >{{ col.name }}</a
+                >
+              </h2>
             </div>
             <p class="col-desc" *ngIf="col.description">
               {{ col.description }}
@@ -164,7 +161,7 @@
       (keydown.escape)="closeCreateForm()"
     >
       <div class="modal-header">
-        <h2 id="create-collection-title">New Collection</h2>
+        <h2 id="create-collection-title">New collection</h2>
         <button
           type="button"
           class="modal-close-btn"
@@ -252,7 +249,7 @@
   <!-- Merge dialog — destructive, so it names both sides and what will happen. -->
   <app-collection-picker-dialog
     *ngIf="mergeSource as source"
-    heading="Merge Collection"
+    heading="Merge collection"
     [lead]="
       'Every card in “' +
       source.name +

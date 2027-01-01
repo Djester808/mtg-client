@@ -1,0 +1,154 @@
+// The one frame of sign in, create account and reset password (MtgEngine#1200): the heading,
+// the fields and one main button. A phone has no card around it, so the fields take the width;
+// from `$bp-phone` it is a 384 px card in the middle, as wide as the reader's text asks.
+@use 'breakpoints' as *;
+@use 'controls' as *;
+@use 'preferences' as *;
+
+@mixin auth-frame {
+  :host {
+    display: block;
+    height: 100%;
+  }
+
+  .auth-page {
+    display: flex;
+    justify-content: center;
+    min-height: 100%;
+    background: var(--bg-void);
+  }
+
+  .auth-card {
+    width: 100%;
+    height: fit-content;
+    // One step from every edge, between the heading and the fields, and between the fields:
+    // 16 px, and 12 in a short window.
+    --step: 16px;
+    padding: var(--step);
+
+    @include short {
+      --step: 12px;
+    }
+
+    @include from($bp-phone) {
+      @include preferences-card;
+      // A fixed place under the bar, so that a message moves nothing above it.
+      margin: max(24px, 9vh) 0 32px;
+      max-width: calc(384px * var(--text-scale, 1));
+      padding: var(--step);
+    }
+  }
+
+  h1 {
+    @include preferences-title;
+    margin-bottom: var(--step);
+    // Tight lines here and on the labels keep the link under Create account on a phone's screen.
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+  }
+
+  .field-group + .field-group {
+    margin-top: var(--step);
+  }
+
+  // A label stands 6 px over its field; a message 8 px under it.
+  .auth-form .field-group {
+    gap: 6px;
+  }
+
+  .auth-form .field-label {
+    line-height: 1.3;
+  }
+
+  .field-group > app-field-note:not(.is-empty) {
+    margin-top: 2px;
+  }
+
+  // The tick box's row is the next section; a message is 8 px under what it is about.
+  .auth-split {
+    margin-top: var(--step);
+  }
+
+  .auth-split + app-field-note,
+  .form-note:not(.is-empty) {
+    margin-top: 8px;
+  }
+
+  // The words under and between the fields are the controls' size.
+  .auth-split,
+  .auth-link {
+    font-size: calc(13px * var(--text-scale, 1));
+  }
+
+  .auth-form {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+  }
+
+  // A tick box and the link beside it; the link takes its own line when it does not fit.
+  .auth-split {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    column-gap: 16px;
+  }
+
+  .auth-check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-height: var(--ctl-h);
+    color: var(--text-secondary);
+
+    input {
+      flex: none;
+      width: calc(18px * var(--text-scale, 1));
+      height: calc(18px * var(--text-scale, 1));
+      accent-color: var(--accent);
+    }
+  }
+
+  .auth-text-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--ctl-h);
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: var(--accent-text);
+    cursor: pointer;
+    text-decoration: none;
+
+    &:hover {
+      text-decoration: underline;
+    }
+  }
+
+  .submit-btn {
+    @include ctl-button(primary);
+    @include ctl-wrap;
+    width: 100%;
+    // A step above the main button; 8 px is only between buttons.
+    margin-top: var(--step);
+
+    // Only the button that goes on: the one beside it (send another code) stays plain.
+    &.is-second {
+      background: var(--bg-raised);
+      border-color: var(--ctl-border);
+      color: var(--text-primary);
+    }
+  }
+
+  .auth-link {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    column-gap: 4px;
+    margin-top: 8px;
+    color: var(--text-secondary);
+  }
+}
