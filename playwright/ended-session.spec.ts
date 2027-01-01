@@ -1,8 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { type Page, type TestInfo } from '@playwright/test';
+import { type Locator, type Page, type TestInfo } from '@playwright/test';
 import {
   capture,
+  ctlHeight,
   expect,
   fonts,
   noCutText,
@@ -13,6 +14,7 @@ import {
   test,
   textScale,
 } from './support/kit';
+import { edgeContrast } from './support/edge';
 import { exploreApi, PAGES } from './support/explore-api';
 import { FORUM_POST, forumPost } from './support/forum-post';
 import { submitLogin } from './support/login-form';
@@ -47,11 +49,15 @@ async function offered(page: Page, info: TestInfo, words: string, name: string, 
   }
   await expect(page.getByText(/please retry|Failed to copy|did not go through/i)).toHaveCount(0);
   await expect(button).toBeFocused();
+  // Explore's controls take the form's edge, 3:1 against what is behind them (WCAG 1.4.11).
+  if (new URL(page.url()).pathname.startsWith('/explore'))
+    for (const one of await panel.locator('button').all())
+      expect(await edgeContrast(one), await one.innerText()).toBeGreaterThanOrEqual(3);
   async function picture(file: string) {
     await settleLayout(page);
     await expect(button).toBeInViewport({ ratio: 0.99 });
     expect((await button.boundingBox())!.height).toBeGreaterThanOrEqual(
-      info.project.use.hasTouch ? 44 : 36,
+      ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width),
     );
     await noHorizontalScroll(page, file);
     await noCutText(page, 'app-load-error .le-text', { where: file });
@@ -64,6 +70,42 @@ async function offered(page: Page, info: TestInfo, words: string, name: string, 
     await button.scrollIntoViewIfNeeded();
     await picture(name + '-320-double');
   }
+}
+
+test('the add dialog says what signing in shows when the decks are refused', async ({
+  page,
+  context,
+}) => {
+  await exploreApi(page);
+  await page.route('**/api/auth/refresh', (r) => r.fulfill({ status: 401 }));
+  await page.route('**/api/auth/logout', (r) => r.fulfill({ status: 204 }));
+  await page.route('**/api/decks', (r) => r.fulfill({ status: 401 }));
+  await openRoute(page, context, {
+    id: 'explore-decks',
+    path: PAGES.commander,
+    ready: '.add-card',
+    signedIn: true,
+  });
+  await page.getByRole('button', { name: 'Add Sol Ring to a deck' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add to a deck' });
+  await expect(dialog.locator('.empty-title')).toHaveText('Sign in to see your decks');
+});
+
+/** The dialog's space inside its border: above the heading, left, right and below the buttons. */
+function dialogEdges(dialog: Locator) {
+  return dialog.evaluate((el) => {
+    const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+    const outer = el.getBoundingClientRect();
+    const border = el.clientTop;
+    const last = box('footer .main-action, .le-action');
+    return [
+      box('h2').top - outer.top - border + el.scrollTop,
+      box('h2').left - outer.left - border,
+      // Inside the border and before a scrollbar.
+      outer.left + border + el.clientWidth - last.right,
+      el.scrollHeight - (last.bottom - outer.top - border + el.scrollTop),
+    ].map(Math.round);
+  });
 }
 
 // The session renews and the read is refused all the same, so it keeps its 401. (A renewal for
@@ -104,9 +146,35 @@ for (const face of ['dejavu', 'system'] as const) {
       const dialog = page.getByRole('dialog', { name: 'Add to a deck' });
       await dialog.locator('.asm-btn').click();
       await page.getByRole('option', { name: 'Goblin Avalanche' }).click();
+      expect(await dialogEdges(dialog), 'edges with the fields').toEqual([16, 16, 16, 16]);
       await dialog.getByRole('button', { name: 'Add card' }).click();
       await offered(page, info, 'Sign in to add this card', 'add-' + face);
       await expect(dialog.getByRole('button', { name: 'Add card' })).toHaveCount(0);
+      // 16 px from the words to the buttons, 8 px between them, also where they stack
+      // (the phone ends this at 320 px and 200% text).
+      await settleLayout(page);
+      const gaps = await dialog.locator('app-load-error').evaluate((el) => {
+        const box = (s: string) => el.querySelector(s)!.getBoundingClientRect();
+        const [one, two] = [box('.le-second'), box('.le-action')];
+        return [
+          box('.le-actions').top - box('.le-text').bottom,
+          one.top === two.top ? two.left - one.right : two.top - one.bottom,
+        ].map(Math.round);
+      });
+      expect(gaps).toEqual([16, 8]);
+      expect(await dialogEdges(dialog), 'edges with the panel').toEqual([16, 16, 16, 16]);
+      // The message stands one step under the card's name.
+      const step = await dialog.evaluate(
+        (el) =>
+          el.querySelector('.le-text')!.getBoundingClientRect().top -
+          el.querySelector('h2 + p')!.getBoundingClientRect().bottom,
+      );
+      expect(Math.round(step), 'card name to message').toBe(16);
+      await capture(page, 'add-edges-' + face);
+      // Closing hands the keyboard to what stands where the card's button was.
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('a.add-card:focus')).toHaveCount(1);
     },
   );
 
@@ -233,6 +301,18 @@ test('unblock on a profile offers Sign in', async ({ page, context }) => {
   const panel = page.locator('app-load-error:visible').filter({ hasText: 'block' });
   await expect(panel.locator('.empty-title')).toHaveText('Sign in to unblock this player');
   await expect(panel.getByRole('button', { name: 'Sign in' })).toBeFocused();
+  // One 16 px step above and below what the panel draws: its words and its button, which
+  // share a line where they fit.
+  await settleLayout(page);
+  const gaps = await panel.evaluate((el) => {
+    const box = (e: Element) => e.getBoundingClientRect();
+    const drawn = [el.querySelector('.empty-title')!, el.querySelector('button')!].map(box);
+    return [
+      Math.min(...drawn.map((d) => d.top)) - box(el.previousElementSibling!).bottom,
+      box(el.nextElementSibling!).top - Math.max(...drawn.map((d) => d.bottom)),
+    ].map(Math.round);
+  });
+  expect(gaps).toEqual([16, 16]);
 });
 
 // Forty comments down, the refused action answers where the reader is.

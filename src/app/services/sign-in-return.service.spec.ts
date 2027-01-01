@@ -19,6 +19,7 @@ describe('SignInReturn', () => {
       providers: [
         provideRouter([
           { path: 'login', component: PageComponent },
+          { path: 'forum', redirectTo: '/community/forum', pathMatch: 'full' },
           { path: '**', component: PageComponent },
         ]),
         provideLocationMocks(),
@@ -42,6 +43,13 @@ describe('SignInReturn', () => {
   }
 
   const signedInAs = (name: string) => localStorage.setItem('auth_username', name);
+
+  /** `reader`'s session ends on the page at /kb. */
+  function endedOnKb(reader?: string) {
+    void router.navigateByUrl('/kb');
+    tick();
+    service.sessionEnded(reader);
+  }
 
   it('goes to the rooted address it was given', fakeAsync(() => {
     expect(landing('/login?returnUrl=%2Fkb%3Fq%3Dward')).toBe('/kb?q=ward');
@@ -93,7 +101,7 @@ describe('SignInReturn', () => {
       fakeAsync(() => {
         // The refused request's name, while shared storage already names another tab's account.
         signedInAs('other');
-        service.sessionEnded('reader');
+        endedOnKb('reader');
         signedInAs(who);
         expect(landing('/login?returnUrl=%2Fkb')).toBe(lands);
       }),
@@ -102,7 +110,7 @@ describe('SignInReturn', () => {
 
   it('reads the name from storage when none is given, and forgets it once used', fakeAsync(() => {
     signedInAs('reader');
-    service.sessionEnded();
+    endedOnKb();
     service.sessionEnded(null);
     signedInAs('other');
     expect(landing('/login?returnUrl=%2Fkb')).toBe('/');
@@ -112,7 +120,7 @@ describe('SignInReturn', () => {
   it('remembers the ended account where the browser refuses to store it', fakeAsync(() => {
     spyOn(Storage.prototype, 'setItem').and.throwError('QuotaExceededError');
     // Auth effects clear the session after this call: it must not throw.
-    expect(() => service.sessionEnded('reader')).not.toThrow();
+    expect(() => endedOnKb('reader')).not.toThrow();
     (Storage.prototype.setItem as jasmine.Spy).and.callThrough();
     signedInAs('other');
     expect(landing('/login?returnUrl=%2Fkb')).toBe('/');
@@ -128,6 +136,76 @@ describe('SignInReturn', () => {
     service.finish();
     expect(back).toHaveBeenCalledTimes(1);
   }));
+
+  it('sends another account Home from the page the last session ended on', fakeAsync(() => {
+    endedOnKb('A');
+    signedInAs('B');
+    expect(landing('/login?returnUrl=%2Fkb')).toBe('/');
+  }));
+
+  it('gives another account the page it chose itself', fakeAsync(() => {
+    endedOnKb('A');
+    signedInAs('B');
+    expect(landing('/login?returnUrl=%2Fother')).toBe('/other');
+  }));
+
+  it('forgets the ended session once a guest moves on to another page', fakeAsync(() => {
+    endedOnKb('A');
+    for (const page of ['/elsewhere', '/kb']) {
+      void router.navigateByUrl(page);
+      tick();
+    }
+    signedInAs('B');
+    expect(landing('/login?returnUrl=%2Fkb')).toBe('/kb');
+  }));
+
+  function go(url: string) {
+    void router.navigateByUrl(url);
+    tick();
+  }
+
+  /** `A`'s stored session is refused at the app's start, before the router has an address. */
+  function endedAtStart(address: string, first: string) {
+    TestBed.inject(Location).go(address);
+    service.sessionEnded('A');
+    go(first);
+  }
+
+  for (const [page, address, first, back] of [
+    // The guard of a signed-in page sends the reader to sign in, with the page to return to.
+    ['a guarded page', '/deck/1', '/login?returnUrl=%2Fdeck%2F1', '%2Fdeck%2F1'],
+    ['a public page', '/community/forum', '/community/forum', '%2Fcommunity%2Fforum'],
+    ['a redirecting address', '/forum', '/forum', '%2Fcommunity%2Fforum'],
+  ]) {
+    for (const [who, lands] of [
+      ['A', decodeURIComponent(back)],
+      ['B', '/'],
+    ]) {
+      it(
+        'sends ' + who + ' on from a start that ended a session on ' + page,
+        fakeAsync(() => {
+          endedAtStart(address, first);
+          signedInAs(who);
+          expect(landing('/login?returnUrl=' + back)).toBe(lands);
+        }),
+      );
+    }
+  }
+
+  for (const [name, pages] of [
+    ['the query changes', ['/kb?q=ward#top']],
+    ['a guest passes through the sign-in pages', ['/register', '/recover-account?token=t']],
+  ] as const) {
+    it(
+      'still holds the ended page where ' + name,
+      fakeAsync(() => {
+        endedOnKb('A');
+        pages.forEach(go);
+        signedInAs('B');
+        expect(landing('/login?returnUrl=%2Fkb')).toBe('/');
+      }),
+    );
+  }
 
   it('hands the words to the page stepped back to, and to no later one', fakeAsync(() => {
     spyOn(TestBed.inject(Location), 'back');

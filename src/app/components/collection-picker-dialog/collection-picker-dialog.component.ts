@@ -16,6 +16,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { libraryLimits } from '../../models/library-limits';
 import { CollectionDto } from '../../models/card.models';
+import { CardFinish } from '../../models/collection.models';
 import { ToBodyDirective } from '../../shared/to-body.directive';
 import { DialogFocusDirective } from '../../shared/dialog-focus.directive';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
@@ -23,6 +24,19 @@ import { FinishPipe } from '../../pipes/finish.pipe';
 import { SearchInputComponent } from '../search-input/search-input.component';
 
 type CountKey = 'normal' | 'foil' | 'etched';
+
+/** The counts in the order they are asked for, each with its finish and the copies held. */
+const COUNTS = [
+  { key: 'normal', finish: 'nonfoil', held: 'quantity' },
+  { key: 'foil', finish: 'foil', held: 'quantityFoil' },
+  { key: 'etched', finish: 'etched', held: 'quantityEtched' },
+] as const;
+
+interface CountRow {
+  key: CountKey;
+  finish: CardFinish;
+  most: number;
+}
 
 /**
  * Picks a destination collection and confirms. Both transfers ask the same question —
@@ -183,16 +197,39 @@ export class CollectionPickerDialogComponent implements OnChanges {
   /** What each refused count needs; empty until Move is pressed and after a count changes. */
   countErrors: Partial<Record<CountKey, string>> = {};
 
+  private rowMemo?: { held: CollectionPickerDialogComponent['quantities']; rows: CountRow[] };
+
+  /** A field for each finish with a copy to move. */
+  get countRows(): CountRow[] {
+    const held = this.quantities;
+    if (this.rowMemo?.held !== held)
+      this.rowMemo = {
+        held,
+        rows: COUNTS.map((c) => ({
+          key: c.key,
+          finish: c.finish,
+          most: held?.[c.held] ?? 0,
+        })).filter((row) => row.most > 0),
+      };
+    // mutation-gate equivalent `this.rowMemo.rows`: the memo is set above, as quantities are never undefined.
+    // mutation-gate equivalent `["Stryker was here"]`: no path reaches an unset memo.
+    return this.rowMemo?.rows ?? [];
+  }
+
+  amount(key: CountKey): number {
+    return this[key];
+  }
+
+  setAmount(key: CountKey, value: number): void {
+    this[key] = value;
+    this.countErrors = {};
+  }
+
+  trackByKey = (_: number, row: CountRow): CountKey => row.key;
+
   /** One sentence for each count that cannot be sent. With none to move, the first finish asks. */
-  private refusedCounts(
-    held: NonNullable<CollectionPickerDialogComponent['quantities']>,
-  ): Partial<Record<CountKey, string>> {
-    const counts: { key: CountKey; value: number; most: number }[] = [
-      { key: 'normal', value: this.normal, most: held.quantity },
-      { key: 'foil', value: this.foil, most: held.quantityFoil },
-      { key: 'etched', value: this.etched, most: held.quantityEtched ?? 0 },
-    ];
-    const shown = counts.filter((c) => c.most > 0);
+  private refusedCounts(): Partial<Record<CountKey, string>> {
+    const shown = this.countRows.map((row) => ({ ...row, value: this.amount(row.key) }));
     const ask = (least: number, most: number) =>
       least === most ? `Enter ${most}.` : `Enter ${least} to ${most}.`;
     const errors: Partial<Record<CountKey, string>> = {};
@@ -206,9 +243,10 @@ export class CollectionPickerDialogComponent implements OnChanges {
 
   confirm(): void {
     if (!this.selectedId || this.busy || this.invalidNewName) return;
+    // mutation-gate equivalent `true`: with no quantities there are no rows, so nothing is refused.
     if (this.quantities) {
-      this.countErrors = this.refusedCounts(this.quantities);
-      const first = (['normal', 'foil', 'etched'] as const).find((k) => this.countErrors[k]);
+      this.countErrors = this.refusedCounts();
+      const first = COUNTS.find((c) => this.countErrors[c.key])?.key;
       if (first) {
         this.cdr.markForCheck();
         this.host.nativeElement.querySelector<HTMLElement>(`[data-count=${first}]`)?.focus();

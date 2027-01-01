@@ -188,7 +188,7 @@ describe('deck legality check: the store', () => {
     const reread = run(state(), DeckActions.refreshDeck({ id: 'd' }));
     const next = run(
       reread,
-      DeckActions.loadDeckFailure({ id: 'd', status: 0, error: 'Offline.' }),
+      DeckActions.loadDeckFailure({ id: 'd', status: 0, error: 'Offline.', kind: 'offline' }),
     );
     expect(status(next).state).toBe('failed');
     expect(active(next).legalityError).toBe('Offline.');
@@ -200,7 +200,7 @@ describe('deck legality check: the store', () => {
       update,
       DeckActions.updateCardFailure({ deckId: 'd', error: 'e' }),
       DeckActions.refreshDeck({ id: 'd' }),
-      DeckActions.loadDeckFailure({ id: 'd', status: 0, error: 'Offline.' }),
+      DeckActions.loadDeckFailure({ id: 'd', status: 0, error: 'Offline.', kind: 'offline' }),
     );
     expect(status(next).state).toBe('failed');
     const again = run(next, DeckActions.recheckLegality({ deckId: 'd' }), answer());

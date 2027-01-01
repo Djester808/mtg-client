@@ -81,8 +81,7 @@ import { FlightSource } from '../../shared/fly-card';
 import { CardSearchBase, SortBy } from '../card-search-base';
 import { LoadErrorComponent } from '../load-error/load-error.component';
 import { LoadMoreDirective } from '../load-error/load-more.directive';
-import { HttpErrorResponse } from '@angular/common/http';
-import { loadFailure, neverReachedApi } from '../../utils/http-error.utils';
+import { SearchFailure, searchFailure } from './search-failure';
 import { COLOR_CHIPS, RARITY_CHIPS } from '../filter-chips/filter-chip-sets';
 
 /** An add this panel sent, waiting for the server's answer. */
@@ -108,34 +107,6 @@ const directions = {
 };
 
 /** Gap kept between the set menu and the edge of the panel that clips it. */
-/** What a failed card search says, in place of "No cards found". */
-export interface SearchFailure {
-  heading: string;
-  message: string;
-  /** Present when the search needs a session: the panel offers Sign in. */
-  kind?: 'sign-in';
-  search?: true;
-}
-
-/**
- * A search that never reached the server says it needs a connection (MtgEngine#443): "No
- * cards found" there told the user a card does not exist. Any other failure says it failed,
- * with the API's own `detail` when it sent one: a problem's title ("An error occurred while
- * processing your request.") is not written for the reader.
- */
-export function searchFailure(err: unknown): SearchFailure {
-  const response = err instanceof HttpErrorResponse ? err : null;
-  const { kind, message: advice } = loadFailure(err, 'query');
-  // A gateway's own 502 or 504 did reach a server, so it keeps the search heading.
-  return response && neverReachedApi(response) && ![502, 504].includes(response.status)
-    ? { heading: 'Search needs a connection', message: 'Check your connection and try again.' }
-    : {
-        heading: "Search didn't work",
-        message: advice || response?.error?.detail || 'Try again in a moment.',
-        ...(kind === 'sign-in' && { kind, search: true as const }),
-      };
-}
-
 const SET_MENU_MARGIN = 8;
 /** Below this there is not enough menu left below the trigger to be worth opening into. */
 const SET_MENU_MIN = 180;

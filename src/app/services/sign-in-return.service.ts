@@ -1,11 +1,18 @@
 import { DestroyRef, Injectable, inject } from '@angular/core';
 import { Location } from '@angular/common';
-import { NavigationStart, Router } from '@angular/router';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 import { filter, skip, take } from 'rxjs';
 import { storedAuth } from './auth-storage';
 
 /** This tab's own note of whose session ran out: a reload of the sign-in page keeps it. */
 const ENDED = 'auth_ended';
+/** The path it ran out on. The note holds for that page alone. */
+const ENDED_AT = 'auth_ended_at';
+
+/** Pages on the way to a session: passing through one is not moving on. */
+const SIGN_IN_PAGES = ['login', 'register', 'recover-account'];
+
+const path = (url: string) => url.split(/[?#]/)[0];
 
 /** Only in this navigation, never history, storage, or the login URL. */
 class SearchTrip {
@@ -22,6 +29,44 @@ export class SignInReturn {
   private returning?: SearchTrip;
   /** The note of the ended account, also where storage refused it. */
   private ended: string | null = null;
+  private endedAt: string | null = null;
+  /** The session ran out before the app's first page: that page is still to come. */
+  private startedEnded = false;
+
+  constructor() {
+    // A guest who moves on leaves the ended session behind: whoever signs in next is any reader.
+    this.router.events?.subscribe((e) => {
+      if (!(e instanceof NavigationEnd)) return;
+      const url = e.urlAfterRedirects;
+      if (this.startedEnded) {
+        this.startedEnded = false;
+        // The app's own first page, not a move: where a redirect led, or the page a guard
+        // sends the reader back to once signed in.
+        this.tie(this.router.parseUrl(url).queryParams['returnUrl'] ?? url);
+        return;
+      }
+      const at = this.noted(ENDED_AT, this.endedAt);
+      if (at && path(url) !== at && !SIGN_IN_PAGES.includes(this.firstSegment(url)))
+        this.forgetEnded();
+    });
+  }
+
+  private tie(url: string): void {
+    this.endedAt = path(url);
+    try {
+      sessionStorage.setItem(ENDED_AT, this.endedAt);
+    } catch {
+      // Kept in memory, as the name is.
+    }
+  }
+
+  private noted(key: string, kept: string | null): string | null {
+    try {
+      return kept ?? sessionStorage.getItem(key);
+    } catch {
+      return kept;
+    }
+  }
 
   /**
    * Notes whose session ran out, until somebody signs in. `account` is the name the refused
@@ -36,17 +81,24 @@ export class SignInReturn {
     } catch {
       // Kept in memory: only a reload of the sign-in page forgets it.
     }
+    // Before the first page has been reached the router has no address yet: the browser does.
+    this.startedEnded = !this.router.navigated;
+    // A page on its way counts: the reader asked for it while still signed in.
+    const heading = this.router.getCurrentNavigation?.()?.extractedUrl.toString();
+    this.tie(this.startedEnded ? this.location.path() : (heading ?? this.router.url));
   }
 
   /** A sign-out by hand ends the note, and so does the sign-in that reads it. */
   forgetEnded(): string | null {
-    let ended = this.ended;
+    const ended = this.noted(ENDED, this.ended);
     this.ended = null;
+    this.endedAt = null;
+    this.startedEnded = false;
     try {
-      ended ??= sessionStorage.getItem(ENDED);
       sessionStorage.removeItem(ENDED);
+      sessionStorage.removeItem(ENDED_AT);
     } catch {
-      // Storage that cannot be read holds no note.
+      // Storage that cannot be written holds no note.
     }
     return ended;
   }
@@ -85,11 +137,14 @@ export class SignInReturn {
 
   /** Call once the new session is in storage. */
   finish(): void {
-    // Another account gets neither the last one's words nor its address.
-    const ended = this.forgetEnded();
-    const another = !!ended && ended !== storedAuth('auth_username');
     const route = this.router.routerState.snapshot.root;
     const url = route.queryParamMap.get('returnUrl');
+    // Another account gets neither the last one's words nor its address. A page it chose
+    // itself is not that address.
+    const at = this.noted(ENDED_AT, this.endedAt);
+    const ended = this.forgetEnded();
+    const another =
+      !!ended && ended !== storedAuth('auth_username') && (!at || path(url ?? '') === at);
     // Accept only a single rooted app path. Angular handles the query and fragment.
     if (
       another ||

@@ -3,9 +3,9 @@
 @use '../../../styles/breakpoints' as *;
 @use '../../../styles/dialog' as *;
 @use '../../../styles/layers';
+@use '../../../styles/form-controls' as *;
 
 :host {
-  --asm-button-max: 240px;
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
@@ -18,12 +18,12 @@
   align-items: center;
   gap: var(--asm-gap, 8px);
   width: fit-content;
-  max-width: min(var(--asm-button-max), 100%);
+  max-width: min($select-fit-max, 100%);
   min-width: 0;
   height: auto;
   min-height: var(--ctl-h);
-  // Two 20px lines plus the border fit the 44px touch control alongside other actions.
-  padding-block: 1px;
+  // Wrapped words keep 8 px above and below. One line still fits the control's height.
+  padding-block: 8px;
   padding-inline: var(--asm-pad-x, var(--ctl-pad-x));
   text-transform: none;
   letter-spacing: normal;
@@ -68,8 +68,18 @@
     color: var(--text-dim);
   }
 }
-:host-context([data-large-text]) button.asm-btn[aria-expanded]:where(:not(.fit-options)) {
-  padding-block: 4px;
+// At large text the sides, the gap and the arrow give their room to the words, so that
+// "Commanders" stays whole inside the 240 px limit.
+:host-context([data-large-text]) button.asm-btn[aria-expanded] {
+  gap: min(var(--asm-gap, 4px), 4px);
+  padding-inline: min(var(--asm-pad-x, 8px), 8px);
+}
+// On the narrowest phones "Oathbreaker" needs the last few px of the sides and the gap.
+@include upto(360px) {
+  :host-context([data-large-text]) button.asm-btn[aria-expanded] {
+    gap: min(var(--asm-gap, 2px), 2px);
+    padding-inline: min(var(--asm-pad-x, 6px), 6px);
+  }
 }
 .asm-chev {
   flex: none;
@@ -77,6 +87,9 @@
   &.is-open {
     transform: rotate(180deg);
   }
+}
+:host-context([data-large-text]) .asm-chev {
+  font-size: 16px;
 }
 small {
   font-size: calc(12px * var(--text-scale, 1));

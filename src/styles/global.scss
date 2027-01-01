@@ -2188,7 +2188,8 @@ app-card-search-panel {
     // Fill the space allocated to Sort when the toolbar wraps on a narrow sheet.
     .tools .sort button.asm-btn[aria-expanded] {
       width: 100%;
-      max-width: 100%;
+      // At its 240 px limit it still ends where the search field ends.
+      margin-left: auto;
     }
     .commander-result .choice .add-result-btn {
       flex: 1;
@@ -2760,6 +2761,11 @@ app-card-search-panel {
     // When the fixed-width controls outgrow the panel (narrow panel, long button labels),
     // they wrap below the name instead of crushing it down to a single character.
     flex-wrap: wrap;
+
+    // The controls start level: a printing that wraps makes its picker taller than the rest.
+    > :is(.result-set-wrap, .result-fit, .result-action) {
+      align-self: flex-start;
+    }
 
     > app-owned-card-badge {
       order: 1;

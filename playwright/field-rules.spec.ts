@@ -13,18 +13,23 @@ import { openDeckDrawer, pickMore } from './support/deck-page';
 import {
   COMMANDER_ROUTE,
   ctlHeight,
+  dialogScreen,
   expect,
   fonts,
+  noCutText,
   openDialog,
   openRoute,
   openScreen,
+  resize,
   routeFixtures,
   settle,
   sweepFixtures,
   test,
   textScale,
+  wideFace,
   type DialogName,
 } from './support/kit';
+import { brokenWords } from './support/insights';
 
 const PROJECTS = ['se-375', 'desktop-1280'];
 const FIELDS = [
@@ -128,7 +133,13 @@ function look(control: Locator, expected: number): Promise<Measured> {
     };
     const rules: string[] = [];
     const style = getComputedStyle(el);
-    if (Math.abs(el.getBoundingClientRect().height - expected) > 0.5) rules.push('height');
+    // A dropdown whose words wrap keeps 8 px round them, so it grows past the control height.
+    const words = dropdown ? el.querySelector('.asm-label') : null;
+    const wraps =
+      !!words &&
+      words.getBoundingClientRect().height > 1.5 * parseFloat(getComputedStyle(words).lineHeight);
+    const height = el.getBoundingClientRect().height;
+    if (wraps ? height < expected : Math.abs(height - expected) > 0.5) rules.push('height');
     const inside = fill(el);
     const edge = over(rgba(style.borderTopColor), inside);
     const [dark, light] = [luminance(edge), luminance(inside)].sort((a, b) => a - b);
@@ -540,7 +551,7 @@ test(TOUCH_WIDE, async ({ page, context }) => {
     { width: 744, height: 1133 },
     { width: 667, height: 375 },
   ]) {
-    await page.setViewportSize(size);
+    await resize(page, size);
     await settle(page);
     const tile = page.locator('.collection-card').first();
     await tile.locator('.menu-btn').click();
@@ -900,15 +911,46 @@ test('the tag list keeps up with a slow answer', async ({ page, context }) => {
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]['tag']).toBe('ra');
 
+  // No saved name starts so: one line under the field says what to do, over no button.
+  await tag.fill('zebra');
+  const line = dialog.locator('app-suggest-field .line');
+  await expect(line).toHaveText('No saved tag. Add tag makes it.');
+  expect((await rect(line)).top).toBeGreaterThanOrEqual((await rect(tag)).bottom);
+  expect((await rect(line)).bottom).toBeLessThanOrEqual((await rect(add)).top);
+  expect(await uncovered(add)).toBe(true);
+
   // A failed load: one line under the field, there while more is typed.
   saved = null;
   await tag.fill('x');
-  const failed = dialog.getByText('Could not load tags.');
+  const failed = line.filter({ hasText: 'Could not load tags.' });
   await expect(failed).toBeVisible();
   expect(await uncovered(add)).toBe(true);
   expect((await rect(failed)).top).toBeGreaterThanOrEqual((await rect(tag)).bottom);
   await tag.press('y');
   expect(await failed.count()).toBe(1);
+});
+
+// CLAUDE.md "After 8 and a half rows it scrolls": the half row says there are more.
+test('the tag list shows eight and a half rows before it scrolls', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(page.viewportSize()!.width < 640, 'a phone list also stops short of the keyboard');
+  await openScreen(page, context, 'binder');
+  await answerTags(page, () => Array.from({ length: 12 }, (_, i) => 'Ramp ' + i));
+  const dialog = await openBulk(page);
+  await dialog.locator('input[name="tag"]').press('r');
+  const list = page.getByRole('listbox', { name: 'Saved tags' });
+  await expect(list.getByRole('option')).toHaveCount(12);
+  await settle(page);
+  // What shows under the list's top padding, in rows.
+  const shown = await list.evaluate(
+    (el) => el.clientHeight - parseFloat(getComputedStyle(el).paddingTop),
+  );
+  expect(shown / ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width)).toBeCloseTo(
+    8.5,
+    1,
+  );
 });
 
 test('a count the Move window cannot send says what to enter', async ({ page, context }) => {
@@ -1088,9 +1130,11 @@ test('the Move Card window keeps each count and its total on one line', async ({
   for (const width of narrowWidths(info)) {
     for (const scale of [1, 2] as const) {
       const where = `${width} at ${scale * 100}%`;
-      await page.setViewportSize({ width, height: 700 });
+      await resize(page, { width, height: 700 });
       await textScale(page, scale);
       await settle(page);
+      // The example in the new collection's field fits too.
+      await noCutText(page, '.picker-field:has(.picker-name)', { where });
       const blocks: { left: number; top: number }[] = [];
       for (const [finish, count] of [
         ['Regular', 12],
@@ -1122,7 +1166,7 @@ test('the Move Card window keeps each count and its total on one line', async ({
   await expect(dialog.getByRole('spinbutton', { name: 'Regular, 12 available' })).toBeVisible();
 });
 
-test('the condition dropdown says its words on one line where the row has room', async ({
+test('the condition dropdown says its words on one line where 240 px holds them', async ({
   page,
   context,
 }, info) => {
@@ -1136,10 +1180,12 @@ test('the condition dropdown says its words on one line where the row has room',
   const button = dialog.getByRole('combobox', { name: /^Condition/ });
   for (const width of info.project.name === 'se-375' ? [375] : [1280]) {
     for (const scale of [1, 2] as const) {
-      await page.setViewportSize({ width, height: 667 });
+      await resize(page, { width, height: 667 });
       await textScale(page, scale);
       await settle(page);
       expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(1);
+      const box = await rect(button);
+      expect(box.right - box.left, `${scale}`).toBeLessThanOrEqual(240.5);
       expect((await rect(button)).right, `${scale}`).toBeLessThanOrEqual(
         (await rect(dialog.locator('.bulk-field, [role=tabpanel]').first())).right,
       );
@@ -1295,18 +1341,98 @@ test('the View panel dropdowns follow the field rules', async ({ page, context }
   expect(seen).toBe(2);
 });
 
-test('on a phone a long filter value takes the row before it wraps', async ({ page, context }) => {
-  test.skip(page.viewportSize()!.width >= 640, 'the desktop panel keeps its 240 px cap');
+/** The widest dropdown button drawn in `scope`. */
+const widestSelect = (scope: Locator) =>
+  scope
+    .locator('.asm-btn')
+    .evaluateAll((els) =>
+      Math.max(
+        0,
+        ...els.filter((e) => e.checkVisibility()).map((e) => e.getBoundingClientRect().width),
+      ),
+    );
+
+// CLAUDE.md "The button fits the chosen text up to 240 px, then wraps": at every text size.
+test('a long filter value stops at 240 px and wraps, at every text size', async ({
+  page,
+  context,
+}) => {
   await openRichBinder(page, context);
   const dialog = await openDialog(page, 'Filters');
   const button = dialog.getByRole('combobox', { name: /^Location/ });
   await button.click();
   await page.getByRole('option', { name: LOCATIONS[1].name }).click();
+  for (const scale of [1, 2] as const) {
+    await textScale(page, scale);
+    await settle(page);
+    const box = await rect(button);
+    expect(box.right - box.left, `${scale}`).toBeCloseTo(240, 0);
+    expect(await textLines(button.locator('.asm-label')), `${scale}`).toBeGreaterThan(1);
+    expect(await widestSelect(dialog), `${scale}`).toBeLessThanOrEqual(240.5);
+  }
+});
+
+// ui-strict: 8 px round the text of a wrapped control; at large text the arrow and the sides give
+// their room to the words.
+test('at 200% on a phone a wrapped dropdown keeps 8 px and its words whole', async ({
+  page,
+  context,
+}) => {
+  test.skip(page.viewportSize()!.width >= 640, 'a phone');
+  await openRichBinder(page, context);
+  await fonts(page, 'system');
+  test.skip(await wideFace(page), 'the wide face breaks "Moderately" and "Commanders"');
+  const filters = await openDialog(page, 'Filters');
+  await filters.getByRole('combobox', { name: /^Location/ }).click();
+  await page.getByRole('option', { name: LOCATIONS[1].name }).click();
+  await textScale(page, 2);
   await settle(page);
-  const box = await rect(button);
-  expect(box.right - box.left).toBeGreaterThan(240);
-  // The whole row but its padding; it stood on four lines at 240 px.
-  expect(await textLines(button.locator('.asm-label'))).toBe(3);
+  const location = filters.getByRole('combobox', { name: /^Location/ });
+  const room = await location.evaluate((el) => {
+    const words = el.querySelector('.asm-label')!.getBoundingClientRect();
+    const box = el.getBoundingClientRect();
+    return Math.min(words.top - box.top, box.bottom - words.bottom);
+  });
+  expect(room).toBeGreaterThanOrEqual(8);
+  expect(await brokenWords(filters.getByRole('combobox', { name: /^Language/ }))).toEqual([]);
+  await textScale(page, 1);
+  await filters.getByRole('button', { name: 'Done' }).click();
+  const bulk = await openBulk(page);
+  await bulk.getByRole('tab', { name: 'Set condition' }).click();
+  await bulk.getByRole('combobox', { name: /^Condition/ }).click();
+  await page.getByRole('option', { name: 'Moderately played' }).click();
+  await textScale(page, 2);
+  await settle(page);
+  expect(await brokenWords(bulk.getByRole('combobox', { name: /^Condition/ }))).toEqual([]);
+});
+
+for (const name of ['View', 'New Deck', 'Import cards'] as const) {
+  test(`no dropdown button in ${name} passes 240 px at 200% text`, async ({ page, context }) => {
+    await fonts(page, 'dejavu');
+    await openScreen(page, context, dialogScreen(name));
+    const dialog = await openDialog(page, name);
+    await textScale(page, 2);
+    await settle(page);
+    const widest = await widestSelect(dialog);
+    expect(widest).toBeGreaterThan(0);
+    expect(widest).toBeLessThanOrEqual(240.5);
+  });
+}
+
+test('no dropdown button in the bulk editor passes 240 px', async ({ page, context }) => {
+  await openRichBinder(page, context);
+  const dialog = await openBulk(page);
+  await textScale(page, 2);
+  for (const [tab, name, option] of [
+    ['Set condition', /^Condition/, 'Moderately played'],
+    ['Set location', /^Location/, LOCATIONS[1].name],
+  ] as const) {
+    await dialog.getByRole('tab', { name: tab }).click();
+    await dialog.getByRole('combobox', { name }).or(dialog.getByRole('button', { name })).click();
+    await page.getByRole('option', { name: option }).click();
+    await settle(page);
+    expect(await widestSelect(dialog), tab).toBeLessThanOrEqual(240.5);
+  }
 });
 
 /**

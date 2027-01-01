@@ -19,7 +19,7 @@ import {
  * Why a load failed, as the page needs to know it: the HTTP status, or 0 when the request
  * never reached the server (offline, blocked, CORS). The page provides its own advice unless a wait or outage is known.
  */
-export interface LoadFailure {
+export interface CollectionReadFailure {
   status: number;
   message?: string;
   /** Present when the read needs a session: its panel offers Sign in. */
@@ -36,13 +36,13 @@ export const CollectionActions = createActionGroup({
     // Load all
     'Load Collections': emptyProps(),
     'Load Collections Success': props<{ collections: CollectionDto[] }>(),
-    'Load Collections Failure': props<LoadFailure>(),
+    'Load Collections Failure': props<CollectionReadFailure>(),
 
     // Load one
     'Load Collection': props<{ id: string }>(),
     'Leave Collection': props<{ id: string }>(),
     'Load Collection Success': props<{ collection: CollectionDetailDto }>(),
-    'Load Collection Failure': props<LoadFailure & { id: string }>(),
+    'Load Collection Failure': props<CollectionReadFailure & { id: string }>(),
     'Insights Visibility Changed': props<{ id: string; open: boolean }>(),
     'Refresh Insights Success': props<{ id: string; summary: CollectionSummary }>(),
 
@@ -65,7 +65,9 @@ export const CollectionActions = createActionGroup({
     // load" panel that a failed first load shows. A query the server refused (400 past a
     // limit, 429 too many) carries the server's reason for the filter bar; anything else
     // is a toast.
-    'Refresh Collection Failure': props<LoadFailure & { id: string; queryNotice: string | null }>(),
+    'Refresh Collection Failure': props<
+      CollectionReadFailure & { id: string; queryNotice: string | null }
+    >(),
 
     // Update meta (name / cover)
     'Update Collection Meta': props<{

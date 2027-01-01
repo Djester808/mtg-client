@@ -306,14 +306,14 @@ export class ContentMenuComponent implements OnDestroy {
         this.toast.show(`Hidden. Account & security can bring the ${noun} back.`, 'success');
         this.removed.emit();
       },
-      this.offered(`The ${noun} was not hidden`, `Sign in to hide this ${noun}`),
+      this.offered(`Sign in to hide this ${noun}`),
     );
   }
 
   /** An action an ended session refused, whose Sign in the page shows. */
-  private offered(heading: string, words: string) {
+  private offered(words: string) {
     const at = this.kind === 'Comment' ? this.targetId : undefined;
-    return (err: HttpErrorResponse) => this.offer.take(err, heading, words, at);
+    return (err: HttpErrorResponse) => this.offer.take(err, words, at);
   }
 
   startBlock(): void {
@@ -333,7 +333,7 @@ export class ContentMenuComponent implements OnDestroy {
         this.blockedChange.emit(true);
         if (this.kind !== 'Profile') this.removed.emit();
       },
-      this.offered('The player was not blocked', 'Sign in to block this player'),
+      this.offered('Sign in to block this player'),
     );
   }
 
@@ -345,7 +345,7 @@ export class ContentMenuComponent implements OnDestroy {
         this.toast.show(`You unblocked ${this.author}.`, 'success');
         this.blockedChange.emit(false);
       },
-      this.offered('The player was not unblocked', 'Sign in to unblock this player'),
+      this.offered('Sign in to unblock this player'),
     );
   }
 

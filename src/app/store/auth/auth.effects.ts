@@ -118,6 +118,17 @@ export class AuthEffects {
     { dispatch: false },
   );
 
+  /** A restored session is not the one that ran out: its note goes. */
+  forgetEndedOnRestore$ = createEffect(
+    () =>
+      this.actions$.pipe(
+        ofType(AuthActions.restoreSession),
+        filter(() => storedAuth('auth_token') !== null),
+        tap(() => this.signInReturn.forgetEnded()),
+      ),
+    { dispatch: false },
+  );
+
   /**
    * A start with no session to restore clears the offline copy (#152). "Don't remember me"
    * keeps the session in sessionStorage, which the browser drops on close, so this is what

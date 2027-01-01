@@ -238,6 +238,12 @@ describe('A search that needs sign-in', () => {
     expect(drafts.left()).toEqual(['{}', '{}', '{}']);
   });
 
+  it('forgets the ended session where a session is restored', () => {
+    sessionStorage.setItem('auth_ended', 'reader');
+    signInAs('other');
+    expect(sessionStorage.getItem('auth_ended')).toBeNull();
+  });
+
   it('leaves the page where it is when a later page of Home is refused', fakeAsync(() => {
     const http = TestBed.inject(HttpTestingController);
     const fixture = TestBed.createComponent(SearchHostComponent);
