@@ -7,6 +7,7 @@ import {
   noHorizontalScroll,
   openRoute,
   openScreen,
+  resize,
   settleLayout,
   sweep,
   test,
@@ -37,8 +38,10 @@ const HOSTS = ['home', 'add'] as const;
 const scopeOf = (host: string) =>
   host === 'home' ? 'app-home' : 'app-card-search-panel.is-open .panel-filters';
 
+const PROJECTS = ['desktop-1280', 'se-375', 'fold-344', 'phone-landscape', 'ipad-744'];
+
 test.beforeEach(({}, info) => {
-  test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+  test.skip(!PROJECTS.includes(info.project.name));
 });
 
 async function open(page: Page, context: BrowserContext, host: string, fail = 0) {
@@ -143,6 +146,78 @@ for (const host of HOSTS) {
   );
 
   test(
+    host + ': the keyboard alone reaches Try again in the set list',
+    async ({ page, context }) => {
+      await open(page, context, host, 1);
+      const menu = page.locator('.asm-menu');
+      const retry = menu.getByRole('button', { name: 'Try again' });
+      await button(page, host).focus();
+      await page.keyboard.press('Enter');
+      await expect(menu).toContainText("Sets didn't load");
+      // A sheet holds Close before it.
+      for (let i = 0; i < 4 && !(await retry.evaluate((e) => e === document.activeElement)); i++)
+        await page.keyboard.press('Tab');
+      await expect(retry).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(menu.getByRole('option')).toHaveCount(SETS.length + 1);
+    },
+  );
+
+  test(
+    host + ': a long name judged too tall stays the code after a search',
+    async ({ page, context }) => {
+      await open(page, context, host);
+      await resize(page, { width: 320, height: 667 });
+      await reveal(page, host);
+      const set = button(page, host);
+      await set.click();
+      await page.locator('.asm-menu [role=option]').nth(1).click();
+      const label = set.locator('.asm-label');
+      await expect(label).toHaveText('LTC');
+      // Each search hands the picker a new list of the same sets.
+      const read = page.waitForResponse('**/api/cards/search*');
+      if (host === 'home') await page.locator('app-home .search-input').fill('elf');
+      else
+        await page
+          .locator(scopeOf(host) + ' .rarity-badge')
+          .first()
+          .click();
+      await page.clock.setFixedTime((await page.evaluate(() => Date.now())) + 5000);
+      await read;
+      await settleLayout(page);
+      await expect(label).toHaveText('LTC', { timeout: 2000 });
+    },
+  );
+
+  test(host + ': a one-word name is never split', async ({ page, context }) => {
+    test.setTimeout(180_000);
+    await open(page, context, host);
+    await button(page, host).click();
+    await page.locator('.asm-menu [role=option]', { hasText: 'Bloomburrow' }).click();
+    await sweep(page, {
+      widths: [320, 375, { width: 667, height: 375 }, 700, 768, 1280],
+      scales: [1, 2],
+      each: async ({ where }) => {
+        await reveal(page, host);
+        const label = button(page, host).locator('.asm-label');
+        await expect.soft(label, where).toHaveText(/^(Bloomburrow|S11)$/, { timeout: 2000 });
+        await expect
+          .poll(
+            () =>
+              label.evaluate((el) => {
+                const range = document.createRange();
+                range.selectNodeContents(el);
+                return new Set(Array.from(range.getClientRects(), (r) => Math.round(r.top))).size;
+              }),
+            { message: where, timeout: 2000 },
+          )
+          .toBe(1);
+        await capture(page, host + '-word-' + where);
+      },
+    });
+  });
+
+  test(
     host + ': the list and the chosen set fit every width and text size',
     async ({ page, context }) => {
       test.setTimeout(240_000);
@@ -187,7 +262,17 @@ for (const host of HOSTS) {
             const a = el.getBoundingClientRect();
             const b = clear.getBoundingClientRect();
             const line = parseFloat(getComputedStyle(label).lineHeight);
+            // The field and clear, and whatever else stands on their line.
+            const row = el.closest('.panel-filters, .filter-row')!;
+            const middle = row.getBoundingClientRect();
+            const alone = !Array.from(row.querySelectorAll('.fx-cmc, .fx-rarities')).some((e) => {
+              const r = e.getBoundingClientRect();
+              return r.height > 0 && r.top < a.bottom && r.bottom > a.top;
+            });
+            const scale = Number(getComputedStyle(el).getPropertyValue('--text-scale') || 1);
             return {
+              off: alone ? Math.abs((a.left + b.right) / 2 - (middle.left + middle.right) / 2) : 0,
+              over: a.width - 240 * scale,
               text: label.textContent!.trim(),
               lines: Math.round(label.offsetHeight / line),
               oneRow: b.left >= a.right && b.top < a.bottom && b.bottom > a.top,
@@ -196,6 +281,8 @@ for (const host of HOSTS) {
             };
           });
           expect.soft(shape.oneRow, where + ' clear on the row').toBe(true);
+          expect.soft(shape.over, where + ' wider than 240 px').toBeLessThanOrEqual(0.5);
+          if (host === 'add') expect.soft(shape.off, where + ' off centre').toBeLessThanOrEqual(2);
           if (shape.large && shape.phone) {
             expect.soft(shape.text, where).toBe('LTC');
             expect.soft(shape.lines, where).toBe(1);
