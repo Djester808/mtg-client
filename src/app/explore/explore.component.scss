@@ -346,6 +346,7 @@
   }
   // The caption beside its dropdown, so the pair takes one line.
   .explore-search .kind-field {
+    display: flex;
     flex-direction: row;
     align-items: center;
     gap: 8px;
