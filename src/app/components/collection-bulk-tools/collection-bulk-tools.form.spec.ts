@@ -85,7 +85,7 @@ describe('CollectionBulkToolsComponent form', () => {
     fixture.componentRef.setInput('cards', [{ id: 'r1', finishData: { foil: {} } }]);
     await choose('untag');
     expect(fixture.nativeElement.querySelector('.bulk-field .asm-btn')).toBeNull();
-    expect(fixture.nativeElement.textContent).toContain('The selected cards have no tags.');
+    expect(fixture.nativeElement.textContent).toContain('No tags to remove.');
     const page = fixture.componentInstance;
     page.error.set('Could not save');
     page.cancel();
@@ -108,7 +108,7 @@ describe('CollectionBulkToolsComponent form', () => {
     const offered = fixture.nativeElement.querySelector('[role=option]');
     expect(offered.textContent.trim()).toBe('Trade');
     await choose('untag');
-    expect(fixture.nativeElement.textContent).toContain('The selected cards have no tags.');
+    expect(fixture.nativeElement.textContent).toContain('No tags to remove.');
     expect(submit().disabled).toBeTrue();
   });
 

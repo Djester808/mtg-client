@@ -73,7 +73,8 @@ function drawn(el: Element): DOMRect {
  * buttons weigh most, as they finish the window. A box of half the screen or more is a
  * wrapper, not a row. The buttons and the count inside a `data-toast-keep` box are what the
  * window is open for (a counter): the toast takes the window's title before them
- * (MtgEngine#1112). Their drawn boxes are measured, so no font or wrap moves them under it.
+ * (MtgEngine#1112). The bulk edit window keeps the toast off its Remove button the same way
+ * (MtgEngine#1207). Their drawn boxes are measured, so no font or wrap moves them under it.
  */
 function controls(document: Document): [DOMRect, number][] {
   const dialog = openDialog(document);
