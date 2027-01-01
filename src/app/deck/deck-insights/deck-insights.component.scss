@@ -314,16 +314,17 @@ tbody th span {
     grid-column: 1 / -1;
     height: auto;
   }
+  // The share stays beside its count and drops under it only where both do not fit.
   td {
     height: auto;
     border-top: 0;
     text-align: left;
+    white-space: normal;
   }
   thead th:not(:first-child) {
     text-align: left;
   }
   td span {
-    display: block;
     min-width: 0;
     margin: 0;
   }

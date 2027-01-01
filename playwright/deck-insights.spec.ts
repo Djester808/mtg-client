@@ -214,6 +214,23 @@ test('the summary scrolls away on a short screen', async ({ page, context }, inf
   expect(after[0]).toBeCloseTo(before[0], 0);
   expect(after[1]).toBeCloseTo(before[1] - 120, 0);
 });
+test('on a phone held sideways the curve keeps its own height', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'se-375');
+  await start(page, context, (deck) => {
+    // Every color, so that the card beside the curve is tall.
+    deck.cards[0].cardDetails.manaCost = '{W}{U}{B}{R}{G}{C}';
+  });
+  await resize(page, { width: 667, height: 375 });
+  await settleLayout(page);
+  const box = async (key: string) => (await page.locator(article(key)).boundingBox())!;
+  const [curve, colors] = [await box('manaCurve'), await box('colorBalance')];
+  expect(curve.y, 'the two share a row').toBeCloseTo(colors.y, 0);
+  expect(curve.height).toBeLessThanOrEqual(375);
+  expect(curve.height).toBeLessThan(colors.height);
+});
 /** A deck with columns at 2 and 4 and none at 0, 1 or 3. */
 function twoColumns(deck: typeof fixture) {
   const id = 'ce000000-0000-4000-8000-000000000004';
@@ -316,6 +333,24 @@ for (const face of ['system', 'dejavu'] as const) {
           return found;
         });
         expect(broken, where).toEqual([]);
+        // A share leaves its count only where the two do not fit side by side.
+        const parted = await page.locator(article('colorBalance') + ' tbody td').evaluateAll((all) =>
+          all.filter((td) => {
+            const [count, share] = [td.querySelector('b'), td.querySelector('b + span')];
+            if (!count || !share?.textContent) return false;
+            // The words' own boxes: a block share is as wide as its cell.
+            const words = (e: Element) => {
+              const range = document.createRange();
+              range.selectNodeContents(e);
+              return range.getBoundingClientRect();
+            };
+            const a = words(count);
+            const b = words(share);
+            const gap = parseFloat(getComputedStyle(td).fontSize);
+            return b.top >= a.bottom - 1 && a.width + b.width + gap <= td.clientWidth;
+          }).length,
+        );
+        expect(parted, where).toBe(0);
         await noCutText(page, article('colorBalance'), { where });
         await noOverlappingText(page, article('colorBalance'), { where });
         await capture(page, 'colors-' + face + '-' + where.replace(/\W+/g, '-'));
