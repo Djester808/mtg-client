@@ -395,6 +395,14 @@ button[aria-disabled='true'] {
 .owned-filters app-select-menu {
   --asm-button-max: max(240px, 18em);
 }
+// On a phone a long chosen value takes the row before it wraps.
+@include upto($bp-phone) {
+  .owned-field,
+  .owned-filters app-select-menu {
+    max-width: 100%;
+    --asm-button-max: 100%;
+  }
+}
 @include from($bp-phone) {
   .pair {
     flex-direction: row;

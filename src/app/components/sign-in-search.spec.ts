@@ -104,6 +104,7 @@ describe('A search that needs sign-in', () => {
     // Stop the forum effects' repeat() before TestBed completes the action stream.
     TestBed.inject(EffectsRunner).ngOnDestroy();
     clearAuth();
+    sessionStorage.removeItem('auth_ended');
   });
 
   const failure401 = { status: 401, statusText: 'Unauthorized' };
@@ -225,6 +226,15 @@ describe('A search that needs sign-in', () => {
   it('keeps the report draft where a session ends by itself', () => {
     const drafts = draftsOfTwo();
     TestBed.inject(Store).dispatch(AuthActions.logout(true, 'me'));
+    expect(drafts.left()).toEqual(['{}', '{}', '{}']);
+  });
+
+  it('keeps the report draft at a sign-out that follows an expired session', () => {
+    const drafts = draftsOfTwo();
+    TestBed.inject(Store).dispatch(AuthActions.logout(true, 'me'));
+    TestBed.inject(HttpTestingController).expectOne('/api/auth/logout').flush(null);
+    // The page shows no account by now, so there is none whose drafts to drop.
+    TestBed.inject(Store).dispatch(AuthActions.logout());
     expect(drafts.left()).toEqual(['{}', '{}', '{}']);
   });
 

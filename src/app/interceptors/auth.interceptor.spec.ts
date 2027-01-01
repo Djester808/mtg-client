@@ -45,6 +45,8 @@ describe('authInterceptor', () => {
   afterEach(() => {
     backend.verify();
     clearAuth();
+    // The note of an ended session would send a later spec's sign-in Home.
+    sessionStorage.removeItem('auth_ended');
   });
 
   const authorization = (url: string) =>

@@ -20,7 +20,7 @@ export class OwnerDraftsService {
       ?.select((state: { auth?: PageAuth } | undefined) => state?.auth)
       .subscribe((auth) => {
         this.page = auth;
-        if (auth?.token) this.shown = auth;
+        if (auth && ownerOf(() => auth.token)) this.shown = auth;
       });
   }
   /**
@@ -37,10 +37,14 @@ export class OwnerDraftsService {
     if (mine && theirs && mine !== theirs) return this.shown;
     return stored.token ? stored : this.shown;
   }
-  /** Drops every draft of one kind that this page's account keeps here, also while it leaves. */
-  forget(scope: string): void {
-    const owner = ownerOf(() => (this.page ? this.shown.token : storedAuth('auth_token')));
-    if (owner === null) return;
+  /**
+   * The page's account is leaving: drops its drafts of one kind, where one is named, and
+   * remembers it no longer.
+   */
+  forget(scope?: string): void {
+    const owner = this.page ? ownerOf(() => this.shown.token) : this.owner();
+    this.shown = { token: null, username: null };
+    if (!scope || owner === null) return;
     try {
       const prefix = 'compleat.draft.v1.' + owner + '.' + scope + '.';
       for (const key of Object.keys(localStorage))
