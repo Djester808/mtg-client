@@ -83,19 +83,13 @@ async function expectOneLabelRole(page: Page, scope: string) {
   expect(parseFloat(first.size), 'label is at the 12 px type floor').toBeGreaterThanOrEqual(12);
 }
 
-test('login: every field label is one role, 6 px above its field', async ({
-  page,
-  context,
-}) => {
+test('login: every field label is one role, 6 px above its field', async ({ page, context }) => {
   const api = await openRoute(page, context, route('login'));
   await expectOneLabelRole(page, 'app-login');
   noUnansweredApi(api);
 });
 
-test('register: every field label is one role, 6 px above its field', async ({
-  page,
-  context,
-}) => {
+test('register: every field label is one role, 6 px above its field', async ({ page, context }) => {
   const api = await openRoute(page, context, route('register'));
   await expectOneLabelRole(page, 'app-register');
   noUnansweredApi(api);
