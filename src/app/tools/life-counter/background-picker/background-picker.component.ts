@@ -1,3 +1,4 @@
+import { SignInReturn } from '../../../services/sign-in-return.service';
 import { DialogFocusDirective } from '../../../shared/dialog-focus.directive';
 import {
   ChangeDetectionStrategy,
@@ -77,6 +78,7 @@ export class BackgroundPickerComponent implements OnDestroy {
   searchFailed: LoadFailure | null = null;
   preparing = false;
 
+  words = '';
   currentQuery = '';
   private readonly edits = new Subject<void>();
   /** The field debounces onQuery, but an edit invalidates the answer immediately. */
@@ -118,9 +120,12 @@ export class BackgroundPickerComponent implements OnDestroy {
         this.searched = this.currentQuery.length >= 2;
         this.cdr.markForCheck();
       });
+    const words = inject(SignInReturn).keep(this, () => this.words);
+    if (words) this.onQuery(words);
   }
 
   onQuery(text: string): void {
+    this.words = text;
     this.error = null;
     const query = text.trim();
     // A retry of the same words keeps the panel, busy, so focus stays on its button.

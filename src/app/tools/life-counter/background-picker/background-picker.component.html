@@ -37,9 +37,10 @@
     <div #searchBox class="card-search">
       <h3 class="group-title">Card art</h3>
 
-      <ng-container *ngIf="canSearchCards(); else signedOut">
+      <ng-container *ngIf="canSearchCards() || words || searchFailed; else signedOut">
         <app-search-input
           placeholder="Search cards for art…"
+          [(value)]="words"
           (valueChange)="editing()"
           (debouncedChange)="onQuery($event)"
         ></app-search-input>

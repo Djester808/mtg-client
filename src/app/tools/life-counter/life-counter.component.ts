@@ -1,3 +1,4 @@
+import { SignInReturn } from '../../services/sign-in-return.service';
 import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -72,6 +73,10 @@ export class LifeCounterComponent {
 
   /** Which seat's sheet is open, by id. */
   readonly openSeatId = signal<string | null>(null);
+  constructor() {
+    const seat = inject(SignInReturn).keep(this, () => this.openSeatId());
+    if (seat) this.openSeatId.set(seat);
+  }
   readonly openSeat = computed(() => this.seats().find((s) => s.id === this.openSeatId()) ?? null);
 
   /**

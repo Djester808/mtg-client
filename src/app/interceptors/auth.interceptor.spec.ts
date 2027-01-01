@@ -237,13 +237,43 @@ describe('authInterceptor', () => {
       backend.expectNone('/api/storage-locations');
     });
 
-    it('signs out and fails the request when the refresh is refused', () => {
+    it('signs out and asks a read once more as a guest when the refresh is refused', () => {
       const seen = send('/api/decks');
       backend.expectOne('/api/decks').flush(null, expired);
       backend.expectOne('/api/auth/refresh').flush(null, expired);
 
-      expect(seen.error?.status).toBe(401);
       expect(signedIn()).toBeFalse();
+      backend.expectOne('/api/auth/logout').flush(null);
+      const again = backend.expectOne('/api/decks');
+      expect(again.request.headers.has('Authorization')).toBeFalse();
+      again.flush(null, expired);
+      expect(seen.error?.status).toBe(401);
+      backend.expectNone('/api/auth/refresh');
+    });
+
+    it('gives a guest answer to every read the ended session had in flight', () => {
+      const first = send('/api/commanders');
+      const second = send('/api/users/nissa');
+      backend.expectOne('/api/commanders').flush(null, expired);
+      backend.expectOne('/api/auth/refresh').flush(null, expired);
+      backend.expectOne('/api/auth/logout').flush(null);
+      backend.expectOne('/api/commanders').flush(['public']);
+      backend.expectOne('/api/users/nissa').flush(null, expired);
+      backend.expectOne('/api/users/nissa').flush(['profile']);
+
+      expect(first.data).toEqual(['public']);
+      expect(second.data).toEqual(['profile']);
+    });
+
+    it('never sends a write again for an ended session', () => {
+      let status = 0;
+      http
+        .post('/api/decks', {})
+        .subscribe({ error: (e: HttpErrorResponse) => (status = e.status) });
+      backend.expectOne('/api/decks').flush(null, expired);
+      backend.expectOne('/api/auth/refresh').flush(null, expired);
+
+      expect(status).toBe(401);
       backend.expectOne('/api/auth/logout').flush(null);
       backend.expectNone('/api/decks');
     });

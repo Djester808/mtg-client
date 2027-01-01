@@ -2392,8 +2392,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
     ];
     component.dragColId = 'col-1';
     component.dragOverColInsertIdx = 3; // insert at end
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-2', 'col-3', 'col-1']);
   });
 
@@ -2406,8 +2405,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
     ];
     component.dragColId = 'col-3';
     component.dragOverColInsertIdx = 0; // insert at start
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-3', 'col-1', 'col-2']);
   });
 
@@ -2419,8 +2417,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
     ];
     component.dragColId = 'col-1';
     component.dragOverColInsertIdx = 2;
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.dragColId).toBeNull();
     expect(component.dragOverColInsertIdx).toBeNull();
   });
@@ -2432,8 +2429,7 @@ describe('DeckDetailComponent — column drag and drop', () => {
       { id: 'col-2', label: 'B', cardIds: [] },
     ];
     component.dragColId = null;
-    const event = { preventDefault: () => {} } as DragEvent;
-    component.onGroupsListDrop(event);
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-1', 'col-2']);
   });
 
@@ -2774,26 +2770,18 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     localStorage.clear();
   });
 
-  function makeColDragEvent(): DragEvent {
-    return {
-      stopPropagation: () => {},
-      preventDefault: () => {},
-      dataTransfer: { effectAllowed: '', setData: jasmine.createSpy('setData') },
-    } as unknown as DragEvent;
-  }
-
-  it('onColHeaderDragStart sets isDraggingMultiCols when col is in a multi-selection', async () => {
+  it('beginColumnDrag sets isDraggingMultiCols when col is in a multi-selection', async () => {
     const { component } = await setup();
     component.freeColumns = [
       { id: 'col-1', label: 'A', cardIds: [] },
       { id: 'col-2', label: 'B', cardIds: [] },
     ];
     component.dragSelectedColIds = new Set(['col-1', 'col-2']);
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     expect(component.isDraggingMultiCols).toBeTrue();
   });
 
-  it('onColHeaderDragStart builds multiDragColIds in freeColumns order', async () => {
+  it('beginColumnDrag builds multiDragColIds in freeColumns order', async () => {
     const { component } = await setup();
     component.freeColumns = [
       { id: 'col-1', label: 'A', cardIds: [] },
@@ -2801,28 +2789,28 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
       { id: 'col-3', label: 'C', cardIds: [] },
     ];
     component.dragSelectedColIds = new Set(['col-3', 'col-1']); // reversed insertion order
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     // Should be in freeColumns order: col-1 before col-3
     expect(component.multiDragColIds).toEqual(['col-1', 'col-3']);
   });
 
-  it('onColHeaderDragStart stays in single-col mode when col not in selection', async () => {
+  it('beginColumnDrag stays in single-col mode when col not in selection', async () => {
     const { component } = await setup();
     component.freeColumns = [
       { id: 'col-1', label: 'A', cardIds: [] },
       { id: 'col-2', label: 'B', cardIds: [] },
     ];
     component.dragSelectedColIds = new Set(['col-2', 'col-3']); // col-1 not selected
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     expect(component.isDraggingMultiCols).toBeFalse();
     expect(component.multiDragColIds).toHaveSize(0);
   });
 
-  it('onColHeaderDragStart stays in single-col mode when only one column is selected', async () => {
+  it('beginColumnDrag stays in single-col mode when only one column is selected', async () => {
     const { component } = await setup();
     component.freeColumns = [{ id: 'col-1', label: 'A', cardIds: [] }];
     component.dragSelectedColIds = new Set(['col-1']); // size === 1
-    component.onColHeaderDragStart(component.freeColumns[0], makeColDragEvent());
+    component.beginColumnDrag(component.freeColumns[0]);
     expect(component.isDraggingMultiCols).toBeFalse();
   });
 
@@ -2847,7 +2835,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1', 'col-2'];
     component.dragOverColInsertIdx = 4; // insert at end
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-3', 'col-4', 'col-1', 'col-2']);
   });
 
@@ -2863,7 +2851,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-3', 'col-4'];
     component.dragOverColInsertIdx = 0; // insert at start
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-3', 'col-4', 'col-1', 'col-2']);
   });
 
@@ -2880,7 +2868,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1', 'col-3']; // non-contiguous
     component.dragOverColInsertIdx = 5; // insert at end
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual([
       'col-2',
       'col-4',
@@ -2900,7 +2888,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1', 'col-2'];
     component.dragOverColInsertIdx = 2;
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.isDraggingMultiCols).toBeFalse();
     expect(component.multiDragColIds).toHaveSize(0);
     expect(component.dragColId).toBeNull();
@@ -2918,7 +2906,7 @@ describe('DeckDetailComponent — multi-column drag and drop', () => {
     component.isDraggingMultiCols = true;
     component.multiDragColIds = ['col-1']; // only one
     component.dragOverColInsertIdx = 3;
-    component.onGroupsListDrop(makeColDragEvent());
+    component.onGroupsListDrop();
     expect(component.freeColumns.map((c) => c.id)).toEqual(['col-2', 'col-3', 'col-1']);
   });
 });
@@ -4057,10 +4045,10 @@ describe('DeckDetailComponent — where an added card lands', () => {
     fixture.destroy();
   });
 
-  for (const [names, label] of [
-    [['Front // Back'], 'Front'],
-    [['One // Other', 'Two // Reverse'], 'One + Two'],
-    [['A/B', 'Second'], 'A/B + Second'],
+  for (const [names, label, front] of [
+    [['Front // Back'], 'Front // Back', 'Front'],
+    [['One // Other', 'Two // Reverse'], 'One // Other + Two // Reverse', 'One + Two'],
+    [['A/B', 'Second'], 'A/B + Second', ''],
   ] as const) {
     it('shows ' + label + ' and announces the complete commander names', async () => {
       const { fixture } = await setup();
@@ -4078,7 +4066,8 @@ describe('DeckDetailComponent — where an added card lands', () => {
       });
       fixture.detectChanges();
       const button = fixture.nativeElement.querySelector('.tool-btn--cmdr');
-      expect(button.textContent.trim()).toBe(label);
+      expect(button.querySelector('.deck-cmdr-name:not([hidden])').textContent.trim()).toBe(label);
+      expect(button.querySelector('.deck-cmdr-name[hidden]').textContent.trim()).toBe(front);
       expect(button.getAttribute('aria-label')).toBe('Commander: ' + names.join(' + '));
       fixture.destroy();
     });
@@ -6069,6 +6058,349 @@ describe('Free arrange — board and filter changes', () => {
     return { ...ctx, c, root, filter, tiles, keys, ids, changeBoard };
   }
 
+  for (const [index, action, order, position] of [
+    [0, 'right', ['R', 'L', 'E'], 2],
+    [2, 'left', ['L', 'E', 'R'], 2],
+  ] as const) {
+    it('moves ' + action + ', announces the place and restores focus', async () => {
+      const { root, fixture, c } = await open();
+      const button = root.querySelectorAll<HTMLButtonElement>('.col-options')[index];
+      expect(button).toBeDefined();
+      button.click();
+      fixture.detectChanges();
+      const items = document.querySelectorAll<HTMLButtonElement>('#column-menu [role=menuitem]');
+      expect(Array.from(items, (b) => b.textContent!.trim())).toEqual([
+        'Rename',
+        'Move left',
+        'Move right',
+        'Remove column',
+      ]);
+      const off = items[index === 0 ? 1 : 2];
+      expect(off.getAttribute('aria-disabled')).toBe('true');
+      off.click();
+      fixture.detectChanges();
+      expect(c.freeColumns).toEqual(layout);
+      items[action === 'left' ? 1 : 2].click();
+      fixture.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
+      expect(c.freeColumns.map((col) => col.id)).toEqual([...order]);
+      expect(c.freeLayoutDirty).toBeTrue();
+      expect(root.querySelector('.free-bar [role=status]')?.textContent?.trim()).toBe(
+        layout[index].label + ' moved to column ' + position + ' of 3.',
+      );
+      expect(document.activeElement).toBe(button);
+      expect(document.querySelector('#column-menu')).toBeNull();
+    });
+  }
+
+  describe('a column heading dragged by pointer', () => {
+    /** The board at 0..300 by 0..400 with three columns side by side, 100px each. */
+    async function board() {
+      const ctx = await open('');
+      const { root, fixture } = ctx;
+      document.body.appendChild(root);
+      const box = (el: Element, x: number, width: number) =>
+        spyOn(el, 'getBoundingClientRect').and.returnValue(new DOMRect(x, 0, width, 400));
+      box(root.querySelector('.groups-list')!, 0, 300);
+      root.querySelectorAll('.free-col').forEach((col, i) => box(col, i * 100, 100));
+      const heading = root.querySelector<HTMLElement>('.free-col-header')!;
+      spyOn(heading, 'setPointerCapture');
+      const send = (type: string, x = 50, init: PointerEventInit = {}, target?: EventTarget) => {
+        (target ?? heading).dispatchEvent(
+          new PointerEvent(type, {
+            bubbles: true,
+            clientX: x,
+            clientY: 10,
+            pointerId: 1,
+            pointerType: 'mouse',
+            isPrimary: true,
+            button: 0,
+            ...init,
+          }),
+        );
+        fixture.detectChanges();
+      };
+      const order = () => ctx.c.freeColumns.map((col) => col.id).join('');
+      const lifted = () => root.querySelectorAll('.is-dragging-col').length;
+      return { ...ctx, heading, send, order, lifted };
+    }
+    afterEach(() => {
+      window.dispatchEvent(new Event('blur'));
+      document.querySelectorAll('.drag-ghost').forEach((g) => g.remove());
+      document.querySelectorAll('app-deck-detail, .detail-shell').forEach((el) => el.remove());
+    });
+
+    it('lifts after 6px and drops where the pointer is, keeping the click to itself', async () => {
+      const { send, order, lifted, c } = await board();
+      send('pointerdown');
+      send('pointermove', 55);
+      expect(lifted()).toBe(0);
+      send('pointermove', 170);
+      expect(lifted()).toBe(1);
+      send('pointerup', 170, { pointerId: 2 });
+      expect(lifted()).toBe(1);
+      send('pointerup', 170);
+      expect(order()).toBe('RLE');
+      expect(c.freeLayoutDirty).toBeTrue();
+      expect(lifted()).toBe(0);
+      expect(document.querySelector('.drag-ghost')).toBeNull();
+      c.selectFreeCol('R');
+      expect(c.selectedFreeColId).toBeNull();
+    });
+
+    it('moves nothing when released outside the board', async () => {
+      const { send, order, lifted } = await board();
+      send('pointerdown');
+      send('pointermove', 170);
+      expect(lifted()).toBe(1);
+      send('pointermove', 400);
+      send('pointerup', 400);
+      expect(order()).toBe('LRE');
+      expect(lifted()).toBe(0);
+    });
+
+    for (const type of ['pointerdown', 'pointercancel', 'lostpointercapture', 'keydown', 'blur']) {
+      it('gives the drag up on ' + type, async () => {
+        const { send, order, lifted, fixture } = await board();
+        send('pointerdown');
+        send('pointermove', 170);
+        expect(lifted()).toBe(1);
+        if (type === 'blur') window.dispatchEvent(new Event('blur'));
+        else if (type === 'keydown')
+          window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+        else send(type, 170, { pointerId: 2, isPrimary: false }, document.body);
+        fixture.detectChanges();
+        expect(lifted()).toBe(0);
+        send('pointerup', 170);
+        expect(order()).toBe('LRE');
+      });
+    }
+
+    it('starts a touch drag only after a still hold', async () => {
+      const { send, order, lifted, fixture } = await board();
+      const touch: PointerEventInit = { pointerType: 'touch' };
+      jasmine.clock().install();
+      try {
+        // A swipe: the finger moves before the hold ends, so the board keeps it.
+        send('pointerdown', 50, touch);
+        send('pointermove', 90, touch);
+        jasmine.clock().tick(500);
+        fixture.detectChanges();
+        expect(lifted()).toBe(0);
+        send('pointerup', 90, touch);
+        send('pointerdown', 50, touch);
+        jasmine.clock().tick(399);
+        fixture.detectChanges();
+        expect(lifted()).toBe(0);
+        jasmine.clock().tick(1);
+        fixture.detectChanges();
+        expect(lifted()).toBe(1);
+        send('pointermove', 290, touch);
+        send('pointerup', 290, touch);
+      } finally {
+        jasmine.clock().uninstall();
+      }
+      expect(order()).toBe('REL');
+    });
+
+    it('selects nothing when a held finger lifts without moving', async () => {
+      const { send, order, lifted, fixture, c } = await board();
+      const touch: PointerEventInit = { pointerType: 'touch' };
+      jasmine.clock().install();
+      try {
+        send('pointerdown', 50, touch);
+        jasmine.clock().tick(400);
+        fixture.detectChanges();
+        expect(lifted()).toBe(1);
+        send('pointerup', 50, touch);
+        c.selectFreeCol('L');
+        expect(c.selectedFreeColId).toBeNull();
+        // The next press is an ordinary one, though no timer has run.
+        send('pointerdown', 50, touch, document.body);
+        c.selectFreeCol('L');
+        expect(c.selectedFreeColId).toBe('L');
+      } finally {
+        jasmine.clock().uninstall();
+      }
+      expect(order()).toBe('LRE');
+    });
+
+    it('forgets an Escape release that never came once the next press lands', async () => {
+      const { send, lifted, c } = await board();
+      send('pointerdown');
+      send('pointermove', 170);
+      expect(lifted()).toBe(1);
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+      // The release is lost (another window); the next press and release must still count.
+      send('pointerdown', 50, {}, document.body);
+      send('pointerup', 50, {}, document.body);
+      c.selectFreeCol('L');
+      expect(c.selectedFreeColId).toBe('L');
+    });
+
+    it('draws a readable badge that follows the text size and stays on the screen', async () => {
+      const { send, c, heading } = await board();
+      const label = heading.querySelector<HTMLElement>('.free-col-label')!;
+      label.textContent = 'Answersforopponentsandlategamecutsonly and more';
+      const root = document.documentElement;
+      root.style.setProperty('--text-scale', '2');
+      try {
+        send('pointerdown');
+        send('pointermove', 170);
+        send('pointermove', window.innerWidth - 2);
+        const ghost = document.querySelector<HTMLElement>('body > .drag-ghost')!;
+        const style = getComputedStyle(ghost);
+        const light = (color: string) => {
+          const [r, g, b] = color
+            .match(/[\d.]+/g)!
+            .map(Number)
+            .map((v) =>
+              v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4,
+            );
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const [hi, lo] = [light(style.color), light(style.backgroundColor)].sort((a, b) => b - a);
+        expect((hi + 0.05) / (lo + 0.05)).toBeGreaterThanOrEqual(4.5);
+        expect(style.fontSize).toBe('26px');
+        expect(ghost.scrollWidth).toBeLessThanOrEqual(ghost.clientWidth);
+        expect(ghost.scrollHeight).toBeLessThanOrEqual(ghost.clientHeight);
+        const box = ghost.getBoundingClientRect();
+        expect(box.right).toBeLessThanOrEqual(root.clientWidth);
+        expect(box.left).toBeGreaterThanOrEqual(0);
+      } finally {
+        root.style.removeProperty('--text-scale');
+      }
+      expect(c.dragColId).toBe('L');
+    });
+
+    it('opens its menu offline without asking for a connection', async () => {
+      const { root, fixture } = await board();
+      TestBed.inject(ToastService).setStatus('You’re offline.');
+      try {
+        root.querySelector<HTMLButtonElement>('.col-options')!.click();
+        fixture.detectChanges();
+        expect(document.querySelector('.tile-menu [data-id="rename"]')).not.toBeNull();
+        expect(document.querySelector('.tile-menu .menu-note')).toBeNull();
+      } finally {
+        TestBed.inject(ToastService).setStatus(null);
+        document.querySelectorAll('body > .tile-menu').forEach((m) => m.remove());
+      }
+    });
+
+    it('ignores another button, a second finger and a press on the options button', async () => {
+      const { send, lifted, root } = await board();
+      send('pointerdown', 50, { button: 2 });
+      send('pointermove', 170);
+      send('pointerdown', 50, { pointerType: 'touch', isPrimary: false });
+      send('pointermove', 170, { pointerType: 'touch' });
+      send('pointerdown', 50, {}, root.querySelector('.col-options')!);
+      send('pointermove', 170);
+      expect(lifted()).toBe(0);
+    });
+  });
+
+  it('moves the column that opened the menu after a deck update replaced its object', async () => {
+    const { root, fixture, c } = await open();
+    root.querySelectorAll<HTMLButtonElement>('.col-options')[0].click();
+    fixture.detectChanges();
+    // A deck emission copies a column it adds cards to, while its menu stays open.
+    c.freeColumns = c.freeColumns.map((col) => ({ ...col }));
+    document.querySelector<HTMLButtonElement>('#column-menu [data-id=right]')!.click();
+    expect(c.freeColumns.map((col) => col.id)).toEqual(['R', 'L', 'E']);
+  });
+
+  it('shows Saved until the next edit', async () => {
+    const { c, fixture, root } = await open();
+    const save = root.querySelector<HTMLButtonElement>('.free-save-btn')!;
+    fakeAsync(() => {
+      save.click();
+      tick(2500);
+      fixture.detectChanges();
+      expect(save.textContent?.trim()).toBe('Saved');
+      c.addFreeColumn();
+      fixture.detectChanges();
+      expect(save.textContent?.trim()).toBe('Save');
+    })();
+  });
+
+  it('keeps the whole price inside a column saved at minimum width, even at double text', async () => {
+    const { c, fixture, root } = await open();
+    c.showPrices = true;
+    spyOn(c, 'columnPrice').and.returnValue({ price: '$1,234.56+', note: '' });
+    c.freeColumns = c.freeColumns.map((col) => ({ ...col, width: 120 }));
+    c.onFiltersChanged();
+    fixture.detectChanges();
+    const frame = await styledFrame(320, 568);
+    try {
+      const html = frame.doc.documentElement;
+      html.style.setProperty('--font-body', 'DejaVu Sans');
+      html.style.setProperty('--font-display', 'DejaVu Sans');
+      const host = mountStyled(frame, 'app-deck-detail', root.innerHTML);
+      for (const scale of [1, 2]) {
+        html.style.setProperty('--text-scale', String(scale));
+        html.toggleAttribute('data-large-text', scale === 2);
+        const head = host.querySelector('.free-col-header')!;
+        const box = head.getBoundingClientRect();
+        const price = head.querySelector('.group-price')!.getBoundingClientRect();
+        expect(price.left).toBeGreaterThanOrEqual(box.left - 0.5);
+        expect(price.right).toBeCloseTo(box.right, 0);
+        expect(price.top).toBeGreaterThanOrEqual(
+          head.querySelector('.col-options')!.getBoundingClientRect().bottom - 0.5,
+        );
+      }
+    } finally {
+      frame.frame.remove();
+    }
+  });
+
+  it('leaves only Rename available for the final column and ignores held Enter', async () => {
+    const { c, root, fixture } = await open();
+    c.removeColumn('E');
+    c.removeColumn('R', true);
+    fixture.detectChanges();
+    const button = root.querySelector<HTMLButtonElement>('.col-options')!;
+    expect(button).not.toBeNull();
+    expect(
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', {
+          key: 'Enter',
+          repeat: true,
+          bubbles: true,
+          cancelable: true,
+        }),
+      ),
+    ).toBeFalse();
+    expect(
+      button.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+      ),
+    ).toBeTrue();
+    button.click();
+    fixture.detectChanges();
+    const items = document.querySelectorAll<HTMLButtonElement>('#column-menu [role=menuitem]');
+    expect(Array.from(items, (b) => b.getAttribute('aria-disabled'))).toEqual([
+      null,
+      'true',
+      'true',
+    ]);
+  });
+
+  for (const [index, next] of [
+    [0, 'Right'],
+    [1, 'Spare'],
+    [2, 'Right'],
+  ] as const) {
+    it('focuses ' + next + ' after removing column ' + index, async () => {
+      const { c, root, fixture } = await open();
+      c.removeColumn(layout[index].id, true);
+      fixture.detectChanges();
+      TestBed.inject(ApplicationRef).tick();
+      const button = root.querySelector('[aria-label="Column options, ' + next + '"]');
+      expect(button).not.toBeNull();
+      expect(document.activeElement).toBe(button);
+    });
+  }
+
   it('deck emissions neither build columns in Visual nor sync parked columns in List', async () => {
     const { component, store } = await setup();
     store.setState(state(deck));
@@ -6593,10 +6925,12 @@ describe('Free arrange — board and filter changes', () => {
         ' hidden before moving the column, restores focus on Cancel and Remove',
       async () => {
         const { c, root, fixture, ids } = await open(query);
-        const remove = root.querySelectorAll<HTMLButtonElement>('.col-remove-btn')[1];
+        const remove = root.querySelectorAll<HTMLButtonElement>('.col-options')[1];
         remove.focus();
         c.selectedCardSlots.set('L/1', 'a');
         remove.click();
+        fixture.detectChanges();
+        document.querySelector<HTMLButtonElement>('#column-menu [data-id=remove]')!.click();
         fixture.detectChanges();
         expect(ids()).toEqual([left, right, []]);
         expect(document.querySelector('.confirm-lead')?.textContent?.trim()).toBe(
@@ -6619,6 +6953,8 @@ describe('Free arrange — board and filter changes', () => {
         expect(ids()).toEqual([left, right, []]);
         remove.click();
         fixture.detectChanges();
+        document.querySelector<HTMLButtonElement>('#column-menu [data-id=remove]')!.click();
+        fixture.detectChanges();
         // As in the layout-dialog tests, render this detached fixture before the app tick.
         fixture.debugElement
           .query(By.directive(ConfirmDialogComponent))
@@ -6628,19 +6964,21 @@ describe('Free arrange — board and filter changes', () => {
         expect(ids()).toEqual([[...left, ...right], []]);
         expect(c.freeLayoutDirty).toBeTrue();
         expect(c.selectedCardSlots.size).toBe(0);
-        expect(document.activeElement).toBe(root.querySelector('.col-edit-hint'));
+        expect(document.activeElement).toBe(root.querySelectorAll('.col-options')[1]);
       },
     );
   }
 
   it('removing a visible column clears the selection before another drag', async () => {
-    const { c, ids, root } = await open('');
+    const { c, ids, root, fixture } = await open('');
     c.freeColumns[2].cardIds = ['b'];
     c.freeColumns[1].cardIds = ['m', 'leader'];
     c.selectedCardSlots.set('E/0', 'b');
     c.dragSelectedColIds.add('E');
     c.selectedFreeColId = 'E';
-    root.querySelectorAll<HTMLButtonElement>('.col-remove-btn')[2].click();
+    root.querySelectorAll<HTMLButtonElement>('.col-options')[2].click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('#column-menu [data-id=remove]')!.click();
     expect(ids()).toEqual([
       [...left, 'b'],
       ['m', 'leader'],
@@ -6984,6 +7322,10 @@ describe('Free arrange — board and filter changes', () => {
           doc.documentElement.style.setProperty('--text-scale', String(scale));
           doc.documentElement.toggleAttribute('data-large-text', scale === 2);
           for (const animation of doc.getAnimations()) animation.cancel();
+          // The cloned markup has no appHeightVar observer. Keep the sticky filter
+          // offset equal to the real board row at each text scale, as the directive does.
+          const row = host.querySelector('.board-row')!;
+          area.style.setProperty('--deck-head-h', row.getBoundingClientRect().height + 'px');
           const reachable = (el: Element) => {
             el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
             const box = el.getBoundingClientRect();
@@ -8080,13 +8422,15 @@ describe('DeckDetailComponent — column rename, tag removal and header menus', 
   }
 
   for (const key of ['Enter', 'Escape']) {
-    it(`a column rename takes focus, and ${key} gives it back to the pencil`, async () => {
+    it(`a column rename takes focus, and ${key} gives it back to the options button`, async () => {
       const { component, fixture, deck, find, press, el } = await page();
       component.setViewMode('free', deck);
       fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
       fixture.detectChanges();
       const name = component.freeColumns[0].label;
-      find('.col-edit-hint').click();
+      find('.col-options').click();
+      fixture.detectChanges();
+      document.querySelector<HTMLButtonElement>('#column-menu [data-id=rename]')!.click();
 
       const field = find<HTMLInputElement>('.col-label-input');
       expect(document.activeElement).toBe(field);
@@ -8094,13 +8438,34 @@ describe('DeckDetailComponent — column rename, tag removal and header menus', 
       expect([field.selectionStart, field.selectionEnd]).toEqual([0, name.length]);
 
       const passedOn = press(field, key);
-      // Enter left to the browser would press the pencil that just took focus, and reopen.
+      // Enter left to the browser would press the options button that just took focus, and reopen.
       expect(passedOn).toBe(key !== 'Enter');
       expect(el.querySelector('.col-label-input')).toBeNull();
-      expect(document.activeElement).toBe(find('.col-edit-hint'));
+      expect(document.activeElement).toBe(find('.col-options'));
       el.remove();
     });
   }
+
+  it('a repeat of a held Enter does not close the rename field', async () => {
+    const { component, fixture, deck, find, el } = await page();
+    component.setViewMode('free', deck);
+    fixture.componentRef.injector.get(ChangeDetectorRef).markForCheck();
+    fixture.detectChanges();
+    find('.col-options').click();
+    fixture.detectChanges();
+    document.querySelector<HTMLButtonElement>('#column-menu [data-id=rename]')!.click();
+    const repeat = new KeyboardEvent('keydown', {
+      key: 'Enter',
+      repeat: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const passedOn = find('.col-label-input').dispatchEvent(repeat);
+    fixture.detectChanges();
+    expect(passedOn).toBeFalse();
+    expect(el.querySelector('.col-label-input')).not.toBeNull();
+    el.remove();
+  });
 
   /** The Tags drawer of a deck with three tags; `remove` presses a tag's X and draws the rest. */
   async function tags() {

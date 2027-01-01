@@ -6,7 +6,9 @@ import { LevelNamesDirective } from './level-names.directive';
   standalone: true,
   imports: [LevelNamesDirective],
   template: `<div appLevelNames style="width:100px">
-    <div class="free-col-label" style="width:100px">Ramp</div>
+    <div class="free-col-title" style="width:100px;line-height:20px">
+      <span class="free-col-label">Ramp</span>
+    </div>
   </div>`,
 })
 class HostComponent {}
@@ -15,13 +17,13 @@ describe('Level column names', () => {
   const frames = () =>
     new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 
-  it('keeps the tallest name line count without waking Angular', async () => {
+  it('keeps the tallest name height without waking Angular', async () => {
     const fixture = TestBed.createComponent(HostComponent);
     document.body.appendChild(fixture.nativeElement);
     fixture.detectChanges();
     await frames();
     const board: HTMLElement = fixture.nativeElement.firstChild;
-    expect(board.style.getPropertyValue('--col-name-lines')).toBe('1');
+    expect(board.style.getPropertyValue('--col-name-height')).toBe('20px');
 
     let turns = 0;
     const zone = TestBed.inject(NgZone);
@@ -31,7 +33,7 @@ describe('Level column names', () => {
       board.firstElementChild!.textContent = 'Cards that might come out later';
       await frames();
     });
-    expect(Number(board.style.getPropertyValue('--col-name-lines'))).toBeGreaterThan(1);
+    expect(parseFloat(board.style.getPropertyValue('--col-name-height'))).toBeGreaterThan(20);
     expect(turns).toBe(0);
 
     watching.unsubscribe();
@@ -52,12 +54,23 @@ describe('Level column names', () => {
     second.textContent = 'Late game answers';
     board.appendChild(second);
     await frames();
-    const lines = () => board.style.getPropertyValue('--col-name-lines');
-    expect(lines()).toBe('1');
+    const height = () => board.style.getPropertyValue('--col-name-height');
+    expect(height()).toBe('20px');
 
     second.style.width = '10ch';
     await frames();
-    expect(lines()).toBe('2');
+    expect(height()).toBe('40px');
+
+    // Only the inline count wraps, and clearing it releases the extra line.
+    second.textContent = 'Mana value ';
+    const pill = document.createElement('span');
+    pill.textContent = '12';
+    second.appendChild(pill);
+    await frames();
+    expect(height()).toBe('40px');
+    pill.remove();
+    await frames();
+    expect(height()).toBe('20px');
 
     fixture.destroy();
     fixture.nativeElement.remove();

@@ -43,6 +43,23 @@
     overflow-wrap: var(--asm-label-wrap, anywhere);
     text-align: start;
   }
+  // Stack the choices in one cell. The browser measures both width and wrapped height
+  // in the button's actual font. Generated text stays out of the selected label.
+  &.fit-options {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    .asm-label,
+    .asm-size {
+      grid-area: 1 / 1;
+    }
+    .asm-size {
+      visibility: hidden;
+      overflow-wrap: anywhere;
+      &::before {
+        content: attr(data-label);
+      }
+    }
+  }
   .asm-prefix {
     flex: none;
     color: var(--text-secondary);
@@ -51,7 +68,7 @@
     color: var(--text-dim);
   }
 }
-:host-context([data-large-text]) button.asm-btn[aria-expanded] {
+:host-context([data-large-text]) button.asm-btn[aria-expanded]:where(:not(.fit-options)) {
   padding-block: 4px;
 }
 .asm-chev {

@@ -627,7 +627,8 @@ test('at 200% text a phone keeps headings whole and Free arrange shows a card', 
   for (const scale of [1, 2] as const) {
     await textScale(page, scale);
     await settle(page);
-    // The words' own lines: since #1157 the box keeps room for a second line of a long name.
+    await expect(page.locator('.free-col-header').first().locator('.col-options')).toBeInViewport();
+    // The words' own lines: LevelNames reserves the tallest neighbour's height.
     const lines = await page
       .locator('.free-col-label')
       .first()
