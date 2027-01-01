@@ -139,7 +139,7 @@ for (const host of ['home', 'binder', 'add']) {
                 .evaluate((e) => getComputedStyle(e).textAlign),
               where,
             )
-            .toBe('left');
+            .toMatch(/^(left|start)$/);
         const boxes = await chips.evaluateAll((els) =>
           els.map((e) => {
             const b = e.getBoundingClientRect(),

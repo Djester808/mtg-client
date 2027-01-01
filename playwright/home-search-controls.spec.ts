@@ -5,6 +5,8 @@ import {
   fonts,
   noHorizontalScroll,
   openRoute,
+  settle,
+  settleLayout,
   sweep,
   test,
   tokenDump,
@@ -215,6 +217,7 @@ test('All sets opens a sheet inside the phone, and the chosen set stays readable
       const rows = menu.locator('[role=option]');
       // "All sets" and the twelve.
       await expect(rows).toHaveCount(13);
+      await settleLayout(page);
       await capture(page, 'all-sets-' + where);
 
       for (const selected of [false, true]) {
@@ -222,8 +225,10 @@ test('All sets opens a sheet inside the phone, and the chosen set stays readable
           await rows.nth(1).click();
           await trigger.click();
           await expect(rows).toHaveCount(13);
+          await settleLayout(page);
           await capture(page, 'selected-' + where);
         }
+        await settle(menu);
         const rect = (await menu.boundingBox())!;
         expect.soft(rect.x, where).toBeGreaterThanOrEqual(0);
         expect.soft(rect.x + rect.width, where).toBeLessThanOrEqual(page.viewportSize()!.width);
@@ -282,7 +287,8 @@ test('All sets opens a sheet inside the phone, and the chosen set stays readable
             }
             return count;
           });
-          expect.soft(lines, where + ' trigger lines').toBeLessThanOrEqual(3);
+          // The field's 16 px, not the old 12 px: a 40-letter name takes up to six lines.
+          expect.soft(lines, where + ' trigger lines').toBeLessThanOrEqual(6);
           await expect
             .soft(trigger, where)
             .toHaveAccessibleName(/The Lost Caverns of Ixalan Commander 0/);

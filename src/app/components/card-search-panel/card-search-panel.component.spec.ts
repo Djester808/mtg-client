@@ -12,10 +12,7 @@ import { ReactiveFormsModule, FormsModule } from '@angular/forms';
 import { NEVER, Observable, of, Subject, throwError } from 'rxjs';
 import { provideNoopAnimations } from '@angular/platform-browser/animations';
 import { tap } from 'rxjs/operators';
-import {
-  CardSearchPanelComponent,
-  searchFailure,
-} from './card-search-panel.component';
+import { CardSearchPanelComponent, searchFailure } from './card-search-panel.component';
 import { CardApiService } from '../../services/card-api.service';
 import { PrintingsService } from '../../services/printings.service';
 import { CardModalComponent } from '../card-modal/card-modal.component';
@@ -154,9 +151,7 @@ describe('Add Cards color mode', () => {
         fixture.detectChanges();
         // The set list is lifted out of the panel while it is open.
         const shown = () => (sets ? document.querySelector<HTMLElement>('.asm-menu')! : host);
-        expect(shown().textContent).toContain(
-          sets ? "Sets didn't load" : "More cards didn't load",
-        );
+        expect(shown().textContent).toContain(sets ? "Sets didn't load" : "More cards didn't load");
         expect(shown().textContent).not.toContain('No sets to show');
         shown().querySelector<HTMLButtonElement>('app-load-error button')!.click();
         tick(400);

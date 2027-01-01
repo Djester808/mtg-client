@@ -103,6 +103,7 @@
     <ng-content />
     <div
       class="choices"
+      [class.stack-detail]="stackDetail"
       [attr.aria-activedescendant]="sheet && keys && activeIdx >= 0 ? id + '-' + activeIdx : null"
       [attr.tabindex]="sheet && !customFind && options.length <= 10 ? 0 : null"
       role="listbox"

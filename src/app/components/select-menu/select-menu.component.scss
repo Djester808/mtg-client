@@ -220,6 +220,20 @@ small {
     }
   }
 }
+// Unscoped from the root down: an open menu is moved out of its host.
+@include upto($bp-phone) {
+  ::ng-deep html[data-large-text] .asm-menu .choices.stack-detail {
+    .name,
+    .asm-detail {
+      grid-column: 2 / -1;
+    }
+    .asm-detail {
+      // Under the name, past the symbol's column.
+      padding-left: calc(1.45em + 6px);
+      text-align: left;
+    }
+  }
+}
 @include dialog-keyframes;
 .asm-menu.sheet {
   @include dialog-overlay($sheet: true);

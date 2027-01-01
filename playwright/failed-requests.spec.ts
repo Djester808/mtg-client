@@ -376,7 +376,7 @@ for (const variant of ['normal', 'large', '320', '320large']) {
           add ? 'add-sets' : 'home-sets',
           sets,
           "Sets didn't load",
-          '.asm-menu section',
+          '.asm-menu .choices',
         );
         await expect(page.locator('.asm-menu .app-menu-empty')).toHaveText('No sets to show');
       });
