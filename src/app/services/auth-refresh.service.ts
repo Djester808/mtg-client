@@ -1,9 +1,11 @@
-import { saveAuth, rememberSession, storedAuth } from './auth-storage';
+import { cookieAccount, ownerOf, remembers, saveAuth, storedAuth } from './auth-storage';
 import { Injectable } from '@angular/core';
 import { HttpBackend, HttpClient } from '@angular/common/http';
 import { Store } from '@ngrx/store';
-import { Observable, finalize, shareReplay, tap, filter } from 'rxjs';
+import { NEVER, Observable, finalize, of, shareReplay, switchMap, filter } from 'rxjs';
 import { AuthActions } from '../store/auth/auth.actions';
+import { AccountSwitch } from './account-switch.service';
+import { OwnerDraftsService } from './owner-drafts.service';
 
 interface RefreshedSession {
   token: string;
@@ -18,6 +20,8 @@ export class AuthRefreshService {
   constructor(
     backend: HttpBackend,
     private store: Store,
+    private page: OwnerDraftsService,
+    private accountSwitch: AccountSwitch,
   ) {
     this.http = new HttpClient(backend);
   }
@@ -27,14 +31,23 @@ export class AuthRefreshService {
       this.pending = this.http
         .post<RefreshedSession>(
           '/api/auth/refresh',
-          { rememberMe: rememberSession() },
+          { rememberMe: remembers(cookieAccount()) },
           { withCredentials: true },
         )
         .pipe(
           filter(() => storedAuth('auth_token') === startingToken),
-          tap(({ token, username }) => {
-            saveAuth(token, username);
+          switchMap((session) => {
+            const shown = this.page.owner();
+            const account = ownerOf(() => session.token);
+            saveAuth(session.token, session.username, remembers(account));
+            // The cookie is another account's by now. The page starts again, and nothing
+            // that waits here is answered: so nothing of this page is replayed as theirs.
+            if (shown && account && shown !== account) {
+              this.accountSwitch.leave(session.username);
+              return NEVER;
+            }
             this.store.dispatch(AuthActions.restoreSession());
+            return of(session);
           }),
           finalize(() => {
             this.pending = null;

@@ -1,6 +1,10 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { Store } from '@ngrx/store';
 import { ownerOf, storedAuth } from './auth-storage';
+interface PageAuth {
+  token: string | null;
+  username?: string | null;
+}
 @Injectable({ providedIn: 'root' })
 export class OwnerDraftsService {
   readonly saved = signal(true);
@@ -8,20 +12,34 @@ export class OwnerDraftsService {
    * The session this page shows. Another tab can sign in someone else and replace the stored
    * token, and what is typed here must not be filed under them (MtgEngine#1090).
    */
-  private page?: { token: string | null };
-  /** The token this page last showed: a sign-out clears the store before its effects run. */
-  private shown: string | null = null;
+  private page?: PageAuth;
+  /** What this page last showed: a sign-out clears the store before its effects run. */
+  private shown: PageAuth = { token: null, username: null };
   constructor() {
     inject(Store, { optional: true })
-      ?.select((state: { auth?: { token: string | null } } | undefined) => state?.auth)
+      ?.select((state: { auth?: PageAuth } | undefined) => state?.auth)
       .subscribe((auth) => {
         this.page = auth;
-        this.shown = auth?.token ?? this.shown;
+        if (auth?.token) this.shown = auth;
       });
+  }
+  /**
+   * The session to act for this page's account with: the stored one, which may be newer,
+   * unless another tab signed in somebody else since (MtgEngine#1206).
+   */
+  session(): PageAuth {
+    const stored = {
+      token: storedAuth('auth_token'),
+      username: storedAuth('auth_username'),
+    };
+    const mine = ownerOf(() => this.shown.token);
+    const theirs = ownerOf(() => stored.token);
+    if (mine && theirs && mine !== theirs) return this.shown;
+    return stored.token ? stored : this.shown;
   }
   /** Drops every draft of one kind that this page's account keeps here, also while it leaves. */
   forget(scope: string): void {
-    const owner = ownerOf(() => (this.page ? this.shown : storedAuth('auth_token')));
+    const owner = ownerOf(() => (this.page ? this.shown.token : storedAuth('auth_token')));
     if (owner === null) return;
     try {
       const prefix = 'compleat.draft.v1.' + owner + '.' + scope + '.';

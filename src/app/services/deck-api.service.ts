@@ -6,6 +6,7 @@ import { inject } from '@angular/core';
 import { map, tap } from 'rxjs';
 import { storedAuth } from './auth-storage';
 import { sseErrorMessage, streamBroke, streamFailure } from '../utils/sse';
+import { OwnerDraftsService } from './owner-drafts.service';
 import { Injectable, NgZone } from '@angular/core';
 import { HttpClient, HttpResponse } from '@angular/common/http';
 import { Store } from '@ngrx/store';
@@ -259,6 +260,7 @@ export class DeckApiService {
   private readonly base = '/api/decks';
   private readonly undo = inject(CollectionUndoService);
   readonly cardUndos = this.undo.deckUndos;
+  private readonly page = inject(OwnerDraftsService);
 
   constructor(
     private http: HttpClient,
@@ -435,8 +437,8 @@ export class DeckApiService {
   getSuggestionsStream(req: DeckSuggestionsRequest): Observable<SuggestionStreamEvent> {
     return new Observable<SuggestionStreamEvent>((subscriber) => {
       const controller = new AbortController();
-      const token = storedAuth('auth_token');
-      const account = storedAuth('auth_username');
+      // Never another tab's account: this stream is signed by hand.
+      const { token, username: account } = this.page.session();
 
       const emit = (ev: SuggestionStreamEvent) => this.zone.run(() => subscriber.next(ev));
 

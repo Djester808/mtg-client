@@ -1,4 +1,11 @@
-import { saveAuth, clearAuth, storedAuth } from '../../services/auth-storage';
+import {
+  saveAuth,
+  clearAuth,
+  cookieAccount,
+  forgetCookieAccount,
+  ownerOf,
+  storedAuth,
+} from '../../services/auth-storage';
 import { forgetKeptFilters } from '../../services/kept-filters';
 import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import { SignInReturn } from '../../services/sign-in-return.service';
@@ -83,14 +90,20 @@ export class AuthEffects {
       this.actions$.pipe(
         ofType(AuthActions.logout),
         tap(({ expired, account }) => {
-          this.authService.logout(storedAuth('auth_token')).subscribe({ error: () => undefined });
+          // Storage and the refresh cookie are every tab's: end this page's session only.
+          const { token } = this.drafts.session();
+          const mine = ownerOf(() => token);
+          const holder = cookieAccount() ?? ownerOf(() => storedAuth('auth_token'));
+          const ownCookie = !mine || !holder || holder === mine;
+          this.authService.logout(token, ownCookie).subscribe({ error: () => undefined });
           if (expired) this.signInReturn.sessionEnded(account);
           else {
             this.signInReturn.forgetEnded();
             // A report is private, and the computer may be shared.
             this.drafts.forget('report');
           }
-          clearAuth();
+          clearAuth(mine);
+          if (ownCookie) forgetCookieAccount();
           forgetKeptFilters();
           // The saved offline copy of this user's lists goes with the session (#152).
           void this.offlineReads.clear();

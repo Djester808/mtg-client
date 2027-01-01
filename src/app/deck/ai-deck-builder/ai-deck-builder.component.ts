@@ -1,7 +1,7 @@
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { Subject, Subscription, takeUntil } from 'rxjs';
 import { BuilderDraftService } from '../../services/builder-draft.service';
-import { storedAuth } from '../../services/auth-storage';
+import { OwnerDraftsService } from '../../services/owner-drafts.service';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -216,6 +216,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
   private readonly destroyed$ = new Subject<void>();
   private destroyed = false;
   private readonly host: ElementRef<HTMLElement> = inject(ElementRef);
+  private readonly page = inject(OwnerDraftsService);
 
   /** Cards the model has named so far, reported live from the streamed answer. */
   namedSoFar = 0;
@@ -376,7 +377,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
     if (!id) return;
 
     this.createdDeckId = null;
-    const token = storedAuth('auth_token');
+    const { token } = this.page.session();
 
     fetch(`/api/decks/${encodeURIComponent(id)}`, {
       method: 'DELETE',
@@ -588,7 +589,7 @@ export class AiDeckBuilderComponent implements OnDestroy {
 
     // Same source the suggestions stream uses: this path is fetch-based, so the auth
     // interceptor never runs and the header has to be attached by hand.
-    const token = storedAuth('auth_token');
+    const { token } = this.page.session();
 
     this.api
       .planBuildStream(
