@@ -433,8 +433,13 @@ describe('Collection bar layout (owned-copy filters)', () => {
       bar.querySelectorAll<HTMLElement>('.owned-filters :is(select,input,.asm-btn)'),
     );
     expect(controls.length).toBe(3);
-    for (const height of [36, 44]) {
+    // The app's two pairs: a 36 px control has 13 px text, a 44 px one 16 px text.
+    for (const [height, text] of [
+      [36, '13px'],
+      [44, '16px'],
+    ] as const) {
       bar.style.setProperty('--ctl-h', height + 'px');
+      for (const c of controls) c.style.fontSize = text;
       for (const c of controls) expect(c.offsetHeight).toBe(height);
       // Set, Language and Tag share the More row.
       const tops = controls.slice(0, 3).map((c) => c.getBoundingClientRect().top);

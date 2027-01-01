@@ -2762,11 +2762,6 @@ app-card-search-panel {
     // they wrap below the name instead of crushing it down to a single character.
     flex-wrap: wrap;
 
-    // The controls start level: a printing that wraps makes its picker taller than the rest.
-    > :is(.result-set-wrap, .result-fit, .result-action) {
-      align-self: flex-start;
-    }
-
     > app-owned-card-badge {
       order: 1;
       flex-basis: 100%;
