@@ -58,7 +58,7 @@
     "@stryker-mutator/core": "^10.1.1",
     "@stryker-mutator/karma-runner": "^10.1.1",
     "@types/jasmine": "^6.0.0",
-    "@types/node": "^25.9.1",
+    "@types/node": "^26.6.12",
     "@typescript-eslint/eslint-plugin": "^6.21.0",
     "@typescript-eslint/parser": "^6.21.0",
     "autoprefixer": "^10.5.0",
