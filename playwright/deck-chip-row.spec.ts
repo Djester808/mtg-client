@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 import { deck100 } from './support/deck-100';
 import { DECK } from './support/deck-layout-dialogs';
 import { openDeckView, closeDeckView } from './support/deck-view';
@@ -20,7 +20,7 @@ const panel = '.binder-panel';
 const chips = '.filter-tokens button:visible';
 const stack = '.groups-list > .cmc-group';
 
-async function open(page: Page, width: number, height: number) {
+async function open(page: Page, width: number, height: number, longName?: string) {
   await resize(page, { width, height });
   await routeFixtures(page);
   await sweepFixtures(page, 'deck-detail');
@@ -30,6 +30,8 @@ async function open(page: Page, width: number, height: number) {
     cardDetails['cardId'] = oracleId;
     cardDetails['manaValue'] = i < 64 ? 1 + (i % 7) : 0;
   });
+  // Mana value 3, so it stays in the one stack the filter leaves.
+  if (longName) deck.cards[2].cardDetails['name'] = longName;
   await page.route('**/api/decks/' + deck.id, (r) => {
     expect(r.request().method()).toBe('GET');
     return r.fulfill({
@@ -244,6 +246,83 @@ test('one stack keeps the width of eight at three card sizes', async ({ page }, 
   expect.soft(await measure()).toEqual(normal);
   await change('Smaller cards');
   expect.soft(await measure()).toEqual(small);
+});
+
+/** Each stack's cards against the grid track it stands in, and anything that leaves it. */
+async function stackWidths(page: Page) {
+  await settleLayout(page);
+  return page.evaluate(() => {
+    const list = document.querySelector<HTMLElement>('.groups-list')!;
+    const track = parseFloat(getComputedStyle(list).gridTemplateColumns);
+    const off: string[] = [];
+    for (const group of Array.from(list.querySelectorAll<HTMLElement>(':scope > .cmc-group'))) {
+      const right = group.getBoundingClientRect().right;
+      for (const card of Array.from(group.querySelectorAll<HTMLElement>('.visual-card'))) {
+        if (Math.abs(card.offsetWidth - track) > 1) off.push('card ' + card.offsetWidth);
+        const name = card.querySelector<HTMLElement>('.ct-placeholder > span');
+        if (name && name.getBoundingClientRect().right > right + 0.5) off.push('name past stack');
+        if (name && name.scrollWidth > name.clientWidth) off.push('name cut');
+      }
+    }
+    return Array.from(new Set(off));
+  });
+}
+
+for (const outcome of ['loaded', 'failed'] as const)
+  test(`stacks keep their track while pictures are pending and once ${outcome}`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'desktop-1280');
+    const held: Route[] = [];
+    let holding = true;
+    const answer = (route: Route) =>
+      outcome === 'loaded'
+        ? route.fulfill({ contentType: 'image/png', path: 'playwright/fixtures/placeholder.png' })
+        : route.abort();
+    await open(page, 1600, 900, 'Wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww of the Long Name');
+    // The first load waits for a quiet network, so the pictures are held on a reload.
+    await page.route('https://cards.scryfall.io/**', (route) => {
+      if (holding) held.push(route);
+      else return answer(route);
+      return undefined;
+    });
+    await page.reload();
+    await page.locator('.intro-skip').press('Enter');
+    await expect(page.locator(stack)).toHaveCount(8);
+    await expect.poll(() => held.length).toBeGreaterThan(0);
+    expect.soft(await stackWidths(page), 'pending, unfiltered').toEqual([]);
+    await mana(page);
+    expect.soft(await stackWidths(page), 'pending, filtered').toEqual([]);
+    await capture(page, 'pictures-pending');
+
+    holding = false;
+    await Promise.all(held.splice(0).map(answer));
+    if (outcome === 'failed') await expect(page.locator('.picture-note').first()).toBeVisible();
+    expect.soft(await stackWidths(page), outcome + ', filtered').toEqual([]);
+    await page.locator('.filter-tokens button').filter({ hasText: 'Mana value' }).click();
+    await expect(page.locator(stack)).toHaveCount(8);
+    expect.soft(await stackWidths(page), outcome + ', unfiltered').toEqual([]);
+  });
+
+test('Filters is as tall as View at 200% text, with and without a filter', async ({
+  page,
+}, info) => {
+  test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+  const phone = info.project.name === 'se-375';
+  await open(page, phone ? 375 : 1600, phone ? 667 : 900);
+  await textScale(page, 2);
+  const heights = () =>
+    page.evaluate(() =>
+      ['.filters-trigger', '.view-trigger'].map(
+        (s) => document.querySelector(s)!.getBoundingClientRect().height,
+      ),
+    );
+  await settleLayout(page);
+  const [atRest, view] = await heights();
+  expect.soft(atRest, 'at rest').toBeCloseTo(view, 0);
+  await mana(page);
+  const [filtered, beside] = await heights();
+  expect.soft(filtered, 'filtered').toBeCloseTo(beside, 0);
 });
 
 test('keyboard reaches overflow, removes filters and clears without losing focus', async ({

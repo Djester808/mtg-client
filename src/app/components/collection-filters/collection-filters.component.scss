@@ -37,11 +37,11 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   i {
     display: inline;
   }
-  --count-x: calc(0.775em + 3px);
+  --count-x: calc(var(--badge, 1.55em) / 2 + 3px);
   --count-y: 0px;
   .badge-count {
-    min-width: 1.55em;
-    min-height: 1.55em;
+    min-width: var(--badge, 1.55em);
+    min-height: var(--badge, 1.55em);
     border-radius: 50%;
   }
 }
@@ -87,6 +87,15 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
   place-items: center;
   color: white;
   background: var(--accent);
+}
+// The deck's badge stands at rest too, so it stays within the control's own height: at
+// 1.55em it made Filters taller than View at 200% text.
+.filters-face.deck-face {
+  --badge: 1.2em;
+}
+// And it is as tall as View beside it, whose two-part label can stand a pixel higher.
+.filters-trigger:has(> .deck-face) {
+  align-self: stretch;
 }
 // Reserve the actual badge even at rest. Move half its space (including
 // the gap) ahead of the idle label to centre it without rounding two halves.
