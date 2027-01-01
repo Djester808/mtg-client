@@ -306,6 +306,7 @@ const SCREENS: SnapshotRoute[] = [
   route('settings'),
   { id: 'account', path: '/account', ready: '.pe-input', signedIn: true },
   { id: 'security', path: '/account/security', ready: '#deck-privacy', signedIn: true },
+  { id: 'recovery', path: '/recover-account', ready: '#recovery-email' },
   { id: 'explore', path: '/community/explore', ready: 'app-explore .explore-search' },
   route('commanders'),
   COMMANDER_ROUTE,
