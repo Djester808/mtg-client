@@ -129,15 +129,10 @@
   min-width: 0;
 
   input {
+    @include ctl-field;
+    width: 100%;
+    height: auto;
     min-height: var(--ctl-h);
-    padding: 0 12px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    background: var(--bg-raised);
-    color: var(--text-primary);
-    // 16px at the smallest keeps iOS from zooming the page on focus; it grows with the text.
-    font: calc(16px * var(--text-scale, 1)) var(--font-body);
-    max-width: 100%;
   }
 }
 
@@ -314,11 +309,27 @@ app-select-menu {
   flex: 0 0 auto;
 }
 
+// A 260 px field and its button need this much. Beside the card's name they stay there; where
+// they cannot (a phone, large text) they take a line of their own (MtgEngine#889).
+.import-fix {
+  flex-basis: calc(368px * var(--text-scale, 1));
+}
+
+.import-row:has(.import-fix) .import-row-text {
+  flex-basis: 190px;
+}
+
 // The name stays readable at large text: the button drops under the field instead of
 // squeezing it (MtgEngine#998).
 .import-fix .import-field {
   margin-top: 0;
   flex-basis: 16ch;
+
+  // A name field is at most 260 px on a desktop; a phone fills the line (MtgEngine#889). A cap,
+  // not a basis: the button wraps under the field only where 16ch no longer fits beside it.
+  @include from($bp-phone) {
+    max-width: calc(260px * var(--text-scale, 1));
+  }
 }
 
 .import-row-error,

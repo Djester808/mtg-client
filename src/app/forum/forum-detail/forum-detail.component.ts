@@ -62,9 +62,9 @@ import {
   BoardKey,
   BoardSwitchComponent,
 } from '../../components/board-switch/board-switch.component';
-import { DECK_GROUP_OPTIONS, deckSections } from '../../deck/deck-detail/deck-layout';
 import {
   AvailableFacets,
+  CARD_GROUP_OPTIONS,
   CardGridFilterService,
   CardGroupMode,
   CardSection,
@@ -145,7 +145,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
    * The Group By list the other two grids offer, minus "Month added": a published deck does
    * not carry when its author acquired each card, so that grouping has nothing to group on.
    */
-  readonly sortOptions = DECK_GROUP_OPTIONS.filter((o) => o.value !== 'month');
+  readonly sortOptions = CARD_GROUP_OPTIONS.filter((o) => o.value !== 'month');
 
   private destroy$ = new Subject<void>();
 
@@ -291,7 +291,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
   }
 
   getGroups(post: ForumPostDetail): CardSection[] {
-    return deckSections(this.gridFilter.sections(this.filteredCards(post), this.sortMode));
+    return this.gridFilter.sections(this.filteredCards(post), this.sortMode);
   }
 
   /** Sets represented in this deck, for the bar's Set picker. */

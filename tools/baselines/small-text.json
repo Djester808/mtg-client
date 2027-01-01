@@ -37,7 +37,7 @@
   },
   "src/app/components/collection-picker-dialog/collection-picker-dialog.component.scss": {
     "font-size: calc(11px * var(--text-scale, 1))": {
-      "count": 2,
+      "count": 1,
       "reason": "todo #826"
     },
     "font-size: calc(10px * var(--text-scale, 1))": {

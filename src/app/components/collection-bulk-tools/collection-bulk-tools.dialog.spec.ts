@@ -412,6 +412,25 @@ describe('CollectionBulkToolsComponent dialog', () => {
     expect(body.scrollHeight).toBeGreaterThan(body.clientHeight);
   });
 
+  // At 200% text on a 667x375 window the three buttons took the room, and the field of the
+  // chosen tab was not on screen at all.
+  it('keeps room for a whole field at large text on a short window', async () => {
+    const root = document.documentElement;
+    root.style.setProperty('--text-scale', '2');
+    try {
+      await open(['r1'], [row('r1', [])]);
+      await choose('condition');
+      el().style.maxHeight = '280px';
+      await settle();
+      const body = el().querySelector('.bulk-body') as HTMLElement;
+      const field = el().querySelector('.bulk-field') as HTMLElement;
+      const pad = parseFloat(getComputedStyle(body).paddingTop);
+      expect(body.clientHeight - pad).toBeGreaterThanOrEqual(field.offsetHeight);
+    } finally {
+      root.style.removeProperty('--text-scale');
+    }
+  });
+
   // MtgEngine#588: the tag to remove is one of N, so the tags are a radio group.
   it('offers the tags to remove as a radio group, one Tab stop, arrows choosing', async () => {
     await open(['r1'], [row('r1', ['alpha', 'beta', 'gamma'])]);
