@@ -9,13 +9,16 @@ import { Directive, ElementRef, HostListener, inject } from '@angular/core';
 export class PressHoldsDirective {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
 
-  @HostListener('pointerdown')
-  hold(): void {
+  @HostListener('pointerdown', ['$event'])
+  hold(press: PointerEvent): void {
+    // Only a press that ends in a click: a context menu can swallow the release of another.
+    if (press.button !== 0 || !press.isPrimary) return;
     const held = this.host.nativeElement.getAnimations().filter((a) => a.playState === 'running');
     if (!held.length) return;
     held.forEach((a) => a.pause());
     const release = () => {
-      held.forEach((a) => a.play());
+      // One closed meanwhile (Escape, Back) was cancelled: playing it would run it in again.
+      held.filter((a) => a.playState === 'paused').forEach((a) => a.play());
       window.removeEventListener('pointerup', release, true);
       window.removeEventListener('pointercancel', release, true);
     };

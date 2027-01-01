@@ -29,8 +29,29 @@ describe('PressHoldsDirective', () => {
     running.push(a);
     return a;
   };
-  const fire = (target: EventTarget, type: string) =>
-    target.dispatchEvent(new PointerEvent(type, { bubbles: true }));
+  const fire = (target: EventTarget, type: string, init: PointerEventInit = {}) =>
+    target.dispatchEvent(new PointerEvent(type, { bubbles: true, isPrimary: true, ...init }));
+
+  it('stays gone when the held motion was cancelled before the release', () => {
+    const a = slide(panel);
+    fire(button, 'pointerdown');
+    a.cancel();
+    fire(document, 'pointerup');
+    expect(a.playState).toBe('idle');
+  });
+
+  // A context menu can swallow the release, and a second finger is not the press.
+  for (const [what, init] of [
+    ['the right button', { button: 2 }],
+    ['the middle button', { button: 1 }],
+    ['a second finger', { isPrimary: false }],
+  ] as const) {
+    it(`does not hold for ${what}`, () => {
+      const a = slide(panel);
+      fire(button, 'pointerdown', init);
+      expect(a.playState).toBe('running');
+    });
+  }
 
   for (const end of ['pointerup', 'pointercancel']) {
     it(`holds the sliding panel from the press to ${end}`, () => {

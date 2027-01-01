@@ -4,7 +4,16 @@ import type { BrowserContext, Page } from '@playwright/test';
 import deck from './fixtures/deck-detail.json';
 import { DECK } from './support/deck-layout-dialogs';
 import { DECK_READY } from './support/deck-page';
-import { expect, fonts, openRoute, routeFixtures, settle, test, textScale } from './support/kit';
+import {
+  expect,
+  fonts,
+  openRoute,
+  resize,
+  routeFixtures,
+  settle,
+  test,
+  textScale,
+} from './support/kit';
 
 async function openDeck(page: Page, context: BrowserContext) {
   await fonts(page, 'dejavu');
@@ -33,7 +42,7 @@ for (const scale of [1, 2] as const)
       await openDeck(page, context);
       await textScale(page, scale);
       // Short enough that the panel scrolls at both text sizes.
-      await page.setViewportSize({ width: 1280, height: 480 });
+      await resize(page, { width: 1280, height: 480 });
       await settle(page);
       const scrolled = await page.evaluate(async (scroll) => {
         document.querySelector<HTMLElement>('app-collection-view .view-trigger')!.click();
@@ -66,12 +75,8 @@ for (const scale of [1, 2] as const)
       expect(pressedEarly).toEqual(await listFromButton(page));
     });
 
-test('a press on Format holds the sliding rules drawer until it is let go', async ({
-  page,
-  context,
-}, info) => {
-  test.skip(info.project.name !== 'desktop-1280', 'The drawer slides from 900 px');
-  await openDeck(page, context);
+/** Opens the rules drawer and puts the pointer down on Format while it still slides in. */
+async function pressFormatWhileSliding(page: Page) {
   await page.locator('.deck-status-btn').click();
   const drawer = page.locator('.side-panel');
   // Slow enough that the pointer is on the button when it goes down.
@@ -86,6 +91,16 @@ test('a press on Format holds the sliding rules drawer until it is let go', asyn
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.down();
   await drawer.evaluate((el) => el.getAnimations().forEach((a) => (a.playbackRate = 1)));
+  return drawer;
+}
+
+test('a press on Format holds the sliding rules drawer until it is let go', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'The drawer slides from 900 px');
+  await openDeck(page, context);
+  const drawer = await pressFormatWhileSliding(page);
   // Longer than the slide: a drawer that was not held is fully open by now.
   await page.waitForTimeout(600);
   await page.mouse.up();
@@ -93,4 +108,22 @@ test('a press on Format holds the sliding rules drawer until it is let go', asyn
   // Let go, the drawer finishes its way in.
   await settle(page);
   expect(await drawer.evaluate((el) => el.getBoundingClientRect().right)).toBeCloseTo(1280, 0);
+});
+
+test('a drawer closed while a press holds it does not run in again at the release', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name !== 'desktop-1280', 'The drawer slides from 900 px');
+  await openDeck(page, context);
+  const drawer = await pressFormatWhileSliding(page);
+  await page.keyboard.press('Escape');
+  await expect(drawer).toBeHidden();
+  await settle(page);
+  await page.mouse.up();
+  const after = await drawer.evaluate((el) => ({
+    moving: el.getAnimations().length,
+    left: Math.round(el.getBoundingClientRect().left),
+  }));
+  expect(after).toEqual({ moving: 0, left: 1280 });
 });
