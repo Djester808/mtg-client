@@ -1,4 +1,4 @@
-import { type Page } from '@playwright/test';
+import { type Locator, type Page } from '@playwright/test';
 import {
   test,
   expect,
@@ -213,6 +213,15 @@ for (const [kind, path] of Object.entries(PAGES)) {
                 );
             },
           });
+          // A narrow phone at mid text size: the card's own padding is not room for the word.
+          if (view === 'grid')
+            await sweep(page, {
+              widths: [340],
+              scales: [1.5],
+              each: async ({ where }) => {
+                expect.soft(await faults(page), `${view} ${face} ${where}`).toEqual([]);
+              },
+            });
         }
       }
     });
@@ -246,8 +255,55 @@ test('the Add dialog buttons are as tall as its fields, before and after a card 
     dialog.getByRole('button', { name: 'Add card' }),
   ])
     expect.soft((await control.boundingBox())!.height, String(control)).toBeCloseTo(height, 0);
+  for (const name of ['Cancel', 'Add card'])
+    expect
+      .soft(
+        await edgeContrast(dialog.getByRole('button', { name })),
+        `${name}: edge against the button and the dialog`,
+      )
+      .toBeGreaterThanOrEqual(3);
   await capture(page, 'add-dialog', dialog);
   await dialog.getByRole('button', { name: 'Add card' }).click();
   await expect(page.locator('.notice')).toContainText('Added 1 × Opt.');
   expect(await faults(page), 'rows after the card was added').toEqual([]);
+
+  // The longest single word of any card name, in the narrowest dialog.
+  await page.getByRole('button', { name: `Add ${NAMES[4]} to a deck` }).click();
+  await sweep(page, {
+    widths: [320, 1280],
+    scales: [1, 2],
+    each: async ({ where }) => {
+      expect
+        .soft(
+          await dialog.evaluate((el) => el.scrollWidth - el.clientWidth),
+          `dialog scrolls sideways ${where}`,
+        )
+        .toBeLessThanOrEqual(0);
+      await capture(page, 'add-dialog-long-' + where.replace(/\W+/g, '-'), dialog);
+    },
+  });
 });
+
+/** The weaker of the border's contrasts with the button's fill and with the dialog's. */
+function edgeContrast(button: Locator) {
+  return button.evaluate((el) => {
+    const light = (color: string) => {
+      const [r, g, b, a = 1] = color.match(/[\d.]+/g)!.map(Number);
+      if (a < 1) throw new Error('translucent colour ' + color);
+      const [x, y, z] = [r, g, b].map((v) => {
+        const c = v / 255;
+        return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+    };
+    const ratio = (a: string, b: string) => {
+      const [high, low] = [light(a), light(b)].sort((m, n) => n - m);
+      return (high + 0.05) / (low + 0.05);
+    };
+    const style = getComputedStyle(el);
+    return Math.min(
+      ratio(style.borderTopColor, style.backgroundColor),
+      ratio(style.borderTopColor, getComputedStyle(el.closest('.explore-dialog')!).backgroundColor),
+    );
+  });
+}

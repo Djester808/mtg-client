@@ -2,6 +2,7 @@
 @use '../../styles/breakpoints' as *;
 @use '../../styles/layers';
 @use '../../styles/safe-area' as *;
+@use '../../styles/form-controls' as *;
 
 .explore-page {
   max-width: 1200px;
@@ -248,8 +249,9 @@
 }
 .card-grid {
   display: grid;
-  // At large text a card grows to hold a word of about twelve letters.
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(190px, 12ch)), 1fr));
+  // At large text a card grows to hold a word of about twelve letters, inside its padding
+  // and border.
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(190px, calc(12ch + 26px))), 1fr));
   gap: 16px;
   .explore-entry {
     flex-direction: column;
@@ -299,6 +301,8 @@
   background: var(--bg-surface);
   border: 1px solid var(--accent);
   border-radius: 14px;
+  // A card name longer than the dialog is wide breaks, as in the lists.
+  overflow-wrap: anywhere;
   .copies {
     width: calc(88px * var(--text-scale, 1));
   }
@@ -310,7 +314,9 @@
     flex-wrap: wrap;
     justify-content: end;
     gap: 12px;
-    // The shared control height: as tall as the fields above (MtgEngine#1196).
+    // The shared control height: as tall as the fields above (MtgEngine#1196). The shared
+    // edge is under 3:1 until MtgEngine#454, so these take the form's.
+    @include form-edge;
     button {
       @include ctl-button;
     }
@@ -341,7 +347,7 @@
     column-gap: 10px;
   }
   .card-grid {
-    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(12ch, 46%)), 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(calc(12ch + 18px), 46%)), 1fr));
     .explore-entry {
       padding: 8px;
     }
