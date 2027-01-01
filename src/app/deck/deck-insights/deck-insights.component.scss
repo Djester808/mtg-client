@@ -16,9 +16,8 @@
   --column-tip-gap: 10px;
   // The top row says the choice, so the chosen mark shows its hint only while pointed at.
   --chosen-tip: none;
-  @container panel (width < 26em) {
-    --column-tip-lines: 2;
-  }
+  --column-tip-lines-narrow: 2;
+  --column-tip-lines-narrowest: 3;
   container: insights / inline-size;
   font-size: calc(13px * var(--text-scale, 1));
   display: flex;
@@ -99,6 +98,8 @@ p {
   margin: 8px 12px 0;
 }
 table {
+  // A word is never broken; a narrow card stacks the row instead.
+  overflow-wrap: normal;
   border-collapse: collapse;
   font-variant-numeric: tabular-nums;
   color: var(--text-secondary);
@@ -136,6 +137,9 @@ tbody th span {
   gap: 4px;
   min-height: var(--ctl-h);
   margin-top: -1px;
+  // Room between the chosen outline and the name, outside the column's own edge.
+  padding-inline: 6px;
+  margin-inline: -6px;
   font-weight: 400;
   color: var(--text-primary);
   border-radius: var(--ctl-radius);
@@ -161,14 +165,33 @@ tbody th span {
     }
   }
 }
+// Too narrow for three columns of whole words: the color takes a line of its own, and its two
+// amounts share the next one under their headings.
 @container insight-card (width < 16em) {
+  table,
+  thead,
+  tbody {
+    display: block;
+  }
+  tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
   th,
   td {
-    padding-inline: 2px;
+    padding-inline: 0;
   }
-  tbody th span {
-    flex-direction: column;
-    align-items: start;
+  th:first-child {
+    grid-column: 1 / -1;
+    height: auto;
+  }
+  td {
+    height: auto;
+    border-top: 0;
+    text-align: left;
+  }
+  thead th:not(:first-child) {
+    text-align: left;
   }
   td span {
     display: block;

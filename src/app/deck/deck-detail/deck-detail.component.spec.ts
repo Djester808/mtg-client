@@ -2130,6 +2130,30 @@ describe('DeckDetailComponent — side panel', () => {
     const rock = zero('rock', [CardType.Artifact], 1);
     expect(component.view.choices(makeDeck([rock, forest])).choices.cmc).toEqual(['0']);
   });
+  it('makes a column or color with nothing in it no button, unless it is chosen', async () => {
+    const { component, fixture, panel } = await insights();
+    const column = (i: number) =>
+      panel.querySelectorAll<HTMLElement>('[data-section=manaCurve] .sc-vbar-col')[i];
+    const green = () =>
+      panel.querySelectorAll<HTMLElement>('[data-section=colorBalance] tbody th span')[1];
+    expect(column(3).getAttribute('role')).toBe('button');
+    expect(column(1).getAttribute('role')).toBe('img');
+    column(1).click();
+    expect(component.filters.cmc).toBeNull();
+    // Green is only made by this card, never needed.
+    expect(green().getAttribute('role')).toBe('img');
+    expect(green().getAttribute('tabindex')).toBeNull();
+    component.filters.toggleCmc('1');
+    component.filters.toggleColor('G');
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    expect(column(1).getAttribute('aria-pressed')).toBe('true');
+    expect(green().getAttribute('aria-pressed')).toBe('true');
+    column(1).click();
+    green().click();
+    expect(component.filters.cmc).toBeNull();
+    expect(component.filters.colors.size).toBe(0);
+  });
   for (const [section, facet, value] of [
     ['types', 'types', 'Creature'],
     ['deckRarity', 'rarities', 'rare'],

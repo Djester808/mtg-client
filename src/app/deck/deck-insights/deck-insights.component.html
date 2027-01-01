@@ -36,6 +36,7 @@
       [cards]="cards()"
       [saved]="saved()"
       [chosen]="chosen()"
+      [skipEmpty]="true"
       [copies]="stats().total"
       (markChosen)="choose($event)"
       (cardOpened)="open($event)"
@@ -45,25 +46,26 @@
 }
 <ng-template #balance>
   <div [appChart]="colors()" [actions]="actions()">
-    <table aria-label="Mana symbols and sources">
-      <thead>
-        <tr>
-          <th scope="col">Color</th>
-          <th scope="col">Needed</th>
-          <th scope="col">Made</th>
+    <!-- The roles keep it a table where a narrow card lays the rows out as grids. -->
+    <table role="table" aria-label="Mana symbols and sources">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th role="columnheader" scope="col">Color</th>
+          <th role="columnheader" scope="col">Needed</th>
+          <th role="columnheader" scope="col">Made</th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         @for (row of colors().points; track row.label) {
-          <tr>
-            <th scope="row">
+          <tr role="row">
+            <th role="rowheader" scope="row">
               <span [appMark]="row" [index]="$index" [attr.aria-label]="row.label"
                 ><i class="ms ms-cost ms-{{ row.symbol }}" aria-hidden="true"></i
                 >{{ row.label }}</span
               >
             </th>
             @for (amount of [row.needed, row.made]; track $index) {
-              <td>
+              <td role="cell">
                 <b>{{ amount.count }}</b> <span>{{ amount.share }}%</span>
               </td>
             }

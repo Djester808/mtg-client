@@ -118,6 +118,8 @@ export interface MarkActions {
   chosen: (section: InsightChart, point: InsightPoint) => boolean | undefined;
   choose: (section: InsightChart, point: InsightPoint) => void;
   lookup: ChartActions['lookup'];
+  /** A mark with no count is shown, but is no button and no stop unless it is the chosen one. */
+  skipEmpty?: boolean;
 }
 
 export function markActions(actions?: ChartActions | MarkActions): MarkActions | undefined {
@@ -149,8 +151,15 @@ export class ChartGroupDirective {
   readonly current = signal(0);
   readonly tabStop = computed(() => {
     const chart = this.section();
-    return Math.min(this.current(), (chart.slices ?? chart.points).length - 1);
+    const marks: readonly InsightPoint[] = chart.slices ?? chart.points;
+    const at = Math.min(this.current(), marks.length - 1);
+    return marks[at] && this.skips(marks[at]) ? marks.findIndex((m) => !this.skips(m)) : at;
   });
+  /** Shown, but no button and no stop: see MarkActions.skipEmpty. */
+  skips(point: InsightPoint): boolean {
+    const a = this.actions();
+    return !!a?.skipEmpty && !point.value && !a.chosen(this.section(), point);
+  }
 }
 
 // The shared tablist selects on movement. Here arrows only preview a mark.
@@ -168,9 +177,10 @@ export class ChartMarkDirective {
   readonly proxy = input(false);
   readonly button = inject<ElementRef<HTMLElement>>(ElementRef).nativeElement;
   readonly actions = computed(() => this.group?.actions());
+  private readonly skipped = computed(() => !!this.group?.skips(this.point()));
   readonly selected = computed(() => {
     const a = this.actions();
-    return a?.chosen(this.group!.section(), this.point());
+    return this.skipped() ? undefined : a?.chosen(this.group!.section(), this.point());
   });
   readonly enabled = computed(
     () =>
@@ -185,7 +195,7 @@ export class ChartMarkDirective {
 
   readonly tab = computed(() => {
     if (!this.actions()) return this.passive() ? null : 0;
-    if (this.proxy() || !this.role()) return null;
+    if (this.proxy() || !this.role() || this.skipped()) return null;
     if (this.passive() && !this.group!.section().money) return -1;
     return this.index() === this.group!.tabStop() ? 0 : -1;
   });
@@ -203,6 +213,9 @@ export class ChartMarkDirective {
   }
   @HostBinding('class.chart-action') get interactive() {
     return this.enabled();
+  }
+  @HostBinding('class.chart-empty') get empty() {
+    return this.skipped();
   }
 
   @HostListener('focus') focus() {
@@ -244,7 +257,8 @@ export class ChartMarkDirective {
     const marks = Array.from(
       this.group!.host.querySelectorAll<HTMLElement>('[tabindex]:not([inert] *):not(.key *)'),
     );
-    const i = this.index();
+    // Skipped marks have no stop, so there the place in the list is not the index.
+    const i = this.group!.actions()?.skipEmpty ? marks.indexOf(this.button) : this.index();
     marks[(i + step + marks.length) % marks.length]?.focus();
   }
 }
@@ -263,7 +277,7 @@ export function insightRowFocus() {
     if (!before || before === rows) return;
     const mark = document.activeElement;
     if (!(mark instanceof HTMLElement) || !host.contains(mark)) return;
-    const old = before[Array.from(host.querySelectorAll('[tabindex]')).indexOf(mark)];
+    const old = before[Array.from(host.querySelectorAll('[tabindex], .chart-empty')).indexOf(mark)];
     if (!old) return;
     const index = rows.findIndex((row) => (row.key ?? row.label) === (old.key ?? old.label));
     if (index < 0) return;

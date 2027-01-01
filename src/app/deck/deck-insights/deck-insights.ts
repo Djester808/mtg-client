@@ -144,7 +144,8 @@ export function deckChoice(f: CardFilters, section: InsightChart, p: InsightPoin
     }
     case 'Color balance': {
       const code = COLOR_CHIPS.find((c) => c.title === label)?.code;
-      if (code && p.value)
+      // A chosen color stays a button, to be undone, when nothing needs it any more.
+      if (code && (p.value || f.colors.has(code)))
         return {
           active: f.colors.has(code),
           toggle: () => {

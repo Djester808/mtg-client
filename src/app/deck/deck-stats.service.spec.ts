@@ -46,12 +46,12 @@ describe('Audited deck regressions', () => {
     } as DeckDetailDto);
     expect(stats.curve.find((b) => b.cmc === 0)?.value).toBe(2);
   });
-  // The chart's palette is for categories; the curve's bars are one series (MtgEngine#730).
-  it('draws every bar of the curve in the accent', () => {
+  // The curve is one series, drawn in the chart's own colour like every other bar.
+  it('gives no bar of the curve a colour of its own', () => {
     const stats = new DeckStatsService().getDeckStats({
       cards: [row('memnite')],
     } as DeckDetailDto);
-    expect(stats.curve.map((b) => b.color)).toEqual(Array(8).fill('var(--accent)'));
+    expect(stats.curve.filter((b) => 'color' in b)).toEqual([]);
   });
   it('counts every available color once per source, including repeated abilities', () => {
     const stats = new DeckStatsService().getDeckStats({

@@ -20,7 +20,8 @@
   .chart-action:is(.pc-legend-row, .sc-bar-row) {
     padding-inline: var(--space-2);
   }
-  .sc-vbar-col.chart-action {
+  // A column with no cards is no button, but it stays on its neighbours' baseline.
+  .sc-vbar-col:is(.chart-action, .chart-empty) {
     // Use the existing tooltip clearance above the count for the top of the frame.
     margin-block-start: calc(-1 * var(--space-2));
     padding-block: var(--space-2);

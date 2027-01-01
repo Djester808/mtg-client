@@ -63,7 +63,7 @@ test('the same mark follows the board and counts partners only on Mainboard', as
       deck.cards.push(card);
     }
   });
-  const mark = page.locator(article('manaCurve') + ' [aria-pressed]').nth(2);
+  const mark = page.locator(article('manaCurve') + ' .sc-vbar-col').nth(2);
   await mark.click();
   for (const [i, result] of ['1 card and both commanders', '2 cards', '3 cards'].entries()) {
     if (i) {
@@ -155,8 +155,16 @@ test('a focused tip scrolls under the fixed Stats switch and summary', async ({
   page,
   context,
 }) => {
-  await start(page, context);
-  const mark = page.locator(article('manaCurve') + ' [aria-pressed]').nth(2);
+  // Nothing scrolls unless the cards outgrow the tallest panel here, a tablet's.
+  await page.addInitScript(() => localStorage.setItem('deck-show-prices', 'true'));
+  await start(page, context, (deck) => {
+    priced(deck);
+    deck.cards[0].cardDetails.manaCost = '{W}{U}{B}{R}{G}{C}';
+    // A row of Tokens needed for each card.
+    for (const [i, name] of ['Soldier', 'Goblin', 'Zombie', 'Wolf', 'Cat', 'Elf'].entries())
+      deck.cards[i].cardDetails.oracleText = 'Create a 1/1 white ' + name + ' creature token.';
+  });
+  const mark = page.locator(article('manaCurve') + ' .sc-vbar-col').nth(2);
   await mark.focus();
   const tip = mark.locator('[role=tooltip]');
   await expect(tip).toBeAttached();
@@ -204,26 +212,130 @@ test('the summary scrolls away on a short screen', async ({ page, context }, inf
   expect(after[0]).toBeCloseTo(before[0], 0);
   expect(after[1]).toBeCloseTo(before[1] - 120, 0);
 });
-test('arrow through the curve and clear by keyboard', async ({ page, context }) => {
-  await start(page, context);
-  const marks = page.locator(article('manaCurve') + ' [aria-pressed]');
-  for (
-    let i = 0;
-    i < 15 && !(await marks.first().evaluate((e) => e === document.activeElement));
-    i++
-  )
+/** A deck with columns at 2 and 4 and none at 0, 1 or 3. */
+function twoColumns(deck: typeof fixture) {
+  const id = 'ce000000-0000-4000-8000-000000000004';
+  const card = structuredClone(deck.cards[0]);
+  Object.assign(card, { id, oracleId: id, quantity: 1 });
+  Object.assign(card.cardDetails, { cardId: id, oracleId: id, name: 'Four', manaValue: 4 });
+  deck.cards.push(card);
+}
+test('a column with no cards is no button and no keyboard stop', async ({ page, context }) => {
+  await start(page, context, twoColumns);
+  const columns = page.locator(article('manaCurve') + ' .sc-vbar-col');
+  const empty = columns.nth(0);
+  await expect(empty).toHaveAttribute('role', 'img');
+  await expect(empty).toHaveAttribute('aria-label', 'Mana value 0, 0 cards, 0%');
+  await expect(empty).not.toHaveAttribute('tabindex');
+  await expect(empty).not.toHaveAttribute('aria-pressed');
+  await expect(page.locator(article('manaCurve') + ' [role=button]')).toHaveCount(2);
+  for (let i = 0; i < 15; i++) {
+    if (await columns.nth(2).evaluate((e) => e === document.activeElement)) break;
     await page.keyboard.press('Tab');
-  await expect(marks.first()).toBeFocused();
-  for (let i = 0; i < 2; i++) await page.keyboard.press('ArrowRight');
+  }
+  await expect(columns.nth(2)).toBeFocused();
+  for (const [key, at] of [
+    ['ArrowRight', 4],
+    ['ArrowRight', 2],
+    ['ArrowLeft', 4],
+  ] as const) {
+    await page.keyboard.press(key);
+    await expect(columns.nth(at)).toBeFocused();
+  }
   await page.keyboard.press('Enter');
-  await expect(marks.nth(2)).toHaveAttribute('aria-pressed', 'true');
+  await expect(columns.nth(4)).toHaveAttribute('aria-pressed', 'true');
   const clear = page.locator(panel).getByRole('button', { name: 'Clear', exact: true });
   for (let i = 0; i < 4 && !(await clear.evaluate((e) => e === document.activeElement)); i++)
     await page.keyboard.press('Shift+Tab');
   await expect(clear).toBeFocused();
   await page.keyboard.press('Enter');
-  await expect(marks.nth(2)).toBeFocused();
-  await expect(marks.nth(2)).toHaveAttribute('aria-pressed', 'false');
+  await expect(columns.nth(4)).toBeFocused();
+  await expect(columns.nth(4)).toHaveAttribute('aria-pressed', 'false');
+});
+test('the curve is the chart purple, like every other bar', async ({ page, context }, info) => {
+  test.skip(info.project.name === 'forced-colors');
+  await start(page, context);
+  const fills = await page
+    .locator(article('manaCurve') + ' .sc-vbar-fill')
+    .evaluateAll((all) => all.map((e) => getComputedStyle(e).backgroundColor));
+  expect(fills.length).toBeGreaterThan(0);
+  for (const fill of fills) expect(fill).toBe('rgb(160, 90, 180)');
+});
+test('a chosen color keeps room between its outline and its name', async ({ page, context }) => {
+  await start(page, context);
+  const mark = page.locator(article('colorBalance') + ' tbody th [role=button]').first();
+  await mark.click();
+  await expect(mark).toHaveAttribute('aria-pressed', 'true');
+  await settleLayout(page);
+  const room = await mark.evaluate((e) => {
+    const range = document.createRange();
+    range.selectNodeContents(e);
+    const ink = range.getBoundingClientRect();
+    const box = e.getBoundingClientRect();
+    const title = document.createRange();
+    title.selectNodeContents(e.closest('table')!.querySelector('thead th')!);
+    return {
+      left: ink.left - box.left,
+      right: box.right - ink.right,
+      edge: ink.left - title.getBoundingClientRect().left,
+    };
+  });
+  expect(room.left).toBeGreaterThanOrEqual(6);
+  expect(room.right).toBeGreaterThanOrEqual(6);
+  // The room is outside the column: the names still start under their heading.
+  expect(room.edge).toBeCloseTo(0, 0);
+});
+for (const face of ['system', 'dejavu'] as const) {
+  const title = 'no word in the color table breaks at double text in ' + face;
+  test(title, async ({ page, context }, info) => {
+    test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+    test.setTimeout(120000);
+    await fonts(page, face);
+    await start(page, context, (deck) => {
+      deck.cards[0].cardDetails.manaCost = '{W}{U}{B}{R}{G}{C}';
+    });
+    await sweep(page, {
+      widths:
+        info.project.name === 'se-375' ? [320, 360, 375, { width: 667, height: 375 }] : [1920],
+      scales: [2],
+      each: async ({ where }) => {
+        const broken = await page.locator(article('colorBalance') + ' table').evaluate((table) => {
+          const walker = document.createTreeWalker(table, NodeFilter.SHOW_TEXT);
+          const found: string[] = [];
+          for (let node = walker.nextNode(); node; node = walker.nextNode())
+            for (const word of node.textContent!.matchAll(/[^\s]+/g)) {
+              const range = document.createRange();
+              range.setStart(node, word.index);
+              range.setEnd(node, word.index + word[0].length);
+              if (range.getClientRects().length > 1) found.push(word[0]);
+            }
+          return found;
+        });
+        expect(broken, where).toEqual([]);
+        await noCutText(page, article('colorBalance'), { where });
+        await noOverlappingText(page, article('colorBalance'), { where });
+        await capture(page, 'colors-' + face + '-' + where.replace(/\W+/g, '-'));
+      },
+    });
+  });
+}
+test('the switch, the summary and the cards start on one edge',async ({ page, context }) => {
+  await start(page, context);
+  const from = (selector: string) =>
+    page
+      .locator(selector)
+      .first()
+      .evaluate((e) => {
+        const drawer = e.closest('.side-panel')!.getBoundingClientRect().left;
+        return Math.round(e.getBoundingClientRect().left - drawer);
+      });
+  const edge = await from(panel + ' article');
+  expect(await from('app-deck-insights-tabs .insights-tabs')).toBe(edge);
+  expect(await from(panel + ' .overview')).toBe(edge);
+  await page.locator('app-deck-insights-tabs [data-tab=mana]').click();
+  await expect(page.locator('.mana-section').first()).toBeVisible();
+  await settleLayout(page);
+  expect(await from('.mana-section .mana-heading')).toBe(edge);
 });
 test('Show cards closes the phone sheet with the filtered cards', async ({ page, context }) => {
   test.skip(page.viewportSize()!.width >= 900);
@@ -432,8 +544,9 @@ test('a chosen column keeps its hint only under the pointer or the keyboard', as
   page,
   context,
 }, info) => {
-  await start(page, context);
-  const mark = page.locator(article('manaCurve') + ' [aria-pressed]').nth(2);
+  // Two columns, so the arrow keys leave this one and come back.
+  await start(page, context, twoColumns);
+  const mark = page.locator(article('manaCurve') + ' .sc-vbar-col').nth(2);
   await mark.evaluate((e) => e.scrollIntoView({ block: 'center' }));
   const tip = mark.locator('[role=tooltip]');
   const clear = async (where: string) => {

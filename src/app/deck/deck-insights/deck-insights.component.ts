@@ -84,6 +84,7 @@ export class DeckInsightsComponent {
   });
   readonly actions = computed(() => ({
     chosen: this.chosen(),
+    skipEmpty: true,
     choose: (section: InsightChart, point: InsightPoint) => this.choose({ section, point }),
     lookup: () => {},
   }));

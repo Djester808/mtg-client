@@ -105,6 +105,8 @@ export class InsightCardsComponent implements DoCheck {
    * Marks cache the answer: pass a new function when the choice changes, or read signals in it.
    */
   readonly chosen = input<(section: InsightChart, point: InsightPoint) => boolean | undefined>();
+  /** See MarkActions.skipEmpty. */
+  readonly skipEmpty = input(false);
   readonly lookup = input<Lookup>();
   readonly copies = input<number>();
   readonly setName = input<(code: string) => string>();
@@ -121,6 +123,7 @@ export class InsightCardsComponent implements DoCheck {
     if (!chosen) return;
     return {
       chosen,
+      skipEmpty: this.skipEmpty(),
       choose: (section, point) => this.markChosen.emit({ section, point }),
       lookup: (point, button, title) => this.cardOpened.emit({ point, button, title }),
     };
