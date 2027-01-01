@@ -103,12 +103,13 @@ describe('SuggestFieldComponent', () => {
   });
 
   it('keeps the failed line while the next letters are looked up', () => {
-    const line = () => fixture.nativeElement.querySelector('.failed')?.textContent ?? null;
+    const failed = () => fixture.nativeElement.querySelector('.line')?.textContent ?? null;
     set({ options: [], failed: 'Could not load tags.' });
+    type('zz');
     set({ failed: '', loading: true });
-    expect(line()).toBe('Could not load tags.');
+    expect(failed()).toBe('Could not load tags.');
     set({ loading: false });
-    expect(line()).toBeNull();
+    expect(failed()).toBe('No match');
   });
 
   it('walks the rows with the arrows, round both ends, and takes one with Enter', () => {
@@ -150,9 +151,48 @@ describe('SuggestFieldComponent', () => {
     expect(rows()).toEqual([]);
   });
 
-  it('says why there are no rows, under the field', () => {
-    set({ options: [], failed: 'Could not load tags.' });
-    expect(fixture.nativeElement.querySelector('.failed').textContent).toBe('Could not load tags.');
+  it('keeps its rows between reads, and builds them again only when something changed', () => {
+    type('r');
+    const first = fixture.componentInstance.rows;
+    fixture.detectChanges();
+    expect(fixture.componentInstance.rows).toBe(first);
+    set({ options: ['Ramp', 'Rat'] });
+    expect(rows()).toEqual(['Ramp', 'Rat']);
+  });
+
+  const line = () => fixture.nativeElement.querySelector('.suggestions .line')?.textContent ?? null;
+  const said = () => fixture.nativeElement.querySelector('[role=status]').textContent;
+
+  it('says in the list that it is loading, that nothing matches, or why it failed', () => {
+    set({ options: [], loading: true, loadingText: 'Loading tags…' });
+    type('zo');
+    expect(line()).toBe('Loading tags…');
+    expect(said()).toBe('Loading tags…');
+    expect(field().getAttribute('aria-expanded')).toBe('false');
+    set({ loading: false, emptyText: 'No saved tag. Add tag makes it.' });
+    expect(line()).toBe('No saved tag. Add tag makes it.');
+    set({ failed: 'Could not load tags.' });
+    expect(line()).toBe('Could not load tags.');
+    // Escape spends itself on the line, and Enter is the form's: the tag is made.
+    expect(press('Enter')).toBeFalse();
+    expect(line()).toBeNull();
+    type('zor');
+    expect(press('Escape')).toBeTrue();
+    expect(line()).toBeNull();
+    expect(said()).toBe('');
+  });
+
+  it('says nothing when the only saved name is the one typed, or when it is not open', () => {
+    set({ emptyText: 'No saved tag.' });
+    expect(line()).toBeNull();
+    type('ramp');
+    expect(line()).toBeNull();
+    type('   ');
+    expect(line()).toBeNull();
+    type('zz');
+    field().dispatchEvent(new Event('blur'));
+    fixture.detectChanges();
+    expect(line()).toBeNull();
   });
 
   it('closes when it is left or turned off', () => {

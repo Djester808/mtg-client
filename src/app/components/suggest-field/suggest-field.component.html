@@ -22,11 +22,11 @@
   #list
   class="suggestions"
   popover="manual"
-  *ngIf="rows.length"
-  role="listbox"
+  *ngIf="rows.length || line"
+  [attr.role]="rows.length ? 'listbox' : null"
   tabindex="-1"
   [id]="listId"
-  [attr.aria-label]="listName"
+  [attr.aria-label]="rows.length ? listName : null"
   (window:resize)="fit()"
   (mousedown)="$event.preventDefault()"
 >
@@ -42,5 +42,7 @@
   >
     <span class="name">{{ row }}</span>
   </button>
+  <p class="line" aria-hidden="true" *ngIf="line">{{ line }}</p>
 </div>
-<p class="failed" role="status" *ngIf="problem">{{ problem }}</p>
+<!-- Always there, so a screen reader hears the line as it changes. -->
+<span class="sr-only" role="status">{{ line }}</span>

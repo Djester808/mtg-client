@@ -60,6 +60,8 @@
               [options]="choices.tags()"
               [loading]="choices.loading()"
               [failed]="choices.unavailable() ? choices.tagStatus() : ''"
+              loadingText="Loading tags…"
+              emptyText="No saved tag. Add tag makes it."
               (valueChange)="tag = $event; choices.prefix($event)"
             />
           </div>

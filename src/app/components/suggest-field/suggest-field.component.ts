@@ -15,9 +15,10 @@ import { anchorList } from '../../shared/anchor-list';
 /**
  * A free text field that offers what has been used before: a tag that exists, or a new one.
  * It replaces a `<datalist>` (MtgEngine#889). The list opens on what is typed, or on Arrow
- * Down, never on a click or on focus, and only while it has something to offer. Enter takes the
- * row the arrows are on; with no such row it is left to the form, except once after an answer
- * took the marked row away. Escape closes the list and keeps the text.
+ * Down, never on a click or on focus. With no row to offer, the list holds one line: loading,
+ * failed, or no match. Enter takes the row the arrows are on; with no such row it is left to the
+ * form, except once after an answer took the marked row away. Escape closes the list and keeps
+ * the text.
  */
 @Component({
   selector: 'app-suggest-field',
@@ -37,8 +38,11 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   @Input() options: readonly string[] = [];
   /** More rows are on their way: the ones last shown stay until they come. */
   @Input() loading = false;
-  /** Why there are no rows, said under the field. */
+  /** Why there are no rows. */
   @Input() failed = '';
+  @Input() loadingText = 'Loading…';
+  /** No name starts with the text: say what to do next. */
+  @Input() emptyText = 'No match';
   /** Names the list. */
   @Input() listName = 'Suggestions';
   @Input() placeholder = '';
@@ -52,6 +56,10 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
   /** The failure last told, kept while the next lookup runs so the window does not jump. */
   problem = '';
   open = false;
+  /** The names that start with the text, as the server answers. None if the text is the only one. */
+  rows: readonly string[] = [];
+  /** What the list says when it has no row. */
+  line = '';
   /** The marked row's name: an answer may move the rows, and Enter must take what was marked. */
   private marked: string | null = null;
   /** The marked row went with an answer: the Enter meant for it must not save the text. */
@@ -80,6 +88,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     if (this.failed || !this.loading) this.problem = this.failed;
     // A list that has not arrived holds nothing.
     if (this.options?.length || !this.loading) this.known = this.options ?? [];
+    this.refresh();
     if (this.marked !== null && !this.rows.includes(this.marked)) {
       this.marked = null;
       this.lost = true;
@@ -87,12 +96,18 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     if (this.disabled) this.close();
   }
 
-  /** The names that start with the text, as the server answers. None if the text is the only one. */
-  get rows(): string[] {
-    if (!this.open) return [];
+  /** Builds the rows and the line again: after the text, the answer or `open` changed. */
+  private refresh(): void {
     const typed = this.value.trim().toLowerCase();
-    const rows = this.known.filter((row) => row.toLowerCase().startsWith(typed));
-    return rows.length === 1 && rows[0].toLowerCase() === typed ? [] : rows;
+    const found = this.open
+      ? this.known.filter((row) => row.toLowerCase().startsWith(typed))
+      : [];
+    this.rows = found.length === 1 && found[0].toLowerCase() === typed ? [] : found;
+    // A name that is found, even the typed one alone, needs no line.
+    this.line =
+      this.open && typed && !found.length
+        ? this.problem || (this.loading ? this.loadingText : this.emptyText)
+        : '';
   }
 
   get active(): number {
@@ -104,6 +119,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     this.marked = null;
     this.lost = false;
     this.open = !!value.trim();
+    this.refresh();
     this.valueChange.emit(value);
   }
 
@@ -116,14 +132,15 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
     this.open = false;
     this.marked = null;
     this.lost = false;
+    this.refresh();
   }
 
   key(event: KeyboardEvent): void {
     if (event.isComposing) return;
     const rows = this.rows;
     if (event.key === 'Escape') {
-      // A list on screen, or one still on its way, spends the key: the dialog round it stays.
-      if (rows.length || (this.open && this.loading)) {
+      // A list or line on screen, or one still on its way, spends the key: the dialog stays.
+      if (rows.length || this.line || (this.open && this.loading)) {
         event.preventDefault();
         event.stopPropagation();
       }
@@ -140,6 +157,7 @@ export class SuggestFieldComponent implements OnChanges, OnDestroy {
       event.preventDefault();
       this.open = true;
       this.lost = false;
+      this.refresh();
       const shown = this.rows;
       const count = shown.length;
       if (!count) return;
