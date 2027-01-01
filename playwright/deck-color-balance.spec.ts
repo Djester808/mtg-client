@@ -63,6 +63,14 @@ function halves(deck: typeof fixture) {
   deck.cards[0].quantity = 1;
 }
 
+/** Linux draws the system stack as DejaVu Sans, so a face's name does not say how wide it is. */
+const wideFace = (page: Page) =>
+  page.evaluate(() => {
+    const ctx = document.createElement('canvas').getContext('2d')!;
+    const width = (font: string) => ((ctx.font = '40px ' + font), ctx.measureText('mmWil').width);
+    return width(getComputedStyle(document.body).fontFamily) >= width("'DejaVu Sans'");
+  });
+
 /** Every amount broken by chance. A narrow card sets the share under its count on purpose. */
 const broken = (page: Page) =>
   page.locator(card + ' tbody tr:not(.rest) td').evaluateAll((cells) =>
@@ -89,6 +97,7 @@ for (const [face, deck, prepare] of [
     test.setTimeout(240000);
     await fonts(page, face);
     await start(page, context, prepare);
+    const roomy = deck === 'whole counts' && !(await wideFace(page));
     await sweep(page, {
       widths:
         info.project.name === 'se-375'
@@ -103,7 +112,6 @@ for (const [face, deck, prepare] of [
         expect(beside || ring.bottom <= table.top, where).toBe(true);
         // The panel and a full sheet have the room; a wider font or a short phone sheet may not.
         // Half counts are wider, and may send the table under the ring.
-        const roomy = face === 'system' && deck === 'whole counts';
         if (roomy && scale === 1 && (width === 1280 || width === 375))
           expect(beside, where).toBe(true);
         expect(await broken(page), where).toEqual([]);

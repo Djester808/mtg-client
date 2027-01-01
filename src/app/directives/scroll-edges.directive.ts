@@ -33,6 +33,7 @@ const READER_EVENTS = ['touchstart', 'wheel', 'pointerdown', 'mousedown'] as con
  */
 @Directive({
   selector: '[appScrollEdges]',
+  exportAs: 'appScrollEdges',
   standalone: true,
 })
 export class ScrollEdgesDirective implements OnDestroy {
@@ -188,7 +189,7 @@ export class ScrollEdgesDirective implements OnDestroy {
    * the dialog. Measured from the drawn boxes, since the item's offset parent need not be the
    * strip; divided by the drawn scale, since a dialog may still be zooming in.
    */
-  private centre(item: HTMLElement): void {
+  centre(item: HTMLElement): void {
     const strip = this.host;
     const box = strip.getBoundingClientRect();
     const scale = box.width / strip.offsetWidth || 1;
