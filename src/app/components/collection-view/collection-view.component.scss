@@ -199,14 +199,20 @@ app-select-menu.sort-select-menu {
   display: block;
   width: 100%;
   max-width: none;
-  // The dropdown's 240 px cap grows with the text, as in the Filters panel (MtgEngine#889): at
-  // 200% "Mana value" broke in two with room beside it.
-  --asm-button-max: max(240px, 18em);
+}
+// At large text the words take some of the padding's room inside the dropdown's 240 px
+// (MtgEngine#889), which keeps them on one line on a desktop. A phone's 32 px words do not
+// fit it whole and wrap.
+:host-context([data-large-text]) app-select-menu.sort-select-menu {
+  --asm-pad-x: 8px;
+  --asm-gap: 4px;
 }
 .sort-line {
   justify-content: flex-start;
 }
 .sort-line app-select-menu.sort-select-menu {
+  // No wider than its button, so the direction button stays beside words that wrap.
+  max-width: var(--asm-button-max);
   width: auto;
   flex: 0 1 auto;
   min-width: 0;
