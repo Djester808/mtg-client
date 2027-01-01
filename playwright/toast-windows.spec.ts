@@ -359,14 +359,14 @@ const open = async (
 };
 
 // Where the window is all buttons and fields and no place is as tall as the toast: what it may
-// lie on there. At 375 and 667 the action row and title stay free; at 320 x 568 and 200% text
-// the toast is 200 px of a 568 px screen, and Close and Remove stay free. At 375 x 667 with
-// Linux's fonts the message takes five lines, 192 px, and 178 px are free between "Remove tag"
-// and Cancel: it lies on the foot of "Remove tag", which scrolls with the window's body.
+// lie on there. At 200% text the four tabs are one "Edit action" dropdown (MtgEngine#1207), which
+// stands here in their place. Measured with this text: at 320 x 568 the toast is 192 px with no
+// strip above the window and 8 px below it; at 375 x 667, 156 px with 45 above and 102 below;
+// at 667 x 375, 78 px with none above, 8 below and 54 between the dropdown and the field.
 const NO_ROOM: Record<string, RegExp> = {
-  'Edit selected 320x2': /^(Edit 1 |Remove tag|Set |Location|Cancel)/,
-  'Edit selected 375x2': /^(Remove tag|Set condition|Set location$|Location)/,
-  'Edit selected 667x2': /^(Add tag|Remove tag|Set condition|Set location$|Location)/,
+  'Edit selected 320x2': /^(Edit 1 |Edit action|Set location for |Location|Cancel)/,
+  'Edit selected 375x2': /^(Edit action|Location)/,
+  'Edit selected 667x2': /^(Edit action|Location)/,
 };
 
 for (const name of Object.keys(WINDOWS) as (keyof typeof WINDOWS)[]) {

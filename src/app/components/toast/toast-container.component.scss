@@ -156,6 +156,14 @@
   }
 }
 
+// A window that asks for room (`data-toast-room`, MtgEngine#1207): the large-text padding and
+// the whole line, so the stack fits the strip left outside it. Before the rule below, whose
+// padding and width it overrides by weight.
+.toast-layer.gives-room .toast-stack .toast {
+  --toast-pad-y: 4px;
+  max-width: 100%;
+}
+
 // The message wraps instead of ending in an ellipsis: a long error toast cut short at
 // 375px loses the half that says what to do next. The kind tints are layered over the
 // opaque raised background, not in place of it, so a toast over card art stays legible.

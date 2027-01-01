@@ -16,6 +16,14 @@ function openDialog(document: Document): Element | undefined {
     .at(-1);
 }
 
+/**
+ * The open window asks for a small stack: it leaves so little of the screen that the toast's
+ * usual padding and 280 px line would put it on a button (MtgEngine#1207).
+ */
+export function asksRoom(document: Document): boolean {
+  return !!openDialog(document)?.hasAttribute('data-toast-room');
+}
+
 /** A sheet's title and its Done or Close, which a toast must leave in reach (MtgEngine#1078). */
 function heads(document: Document): DOMRect[] {
   const dialog = openDialog(document);
