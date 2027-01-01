@@ -51,6 +51,12 @@ export class RegisterComponent {
     return this.form.controls.confirmPassword.touched && this.form.hasError('passwordMismatch');
   }
 
+  /** Something was typed, the field has been left, and what was typed will not do. */
+  wrong(field: 'username' | 'email' | 'password'): boolean {
+    const control = this.form.controls[field];
+    return control.touched && control.invalid && !!control.value;
+  }
+
   loading$ = this.store.select(selectAuthLoading);
   error$ = this.store.select(selectAuthError);
 

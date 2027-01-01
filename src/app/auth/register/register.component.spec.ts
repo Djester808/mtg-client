@@ -34,6 +34,18 @@ describe('Registration policy', () => {
     c.form.patchValue({ confirmPassword: 'ValidPassword123' });
     expect(c.showMismatch).withContext('left, equal').toBeFalse();
   });
+  it('says a field is wrong only once something was typed there and it was left', () => {
+    const c = TestBed.createComponent(RegisterComponent).componentInstance;
+    const email = c.form.controls.email;
+    email.setValue('nope');
+    expect(c.wrong('email')).withContext('still typing').toBeFalse();
+    email.markAsTouched();
+    expect(c.wrong('email')).toBeTrue();
+    email.setValue('');
+    expect(c.wrong('email')).withContext('left empty').toBeFalse();
+    email.setValue('valid@example.test');
+    expect(c.wrong('email')).toBeFalse();
+  });
   it('enforces the server username alphabet and bounds', () => {
     const c = TestBed.createComponent(RegisterComponent).componentInstance;
     for (const value of ['bad name', 'a'.repeat(33), 'ab']) {
