@@ -33,8 +33,8 @@ dl > div {
   font-size: calc(12px * var(--text-scale, 1));
 }
 dt {
+  // The value wraps under a long label, so the label may take the whole row.
   overflow-wrap: anywhere;
-  max-width: 75%;
 }
 dd {
   margin: 0;

@@ -395,46 +395,51 @@
                   />
                 </button>
               }
-              <div class="entry-info">
-                @if (entry.card) {
-                  <a [routerLink]="link(entry)">{{ entry.name }}</a>
-                } @else {
-                  <strong>{{ entry.name }}</strong>
-                }
-                <div class="entry-metrics">
-                  @if (page()?.kind === 'average') {
-                    <span>{{ entry.quantity }} copies</span>
+              <!-- The button goes under the name when beside it the name would get too little. -->
+              <div class="entry-body">
+                <div class="entry-info">
+                  @if (entry.card) {
+                    <a [routerLink]="link(entry)">{{ entry.name }}</a>
+                  } @else {
+                    <strong>{{ entry.name }}</strong>
                   }
-                  @if (entry.decks !== null) {
-                    <span>{{ entry.decks | number }} decks</span>
-                  }
-                  @if (entry.inclusion !== null) {
-                    <span>{{ entry.inclusion | percent: '1.0-1' }} inclusion</span>
-                  }
-                  @if (entry.synergy !== null) {
-                    <span>{{ entry.synergy | percent: '1.0-1' }} synergy</span>
-                  }
-                  @if (entry.card?.prices?.usd !== null && entry.card?.prices?.usd !== undefined) {
-                    <span>{{ entry.card?.prices?.usd | currency: 'USD' }}</span>
+                  <div class="entry-metrics">
+                    @if (page()?.kind === 'average') {
+                      <span>{{ entry.quantity }} copies</span>
+                    }
+                    @if (entry.decks !== null) {
+                      <span>{{ entry.decks | number }} decks</span>
+                    }
+                    @if (entry.inclusion !== null) {
+                      <span>{{ entry.inclusion | percent: '1.0-1' }} inclusion</span>
+                    }
+                    @if (entry.synergy !== null) {
+                      <span>{{ entry.synergy | percent: '1.0-1' }} synergy</span>
+                    }
+                    @if (
+                      entry.card?.prices?.usd !== null && entry.card?.prices?.usd !== undefined
+                    ) {
+                      <span>{{ entry.card?.prices?.usd | currency: 'USD' }}</span>
+                    }
+                  </div>
+                  @if (!entry.card) {
+                    <small>Card details unavailable</small>
                   }
                 </div>
-                @if (!entry.card) {
-                  <small>Card details unavailable</small>
+                @if (entry.card && page()) {
+                  @if (loggedIn()) {
+                    <button
+                      class="add-card"
+                      (click)="openAdd(entry)"
+                      [attr.aria-label]="'Add ' + entry.name + ' to a deck'"
+                    >
+                      + Deck
+                    </button>
+                  } @else {
+                    <a appSignInLink class="add-card">Sign in to add</a>
+                  }
                 }
               </div>
-              @if (entry.card && page()) {
-                @if (loggedIn()) {
-                  <button
-                    class="add-card"
-                    (click)="openAdd(entry)"
-                    [attr.aria-label]="'Add ' + entry.name + ' to a deck'"
-                  >
-                    + Deck
-                  </button>
-                } @else {
-                  <a appSignInLink class="add-card">Sign in to add</a>
-                }
-              }
             </article>
           }
         </div>
