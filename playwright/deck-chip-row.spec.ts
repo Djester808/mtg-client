@@ -100,7 +100,14 @@ for (const [width, height, scale, insights, face] of [
   const name = width + '-' + scale + '-' + (insights ? 'open' : 'closed');
   test('deck tools stay in place with one, two and six filters ' + name, async ({ page }, info) => {
     test.skip(
-      info.project.name !== (width < 700 ? 'se-375' : width === 744 ? 'ipad-744' : 'desktop-1280'),
+      info.project.name !==
+        (width < 700
+          ? 'se-375'
+          : width === 744
+            ? 'ipad-744'
+            : width === 1920
+              ? 'desktop-1920'
+              : 'desktop-1280'),
     );
     await fonts(page, face);
     await open(page, width, height);
@@ -116,7 +123,16 @@ for (const [width, height, scale, insights, face] of [
     await settleLayout(page);
     const before = await boxes(page);
     await capture(page, name + '-0');
-    let manaWidth = 0;
+    // A filter that is only a search adds nothing to the row: the field's × clears it.
+    await page.locator('app-binder-search input').fill('a');
+    await page.keyboard.press('Escape');
+    await expect(page.locator('.filters-trigger .badge-count')).toHaveText('1');
+    await settleLayout(page);
+    await expect(page.locator(chips)).toHaveCount(0);
+    expect(await boxes(page)).toEqual(before);
+    await capture(page, name + '-search');
+    await page.locator('app-binder-search input').fill('');
+    await page.keyboard.press('Escape');
     for (const n of [1, 2, 6]) {
       if (n === 1) await mana(page);
       if (n === 2) {
@@ -166,22 +182,19 @@ for (const [width, height, scale, insights, face] of [
           }),
       );
       if (width < 900) expect.soft(buttons).toEqual([]);
+      const labels = buttons.map((b) => b.label);
+      // The field shows the search, so the row never repeats it.
+      expect.soft(labels.filter((label) => label.startsWith('Search'))).toEqual([]);
+      const shown = labels.filter((label) => label.includes(':')).length;
+      // Filters in the row: all but the search. A count only ever follows a chip.
+      const rowFilters = n === 1 ? 1 : n - 1;
+      expect
+        .soft(labels.filter((label) => label.startsWith('+')))
+        .toEqual(shown && shown < rowFilters ? ['+' + (rowFilters - shown)] : []);
       if (width === 1600) {
-        const labels = buttons.map((b) => b.label);
-        if (n === 1) {
-          expect(labels).toEqual(['Mana value: 3']);
-          manaWidth = buttons[0].right - buttons[0].x;
-        }
-        if (n === 2) {
-          // At double size the system face fits both on Windows, DejaVu needs +1.
-          // Compare the actual label with the 8px gap and the 32px page gutter.
-          const fits = buttons[0].right + 8 + manaWidth <= width - 32;
-          expect(labels.slice(0, 2)).toEqual(['Search: a', fits ? 'Mana value: 3' : '+1']);
-        }
-        if (n === 6) {
-          const hidden = 6 - labels.filter((label) => label.includes(':')).length;
-          expect.soft(labels).toContain('+' + hidden);
-        }
+        if (n === 1) expect(labels).toEqual(['Mana value: 3']);
+        if (n === 2) expect(labels).toEqual(['Mana value: 3', 'Clear all']);
+        if (n === 6) expect(shown).toBeGreaterThan(0);
       }
       let end = before.view[0] + before.view[2];
       for (const b of buttons) {
@@ -239,15 +252,35 @@ test('keyboard reaches overflow, removes filters and clears without losing focus
   test.skip(!['desktop-1280', 'forced-colors'].includes(info.project.name));
   await open(page, 1600, 900);
   await mana(page);
+  await page.locator(trigger).click();
+  for (const type of ['Creature', 'Instant', 'Artifact', 'Enchantment']) {
+    await page
+      .locator('.binder-panel [data-chips="types"]')
+      .getByRole('button', { name: type, exact: true })
+      .click();
+  }
+  await page.locator(panel + ' .done').click();
   const search = page.locator('app-binder-search input');
   await search.fill('a'.repeat(40));
   await page.keyboard.press('Escape');
   await settleLayout(page);
-  const more = page.getByRole('button', { name: '2 more filters' });
-  await expect(more).toBeVisible({ timeout: 2000 });
+  const row = page.locator(chips);
+  await expect(row.first()).toHaveAccessibleName(/^Remove /);
+  const names = await row.evaluateAll((els) =>
+    els.map((el) => el.getAttribute('aria-label') ?? el.textContent!.trim()),
+  );
+  const shown = names.filter((name) => name.startsWith('Remove ')).length;
+  // The count follows the chips. Clear all comes after it only where it still fits.
+  expect(shown).toBeGreaterThan(0);
+  expect(names[shown]).toBe(5 - shown + ' more filters');
+  expect([[], ['Clear all']]).toContainEqual(names.slice(shown + 1));
+
+  // Tab goes from View through the chips to the count, in the order they are drawn.
   await page.locator('.view-trigger').focus();
-  await page.keyboard.press('Tab');
-  await expect(more).toBeFocused();
+  for (let i = 0; i <= shown; i++) {
+    await page.keyboard.press('Tab');
+    await expect(row.nth(i)).toBeFocused();
+  }
   await capture(page, 'focus-more');
   await page.keyboard.press('Enter');
   await expect(page.locator(panel + ' .done')).toBeFocused();
@@ -255,21 +288,45 @@ test('keyboard reaches overflow, removes filters and clears without losing focus
   await capture(page, 'overflow-panel');
   await page.keyboard.press('Escape');
   await expect(page.locator(trigger)).toBeFocused();
-  await search.fill('a');
-  await page.keyboard.press('Escape');
-  await settleLayout(page);
-  await page.locator('.view-trigger').focus();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('button', { name: 'Remove Search: a', exact: true })).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.getByRole('button', { name: 'Remove Mana value: 3' })).toBeFocused();
+
+  // Focus stays on the next chip, and goes to Filters when only the search is left.
+  await row.first().focus();
+  for (let left = 4; left > 0; left--) {
+    await page.keyboard.press('Enter');
+    await expect(row.first()).toBeFocused();
+    await expect(page.locator('.filters-trigger .badge-count')).toHaveText(String(left + 1));
+  }
   await page.keyboard.press('Enter');
   await expect(page.locator(trigger)).toBeFocused();
-  await mana(page);
-  await resize(page, { width: 1920, height: 900 });
+  await expect(row).toHaveCount(0);
+
+  // A search the cards match, so choosing the mana value leaves a stack to wait for.
   await search.fill('a');
   await page.keyboard.press('Escape');
+  await mana(page);
   await page.locator('.filter-tokens .clear').click();
   await expect(page.locator(trigger)).toBeFocused();
+  await expect(search).toHaveValue('');
   await expect(page.locator(stack)).toHaveCount(8);
+});
+
+test('with no room for a chip the row offers Clear all alone', async ({ page }, info) => {
+  test.skip(info.project.name !== 'desktop-1280');
+  await open(page, 1280, 800);
+  await page.locator('.deck-insights-btn').click();
+  await mana(page);
+  await page.locator(trigger).click();
+  await page
+    .locator('.binder-panel [data-chips="types"]')
+    .getByRole('button', { name: 'Creature', exact: true })
+    .click();
+  await page.locator(panel + ' .done').click();
+  // A name too long for the space behind View at this width.
+  await page.evaluate(() => {
+    const first = document.querySelector('.filter-token span')!;
+    first.textContent = 'W'.repeat(40);
+  });
+  await settleLayout(page);
+  await expect(page.locator(chips)).toHaveText(['Clear all']);
+  await capture(page, 'clear-only');
 });

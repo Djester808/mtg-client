@@ -30,7 +30,11 @@
 >
   <!-- One box for the icon, the word and the badge: in a half-row cell the button measures
        itself and lays this out whole or narrow (MtgEngine#646). -->
-  <span class="filters-face" [class.reserve-count]="variant === 'deck' && !tokens.length">
+  <span
+    class="filters-face"
+    [class.deck-face]="variant === 'deck'"
+    [class.reserve-count]="variant === 'deck' && !tokens.length"
+  >
     <i class="bi bi-funnel" aria-hidden="true"></i> Filters
     <span class="badge-count" *ngIf="tokens.length || variant === 'deck'">{{
       tokens.length || ''
@@ -409,40 +413,42 @@
   <i *ngIf="token.symbol" class="ms ms-cost ms-{{ token.symbol }}" aria-hidden="true"></i>
   <i class="bi bi-x" aria-hidden="true"></i>
 </ng-template>
-@if (tokens.length && variant === 'deck') {
-  <div
-    class="filter-tokens deck-tokens"
-    [class.single]="tokens.length === 1"
-    role="group"
-    aria-label="Active filters"
-    appHeaderFit
-    fitOptionalEnd
-  >
-    @for (token of tokens; track token.name; let i = $index) {
-      <button
-        #fitPart
-        class="is-spare"
-        type="button"
-        aria-haspopup="dialog"
-        [attr.aria-label]="$count - i + ($last ? ' more filter' : ' more filters')"
-        [attr.aria-expanded]="expanded"
-        (click)="toggle()"
-      >
-        +{{ $count - i }}
-      </button>
-      <button
-        #fitPart
-        type="button"
-        class="filter-token is-spare"
-        [attr.aria-label]="'Remove ' + token.name"
-        [title]="token.name"
-        (click)="remove(token, i)"
-      >
-        <ng-container *ngTemplateOutlet="label; context: { $implicit: token }" />
-      </button>
-    }
-    <button #fitPart type="button" class="clear is-spare" (click)="clear()">Clear all</button>
-  </div>
+@if (variant === 'deck') {
+  @if (rowTokens.length) {
+    <div
+      class="filter-tokens deck-tokens"
+      [class.single]="tokens.length === 1"
+      role="group"
+      aria-label="Active filters"
+      appHeaderFit
+      fitOptionalEnd
+    >
+      @for (token of rowTokens; track token.name; let i = $index) {
+        <button
+          #fitPart
+          class="is-spare"
+          type="button"
+          aria-haspopup="dialog"
+          [attr.aria-label]="$count - i + ($last ? ' more filter' : ' more filters')"
+          [attr.aria-expanded]="expanded"
+          (click)="toggle()"
+        >
+          +{{ $count - i }}
+        </button>
+        <button
+          #fitPart
+          type="button"
+          class="filter-token is-spare"
+          [attr.aria-label]="'Remove ' + token.name"
+          [title]="token.name"
+          (click)="remove(token, i)"
+        >
+          <ng-container *ngTemplateOutlet="label; context: { $implicit: token }" />
+        </button>
+      }
+      <button #fitPart type="button" class="clear is-spare" (click)="clear()">Clear all</button>
+    </div>
+  }
 } @else if (tokens.length) {
   <!-- The tokens pan in their own rail; Clear all keeps a slot of its own at the row's end, so a
      long token never pushes it off the screen (MtgEngine#716). appScrollEdges marks which side

@@ -132,6 +132,8 @@ export class CollectionFiltersComponent
   activeFinish: ReadonlySet<string> = new Set();
   activeCondition: ReadonlySet<string> = new Set();
   tokens: FilterToken[] = [];
+  /** The deck's tool row: every filter but the one its search field already shows. */
+  rowTokens: FilterToken[] = [];
   activeCost: ReadonlySet<string> = new Set();
   activeColors: ReadonlySet<string> = new Set();
   activeTypes: ReadonlySet<string> = new Set();
@@ -248,6 +250,7 @@ export class CollectionFiltersComponent
         },
         remove: () => (filters.location = ''),
       });
+    this.rowTokens = this.tokens.filter((token) => !token.inField);
     this.activeCost = this.filters.activeAsSet(this.filters.cmc);
     // Chip rows are OnPush. A token removal changes these sets outside their own handlers.
     this.activeColors = new Set(this.filters.colors);

@@ -123,6 +123,16 @@ button:not(.ctl-switch, .search-mode, [role='radio']) {
     @include filters-narrow;
   }
 }
+// The deck keeps the badge's room before there is a count, so a second line would stand there
+// at rest too and push the board down. Where the word and the badge fit side by side (the badge
+// at its small size, one 6 px gap), they do.
+@container cgf-cell (min-width: calc(1.1em + 5.5ch + 6px)) and (max-width: calc(2.55em + 5.5ch + 11.98px)) {
+  .filters-face.deck-face {
+    flex-direction: row;
+    --count-x: calc(0.55em + 3px);
+    --count-y: 0px;
+  }
+}
 
 .binder-panel:not([hidden]) {
   @include ctl-list;
@@ -473,11 +483,8 @@ button[aria-disabled='true'] {
   .filter-token span {
     white-space: nowrap;
   }
-  // One chip already clears the only filter. With no room, the count
-  // on Filters is enough.
-  &.single button:not(.filter-token) {
-    display: none;
-  }
+  // The chip of the only filter already clears it: no Clear all beside it.
+  &.single .filter-token:not(.is-spare) ~ .clear,
   button.is-spare {
     visibility: hidden;
     position: absolute;

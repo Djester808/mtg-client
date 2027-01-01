@@ -43,20 +43,23 @@ export class HeaderFitDirective implements AfterContentInit, OnDestroy {
     const last = parts.length - 1;
     const widths = parts.map((part) => part.getBoundingClientRect().width);
     let used = 0;
-    let cut = optional ? -1 : 0;
-    let clear = false;
+    let cut = 0;
+    let clear = optional && widths[last] <= room;
     for (let i = 0; i <= last; i += 2) {
       // A header always ends with a label. A filter row can use its last gap
       // for Clear all only after fitting the most chips and any remaining count.
       const end = optional && i === last ? used - gap : used + widths[i];
       if (end <= room) {
         cut = i;
-        clear = optional && end + gap + widths[last] <= room;
+        if (i) clear = optional && end + gap + widths[last] <= room;
       }
       if (i < last) used += widths[i + 1] + gap;
     }
     parts.forEach((part, i) => {
-      const show = optional && i === last ? clear : i % 2 ? i < cut : i === cut;
+      // The header counts its hidden tags even alone. A filter row never shows a
+      // count without a chip before it: the number on Filters says that already.
+      const count = i === cut && (!optional || cut > 0);
+      const show = optional && i === last ? clear : i % 2 ? i < cut : count;
       part.classList.toggle('is-spare', !show);
     });
   }

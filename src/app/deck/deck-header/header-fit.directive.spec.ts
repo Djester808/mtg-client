@@ -40,7 +40,11 @@ describe('Whole tags in the header', () => {
 
   it('fits whole filters before spending any remaining space on the optional action', async () => {
     expect(await shown(29, true)).toEqual([]);
-    expect(await shown(30, true)).toEqual(['+3 tags']);
+    // No item fits: no lone count, only the action.
+    expect(await shown(30, true)).toEqual(['+ tag']);
+    expect(await shown(75, true)).toEqual(['+ tag']);
+    expect(await shown(76, true)).toEqual(['one', '+2 tags']);
+    expect(await shown(112, true)).toEqual(['one', '+2 tags', '+ tag']);
     expect(await shown(131, true)).toEqual(['one', 'two', '+1 tag']);
     expect(await shown(132, true)).toEqual(['one', 'two', 'three']);
     expect(await shown(168, true)).toEqual(['one', 'two', 'three', '+ tag']);
