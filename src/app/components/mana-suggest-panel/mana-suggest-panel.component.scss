@@ -60,6 +60,8 @@
     @include frame.frame;
     flex: 1 1 min(100%, calc(240px * var(--text-scale, 1)));
     min-width: 0;
+    // The basis counts the padding, so four stand in a row at 1280 as at 1600.
+    box-sizing: border-box;
   }
   // Alone on its card, the average reads as one: its name as the heading, then the number.
   .mana-meta-row {
