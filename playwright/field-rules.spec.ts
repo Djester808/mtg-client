@@ -761,14 +761,149 @@ for (const [kind, count, title] of [
 }
 
 // MtgEngine#889, second slice: the bulk tools and the Move window.
-const TAG_NAMES = ['Trade', 'Ramp', 'Card draw with the commander out'];
+const TAG_NAMES = ['Ramp', 'Rampage', 'Rat', 'Trade', 'Card draw with the commander out'];
+
+/** Answers a tag lookup as the server does (names that start with the text), and not at once. */
+const answerTags = (page: Page, saved: () => string[] | null) =>
+  page.route('**/api/collections/*/filter-choices', async (r) => {
+    const prefix = String(r.request().postDataJSON().tagPrefix ?? '').toLowerCase();
+    await new Promise((done) => setTimeout(done, 400));
+    const names = saved();
+    return names
+      ? r.fulfill({
+          json: {
+            types: ['Creature'],
+            tags: names.filter((t) => t.toLowerCase().startsWith(prefix)),
+          },
+        })
+      : r.fulfill({ status: 500, json: {} });
+  });
+
+/** Selects the first card and opens the bulk editor. */
+const openBulk = async (page: Page) => {
+  await page.locator('.collection-select').press('Enter');
+  await page.locator('.tile-select').first().press('Space');
+  await page.locator('.select-edit-btn').press('Enter');
+  const dialog = page.locator('.bulk-panel');
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  return dialog;
+};
+
+/** The press in the middle of a button reaches it: nothing lies over it. */
+const uncovered = (button: Locator) =>
+  button.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2);
+    // What lies there instead, so a failure names it.
+    return el.contains(hit) || `${hit?.tagName} ${hit?.className} at ${Math.round(box.y)}`;
+  });
+
+test('the tag list keeps up with a slow answer', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  let saved: string[] | null = TAG_NAMES;
+  await answerTags(page, () => saved);
+  const sent: Record<string, unknown>[] = [];
+  await page.route('**/api/collections/*/cards/bulk', (r) => {
+    sent.push(r.request().postDataJSON());
+    return r.fulfill({ status: 500, json: {} });
+  });
+  const dialog = await openBulk(page);
+  const tag = dialog.locator('input[name="tag"]');
+  const list = page.getByRole('listbox', { name: 'Saved tags' });
+  const add = dialog.locator('.bulk-apply');
+  const answered = () => page.waitForResponse('**/api/collections/*/filter-choices');
+
+  // Nothing to offer, before the answer and after it: no list over the buttons.
+  let answer = answered();
+  await tag.pressSequentially('qq');
+  // Read once, while the answer is still on its way: a wait would pass when the list went.
+  expect(await list.count()).toBe(0);
+  expect(await uncovered(add)).toBe(true);
+  await answer;
+  await expect(list).toHaveCount(0);
+  // Escape while the answer is on its way leaves the window and the words.
+  await tag.fill('zz');
+  await tag.press('Escape');
+  await expect(dialog).toBeVisible();
+  await expect(tag).toHaveValue('zz');
+  // The only match is what is typed.
+  answer = answered();
+  await tag.fill('Rat');
+  await answer;
+  await expect(list).toHaveCount(0);
+
+  // The marked name goes with the answer: the next Enter saves nothing.
+  answer = answered();
+  await tag.fill('r');
+  await answer;
+  await expect(list.getByRole('option')).toHaveText(['Ramp', 'Rampage', 'Rat']);
+  saved = ['Ramp', 'Rat'];
+  answer = answered();
+  await tag.press('a');
+  await tag.press('ArrowDown');
+  await tag.press('ArrowDown');
+  await expect(list.getByRole('option', { selected: true })).toHaveText('Rampage');
+  await answer;
+  await expect(list.getByRole('option')).toHaveText(['Ramp', 'Rat']);
+  await expect(list.getByRole('option', { selected: true })).toHaveCount(0);
+  await tag.press('Enter');
+  await settle(page);
+  expect(sent).toEqual([]);
+  await tag.press('Enter');
+  await expect.poll(() => sent.length).toBe(1);
+  expect(sent[0]['tag']).toBe('ra');
+
+  // A failed load: one line under the field, there while more is typed.
+  saved = null;
+  await tag.fill('x');
+  const failed = dialog.getByText('Could not load tags.');
+  await expect(failed).toBeVisible();
+  expect(await uncovered(add)).toBe(true);
+  expect((await rect(failed)).top).toBeGreaterThanOrEqual((await rect(tag)).bottom);
+  await tag.press('y');
+  expect(await failed.count()).toBe(1);
+});
+
+test('a count the Move window cannot send says what to enter', async ({ page, context }) => {
+  await fonts(page, 'dejavu');
+  await openScreen(page, context, 'binder');
+  const card = await openDialog(page, 'Card modal');
+  await card.locator('.modal-title-btn').click();
+  const dialog = page.getByRole('dialog', { name: 'Move Card' });
+  await expect(dialog).toBeVisible();
+  await settle(page);
+  let writes = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/api/') && r.method() !== 'GET') writes++;
+  });
+  await dialog.getByLabel('New collection').fill('Trade');
+  const count = dialog.getByRole('spinbutton', { name: 'Regular, 1 available' });
+  const move = dialog.locator('.picker-confirm');
+  for (const typed of ['5', '0', '']) {
+    await count.fill(typed);
+    await move.click();
+    await expect(count, typed).toHaveAttribute('aria-invalid', 'true');
+    await expect(count, typed).toBeFocused();
+    await expect(count, typed).toHaveAccessibleDescription('Enter 1.');
+    const line = dialog.locator('.picker-count-error');
+    await expect(line, typed).toBeInViewport({ ratio: 1 });
+    expect((await rect(line)).top).toBeGreaterThanOrEqual((await rect(count)).bottom);
+    expect(await count.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(
+      await line.evaluate((el) => getComputedStyle(el).color),
+    );
+  }
+  expect(writes).toBe(0);
+  await count.fill('1');
+  await expect(count).not.toHaveAttribute('aria-invalid', 'true');
+  await expect(dialog.locator('.picker-count-error')).toHaveCount(0);
+});
 
 test('the bulk tools follow the field rules', async ({ page, context }, info) => {
   await fonts(page, 'dejavu');
   await openScreen(page, context, 'binder');
-  await page.route('**/api/collections/*/filter-choices', (r) =>
-    r.fulfill({ json: { types: ['Creature'], tags: TAG_NAMES } }),
-  );
+  await answerTags(page, () => TAG_NAMES);
   const sent: Record<string, unknown>[] = [];
   await page.route('**/api/collections/*/cards/bulk', (r) => {
     sent.push(r.request().postDataJSON());
@@ -794,9 +929,8 @@ test('the bulk tools follow the field rules', async ({ page, context }, info) =>
   await tag.click();
   await expect(list).toHaveCount(0);
   await tag.press('r');
-  await expect(list.getByRole('option')).toHaveCount(3);
+  await expect(list.getByRole('option')).toHaveText(['Ramp', 'Rampage', 'Rat']);
   expect(await suggestionRules(list, tag, info)).toEqual([]);
-  await tag.press('ArrowDown');
   await tag.press('ArrowDown');
   await tag.press('Enter');
   await expect(tag).toHaveValue('Ramp');
@@ -991,7 +1125,8 @@ test('a long Move window searches with the shared field', async ({ page, context
   const found = await measure(page, dialog, info);
   expect(found.found).toEqual([]);
   const phone = page.viewportSize()!.width < 640;
-  expect(await wide(search)).toBeLessThanOrEqual(phone ? 400 : 480);
+  if (phone) expect(await wide(search)).toBe(await line(search));
+  else expect(await wide(search)).toBeLessThanOrEqual(480);
   await search.fill('Binder 3');
   await expect(dialog.getByRole('radio')).toHaveCount(1);
   await dialog.getByRole('button', { name: 'Clear search' }).click();

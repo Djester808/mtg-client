@@ -22,7 +22,7 @@
   #list
   class="suggestions"
   popover="manual"
-  *ngIf="rows.length || (open && loading)"
+  *ngIf="rows.length"
   role="listbox"
   tabindex="-1"
   [id]="listId"
@@ -42,6 +42,5 @@
   >
     <span class="name">{{ row }}</span>
   </button>
-  <p *ngIf="!rows.length" role="status">Loading…</p>
 </div>
-<p class="failed" role="status" *ngIf="failed">{{ failed }}</p>
+<p class="failed" role="status" *ngIf="problem">{{ problem }}</p>

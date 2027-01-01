@@ -205,6 +205,14 @@
     align-self: center;
   }
 }
+// The danger colour with an icon, never colour alone.
+.picker-count-error {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--danger-text);
+  font-size: calc(12px * var(--text-scale, 1));
+}
 .picker-error {
   color: var(--text-secondary);
   overflow-wrap: anywhere;
