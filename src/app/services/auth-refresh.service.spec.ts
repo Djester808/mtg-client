@@ -71,7 +71,7 @@ describe('AuthRefreshService', () => {
     });
 
     it('takes the page away, and answers nothing, when the cookie is another account’s', () => {
-      saveAuth(jwt('ann'), 'Ann');
+      saveAuth(jwt('bob'), 'Bob'); // the second tab signed Bob in, to be remembered
       let heard = 0;
       const listen = { next: () => heard++, error: () => heard++, complete: () => heard++ };
       api.refresh().subscribe(listen);
