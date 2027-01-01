@@ -61,6 +61,8 @@ interface Screen {
   route?: SnapshotRoute;
   dialog?: DialogName;
   panel?: { trigger: string; scope: string };
+  /** The panel is a phone's alone: a desktop keeps those controls on the page. */
+  phoneOnly?: boolean;
 }
 /** The shared deck's controls menu, in rows. The deck page has the View panel instead. */
 async function checkPanelRows(labels: Locator, size: Size) {
@@ -131,6 +133,15 @@ const screens: Screen[] = [
       route,
       panel: { trigger: '.deck-status-btn', scope: '.side-panel.is-open' },
     })),
+  // The fields a phone keeps in Explore's Filters sheet (MtgEngine#1195).
+  ...routes
+    .filter((r) => r.id === 'explore')
+    .map((route) => ({
+      id: 'explore filters',
+      route,
+      panel: { trigger: 'app-explore .filters-trigger', scope: '.binder-panel:popover-open' },
+      phoneOnly: true,
+    })),
   { id: 'binder' },
   { id: 'Insights', panel: { trigger: '.insights-btn', scope: '.collection-insights' } },
   { id: 'Add cards', panel: { trigger: '.add-btn', scope: 'app-card-search-panel.is-open' } },
@@ -168,7 +179,9 @@ function minimums(size: Size): Record<string, [minText: number, minControls: num
     'deck-violations': phone ? [15, 13] : [22, 19],
     'commander-detail': [160, 38],
     'forum-post': [40, 10],
-    explore: [28, 19],
+    // A phone keeps eight of the fields in the Filters sheet, swept as its own screen.
+    explore: phone ? [17, 12] : [28, 19],
+    'explore filters': [17, 8],
     account: [26, 7],
     profile: [26, 3],
     security: [32, 12],
@@ -346,9 +359,10 @@ test.describe('main screen sweep', () => {
     expect(await page.locator('[data-visited]').allTextContents()).toEqual(['Insights', 'Export']);
   });
 
-  for (const { id, route, dialog, panel } of screens) {
+  for (const { id, route, dialog, panel, phoneOnly } of screens) {
     test(id, async ({ page, context }, info) => {
       const size = sizes[info.project.name];
+      test.skip(!!phoneOnly && size !== '375', 'A phone’s panel');
       const [minText, minControls] = minimums(size)[id];
       const scope = panel?.scope ?? (dialog ? '[data-sweep-dialog]' : 'body');
       await fonts(page, 'dejavu');
