@@ -50,7 +50,8 @@
     width: 116px;
   }
   [role='tooltip'] {
-    inset: auto auto 100% 0;
+    // Below the ring: above it is the card's title.
+    inset: 100% auto auto 0;
     width: max-content;
     max-width: 18ch;
   }

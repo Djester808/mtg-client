@@ -2256,6 +2256,21 @@ describe('DeckDetailComponent — side panel', () => {
     expect(text('tbody th')).toEqual(['White', 'Blue', 'Red']);
     expect(all('tbody tr.rest').length).toBe(0);
   });
+  it('keeps the row and the focus of a once-chosen color that only the deck makes', async () => {
+    const { component, fixture, all, text } = await balance([mana('a', '{R}', ['W', 'U', 'B'])]);
+    component.filters.toggleColor('W');
+    component.onFiltersChanged();
+    fixture.detectChanges();
+    const white = all('tbody th [role=button]')[0];
+    expect(white.textContent).toContain('White');
+    white.focus();
+    white.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+    fixture.detectChanges();
+    await nextFrame();
+    expect(component.filters.colors.size).toBe(0);
+    expect(text('tbody th')).toEqual(['White', 'Red']);
+    expect(document.activeElement).toBe(white);
+  });
   it('filters from a needed slice and offers nothing on a made one', async () => {
     const { component, fixture, all } = await balance([mana('a', '{R}', ['G'])]);
     const inner = all('circle.inner')[0];

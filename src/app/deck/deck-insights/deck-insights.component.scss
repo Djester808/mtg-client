@@ -152,9 +152,15 @@ td {
   padding-block: 0;
   height: var(--ctl-h);
 }
+// A count and its share are one amount: the table moves under the ring before they part.
+td {
+  white-space: nowrap;
+}
+.rest td {
+  white-space: normal;
+}
 td b {
   color: var(--text-primary);
-  white-space: nowrap;
 }
 td span {
   display: inline-block;

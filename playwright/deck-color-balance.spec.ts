@@ -57,13 +57,38 @@ async function choose(page: Page, view: string) {
 
 const box = (locator: Locator) => locator.evaluate((e) => e.getBoundingClientRect().toJSON());
 
-for (const face of ['system', 'dejavu'] as const) {
-  const title = 'the rings and their key fit at every size and text size in ' + face;
+/** Hybrid symbols on one copy: Red 12.5 and Green 13.5 needed, two-digit numbers made. */
+function halves(deck: typeof fixture) {
+  colors(deck, '{R/G}'.repeat(25) + '{G}');
+  deck.cards[0].quantity = 1;
+}
+
+/** Every amount broken by chance. A narrow card sets the share under its count on purpose. */
+const broken = (page: Page) =>
+  page.locator(card + ' tbody tr:not(.rest) td').evaluateAll((cells) =>
+    cells
+      .filter((cell) => {
+        const count = cell.querySelector('b')!.getBoundingClientRect();
+        const under = cell.querySelector('span')!;
+        const share = under.getBoundingClientRect();
+        if (getComputedStyle(under).display === 'block') return false;
+        return count.bottom <= share.top || share.bottom <= count.top;
+      })
+      .map((cell) => cell.textContent!.trim()),
+  );
+
+for (const [face, deck, prepare] of [
+  ['system', 'whole counts', colors],
+  ['dejavu', 'whole counts', colors],
+  ['system', 'half counts', halves],
+  ['dejavu', 'half counts', halves],
+] as const) {
+  const title = `the rings and their key fit at every size and text size in ${face}, ${deck}`;
   test(title, async ({ page, context }, info) => {
     test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
     test.setTimeout(240000);
     await fonts(page, face);
-    await start(page, context);
+    await start(page, context, prepare);
     await sweep(page, {
       widths:
         info.project.name === 'se-375'
@@ -77,8 +102,11 @@ for (const face of ['system', 'dejavu'] as const) {
         // One under the other where they are not beside each other, never over each other.
         expect(beside || ring.bottom <= table.top, where).toBe(true);
         // The panel and a full sheet have the room; a wider font or a short phone sheet may not.
-        if (face === 'system' && scale === 1 && (width === 1280 || width === 375))
+        // Half counts are wider, and may send the table under the ring.
+        const roomy = face === 'system' && deck === 'whole counts';
+        if (roomy && scale === 1 && (width === 1280 || width === 375))
           expect(beside, where).toBe(true);
+        expect(await broken(page), where).toEqual([]);
         const inside = await box(page.locator(card));
         expect(table.right, where).toBeLessThanOrEqual(inside.right);
         // The numbers stay near their names: no more than a column's room between them.
@@ -104,9 +132,20 @@ for (const face of ['system', 'dejavu'] as const) {
         ).toBe(0);
         for (const view of ['Split bar', 'Table', 'Donut']) {
           await choose(page, view);
+          expect(await broken(page), where + ' ' + view).toEqual([]);
           await noCutText(page, card, { where: where + ' ' + view });
           await noOverlappingText(page, card, { where: where + ' ' + view });
-          await capture(page, 'balance-' + face + '-' + view + '-' + where.replace(/\W+/g, '-'));
+          await capture(
+            page,
+            'balance-' +
+              face +
+              '-' +
+              deck.split(' ')[0] +
+              '-' +
+              view +
+              '-' +
+              where.replace(/\W+/g, '-'),
+          );
         }
       },
     });
