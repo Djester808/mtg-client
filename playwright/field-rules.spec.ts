@@ -1158,7 +1158,7 @@ test('the Move Card window keeps each count and its total on one line', async ({
   await expect(dialog.getByRole('spinbutton', { name: 'Regular, 12 available' })).toBeVisible();
 });
 
-test('the condition dropdown says its words on one line where the row has room', async ({
+test('the condition dropdown says its words on one line where 240 px holds them', async ({
   page,
   context,
 }, info) => {
@@ -1175,7 +1175,11 @@ test('the condition dropdown says its words on one line where the row has room',
       await resize(page, { width, height: 667 });
       await textScale(page, scale);
       await settle(page);
-      expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(1);
+      // "Near mint" at a touch screen's 32 px needs 245 px: it wraps, as the limit says.
+      const lines = scale === 2 && info.project.use.hasTouch ? 2 : 1;
+      expect(await textLines(button.locator('.asm-label')), `${scale}`).toBe(lines);
+      const box = await rect(button);
+      expect(box.right - box.left, `${scale}`).toBeLessThanOrEqual(240.5);
       expect((await rect(button)).right, `${scale}`).toBeLessThanOrEqual(
         (await rect(dialog.locator('.bulk-field, [role=tabpanel]').first())).right,
       );
