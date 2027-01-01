@@ -503,19 +503,19 @@ describe('FinishCounterComponent as a tile’s bar (MtgEngine#741)', () => {
     expect(menu()!.textContent).toContain('Needs a connection');
   });
 
-  it('fits the mark and short count on the smallest tile and speaks the full count', () => {
+  it('fits the mark and grouped count on the smallest tile and speaks the full count', () => {
     host.width = 44.5;
     show(counts(0, 9999));
-    expect(shown()).toBe('✦9.9K');
+    expect(shown()).toBe('✦9,999');
     expect(middle().querySelector<HTMLElement>('.sr-only')!.innerText).toBe(
-      'Foil, 9999 copies of Arcane Signet. Change copies, finish or printing',
+      'Foil, 9,999 copies of Arcane Signet. Change copies, finish or printing',
     );
-    expect(bar().querySelector('output')!.textContent).toBe('Foil, 9999 copies');
+    expect(bar().querySelector('output')!.textContent).toBe('Foil, 9,999 copies');
     expect([minus().offsetWidth, middle().offsetWidth, plus().offsetWidth]).toEqual([0, 45, 0]);
     expect(getComputedStyle(middle().querySelector('.fc-caret')!).display).toBe('none');
     expect(middle().scrollWidth).toBe(middle().clientWidth);
     open();
-    expect(names()[3]).toBe('Foil, 9999 copies');
+    expect(names()[3]).toBe('Foil, 9,999 copies');
 
     // The space inside a 320 px viewport with the menu's safe margins.
     const popup = menu()!;

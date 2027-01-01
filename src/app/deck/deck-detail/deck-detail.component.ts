@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import { BoardOverlayDirective } from '../../directives/board-overlay.directive';
 import { CardActionsComponent } from '../../components/card-actions/card-actions.component';
@@ -585,8 +586,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** The header's count: "95/100" where the format has one size, else the count alone. */
   countText(deck: DeckDetailDto): string {
     const { minCards: min, maxCards: max } = deck.legality ?? {};
-    const total = this.totalCount(deck);
-    return min != null && min === max ? `${total}/${min}` : `${total}`;
+    const total = formatCount(this.totalCount(deck));
+    return min != null && min === max ? `${total}/${min}` : total;
   }
 
   /** The bar mutated `filters` in place — OnPush needs the explicit mark. */
@@ -1618,7 +1619,7 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
       cards,
       slots,
       hidden: hidden
-        ? hidden + (hidden === 1 ? ' card' : ' cards') + ' hidden by the filter or on another board'
+        ? formatCount(hidden) + (hidden === 1 ? ' card' : ' cards') + ' hidden by the filter or on another board'
         : '',
     };
     this.columnMemo.set(col.cardIds, result);

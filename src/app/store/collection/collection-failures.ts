@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { HttpErrorResponse } from '@angular/common/http';
 import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
 
@@ -38,7 +39,7 @@ export const queryNoticeOf = (err: unknown): string | null => {
     const limit = /maximum length of (\d+)/.exec(
       String(Array.isArray(messages) ? messages[0] : ''),
     );
-    if (limit) return `${FIELD_NAMES[field] ?? 'A filter'} can be at most ${limit[1]} characters.`;
+    if (limit) return `${FIELD_NAMES[field] ?? 'A filter'} can be at most ${formatCount(Number(limit[1]))} characters.`;
   }
   return 'The server could not run this search. Check the filters and try again.';
 };

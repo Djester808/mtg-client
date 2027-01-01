@@ -79,7 +79,7 @@
     <nav aria-label="Commander pages">
       <button [disabled]="page() <= 1" (click)="change('page', (page() - 1).toString())">
         Previous</button
-      ><span>Page {{ page() }}</span
+      ><span>Page {{ page() | number }}</span
       ><button
         [disabled]="page() * size() >= total()"
         (click)="change('page', (page() + 1).toString())"
@@ -95,7 +95,7 @@
             }}<small
               >{{ entry.decks == null ? 'Deck count unknown' : (entry.decks | number) + ' decks' }}
               @if (entry.rank != null) {
-                · Rank #{{ entry.rank }}
+                · Rank #{{ entry.rank | number }}
               }
             </small></span
           ></a

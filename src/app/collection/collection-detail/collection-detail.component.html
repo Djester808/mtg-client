@@ -212,7 +212,7 @@
             <button (click)="paging.go(paging.index - 1)" [disabled]="paging.index === 0">
               Previous</button
             ><span
-              >Page {{ paging.index + 1 }} of {{ paging.pages }} · {{ paging.total }} matching
+              >Page {{ paging.index + 1 | number }} of {{ paging.pages | number }} · {{ paging.total | number }} matching
               rows</span
             ><button
               (click)="paging.go(paging.index + 1)"
@@ -234,7 +234,7 @@
                  read as a section that failed to render. -->
               <header class="col-group-header" *ngIf="group.label">
                 <span class="col-group-label">{{ group.label }}</span>
-                <span class="col-group-count">{{ group.totalCount }}</span>
+                <span class="col-group-count">{{ group.totalCount | number }}</span>
               </header>
 
               <!-- Text rows: no art at all, for scanning a large collection by name. Select
@@ -256,7 +256,7 @@
                     <span class="col-text-check" *ngIf="moves.selectMode">
                       <i class="bi" [class.bi-check-lg]="moves.isSelected(card)"></i>
                     </span>
-                    <span class="col-text-qty">{{ finishTotal(card) }}</span>
+                    <span class="col-text-qty">{{ finishTotal(card) | number }}</span>
                     <span class="col-text-name">{{ card.cardDetails?.name }}</span>
                     <app-mana-cost
                       class="col-text-cost"

@@ -28,7 +28,7 @@
             <div class="caption" appTileCaption aria-hidden="true">
               <strong>{{ tile.label }}</strong>
               <small>
-                {{ tile.value.toLocaleString('en-US')
+                {{ tile.value | number
                 }}{{ $first ? (tile.value === 1 ? ' card' : ' cards') : '' }}
                 @if (tile.setCode) {
                   <app-set-icon [setCode]="tile.setCode" [setName]="tile.label" />

@@ -133,7 +133,7 @@
 
             <div class="col-meta">
               <span class="card-count" *ngIf="!deleting().has(col.id); else deletingNote"
-                >{{ col.cardCount }} card{{ col.cardCount !== 1 ? 's' : '' }}</span
+                >{{ col.cardCount | number }} card{{ col.cardCount !== 1 ? 's' : '' }}</span
               >
               <ng-template #deletingNote><span class="card-count">Deleting…</span></ng-template>
             </div>

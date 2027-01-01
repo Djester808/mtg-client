@@ -62,7 +62,7 @@
           <span class="picker-target-text">
             <span class="picker-target-name">{{ t.name }}</span>
             <span class="picker-target-count"
-              >{{ t.cardCount }} card{{ t.cardCount !== 1 ? 's' : '' }}</span
+              >{{ t.cardCount | number }} card{{ t.cardCount !== 1 ? 's' : '' }}</span
             >
           </span>
         </ng-template>
@@ -101,7 +101,7 @@
           </label>
         </ng-template>
         <p class="picker-more" *ngIf="!bulk && hiddenCount">
-          + {{ hiddenCount }} more — search to narrow the list
+          + {{ hiddenCount | number }} more — search to narrow the list
         </p>
         <p class="picker-empty" *ngIf="noMatches">No collection matches “{{ search }}”.</p>
       </div>
@@ -124,7 +124,7 @@
       /></label>
       <div class="picker-quantities" *ngIf="quantities as counts">
         <label class="picker-field"
-          >{{ ('nonfoil' | finish).label }} ({{ counts.quantity }} available)<input
+          >{{ ('nonfoil' | finish).label }} ({{ counts.quantity | number }} available)<input
             type="number"
             min="0"
             [max]="counts.quantity"
@@ -132,7 +132,7 @@
             [(ngModel)]="normal"
         /></label>
         <label class="picker-field"
-          >{{ ('foil' | finish).label }} ({{ counts.quantityFoil }} available)<input
+          >{{ ('foil' | finish).label }} ({{ counts.quantityFoil | number }} available)<input
             type="number"
             min="0"
             [max]="counts.quantityFoil"
@@ -141,7 +141,7 @@
         /></label>
       </div>
       <label class="picker-field" *ngIf="quantities && (quantities.quantityEtched ?? 0) > 0"
-        >{{ ('etched' | finish).label }} ({{ quantities.quantityEtched }} available)<input
+        >{{ ('etched' | finish).label }} ({{ quantities.quantityEtched | number }} available)<input
           type="number"
           min="0"
           [max]="quantities.quantityEtched ?? 0"

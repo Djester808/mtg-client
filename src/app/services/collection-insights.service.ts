@@ -1,3 +1,4 @@
+import { formatCount } from '../utils/format-count';
 import { markText } from '../components/stats-chart/chart-mark';
 import { CARD_FINISHES } from '../models/card-finishes';
 import { CARD_TYPES, COLOR_CHIPS, RARITY_CHIPS } from '../components/filter-chips/filter-chip-sets';
@@ -113,7 +114,7 @@ export function tileCaption(area: Size, title: Size, count: Size, withIcon: numb
 }
 
 function otherSets(n?: number) {
-  return n ? n + (n === 1 ? ' other set' : ' other sets') : 'Other sets';
+  return n ? formatCount(n) + (n === 1 ? ' other set' : ' other sets') : 'Other sets';
 }
 
 export function setBreakdown(
@@ -163,7 +164,7 @@ export function setLayouts(
     const value = sum(folded) + (tail?.value ?? 0);
     const count = folded.filter((p) => p.setCode).length + tailCount;
     const label = tail && !tailCount ? 'Other sets' : otherSets(count);
-    const more = tailCount ? ` and ${tailCount} more set${tailCount === 1 ? '' : 's'}` : '';
+    const more = tailCount ? ` and ${formatCount(tailCount)} more set${tailCount === 1 ? '' : 's'}` : '';
     const names = folded.map((p) => p.label).join(', ');
     const name = markText(label, value, total).name + ` (${names}${more})`;
     layouts.push(
@@ -317,7 +318,7 @@ function describe(answers: Map<string, string>, copies: number) {
         timeZone: 'UTC',
       }),
     });
-  const subject = single ? 'This card' : 'All ' + copies.toLocaleString('en-US');
+  const subject = single ? 'This card' : 'All ' + formatCount(copies);
   const verb =
     added && clauses.length === 1
       ? single
@@ -343,7 +344,7 @@ function moneyMark(point: InsightPoint, mover: boolean, copies?: number) {
   let name = point.label + ', ' + amount;
   let copiesText;
   if (point.copies != null) {
-    copiesText = point.copies.toLocaleString('en-US') + (point.copies === 1 ? ' copy' : ' copies');
+    copiesText = formatCount(point.copies) + (point.copies === 1 ? ' copy' : ' copies');
     name += ', ' + copiesText;
     if (!mover && copies) name += ', ' + markText(point.label, point.copies, copies).shareText;
   }
@@ -462,7 +463,7 @@ export function linePoints(section: InsightChart, running: boolean, copies?: num
   });
   const max = Math.max(1, ...points.map((p) => p.value));
   return points.map((p, i) => {
-    const count = p.value.toLocaleString('en-US');
+    const count = formatCount(p.value);
     return {
       ...p,
       count,
@@ -489,6 +490,7 @@ export function insightRows(
         : (section.slices ?? section.points);
   const total = (!section.slices && copies) || points.reduce((sum, p) => sum + p.value, 0);
   return points.map((p, i) => {
+    const count = section.money ? p.copies : p.value;
     const text = markText(p.label, p.value, total, title === 'Mana curve');
     return {
       ...p,
@@ -496,7 +498,7 @@ export function insightRows(
       key: p.oracleId ?? p.scryfallId ?? p.setCode ?? p.label,
       slice: section.slices?.[i],
       name: p.name ?? text.name,
-      count: (section.money ? p.copies : p.value)?.toLocaleString('en-US') ?? '\u2014',
+      count: count != null ? formatCount(count) : '\u2014',
       result: p.amount ?? text.shareText,
     };
   });

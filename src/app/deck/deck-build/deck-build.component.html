@@ -56,7 +56,7 @@
             ><span
               ><!-- Only the count is live: the check mark beside it would say every press twice. -->
               <span class="count" aria-live="polite"
-                >{{ counts().main
+                >{{ counts().main | number
                 }}{{ state.deck().format === 'commander' ? ' of 100' : '' }} cards</span
               >{{ state.check() === 'pending' ? ' · Checking…' : '' }}</span
             >
@@ -129,7 +129,7 @@
         @if (search.searched && !search.loading && !search.searchError) {
           {{
             search.results.length
-              ? search.results.length + (search.results.length === 1 ? ' result' : ' results')
+              ? (search.results.length | number) + (search.results.length === 1 ? ' result' : ' results')
               : 'No card matches'
           }}
         }
@@ -200,7 +200,7 @@
       id="build-deck"
       [hidden]="phone() && !deckTab()"
       [attr.role]="phone() ? 'tabpanel' : 'region'"
-      [attr.aria-label]="'Deck (' + counts().main + ')'"
+      [attr.aria-label]="'Deck (' + (counts().main | number) + ')'"
     >
       @if (!phone()) {
         <div class="side-list-header">
@@ -224,14 +224,14 @@
             @if (missing.count) {
               <div class="context">
                 <div>
-                  {{ missing.count }} {{ missing.count === 1 ? 'card' : 'cards' }} not owned&ngsp;
+                  {{ missing.count | number }} {{ missing.count === 1 ? 'card' : 'cards' }} not owned&ngsp;
                 </div>
                 <span>
                   @if (missing.unpriced === missing.count) {
-                    {{ missing.unpriced }} without a price
+                    {{ missing.unpriced | number }} without a price
                   } @else {
                     <strong>{{ missing.cost | currency: 'USD' }}</strong> to buy{{
-                      missing.unpriced ? ', ' + missing.unpriced + ' without a price' : ''
+                      missing.unpriced ? ', ' + (missing.unpriced | number) + ' without a price' : ''
                     }}
                   }
                 </span>
@@ -243,7 +243,7 @@
       <div class="deck-list">
         @for (group of state.groups(search, deckTab()); track group.key) {
           <h3>
-            {{ group.label }} <span>{{ group.totalCount }}</span>
+            {{ group.label }} <span>{{ group.totalCount | number }}</span>
           </h3>
           @for (row of group.cards; track row.id) {
             <app-deck-build-row
@@ -291,7 +291,7 @@
           [attr.aria-selected]="deckTab()"
           (click)="state.inDeck.set(true)"
         >
-          <i class="bi bi-stack" aria-hidden="true"></i>Deck ({{ counts().main }})
+          <i class="bi bi-stack" aria-hidden="true"></i>Deck ({{ counts().main | number }})
         </button>
       </div>
     }
@@ -319,7 +319,7 @@
         [attr.aria-expanded]="sheet() === 'Rules'"
         (click)="sheet.set('Rules')"
       >
-        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ state.rules().length }}
+        <i class="bi bi-exclamation-triangle" aria-hidden="true"></i>{{ state.rules().length | number }}
       </button>
     } @else if (state.check() && state.rulesShown()) {
       <!-- The broken-rules button keeps its place, without its old count (#1024). -->

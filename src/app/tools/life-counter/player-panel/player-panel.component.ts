@@ -1,3 +1,4 @@
+import { formatCount } from '../../../utils/format-count';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -187,7 +188,7 @@ export class PlayerPanelComponent implements OnDestroy {
   get deltaLabel(): string {
     const delta = this.pending || this.flying || 0;
     // A real minus sign, not a hyphen — it is 30px tall on this panel and the hyphen shows.
-    return delta > 0 ? `+${delta}` : `−${Math.abs(delta)}`;
+    return delta > 0 ? `+${formatCount(delta)}` : `−${formatCount(Math.abs(delta))}`;
   }
 
   // ---- Tapping ------------------------------------------------------------------------

@@ -191,7 +191,7 @@
   --fc-room: calc(100cqi - 2 * var(--fc-step));
 }
 
-// Bold DejaVu Sans: a digit 0.70em, K 0.77em, dot 0.38em. The caret takes
+// Bold DejaVu Sans: a digit 0.70em, comma 0.38em. The caret takes
 // 0.75em, the optional finish mark 1em and each gap 0.4em.
 @mixin count-room($count, $mark) {
   $ink: $count + $mark;
@@ -241,7 +241,7 @@
     --fc-step: #{$finish-step-width};
   }
 
-  @each $length, $count in (1: 0.7, 2: 1.4, 3: 2.1, '2K': 1.47, '3K': 2.17, '4K': 2.55) {
+  @each $length, $count in (1: 0.7, 2: 1.4, 3: 2.1, 5: 3.18) {
     &[data-length='#{$length}'] {
       &[data-finish='nonfoil'] {
         @include count-room($count, 0);
@@ -266,6 +266,18 @@
     display: var(--fc-steps, none);
     width: var(--fc-step);
     min-width: var(--fc-step);
+  }
+
+  // On the smallest tile keep the full number together below the finish mark.
+  &[data-length='5'] .fc-pick {
+    @container fc-tile (width < 4.5em) {
+      flex-wrap: wrap;
+      align-content: center;
+      row-gap: 0;
+      .fc-count {
+        flex: none;
+      }
+    }
   }
 
   .fc-copies {

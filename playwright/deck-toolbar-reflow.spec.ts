@@ -364,7 +364,7 @@ test('deck page: four-digit counts fit each option, 320-1920 px, 100% and 200% t
 }, info) => {
   test.setTimeout(180_000);
   await openDeck(page, context);
-  await sweepFit(page, info, `${DECK_HOME} .board-tab`, '9999');
+  await sweepFit(page, info, `${DECK_HOME} .board-tab`, '9,999');
 });
 
 test('forum post: four-digit counts still keep each option whole, 320-1920 px, 100% and 200% text', async ({
@@ -373,7 +373,7 @@ test('forum post: four-digit counts still keep each option whole, 320-1920 px, 1
 }, info) => {
   test.setTimeout(180_000);
   await openPost(page, context);
-  await sweepFit(page, info, '.board-tab', '9999');
+  await sweepFit(page, info, '.board-tab', '9,999');
 });
 
 test('forum post: no board option splits its name from its count, 320-1920 px, 100% and 200% text', async ({

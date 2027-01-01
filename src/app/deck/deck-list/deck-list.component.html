@@ -9,7 +9,7 @@
       <span
         *ngIf="list.decks().length || (!listLoadFailed() && (loading$ | async) === false)"
         [class.no-decks]="!list.decks().length"
-        >{{ list.shown().length }}</span
+        >{{ list.shown().length | number }}</span
       >
     </div>
     <div class="header-actions">
@@ -274,7 +274,7 @@
                     deck.format | titlecase
                   }}</span>
                   <span class="card-count" *ngIf="!deleting().has(deck.id); else deletingNote"
-                    >{{ deck.cardCount }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
+                    >{{ deck.cardCount | number }} card{{ deck.cardCount !== 1 ? 's' : '' }}</span
                   >
                   <ng-template #deletingNote
                     ><span class="card-count">Deleting&hellip;</span></ng-template
@@ -304,11 +304,11 @@
                           deck.brokenRuleCount ? 'bi-exclamation-triangle' : 'bi-check-circle'
                         "
                       ></i>
-                      {{ deck.brokenRuleCount ? deck.brokenRuleCount + ' to fix' : 'Legal' }}</span
+                      {{ deck.brokenRuleCount ? (deck.brokenRuleCount | number) + ' to fix' : 'Legal' }}</span
                     >
                   }
                   @if (deck.priceUsd != null && deck.unpricedCount) {
-                    <span class="unpriced">{{ deck.unpricedCount }} unpriced</span>
+                    <span class="unpriced">{{ deck.unpricedCount | number }} unpriced</span>
                   }
                 </div>
               </div>

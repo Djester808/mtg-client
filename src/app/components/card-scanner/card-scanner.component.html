@@ -76,7 +76,7 @@
           </ng-container>
         </div>
 
-        <div class="scan-counter" *ngIf="scanCount > 0">Scan #{{ scanCount }}</div>
+        <div class="scan-counter" *ngIf="scanCount > 0">Scan #{{ scanCount | number }}</div>
       </div>
 
       <div class="preview-actions">

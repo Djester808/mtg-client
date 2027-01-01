@@ -51,7 +51,7 @@
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
-          <span class="step-value" aria-live="polite">{{ counterValue(spec.kind) }}</span>
+          <span class="step-value" aria-live="polite">{{ counterValue(spec.kind) | number }}</span>
           <button
             type="button"
             class="step step-up"
@@ -74,7 +74,7 @@
       <div class="row" *ngFor="let source of commanderSources" [class.is-lethal]="source.lethal">
         <div class="row-text">
           <p class="row-name">{{ source.label }}</p>
-          <p class="row-note">{{ source.damage }} of {{ lethalCommanderDamage }}</p>
+          <p class="row-note">{{ source.damage | number }} of {{ lethalCommanderDamage }}</p>
         </div>
         <div class="stepper">
           <button
@@ -85,7 +85,7 @@
           >
             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
           </button>
-          <span class="step-value" aria-live="polite">{{ source.damage }}</span>
+          <span class="step-value" aria-live="polite">{{ source.damage | number }}</span>
           <button
             type="button"
             class="step step-up"
@@ -174,15 +174,15 @@
           <dl class="record" *ngIf="seat.account.record as r">
             <div class="record-cell">
               <dt>Played</dt>
-              <dd>{{ r.played }}</dd>
+              <dd>{{ r.played | number }}</dd>
             </div>
             <div class="record-cell">
               <dt>Won</dt>
-              <dd>{{ r.wins }}</dd>
+              <dd>{{ r.wins | number }}</dd>
             </div>
             <div class="record-cell">
               <dt>Lost</dt>
-              <dd>{{ r.losses }}</dd>
+              <dd>{{ r.losses | number }}</dd>
             </div>
             <div class="record-cell" *ngIf="r.played > 0">
               <dt>Rate</dt>

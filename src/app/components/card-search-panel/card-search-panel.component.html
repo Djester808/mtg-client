@@ -150,7 +150,7 @@
           <app-set-icon [setCode]="s.code" [setName]="s.name"></app-set-icon>
           <span class="set-opt-code">{{ s.code }}</span>
           <span class="set-opt-name">{{ s.name }}</span>
-          <span class="set-opt-count">{{ s.cardCount }}</span>
+          <span class="set-opt-count">{{ s.cardCount | number }}</span>
         </div>
         <app-load-error
           inline
@@ -376,10 +376,10 @@
 
   <div class="results-count" *ngIf="!loading && results.length > 0">
     @if (commanderFilter) {
-      {{ results.length }} commander{{ results.length === 1 ? '' : 's'
+      {{ results.length | number }} commander{{ results.length === 1 ? '' : 's'
       }}{{ hasMore ? ' shown' : '' }}
     } @else {
-      {{ results.length }} result{{ results.length !== 1 ? 's' : ''
+      {{ results.length | number }} result{{ results.length !== 1 ? 's' : ''
       }}<span *ngIf="hasMore"> so far</span>
     }
   </div>

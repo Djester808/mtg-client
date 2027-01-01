@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { finishTotal } from '../../models/card-finishes';
 import { ImportDeckResult } from '../../services/deck-api.service';
 
@@ -46,7 +47,7 @@ function readable(text: string): string {
 /** What a toast says of an import whose window is not there to show it. */
 export function importedNotice(result: ImportDeckResult): string {
   const lines = new Set((result.issues ?? []).map((issue) => issue.line)).size;
-  const look = lines === 1 ? ' 1 line needs a look.' : ` ${lines} lines need a look.`;
+  const look = lines === 1 ? ' 1 line needs a look.' : ` ${formatCount(lines)} lines need a look.`;
   return `Imported “${result.deck.name}”.` + (lines ? look : '');
 }
 
@@ -85,10 +86,10 @@ export function importReview(result: ImportDeckResult) {
   // cardsResolved counts input lines, including multi-copy entries.
   const cards = result.deck.cards.reduce((n, row) => n + finishTotal(row), 0);
   const summary =
-    cards +
+    formatCount(cards) +
     (cards === 1 ? ' card' : ' cards') +
     ' added. ' +
-    lines.size +
+    formatCount(lines.size) +
     (lines.size === 1 ? ' line needs' : ' lines need') +
     ' a look.';
   return { summary, groups };

@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CountWrites } from '../../services/count-writes.service';
 import { restartOnSessionChange, sessionChanges } from '../session-boundary';
 import { Injectable } from '@angular/core';
@@ -341,7 +342,7 @@ export class CollectionEffects {
             this.api.moveCards(
               collectionId,
               { targetCollectionId, cardIds, ...(seen && { seen }) },
-              `Moved ${what ?? `${cardIds.length} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
+              `Moved ${what ?? `${formatCount(cardIds.length)} ${cardIds.length === 1 ? 'card' : 'cards'}`} to ${targetName}`,
             ),
           )
           .pipe(
@@ -542,8 +543,8 @@ export class CollectionEffects {
           const { cardsMoved, cardsFolded, copiesTransferred } = result;
           const rows = cardsMoved + cardsFolded;
           this.toast.show(
-            `Merged ${copiesTransferred} ${copiesTransferred === 1 ? 'copy' : 'copies'} ` +
-              `(${rows} ${rows === 1 ? 'card' : 'cards'}) into ${targetName}`,
+            `Merged ${formatCount(copiesTransferred)} ${copiesTransferred === 1 ? 'copy' : 'copies'} ` +
+              `(${formatCount(rows)} ${rows === 1 ? 'card' : 'cards'}) into ${targetName}`,
             'success',
           );
         }),

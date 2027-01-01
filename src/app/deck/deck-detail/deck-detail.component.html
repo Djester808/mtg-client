@@ -301,7 +301,7 @@
       <div class="publish-modal-body">
         <p class="publish-modal-hint" id="publish-modal-hint">
           @if (currentDeck && status(currentDeck)?.state === 'fix') {
-            {{ status(currentDeck)?.count }}
+            {{ status(currentDeck)?.count | number }}
             {{ status(currentDeck)?.count === 1 ? 'rule' : 'rules' }} to fix. You can still publish.
           } @else {
             Others can view and comment on this deck.
@@ -564,7 +564,7 @@
             <div class="group-header">
               <div class="group-heading">
                 <span class="group-label">{{ group.label }}</span>
-                <span class="group-count">{{ group.totalCount }}</span>
+                <span class="group-count">{{ group.totalCount | number }}</span>
                 <ng-container
                   *ngTemplateOutlet="
                     groupLine;
@@ -660,7 +660,7 @@
                           >
                             <i class="bi bi-dash sign-icon" aria-hidden="true"></i>
                           </button>
-                          <span class="qty-num">{{ cardCount(card) }}</span>
+                          <span class="qty-num">{{ cardCount(card) | number }}</span>
                           <button
                             type="button"
                             class="list-btn list-inc"
@@ -724,7 +724,7 @@
                     [appCardOpen]="card.cardDetails?.name ?? card.oracleId"
                     (keyOpen)="onListRowClick(card)"
                   ></button>
-                  <span class="list-qty">{{ cardCount(card) }}</span>
+                  <span class="list-qty">{{ cardCount(card) | number }}</span>
                   <span class="list-name">
                     @if (legality.rowWarnings(card, deck).join(' · '); as warning) {
                       <app-rule-mark [words]="warning" />
@@ -890,7 +890,7 @@
                     title="Double-click to rename"
                     >{{ col.label }}</span
                   >
-                  <span class="group-count">{{ getCardsForColumn(col, deck).length }}</span>
+                  <span class="group-count">{{ getCardsForColumn(col, deck).length | number }}</span>
                   <span class="col-tools">
                     <span
                       class="col-drag-handle"
@@ -1339,7 +1339,7 @@
                       <i class="bi bi-fire"></i>
                       <span
                         ><strong
-                          >{{ gameChangerCards(deck).length }} Game Changer{{
+                          >{{ gameChangerCards(deck).length | number }} Game Changer{{
                             gameChangerCards(deck).length > 1 ? 's' : ''
                           }}:</strong
                         >
@@ -1469,7 +1469,7 @@
                   (click)="land.deckCard && openCard(land.deckCard)"
                 >
                   <span>{{ land.name }}</span
-                  ><strong>{{ land.count }}</strong>
+                  ><strong>{{ land.count | number }}</strong>
                 </button>
               </section>
               <section class="stats-extras" *ngIf="stats.tokensNeeded.length">
@@ -1713,7 +1713,7 @@
     </button>
     <span class="ctrl-label"
       ><i class="bi bi-layers" aria-hidden="true"></i>
-      {{ colId ? totalOracleCount(card, deck) : cardCount(card) }}</span
+      {{ (colId ? totalOracleCount(card, deck) : cardCount(card)) | number }}</span
     >
     <button
       type="button"

@@ -1,3 +1,4 @@
+import { formatCount } from './format-count';
 // What a bulk change tells the API the reader saw, so copies added in another tab are not
 // taken with it (MtgEngine#962, #997). Mirrors MtgEngine.Api/Dtos SeenCollectionCard.
 
@@ -68,7 +69,7 @@ export function selectionWords(
   if (picked.length !== ids.size) return cardWords(ids.size);
   const cards = merged ? new Set(picked.map((row) => row.oracleId)).size : picked.length;
   const copies = picked.reduce((n, row) => n + finishTotal(row), 0);
-  return copies === cards ? cardWords(cards) : `${copies} copies of ${cardWords(cards)}`;
+  return copies === cards ? cardWords(cards) : `${formatCount(copies)} copies of ${cardWords(cards)}`;
 }
 
 /** The filters the API applies to each finish of a row; '' is off. */
@@ -123,7 +124,7 @@ export function finishTake(
 }
 
 function cardWords(n: number): string {
-  return `${n} ${n === 1 ? 'card' : 'cards'}`;
+  return `${formatCount(n)} ${n === 1 ? 'card' : 'cards'}`;
 }
 
 /** What the store is told about a bulk move that failed. */

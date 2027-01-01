@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import {
   ChangeDetectionStrategy,
   Component,
@@ -63,7 +64,7 @@ const UNFILED_TABS = TABS.filter((t) => t.id !== 'location');
 
 /** "2 foil copies". */
 function finishCopies(n: number, finish: FinishInfo): string {
-  return `${n} ${finish.short} ${n === 1 ? 'copy' : 'copies'}`;
+  return `${formatCount(n)} ${finish.short} ${n === 1 ? 'copy' : 'copies'}`;
 }
 
 /**
@@ -291,7 +292,7 @@ export class CollectionBulkToolsComponent implements OnChanges, OnDestroy {
   get confirmLabel(): string {
     const take = this.take;
     if (!take) return this.removeLabel;
-    return `Remove ${take.copies} ${take.copies === 1 ? 'copy' : 'copies'}`;
+    return `Remove ${formatCount(take.copies)} ${take.copies === 1 ? 'copy' : 'copies'}`;
   }
 
   get removeMessage(): string {

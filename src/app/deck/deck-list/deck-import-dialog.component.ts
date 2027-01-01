@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   ChangeDetectorRef,
@@ -30,7 +31,7 @@ const MAX_CHARS = 50_000;
 @Component({
   selector: 'app-deck-import-dialog',
   standalone: true,
-  imports: [FormsModule, DialogFocusDirective, DeckFormatPickerComponent],
+  imports: [DecimalPipe, FormsModule, DialogFocusDirective, DeckFormatPickerComponent],
   templateUrl: './deck-import-dialog.component.html',
   styleUrls: ['./deck-import-dialog.component.scss'],
   changeDetection: ChangeDetectionStrategy.OnPush,

@@ -88,27 +88,27 @@
     <!-- Stats -->
     <div class="up-stats">
       <div class="up-stat">
-        <span class="up-stat-value">{{ formatCount(p.stats.decksBuilt) }}</span>
+        <span class="up-stat-value">{{ p.stats.decksBuilt | number }}</span>
         <span class="up-stat-label">Decks built</span>
       </div>
       <div class="up-stat">
-        <span class="up-stat-value">{{ formatCount(p.stats.decksPublished) }}</span>
+        <span class="up-stat-value">{{ p.stats.decksPublished | number }}</span>
         <span class="up-stat-label">Published</span>
       </div>
       <div class="up-stat">
-        <span class="up-stat-value">{{ formatCount(p.stats.cardsOwned) }}</span>
+        <span class="up-stat-value">{{ p.stats.cardsOwned | number }}</span>
         <span class="up-stat-label">Cards owned</span>
       </div>
       <div class="up-stat">
-        <span class="up-stat-value">{{ formatCount(p.stats.distinctCards) }}</span>
+        <span class="up-stat-value">{{ p.stats.distinctCards | number }}</span>
         <span class="up-stat-label">Unique cards</span>
       </div>
       <div class="up-stat">
-        <span class="up-stat-value">{{ formatCount(p.stats.commentsPosted) }}</span>
+        <span class="up-stat-value">{{ p.stats.commentsPosted | number }}</span>
         <span class="up-stat-label">Comments</span>
       </div>
       <div class="up-stat">
-        <span class="up-stat-value">{{ formatCount(p.stats.commentsReceived) }}</span>
+        <span class="up-stat-value">{{ p.stats.commentsReceived | number }}</span>
         <span class="up-stat-label">Replies received</span>
       </div>
     </div>
@@ -122,7 +122,7 @@
           <div class="up-color-bar">
             <span class="up-color-fill" [style.width.%]="colorShare(c.deckCount)"></span>
           </div>
-          <span class="up-color-count">{{ c.deckCount }}</span>
+          <span class="up-color-count">{{ c.deckCount | number }}</span>
         </div>
       </div>
     </section>
@@ -140,7 +140,7 @@
           ></span>
           <span class="up-played-name">{{ card.name }}</span>
           <span class="up-played-count"
-            >{{ card.deckCount }} deck{{ card.deckCount === 1 ? '' : 's' }}</span
+            >{{ card.deckCount | number }} deck{{ card.deckCount === 1 ? '' : 's' }}</span
           >
         </div>
       </div>
@@ -163,7 +163,7 @@
           ></span>
           <span class="up-cmd-name">{{ cmd.name }}</span>
           <span class="up-cmd-count"
-            >{{ cmd.deckCount }} deck{{ cmd.deckCount === 1 ? '' : 's' }}</span
+            >{{ cmd.deckCount | number }} deck{{ cmd.deckCount === 1 ? '' : 's' }}</span
           >
         </a>
       </div>
@@ -186,7 +186,7 @@
             <span class="up-active-name">{{ deck.name }}</span>
             <span class="up-active-meta">
               <span *ngIf="deck.format">{{ deck.format }}</span>
-              <span>{{ deck.cardCount }} cards</span>
+              <span>{{ deck.cardCount | number }} cards</span>
               <span>{{ timeAgo(deck.updatedAt) }}</span>
             </span>
           </span>
@@ -208,7 +208,7 @@
         (click)="setTab('decks')"
       >
         Decks
-        <span class="up-tab-count">{{ p.deckCount }}</span>
+        <span class="up-tab-count">{{ p.deckCount | number }}</span>
       </button>
       <button
         type="button"
@@ -222,7 +222,7 @@
         (click)="setTab('comments')"
       >
         Comments
-        <span class="up-tab-count">{{ commentsTotal }}</span>
+        <span class="up-tab-count">{{ commentsTotal | number }}</span>
       </button>
     </div>
 
@@ -261,8 +261,8 @@
               [innerHTML]="deck.description | oracleSymbols"
             ></p>
             <div class="up-deck-meta">
-              <span><i class="bi bi-collection"></i> {{ deck.cardCount }}</span>
-              <span><i class="bi bi-chat"></i> {{ deck.commentCount }}</span>
+              <span><i class="bi bi-collection"></i> {{ deck.cardCount | number }}</span>
+              <span><i class="bi bi-chat"></i> {{ deck.commentCount | number }}</span>
               <span class="up-deck-time">{{ timeAgo(deck.publishedAt) }}</span>
             </div>
           </div>

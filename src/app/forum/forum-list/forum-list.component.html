@@ -230,10 +230,10 @@
             ></p>
             <div class="post-meta">
               <span class="post-meta-item" title="Card count">
-                <i class="bi bi-collection"></i> {{ post.cardCount }} cards
+                <i class="bi bi-collection"></i> {{ post.cardCount | number }} cards
               </span>
               <span class="post-meta-item" title="Comments">
-                <i class="bi bi-chat"></i> {{ post.commentCount }}
+                <i class="bi bi-chat"></i> {{ post.commentCount | number }}
               </span>
               <span class="post-meta-item post-time" [title]="post.publishedAt">{{
                 timeAgo(post.publishedAt)
@@ -296,10 +296,10 @@
               ></i>
             </div>
             <span class="post-meta-item" title="Card count">
-              <i class="bi bi-collection"></i> {{ post.cardCount }}
+              <i class="bi bi-collection"></i> {{ post.cardCount | number }}
             </span>
             <span class="post-meta-item" title="Comments">
-              <i class="bi bi-chat"></i> {{ post.commentCount }}
+              <i class="bi bi-chat"></i> {{ post.commentCount | number }}
             </span>
             <span class="post-meta-item post-time" [title]="post.publishedAt">
               {{ timeAgo(post.publishedAt) }}

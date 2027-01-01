@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { TileArtComponent } from '../tile-art/tile-art.component';
 import {
   Component,
@@ -200,7 +201,7 @@ export class ManaSuggestPanelComponent implements OnChanges, OnInit, OnDestroy {
     const d = this.analysis.landDelta;
     if (d === 0) return 'Land count looks good';
     const n = Math.abs(d);
-    return `${n} ${d > 0 ? 'more' : 'fewer'} ${n === 1 ? 'land' : 'lands'} suggested`;
+    return `${formatCount(n)} ${d > 0 ? 'more' : 'fewer'} ${n === 1 ? 'land' : 'lands'} suggested`;
   }
 
   get landDeltaClass(): string {

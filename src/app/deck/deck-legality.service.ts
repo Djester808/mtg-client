@@ -1,3 +1,4 @@
+import { formatCount } from '../utils/format-count';
 import { groupedByName, judgedBoard, reason } from './card-rules';
 import { DeckCommanders } from './deck-commanders';
 import { Injectable } from '@angular/core';
@@ -239,8 +240,8 @@ export class DeckLegalityService {
   deckSize(deck: DeckDetailDto, total: number): { text: string; wrong: boolean } {
     const { minCards: min, maxCards: max } = deck.legality ?? {};
     const wrong = !deck.legalityCheck && !!deck.legality?.issues.includes('DeckSize');
-    if (min == null) return { text: `${total}`, wrong };
-    return { text: min === max ? `${total} of ${min}` : `${total} (at least ${min})`, wrong };
+    if (min == null) return { text: formatCount(total), wrong };
+    return { text: min === max ? `${formatCount(total)} of ${min}` : `${formatCount(total)} (at least ${min})`, wrong };
   }
 
   formatLabel(format: string | null): string {

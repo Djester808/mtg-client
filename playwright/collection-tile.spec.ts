@@ -38,7 +38,7 @@ const MOST = { quantity: 0, quantityFoil: 9999, quantityEtched: 9999 };
 /** The bar's three buttons, left to right. */
 const BAR = [
   'Remove a foil copy of Acorn Stash',
-  'Foil, 9999 copies of Acorn Stash. Change finish or printing',
+  'Foil, 9,999 copies of Acorn Stash. Change finish or printing',
   'Add a foil copy of Acorn Stash',
 ];
 const ZOOMS = [0.5, 0.75, 1, 1.5, 2];
@@ -127,9 +127,9 @@ async function expectAllStates(page: Page, tile: Locator, min: number, at: strin
     const steps = g.controls.some((c) => c.name === BAR[0]);
     const names = steps
       ? BAR
-      : ['Foil, 9999 copies of Acorn Stash. Change copies, finish or printing'];
+      : ['Foil, 9,999 copies of Acorn Stash. Change copies, finish or printing'];
     expect(g.controls.map((c) => c.name)).toEqual(flipFits ? ['Flip card', ...names] : names);
-    expect(g.counts, `${at}, ${state}: the bar's count`).toEqual(['9.9K']);
+    expect(g.counts, `${at}, ${state}: the bar's count`).toEqual(['9,999']);
     expect(g.bar!.bottom - g.bar!.top, `${at}, ${state}: the bar's height`).toBeCloseTo(min, 0);
   }
   await tile.locator('.card-open').blur();

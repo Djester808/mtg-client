@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CommonModule, DOCUMENT } from '@angular/common';
 import {
   AfterViewChecked,
@@ -26,7 +27,6 @@ import {
   finishInfo,
   finishQuantity,
   ownedFinishes,
-  shortCount,
 } from '../../models/card-finishes';
 import { CardFinish } from '../../models/collection.models';
 import { SelectMenuComponent, SelectMenuOption } from '../select-menu/select-menu.component';
@@ -219,14 +219,14 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   private show(finish: FinishInfo): void {
     this.shown = finish;
     this.shownCount = this.count(finish.value);
-    this.displayCount = shortCount(this.shownCount);
+    this.displayCount = formatCount(this.shownCount);
     const now = this.printings.find((p) => p.value === this.printing);
     this.finishItems = [
       ...this.listed.map((f) => ({
         id: f.value,
         label: f.label,
         glyph: f.glyph ?? '',
-        value: `${this.count(f.value)}`,
+        value: formatCount(this.count(f.value)),
         name: this.spoken(f),
         checked: f === finish,
       })),
@@ -337,7 +337,7 @@ export class FinishCounterComponent implements OnChanges, AfterViewInit, AfterVi
   /** "Foil, 2 copies": what the count's live region says when it changes. */
   spoken(info: FinishInfo): string {
     const n = this.count(info.value);
-    return `${info.label}, ${n} ${n === 1 ? 'copy' : 'copies'}`;
+    return `${info.label}, ${formatCount(n)} ${n === 1 ? 'copy' : 'copies'}`;
   }
 
   readonly info = finishInfo;

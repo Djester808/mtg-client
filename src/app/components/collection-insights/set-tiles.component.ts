@@ -1,3 +1,4 @@
+import { DecimalPipe } from '@angular/common';
 import { ChartMarkDirective } from '../collection-insights/chart-actions';
 import { openMark } from '../stats-chart/chart-mark';
 import {
@@ -62,6 +63,7 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
   selector: 'app-set-tiles',
   standalone: true,
   imports: [
+    DecimalPipe,
     InsightTableComponent,
     ChartMarkDirective,
     SetIconComponent,

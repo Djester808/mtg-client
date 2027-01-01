@@ -7,7 +7,7 @@
   role="group"
   [attr.aria-label]="'Copies' + of"
   [attr.data-finish]="shown.value"
-  [attr.data-length]="displayCount.length + (displayCount.endsWith('K') ? 'K' : '')"
+  [attr.data-length]="displayCount.length"
 >
   <button
     type="button"
@@ -76,7 +76,7 @@
       <i class="bi bi-dash-lg" aria-hidden="true"></i>
     </button>
     <span class="fc-count" aria-hidden="true" [class.is-busy]="isBusy(finish)">
-      <span class="fc-num">{{ count(finish) }}</span>
+      <span class="fc-num">{{ count(finish) | number }}</span>
     </span>
     <button
       type="button"
@@ -116,7 +116,7 @@
           <i class="bi bi-dash-lg" aria-hidden="true"></i>
         </button>
         <output class="fc-count" [class.is-busy]="isBusy(info.value)" aria-live="polite"
-          ><span class="fc-num" aria-hidden="true">{{ count(info.value) }}</span
+          ><span class="fc-num" aria-hidden="true">{{ count(info.value) | number }}</span
           ><span class="sr-only">{{ spoken(info) }}</span></output
         >
         <button

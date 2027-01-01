@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { CommonModule } from '@angular/common';
 import {
   ChangeDetectionStrategy,
@@ -35,7 +36,7 @@ interface PendingDelete extends StorageLocation {
 /** What the delete confirm says will happen to the cards in the location. */
 export function deleteMessage(cards: number): string {
   if (cards === 0) return 'No cards are in this location. This can’t be undone.';
-  return `${cards} ${cards === 1 ? 'card' : 'cards'} will have no location. This can’t be undone.`;
+  return `${formatCount(cards)} ${cards === 1 ? 'card' : 'cards'} will have no location. This can’t be undone.`;
 }
 
 /**

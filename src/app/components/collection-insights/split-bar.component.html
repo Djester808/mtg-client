@@ -31,7 +31,7 @@
       (blur)="active.set(null)"
       (keydown.escape)="active.set(null)"
       ><i [style.background]="segment.color"></i>{{ segment.label }}
-      <b>{{ segment.value.toLocaleString('en-US') }}</b></span
+      <b>{{ segment.value | number }}</b></span
     >
   }
 </div>

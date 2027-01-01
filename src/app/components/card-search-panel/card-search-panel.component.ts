@@ -1,3 +1,4 @@
+import { formatCount } from '../../utils/format-count';
 import { BoardKey } from '../board-switch/board-switch.component';
 import { CardActionsComponent } from '../card-actions/card-actions.component';
 import { BuildSearchToolsComponent } from './build-search-tools.component';
@@ -383,7 +384,7 @@ export class CardSearchPanelComponent extends CardSearchBase implements OnInit, 
     if (!this.answeredByFilter || !this.searched || this.loading) return '';
     if (this.searchError) return 'Search failed';
     const noun = this.results.length === 1 ? ' result' : ' results';
-    return this.results.length + (this.hasMore ? '+' : '') + noun;
+    return formatCount(this.results.length) + (this.hasMore ? '+' : '') + noun;
   }
 
   /** The pending search was typed, and the reader has not turned to anything else since. */

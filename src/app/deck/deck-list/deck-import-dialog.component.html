@@ -45,7 +45,7 @@
               <ul>
                 @for (row of group.rows; track row.line) {
                   <li [attr.data-line]="row.line">
-                    <span class="line-number">Line {{ row.line }}</span>
+                    <span class="line-number">Line {{ row.line | number }}</span>
                     <div>
                       <strong>{{ row.text }}</strong>
                       @for (message of row.messages; track message) {

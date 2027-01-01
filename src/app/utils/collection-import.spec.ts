@@ -209,7 +209,7 @@ describe('collection import rows', () => {
       'Skipped: 1 needs a printing, 1 not found, 1 bad, 1 left out.',
     );
     expect(importSkipNote({ ...tally, open: 3 })).toBe('Skipped: 3 need a printing.');
-    expect(importSkipNote({ ...tally, notFound: 5000 })).toBe('Skipped: 5000 not found.');
+    expect(importSkipNote({ ...tally, notFound: 5000 })).toBe('Skipped: 5,000 not found.');
     expect(importSkipNote({ ...tally, invalid: 2 })).toBe('Skipped: 2 bad.');
     expect(importSkipNote(tally, 2)).toBe('Skipped: 2 left out.');
   });

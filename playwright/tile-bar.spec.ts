@@ -888,12 +888,12 @@ async function expectBarFits(bar: Locator, ctl: number, copies: number, at: stri
     else expectAtLeastPx(b.w, ctl, at, true);
     expect(b.hit, at).toBe(true);
   }
-  expect(seen.text, at).toBe(copies === 9999 ? '9.9K' : String(copies));
+  expect(seen.text, at).toBe(copies === 9999 ? '9,999' : String(copies));
   expect(seen.whole, at).toBe(true);
   expect(seen.size, at).toBeGreaterThanOrEqual(12);
   await expect(middle(bar)).toHaveAccessibleName(
     new RegExp(
-      copies +
+      (copies === 9999 ? '9,999' : copies) +
         ' copies of Arcane Signet. Change ' +
         (full ? '' : 'copies, ') +
         'finish or printing$',
@@ -1015,7 +1015,7 @@ test('at 320 px and double text both menus keep four digits and every control on
     const menu = menuOf(page);
     await settle(page);
     await expect(menu.getByRole('group')).toHaveCount(width === 80 ? 3 : 0);
-    await expect(menu.getByText('9999', { exact: true })).toBeVisible();
+    await expect(menu.getByText('9,999', { exact: true })).toBeVisible();
     const printing = menu.locator('[data-id=printing] .menu-value');
     await expect(printing).toHaveText('SLD #589');
     const value = (await printing.boundingBox())!;

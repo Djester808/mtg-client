@@ -1,6 +1,6 @@
 <ng-container *ngIf="total">
   <span class="count-tab-face" aria-hidden="true"
-    ><span class="count-tab-total">{{ total }}</span
+    ><span class="count-tab-total">{{ total | number }}</span
     ><span class="count-tab-glyph" *ngFor="let f of marks.shown" [attr.data-finish]="f.value">{{
       f.glyph
     }}</span

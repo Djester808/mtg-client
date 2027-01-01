@@ -1,7 +1,7 @@
 <div class="modal-printings-header">
   <span class="modal-printings-title">
     Printings
-    <span class="modal-printings-count" *ngIf="printings.length">({{ printings.length }})</span>
+    <span class="modal-printings-count" *ngIf="printings.length">({{ printings.length | number }})</span>
     <span class="modal-printings-loading" *ngIf="!printings.length">{{
       loaded ? 'none found' : 'loading…'
     }}</span>
@@ -12,7 +12,7 @@
        the dialog; its title says why it does nothing. -->
   <span class="carousel-nav" *ngIf="paged">
     <span class="carousel-page-label"
-      >{{ start + 1 }}–{{ start + slice.length }} of {{ printings.length }}</span
+      >{{ start + 1 | number }}–{{ start + slice.length | number }} of {{ printings.length | number }}</span
     >
     <button
       type="button"

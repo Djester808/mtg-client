@@ -1,3 +1,4 @@
+import { formatCount } from '../utils/format-count';
 import { SeenCard, seenParams } from '../utils/seen-cards';
 import { finishTotal } from '../models/card-finishes';
 import { CollectionUndoService } from './collection-undo.service';
@@ -358,7 +359,7 @@ export class DeckApiService {
           this.undo.accept(
             r.headers,
             owner,
-            name + ': ' + count + (count === 1 ? ' copy' : ' copies'),
+            name + ': ' + formatCount(count) + (count === 1 ? ' copy' : ' copies'),
             cardId,
           );
         }),

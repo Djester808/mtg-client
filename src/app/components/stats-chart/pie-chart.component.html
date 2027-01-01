@@ -55,7 +55,7 @@
       <span class="pc-label">{{ s.label }}</span>
       @if (breakdown != null) {
         <span class="pc-numbers">
-          <strong class="pc-count">{{ s.value.toLocaleString('en-US') }}</strong>
+          <strong class="pc-count">{{ s.value | number }}</strong>
           <span class="pc-pct">{{ s.shareText }}</span>
         </span>
       } @else {
