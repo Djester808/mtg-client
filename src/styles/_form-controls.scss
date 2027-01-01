@@ -34,9 +34,10 @@
   overflow: auto;
   overscroll-behavior: contain;
   scroll-padding-block: 4px;
-  // Eight single-line rows plus the list's padding and border. The dvh cap keeps it
-  // clear of a soft keyboard that leaves innerHeight as it was.
-  max-height: min(calc(8 * var(--ctl-h) + 10px), 42dvh, var(--space));
+  // Eight and a half single-line rows under the list's top padding and border (the half row
+  // says there are more). The dvh cap keeps it clear of a soft keyboard that leaves
+  // innerHeight as it was.
+  max-height: min(calc(8.5 * var(--ctl-h) + 6px), 42dvh, var(--space));
   &.above {
     top: auto;
     bottom: var(--anchor);

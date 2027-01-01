@@ -900,15 +900,46 @@ test('the tag list keeps up with a slow answer', async ({ page, context }) => {
   await expect.poll(() => sent.length).toBe(1);
   expect(sent[0]['tag']).toBe('ra');
 
+  // No saved name starts so: one line under the field says what to do, over no button.
+  await tag.fill('zebra');
+  const line = dialog.locator('app-suggest-field .line');
+  await expect(line).toHaveText('No saved tag. Add tag makes it.');
+  expect((await rect(line)).top).toBeGreaterThanOrEqual((await rect(tag)).bottom);
+  expect((await rect(line)).bottom).toBeLessThanOrEqual((await rect(add)).top);
+  expect(await uncovered(add)).toBe(true);
+
   // A failed load: one line under the field, there while more is typed.
   saved = null;
   await tag.fill('x');
-  const failed = dialog.getByText('Could not load tags.');
+  const failed = line.filter({ hasText: 'Could not load tags.' });
   await expect(failed).toBeVisible();
   expect(await uncovered(add)).toBe(true);
   expect((await rect(failed)).top).toBeGreaterThanOrEqual((await rect(tag)).bottom);
   await tag.press('y');
   expect(await failed.count()).toBe(1);
+});
+
+// CLAUDE.md "After 8 and a half rows it scrolls": the half row says there are more.
+test('the tag list shows eight and a half rows before it scrolls', async ({
+  page,
+  context,
+}, info) => {
+  test.skip(page.viewportSize()!.width < 640, 'a phone list also stops short of the keyboard');
+  await openScreen(page, context, 'binder');
+  await answerTags(page, () => Array.from({ length: 12 }, (_, i) => 'Ramp ' + i));
+  const dialog = await openBulk(page);
+  await dialog.locator('input[name="tag"]').press('r');
+  const list = page.getByRole('listbox', { name: 'Saved tags' });
+  await expect(list.getByRole('option')).toHaveCount(12);
+  await settle(page);
+  // What shows under the list's top padding, in rows.
+  const shown = await list.evaluate(
+    (el) => el.clientHeight - parseFloat(getComputedStyle(el).paddingTop),
+  );
+  expect(shown / ctlHeight(!!info.project.use.hasTouch, page.viewportSize()!.width)).toBeCloseTo(
+    8.5,
+    1,
+  );
 });
 
 test('a count the Move window cannot send says what to enter', async ({ page, context }) => {
