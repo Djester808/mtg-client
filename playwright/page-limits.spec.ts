@@ -37,7 +37,8 @@ interface Known {
   auth?: Auth;
   /** What the limit counts today, by size: one more fails, and one fewer asks for a new number. */
   count?: Partial<Record<Size, number>>;
-  note: `to file: ${string}`;
+  /** The issue that holds the fault. */
+  note: `MtgEngine#${number}${string}`;
 }
 
 interface Row {
@@ -60,19 +61,16 @@ interface Row {
 
 const route = (id: string): SnapshotRoute => ROUTES.find((r) => r.id === id)!;
 const signIn = (r: SnapshotRoute): SnapshotRoute => ({ ...r, signedIn: true });
-const REDESIGN = 'to file: redesign waiting in MtgEngine#1200';
+const REDESIGN = 'MtgEngine#1200: redesign waiting';
+const WEAK = 'MtgEngine#1205';
 const headings = (keys: string[], note: Known['note'], extra: Partial<Known> = {}): Known[] =>
   keys.map((key) => ({ rule: 'weak-heading', key, note, ...extra }));
 
-// Back counts: it is a button in the header like the others.
-const DECK_HEADER: Known[] = [
-  {
-    rule: 'header-buttons',
-    key: 'Add cards',
-    count: { '375': 7, '1280': 9 },
-    note: 'to file: the deck header carries 7 buttons on a phone and 9 on a desktop',
-  },
-];
+/** The collection and deck headers of a phone carry five commands by the owner's choice. */
+const APPROVED_HEADER: Row['higher'] = {
+  limit: { headerButtons: { phone: 5, desktop: 6 } },
+  why: 'header approved by the owner, 2026-12-28; may not grow',
+};
 
 const TABLE: Row[] = [
   {
@@ -86,51 +84,35 @@ const TABLE: Row[] = [
     page: 'Collections',
     screen: 'collections',
     header: '.list-header',
-    atLeast: { controls: 3, headings: 1, header: 2 },
+    atLeast: { controls: 3, headings: 1, header: 1 },
   },
   {
     page: 'A collection',
     screen: 'binder',
     header: '.detail-header',
-    atLeast: { controls: 8, headings: 1, header: 7 },
-    known: [
-      {
-        rule: 'header-buttons',
-        key: 'Add cards',
-        count: { '375': 8, '1280': 8 },
-        note: 'to file: the collection header carries 8 buttons',
-      },
-    ],
+    atLeast: { controls: 8, headings: 1, header: 5 },
+    higher: APPROVED_HEADER,
   },
   {
     page: 'Decks',
     screen: 'decks',
     header: '.list-header',
-    atLeast: { controls: 4, headings: 1, header: 4 },
-    known: [
-      {
-        rule: 'header-buttons',
-        key: 'New Deck',
-        sizes: ['375'],
-        count: { '375': 4 },
-        note: 'to file: the Decks header carries 4 buttons on a phone',
-      },
-    ],
+    atLeast: { controls: 4, headings: 1, header: 3 },
   },
   {
     page: 'A deck',
     screen: 'deck',
     header: '.detail-header',
-    atLeast: { controls: 8, headings: 1, header: 7 },
-    known: DECK_HEADER,
+    atLeast: { controls: 8, headings: 1, header: 5 },
+    higher: APPROVED_HEADER,
   },
   {
     page: 'A deck, Commander panel',
     screen: 'deck',
     header: '.detail-header',
     open: { button: /^Commander:/, panel: '.side-panel.is-open' },
-    atLeast: { controls: 8, headings: 1, header: 7 },
-    known: DECK_HEADER,
+    atLeast: { controls: 8, headings: 1, header: 5 },
+    higher: APPROVED_HEADER,
   },
   {
     page: 'Commanders',
@@ -143,11 +125,7 @@ const TABLE: Row[] = [
     route: COMMANDER_ROUTE,
     header: '.cd-hero',
     atLeast: { controls: 10, headings: 5 },
-    known: headings(
-      ['Atraxa'],
-      'to file: on a phone the commander name is no stronger than the number under it',
-      { sizes: ['375'] },
-    ),
+    known: headings(['Atraxa'], WEAK, { sizes: ['375'] }),
   },
   {
     page: 'Explore',
@@ -167,19 +145,16 @@ const TABLE: Row[] = [
     route: { id: 'forum-post', path: '/forum/' + FORUM_POST, ready: 'app-forum-detail h1' },
     auth: ['out', 'in'],
     header: 'header.detail-header',
-    atLeast: { controls: 2, headings: 2, header: 1 },
+    atLeast: { controls: 2, headings: 2 },
     known: [
       {
         rule: 'primary',
         key: 'Post Comment',
         auth: 'in',
         count: { '375': 2, '1280': 2 },
-        note: 'to file: Copy to My Decks and Post Comment are both purple',
+        note: WEAK,
       },
-      ...headings(
-        ['Mana Curve', 'Card Types', 'Comments'],
-        'to file: the shared deck panel headings are 12 px',
-      ),
+      ...headings(['Mana Curve', 'Card Types', 'Comments'], WEAK),
     ],
   },
   {
@@ -199,7 +174,7 @@ const TABLE: Row[] = [
     route: route('kb'),
     header: 'header.kb-top',
     atLeast: { controls: 6, headings: 1 },
-    known: headings(['MTG Rules'], 'to file: the Rules page title is 13 px and not bold'),
+    known: headings(['MTG Rules'], WEAK),
   },
   {
     page: 'Players',
@@ -213,7 +188,7 @@ const TABLE: Row[] = [
     auth: ['out', 'in'],
     header: 'header.up-hero',
     atLeast: { controls: 2, headings: 2 },
-    known: headings(['Colours played'], 'to file: the profile section heading is 12 px'),
+    known: headings(['Colours played'], WEAK),
   },
   // Profile, Settings, Security, Sign in and Create account have a redesign waiting
   // (MtgEngine#1200): they are measured as they are today.
@@ -378,7 +353,7 @@ test.describe('page limits', () => {
         rule: 'header-buttons',
         key: 'Add',
         count: { '375': 7 },
-        note: 'to file: a built example',
+        note: 'MtgEngine#1: a built example',
       },
     ];
     const found = (count: number): Finding[] => [
@@ -389,7 +364,7 @@ test.describe('page limits', () => {
       'header-buttons: 8 today, the known fault says 7 — Back | Add',
     ]);
     expect(unexpected([], known, '375')).toEqual([
-      'fixed: take it off the list — header-buttons "Add" (to file: a built example)',
+      'fixed: take it off the list — header-buttons "Add" (MtgEngine#1: a built example)',
     ]);
     expect(unexpected(found(7), [], '375')).toEqual(['header-buttons: 7 buttons — Back | Add']);
   });
@@ -430,25 +405,24 @@ test.describe('page limits can fail', () => {
     expect((await built(page, header(most + 1), 'header'))[0]).toContain('header-buttons: b0');
   });
 
-  test('header-buttons: the deck header before mtg-client#424', async ({ page }, info) => {
-    // deck-detail.component.html at 1f159bac, the commit before mtg-client#424: a phone left
-    // out Rename and the tag summary.
+  test('header-buttons: the deck header of 2026-12-30', async ({ page }, info) => {
+    // deck-detail.component.html at f3a48c37, the header MtgEngine#1165 was filed about: a
+    // phone had no Commander button and no Publish. The name block's controls do not count.
     const phone = SIZES[info.project.name] === '375';
-    const names = ['Back to decks', 'Set a cover image', 'Commander · 5 to fix', 'Insights'].concat(
-      phone
-        ? ['Commander: Brinelin, the Moon Kraken', 'More', 'Add cards']
-        : ['Rename deck', '+30 tags', 'Commander: Brinelin, the Moon Kraken', 'More', 'Add cards'],
-    );
+    const button = (n: string, cls = '') => `<button class="${cls}">${n}</button>`;
+    const commands = ['Commander format', '5 to fix', 'Insights', 'More', 'Add cards'];
+    if (!phone) commands.push('Commander: Brinelin', 'Publish');
     const old =
       '<header style="display:flex;flex-wrap:wrap;gap:8px">' +
-      names
-        .map((n) => `<button${n === 'Add cards' ? ` style="${PURPLE}"` : ''}>${n}</button>`)
-        .join('') +
+      button('Decks', 'back-btn') +
+      button('Cover', 'header-cover') +
+      `<div class="deck-identity">${button('Rename deck')}${button('+ tag')}</div>` +
+      commands.map((n) => button(n)).join('') +
       '</header>';
     await built(page, old, 'header');
     const { findings } = await measureLimits(page, 'header');
     expect(findings).toEqual([
-      expect.objectContaining({ rule: 'header-buttons', count: phone ? 7 : 9 }),
+      expect.objectContaining({ rule: 'header-buttons', count: phone ? 5 : 7 }),
     ]);
   });
 

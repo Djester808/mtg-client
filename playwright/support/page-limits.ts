@@ -124,7 +124,13 @@ function read(
         if (!headerSelector) return null;
         const host = document.querySelector(headerSelector);
         if (!host) throw new Error('no header ' + headerSelector);
-        return buttons(host).map(label);
+        // Commands only: the way back, the cover picture and what sits in the name block (its
+        // pencil, its tag chip, the eye on its value) belong to the name.
+        return buttons(host)
+          .filter(
+            (el) => !el.closest('.back-btn,.header-cover,.header-title,.tools-lead,.deck-identity'),
+          )
+          .map(label);
       };
 
       // Text, pictures and controls, each with its box: what a strip of a row may hold.
@@ -285,14 +291,9 @@ async function weakHeadings(page: Page, minPx: number) {
       );
     };
     const headings = all.filter(drawn);
-    const found: { name: string; detail: string }[] = [];
-    for (const heading of headings) {
-      const hs = getComputedStyle(heading);
-      const size = parseFloat(hs.fontSize);
-      const weight = Number(hs.fontWeight);
-      const name = (heading.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+    /** The nearest text below, within the closest block that holds any. */
+    const textUnder = (heading: Element) => {
       const own = heading.getBoundingClientRect();
-      // The nearest text below, within the closest block that holds any.
       let under: Element | null = null;
       for (let box = heading.parentElement; box && !under; box = box.parentElement) {
         let top = Infinity;
@@ -312,6 +313,15 @@ async function weakHeadings(page: Page, minPx: number) {
         }
         if (box === document.body) break;
       }
+      return under;
+    };
+    const found: { name: string; detail: string }[] = [];
+    for (const heading of headings) {
+      const hs = getComputedStyle(heading);
+      const size = parseFloat(hs.fontSize);
+      const weight = Number(hs.fontWeight);
+      const name = (heading.textContent ?? '').replace(/\s+/g, ' ').trim().slice(0, 40);
+      const under = textUnder(heading);
       const us = under && getComputedStyle(under);
       const below = us ? `${parseFloat(us.fontSize)} px ${us.fontWeight}` : 'nothing';
       const stronger = !us || size > parseFloat(us.fontSize) || weight > Number(us.fontWeight);
