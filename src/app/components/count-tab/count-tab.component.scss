@@ -83,9 +83,9 @@
   color: var(--count-tab-etched);
 }
 
-// The exact split. It shows while the tile is hovered or holds keyboard focus (the page sets
-// --count-tab-tip to `visible` on the tab), while the pointer is on the tab, and after a long
-// press. Hidden, it is not drawn at all, so it never counts as text over the card. A host whose
+// The exact split. It shows while the tile holds keyboard focus or is hovered in select mode
+// (the page sets --count-tab-tip to `visible` on the tab), while the pointer rests on the tab,
+// and after a long press. Hidden, it is not drawn at all, so it never counts as text over the card. A host whose
 // card raises a strip of finish counts sets it back to `hidden` while the strip is up
 // (count-tab-yields-to-strip in _add-controls.scss, MtgEngine#715).
 .count-tab-tip {
@@ -133,6 +133,11 @@
 @include can-hover {
   :host(:hover) {
     --count-tab-tip: visible;
+  }
+
+  // Only the way in waits: with the pointer gone, or after Escape, the tip goes at once.
+  :host(:hover:not(.is-dismissed)) .count-tab-tip {
+    transition: visibility 0s var(--count-tab-tip-wait);
   }
 }
 
