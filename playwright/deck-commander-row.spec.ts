@@ -230,7 +230,7 @@ for (const [width, count, name, names, face, scale] of [
     expect.soft(await row(page), 'cancel').toEqual(baseline);
     for (const [press, panel] of [
       ['.tool-btn--cmdr', '.cp-panel'],
-      ['.deck-insights-btn', '.stats-section'],
+      ['.deck-insights-btn', 'app-deck-insights'],
     ]) {
       const visible = '.side-panel.is-open ' + panel;
       await holdsStill(page, { press, visible });
