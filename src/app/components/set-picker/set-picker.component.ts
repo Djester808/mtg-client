@@ -51,9 +51,12 @@ export class SetPickerComponent {
   }
 
   private memo?: { sets: SetSummaryDto[]; codeOnly: boolean; options: SelectMenuOption[] };
-  /** Empty after a failure: the list then holds the reason and Try again. */
+  private static readonly NONE: SelectMenuOption[] = [];
+
+  /** Empty after a failure (the list then holds the reason and Try again), and with no set
+   * to offer or to clear, so the list says there are none. */
   get options(): SelectMenuOption[] {
-    if (this.failed) return [];
+    if (this.failed || (!this.sets.length && !this.value)) return SetPickerComponent.NONE;
     if (this.memo?.sets !== this.sets || this.memo.codeOnly !== this.codeOnly)
       this.memo = {
         sets: this.sets,

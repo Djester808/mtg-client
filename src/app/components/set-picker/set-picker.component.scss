@@ -1,3 +1,4 @@
+@use '../../../styles/breakpoints' as *;
 @use '../../../styles/controls' as *;
 
 :host {
@@ -7,10 +8,27 @@
   min-width: 0;
   max-width: 100%;
 }
+// Room for a code and a set's name. The limit is on the host too, or a wrapped name leaves
+// the clear button standing away from the field.
 app-select-menu {
+  --asm-button-max: 320px;
   min-width: 0;
+  max-width: 320px;
 }
 .set-clear {
   @include ctl-in-field;
   flex: none;
+}
+// Large text on a phone leaves the name a word a line. The field takes the whole row, with
+// clear under it, and gives up the symbol, which every row of the list still draws.
+@include upto($bp-phone) {
+  :host-context([data-large-text]) {
+    flex-direction: column;
+  }
+  :host-context([data-large-text]) app-select-menu {
+    --asm-pad-x: 8px;
+  }
+  :host-context([data-large-text]) app-select-menu ::ng-deep .asm-btn app-set-icon {
+    display: none;
+  }
 }

@@ -176,6 +176,14 @@ app-search-clear {
   flex-shrink: 0;
 }
 
+// With a set chosen, the set and Sort can take a line each here, and the rule between them
+// would stand alone.
+@include upto($bp-nav) {
+  .filter-divider {
+    display: none;
+  }
+}
+
 // Color pips
 .color-pip {
   width: 26px;

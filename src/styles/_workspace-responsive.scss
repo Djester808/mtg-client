@@ -1490,6 +1490,8 @@ $board-full-names: 1100px;
       app-card-search-panel app-filter-facets .fx-last:has(.set-clear),
       :root[data-large-text] app-card-search-panel app-filter-facets .fx-last {
         @include stack-add-cards-set;
+        // A line of its own: stacked beside the rarities it left them out in a column.
+        flex-basis: 100%;
       }
     }
   }

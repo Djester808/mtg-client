@@ -89,30 +89,32 @@ describe('HomeComponent — search flags', () => {
     expect(component.sortDir).toBe(direction);
   });
 
-  it('says the set button is current only while a set is chosen', () => {
-    const button = (fixture.nativeElement as HTMLElement).querySelector('.set-trigger')!;
-    expect(button.getAttribute('aria-current')).toBeNull();
+  /** The set picker's button, and the list it opens (lifted to the body). */
+  const setButton = () =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLButtonElement>(
+      'app-set-picker .asm-btn',
+    )!;
+  const setMenu = () => document.querySelector<HTMLElement>('.asm-menu')!;
 
+  it('names the set button after the chosen set, with a clear button only then', () => {
+    const host: HTMLElement = fixture.nativeElement;
+    expect(setButton().getAttribute('aria-label')).toBe('Set: All sets');
+    expect(host.querySelector('.set-clear')).toBeNull();
+
+    component.allSets = [{ code: 'blb', name: 'Bloomburrow', cardCount: 1, releasedAt: null }];
     component.activeSet = 'blb';
     fixture.changeDetectorRef.markForCheck();
     fixture.detectChanges();
+    expect(setButton().getAttribute('aria-label')).toBe('Set: BLB · Bloomburrow');
 
-    expect(button.getAttribute('aria-current')).toBe('true');
+    host.querySelector<HTMLButtonElement>('.set-clear')!.click();
+    fixture.detectChanges();
+    expect(component.activeSet).toBeNull();
+    expect(host.querySelector('.set-clear')).toBeNull();
+    expect(document.activeElement).toBe(setButton());
   });
 
   // ---- Initial state ------------------------------------------
-
-  it('All Sets closes on a tap on the blank part of its own wrapper', () => {
-    const host: HTMLElement = fixture.nativeElement;
-    host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
-    fixture.detectChanges();
-
-    // At large text on a phone the wrapper is the picker's backdrop.
-    host.querySelector<HTMLElement>('.set-dropdown-wrap')!.click();
-    fixture.detectChanges();
-
-    expect(host.querySelector('.set-dropdown')).toBeNull();
-  });
 
   for (const sets of [false, true]) {
     it(
@@ -136,25 +138,27 @@ describe('HomeComponent — search flags', () => {
         component.toggleColor('G');
         component.searchText.setValue('bolt');
         tick(400);
-        if (sets) host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+        if (sets) setButton().click();
         fixture.detectChanges();
+        const page = () => (sets ? setMenu() : host);
         const empty = sets ? 'No sets to show' : 'No cards found';
-        expect(host.textContent).not.toContain(empty);
-        expect(host.querySelector('.empty-sub')?.textContent).toBe(
+        expect(page().textContent).not.toContain(empty);
+        expect(page().querySelector('.empty-sub')?.textContent).toBe(
           'Too many requests. Try again in 37 seconds.',
         );
-        expect(host.textContent).toContain(sets ? "Sets didn't load" : "Search didn't work");
+        expect(page().textContent).toContain(sets ? "Sets didn't load" : "Search didn't work");
         tick(37000); // Try again is held for the wait.
         fixture.detectChanges();
-        host.querySelector<HTMLButtonElement>('app-load-error button')!.click();
+        page().querySelector<HTMLButtonElement>('app-load-error button')!.click();
         tick(400);
         fixture.detectChanges();
         expect(request.calls.allArgs()).toEqual([
           request.calls.first().args,
           request.calls.first().args,
         ]);
-        expect(host.textContent).toContain(empty);
-        expect(host.querySelector('app-load-error')).toBeNull();
+        expect(page().textContent).toContain(empty);
+        expect(page().querySelector('app-load-error')).toBeNull();
+        tick(1000);
       }),
     );
   }
@@ -192,41 +196,28 @@ describe('HomeComponent — search flags', () => {
   }));
 
   it('distinguishes no sets from no matches', fakeAsync(() => {
-    const host: HTMLElement = fixture.nativeElement;
-    host.querySelector<HTMLButtonElement>('.set-trigger')!.click();
+    setButton().click();
     fixture.detectChanges();
-    const message = () => host.querySelector('.set-no-results')!.textContent!.trim();
+    const message = () => setMenu().querySelector('.app-menu-empty')!.textContent!.trim();
     expect(message()).toBe('No sets to show');
-    tick();
-    const input = host.querySelector<HTMLInputElement>('.set-search-input')!;
+    setButton().click();
+    component.allSets = Array.from({ length: 12 }, (_, i) => ({
+      code: 's' + (i + 10),
+      name: 'Set ' + i,
+      cardCount: 1,
+      releasedAt: null,
+    }));
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    setButton().click();
+    fixture.detectChanges();
+    const input = setMenu().querySelector('input')!;
     input.value = 'Ixalan';
     input.dispatchEvent(new Event('input'));
     fixture.detectChanges();
-    expect(message()).toBe('No sets match "Ixalan"');
+    expect(message()).toBe('No match');
+    setButton().click();
     tick(1000);
-  }));
-
-  it('All Sets toggles its list on a second click and closes outside', fakeAsync(() => {
-    const host: HTMLElement = fixture.nativeElement;
-    const button = host.querySelector<HTMLButtonElement>('.set-trigger')!;
-    const check = (open: boolean) => {
-      fixture.detectChanges();
-      const list = host.querySelector('.set-dropdown');
-      expect(button.getAttribute('aria-expanded')).toBe(String(open));
-      expect(!!list).toBe(open);
-      expect(button.getAttribute('aria-controls')).toBe(open ? list!.id : null);
-      if (open) expect(list!.id).toBeTruthy();
-    };
-    check(false);
-    button.focus();
-    button.click();
-    check(true);
-    button.click();
-    check(false);
-    button.click();
-    check(true);
-    document.body.click();
-    check(false);
   }));
 
   it('names the page in one heading, for screen readers and route-change focus', () => {
@@ -540,7 +531,7 @@ describe('HomeComponent — query builder', () => {
   }));
 
   it('sends only set token when there is no text', fakeAsync(() => {
-    component.selectSetFromDrop('dom');
+    component.chooseSet('dom');
     tick(400);
     const query: string = gameApi.searchCards.calls.mostRecent().args[0];
     expect(query).toBe('s:dom');
