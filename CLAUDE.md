@@ -117,9 +117,18 @@ drag interactions, empty and error states. A feature that works at 1440px is not
   the…" on every row is not a list. Give the text the width first (move the badge, drop
   the caption), then a smaller size, then a horizontal pan.
 - **A caption whose control already says the word goes** (Format, Tags).
+- **A side panel lies over the board and reserves scroll room; nothing moves** when it opens or
+  closes. `playwright/holds-still.spec.ts` proves it.
 - **Side panels are full-screen sheets below `$bp-phone`**, inset under the navbar so nav
   stays reachable, and raised over the page header — a sheet's own `z-index` is spent
-  inside its parent's stacking context, so raise the parent (`.detail-body:has(> .is-open)`).
+  inside its parent's stacking context, so raise the parent.
+- **Limits per page** (`playwright/page-limits.spec.ts`, one row per main page):
+  - One purple main button.
+  - Header buttons: at most 6 on a desktop and 3 on a phone. No two open the same panel and tab.
+  - No gap over 40% of a row between two controls, unless they are its left and right groups.
+  - No panel over half empty while its content scrolls, is cut or wraps.
+  - A heading is at least 14 px, and larger or bolder than the text under it.
+  - A higher limit in the spec has its reason beside it; a known fault has its issue.
 - **Tap targets ≥ `$tap-min`** for anything primary. Density exceptions are deliberate and
   counted by the audit, never accidental.
 - **Touch, not hover.** Anything reachable only through `:hover` does not exist in the
