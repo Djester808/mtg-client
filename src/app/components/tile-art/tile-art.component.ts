@@ -41,7 +41,7 @@ import { coverArt } from '../../utils/cover-art';
     }
     @if (missing) {
       @if (name) {
-        <span class="message"
+        <span class="message" [class.waiting]="!failed()"
           ><b>{{ name }}</b>
           @if (failed()) {
             <span>Picture didn't load</span>
@@ -114,9 +114,21 @@ import { coverArt } from '../../utils/cover-art';
       padding: var(--tile-name-top, 8px) 8px 8px;
     }
     /* A face with room takes the reader's text size; the cap above is for thumbnails. */
-    @container (width >= 160px) {
+    @container (width >= 150px) {
       :host([framed].fixed-face) .message {
         font-size: calc(12px * var(--text-scale, 1));
+      }
+    }
+    /* The narrowest of those faces: full size up to 160% text, held there past it, with the
+       sides drawn in so "Krallenhorde" stays one word. No extra 10% on a large-text name,
+       which wraps a two-faced one past the bottom. */
+    @container (150px <= width < 160px) {
+      :host([framed].fixed-face) .message {
+        font-size: min(calc(12px * var(--text-scale, 1)), 12.8cqw);
+        padding-inline: 4px;
+      }
+      :host-context([data-large-text]).fixed-face .message b {
+        font-size: inherit;
       }
     }
     @container (width < 150px) {
@@ -167,6 +179,10 @@ import { coverArt } from '../../utils/cover-art';
     /* The slot prints the name itself; the box says only that the picture failed. */
     :host(.captioned) b {
       display: none;
+    }
+    /* With the name outside the box, a waiting picture has nothing else to show. */
+    :host(.captioned) .message.waiting + i {
+      display: grid;
     }
     @container (width < 90px) {
       :host([framed]) .message span {
