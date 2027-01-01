@@ -149,3 +149,21 @@ describe('PieChartComponent', () => {
     expect(Math.round(gap)).toBe(8);
   });
 });
+
+// Moved from the stats chart's own floor checks when it stopped drawing pies (MtgEngine#1159).
+describe('PieChartComponent text floor', () => {
+  for (const scale of [1, 2])
+    it(`draws its labels and shares at the floor at ${scale * 100}% text`, () => {
+      const host = document.body.appendChild(document.createElement('div'));
+      host.style.setProperty('--text-scale', String(scale));
+      const fixture = TestBed.createComponent(PieChartComponent);
+      host.appendChild(fixture.nativeElement);
+      fixture.componentRef.setInput('slices', [{ label: 'Creatures', value: 31, color: 'red' }]);
+      fixture.detectChanges();
+      const sizes = ['.pc-label', '.pc-count', '.pc-pct'].map(
+        (c) => getComputedStyle(host.querySelector(c)!).fontSize,
+      );
+      host.remove();
+      expect(sizes).toEqual(Array(3).fill(`${12 * scale}px`));
+    });
+});

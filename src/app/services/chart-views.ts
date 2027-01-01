@@ -1,9 +1,9 @@
 export const views = {
-  bars: { name: 'Bars', icon: 'bi-bar-chart-fill bar-sideways', deck: 'Horizontal bars' },
-  columns: { name: 'Columns', icon: 'bi-bar-chart-fill', deck: 'Vertical bars' },
+  bars: { name: 'Bars', icon: 'bi-bar-chart-fill bar-sideways' },
+  columns: { name: 'Columns', icon: 'bi-bar-chart-fill' },
   line: { name: 'Line', icon: 'bi-graph-up' },
   runningTotal: { name: 'Running total', icon: 'bi-graph-up' },
-  donut: { name: 'Donut', icon: 'bi-pie-chart-fill', deck: 'Pie chart' },
+  donut: { name: 'Donut', icon: 'bi-pie-chart-fill' },
   icons: { name: 'Icons', icon: 'bi-grid-3x3-gap-fill' },
   tiles: { name: 'Tiles', icon: 'bi-grid-fill' },
   splitBar: { name: 'Split bar', icon: 'bi-distribute-horizontal' },
