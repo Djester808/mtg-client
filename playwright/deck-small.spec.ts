@@ -150,14 +150,19 @@ test('Build split keeps each board and its cards reachable', async ({ page, cont
           'aria-selected',
           'true',
         );
-        for (const button of [
-          menu,
-          page.getByRole('button', { name: 'Done' }),
-          rows.first().locator('.steps button').first(),
-        ]) {
+        for (const [name, button] of [
+          ['Board', menu],
+          ['Done', page.getByRole('button', { name: 'Done' })],
+          ['first step', rows.first().locator('.steps button').first()],
+        ] as const) {
           await button.click({ trial: true });
+          // A press or a hand-over still easing reads a hair under the settled size.
+          await settleLayout(page);
           const box = (await button.boundingBox())!;
-          expect(Math.min(box.height, box.width), where).toBeGreaterThanOrEqual(44);
+          expect(
+            Math.min(box.height, box.width),
+            `${where}: ${board}, ${name}`,
+          ).toBeGreaterThanOrEqual(44);
         }
       }
     },
