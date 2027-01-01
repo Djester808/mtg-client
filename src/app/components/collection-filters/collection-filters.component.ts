@@ -209,13 +209,20 @@ export class CollectionFiltersComponent
     );
   }
 
+  /** On its entry, but its page has not drawn it yet. */
+  private arriving = false;
+
   private openOnArrival(): void {
+    this.arriving = false;
     // A view taken down again by now has no popover to show.
     if (!this.panel.nativeElement.isConnected || !this.entry.waiting || this.expanded) return;
     // A reload with a dropdown open lands on its entry, above the panel's, and the dropdown
     // does not come back: step off it, and popped() opens the panel.
     if (history.state.dropdown !== undefined) return history.back();
-    this.toggle();
+    // The binder's header draws its tools unseen while it loads (MtgEngine#1194): a panel opened
+    // then takes no focus, the page's name takes it, and that closes the panel.
+    this.arriving = getComputedStyle(this.trigger.nativeElement).visibility === 'hidden';
+    if (!this.arriving) this.toggle();
   }
 
   /** Where the finger on the scrim came down. */
@@ -442,6 +449,8 @@ export class CollectionFiltersComponent
 
   /** New rows may not change the panel's size, so the pair is looked at again for them. */
   ngAfterViewChecked(): void {
+    // Out of the check, which opening would start again.
+    if (this.arriving) queueMicrotask(() => this.arriving && this.openOnArrival());
     if (!this.expanded || this.aligned === this.rows()) return;
     this.aligned = this.rows();
     this.alignPair();
