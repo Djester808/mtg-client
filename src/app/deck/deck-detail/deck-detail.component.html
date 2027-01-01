@@ -10,12 +10,16 @@
   </div>
 
   <!-- Header -->
+  <!-- While the deck is on its way the same header draws its stand-in, so nothing moves when it
+       arrives (MtgEngine#1194): what the list knows is shown, the rest keeps its room unseen. -->
   <header
+    *ngIf="{ deck: headerDeck$ | async } as head"
     class="detail-header"
     [class.compact]="compactHeader"
-    [class.has-commander]="hasCommander"
+    [class.has-commander]="hasCommanders(head.deck?.format ?? null)"
+    [class.is-awaited]="head.deck && isAwaited(head.deck)"
   >
-    <ng-container *ngIf="deck$ | async as deck; else loadingHeader">
+    <ng-container *ngIf="shownDeck(head.deck) as deck; else loadingHeader">
       <!-- Keep tab order in reading order in both the compact and wide headers. -->
       <div class="deck-line deck-line--title">
         <button class="back-btn" type="button" aria-label="Back to decks" (click)="goBack()">
@@ -30,6 +34,7 @@
           appNeedsConnection
           [attr.aria-label]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
           [title]="deck.coverUri ? 'Change cover image' : 'Set a cover image'"
+          [attr.inert]="isAwaited(deck) ? '' : null"
           (click)="openDetailCoverPicker(deck)"
         >
           <app-header-cover-art [uri]="deck.coverUri" />
@@ -41,10 +46,16 @@
           <div
             class="header-name-wrap"
             [class.is-renaming]="isRenaming"
+            [attr.inert]="isAwaited(deck) ? '' : null"
             (dblclick)="startRename(deck)"
             title="Double-click to rename"
           >
-            <h1 class="header-name">{{ deck.name }}</h1>
+            <h1
+              class="header-name"
+              [class.is-loading]="isAwaited(deck) && deck.name === 'Loading…'"
+            >
+              {{ deck.name }}
+            </h1>
             <button
               type="button"
               class="rename-btn"
@@ -170,7 +181,7 @@
             ></span
           >
         </button>
-        @if (!buildSpeaks) {
+        @if (!buildSpeaks && !isAwaited(deck)) {
           <app-deck-check-announcer
             [deckId]="deck.id"
             [status]="status(deck)"
@@ -206,8 +217,13 @@
         <span class="deck-totals">
           <!-- One run of text, so only a word space stands between the number and "cards". -->
           <span class="deck-count" [class.is-over]="countOver(deck)">
-            {{ countText(deck) }} {{ totalCount(deck) === 1 ? 'card' : 'cards'
-            }}<span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
+            <!-- A phone has no room for the word beside a target and a high price (#1191): "98/100"
+                 says it is a count of cards, and the word is still read. -->
+            {{ countText(deck) }}
+            <span [class.sr-only]="isPhone && countText(deck).includes('/')">{{
+              totalCount(deck) === 1 ? 'card' : 'cards'
+            }}</span
+            ><span class="sr-only" *ngIf="deckSize(deck, totalCount(deck)).wrong"
               >, wrong deck size</span
             >
           </span>
@@ -215,6 +231,7 @@
             *ngIf="price(deck) as p"
             [value]="p.value"
             [unpriced]="p.unpriced"
+            [narrow]="isPhone"
           ></app-deck-price>
         </span>
       </ng-template>
@@ -247,7 +264,7 @@
         (closed)="moreAnchor = null"
       />
       <ng-container
-        *ngIf="toolsInRail && !swapMode"
+        *ngIf="toolsInRail && !swapMode && !isAwaited(deck)"
         [ngTemplateOutlet]="boardTools"
         [ngTemplateOutletContext]="{ $implicit: deck }"
       ></ng-container>
@@ -259,33 +276,7 @@
           <i class="bi bi-arrow-left" aria-hidden="true"></i>
           <span class="back-word" *ngIf="!compactHeader">Decks</span>
         </button>
-        @if (!deckLoadFailure()) {
-          <span class="deck-cover header-cover" *ngIf="!toolsInRail" aria-hidden="true"></span>
-          <div class="deck-identity">
-            <div class="header-name-wrap">
-              <h1 class="header-name is-loading">Loading…</h1>
-            </div>
-            <div class="deck-meta-line" aria-hidden="true">
-              <span>&nbsp;</span>
-              <span class="deck-tag-summary" *ngIf="!compactHeader"
-                ><span class="tag-more">&nbsp;</span></span
-              >
-            </div>
-          </div>
-          <span class="deck-btn" aria-hidden="true" *ngIf="compactHeader">
-            <i class="bi bi-three-dots"></i>
-          </span>
-        }
       </div>
-      @if (compactHeader && !deckLoadFailure()) {
-        <div class="deck-line deck-line--facts" aria-hidden="true">
-          <span class="deck-btn deck-status-btn"></span>
-        </div>
-        <div class="deck-line deck-line--actions" aria-hidden="true">
-          <span class="deck-btn deck-insights-btn"></span>
-          <span class="header-add-btn"></span>
-        </div>
-      }
     </ng-template>
   </header>
 
@@ -390,6 +381,13 @@
       showRefinePanel
     "
   >
+    <div
+      class="loading-state"
+      *ngIf="(loading$ | async) && (deck$ | async) === null && !deckLoadFailure()"
+    >
+      Loading deck…
+    </div>
+
     <!-- Left: card groups -->
     <div
       class="groups-area"

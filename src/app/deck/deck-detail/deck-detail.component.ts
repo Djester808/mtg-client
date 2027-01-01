@@ -20,7 +20,7 @@ import {
 } from '../deck-insights-tabs/deck-insights-tabs.component';
 import { DeckPriceComponent } from '../deck-price/deck-price.component';
 import { HeaderCoverArtComponent } from '../../components/header-cover-art/header-cover-art.component';
-import { deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
+import { awaitedDeck, deckMoreItems, deckPrice } from '../deck-header/deck-header-model';
 import { TileMenuComponent, TileMenuItem } from '../../components/tile-menu/tile-menu.component';
 import { IntroState } from '../../shared/intro-state';
 import { BackEntry } from '../../shared/back-entry';
@@ -92,6 +92,7 @@ import { DeckActions } from '../../store/deck/deck.actions';
 import {
   selectActiveDeck,
   selectDeckLoading,
+  selectDecks,
   selectFailedDeck,
 } from '../../store/deck/deck.selectors';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
@@ -106,7 +107,12 @@ import { injectSaveAnswer } from '../../store/save-answer';
 import { OfflineNoticeService } from '../../shared/offline-notice.service';
 import { CollectionCardDto, PrintingDto, CardDto } from '../../models/card.models';
 import { HttpResponse } from '@angular/common/http';
-import { DeckDetailDto, DeckApiService, DeckExportFormat } from '../../services/deck-api.service';
+import {
+  DeckDetailDto,
+  DeckDto,
+  DeckApiService,
+  DeckExportFormat,
+} from '../../services/deck-api.service';
 import {
   CardGridFilterService,
   CardGroupMode,
@@ -290,6 +296,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   /** The open board, its filters and what follows from them. */
   readonly view = inject(DeckViewState);
   deck$: Observable<DeckDetailDto | null>;
+  /** The deck, or while it is on its way its stand-in, for the header alone (MtgEngine#1194). */
+  headerDeck$: Observable<DeckDetailDto>;
   loading$: Observable<boolean>;
   commanderCardDetails$: Observable<CardDto | null>;
 
@@ -367,6 +375,32 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   } | null = null;
   /** The More button while its menu is open. */
   moreAnchor: HTMLElement | null = null;
+
+  /** Each stand-in's copies: it has no cards to count. Holding it here marks it as one. */
+  private readonly awaitedCopies = new WeakMap<DeckDetailDto, number>();
+  private readonly standIns = new WeakMap<DeckDto, DeckDetailDto>();
+  private unknownDeck?: DeckDetailDto;
+
+  private standIn(row: DeckDto | undefined): DeckDetailDto {
+    const kept = row ? this.standIns.get(row) : this.unknownDeck;
+    if (kept?.id === this.deckId) return kept;
+    const { deck, copies, price, commander } = awaitedDeck(this.deckId, row);
+    this.awaitedCopies.set(deck, copies);
+    this.headerPriceMemo.set(deck, price);
+    this.commanderLabels.set(deck, commander);
+    if (row) this.standIns.set(row, deck);
+    else this.unknownDeck = deck;
+    return deck;
+  }
+
+  /** A deck that did not load has no header to draw, only the way back. */
+  shownDeck(deck: DeckDetailDto | null): DeckDetailDto | null {
+    return deck && this.isAwaited(deck) && this.deckLoadFailure() ? null : deck;
+  }
+
+  isAwaited(deck: DeckDetailDto): boolean {
+    return this.awaitedCopies.has(deck);
+  }
 
   status(deck: DeckDetailDto): DeckStatus | null {
     if (!this.statusMemo.has(deck)) this.statusMemo.set(deck, deckStatus(deck));
@@ -922,6 +956,9 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
           : deck,
       ),
       shareReplay({ bufferSize: 1, refCount: true }),
+    );
+    this.headerDeck$ = combineLatest([this.deck$, this.store.select(selectDecks)]).pipe(
+      map(([deck, rows]) => deck ?? this.standIn(rows?.find((row) => row.id === this.deckId))),
     );
     this.loading$ = this.store.select(selectDeckLoading);
     this.commanderCardDetails$ = this.deck$.pipe(
@@ -2887,6 +2924,8 @@ export class DeckDetailComponent implements OnInit, OnDestroy {
   }
 
   totalCount(deck: DeckDetailDto): number {
+    const awaited = this.awaitedCopies.get(deck);
+    if (awaited !== undefined) return awaited;
     return deck.cards
       .filter((c) => (c.board ?? 'main') === 'main')
       .reduce((s, c) => s + finishTotal(c), 0);

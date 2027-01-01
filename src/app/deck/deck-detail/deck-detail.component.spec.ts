@@ -8058,6 +8058,61 @@ describe('DeckDetailComponent — header, status and More (MtgEngine#848)', () =
     expect(text('.deck-price')).toBe('$6.00');
   });
 
+  it('a phone drops the word "cards" from a sized count, and the cents from a high price', async () => {
+    const dear = legalDeck({ cards: [priced(6000)] });
+    const phone = await page(dear, true);
+    // Still read out, only not drawn; so is the count of a deck with no set size.
+    expect(phone.text('.deck-count')).toBe('2/100 cards');
+    expect(phone.el.querySelector('.deck-count .sr-only')!.textContent!.trim()).toBe('cards');
+    expect(phone.text('.deck-price')).toBe('$12,000');
+    TestBed.resetTestingModule();
+    const wide = await page(dear);
+    expect(wide.el.querySelector('.deck-count .sr-only')).toBeNull();
+    expect(wide.text('.deck-price')).toBe('$12,000.00');
+    TestBed.resetTestingModule();
+    const cheap = await page(legalDeck({ cards: [priced(4999.995)] }), true);
+    expect(cheap.text('.deck-price')).toBe('$9,999.99');
+  });
+
+  it('draws the list row of a deck on its way in the header, unseen controls and all', async () => {
+    const ctx = await setup();
+    ctx.store.setState({
+      ...INITIAL_STATE,
+      deck: {
+        ...INITIAL_STATE.deck,
+        activeDeck: null,
+        loading: true,
+        decks: [
+          {
+            id: 'deck-1',
+            name: 'Known Deck',
+            coverUri: null,
+            format: 'commander',
+            commanderOracleId: 'x',
+            commanderName: 'Kenrith',
+            cardCount: 98,
+            priceUsd: 12,
+            isPublished: false,
+            createdAt: '',
+            updatedAt: '',
+          },
+        ],
+      },
+    });
+    ctx.fixture.detectChanges();
+    const el = ctx.fixture.nativeElement as HTMLElement;
+    const text = (selector: string) => el.querySelector(selector)!.textContent!.trim();
+
+    expect(text('.detail-header .header-name')).toBe('Known Deck');
+    expect(text('.deck-count').replace(/\s+/g, ' ')).toBe('98/100 cards');
+    expect(text('.deck-price')).toBe('$12.00');
+    expect(text('.deck-cmdr-name')).toBe('Kenrith');
+    expect(el.querySelector('.detail-header')!.classList).toContain('is-awaited');
+    expect(el.querySelector('.header-name-wrap')!.hasAttribute('inert')).toBeTrue();
+    expect(el.querySelector('app-deck-check-announcer')).toBeNull();
+    expect(text('.detail-body .loading-state')).toBe('Loading deck…');
+  });
+
   it('marks a partly unpriced deck and shows no price when nothing has one', async () => {
     const some = await page(legalDeck({ cards: [priced(3), priced(null)] }));
     expect(some.text('.deck-price')).toBe('$6.00+');
