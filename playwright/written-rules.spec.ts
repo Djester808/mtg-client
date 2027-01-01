@@ -570,8 +570,9 @@ interface Suggestions {
 
 /** The lines of text a list shows: 0 when it is not on screen. */
 async function linesShown(list: Locator): Promise<number> {
-  if (!(await list.isVisible())) return 0;
-  return list.evaluate((el) => {
+  // One call: a list that leaves between two would be waited for until the test times out.
+  return list.evaluateAll(([el]) => {
+    if (!el?.checkVisibility({ checkVisibilityCSS: true })) return 0;
     const range = document.createRange();
     range.selectNodeContents(el);
     const text = el.textContent!.trim();

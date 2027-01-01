@@ -135,8 +135,10 @@ function inspect(body) {
   let stores = false;
   let compares = false;
   const uses = new Set();
-  // The `this.` fields it looks a key up in, and those it puts one into.
-  const looked = new Set();
+  // The `this.` fields it looks a key up in (and where), and those it puts one into. A lookup
+  // saves nothing when a list was already searched or mapped to build its key.
+  let worked = Infinity;
+  const looked = new Map();
   const put = new Set();
   const visit = (node) => {
     if (ts.isCallExpression(node)) {
@@ -144,16 +146,22 @@ function inspect(body) {
       if (ts.isPropertyAccessExpression(call)) {
         const field = call.expression.getText();
         if (field.startsWith('this.')) {
-          if (/^(get|has)$/.test(call.name.text)) looked.add(field);
+          if (/^(get|has)$/.test(call.name.text) && !looked.has(field))
+            looked.set(field, call.name.pos);
           if (call.name.text === 'set') put.add(field);
         }
       }
       // A signal's `computed` holds its answer until what it read changes.
       memo ||= ts.isIdentifier(call) && call.text === 'computed';
-      works ||=
+      if (
         ts.isPropertyAccessExpression(call) &&
         (ARRAY_WORK.test(call.name.text) ||
-          (call.name.text === 'from' && call.expression.getText() === 'Array'));
+          (call.name.text === 'from' && call.expression.getText() === 'Array'))
+      ) {
+        works = true;
+        // Sorting a set to spell its key is part of the lookup.
+        if (!/^(sort|toSorted)$/.test(call.name.text)) worked = Math.min(worked, call.name.pos);
+      }
     }
     if (ts.isBinaryExpression(node)) {
       const operator = node.operatorToken.kind;
@@ -169,7 +177,7 @@ function inspect(body) {
     ts.forEachChild(node, visit);
   };
   visit(body);
-  const keyed = [...put].some((field) => looked.has(field));
+  const keyed = [...put].some((field) => looked.get(field) < worked);
   return { works, memo: memo || keyed || (stores && compares), uses };
 }
 

@@ -87,11 +87,19 @@ test('work through this. members is followed; a member with a memo ends it', () 
     'get x() { let v = this.byKey.get(this.a); if (!v) this.byKey.set(this.a, (v = this.a.map(f))); return v; }',
     'get x() { if (this.seen.a !== this.a) this.seen = { a: this.a, n: this.a.map(f) }; return 1; }',
     'get x() { return (this.once ??= this.a.map(f)); }',
+    'get x() { const k = [...this.a].sort().join(); let v = this.byKey.get(k); if (!v) this.byKey.set(k, (v = this.a.map(f))); return v; }',
   ])
     assert.deepEqual(flagged('{{ x }}', body), [], body);
   // Storing without comparing is not a memo, nor is comparing without storing.
   assert.deepEqual(flagged('{{ x }}', 'get x() { this.n = this.a.map(f); return this.n; }'), ['x']);
   assert.deepEqual(flagged('{{ x }}', 'get x() { return this.a.find((v) => v === 1); }'), ['x']);
+});
+
+test('a cache lookup that comes after the array work is not a memo', () => {
+  const body =
+    'get x() { const k = this.a.filter(f).join(); let v = this.byKey.get(k); ' +
+    'if (!v) this.byKey.set(k, (v = k)); return v; }';
+  assert.deepEqual(flagged('{{ x }}', body), ['x']);
 });
 
 test('a word such as memo or cache in a name is not a memo', () => {
