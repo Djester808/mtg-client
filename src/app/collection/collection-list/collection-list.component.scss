@@ -186,9 +186,17 @@
   visibility: hidden;
 }
 
-// Pulled up by the name's height (`--name-h`, measured by the template). A flex box stands beside
-// the menu button, which gives the field and the status their width.
+// A float with an empty shape: the hidden name wraps through it, so it keeps the lines it had.
+// The description and count start below the taller of the two.
+.col-name-slot.is-renaming ~ :is(.col-desc, .col-meta) {
+  clear: left;
+}
+
+// As wide as the room beside the menu button, which gives the field and the status their width.
 .col-rename {
+  float: left;
+  width: calc(100% - var(--ctl-h) + 4px);
+  shape-outside: inset(0 100% 100% 0);
   // One line of the name, as `library-name` draws it.
   --name-line: calc(15px * var(--text-scale, 1) * 1.3);
   // How far the field's lower edge passes the name's line. Below it the description starts.
@@ -196,8 +204,6 @@
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  margin-top: calc(-1 * var(--name-h));
-  min-height: var(--name-h);
 
   @include upto($bp-phone) {
     --name-line: max(24px, calc(15px * var(--text-scale, 1) * 1.3));
@@ -208,6 +214,11 @@
 
   app-save-status {
     margin-top: var(--drop);
+  }
+
+  // The description clears the float, which takes the place of its own margin.
+  app-save-status:has(p:not(.sr-only)) {
+    margin-bottom: 4px;
   }
 }
 
