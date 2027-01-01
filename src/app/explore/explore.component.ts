@@ -53,12 +53,12 @@ import { DialogFocusDirective } from '../shared/dialog-focus.directive';
 import { SignInLinkDirective } from '../shared/sign-in-link.directive';
 import {
   signInMessage,
-  SIGN_IN_LIST,
-  SIGN_IN_SEARCH,
+  LoadFailure,
   loadFailure,
   refusedQuery,
   searchPause,
 } from '../utils/http-error.utils';
+import { ENDED_OFFERS } from './explore-offers';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 
 @Component({
@@ -99,8 +99,11 @@ export class ExploreComponent {
   readonly loading = signal(true);
   /** The failed read's heading; its reason is under it. */
   readonly error = signal('');
-  readonly errorReason = signal('');
+  readonly errorReason = signal<LoadFailure | null>(null);
   readonly notice = signal('');
+  /** The request an ended session refused: Sign in stands where its answer would. */
+  readonly ended = signal<'' | 'decks' | 'add' | 'copy'>('');
+  readonly offers = ENDED_OFFERS;
   readonly query = signal('');
   readonly section = signal('');
   readonly sort = signal('decks');
@@ -142,7 +145,7 @@ export class ExploreComponent {
   private readonly typedSearch = new Subject<string>();
   /** The reader left the list. Only the suggestions on their way are dropped. */
   private readonly listClosed = new Subject<void>();
-  readonly refusal = signal('');
+  readonly refusal = signal<LoadFailure | null>(null);
   /** Open after a reload with its filter sheet open, so the sheet has a place to come back to. */
   directoryOpen = history.state?.filtersPanel === 'directory';
   searchText = '';
@@ -194,7 +197,7 @@ export class ExploreComponent {
       searchKind: this.searchKind,
       directoryOpen: this.directoryOpen,
       // Words only typed on a page are not a search to run when the person comes back.
-      asked: this.refusal() === SIGN_IN_SEARCH || this.directoryTitle() === 'Search results',
+      asked: this.refusal()?.kind === 'sign-in' || this.directoryTitle() === 'Search results',
     }));
     if (saved) {
       this.searchText = saved.searchText;
@@ -210,10 +213,10 @@ export class ExploreComponent {
       this.typedSearch,
       this.listClosed,
       (q) => this.api.search(q, this.searchKind),
-      (message) => {
+      (failure) => {
         // One message at a time: an older failed search gives way.
         if (this.failedSearch) this.clearFailure();
-        this.refusal.set(message);
+        this.refusal.set(failure);
       },
     )
       .pipe(takeUntilDestroyed(this.destroy))
@@ -238,13 +241,14 @@ export class ExploreComponent {
         ),
         tap(([params, query]) => {
           this.variant.set(query.get('variant') ?? '');
+          this.ended.set('');
           // A change of variant keeps the trigger mounted, including keyboard focus.
           if (params.get('id') !== this.page()?.subject.oracleId) this.page.set(null);
           this.loading.set(true);
           if (!this.retrying) {
             this.failedSearch = undefined;
             this.error.set('');
-            this.errorReason.set('');
+            this.errorReason.set(null);
           }
           this.retrying = false;
         }),
@@ -263,7 +267,7 @@ export class ExploreComponent {
             catchError((err) => {
               this.page.set(null);
               this.error.set("Community data didn't load");
-              this.errorReason.set(loadFailure(err).message);
+              this.errorReason.set(loadFailure(err));
               return of(null);
             }),
           );
@@ -305,19 +309,17 @@ export class ExploreComponent {
   private clearFailure(): void {
     this.failedSearch = undefined;
     this.error.set('');
-    this.errorReason.set('');
+    this.errorReason.set(null);
   }
-  readonly signInSearch = SIGN_IN_SEARCH;
-  readonly signInList = SIGN_IN_LIST;
   onSearchInput(value: string): void {
-    this.refusal.set('');
+    this.refusal.set(null);
     this.searchText = value;
     this.typedSearch.next(value);
   }
   /** The words stay; nothing is asked until the reader types or searches. */
   changeKind(kind: string): void {
     this.searchKind = kind;
-    this.refusal.set('');
+    this.refusal.set(null);
     this.typedSearch.next('');
   }
   @ViewChild('suggestionsList')
@@ -342,14 +344,14 @@ export class ExploreComponent {
   }
   private runSearch(query: string, kind: string, retrying = false): void {
     this.typedSearch.next('');
-    this.refusal.set('');
+    this.refusal.set(null);
     this.searchRequest?.unsubscribe();
     const directoryError = this.error();
     const directoryReason = this.errorReason();
     this.loading.set(true);
     if (!retrying) {
       this.error.set('');
-      this.errorReason.set('');
+      this.errorReason.set(null);
     }
     // A directory that failed to load stays failed unless this search brings an answer.
     const directory =
@@ -394,19 +396,19 @@ export class ExploreComponent {
         },
         error: (err) => {
           const failure = loadFailure(err, 'search');
-          if (failure.message === SIGN_IN_SEARCH && !failure.refused) {
+          if (failure.kind === 'sign-in') {
             this.clearFailure();
             if (query === this.searchText.trim() && kind === this.searchKind)
-              this.refusal.set(failure.message);
+              this.refusal.set(failure);
             return;
           }
-          if (failure.refused) {
-            this.refusal.set(failure.message);
+          if (failure.kind === 'refused') {
+            this.refusal.set(failure);
             return;
           }
           this.failedSearch = { query, kind };
           this.error.set("Search didn't work");
-          this.errorReason.set(failure.message);
+          this.errorReason.set(failure);
         },
       });
   }
@@ -415,6 +417,7 @@ export class ExploreComponent {
     if (!page || this.saving()) return;
     this.saving.set(true);
     this.notice.set('');
+    this.ended.set('');
     this.api
       .copyAverage(page.subject.oracleId, page.variant)
       .pipe(takeUntilDestroyed(this.destroy))
@@ -423,11 +426,13 @@ export class ExploreComponent {
           this.saving.set(false);
           void this.router.navigate(['/deck', deck.id]);
         },
-        error: () => {
+        error: (err) => {
           this.saving.set(false);
-          this.notice.set(
-            'The average deck could not be copied. No partial deck was saved. Please retry.',
-          );
+          if (signInMessage(err)) this.ended.set('copy');
+          else
+            this.notice.set(
+              'The average deck could not be copied. No partial deck was saved. Please retry.',
+            );
         },
       });
   }
@@ -450,6 +455,7 @@ export class ExploreComponent {
     this.quantity = entry.quantity;
     this.destination = this.visit.deck();
     this.notice.set('');
+    this.ended.set('');
     this.decks.set([]);
     this.readDestinations();
   }
@@ -460,14 +466,16 @@ export class ExploreComponent {
       .pipe(takeUntilDestroyed(this.destroy))
       .subscribe({
         next: (d) => {
-          if (this.notice() === SIGN_IN_LIST) this.notice.set('');
+          if (this.ended() === 'decks') this.ended.set('');
           this.decks.set(d);
         },
-        error: (err) =>
-          this.notice.set(
-            signInMessage(err) ||
+        error: (err) => {
+          if (signInMessage(err)) this.ended.set('decks');
+          else
+            this.notice.set(
               `Your decks could not be loaded. ${loadFailure(err).message || 'Please retry.'}`,
-          ),
+            );
+        },
       });
   }
   add(): void {
@@ -498,8 +506,9 @@ export class ExploreComponent {
           this.pending.set(null);
           this.saving.set(false);
         },
-        error: () => {
-          this.notice.set('The card could not be added. Please retry.');
+        error: (err) => {
+          if (signInMessage(err)) this.ended.set('add');
+          else this.notice.set('The card could not be added. Please retry.');
           this.saving.set(false);
         },
       });

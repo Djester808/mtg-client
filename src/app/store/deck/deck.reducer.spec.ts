@@ -150,9 +150,10 @@ describe('deckReducer', () => {
   // ---- did not load (MtgEngine#447) ---------------------------------
 
   describe('a load that failed with nothing on screen', () => {
-    const fail = (s: DeckState) => deckReducer(s, DeckActions.loadDecksFailure({ error: 'x' }));
+    const fail = (s: DeckState) =>
+      deckReducer(s, DeckActions.loadDecksFailure({ error: 'x', kind: 'server' }));
     const failDeck = (s: DeckState, id = 'deck-1') =>
-      deckReducer(s, DeckActions.loadDeckFailure({ id, status: 404, error: 'x' }));
+      deckReducer(s, DeckActions.loadDeckFailure({ id, status: 404, error: 'x', kind: 'server' }));
 
     it('marks the list as not loaded when no deck is on screen', () => {
       expect(fail(initialState()).listLoadFailed).toBeTrue();
@@ -178,15 +179,15 @@ describe('deckReducer', () => {
           const advice = 'advice';
           const list = deckReducer(
             initialState(),
-            DeckActions.loadDecksFailure({ error: 'advice', status }),
+            DeckActions.loadDecksFailure({ error: 'advice', status, kind: 'server' }),
           );
           const open = deckReducer(
             initialState(),
-            DeckActions.loadDeckFailure({ id: 'a', status, error: 'advice' }),
+            DeckActions.loadDeckFailure({ id: 'a', status, error: 'advice', kind: 'server' }),
           );
 
-          expect(list.listAdvice).toBe(advice);
-          expect(open.failedDeck?.message).toBe(advice);
+          expect(list.listFailure?.message).toBe(advice);
+          expect(open.failedDeck?.failure?.message).toBe(advice);
         },
       );
     }

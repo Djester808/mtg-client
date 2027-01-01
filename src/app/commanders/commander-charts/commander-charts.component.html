@@ -105,7 +105,7 @@
       inline
       *ngIf="historyFailed as failure"
       heading="Popularity history didn't load"
-      [message]="failure.message"
+      [failure]="failure"
       [busy]="historyLoading"
       [focusTarget]="historyBox"
       focusNew="h3"
@@ -176,7 +176,7 @@
       inline
       *ngIf="similarFailed as failure"
       heading="Similar commanders didn't load"
-      [message]="failure.message"
+      [failure]="failure"
       [busy]="similarLoading"
       [focusTarget]="similarBox"
       focusNew="h3"

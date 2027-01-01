@@ -105,7 +105,7 @@ export class CoverPickerModalComponent implements OnDestroy {
   }
 
   onInput(): void {
-    if (this.searchFailed?.refused) {
+    if (this.searchFailed?.kind === 'refused') {
       this.searchFailed = null;
       this.searched = false;
     }

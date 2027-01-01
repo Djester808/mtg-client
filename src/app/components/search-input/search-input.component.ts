@@ -44,10 +44,11 @@ import { SearchClearComponent } from '../search-clear/search-clear.component';
           autocomplete="off"
           spellcheck="false"
           [attr.autofocus]="autofocus ? '' : null"
+          [disabled]="disabled"
         />
         <app-search-clear
           class="si-clear"
-          *ngIf="value"
+          *ngIf="value && !disabled"
           [field]="field"
           (cleared)="clear()"
         ></app-search-clear>
@@ -66,6 +67,7 @@ export class SearchInputComponent implements OnDestroy {
   @Input() maxLength: number | null = null;
   /** The field a dialog starts in. */
   @Input() autofocus = false;
+  @Input() disabled = false;
 
   /** Slightly shorter field, for dense panels. */
   @Input() compact = false;

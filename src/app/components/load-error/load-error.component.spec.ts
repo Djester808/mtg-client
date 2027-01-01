@@ -57,8 +57,8 @@ describe('Read failures', () => {
           }),
           search ? 'search' : false,
         );
-        fixture.componentRef.setInput('message', failure.message);
-        fixture.componentRef.setInput('reasonOnly', !!failure.refused);
+        fixture.componentRef.setInput('failure', failure);
+        fixture.componentRef.setInput('reasonOnly', failure.kind === 'refused');
         fixture.detectChanges();
         expect(host.querySelector('.empty-title')?.textContent?.trim())
           .withContext(String(status))
@@ -90,7 +90,11 @@ describe('A search that needs sign-in', () => {
     // Explore restores its place two frames after a search ends.
     requestAnimationFrame(() => requestAnimationFrame(() => order.push('restore')));
     fixture.componentRef.setInput('heading', "Search didn't work");
-    fixture.componentRef.setInput('message', 'Sign in to search');
+    fixture.componentRef.setInput('failure', {
+      message: 'Sign in to search',
+      kind: 'sign-in',
+      search: true,
+    });
     fixture.detectChanges();
     for (let i = 0; i < 4; i++) await frame();
     expect(order).toEqual(['restore', 'show']);

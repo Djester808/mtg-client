@@ -4,7 +4,7 @@ import { Store } from '@ngrx/store';
 import { distinctUntilChanged, map, switchMap, tap } from 'rxjs';
 import { AccountApiService, AccountDetails } from './account-api.service';
 import { selectIsLoggedIn } from '../store/auth/auth.selectors';
-import { loadFailure } from '../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../utils/http-error.utils';
 
 export type EmailVerificationStatus = 'unknown' | 'verified' | 'unverified';
 
@@ -38,7 +38,7 @@ export class EmailVerificationService {
   readonly loadFailed = signal(false);
 
   /** Why it failed, for the message. */
-  readonly loadReason = signal('');
+  readonly loadReason = signal<LoadFailure | null>(null);
 
   /** A read is out. A failure stays until the answer, so its panel and focus stay. */
   readonly loading = signal(false);
@@ -52,7 +52,7 @@ export class EmailVerificationService {
         this.loading.set(false);
       },
       error: (err) => {
-        this.loadReason.set(loadFailure(err).message);
+        this.loadReason.set(loadFailure(err));
         this.loadFailed.set(true);
         this.loading.set(false);
       },

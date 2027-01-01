@@ -239,6 +239,55 @@ describe('CollectionBulkToolsComponent', () => {
     expect(TestBed.inject(CollectionUndoService).offer()?.owner).toBe('Owner');
   });
 
+  it('says to try again when a bulk edit fails with no reason', () => {
+    const tools = open('tag');
+    tools.apply();
+    http
+      .expectOne('/api/collections/col/cards/bulk')
+      .flush(null, { status: 500, statusText: 'Server Error' });
+    expect(tools.error()).toBe('The bulk edit could not be applied. Try again.');
+  });
+
+  it('names the condition dropdown once, whatever it says', () => {
+    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    fixture.componentInstance.open = true;
+    fixture.componentInstance.action = 'condition';
+    fixture.componentInstance.condition = 'NM';
+    fixture.detectChanges();
+    const words = fixture.nativeElement.querySelector('.bulk-field span[aria-hidden]');
+    expect(words.textContent.trim()).toBe('Condition');
+  });
+
+  it('offers each condition by name, and "Unspecified" to clear it', () => {
+    const fixture = TestBed.createComponent(CollectionBulkToolsComponent);
+    fixture.componentInstance.open = true;
+    fixture.componentInstance.action = 'condition';
+    fixture.componentInstance.condition = 'NM';
+    fixture.detectChanges();
+    const el: HTMLElement = fixture.nativeElement;
+    el.querySelector<HTMLButtonElement>('app-select-menu button')!.click();
+    fixture.detectChanges();
+    const options = Array.from(document.querySelectorAll<HTMLElement>('[role=option]'));
+    expect(options.map((o) => o.textContent!.trim())).toEqual([
+      'Near mint',
+      'Lightly played',
+      'Moderately played',
+      'Heavily played',
+      'Damaged',
+      'Unspecified',
+    ]);
+    const chosen: string[] = [];
+    for (const index of [1, 2, 3, 4, 5]) {
+      document.querySelectorAll<HTMLElement>('[role=option]')[index].click();
+      fixture.detectChanges();
+      chosen.push(fixture.componentInstance.condition);
+      el.querySelector<HTMLButtonElement>('app-select-menu button')!.click();
+      fixture.detectChanges();
+    }
+    expect(chosen).toEqual(['LP', 'MP', 'HP', 'DMG', '']);
+    fixture.destroy();
+  });
+
   it('asks for everything again when an older API sends no changes', () => {
     const tools = open('tag');
     tools.confirmRemove();

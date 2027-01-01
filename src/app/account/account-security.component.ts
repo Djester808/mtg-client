@@ -9,8 +9,10 @@ import { RouterLink } from '@angular/router';
 import { Store } from '@ngrx/store';
 import { Observable, forkJoin } from 'rxjs';
 import { AccountApiService, AccountDetails, AccountSession } from '../services/account-api.service';
+import { sameSession } from '../services/auth-storage';
+import { OwnerDraftsService } from '../services/owner-drafts.service';
 import { AuthActions } from '../store/auth/auth.actions';
-import { describeHttpError, loadFailure } from '../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../utils/http-error.utils';
 import { LoadErrorComponent } from '../components/load-error/load-error.component';
 import { FieldFaults } from '../utils/field-faults';
 
@@ -37,7 +39,7 @@ export class AccountSecurityComponent implements OnInit {
   readonly busy = signal(false);
   readonly error = signal('');
   /** Why the page's own read failed, with nothing to show yet. */
-  readonly loadReason = signal<string | null>(null);
+  readonly loadReason = signal<LoadFailure | null>(null);
   readonly notice = signal('');
   readonly faults = new FieldFaults();
   password = '';
@@ -48,6 +50,7 @@ export class AccountSecurityComponent implements OnInit {
   constructor(
     private api: AccountApiService,
     private store: Store,
+    private page: OwnerDraftsService,
   ) {}
   ngOnInit() {
     this.load();
@@ -68,7 +71,7 @@ export class AccountSecurityComponent implements OnInit {
         // A reload over a shown account keeps it and says so in a line.
         if (this.account())
           this.error.set(describeHttpError(error, 'Account settings could not load.'));
-        else this.loadReason.set(loadFailure(error).message);
+        else this.loadReason.set(loadFailure(error));
         this.busy.set(false);
       },
     });
@@ -86,6 +89,7 @@ export class AccountSecurityComponent implements OnInit {
     this.error.set('');
     this.faults.clear();
     this.notice.set('');
+    const asked = this.page.token();
     request.subscribe({
       next: () => {
         this.busy.set(false);
@@ -93,8 +97,10 @@ export class AccountSecurityComponent implements OnInit {
         this.password = '';
         this.newPassword = '';
         this.deletePassword = '';
-        if (signOut) this.store.dispatch(AuthActions.logout());
-        else if (reload) this.load();
+        // A late answer must not end a sign-in made since.
+        if (signOut) {
+          if (sameSession(this.page.token(), asked)) this.store.dispatch(AuthActions.logout());
+        } else if (reload) this.load();
       },
       error: (error) => {
         this.busy.set(false);

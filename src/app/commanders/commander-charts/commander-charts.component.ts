@@ -21,7 +21,7 @@ import { ManaLabelPipe } from '../../components/collection-insights/mana-label.p
 
 import { ChartTypeToggleComponent } from '../../components/chart-type-toggle/chart-type-toggle.component';
 import { LoadErrorComponent } from '../../components/load-error/load-error.component';
-import { loadFailure } from '../../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../../utils/http-error.utils';
 
 const vertical = { type: 'bar-v', name: 'Vertical bars', icon: 'bi-bar-chart-fill' } as const;
 const horizontal = {
@@ -59,8 +59,8 @@ export class CommanderChartsComponent implements OnChanges, OnDestroy {
   similar: SimilarCommander[] = [];
   historyLoading = true;
   similarLoading = true;
-  historyFailed: { message: string } | null = null;
-  similarFailed: { message: string } | null = null;
+  historyFailed: LoadFailure | null = null;
+  similarFailed: LoadFailure | null = null;
 
   manaCurveData: { name: string; value: number }[] = [];
   typeDistData: { name: string; value: number }[] = [];

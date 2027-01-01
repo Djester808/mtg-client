@@ -36,7 +36,7 @@
       inline
       *ngIf="locations.error()"
       heading="Locations didn't load"
-      [message]="locations.reason()"
+      [failure]="locations.failure()"
       [busy]="locations.loading()"
       [focusTarget]="title"
       (action)="locations.load()"

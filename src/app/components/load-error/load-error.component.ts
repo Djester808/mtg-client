@@ -1,8 +1,9 @@
 import { SignInReturn } from '../../services/sign-in-return.service';
-import { SIGN_IN_SEARCH, SIGN_IN_LIST } from '../../utils/http-error.utils';
+import { FailureKind } from '../../utils/http-error.utils';
 import { focusHeading } from '../../shared/route-focus.service';
 import {
   AfterViewInit,
+  booleanAttribute,
   ElementRef,
   inject,
   OnChanges,
@@ -62,22 +63,21 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
 
   /** A ProblemDetails sentence can repeat both the heading and the action verbatim. */
   get detail(): string {
-    return this.signIn || this.message === this.heading + '. ' + this.actionLabel + '.'
+    return this.signIn || this.words === this.heading + '. ' + this.actionLabel + '.'
       ? ''
-      : this.message;
+      : this.words;
   }
 
   get shown(): string {
-    return this.heldFor === this.message ? this.hold.text() : this.message;
+    return this.heldFor === this.words ? this.hold.text() : this.words;
   }
 
   ngOnChanges(): void {
-    this.signIn =
-      !this.reasonOnly && (this.message === SIGN_IN_SEARCH || this.message === SIGN_IN_LIST);
-    this.title = this.reasonOnly || this.signIn ? this.message : this.heading;
+    this.signIn = !this.reasonOnly && this.failure?.kind === 'sign-in';
+    this.title = this.reasonOnly || this.signIn ? this.words : this.heading;
     // A new wait starts with a new failure, not while its retry is in flight.
     if (!this.busy) {
-      this.heldFor = !this.reasonOnly && this.actionLabel === 'Try again' ? this.message : '';
+      this.heldFor = !this.reasonOnly && this.actionLabel === 'Try again' ? this.words : '';
       this.ready.set('');
       this.hold.start(this.heldFor, () => this.ready.set('You can try again now.'));
     }
@@ -101,10 +101,10 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
       this.frame = requestAnimationFrame(() => {
         // A search brings its answer into view. Two frames on, because a page that puts
         // back its scroll place when a search ends (Explore) does it by then.
-        if (this.signIn && this.message === SIGN_IN_SEARCH)
+        if (this.signIn && this.failure?.search)
           this.host.nativeElement.scrollIntoView({ block: 'nearest' });
         this.announcement.set(
-          this.reasonOnly ? this.message : [this.title, this.detail].join(' ').trim(),
+          this.reasonOnly ? this.words : [this.title, this.detail].join(' ').trim(),
         );
         // Keep only the visible copy in the reading order once the alert has fired.
         this.clearAlert = setTimeout(() => this.announcement.set(''), 1000);
@@ -117,6 +117,7 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     // The button goes, or goes off, later in the same pass.
     queueMicrotask(() => {
       const host = this.host.nativeElement;
+      if (this.takeFocus && this.signIn) return this.focusSignIn();
       const place = takeLoadMoreFocus(host);
       if (!place) return;
       if (this.reasonOnly) {
@@ -142,6 +143,16 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     cancelAnimationFrame(this.frame);
     clearTimeout(this.clearAlert);
     this.restoreFocus();
+  }
+
+  /** Not from a control the reader has since moved to outside the panel's own dialog. */
+  private focusSignIn(): void {
+    const host = this.host.nativeElement;
+    const { activeElement, body } = host.ownerDocument;
+    const dialog = host.closest('[role="dialog"]');
+    if (activeElement && activeElement !== body && !dialog?.contains(activeElement)) return;
+    host.querySelector<HTMLElement>('.le-action')!.focus({ preventScroll: true });
+    host.scrollIntoView({ block: 'nearest' });
   }
 
   /** The words alone: the panel's own padding would push the field above them off a phone. */
@@ -177,16 +188,27 @@ export class LoadErrorComponent implements OnChanges, AfterViewInit, OnDestroy {
     );
   }
 
-  /** What failed, in the page's own words. */
-  @Input({ required: true }) heading = '';
-  /** How to recover. */
+  /** What failed, in the page's own words. A 'sign-in' failure shows its own instead. */
+  @Input() heading = '';
+  /** How to recover. Without one, the failure's own words. */
   @Input() message = '';
+  /** What failed, as its kind: a 'sign-in' one offers Sign in in place of the action. */
+  @Input() failure?: { message?: string; kind?: FailureKind; search?: boolean } | null;
+  /** An action's Sign in button replaced the control that was pressed: it takes the focus. */
+  @Input({ transform: booleanAttribute }) takeFocus = false;
+
+  /** The words on the panel. */
+  get words(): string {
+    return this.message || this.failure?.message || '';
+  }
   /** A refused search needs an edit. The reason stands alone. */
   @Input() reasonOnly = false;
   @Input() actionLabel = 'Try again';
   /** The action is in flight. */
   @Input() busy = false;
   @Output() action = new EventEmitter<void>();
+  /** A dialog's way out, drawn before Sign in, which is then its main button. Emits `second`. */
+  @Input() cancelLabel = '';
   /** A second way out, drawn beside the action when it has a label. */
   @Input() secondLabel = '';
   @Output() second = new EventEmitter<void>();

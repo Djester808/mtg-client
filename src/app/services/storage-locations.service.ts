@@ -6,7 +6,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Store } from '@ngrx/store';
 import { Subject, takeUntil, tap } from 'rxjs';
 import { selectUsername } from '../store/auth/auth.selectors';
-import { loadFailure } from '../utils/http-error.utils';
+import { loadFailure, LoadFailure } from '../utils/http-error.utils';
 
 export interface StorageLocation {
   id: string;
@@ -40,6 +40,8 @@ export class StorageLocationsService {
   readonly error = signal('');
   /** The last failure's reason alone, for a panel whose heading already says what failed. */
   readonly reason = signal('');
+  /** The kind of the failed load `reason` words. */
+  readonly failure = signal<LoadFailure | null>(null);
   readonly loading = signal(false);
 
   constructor() {
@@ -71,7 +73,9 @@ export class StorageLocationsService {
         },
         error: (error) => {
           this.list.set(null);
-          this.reason.set(loadFailure(error).message);
+          const failure = loadFailure(error);
+          this.failure.set(failure);
+          this.reason.set(failure.message);
           this.error.set(['Locations could not load.', this.reason()].join(' ').trim());
           this.loading.set(false);
         },

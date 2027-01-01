@@ -18,7 +18,7 @@ import { sessionChanges } from '../../store/session-boundary';
 import { ToastService } from '../../services/toast.service';
 import { selectDeckLoading, selectDecks } from '../../store/deck/deck.selectors';
 import { IMPORT_TOO_LARGE } from '../../utils/collection-import';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../../utils/http-error.utils';
 
 const sorts = [
   { value: 'edited', label: 'Last edited' },
@@ -119,7 +119,8 @@ export class DeckListService {
   }
 
   readonly busy = signal(false);
-  readonly failed = signal(false);
+  /** Why the folders did not load, which chooses the panel's button. */
+  readonly failed = signal<LoadFailure | false>(false);
   /** A folder read is in flight: the failure panel stays up, busy, until it settles. */
   readonly reading = signal(false);
   readonly message = signal('');
@@ -179,9 +180,9 @@ export class DeckListService {
           this.setFolder(folders.find((f) => f.id === saved)?.id ?? '');
           this.foldersRead.next();
         },
-        error: () => {
+        error: (err: unknown) => {
           this.reading.set(false);
-          this.failed.set(true);
+          this.failed.set(loadFailure(err));
         },
       });
   }

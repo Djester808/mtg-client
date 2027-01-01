@@ -108,6 +108,15 @@
             </div>
 
             <p class="copy-error" *ngIf="copyState === 'error' && copyError">{{ copyError }}</p>
+            @if (refusedAbove(); as refused) {
+              <app-load-error
+                inline
+                takeFocus
+                start
+                class="action-refused"
+                [failure]="refused.failure"
+              />
+            }
           </div>
         </div>
       </div>
@@ -329,6 +338,9 @@
               </div>
 
               <div *ngIf="editingCommentId !== c.id" class="comment-body">{{ c.content }}</div>
+              @if (offer.refused()?.at === c.id) {
+                <app-load-error inline takeFocus start [failure]="offer.refused()!.failure" />
+              }
 
               <div [class.comment-edit]="editingCommentId === c.id">
                 @if (editingCommentId === c.id) {
@@ -389,8 +401,8 @@
 
           <ng-template #moreComments>
             @if (pagination$ | async; as paging) {
-              @if (paging.more && (error$ | async) === signInList) {
-                <app-load-error inline heading="Comments didn't load" [message]="signInList" />
+              @if (paging.more && (commentsSignIn$ | async)) {
+                <app-load-error inline heading="Comments didn't load" [failure]="signInComments" />
               } @else if (paging.more) {
                 <button
                   class="load-more-comments"
@@ -450,7 +462,7 @@
   <ng-template #loadingTpl>
     @if (failure$ | async; as failure) {
       <app-load-error
-        [message]="failure.message"
+        [failure]="failure"
         [heading]="failure.missing ? 'Post not found' : 'This post didn\'t load'"
         [actionLabel]="failure.missing ? 'Back to Community Decks' : 'Try again'"
         [busy]="(loading$ | async) === true"

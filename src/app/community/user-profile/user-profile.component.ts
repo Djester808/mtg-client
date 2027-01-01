@@ -4,7 +4,9 @@ import {
   Component,
   OnInit,
   OnDestroy,
+  inject,
 } from '@angular/core';
+import { SignInOffer } from '../../services/sign-in-offer.service';
 import { CommonModule } from '@angular/common';
 import { RouterModule, ActivatedRoute } from '@angular/router';
 import { OracleSymbolsPipe } from '../../pipes/oracle-symbols.pipe';
@@ -13,7 +15,7 @@ import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import { ProfileApiService } from '../../services/profile-api.service';
 import { UserComment, UserProfile } from '../../models/profile.models';
 import { timeAgo as relativeTime } from '../../utils/time';
-import { describeHttpError, loadFailure } from '../../utils/http-error.utils';
+import { describeHttpError, loadFailure, LoadFailure } from '../../utils/http-error.utils';
 
 import {
   BehaviorSubject,
@@ -76,6 +78,8 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   profile: UserProfile | null = null;
   loading = true;
   error: string | null = null;
+  /** The kind of the failed read `error` words. */
+  failure: LoadFailure | null = null;
   /** Only a real 404 says the player does not exist; anything else can be tried again. */
   missing = false;
   private readonly again = new BehaviorSubject<void>(undefined);
@@ -87,7 +91,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   commentsTotal = 0;
   commentsLoading = false;
   /** Why "Load more" did not load, until a page arrives. */
-  commentsFailed: { message: string } | null = null;
+  commentsFailed: LoadFailure | null = null;
   private commentPage = 1;
 
   /** The signed-in member's username, or null when signed out. */
@@ -102,6 +106,9 @@ export class UserProfileComponent implements OnInit, OnDestroy {
     private store: Store,
     private safety: SafetyApiService,
   ) {}
+
+  /** A block an ended session refused: its Sign in stands under the name. */
+  readonly offer = inject(SignInOffer);
 
   ngOnInit(): void {
     this.store
@@ -119,6 +126,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
           const retrying = username === this.asked && this.error !== null;
           this.asked = username;
           this.commentsRequest?.unsubscribe();
+          this.offer.clear();
           this.profile = null;
           this.comments = [];
           this.commentsTotal = 0;
@@ -136,9 +144,10 @@ export class UserProfileComponent implements OnInit, OnDestroy {
             }),
             catchError((err) => {
               this.missing = err?.status === 404;
+              this.failure = loadFailure(err);
               this.error = this.missing
                 ? describeHttpError(err, 'That profile could not be loaded.')
-                : loadFailure(err).message;
+                : this.failure.message;
               return of(null);
             }),
           );
@@ -185,6 +194,7 @@ export class UserProfileComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.offer.clear();
     this.commentsRequest?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();

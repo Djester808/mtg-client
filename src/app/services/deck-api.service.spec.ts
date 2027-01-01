@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient } from '@angular/common/http';
 import { provideHttpClientTesting, HttpTestingController } from '@angular/common/http/testing';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { DeckApiService, SuggestionStreamEvent } from './deck-api.service';
 import { CollectionUndoService } from './collection-undo.service';
 
@@ -21,6 +21,49 @@ describe('DeckApiService writes', () => {
     http = TestBed.inject(HttpTestingController);
   });
   afterEach(() => http.verify());
+
+  // This stream is signed by hand, so it must not take what another tab stored (MtgEngine#1208).
+  it('signs the suggestion stream as the page’s account, not another tab’s', async () => {
+    const jwt = (sub: string) => 'x.' + btoa(JSON.stringify({ sub })) + '.x';
+    TestBed.inject(MockStore).setState({ auth: { token: jwt('ann'), username: 'Ann' } });
+    localStorage.setItem('auth_token', jwt('bob'));
+    const sent = spyOn(window, 'fetch').and.resolveTo(new Response(''));
+    await new Promise<void>((done) =>
+      TestBed.inject(DeckApiService)
+        .getSuggestionsStream({} as never)
+        .subscribe({ complete: done, error: () => done() }),
+    );
+    localStorage.removeItem('auth_token');
+    expect((sent.calls.mostRecent().args[1]!.headers as Record<string, string>)['Authorization'])
+      .withContext('the page’s token')
+      .toBe('Bearer ' + jwt('ann'));
+  });
+
+  const claims = (sub: string, session: string, renewal = '') =>
+    'x.' + btoa(JSON.stringify({ sub, session })) + '.x' + renewal;
+  for (const [after, then, asked] of [
+    ['the page signed out', null, 0],
+    ['another account signed in on the page', claims('bob', 'bob-1'), 0],
+    ['the same account signed in again', claims('ann', 'ann-2'), 0],
+    ['the page still shows the sender', claims('ann', 'ann-1'), 1],
+    ['the sender’s token has been renewed', claims('ann', 'ann-1', '2'), 1],
+  ] as const)
+    it('signs out for a refused suggestion stream only while ' + after + ' says so', async () => {
+      const store = TestBed.inject(MockStore);
+      store.setState({ auth: { token: claims('ann', 'ann-1'), username: 'Ann' } });
+      const dispatch = spyOn(store, 'dispatch');
+      spyOn(window, 'fetch').and.callFake(() => {
+        store.setState({ auth: { token: then, username: then && 'x' } });
+        return Promise.resolve(new Response(null, { status: 401 }));
+      });
+      await new Promise<void>((done) =>
+        TestBed.inject(DeckApiService)
+          .getSuggestionsStream({} as never)
+          .subscribe({ complete: done, error: () => done() }),
+      );
+
+      expect(dispatch).toHaveBeenCalledTimes(asked);
+    });
 
   for (const options of [{}, { name: 'A & B', format: 'brawl' }]) {
     it('posts a single file part with only the chosen overrides ' + JSON.stringify(options), () => {

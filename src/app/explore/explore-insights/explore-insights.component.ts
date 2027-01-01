@@ -22,6 +22,8 @@ import { ManaCostComponent } from '../../components/mana-cost/mana-cost.componen
 export class ExploreInsightsComponent {
   private readonly service = inject(ExploreInsightsService);
   model: ExploreInsights = { charts: [], scatter: [] };
+  /** The dot chart stands beside the chart values while they are open. */
+  valuesOpen = false;
   @Input({ required: true }) set page(value: ExplorePage) {
     this.model = this.service.model(value);
   }

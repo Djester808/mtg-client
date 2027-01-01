@@ -175,6 +175,7 @@
               [message]="
                 failure.message || 'Check your connection and try again. Your cards are safe.'
               "
+              [failure]="failure"
               [busy]="load.loading"
               (action)="retryLoad()"
               [secondLabel]="canClearKept ? 'Clear filters' : ''"

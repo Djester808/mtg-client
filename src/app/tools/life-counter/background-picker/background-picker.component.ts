@@ -84,7 +84,7 @@ export class BackgroundPickerComponent implements OnDestroy {
   /** The field debounces onQuery, but an edit invalidates the answer immediately. */
   editing(): void {
     this.edits.next();
-    if (this.searchFailed?.refused) this.searchFailed = null;
+    if (this.searchFailed?.kind === 'refused') this.searchFailed = null;
   }
 
   private readonly queries = new Subject<string>();

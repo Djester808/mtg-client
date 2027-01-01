@@ -1,6 +1,11 @@
 import { SignInReturn } from '../../services/sign-in-return.service';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
-import { loadFailure, describeAiError, signInMessage } from '../../utils/http-error.utils';
+import {
+  loadFailure,
+  LoadFailure,
+  describeAiError,
+  signInMessage,
+} from '../../utils/http-error.utils';
 import { TabKeysDirective } from '../../shared/tab-keys.directive';
 import {
   ChangeDetectionStrategy,
@@ -73,10 +78,10 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
   cardsLoading = true;
   decksLoading = true;
   suggestionsLoading = false;
-  profileFailure: 'missing' | { message: string } | null = null;
-  cardsFailed: { message: string } | null = null;
-  decksFailed: { message: string } | null = null;
-  suggestionsFailed: { message: string } | null = null;
+  profileFailure: 'missing' | LoadFailure | null = null;
+  cardsFailed: LoadFailure | null = null;
+  decksFailed: LoadFailure | null = null;
+  suggestionsFailed: LoadFailure | null = null;
 
   activeTab: TypeTab = 'all';
   sortMode: SortMode = 'inclusion';
@@ -271,6 +276,7 @@ export class CommanderDetailComponent implements OnInit, OnDestroy {
         },
         error: (err) => {
           this.suggestionsFailed = {
+            ...loadFailure(err),
             message: signInMessage(err) || describeAiError(err, ''),
           };
           this.suggestionsLoading = false;

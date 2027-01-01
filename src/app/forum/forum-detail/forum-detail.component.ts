@@ -1,4 +1,4 @@
-import { SIGN_IN_LIST } from '../../utils/http-error.utils';
+import { needsSignIn, SIGN_IN_LIST } from '../../utils/http-error.utils';
 import { SignInReturn } from '../../services/sign-in-return.service';
 import { TileArtComponent } from '../../components/tile-art/tile-art.component';
 import {
@@ -27,6 +27,7 @@ import {
   selectForumError,
   selectPostFailure,
   selectForumCommentPagination,
+  selectCommentsSignIn,
 } from '../../store/forum/forum.selectors';
 import { selectIsLoggedIn, selectUsername } from '../../store/auth/auth.selectors';
 import { ForumPostDetail, ForumComment, PublicDeckCard } from '../../models/forum.models';
@@ -59,9 +60,9 @@ import {
   BoardKey,
   BoardSwitchComponent,
 } from '../../components/board-switch/board-switch.component';
-import { DECK_GROUP_OPTIONS, deckSections } from '../../deck/deck-detail/deck-layout';
 import {
   AvailableFacets,
+  CARD_GROUP_OPTIONS,
   CardGridFilterService,
   CardGroupMode,
   CardSection,
@@ -107,7 +108,8 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     else this.store.dispatch(ForumActions.loadPost({ id: this.postId }));
   }
 
-  readonly signInList = SIGN_IN_LIST;
+  readonly signInComments = needsSignIn(SIGN_IN_LIST);
+  readonly commentsSignIn$ = this.store.select(selectCommentsSignIn);
   readonly pagination$ = this.store.select(selectForumCommentPagination);
 
   @ViewChild('commentsHeading') private commentsHeading?: ElementRef<HTMLElement>;
@@ -139,7 +141,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
    * The Group By list the other two grids offer, minus "Month added": a published deck does
    * not carry when its author acquired each card, so that grouping has nothing to group on.
    */
-  readonly sortOptions = DECK_GROUP_OPTIONS.filter((o) => o.value !== 'month');
+  readonly sortOptions = CARD_GROUP_OPTIONS.filter((o) => o.value !== 'month');
 
   private destroy$ = new Subject<void>();
 
@@ -200,6 +202,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
       this.forgetTyped();
       this.closeCard();
       this.copyState = 'idle';
+      this.offer.clear();
       if (id) {
         this.postId = id;
         this.restoreTyped();
@@ -216,6 +219,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
   }
 
   ngOnDestroy(): void {
+    this.offer.clear();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -283,7 +287,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
   }
 
   getGroups(post: ForumPostDetail): CardSection[] {
-    return deckSections(this.gridFilter.sections(this.filteredCards(post), this.sortMode));
+    return this.gridFilter.sections(this.filteredCards(post), this.sortMode);
   }
 
   /** Sets represented in this deck, for the bar's Set picker. */
@@ -409,6 +413,7 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
     if (this.copyState === 'copying') return;
     this.copyState = 'copying';
     this.copyError = null;
+    this.offer.clear();
     this.cdr.markForCheck();
 
     this.deckApi
@@ -447,8 +452,9 @@ export class ForumDetailComponent extends CommentBoxes implements OnInit, OnDest
           void this.router.navigate(['/deck', deckId]);
         },
         error: (err) => {
-          this.copyState = 'error';
-          this.copyError = describeHttpError(err, 'Failed to copy deck.');
+          const ended = this.offer.take(err, 'Sign in to copy this deck');
+          this.copyState = ended ? 'idle' : 'error';
+          this.copyError = ended ? null : describeHttpError(err, 'Failed to copy deck.');
           this.cdr.markForCheck();
         },
       });

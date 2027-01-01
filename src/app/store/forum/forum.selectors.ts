@@ -12,6 +12,7 @@ export const selectForumPublishing = createSelector(selectForumState, (s) => s.p
 export const selectPostFailure = createSelector(selectForumState, (s) => s.postFailure);
 export const selectPostsFailure = createSelector(selectForumState, (s) => s.postsFailure);
 export const selectForumError = createSelector(selectForumState, (s) => s.error);
+export const selectCommentsSignIn = createSelector(selectForumState, (s) => !!s.commentsSignIn);
 
 export const selectForumPagination = createSelector(selectForumState, (s) => ({
   offset: s.postsOffset,

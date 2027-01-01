@@ -1,7 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HttpClientTestingModule, HttpTestingController } from '@angular/common/http/testing';
 import { provideRouter, Router } from '@angular/router';
-import { provideMockStore } from '@ngrx/store/testing';
+import { MockStore, provideMockStore } from '@ngrx/store/testing';
 import { AiDeckBuilderComponent } from './ai-deck-builder.component';
 import { ToastService } from '../../services/toast.service';
 import { AiBuildPlan, CommanderSuggestion, PlannedCard } from '../../models/ai-builder.models';
@@ -807,6 +807,26 @@ describe('AiDeckBuilderComponent', () => {
       expect(document.activeElement).toBe(tab);
       expect(fixture.componentInstance.planning).toBeFalse();
       cleanUp(fixture);
+    });
+
+    // Both calls are signed by hand, so neither may take another tab's token (MtgEngine#1208).
+    it('plans and cleans up as the page’s account, not the one another tab stored', () => {
+      const jwt = (sub: string) => 'x.' + btoa(JSON.stringify({ sub })) + '.x';
+      TestBed.inject(MockStore).setState({
+        auth: { token: jwt('ann'), username: 'Ann' },
+        deck: { decks: [] },
+      });
+      localStorage.setItem('auth_token', jwt('bob'));
+      const fixture = create();
+      startBuild(fixture);
+      const plan = TestBed.inject(AiBuilderApiService).planBuildStream as jasmine.Spy;
+      expect(plan.calls.mostRecent().args[4]).toBe(jwt('ann'));
+
+      const sent = spyOn(window, 'fetch').and.resolveTo(new Response(null, { status: 204 }));
+      fixture.componentInstance.onPageHide();
+      const headers = sent.calls.mostRecent().args[1]!.headers as Record<string, string>;
+      expect(headers['Authorization']).toBe('Bearer ' + jwt('ann'));
+      fixture.destroy();
     });
 
     it('saves the deck as a draft as soon as it arrives, before the verdict', () => {

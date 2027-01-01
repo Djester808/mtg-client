@@ -8,7 +8,7 @@ import { ExploreScrollStateService } from '../services/explore-scroll-state.serv
   standalone: true,
   imports: [ExploreScrollDirective],
   template:
-    '<div class="app-content" style="height:100px;overflow:auto"><main [appExploreScroll]="true"><details><summary>Insights</summary><div style="height:300px">Chart</div></details><div style="height:1200px">Cards</div></main></div>',
+    '<div class="app-content" style="height:100px;overflow:auto"><main [appExploreScroll]="true"><input aria-label="Words" /><details><summary>Insights</summary><div style="height:300px">Chart</div></details><div style="height:1200px">Cards</div></main></div>',
 })
 class ReadingHostComponent {}
 describe('Explore reading position', () => {
@@ -41,5 +41,28 @@ describe('Explore reading position', () => {
     expect(host.scrollTop).toBe(300);
     expect(f.nativeElement.querySelector('details').open).toBeTrue();
     f.destroy();
+  }));
+
+  // A refused search brings its Sign in into view: the restore must not take it away.
+  it('leaves the place of a reader who is already typing', fakeAsync(() => {
+    const url = '/explore?sort=mv';
+    TestBed.configureTestingModule({
+      imports: [ReadingHostComponent],
+      providers: [
+        {
+          provide: Router,
+          useValue: { url, events: new Subject(), getCurrentNavigation: () => null },
+        },
+      ],
+    });
+    TestBed.inject(ExploreScrollStateService).save(url, { top: 300, open: [] });
+    const f = TestBed.createComponent(ReadingHostComponent);
+    document.body.appendChild(f.nativeElement);
+    f.detectChanges();
+    f.nativeElement.querySelector('input').focus({ preventScroll: true });
+    tick(50);
+    expect(f.nativeElement.querySelector('.app-content').scrollTop).toBe(0);
+    f.destroy();
+    f.nativeElement.remove();
   }));
 });

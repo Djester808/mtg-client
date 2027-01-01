@@ -24,6 +24,7 @@ import { ContentKind } from '../../models/safety.models';
 import { safeAreaBox } from '../../shared/shell-metrics';
 import { placeMenu } from '../../shared/menu-placement';
 import { describeRefusal } from '../../utils/http-error.utils';
+import { SignInOffer } from '../../services/sign-in-offer.service';
 
 let nextId = 0;
 
@@ -89,6 +90,7 @@ export class ContentMenuComponent implements OnDestroy {
 
   private readonly document = inject(DOCUMENT);
   private readonly router = inject(Router);
+  private readonly offer = inject(SignInOffer);
 
   readonly menuId = `content-menu-${++nextId}`;
   open = false;
@@ -297,10 +299,21 @@ export class ContentMenuComponent implements OnDestroy {
     if (this.kind === 'Profile' || this.busy) return;
     // The trigger takes focus, so a failure finds the reader where they were.
     this.close();
-    this.run(this.api.hide(this.kind, this.targetId), () => {
-      this.toast.show(`Hidden. Account & security can bring the ${this.noun} back.`, 'success');
-      this.removed.emit();
-    });
+    const noun = this.noun;
+    this.run(
+      this.api.hide(this.kind, this.targetId),
+      () => {
+        this.toast.show(`Hidden. Account & security can bring the ${noun} back.`, 'success');
+        this.removed.emit();
+      },
+      this.offered(`Sign in to hide this ${noun}`),
+    );
+  }
+
+  /** An action an ended session refused, whose Sign in the page shows. */
+  private offered(words: string) {
+    const at = this.kind === 'Comment' ? this.targetId : undefined;
+    return (err: HttpErrorResponse) => this.offer.take(err, words, at);
   }
 
   startBlock(): void {
@@ -313,19 +326,27 @@ export class ContentMenuComponent implements OnDestroy {
   block(): void {
     this.trigger?.nativeElement.focus();
     this.dialog = null;
-    this.run(this.api.block(this.author), () => {
-      this.toast.show(`You blocked ${this.author}.`, 'success');
-      this.blockedChange.emit(true);
-      if (this.kind !== 'Profile') this.removed.emit();
-    });
+    this.run(
+      this.api.block(this.author),
+      () => {
+        this.toast.show(`You blocked ${this.author}.`, 'success');
+        this.blockedChange.emit(true);
+        if (this.kind !== 'Profile') this.removed.emit();
+      },
+      this.offered('Sign in to block this player'),
+    );
   }
 
   unblock(): void {
     this.close();
-    this.run(this.api.unblock(this.author), () => {
-      this.toast.show(`You unblocked ${this.author}.`, 'success');
-      this.blockedChange.emit(false);
-    });
+    this.run(
+      this.api.unblock(this.author),
+      () => {
+        this.toast.show(`You unblocked ${this.author}.`, 'success');
+        this.blockedChange.emit(false);
+      },
+      this.offered('Sign in to unblock this player'),
+    );
   }
 
   cancelDialog(): void {
@@ -340,7 +361,11 @@ export class ContentMenuComponent implements OnDestroy {
     this.cdr.markForCheck();
   }
 
-  private run(request: ReturnType<SafetyApiService['block']>, done: () => void): void {
+  private run(
+    request: ReturnType<SafetyApiService['block']>,
+    done: () => void,
+    refused: (err: HttpErrorResponse) => boolean = () => false,
+  ): void {
     this.busy = true;
     // The last try's reason is no longer true while this one runs.
     if (this.failure !== undefined) this.toast.dismiss(this.failure);
@@ -353,9 +378,10 @@ export class ContentMenuComponent implements OnDestroy {
       },
       error: (err: HttpErrorResponse) => {
         this.busy = false;
+        this.cdr.markForCheck();
+        if (refused(err)) return;
         const reason = describeRefusal(err, 'That did not go through.');
         this.failure = this.toast.show(reason, 'error', ERROR_TOAST_MS);
-        this.cdr.markForCheck();
       },
     });
   }

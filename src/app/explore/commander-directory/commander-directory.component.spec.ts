@@ -51,7 +51,7 @@ describe('Commander directory screen', () => {
       .expectOne('/api/explore/directory')
       .flush('offline', { status: 502, statusText: 'Unavailable' });
     f.detectChanges();
-    expect(page.failed()).toBe('The server is unavailable. Try again in a moment.');
+    expect(page.failed()?.message).toBe('The server is unavailable. Try again in a moment.');
     expect(f.nativeElement.querySelector('app-load-error').textContent).toContain(
       "The directory didn't load",
     );
@@ -185,10 +185,10 @@ describe('Commander directory screen', () => {
     const read = () => http.expectOne((r) => r.url === '/api/explore/directory');
     f.detectChanges();
     read().flush({ detail: 'Server words.' }, { status: 400, statusText: 'Bad Request' });
-    expect(page.failed()).toBe('Check the filters or try again.');
+    expect(page.failed()?.message).toBe('Check the filters or try again.');
     page.retry();
     read().flush(null, { status: 401, statusText: 'Unauthorized' });
-    expect(page.failed()).toBe('Sign in to search');
+    expect(page.failed()?.message).toBe('Sign in to search');
     f.destroy();
   });
 
