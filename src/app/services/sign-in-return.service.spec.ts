@@ -129,6 +129,26 @@ describe('SignInReturn', () => {
     expect(back).toHaveBeenCalledTimes(1);
   }));
 
+  it('hands the words to the page stepped back to, and to no later one', fakeAsync(() => {
+    spyOn(TestBed.inject(Location), 'back');
+    const keep = () =>
+      TestBed.runInInjectionContext(() => service.keep(new PageComponent(), () => 'Sol Ring'));
+    const go = (address: string) => {
+      void router.navigateByUrl(address);
+      tick();
+    };
+    go('/kb');
+    keep();
+    service.signIn();
+    tick();
+    service.finish();
+    // The step back itself, then the reader going on.
+    go('/kb');
+    expect(keep()).toBe('Sol Ring');
+    go('/elsewhere');
+    expect(keep()).toBeUndefined();
+  }));
+
   it('replaces the sign-in page when the page is not behind it', fakeAsync(() => {
     const back = spyOn(TestBed.inject(Location), 'back');
     expect(landing('/login?returnUrl=%2Fkb')).toBe('/kb');

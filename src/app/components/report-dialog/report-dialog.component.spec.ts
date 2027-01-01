@@ -67,7 +67,8 @@ describe('ReportDialogComponent (MtgEngine#139)', () => {
     expect(await open()).toEqual({ reason: null, note: '' });
 
     localStorage.setItem('auth_token', token('reader'));
-    send().click();
+    // Not a click: the dialogs opened above took the first one out of the page's reach.
+    fixture.componentInstance.send();
     http.expectOne('/api/safety/reports').flush(null);
     expect(await open()).toEqual({ reason: null, note: '' });
     localStorage.removeItem('auth_token');
