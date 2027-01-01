@@ -32,6 +32,8 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
   private readonly caption = inject(ElementRef<HTMLElement>).nativeElement;
   private readonly zone = inject(NgZone);
   readonly named = signal(true);
+  /** Drawn under its short name, because the long one did not fit. */
+  readonly abbreviated = signal(false);
   private observer!: ResizeObserver;
 
   ngAfterViewInit() {
@@ -51,7 +53,12 @@ class TileCaptionDirective implements AfterViewInit, OnDestroy {
       );
       caption.dataset['fit'] = fit;
       const named = fit === 'full' || fit === 'label' || fit === 'short';
-      if (named !== this.named()) this.zone.run(() => this.named.set(named));
+      const abbreviated = fit === 'short';
+      if (named !== this.named() || abbreviated !== this.abbreviated())
+        this.zone.run(() => {
+          this.named.set(named);
+          this.abbreviated.set(abbreviated);
+        });
     });
     for (const el of [caption, title, short, count, icon]) if (el) this.observer.observe(el);
   }
@@ -103,6 +110,16 @@ export class SetTilesComponent implements AfterViewInit, OnDestroy {
     const whole = hidden.indexOf(0);
     // With a rest there is no giving way to bars: take the map that hides the fewest words.
     return whole < 0 && this.model().rest ? hidden.indexOf(Math.min(...hidden)) : whole;
+  });
+  /** The maps where one name is short, so that its neighbours are written the same way. */
+  readonly shortNames = computed(() => {
+    const captions = this.captions();
+    let offset = 0;
+    return this.layouts().map((layout) => {
+      const start = offset;
+      offset += layout.length;
+      return captions.slice(start, offset).some((c) => c.abbreviated());
+    });
   });
   readonly bars = computed(() => this.view() !== 'tiles' || this.selected() < 0);
   readonly active = openMark<string>();

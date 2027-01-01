@@ -74,8 +74,8 @@ strong {
   min-width: min-content;
   font-weight: 600;
 }
-// A name with a short form gives way to it before it takes a second line.
-strong.long {
+// A money map's names keep to one line: the short form, or another map, comes before a second.
+.money strong {
   white-space: nowrap;
 }
 // Measured out of the flow, and drawn instead of the long name only where that does not fit.
@@ -84,7 +84,9 @@ strong.short {
   top: 0;
   visibility: hidden;
 }
-.caption[data-fit='short'] {
+// One short name makes its neighbours short too, though theirs would fit in full.
+.caption[data-fit='short'],
+.short-names .caption.has-short:is([data-fit='full'], [data-fit='label']) {
   strong {
     position: absolute;
     visibility: hidden;

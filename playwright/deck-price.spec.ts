@@ -90,17 +90,23 @@ async function choose(page: Page, view: string) {
 }
 
 /** Every tile either shows its words whole or shows none, and says them to a screen reader. */
+/** The words a person sees, without the ones kept only to be measured. */
+const drawn = (names: Element[]) =>
+  names
+    .filter((n) => getComputedStyle(n).visibility === 'visible')
+    .map((n) => n.textContent!.trim());
+
 async function wholeWords(page: Page, where: string) {
   const bad = await page.locator(tiles).evaluateAll((all) =>
     all.flatMap((tile) => {
       const caption = tile.querySelector<HTMLElement>('.caption')!;
       if (!tile.getAttribute('aria-label')?.includes('$')) return ['no name: ' + tile.textContent];
       const box = caption.getBoundingClientRect();
-      // A name with a short form takes the short one before it takes a second line.
-      const long = caption.querySelector<HTMLElement>('strong:first-child')!;
-      if (caption.querySelector('.short') && getComputedStyle(long).visibility === 'visible') {
+      // No name takes a second line: a hyphen or a space would otherwise break it.
+      for (const name of Array.from(caption.querySelectorAll('strong'))) {
+        if (getComputedStyle(name).visibility !== 'visible') continue;
         const range = document.createRange();
-        range.selectNodeContents(long);
+        range.selectNodeContents(name);
         if (range.getClientRects().length > 1)
           return ['wrapped: ' + tile.getAttribute('aria-label')];
       }
@@ -408,12 +414,40 @@ for (const face of ['system', 'dejavu'] as const)
     }
   });
 
-test('a narrow mana value tile says MV and its number on one line', async ({ page, context }) => {
+test('one short mana value name makes all of them short', async ({ page, context }) => {
   const spread = [27.38, 27.19, 24.67, 10.71, 8.9, 4.5, 0.88];
   const values = [7, 3, 1, 4, 2, 5, 6];
   const rows: Row[] = values.map((mv, i) => ['Card ' + i, mv, 'Creature', spread[i]]);
   await start(page, context, cards([...rows, ['Land card', 0, 'Land', 6.7]]));
   await openInsights(page);
-  const narrow = page.locator(tiles + '[aria-label^="Mana value 4,"] .caption');
-  await expect(narrow).toHaveAttribute('data-fit', 'short');
+  await expect(page.locator(tiles + '[aria-label^="Mana value 4,"] .caption')).toHaveAttribute(
+    'data-fit',
+    'short',
+  );
+  // Only the names a person sees: each tile also holds the one it measured and did not draw.
+  await expect
+    .poll(() => page.locator(tiles + ' strong').evaluateAll(drawn))
+    .toEqual(['MV 7+', 'MV 3', 'MV 1', 'MV 4', 'MV 2', 'Lands', 'MV 5', 'MV 6']);
+  await expect(page.locator(tiles).first()).toHaveAttribute(
+    'aria-label',
+    'Mana value 7+, $27.38, 1 copy',
+  );
+});
+
+test('no name in a narrow price card takes a second line', async ({ page, context }, info) => {
+  test.skip(!['desktop-1280', 'se-375'].includes(info.project.name));
+  const names = ['Assembly-Worker', 'Shapeshifter', 'Hippogriff', 'Contraption', 'Skyclave'];
+  await start(
+    page,
+    context,
+    cards(names.map((subtype, i) => ['Card ' + i, 2, 'Creature', 30 - i, subtype])),
+    'subtype',
+  );
+  await openInsights(page);
+  // The width of the card in the deck's Wide column.
+  await page.addStyleTag({ content: card + ' { width: 280px !important; }' });
+  for (const face of ['system', 'dejavu'] as const) {
+    await fonts(page, face);
+    await wholeWords(page, face);
+  }
 });
